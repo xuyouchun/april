@@ -137,6 +137,29 @@ namespace X_ROOT_NS::modules::rtlib {
             std::wcout << to_host_string(s, rt_string_length(s)) << std::endl;
     }
 
+    // Console_WriteError(text), Console_WriteErrorLine(text): the standard error.
+    void console_write_error(rtlib_context_t & ctx)
+    {
+        typedef __write_args_t<rstring_t> args_t;
+
+        const rt_char_t * s = *ctx.args<args_t>()->value;
+
+        if (s != nullptr)
+            std::wcerr << to_host_string(s, rt_string_length(s));
+    }
+
+    void console_write_error_line(rtlib_context_t & ctx)
+    {
+        typedef __write_args_t<rstring_t> args_t;
+
+        const rt_char_t * s = *ctx.args<args_t>()->value;
+
+        if (s != nullptr)
+            std::wcerr << to_host_string(s, rt_string_length(s));
+
+        std::wcerr << std::endl;
+    }
+
     void console_write_char(rtlib_context_t & ctx)
     {
         __console_write<rchar_t>(ctx);
@@ -224,7 +247,7 @@ namespace X_ROOT_NS::modules::rtlib {
 
     void console_write_uint64_line(rtlib_context_t & ctx)
     {
-        __console_write<ruint64_t>(ctx);
+        __console_write_line<ruint64_t>(ctx);
     }
 
     void console_write_float(rtlib_context_t & ctx)

@@ -11,7 +11,7 @@
 
 ////////// ////////// ////////// ////////// //////////
 
-public struct Decimal : IStringable, IComparable<Decimal>, IEquatable<Decimal>
+public struct Decimal : IStringable, IComparable<Decimal>, IEquatable<Decimal>, Numerics.IComparisonOperators<Decimal, Decimal, Boolean>
 {
     private Int64 __mantissa;
     private Int32 __scale;

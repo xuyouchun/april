@@ -159,6 +159,144 @@ public class List<T> : IList<T>, IReadOnlyList<T>
             array[arrayIndex + i] = __items[i];
     }
 
+    // The items as a span: the algorithms (Algorithms.*) work on it. It is valid until an item is added or removed.
+    public Span<T> AsSpan() => new Span<T>(__items, 0, __count);
+
+    // Sorts the items in the default order of the type (see Comparer<T>.Default); not stable.
+    public Void Sort() => Algorithms.Sort<T, ComparerBox<T>>(AsSpan(), new ComparerBox<T>(Comparer<T>.Default));
+
+    public Void Sort(Comparison<T> comparison) => Algorithms.Sort<T>(AsSpan(), comparison);
+
+    public Void Sort<TComparer>(TComparer comparer) where TComparer : IComparer<T> => Algorithms.Sort<T, TComparer>(AsSpan(), comparer);
+
+    // Sorts the items: the ones that are equal stay in their order.
+    public Void StableSort() => Algorithms.StableSort<T, ComparerBox<T>>(AsSpan(), new ComparerBox<T>(Comparer<T>.Default));
+
+    public Void StableSort(Comparison<T> comparison) => Algorithms.StableSort<T>(AsSpan(), comparison);
+
+    public Void StableSort<TComparer>(TComparer comparer) where TComparer : IComparer<T>
+        => Algorithms.StableSort<T, TComparer>(AsSpan(), comparer);
+
+    // (The items in the opposite order: Algorithms.Reverse(list.AsSpan()); Reverse() is the one of Linq, that gives a sequence.)
+
+    // The index of the item in a list that is sorted; when there is none, the complement (~) of the index where it would be.
+    public Int32 BinarySearch(T item)
+        => Algorithms.BinarySearch<T, ComparerBox<T>>(AsSpan(), item, new ComparerBox<T>(Comparer<T>.Default));
+
+    public Int32 BinarySearch(T item, Comparison<T> comparison) => Algorithms.BinarySearch<T>(AsSpan(), item, comparison);
+
+    // Adds the items at the end.
+    public Void AddRange(IEnumerable<T> items)
+    {
+        IEnumerator<T> enumerator = items.GetEnumerator();
+        while (enumerator.MoveNext())
+            Add(enumerator.Current);
+    }
+
+    // Inserts the items at the index.
+    public Void InsertRange(Int32 index, IEnumerable<T> items)
+    {
+        if (index < 0 || index > __count)
+            throw new OutOfRangeException();
+
+        List<T> copy = new List<T>();
+        copy.AddRange(items);
+
+        Int32 n = copy.Count;
+        __reserve(__count + n);
+
+        for (Int32 i = __count - 1; i >= index; i--)
+            __items[i + n] = __items[i];
+
+        for (Int32 i = 0; i < n; i++)
+            __items[index + i] = copy.__items[i];
+
+        __count += n;
+    }
+
+    // Removes the items of the range.
+    public Void RemoveRange(Int32 index, Int32 count)
+    {
+        if (index < 0 || count < 0 || index > __count - count)
+            throw new OutOfRangeException();
+
+        for (Int32 i = index; i < __count - count; i++)
+            __items[i] = __items[i + count];
+
+        for (Int32 i = __count - count; i < __count; i++)
+            __items[i] = __default;
+
+        __count -= count;
+    }
+
+    // Removes the items that the predicate accepts, returns their count.
+    public Int32 RemoveAll(Predicate<T> match)
+    {
+        Int32 kept = Algorithms.RemoveIf<T>(AsSpan(), match);
+        Int32 removed = __count - kept;
+
+        for (Int32 i = kept; i < __count; i++)
+            __items[i] = __default;
+
+        __count = kept;
+        return removed;
+    }
+
+    // A new list with the items of the range.
+    public List<T> GetRange(Int32 index, Int32 count)
+    {
+        if (index < 0 || count < 0 || index > __count - count)
+            throw new OutOfRangeException();
+
+        List<T> list = new List<T>(count);
+        for (Int32 i = 0; i < count; i++)
+            list.Add(__items[index + i]);
+
+        return list;
+    }
+
+    public Boolean Exists(Predicate<T> match) => Algorithms.IndexOf<T>(AsSpan(), match) >= 0;
+
+    public Boolean TrueForAll(Predicate<T> match) => Algorithms.All<T>(AsSpan(), match);
+
+    // The index of the first (last) item that the predicate accepts, -1 if there is none.
+    public Int32 FindIndex(Predicate<T> match) => Algorithms.IndexOf<T>(AsSpan(), match);
+
+    public Int32 FindLastIndex(Predicate<T> match) => Algorithms.LastIndexOf<T>(AsSpan(), match);
+
+    // The first (last) item that the predicate accepts: the default value of T if there is none.
+    public T Find(Predicate<T> match)
+    {
+        Int32 index = FindIndex(match);
+        return index < 0? __default : __items[index];
+    }
+
+    public T FindLast(Predicate<T> match)
+    {
+        Int32 index = FindLastIndex(match);
+        return index < 0? __default : __items[index];
+    }
+
+    // The items that the predicate accepts.
+    public List<T> FindAll(Predicate<T> match)
+    {
+        List<T> list = new List<T>();
+        for (Int32 i = 0; i < __count; i++)
+        {
+            if (match(__items[i]))
+                list.Add(__items[i]);
+        }
+
+        return list;
+    }
+
+    // Calls the action for each item.
+    public Void ForEach(Action<T> action)
+    {
+        for (Int32 i = 0; i < __count; i++)
+            action(__items[i]);
+    }
+
     // Returns the enumerator of the items, that foreach uses.
     public IEnumerator<T> GetEnumerator() => new ListEnumerator<T>(this);
 

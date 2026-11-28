@@ -19,6 +19,22 @@ public partial struct Char
 
     public String ToString() => Internal.Char_ToString(this);
 
+    public static Char MinValue => '\u0000';
+
+    public static Char MaxValue => '\uFFFF';
+
+    public static Boolean operator ==(Char left, Char right) => left == right;
+
+    public static Boolean operator !=(Char left, Char right) => left != right;
+
+    public static Boolean operator <(Char left, Char right) => left < right;
+
+    public static Boolean operator >(Char left, Char right) => left > right;
+
+    public static Boolean operator <=(Char left, Char right) => left <= right;
+
+    public static Boolean operator >=(Char left, Char right) => left >= right;
+
     public static Boolean IsLetter(Char c) => Internal.Char_IsLetter(c);
 
     public static Boolean IsDigit(Char c) => Internal.Char_IsDigit(c);

@@ -334,6 +334,18 @@ namespace X_ROOT_NS::modules::rtlib {
     __DefineFunc(file_flush);
     __DefineFunc(file_close);
     __DefineFunc(file_exists);
+    __DefineFunc(environment_process_id);
+    __DefineFunc(environment_get_variable);
+    __DefineFunc(environment_set_variable);
+    __DefineFunc(environment_exit);
+    __DefineFunc(environment_machine_name);
+    __DefineFunc(environment_user_name);
+    __DefineFunc(process_execute);
+    __DefineFunc(file_size);
+    __DefineFunc(file_modified_ticks);
+    __DefineFunc(path_full);
+    __DefineFunc(console_write_error);
+    __DefineFunc(console_write_error_line);
     __DefineFunc(directory_exists);
     __DefineFunc(file_delete);
     __DefineFunc(file_move);
@@ -392,6 +404,25 @@ namespace X_ROOT_NS::modules::rtlib {
     __DefineFunc(math_atanh);
 
     __DefineFunc(math_log);
+    __DefineFunc(math_log2);
+    __DefineFunc(math_exp);
+    __DefineFunc(math_exp2);
+    __DefineFunc(math_cbrt);
+    __DefineFunc(math_floor);
+    __DefineFunc(math_ceil);
+    __DefineFunc(math_trunc);
+    __DefineFunc(math_nearbyint);
+    __DefineFunc(math_atan2);
+    __DefineFunc(math_hypot);
+    __DefineFunc(math_fmod);
+    __DefineFunc(math_remainder);
+    __DefineFunc(math_nextafter);
+    __DefineFunc(math_copysign);
+    __DefineFunc(math_fma);
+    __DefineFunc(math_double_to_bits);
+    __DefineFunc(math_double_from_bits);
+    __DefineFunc(math_single_to_bits);
+    __DefineFunc(math_single_from_bits);
     __DefineFunc(math_log10);
 
     ////////// ////////// ////////// ////////// //////////

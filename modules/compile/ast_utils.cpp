@@ -113,6 +113,8 @@ namespace X_ROOT_NS::modules::compile {
         return pick_type_from_current_context(parent_exp);
     }
 
+    member_t * __get_method_member(type_t * type, analyze_member_args_t & args);
+
     // Fills argument types.
     void __fill_atypes(ast_context_t & cctx, atypes_t & atypes, arguments_t * arguments)
     {
@@ -147,6 +149,9 @@ namespace X_ROOT_NS::modules::compile {
 
             atype_t atype(type, argument->atype);
             atype.lambda = get_lambda_method(argument->expression);
+
+            if (argument->atype == param_type_t::__default__ && type != nullptr && is_integer_vtype(type->this_vtype()))
+                atype.constant = argument->expression;
 
             atypes.push_back(atype);
         }
@@ -2033,6 +2038,17 @@ namespace X_ROOT_NS::modules::compile {
             return type != nullptr && type->this_vtype() == vtype_t::string_;
         }
 
+        // Returns whether the operator is the remainder (x % y, x %= y) and the type is a floating point number: the language has no
+        // code for it, the operator of the type does it (Single.op_Mod, Double.op_Mod).
+        static bool __is_float_modulus(operator_t op, type_t * type)
+        {
+            if (op != operator_t::mod && op != operator_t::mod_assign)
+                return false;
+
+            vtype_t vtype = type != nullptr? type->this_vtype() : vtype_t::__unknown__;
+            return vtype == vtype_t::float_ || vtype == vtype_t::double_;
+        }
+
         // Walks binary expression.
         template<size_t _exp_count>
         void __walk_op_expression(op_expression_t<_exp_count> * exp)
@@ -2149,6 +2165,8 @@ namespace X_ROOT_NS::modules::compile {
                     exists_custom_type = exists_string = true;
                 else if (is_object(arg_type) || is_generic_param(arg_type) || is_ptr_type(arg_type))
                     exists_custom_type = true;       // A pointer (Ptr, Ptr<T>) has the operators of its type.
+                else if (__is_float_modulus(op, arg_type))
+                    exists_custom_type = true;       // x % y of floating point numbers: the operator of the type (Double.op_Mod).
 
                 atypes.push_back(arg_type);
             }
@@ -2161,6 +2179,18 @@ namespace X_ROOT_NS::modules::compile {
             if (exists_null && !exists_string
                     && (op == operator_t::equal || op == operator_t::not_equal))
             {
+                // A struct (a delegate, a tuple) is never null: x == null is an error, Delegate<..>? is the type that can be.
+                for (atype_t atype : atypes)
+                {
+                    if (atype.type != nullptr && !is_null(atype.type) && is_custom_struct(atype.type)
+                            && get_nullable_underlying(atype.type) == nullptr)
+                    {
+                        string_t types = al::join_str(atypes.begin(), atypes.end(), _T(", "));
+                        ast_log(__cctx, exp, __c_t::operator_overload_not_defined, op_property->op, types);
+                        return;
+                    }
+                }
+
                 // x == null, x != null of a value of a generic param: the value is an object (a reference, or a boxed value
                 // that is not null).
                 __box_generic_null_operand(exp);
@@ -2239,7 +2269,8 @@ namespace X_ROOT_NS::modules::compile {
             for (atype_t atype : atypes)
             {
                 if (!is_object(atype.type) && !__is_string(atype.type)
-                        && !is_generic_param(atype.type) && !is_ptr_type(atype.type))
+                        && !is_generic_param(atype.type) && !is_ptr_type(atype.type)
+                        && !__is_float_modulus(op, atype.type))
                     continue;
 
                 method_t * method = nullptr;
@@ -2276,6 +2307,12 @@ namespace X_ROOT_NS::modules::compile {
 
             if (methods.empty())
             {
+                // a == b, a != b of two references that have no operator: the same object (the language has it for all the classes).
+                if ((op == operator_t::equal || op == operator_t::not_equal) && _exp_count == 2
+                        && atypes[0].type != nullptr && atypes[1].type != nullptr
+                        && is_ref_type(atypes[0].type) && is_ref_type(atypes[1].type))
+                    return;
+
                 // The operands that an implicit operator converts to a primitive type are operands of the
                 // operator that the language has for it: t + 1 of a Tagged that converts to an Int32.
                 if (__convert_operands(exp))
@@ -3254,13 +3291,15 @@ namespace X_ROOT_NS::modules::compile {
                     name_expression_t * name_exp = (name_expression_t *)namex_exp;
                     variable_t * variable;
 
-                    if (__region != nullptr && (variable = __region->get(name_exp->name)) != nullptr
+                    // (A call that is a member of a type, Double.IsNaN(x), obj.Min(), is not the one of a name that the scope has: the
+                    // member of the scope with the same name, a property of the type that is walked, is not the one that is called.)
+                    if (type == nullptr && __region != nullptr && (variable = __region->get(name_exp->name)) != nullptr
                                 && variable->this_type() == variable_type_t::event)
                     {
                         // E(args) calls the raise method of the event.
                         __walk_raise(type, ((event_variable_t *)variable)->event, function_exp);
                     }
-                    else if (__region != nullptr && (variable = __region->get(name_exp->name)) != nullptr
+                    else if (type == nullptr && __region != nullptr && (variable = __region->get(name_exp->name)) != nullptr
                                 && variable->this_type() != variable_type_t::method)
                     {
                         function_exp->set_variable(variable);
@@ -3997,7 +4036,7 @@ namespace X_ROOT_NS::modules::compile {
 
             try
             {
-                method = (method_t *)type->get_member(am_args, true);
+                method = (method_t *)__get_method_member(type, am_args);
             }
             catch (const method_compare_error_t & e)
             {
@@ -4308,6 +4347,45 @@ namespace X_ROOT_NS::modules::compile {
             type_name->take_item_names(__walk_expression_t(cctx, wctx).element_names(iterator, element_type));
     }
 
+    // The T of a System.Ref<T>, null when the type is not one.
+    type_t * ref_element_type(type_t * type)
+    {
+        if (type == nullptr || type->this_gtype() != gtype_t::generic)
+            return nullptr;
+
+        generic_type_t * generic = (generic_type_t *)type;
+        if (generic->template_ != __XPool.get_tref_type() || generic->args.size() != 1)
+            return nullptr;
+
+        return (type_t *)generic->args[0];
+    }
+
+    // The ref local variables that keep an address.
+    static std::set<const variable_t *> __ref_inits;
+
+    void set_ref_init(variable_t * variable)
+    {
+        __ref_inits.insert(variable);
+    }
+
+    bool is_ref_init(variable_t * variable)
+    {
+        return __ref_inits.count(variable) > 0;
+    }
+
+    // The return statements that return a reference.
+    static std::set<const void *> __ref_returns;
+
+    void mark_ref_return(const void * statement)
+    {
+        __ref_returns.insert(statement);
+    }
+
+    bool is_ref_return(const void * statement)
+    {
+        return __ref_returns.count(statement) > 0;
+    }
+
     // The variables that are another name of a variable (ref locals).
     static std::map<variable_t *, variable_t *> __ref_aliases;
 
@@ -4408,6 +4486,44 @@ namespace X_ROOT_NS::modules::compile {
         }
     }
 
+    // Gets the method of the arguments. The constants of the arguments (F(1) of F(UInt64 x)) are used only when no method fits without
+    // them: with them several overloads can fit (Console.WriteLine((Small)9) of an enum).
+    member_t * __get_method_member(type_t * type, analyze_member_args_t & args)
+    {
+        if (args.atypes != nullptr)
+        {
+            bool has_constant = false;
+            for (atype_t & atype : *args.atypes)
+            {
+                if (atype.constant != nullptr)
+                {
+                    has_constant = true;
+                    break;
+                }
+            }
+
+            if (has_constant)
+            {
+                atypes_t plain_atypes(*args.atypes);
+                for (atype_t & atype : plain_atypes)
+                    atype.constant = nullptr;
+
+                analyze_member_args_t plain_args(args);
+                plain_args.atypes = &plain_atypes;
+                plain_args.throw_on_not_found = false;
+
+                member_t * member = type->get_member(plain_args, true);
+                if (member != nullptr)
+                {
+                    args.out_arg_types = std::move(plain_args.out_arg_types);
+                    return member;
+                }
+            }
+        }
+
+        return type->get_member(args, true);
+    }
+
     // Finds method.
     method_t * find_method(type_t * type, method_trait_t trait, name_t name,
                         generic_args_t * generic_args, atypes_t * atypes)
@@ -4417,7 +4533,7 @@ namespace X_ROOT_NS::modules::compile {
         analyze_member_args_t args(member_type_t::method, name, atypes, generic_args);
         args.method_trait = trait;
 
-        return (method_t *)type->get_member(args, true);
+        return (method_t *)__get_method_member(type, args);
     }
 
     // Finds method.

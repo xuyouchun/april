@@ -50,23 +50,16 @@ public struct Span<T>
 
     public Boolean IsEmpty => __length == 0;
 
-    // The item at the index: an OutOfRangeException when the index is not in the span.
-    public T this[Int32 index]
+    // The item at the index (a reference to it: it is read, assigned, changed, and passed as a ref): an OutOfRangeException when
+    // the index is not in the span.
+    public ref T this[Int32 index]
     {
         get
         {
             if (index < 0 || index >= __length)
                 throw new OutOfRangeException();
 
-            return __array[__start + index];
-        }
-
-        set
-        {
-            if (index < 0 || index >= __length)
-                throw new OutOfRangeException();
-
-            __array[__start + index] = value;
+            return ref __array[__start + index];
         }
     }
 

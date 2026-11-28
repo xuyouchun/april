@@ -2622,6 +2622,13 @@ namespace X_ROOT_NS::modules::exec {
             __CaseLocal(string, string)
             __CaseLocal(ptr,    ptr)
 
+            // The address of a ref local variable (ref P p = ref o.Pt;) that is the object of a struct: the pointer is the object.
+            case __V(xil_storage_type_t::local, xil_type_t::ptr, xil_type_t::object):
+                return __command_manager.template get_command<
+                    __StCmd(push, local, ptr, ptr),
+                    xil_storage_type_t::local, xil_type_t::ptr, xil_type_t::ptr
+                >(args.local.offset);
+
             #undef __CaseLocal
             #undef __CaseLocals
 
@@ -4635,7 +4642,30 @@ namespace X_ROOT_NS::modules::exec {
     {
         ref_t method_ref = (ref_t)xil.method;
 
-        // A generic method of a generic param (constrained) is resolved to the method of the type that it is: not inlined.
+        // A static method of a generic param (T.op_Greater(a, b), where T : IComparisonOperators<T, T, Boolean>) is the method of the
+        // type that it is (an operator of Int32 is a small method: it is inlined, and the comparison of the generic code is the one
+        // of the number).
+        if ((mt_member_extra_t)method_ref.extra == mt_member_extra_t::generic)
+        {
+            auto * generic = _M(rt_generic_method_t *, ctx.get_method(method_ref));
+            rt_method_base_t * target = generic != nullptr? resolve_constrained_static(ctx.env, generic) : nullptr;
+
+            if (target == nullptr)
+                return nullptr;
+
+            switch (target->this_type())
+            {
+                case rt_member_type_t::generic:
+                    return ctx.env.exec_method_of((rt_generic_method_t *)target);
+
+                case rt_member_type_t::general:
+                    return ctx.env.exec_method_of((rt_method_t *)target);
+
+                default:
+                    return nullptr;
+            }
+        }
+
         if ((mt_member_extra_t)method_ref.extra != mt_member_extra_t::import
                 && (mt_member_extra_t)method_ref.extra != mt_member_extra_t::internal)
             return nullptr;

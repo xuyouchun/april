@@ -494,8 +494,14 @@ namespace X_ROOT_NS::modules::compile {
                          "it lives while the method runs", expression);
             }
 
+            // return ref x; : the address of x.
+            if (is_ref)
+            {
+                expression_compile_context_t cctx(ctx);
+                compile_ref_operand(cctx, pool, expression, true);
+            }
             // For custom struct type, push the address to stack top when calling new constructor.
-            if (is_custom_struct(type))
+            else if (is_custom_struct(type))
             {
                 expression_compile_context_t cctx(ctx);
                 __do_custom_struct_return(cctx, pool, expression, type);

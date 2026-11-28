@@ -98,11 +98,54 @@ namespace X_ROOT_NS::modules::compile {
                                                     __environment_t::empty, binary->exp2());
     }
 
+    static function_expression_t * __ref_call_of(expression_t * exp);
+
+    // Returns whether the expression is the call of a method, or the read of a property or an indexer, that returns ref T: the
+    // value is read from the address that it gives (that is not the value that a call of a generic param returns).
+    static bool __is_ref_result(expression_t * exp)
+    {
+        if (exp == nullptr)
+            return false;
+
+        if (__ref_call_of(exp) != nullptr)
+            return true;
+
+        expression_family_t family = exp->this_family();
+
+        if (family == expression_family_t::binary)
+        {
+            binary_expression_t * binary = (binary_expression_t *)exp;
+            return binary->op() == operator_t::member_point && __is_ref_result(binary->exp2());
+        }
+
+        if (family == expression_family_t::name || family == expression_family_t::index)
+        {
+            variable_expression_t * var_exp = as<variable_expression_t *>(exp);
+            variable_t * variable = var_exp != nullptr && var_exp->is_variable_expression()? var_exp->get_variable() : nullptr;
+            if (variable == nullptr)
+                return false;
+
+            property_t * property = variable->this_type() == variable_type_t::property?
+                                ((property_variable_t *)variable)->property
+                              : variable->this_type() == variable_type_t::property_index?
+                                ((property_index_variable_t *)variable)->property : nullptr;
+
+            return property != nullptr && property->get_method != nullptr
+                        && ref_element_type(property->get_method->get_type()) != nullptr;
+        }
+
+        return false;
+    }
+
     // Returns whether the expression is the result of a call: a function, a member that is a
     // function, an operator that is a method.
     static bool __is_generic_call_result(expression_t * exp)
     {
         if (exp == nullptr)
+            return false;
+
+        // The value of a ref T is read from its address, not the value that a call returns.
+        if (__is_ref_result(exp))
             return false;
 
         // c? a : b: its value is in the stack, the branches are loaded or called.
@@ -245,6 +288,11 @@ namespace X_ROOT_NS::modules::compile {
     {
         return call_type_of_method(method, true);
     }
+
+    static bool __need_object_copy(expression_t * exp);
+
+    static void __append_ref_call_value(__cctx_t & ctx, xil_pool_t & pool, expression_t * call, type_t * element,
+                                        const __environment_t & env);
 
     // Returns whether the type is custom struct of generic param.
     static bool __is_custom_struct_like(type_t * type)
@@ -676,6 +724,47 @@ namespace X_ROOT_NS::modules::compile {
         size_t   __param_count;
     };
 
+    // The temp local variable that keeps the address that a call of a method that returns ref T gave (see __compile_assign_t).
+    // The call that is compiled again (the read of x += 1) takes the address from it, and does not call the method again.
+    static std::map<const expression_t *, local_variable_t *> __ref_call_temps;
+
+    // The ref local variables that keep an address (ref Int32 r = ref a[i];): the temp local variable that has it. (A ref local
+    // variable that is another name of a variable has none.)
+    static std::map<const variable_t *, local_variable_t *> __ref_local_addrs;
+
+    static local_variable_t * __ref_local_addr_of(variable_t * variable)
+    {
+        if (variable == nullptr || variable->this_type() != variable_type_t::local)
+            return nullptr;
+
+        auto it = __ref_local_addrs.find(variable);
+        return it == __ref_local_addrs.end()? nullptr : it->second;
+    }
+
+    // The xil type of the content of an address of a value of the type.
+    static xil_type_t __content_xil_type(type_t * element)
+    {
+        vtype_t vtype = element->this_vtype();
+        return (vtype == vtype_t::mobject_ || vtype == vtype_t::string_ || vtype == vtype_t::ptr_)?
+                    xil_type_t::ptr : to_xil_type(vtype);
+    }
+
+    // The T of the getter of a property that returns ref T and has no setter (o.P, o[i] can be assigned), or null.
+    static type_t * __ref_getter_element(variable_t * var)
+    {
+        property_t * property = nullptr;
+
+        if (var->this_type() == variable_type_t::property)
+            property = ((property_variable_t *)var)->property;
+        else if (var->this_type() == variable_type_t::property_index)
+            property = ((property_index_variable_t *)var)->property;
+
+        if (property == nullptr || property->get_method == nullptr || property->set_method != nullptr)
+            return nullptr;
+
+        return ref_element_type(property->get_method->get_type());
+    }
+
     // Push address of variable.
     void __push_variable_address(expression_compile_context_t & ctx, xil_pool_t & pool,
         variable_t * variable, expression_t * this_)
@@ -683,6 +772,12 @@ namespace X_ROOT_NS::modules::compile {
         switch (variable->this_type())
         {
             case variable_type_t::local:
+                if (local_variable_t * addr = __ref_local_addr_of(variable))
+                {
+                    pool.append<x_push_local_xil_t>(xil_type_t::ptr, addr->identity);
+                    break;
+                }
+
                 pool.append<x_push_local_addr_xil_t>(
                     ((local_variable_t *)variable)->identity
                 );
@@ -960,6 +1055,16 @@ namespace X_ROOT_NS::modules::compile {
         expression_t * parent_exp;
         if (exp == nullptr || (parent_exp = exp->parent) == nullptr)
             return false;
+
+        // The right of a member (h.Item[1]): the member is the object that the indexer is read from.
+        if (parent_exp->this_family() == expression_family_t::binary
+                && ((binary_expression_t *)parent_exp)->op() == operator_t::member_point
+                && ((binary_expression_t *)parent_exp)->exp2() == exp)
+        {
+            exp = parent_exp;
+            if ((parent_exp = exp->parent) == nullptr)
+                return false;
+        }
 
         if (parent_exp->this_family() != expression_family_t::index)
             return false;
@@ -1710,6 +1815,121 @@ namespace X_ROOT_NS::modules::compile {
         return true;
     }
 
+    // The call of a method that returns ref T (System.Ref<T>) whose address is wanted, not its value: the result is left in the
+    // stack as it is. (ref M(), M() = 1, M()++, F(ref M()).)
+    static const expression_t * __address_call = nullptr;
+
+    // Returns the call of a method that returns ref T that an expression is (M(), o.M()), or null.
+    static function_expression_t * __ref_call_of(expression_t * exp)
+    {
+        expression_t * r_exp = __is_member_expression(exp)? ((binary_expression_t *)exp)->exp2() : exp;
+
+        function_expression_t * call = dynamic_cast<function_expression_t *>(r_exp);
+        if (call == nullptr || call->get_ftype() != function_expression_type_t::method)
+            return nullptr;
+
+        method_base_t * method = call->get_method();
+        return method != nullptr && ref_element_type(method->get_type()) != nullptr? call : nullptr;
+    }
+
+    // Whether the left of a chain of members is a struct that is a variable of the method (a local variable, or a param that
+    // is not a ref): the address of its fields lives while the method runs.
+    static bool __is_struct_value_of_method(expression_t * exp)
+    {
+        while (exp != nullptr && __is_member_expression(exp))
+            exp = ((binary_expression_t *)exp)->exp1();
+
+        name_expression_t * name = dynamic_cast<name_expression_t *>(exp);
+        if (name == nullptr || name->expression_type != name_expression_type_t::variable || name->variable == nullptr)
+            return false;
+
+        variable_t * variable = name->variable;
+        variable_type_t vt = variable->this_type();
+
+        return (vt == variable_type_t::local || (vt == variable_type_t::param && !__is_addr(variable)))
+                    && is_custom_struct(variable->get_type());
+    }
+
+    // Compiles the address of the expression: ref x. The expression is a variable, a field, an element of an array, a param that
+    // is a ref or out, a property that gives its address, or a call of a method that returns ref T.
+    void compile_ref_operand(__cctx_t & ctx, xil_pool_t & pool, expression_t * exp, bool returned)
+    {
+        // The result of a method that returns ref T is the address.
+        if (function_expression_t * call = __ref_call_of(exp))
+        {
+            const expression_t * saved = __address_call;
+            __address_call = call;
+
+            exp->compile(ctx, pool);
+
+            __address_call = saved;
+            return;
+        }
+
+        // A field of an object (o.f): the object is pushed first.
+        expression_t * this_exp = nullptr, * r_exp = exp;
+        if (__is_member_expression(exp))
+        {
+            this_exp = ((binary_expression_t *)exp)->exp1();
+            r_exp    = ((binary_expression_t *)exp)->exp2();
+        }
+
+        variable_t * variable = __pick_var(r_exp);
+        variable_type_t vtype = variable->this_type();
+
+        // (A property is not a left value: the one whose getter returns ref T, or that is the value of a pointer, gives the address.)
+        if (!variable->is_lvalue() && vtype != variable_type_t::property && vtype != variable_type_t::property_index)
+            __Failed("variable '%1%' cannot used as ref or out argument", variable);
+
+        // return ref x; : x lives after the method.
+        if (returned)
+        {
+            if (vtype == variable_type_t::local)
+            {
+                __Failed("a reference to the local variable '%1%' cannot be returned: it does not live after the method", variable);
+            }
+            else if (vtype == variable_type_t::param && !__is_addr(variable))
+            {
+                __Failed("a reference to the param '%1%' cannot be returned: it does not live after the method (a ref param can)",
+                         variable);
+            }
+            else if (vtype == variable_type_t::field && __is_struct_value_of_method(this_exp))
+            {
+                __Failed("a reference to a field of the struct '%1%' cannot be returned: it does not live after the method",
+                         this_exp);
+            }
+        }
+
+        if (vtype == variable_type_t::property || vtype == variable_type_t::property_index)
+        {
+            // A property whose getter returns ref T: the address is what the getter returns.
+            property_t * ref_property = vtype == variable_type_t::property?
+                        ((property_variable_t *)variable)->property : ((property_index_variable_t *)variable)->property;
+
+            if (ref_property != nullptr && ref_property->get_method != nullptr
+                    && ref_element_type(ref_property->get_method->get_type()) != nullptr)
+            {
+                const expression_t * saved = __address_call;
+                __address_call = r_exp;
+
+                exp->compile(ctx, pool);
+
+                __address_call = saved;
+                return;
+            }
+
+            if (__try_push_pointer_member_address(ctx, pool, exp, this_exp, variable))
+                return;
+
+            __Failed("the property '%1%' cannot be used as a ref or out argument", variable);
+        }
+
+        if (__is_addr(variable))
+            __compile_variable(ctx, pool, variable, xil_type_t::ptr, exp);
+        else
+            __push_variable_address(ctx, pool, variable, this_exp);
+    }
+
     static void __compile_argument(__cctx_t & ctx, xil_pool_t & pool, expression_t * exp,
         param_types_t * param_types, int index, bool expand = false)
     {
@@ -1734,32 +1954,7 @@ namespace X_ROOT_NS::modules::compile {
         // Ref or out argument.
         if (__is_addr(param_type))
         {
-            // A field of an object (o.f): the object is pushed first.
-            expression_t * this_exp = nullptr, * r_exp = exp;
-            if (__is_member_expression(exp))
-            {
-                this_exp = ((binary_expression_t *)exp)->exp1();
-                r_exp    = ((binary_expression_t *)exp)->exp2();
-            }
-
-            variable_t * variable = __pick_var(r_exp);
-            if (!variable->is_lvalue())
-                __Failed("variable '%1%' cannot used as ref or out argument", variable);
-
-            variable_type_t vtype = variable->this_type();
-            if (vtype == variable_type_t::property || vtype == variable_type_t::property_index)
-            {
-                if (__try_push_pointer_member_address(ctx, pool, exp, this_exp, variable))
-                    return;
-
-                __Failed("the property '%1%' cannot be used as a ref or out argument", variable);
-            }
-
-            if (__is_addr(variable))
-                __compile_variable(ctx, pool, variable, xil_type_t::ptr, exp);
-            else
-                __push_variable_address(ctx, pool, variable, this_exp);
-
+            compile_ref_operand(ctx, pool, exp, false);
             return;
         }
 
@@ -2545,6 +2740,16 @@ namespace X_ROOT_NS::modules::compile {
         variable_t   * var;
         expression_t * exp;
         bool           custom_struct;
+
+        // The destination is the result of a call of a method that returns ref T (M() = v, M() += v, M()++): the address is
+        // kept in a temp local variable, where the reads and the store take it.
+        function_expression_t * ref_call = nullptr;
+        local_variable_t      * ref_addr = nullptr;
+        type_t                * ref_type = nullptr;
+
+        // The expression that takes the address from the temp local variable, when it is compiled again: the call, or the
+        // property (o.P, o[i]) whose getter returns ref T.
+        const expression_t    * ref_key  = nullptr;
     };
 
     // Pre compile assign.
@@ -2554,6 +2759,25 @@ namespace X_ROOT_NS::modules::compile {
         expression_t * r_exp = exp;
         expression_t * this_exp = nullptr;
 
+        // M() = v: the address that the method returns is kept.
+        if (function_expression_t * call = __ref_call_of(exp))
+        {
+            type_t * element = ref_element_type(call->get_method()->get_type());
+            local_variable_t * addr = ctx.define_temp_local(call->get_method()->get_type());
+
+            compile_ref_operand(ctx, pool, exp, false);
+            pool.append<x_pop_local_xil_t>(xil_type_t::ptr, addr->identity);
+
+            __ref_call_temps[(expression_t *)call] = addr;
+
+            __compile_assign_t ca = { nullptr, nullptr, exp, __is_custom_struct_like(element) };
+            ca.ref_call = call;
+            ca.ref_addr = addr;
+            ca.ref_type = element;
+            ca.ref_key  = call;
+            return ca;
+        }
+
         if (__is_member_expression(exp))
         {
             this_exp = ((binary_expression_t *)exp)->exp1();
@@ -2562,6 +2786,34 @@ namespace X_ROOT_NS::modules::compile {
 
         variable_t * var = __pick_var(r_exp);
         bool custom_struct = __is_custom_struct_like(var->get_type());
+
+        // o.P = v, o[i] = v of a property whose getter returns ref T (and that has no setter): the address is kept.
+        if ((var->this_type() == variable_type_t::property || var->this_type() == variable_type_t::property_index)
+                && __ref_getter_element(var) != nullptr)
+        {
+            type_t * element = __ref_getter_element(var);
+            local_variable_t * addr = ctx.define_temp_local(__XPool.get_ptr_type());
+
+            compile_ref_operand(ctx, pool, exp, false);
+            pool.append<x_pop_local_xil_t>(xil_type_t::ptr, addr->identity);
+
+            __ref_call_temps[r_exp] = addr;
+
+            __compile_assign_t ca = { this_exp, var, exp, __is_custom_struct_like(element) };
+            ca.ref_addr = addr;
+            ca.ref_type = element;
+            ca.ref_key  = r_exp;
+            return ca;
+        }
+
+        // r = v of a ref local variable that keeps an address.
+        if (local_variable_t * addr = __ref_local_addr_of(var))
+        {
+            __compile_assign_t ca = { this_exp, var, exp, custom_struct };
+            ca.ref_addr = addr;
+            ca.ref_type = var->get_type();
+            return ca;
+        }
 
         switch (var->this_type())
         {
@@ -2646,6 +2898,26 @@ namespace X_ROOT_NS::modules::compile {
         else
         {
             pick = (assign_type == __assign_to_type_t::pick);
+        }
+
+        // M() = v of a method that returns ref T, r = v of a ref local variable: the value is stored at the address that was kept.
+        if (ca.ref_addr != nullptr)
+        {
+            // The value of the assignment is the value that is assigned.
+            if (pick)
+                pool.append<x_push_duplicate_xil_t>();
+
+            local_variable_t * value = ctx.define_temp_local(ca.ref_type);
+            pool.append<x_pop_local_xil_t>(to_xil_type(ca.ref_type), value->identity);
+
+            pool.append<x_push_local_xil_t>(xil_type_t::ptr, ca.ref_addr->identity);
+            pool.append<x_push_local_xil_t>(to_xil_type(ca.ref_type), value->identity);
+            pool.append<x_pop_ptr_content_xil_t>(__content_xil_type(ca.ref_type));
+
+            if (ca.ref_key != nullptr)
+                __ref_call_temps.erase(ca.ref_key);
+
+            return;
         }
 
         xil_type_t xt = xil_type_t::empty;
@@ -2789,6 +3061,42 @@ namespace X_ROOT_NS::modules::compile {
     static void __compile_assign(__cctx_t & ctx, xil_pool_t & pool, __compile_assign_t ca,
         expression_t * exp2, __assign_to_type_t assign_type = __assign_to_type_t::default_)
     {
+        // M() = v of a method that returns ref T, r = v of a ref local variable.
+        if (ca.ref_addr != nullptr)
+        {
+            if (ca.custom_struct)
+            {
+                // The struct is written at the address: it is pushed, then the struct is copied there.
+                bool keep = assign_type == __assign_to_type_t::default_ && ca.exp != nullptr
+                        && ca.exp->parent != nullptr && ca.exp->parent->parent != nullptr
+                        && is_effective(ctx, ca.exp->parent->parent);
+
+                pool.append<x_push_local_xil_t>(xil_type_t::ptr, ca.ref_addr->identity);
+
+                if (keep)
+                    pool.append<x_push_duplicate_xil_t>();
+
+                exp2->compile(ctx, pool, ca.ref_type);
+
+                // A call returns a generic param: a struct is written at the destination below, else the value is stored there.
+                if (is_generic_param(exp2->get_type()) && __is_generic_call_result(exp2))
+                    pool.append<x_generic_copy_xil_t>(__ref_of(ctx, exp2->get_type()), xil_copy_kind_t::store);
+
+                if (keep)
+                    __append_object_copy_xil(ctx, pool, ca.ref_type, xil_copy_kind_t::reverse);
+
+                if (ca.ref_key != nullptr)
+                    __ref_call_temps.erase(ca.ref_key);
+            }
+            else
+            {
+                exp2->compile(ctx, pool, ca.ref_type);
+                __compile_assign_to(ctx, pool, ca, exp2, assign_type);
+            }
+
+            return;
+        }
+
         type_t * type1 = ca.var->get_type();
         type_t * type2 = exp2->get_type();
 
@@ -2912,6 +3220,21 @@ namespace X_ROOT_NS::modules::compile {
     void compile_assign(__cctx_t & ctx, xil_pool_t & pool, local_variable_t * var,
                                                            expression_t * exp)
     {
+        // ref Int32 r = ref a[i]; : the address is kept, nothing is assigned.
+        if (is_ref_init(var))
+        {
+            type_t * type = var->get_type();
+            if (is_generic_param(type))
+                __Failed("the ref local variable '%1%' cannot be a generic param", var);
+
+            local_variable_t * addr = ctx.define_temp_local(__XPool.get_ptr_type());
+            compile_ref_operand(ctx, pool, exp, false);
+            pool.append<x_pop_local_xil_t>(xil_type_t::ptr, addr->identity);
+
+            __ref_local_addrs[var] = addr;
+            return;
+        }
+
         __compile_assign_t ca = { nullptr, var, nullptr, __is_custom_struct_like(var->get_type()) };
         __compile_assign(ctx, pool, ca, exp, __assign_to_type_t::pop);
     }
@@ -3465,7 +3788,15 @@ namespace X_ROOT_NS::modules::compile {
         {
             type_t * type = variable->get_type();
 
-            if (__is_custom_struct_like(type))
+            // A ref local variable that keeps an address: the value is read from it, a struct is the address.
+            if (local_variable_t * addr = __ref_local_addr_of(variable))
+            {
+                pool.append<x_push_local_xil_t>(xil_type_t::ptr, addr->identity);
+
+                if (!__is_custom_struct_like(type))
+                    pool.append<x_push_ptr_content_xil_t>(__content_xil_type(type));
+            }
+            else if (__is_custom_struct_like(type))
                 pool.append<x_push_local_addr_xil_t>(variable->identity);
             else
                 pool.append<x_push_local_xil_t>(dtype, variable->identity);
@@ -3654,9 +3985,37 @@ namespace X_ROOT_NS::modules::compile {
         return false;
     }
 
+    // The address of o.P, o[i] that the getter returned (ref T) was kept in a temp local variable (see __compile_assign_t): it is
+    // pushed again, and the value is read from it, unless the address is wanted. Returns whether it was kept.
+    static bool __push_kept_ref_address(__cctx_t & ctx, xil_pool_t & pool, expression_t * owner_exp, property_t * property,
+                                        const __environment_t & env)
+    {
+        if (property == nullptr || property->get_method == nullptr)
+            return false;
+
+        type_t * element = ref_element_type(property->get_method->get_type());
+        if (element == nullptr)
+            return false;
+
+        auto kept = __ref_call_temps.find(owner_exp);
+        if (kept == __ref_call_temps.end())
+            return false;
+
+        bool want_address = __address_call == owner_exp;
+        bool effective = is_effective(ctx, owner_exp);
+
+        if (want_address || effective)
+            pool.append<x_push_local_xil_t>(xil_type_t::ptr, kept->second->identity);
+
+        if (!want_address && effective)
+            __append_ref_call_value(ctx, pool, owner_exp, element, env);
+
+        return true;
+    }
+
     // Compile property variable.
     static void __compile_property_variable(__cctx_t & ctx, xil_pool_t & pool,
-        property_t * property, arguments_t * arguments, xil_type_t dtype, expression_t * owner_exp)
+        property_t * property, arguments_t * arguments, const __environment_t & env, expression_t * owner_exp)
     {
         method_t * method = property->get_method;
         if (method == nullptr)
@@ -3672,29 +4031,39 @@ namespace X_ROOT_NS::modules::compile {
             pool.append<x_method_call_xil_t>(__call_type_of_method(method), method_ref);
         }
 
+        // A getter that returns ref T: the value is read from the address, unless the address is wanted (o[i] = v, ref o[i]).
+        if (type_t * ref_element = ref_element_type(method->get_type()))
+        {
+            bool want_address = __address_call == owner_exp;
+            if (!want_address && !__try_pop_empty_for_method(ctx, pool, method, owner_exp))
+                __append_ref_call_value(ctx, pool, owner_exp, ref_element, env);
+
+            return;
+        }
+
         __try_pop_empty_for_method(ctx, pool, method, owner_exp);
     }
 
     // Compile property variable.
     static void __compile_property_variable(__cctx_t & ctx, xil_pool_t & pool,
-            property_variable_t * property_var, xil_type_t dtype, expression_t * owner_exp)
+            property_variable_t * property_var, const __environment_t & env, expression_t * owner_exp)
     {
         property_t * property = property_var->property;
         if (property == nullptr)
             __Failed("unknown property '%1%'", property_var);
 
-        __compile_property_variable(ctx, pool, property, nullptr, dtype, owner_exp);
+        __compile_property_variable(ctx, pool, property, nullptr, env, owner_exp);
     }
 
     // Compiles property index variable.
     static void __compile_property_index_variable(__cctx_t & ctx, xil_pool_t & pool,
-            property_index_variable_t * property_var, xil_type_t dtype, expression_t * owner_exp)
+            property_index_variable_t * property_var, const __environment_t & env, expression_t * owner_exp)
     {
         property_t * property = property_var->property;
         if (property == nullptr)
             __Failed("unknown property '%1%'", property_var);
 
-        __compile_property_variable(ctx, pool, property, property_var->arguments, dtype, owner_exp);
+        __compile_property_variable(ctx, pool, property, property_var->arguments, env, owner_exp);
     }
 
     // Compiles method variable.
@@ -3900,6 +4269,10 @@ namespace X_ROOT_NS::modules::compile {
             case variable_type_t::property: {
 
                 property_variable_t * property_var = (property_variable_t *)variable;
+
+                // The address that the getter of o.P += 1 gave is kept: the getter is not called again.
+                if (__push_kept_ref_address(ctx, pool, owner_exp, property_var->property, env))
+                    break;
 
                 // p.Value of a pointer to a struct, whose member is read or written (p.Value.X): the address of the value is the
                 // object of the member, there is no destination.
@@ -4777,7 +5150,14 @@ namespace X_ROOT_NS::modules::compile {
                 // address, there is no destination to copy to ((Object)p).
                 case expression_family_t::type_cast:
                 {
-                    type_t * cast_type = ((type_cast_expression_t *)parent_exp)->get_type();
+                    type_cast_expression_t * cast = (type_cast_expression_t *)parent_exp;
+                    type_t * cast_type = cast->get_type();
+
+                    // The operand of a conversion that a type declares is the argument of its method ((Int64)this).ToString().
+                    if (cast_type != nullptr && exp->get_type() != nullptr
+                            && find_user_conversion(exp->get_type(), cast_type, !cast->is_implicit, false) != nullptr)
+                        return true;
+
                     if (cast_type != nullptr && is_ref_type(cast_type) && is_custom_struct(exp->get_type()))
                     {
                         // A new object and a call write at the destination that the cast makes (see the cast).
@@ -5141,6 +5521,37 @@ namespace X_ROOT_NS::modules::compile {
         return array_type;
     }
 
+    // The value of the call of a method that returns ref T: the address is at the top of the stack. A number, a reference or a
+    // string is read from it; a struct (or a value of a generic param) is the address, that is copied to the destination below
+    // when the one who uses the value needs a copy (as a variable that is a struct is).
+    static void __append_ref_call_value(__cctx_t & ctx, xil_pool_t & pool, expression_t * call, type_t * element,
+                                        const __environment_t & env)
+    {
+        if (__is_custom_struct_like(element))
+        {
+            if (__need_object_copy(call))
+            {
+                if (is_generic_param(element) && env.is_value_mark())
+                    __append_object_copy_xil(ctx, pool, element, xil_copy_kind_t::ret);
+                else
+                    __append_object_copy_xil(ctx, pool, element, xil_copy_kind_t::reverse);
+            }
+
+            return;
+        }
+
+        // The content of the address: a reference or a string is a pointer.
+        vtype_t vtype = element->this_vtype();
+        xil_type_t xil_type = (vtype == vtype_t::mobject_ || vtype == vtype_t::string_ || vtype == vtype_t::ptr_)?
+                                    xil_type_t::ptr : to_xil_type(vtype);
+
+        pool.append<x_push_ptr_content_xil_t>(xil_type);
+
+        // (A reference or a string is a pointer: there is nothing to convert.)
+        if (env.dtype != xil_type_t::empty && xil_type != xil_type_t::ptr)
+            __try_append_convert_xil(pool, xil_type, env.dtype);
+    }
+
     // Compile method calling expression.
     void __sys_t<function_expression_t>::__compile_method(__cctx_t & ctx, xil_pool_t & pool,
                                                           const __environment_t & env)
@@ -5155,6 +5566,26 @@ namespace X_ROOT_NS::modules::compile {
         bool generic_value_return = is_generic_param(method_type)
                 && call_type != xil_call_type_t::internal
                 && env.is_value_mark();
+
+        // A method that returns ref T: it returns the address of a T. The value is read from it, unless the address is wanted.
+        type_t * ref_element = ref_element_type(method_type);
+        bool want_address = ref_element != nullptr && __address_call == this;
+
+        // The address was kept (M() += 1): the method is not called again.
+        if (ref_element != nullptr)
+        {
+            auto cached = __ref_call_temps.find((const expression_t *)this);
+            if (cached != __ref_call_temps.end())
+            {
+                if (want_address || effective)
+                    pool.append<x_push_local_xil_t>(xil_type_t::ptr, cached->second->identity);
+
+                if (!want_address && effective)
+                    __append_ref_call_value(ctx, pool, this, ref_element, env);
+
+                return;
+            }
+        }
 
         if (effective)
         {
@@ -5263,7 +5694,13 @@ namespace X_ROOT_NS::modules::compile {
                 );
             }
 
-            if (env.dtype != xil_type_t::empty && !generic_value_return)
+            if (ref_element != nullptr)
+            {
+                // The result is dropped (a statement), or the address is kept, or the value is read from the address.
+                if (!want_address && !__try_pop_empty_for_method(ctx, pool, method, this))
+                    __append_ref_call_value(ctx, pool, this, ref_element, env);
+            }
+            else if (env.dtype != xil_type_t::empty && !generic_value_return)
             {
                 type_t * ret_type = method->get_type();
 
@@ -5485,7 +5922,16 @@ namespace X_ROOT_NS::modules::compile {
             );
         }
 
-        __try_pop_empty_for_method(ctx, pool, method, owner);
+        if (__try_pop_empty_for_method(ctx, pool, method, owner))
+            return;
+
+        // The number that the conversion gives is used as a number of another type ((Double)(Single)half).
+        type_t * result_type = owner->get_type();
+        if (env.dtype != xil_type_t::empty && env.type != nullptr && is_value_type(env.type)
+                && result_type != nullptr && is_value_type(result_type) && is_numberic_vtype(result_type->this_vtype()))
+        {
+            __try_append_convert_xil(pool, to_xil_type(result_type), env.dtype);
+        }
     }
 
     // Compiles type cast expression.
@@ -5819,6 +6265,10 @@ namespace X_ROOT_NS::modules::compile {
         method_base_t * getter = variable->property != nullptr? variable->property->get_method : nullptr;
         type_t * host_type = getter != nullptr? getter->get_host_type() : nullptr;
 
+        // The address that the getter of o[i] += 1 gave is kept: the getter is not called again.
+        if (__push_kept_ref_address(ctx, pool, this, variable->property, env))
+            return;
+
         // A getter that returns a struct, whose member is read (items[k].X): the struct is written at a destination
         // that is below the object, as the one of a method call is. (The index of a pointer gives the address of the value:
         // the member is the one of the value that is in the memory, there is no destination.)
@@ -5842,6 +6292,8 @@ namespace X_ROOT_NS::modules::compile {
         {
             // (A value of a generic param is what the param is when the code runs: it is not converted here.)
             type_t * type = variable->property->get_method->get_type();
+            if (type_t * element = ref_element_type(type))
+                type = element;
 
             if (type != nullptr && !is_generic_param(type) && is_value_type(type))
             {
@@ -6332,6 +6784,16 @@ namespace X_ROOT_NS::modules::compile {
         pool.append<x_push_object_xil_t>(xil_storage_object_type_t::type_info, type_ref);
     }
 
+    // Returns whether a type is a generic definition (G<T> in the code of G): its copy is made at runtime, when the type is known.
+    static bool __is_generic_definition(type_t * type)
+    {
+        if (!is_general(type))
+            return false;
+
+        generic_params_t * params = ((general_type_t *)type)->params;
+        return params != nullptr && params->size() > 0;
+    }
+
     ////////// ////////// ////////// ////////// //////////
     // this_expression_t
 
@@ -6382,6 +6844,11 @@ namespace X_ROOT_NS::modules::compile {
             else if (__is_custom_struct_like(method->host_type))
             {
                 pool.append<x_push_this_xil_t>(xil_type_t::ptr);
+
+                // The struct that this is is used as a value (Sum(this), (Int64)this, return this): it is copied to the destination
+                // that is below, as the value of a variable is.
+                if (is_custom_struct(method->host_type) && !__is_generic_definition(method->host_type) && __need_object_copy(this))
+                    __append_object_copy_xil(ctx, pool, method->host_type, xil_copy_kind_t::reverse);
             }
             else
             {

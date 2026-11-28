@@ -836,6 +836,10 @@ namespace X_ROOT_NS::modules::compile {
         X_D(array_element_type_unknown,
             _T("the type of the elements of the array cannot be known: give it, new Type[] { ... }, or make the elements of one type"))
 
+        // return ref x; and a method that returns ref T.
+        X_D(method_ref_return_mismatch,
+            _T("method \"%1%\": a method that returns ref T returns the address of a variable (return ref x;), and only such a method does"))
+
         // A ref local variable is the name of a variable.
         X_D(ref_local_not_variable,
             _T("a ref local variable is another name of a variable (a local variable, a param or a field): ref Type name = ref variable;"))
@@ -1657,6 +1661,32 @@ namespace X_ROOT_NS::modules::compile {
     // Walks confirm step.
     bool general_type_name_ast_node_t::__walk_confirm(ast_walk_context_t & context)
     {
+        // ref T: System.Ref<T>, the type of the name of T is known.
+        if (this->type == nullptr && this->is_ref_wrapper)
+        {
+            type_name_t * element_name = this->ref_element != nullptr? this->ref_element->to_eobject() : nullptr;
+
+            if (element_name == nullptr && !this->units.empty() && this->units[this->units.size() - 1] != nullptr
+                    && this->units[this->units.size() - 1]->args != nullptr && !this->units[this->units.size() - 1]->args->empty())
+            {
+                generic_arg_t * arg = (*this->units[this->units.size() - 1]->args)[0];
+                element_name = arg != nullptr? arg->type_name : nullptr;
+            }
+
+            if (element_name != nullptr)
+                element_name->resolve(context);
+
+            if (element_name != nullptr && element_name->type != nullptr)
+            {
+                type_collection_t types = { typex_t(element_name->type) };
+                xtype_collection_t xtypes(types);
+
+                this->type = context.assembly.types.new_generic_type(__XPool.get_tref_type(), xtypes, nullptr);
+            }
+
+            return true;
+        }
+
         if (this->type == nullptr)
         {
             this->type = __ascertain_type(context, (general_type_name_t *)this);
@@ -2773,7 +2803,7 @@ namespace X_ROOT_NS::modules::compile {
         typedef param_type_t t;
         if (this->atype == t::ref || this->atype == t::out)
         {
-            // A variable, a field of an object (o.f), an element (a[i]).
+            // A variable, a field of an object (o.f), an element (a[i]), the result of a method that returns ref T (M()).
             bool is_member = this->expression != nullptr
                 && this->expression->this_family() == expression_family_t::binary
                 && ((binary_expression_t *)this->expression)->op() == operator_t::member_point;
@@ -2781,6 +2811,7 @@ namespace X_ROOT_NS::modules::compile {
             if (this->expression != nullptr
                     && this->expression->this_family() != expression_family_t::name
                     && this->expression->this_family() != expression_family_t::index
+                    && this->expression->this_family() != expression_family_t::function
                     && !is_member)
             {
                 this->__log(this, __c_t::argument_type_error, _title(this->atype));
@@ -6861,11 +6892,29 @@ namespace X_ROOT_NS::modules::compile {
                                                                                     target_name->variable : nullptr;
 
                 variable_type_t vt = aliased != nullptr? aliased->this_type() : variable_type_t::__default__;
-                if (aliased == nullptr || (vt != variable_type_t::local && vt != variable_type_t::param
-                                                                        && vt != variable_type_t::field))
+                bool alias = aliased != nullptr && (vt == variable_type_t::local || vt == variable_type_t::param
+                                                                                 || vt == variable_type_t::field);
+
+                // ref Int32 r = ref a[i]; ref Int32 r = ref o.f; ref Int32 r = ref M(); : r keeps the address.
+                if (!alias)
                 {
-                    __L(ref_local_not_variable);
-                    var_item->expression = nullptr;
+                    expression_family_t family = target != nullptr? target->this_family() : expression_family_t::__unknown__;
+                    bool addressable = family == expression_family_t::index || family == expression_family_t::function
+                            || (family == expression_family_t::binary
+                                && ((binary_expression_t *)target)->op() == operator_t::member_point)
+                            || (family == expression_family_t::name && aliased != nullptr);
+
+                    if (!addressable)
+                    {
+                        __L(ref_local_not_variable);
+                        var_item->expression = nullptr;
+                        continue;
+                    }
+
+                    if (__is_uncertain(var_item->variable->type_name))
+                        var_item->variable->type_name->type = target->get_type();
+
+                    set_ref_init(var_item->variable);
                     continue;
                 }
 
@@ -7091,6 +7140,9 @@ namespace X_ROOT_NS::modules::compile {
         switch ((walk_step_t)step)
         {
             case walk_step_t::default_:
+                if (this->is_ref)
+                    mark_ref_return(static_cast<return_statement_t *>(this->to_eobject()));
+
                 // A method that is a state machine gives the value to the task (see method_ast_node_t::__walk_iterator_end).
                 if (!__async_registered)
                 {
@@ -7201,6 +7253,23 @@ namespace X_ROOT_NS::modules::compile {
             {
                 type_t * return_type = this->expression->get_type();
                 type_t * method_type = method->type_name->type;
+
+                // A method that returns ref T: return ref x; is the address of x, that is a T.
+                if (type_t * element = ref_element_type(method_type))
+                {
+                    if (!this->is_ref)
+                    {
+                        this->__log(this, __c_t::method_ref_return_mismatch, method);
+                        return true;
+                    }
+
+                    method_type = element;
+                }
+                else if (this->is_ref)
+                {
+                    this->__log(this, __c_t::method_ref_return_mismatch, method);
+                    return true;
+                }
 
                 // The type of a lambda that is not converted to a delegate: the type that all the
                 // values that it returns are converted to (null and String: String, int and long:
@@ -9212,6 +9281,18 @@ namespace X_ROOT_NS::modules::compile {
                         // The arguments that an implicit operator converts to the types of the params.
                         convert_arguments(this->__context, context, this->arguments(),
                                                                     this->constructor);
+
+                        // The lambdas that are arguments are converted to the types of the params (new Progress<Int32>(v => ...)).
+                        if (this->arguments() != nullptr)
+                        {
+                            for (size_t index = 0, count = std::min((size_t)this->arguments()->size(),
+                                                    (size_t)this->constructor->param_count()); index < count; index++)
+                            {
+                                type_t * param_type = this->constructor->param_type_at(index).type();
+                                if (param_type != nullptr && !is_generic_param(param_type) && !has_generic_params(param_type))
+                                    bind_lambda_to_type(this->arguments()->at(index)->expression, param_type);
+                            }
+                        }
                     }
                 }
 
@@ -12046,7 +12127,10 @@ namespace X_ROOT_NS::modules::compile {
         if (this->get_method != nullptr)
         {
             this->get_method->name      = __to_method_name(_T("get"));
-            this->get_method->type_name = this->type_name;
+            // The getter of a ref property returns System.Ref<T> (the node of the getter has the type name).
+            if (!this->is_ref || this->get_method->type_name == nullptr)
+                this->get_method->type_name = this->type_name;
+
             this->get_method->decorate  = this->decorate;
             this->get_method->params    = this->params;
             this->get_method->relation_member = this;

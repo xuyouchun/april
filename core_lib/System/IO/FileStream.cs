@@ -138,6 +138,16 @@ public class FileStream : Stream
         Internal.File_Close(__handle);
     }
 
+    // A file that was not closed (a Dispose was forgotten) is closed when the object is collected: the handle is not lost.
+    public ~FileStream()
+    {
+        if (!__closed)
+        {
+            __closed = true;
+            Internal.File_Close(__handle);
+        }
+    }
+
     private Void __Check()
     {
         if (__closed)

@@ -202,6 +202,12 @@ namespace X_ROOT_NS::modules::exec {
         command_t ** __parse_normal_commands(bool fast);     // Parse commands.
         command_t ** __parse_normal_commands_(bool fast, exec_osr_t * osr = nullptr);    // Parse commands.
 
+        // The generic code of a number (T is an Int32 in this instance): the value of a param is loaded as a number, not copied through
+        // an address into a place of the stack (stack_alloc, push argument_addr, generic copy => push argument): the xils, the blocks and
+        // the switch tables are changed. (The number is what the operators of the number, that are inlined, take.)
+        void __specialize_generics(std::vector<const core::xil_base_t *> & xils, al::svector_t<core::method_xil_block_t, 10> & blocks,
+                                   std::deque<std::vector<byte_t>> & storage);
+
         // Puts the body of the callees of the calls in the xils (the inlining): the xils, the blocks and the switch tables are changed.
         void __expand_calls(std::vector<const core::xil_base_t *> & xils, al::svector_t<core::method_xil_block_t, 10> & blocks,
                             inline_state_t & state, exec_osr_t * osr);

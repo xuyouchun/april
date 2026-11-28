@@ -25,6 +25,16 @@ namespace X_ROOT_NS::modules::lang_cs {
         return __XPool.get_internal_type(vtype);
     }
 
+    // Returns whether the type is a number (an integer, a Single, a Double).
+    static bool __is_number_type(type_t * type)
+    {
+        if (type == nullptr)
+            return false;
+
+        vtype_t vtype = type->this_vtype();
+        return vtype >= vtype_t::int8_ && vtype <= vtype_t::double_;
+    }
+
     // Returns vtype of cs_condition_expression.
     vtype_t cs_condition_expression_t::get_vtype() const
     {
@@ -59,6 +69,15 @@ namespace X_ROOT_NS::modules::lang_cs {
         // Numbers of different types: both branches are converted to the type of the
         // whole expression.
         type_t * result_type = __numeric_result_type(value1(), value2());
+
+        // The value is used as a number of another type (Double d = flag ? a : b of Int32): each branch is converted to it, as the
+        // branches of numbers of different types are, there is no conversion after the join of the branches.
+        bool branches_converted = false;
+        if (env.type != nullptr && env.type != this->get_type() && __is_number_type(env.type) && __is_number_type(this->get_type()))
+        {
+            result_type = env.type;
+            branches_converted = true;
+        }
         // A generic param: the value of each branch is in the stack (a variable is loaded, a call returns it, default(T) is
         // read), like the value that a method returns.
         type_t * generic_type = this->get_type();
@@ -95,7 +114,7 @@ namespace X_ROOT_NS::modules::lang_cs {
 
             // The value is used as a number of another type.
             type_t * type = this->get_type();
-            if (env.dtype != xil_type_t::empty && type != nullptr && is_value_type(type)
+            if (!branches_converted && env.dtype != xil_type_t::empty && type != nullptr && is_value_type(type)
                 && env.type != nullptr && is_value_type(env.type))
             {
                 xil_type_t dtype = to_xil_type(type);

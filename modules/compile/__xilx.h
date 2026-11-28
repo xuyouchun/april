@@ -178,9 +178,9 @@ namespace X_ROOT_NS::modules::compile {
     public:
 
         // Constructor.
-        return_xilx_t(__region_t & region, expression_t * expression, bool leave = false)
+        return_xilx_t(__region_t & region, expression_t * expression, bool leave = false, bool is_ref = false)
             : __super_t(region)
-            , expression(expression), leave(leave) { }
+            , expression(expression), leave(leave), is_ref(is_ref) { }
 
         // Return expression.
         expression_t * expression;
@@ -188,6 +188,9 @@ namespace X_ROOT_NS::modules::compile {
         // Whether the return leaves protected blocks: the finally blocks run after the
         // value is computed, before the return.
         bool leave;
+
+        // return ref x; : the address of the expression is returned.
+        bool is_ref;
 
         // Writes xilx to a pool.
         virtual void write(__xw_context_t & ctx, xil_pool_t & pool) override;

@@ -38,6 +38,8 @@ public static class StringHelper
 
     public static String Text(Double value) => value.ToString();
 
+    public static String Text(Half value) => value.ToString();
+
     public static String Text(Object? value) => Object.ToString(value);
 
     // A hole that has a format or an alignment: {value,alignment:format} (the format is empty when there is none). The numbers use their ToString(format); an object that is

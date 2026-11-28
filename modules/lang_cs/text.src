@@ -271,7 +271,7 @@ $attributes: ($attribute | $_attribute_group) * ;
 
 # Method body: a block, or an expression (the body is the return of its value, or the expression
 # itself when the method returns nothing): int GetValue() => 10; , get => value; .
-$method_body: { $statement* } | => $expression \; | => throw $expression \; ;
+$method_body: { $statement* } | => ref? $expression \; | => throw $expression \; ;
 
 # Operators.
 $_operator:
@@ -288,7 +288,7 @@ $_operator:
 $method:
     $attributes
     $decorate
-    ret:$type_name? ~ ? (owner:$type_name .)?
+    ref? ret:$type_name? ~ ? (owner:$type_name .)?
     ( name | (implicit | explicit)? operator checked? ($_operator | conversion:$type_name) )
     $generic_params? \( $params? \) ( \: (base | this) \( $arguments? \) )?
     $generic_constraints
@@ -311,10 +311,10 @@ $_fake_method:
 $property:
     $attributes
     $decorate
-    ret:$type_name ((owner:$type_name .)? name | this [ $params ])
+    ref? ret:$type_name ((owner:$type_name .)? name | this [ $params ])
     ({
         $_fake_method *
-    } (= init:$expression \;)? | => $expression \; | => throw $expression \; )
+    } (= init:$expression \;)? | => ref? $expression \; | => throw $expression \; )
 ;
 
 # Event member.
@@ -445,7 +445,7 @@ $continue_st:   continue \; ;
 $throw_st:      throw $expression? \; ;
 
 # Return statement.
-$return_st:     return $expression? \; ;
+$return_st:     return (ref? $expression)? \; ;
 
 # Goto statement: goto label; , goto case 1; , goto default; .
 $goto_st:       goto (name | case $expression | default) \; ;

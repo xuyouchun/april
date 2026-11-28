@@ -218,6 +218,18 @@ namespace X_ROOT_NS::modules::rtlib {
             __append_libfunc(_T("File_Flush"), file_flush);
             __append_libfunc(_T("File_Close"), file_close);
             __append_libfunc(_T("File_Exists"), file_exists);
+            __append_libfunc(_T("Environment_ProcessId"), environment_process_id);
+            __append_libfunc(_T("Environment_GetVariable"), environment_get_variable);
+            __append_libfunc(_T("Environment_SetVariable"), environment_set_variable);
+            __append_libfunc(_T("Environment_Exit"), environment_exit);
+            __append_libfunc(_T("Environment_MachineName"), environment_machine_name);
+            __append_libfunc(_T("Environment_UserName"), environment_user_name);
+            __append_libfunc(_T("Process_Execute"), process_execute);
+            __append_libfunc(_T("File_Size"), file_size);
+            __append_libfunc(_T("File_ModifiedTicks"), file_modified_ticks);
+            __append_libfunc(_T("Path_Full"), path_full);
+            __append_libfunc(_T("Console_WriteError"), console_write_error);
+            __append_libfunc(_T("Console_WriteErrorLine"), console_write_error_line);
             __append_libfunc(_T("Directory_Exists"), directory_exists);
             __append_libfunc(_T("File_Delete"), file_delete);
             __append_libfunc(_T("File_Move"), file_move);
@@ -277,6 +289,29 @@ namespace X_ROOT_NS::modules::rtlib {
 
             __append_libfunc(_T("Math_Log"),                math_log);
             __append_libfunc(_T("Math_Log10"),              math_log10);
+            __append_libfunc(_T("Math_Log2"),               math_log2);
+
+            __append_libfunc(_T("Math_Exp"),                math_exp);
+            __append_libfunc(_T("Math_Exp2"),               math_exp2);
+            __append_libfunc(_T("Math_Cbrt"),               math_cbrt);
+
+            __append_libfunc(_T("Math_Floor"),              math_floor);
+            __append_libfunc(_T("Math_Ceiling"),            math_ceil);
+            __append_libfunc(_T("Math_Truncate"),           math_trunc);
+            __append_libfunc(_T("Math_Round"),              math_nearbyint);
+
+            __append_libfunc(_T("Math_Atan2"),              math_atan2);
+            __append_libfunc(_T("Math_Hypot"),              math_hypot);
+            __append_libfunc(_T("Math_Fmod"),               math_fmod);
+            __append_libfunc(_T("Math_Remainder"),          math_remainder);
+            __append_libfunc(_T("Math_NextAfter"),          math_nextafter);
+            __append_libfunc(_T("Math_CopySign"),           math_copysign);
+
+            __append_libfunc(_T("Math_Fma"),                math_fma);
+            __append_libfunc(_T("Math_DoubleToBits"),       math_double_to_bits);
+            __append_libfunc(_T("Math_DoubleFromBits"),     math_double_from_bits);
+            __append_libfunc(_T("Math_SingleToBits"),       math_single_to_bits);
+            __append_libfunc(_T("Math_SingleFromBits"),     math_single_from_bits);
         }
     };
 

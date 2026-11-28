@@ -1071,6 +1071,9 @@ namespace X_ROOT_NS::modules::compile {
         // A ref local variable is the name of a variable.
         ref_local_not_variable = 5325,
 
+        // return ref x; and a method that returns ref T.
+        method_ref_return_mismatch = 5327,
+
         // The type of the elements of new[] { ... } is one that all the elements are converted to.
         array_element_type_unknown = 5326,
 
@@ -2195,6 +2198,12 @@ namespace X_ROOT_NS::modules::compile {
 
         // Sets that it's a nullable type, e.g. int?.
         void set_nullable() { __nullable = true; }
+
+        // The type name is System.Ref<T>, the type that a method (the getter of a property) that returns ref T returns: the type is
+        // made when the types are confirmed, from the type name of T (the generic argument, or the type name that the node of a
+        // property has: ref_element).
+        bool is_ref_wrapper = false;
+        type_name_ast_node_t * ref_element = nullptr;
 
         // On commits it.
         virtual void on_commit() override;
@@ -3740,6 +3749,9 @@ namespace X_ROOT_NS::modules::compile {
         // The statement is the body of a method or of an accessor that is an expression (=> x;).
         bool is_arrow = false;
 
+        // return ref x; : the address of x is returned (the method returns System.Ref<T>).
+        bool is_ref = false;
+
         // Commits this node.
         virtual void on_commit() override;
 
@@ -5275,6 +5287,10 @@ namespace X_ROOT_NS::modules::compile {
 
         // Walks this node.
         virtual bool on_walk(ast_walk_context_t & context, int step, void * tag) override;
+
+        // ref Int32 this[Int32 i] => ref items[i]; : the getter returns the address (System.Ref<Int32>), the type of the
+        // property is the type.
+        bool is_ref = false;
 
     private:
         __el_t * __name_el = nullptr;

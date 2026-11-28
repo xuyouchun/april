@@ -24,6 +24,8 @@ last interfaces of the chain (as `Int32` does in .NET):
 |---|---|
 | `Int8`, `Int16`, `Int32`, `Int64` | `IBinaryInteger<T>`, `IMinMaxValue<T>`, `ISignedNumber<T>` |
 | `UInt8`, `UInt16`, `UInt32`, `UInt64` | `IBinaryInteger<T>`, `IMinMaxValue<T>`, `IUnsignedNumber<T>` |
+| `Single`, `Double` | `IFloatingPointIeee754<T>`, `IMinMaxValue<T>` |
+| `Char`, `Boolean`, `String`, `DateTime`, `TimeSpan`, `Decimal`, `Guid` | `IComparisonOperators<T, T, Boolean>` (`Char` has `IMinMaxValue<T>` too) |
 
 (`UInt8` is the Byte of .NET, `Int8` is the SByte; each of them has `IComparable<T>`, `IEquatable<T>` too.)
 
@@ -145,3 +147,39 @@ struct Meters
 * A tuple that has a custom struct as an item (`Tuple<S, S>`, with or without a generic parameter) does not keep it: the item
   is read as zero in the interpreter, and the native programs do not make it ("tuple item of a struct"). The items that are
   numbers, strings or classes, also through a generic parameter (`T.DivRem(a, b).Item1`), are good.
+
+## Floating point numbers
+
+`Single` and `Double` are `IFloatingPointIeee754<T>`: `IFloatingPoint<T>` (`Ceiling Floor Round Truncate`, the numbers that have a
+fraction, they are `INumber<T>` and `ISignedNumber<T>`), `IFloatingPointConstants<T>` (`E Pi Tau`), and the function interfaces
+`IExponentialFunctions` (`Exp Exp2 Exp10`), `ILogarithmicFunctions` (`Log Log2 Log10`), `IPowerFunctions` (`Pow`),
+`IRootFunctions` (`Sqrt Cbrt Hypot RootN`), `ITrigonometricFunctions` and `IHyperbolicFunctions`. Their own members are
+`Epsilon NaN PositiveInfinity NegativeInfinity NegativeZero Atan2 Ieee754Remainder ILogB ScaleB FusedMultiplyAdd BitIncrement
+BitDecrement Lerp`, and the conversions of `INumberBase<T>` (`CreateChecked`, `CreateSaturating`, `CreateTruncating`: a number is
+read as a `Double`, `Numerics.FloatConversions`; a NaN is an `OverflowException` when it is checked and 0 otherwise).
+`T.Sqrt(x)` of a generic `T : IFloatingPointIeee754<T>` is the one of the type: `Single` calls the one of `Double` and rounds.
+
+Their members are made by `tools/gen_float_members.py` (called by `tools/gen_numerics.py`), as those of the integers are.
+The functions are natives of the runtime library (`Math_Floor`, `Math_Exp2`, `Math_Atan2` ... in `modules/rtlib/math.cpp`).
+
+`x % y` of floating point numbers is the operator `op_Mod` of the type (the language has no code for it: the analysis of the
+operators looks for the operator of `Single` / `Double`); the sign of the result is that of `x`.
+
+## Math
+
+`Math` has `Max`, `Min`, `Clamp`, `Abs`, `Sign` and `DivRem` as generic methods (one for all the numbers; `Max` and `Min` need
+`IComparisonOperators<T, T, Boolean>`, so `Math.Max("a", "b")` and `Math.Max('x', 'y')` are there too; a NaN is the result when it is
+one of the values), and `Max(ref a, ref b)`, `Min(ref a, ref b)` that give the variable (see ref-returns.md). The functions of the
+real numbers (`Sqrt`, `Sin`, `Floor`, `Round(x, digits)`, `Atan2`, `Hypot`, ...) take and give `Double`, as the ones of the other
+platforms do; an integer is converted to `Double`. `Math.PI`, `Math.E`, `Math.Tau` are constants.
+
+## Speed of the generic code in the interpreter
+
+The code of a generic method is made for the types that it is used with. When `T` is a number (an integer, a Single, a Double, a Boolean, a
+Char) the interpreter does two things: the value of a param or of a local variable of type `T` is loaded as a number (`push argument`),
+not copied through its address to a place of the stack (`stack_alloc`, `push argument_addr`, `generic copy`: `method_parser_t::
+__specialize_generics`, `APRIL_SPECIALIZE=0` turns it off), and the operator that a constraint gives (`a > b` of
+`IComparisonOperators<T, T, Boolean>`) is the method of the number, that is small, so it is put in the xils of the caller by the inlining
+(`__static_call_target` resolves a static member of a generic param). `Math.Max(a, b)` of Int32: 1.3x of a method written for Int32
+(it was 3.9x); in the JIT and the native programs LLVM does it all. A call that gives a `T` cannot be a part of a text inside a generic
+method (`"v" + Larger(a, b)`: the program stops): the value is put in a variable first.

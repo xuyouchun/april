@@ -9,6 +9,11 @@
 
 import os
 import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from gen_float_members import FLOAT_TYPES, float_members
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 LIB = os.path.join(ROOT, 'core_lib', 'System')
@@ -413,12 +418,12 @@ def members(name, bits, signed, unsigned, minimum, maximum):
     return '\n\n'.join(out)
 
 
-def update_type_file(spec):
+def update_type_file(spec, make=members):
     name = spec[0]
     path = os.path.join(LIB, name + '.cs')
     text = open(path, encoding='utf-8', newline='').read()
     nl = '\r\n' if '\r\n' in text else '\n'
-    body = members(*spec).replace('\n', nl)
+    body = make(*spec).replace('\n', nl)
 
     block = BEGIN + nl + nl + body + nl + nl + END
 
@@ -447,12 +452,24 @@ def update_types_file():
         assert pattern.search(text), name
         text = pattern.sub(lambda m: wanted, text, count=1)
 
+    # The floating point types.
+    for name, bits, maximum, min_normal, epsilon in FLOAT_TYPES:
+        wanted = ('public partial struct %(T)s : IComparable<%(T)s>, IEquatable<%(T)s>, IEquality, IStringable, IFormattable, '
+                  'Numerics.IFloatingPointIeee754<%(T)s>, IMinMaxValue<%(T)s>') % dict(T=name)
+
+        pattern = re.compile(r'public partial struct %s : [^\r\n]*' % name)
+        assert pattern.search(text), name
+        text = pattern.sub(lambda m: wanted, text, count=1)
+
     open(path, 'w', encoding='utf-8', newline='').write(text)
 
 
 if __name__ == '__main__':
     for spec in TYPES:
         update_type_file(spec)
+
+    for spec in FLOAT_TYPES:
+        update_type_file(spec, float_members)
 
     update_types_file()
     print('done')

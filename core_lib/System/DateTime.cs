@@ -23,7 +23,7 @@ public enum DayOfWeek : Int32
 // A point of time, from 0001-01-01 00:00:00 to 9999-12-31 23:59:59.9999999, in the Gregorian calendar, in ticks of 100
 // nanoseconds since the beginning of the year 1. All the times are UTC: the library has no time zones and no local time,
 // so there is no DateTime.Now, no Kind and no ToLocalTime. The text of a time is the one of the invariant culture.
-public struct DateTime : IComparable<DateTime>, IEquatable<DateTime>, IEquality, IStringable
+public struct DateTime : IComparable<DateTime>, IEquatable<DateTime>, IEquality, IStringable, Numerics.IComparisonOperators<DateTime, DateTime, Boolean>
 {
     private const Int64 MaxTicks = 3155378975999999999;
 
@@ -232,32 +232,76 @@ public struct DateTime : IComparable<DateTime>, IEquatable<DateTime>, IEquality,
     // MM/dd/yyyy HH:mm:ss (the general format of the invariant culture).
     public String ToString() => ToString("G");
 
-    // The formats: G (MM/dd/yyyy HH:mm:ss), d (MM/dd/yyyy), T (HH:mm:ss), s (yyyy-MM-ddTHH:mm:ss) and O (yyyy-MM-ddTHH:mm:ss.fffffffZ: the
-    // time is UTC).
+    // The format is a letter (G MM/dd/yyyy HH:mm:ss, g, d MM/dd/yyyy, D, f, F, t HH:mm, T HH:mm:ss, s yyyy-MM-ddTHH:mm:ss, u,
+    // O yyyy-MM-ddTHH:mm:ss.fffffffZ: the time is UTC, R, M, Y) or a pattern (yyyy MM dd HH hh mm ss fff tt ddd dddd MMM MMMM 'text': see
+    // Globalization.DateTimeFormat). The names are the English ones.
     public String ToString(String? format)
     {
         String f = format == null || format.Length == 0 ? "G" : format;
 
-        String date = __Pad(Month, 2) + "/" + __Pad(Day, 2) + "/" + __Pad(Year, 4);
-        String isoDate = __Pad(Year, 4) + "-" + __Pad(Month, 2) + "-" + __Pad(Day, 2);
-        String time = __Pad(Hour, 2) + ":" + __Pad(Minute, 2) + ":" + __Pad(Second, 2);
+        return Globalization.DateTimeFormat.Format(f, Year, Month, Day, (Int32)DayOfWeek, Hour, Minute, Second, __ticks % TimeSpan.TicksPerSecond);
+    }
 
-        if (f == "G")
-            return date + " " + time;
+    public String ToString(String? format, IFormatProvider? provider) => ToString(format);
 
-        if (f == "d")
-            return date;
+    ////////// ////////// ////////// ////////// //////////
+    // Reading a text
 
-        if (f == "T")
-            return time;
+    // The time of a text: the formats of ToString (MM/dd/yyyy HH:mm:ss, yyyy-MM-ddTHH:mm:ss, ...), the names of the months in English. A
+    // FormatException when the text is not one of them.
+    public static DateTime Parse(String text)
+    {
+        DateTime result;
+        if (!TryParse(text, out result))
+            throw new FormatException();
 
-        if (f == "s")
-            return isoDate + "T" + time;
+        return result;
+    }
 
-        if (f == "O")
-            return isoDate + "T" + time + "." + __Pad((Int32)(__ticks % TimeSpan.TicksPerSecond), 7) + "Z";
+    public static DateTime Parse(String text, IFormatProvider? provider) => Parse(text);
 
-        throw new FormatException();
+    public static Boolean TryParse(String? text, out DateTime result)
+    {
+        result = MinValue;
+        if (text == null)
+            return false;
+
+        String t = text.Trim();
+        String[] patterns = Globalization.DateTimeFormat.ParsePatterns;
+
+        for (Int32 k = 0; k < patterns.Length; k++)
+        {
+            if (TryParseExact(t, patterns[k], null, out result))
+                return true;
+        }
+
+        return false;
+    }
+
+    public static Boolean TryParse(String? text, IFormatProvider? provider, out DateTime result) => TryParse(text, out result);
+
+    // The time of a text that is as the format (a letter or a pattern) says.
+    public static DateTime ParseExact(String text, String format, IFormatProvider? provider)
+    {
+        DateTime result;
+        if (!TryParseExact(text, format, provider, out result))
+            throw new FormatException();
+
+        return result;
+    }
+
+    public static Boolean TryParseExact(String? text, String format, IFormatProvider? provider, out DateTime result)
+    {
+        result = MinValue;
+        if (text == null || format == null)
+            return false;
+
+        Globalization.DateTimeParts parts = new Globalization.DateTimeParts();
+        if (!Globalization.DateTimeFormat.TryParse(text, format, parts) || !Globalization.DateTimeFormat.Valid(parts))
+            return false;
+
+        result = new DateTime(parts.Year, parts.Month, parts.Day, parts.Hour, parts.Minute, parts.Second).AddTicks(parts.Fraction);
+        return true;
     }
 
     // The number with zeros before it, up to the width.

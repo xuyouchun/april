@@ -1169,6 +1169,8 @@ namespace X_ROOT_NS::modules::lang_cs {
     {
         if (token->value == __TokenValue(k_throw))
             __throw = true;
+        else if (token->value == __TokenValue(k_ref))
+            __ref = true;
     }
 
     __ApplyAst(method_body, node, args)
@@ -1194,6 +1196,7 @@ namespace X_ROOT_NS::modules::lang_cs {
                 // => expression; is the body of "return expression;".
                 auto * st = this->template __new_ast<return_st_ast_node_t>();
                 st->is_arrow = true;
+                st->is_ref = __ref;
                 st->set_child(return_st_ast_node_t::__expression__, node);
                 st->on_commit();
 
@@ -1216,6 +1219,14 @@ namespace X_ROOT_NS::modules::lang_cs {
                 __throw = true;
                 break;
 
+            case __TokenValue(k_ref):
+                if (__type_seen)
+                    __ref_arrow = true;
+                else
+                    __ref_ret = true;
+
+                break;
+
             case __TokenValue(name):
                 __This->set_name(this->__to_name(token), token);
                 break;
@@ -1236,7 +1247,11 @@ namespace X_ROOT_NS::modules::lang_cs {
 
             case __AstValue(type_name):
                 if (al::starts_with(args.flag, _T("r")))         // ret
+                {
                     __This->set_child(__Type::__type_name__, node);
+                    __ret_node = (type_name_ast_node_t *)node;
+                    __type_seen = true;
+                }
                 else if (al::starts_with(args.flag, _T("o")))    // owner
                     __This->set_child(__Type::__owner_type_name__, node);
                 break;
@@ -1267,6 +1282,7 @@ namespace X_ROOT_NS::modules::lang_cs {
                 {
                     auto * return_st = this->template __new_ast<return_st_ast_node_t>();
                     return_st->is_arrow = true;
+                    return_st->is_ref = __ref_arrow;
                     return_st->set_child(return_st_ast_node_t::__expression__, node);
                     return_st->on_commit();
                     st = return_st;
@@ -1279,6 +1295,11 @@ namespace X_ROOT_NS::modules::lang_cs {
                 getter->token_value = cs_token_value_t::k_get;
                 getter->set_name(this->__to_name(_T("get")), nullptr);
                 getter->set_child(_fake_method_ast_node_t::__body__, body);
+
+                // ref Type Name => ref x; : the getter returns System.Ref<Type>.
+                if (__ref_ret && __ret_node != nullptr)
+                    getter->set_child(_fake_method_ast_node_t::__type_name__, this->__make_ref_type_name_of(__ret_node));
+
                 getter->on_commit();
 
                 __This->set_child(__Type::__get_method__, getter);
@@ -1289,6 +1310,14 @@ namespace X_ROOT_NS::modules::lang_cs {
                 switch (((_fake_method_ast_node_t *)node)->token_value)
                 {
                     case cs_token_value_t::k_get:
+                        // ref Type Name { get { return ref x; } } : the getter returns System.Ref<Type>.
+                        if (__ref_ret && __ret_node != nullptr)
+                        {
+                            ((_fake_method_ast_node_t *)node)->set_child(_fake_method_ast_node_t::__type_name__,
+                                                                    this->__make_ref_type_name_of(__ret_node));
+                            ((_fake_method_ast_node_t *)node)->on_commit();
+                        }
+
                         __This->set_child_with_check(__Type::__get_method__, node,
                                 __cc_t::duplicate, _T("property method"), _T("get"));
                         break;
@@ -1314,7 +1343,10 @@ namespace X_ROOT_NS::modules::lang_cs {
         }
     }
 
-    __OnCompleted(property, args) { }
+    __OnCompleted(property, args)
+    {
+        __This->is_ref = __ref_ret;
+    }
 
     ////////// ////////// ////////// ////////// //////////
     // event
@@ -2197,7 +2229,11 @@ namespace X_ROOT_NS::modules::lang_cs {
     ////////// ////////// ////////// ////////// //////////
     // return_st
 
-    __ApplyToken(return_st, token, args) { }
+    __ApplyToken(return_st, token, args)
+    {
+        if (token->value == __TokenValue(k_ref))
+            __This->is_ref = true;
+    }
 
     __ApplyAst(return_st, node, args)
     {
@@ -2785,6 +2821,10 @@ namespace X_ROOT_NS::modules::lang_cs {
                 __This->set_operator_checked();
                 break;
 
+            case __TokenValue(k_ref):       // ref Type Method(): the method returns System.Ref<Type>
+                __ref_ret = true;
+                break;
+
             case __TokenValue(k_implicit):  // implicit operator T(S s)
                 __This->set_conversion_kind(true);
                 break;
@@ -2847,6 +2887,14 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     __OnCompleted(method, args)
     {
+        // ref Type Method(): the type that it returns is System.Ref<Type>, the address of a Type.
+        if (__ref_ret)
+        {
+            auto * type_name = (type_name_ast_node_t *)__This->child_at(__Type::__type_name__);
+            if (type_name != nullptr)
+                __This->set_child(__Type::__type_name__, this->__make_ref_type_name(type_name));
+        }
+
         if (__operator_ast_node == nullptr)
             return;
 

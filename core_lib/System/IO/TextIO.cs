@@ -14,7 +14,7 @@ namespace IO;
 // Reads the text of a stream. The bytes that are left in the stream are read and decoded when the first read is made (it keeps
 // the code simple: a character made of many bytes is never cut), then the text is given line by line. A Unicode mark at the
 // beginning is not part of the text.
-public class StreamReader : IDisposable
+public class StreamReader : TextReader
 {
     private Stream __stream;
     private Encoding __encoding;
@@ -46,21 +46,28 @@ public class StreamReader : IDisposable
     }
 
     // The next character, -1 at the end.
-    public Int32 Read()
+    public override Int32 Read()
     {
         __Load();
         return __Next();
     }
 
+    // The next character that is not read, -1 at the end.
+    public override Int32 Peek()
+    {
+        __Load();
+        return __position >= __text.Length? -1 : (Int32)__text[__position];
+    }
+
     // The next line without its end (\n or \r\n), null at the end.
-    public String? ReadLine()
+    public override String? ReadLine()
     {
         __Load();
         return __Line();
     }
 
     // All the text that is left.
-    public String ReadToEnd()
+    public override String ReadToEnd()
     {
         __Load();
         return __Rest();
@@ -78,14 +85,9 @@ public class StreamReader : IDisposable
         return __Rest();
     }
 
-    public Void Close()
+    public override Void Close()
     {
         __stream.Close();
-    }
-
-    public Void Dispose()
-    {
-        Close();
     }
 
     private Int32 __Next()
@@ -164,7 +166,7 @@ public class StreamReader : IDisposable
 ////////// ////////// ////////// ////////// //////////
 
 // Writes text to a stream: the text is kept until Flush (or Close), when it is encoded and written.
-public class StreamWriter : IDisposable
+public class StreamWriter : TextWriter
 {
     private Stream __stream;
     private Encoding __encoding;
@@ -197,7 +199,7 @@ public class StreamWriter : IDisposable
         set { __autoFlush = value; }
     }
 
-    public Void Write(String? value)
+    public override Void Write(String? value)
     {
         if (value != null)
             __buffer.Append(value);
@@ -206,22 +208,7 @@ public class StreamWriter : IDisposable
             Flush();
     }
 
-    public Void Write(Char value) => Write(value.ToString());
-
-    public Void Write(Int32 value) => Write(value.ToString());
-
-    public Void Write(Int64 value) => Write(value.ToString());
-
-    public Void Write(Double value) => Write(value.ToString());
-
-    public Void Write(Boolean value) => Write(value.ToString());
-
-    public Void WriteLine()
-    {
-        Write("\n");
-    }
-
-    public Void WriteLine(String? value)
+    public override Void WriteLine(String? value)
     {
         __buffer.Append(value == null ? "" : value);
         __buffer.Append("\n");
@@ -231,7 +218,7 @@ public class StreamWriter : IDisposable
     }
 
     // Encodes the text that was written and writes it to the stream.
-    public Void Flush()
+    public override Void Flush()
     {
         if (__buffer.Length > 0)
         {
@@ -273,14 +260,9 @@ public class StreamWriter : IDisposable
         await __stream.FlushAsync();
     }
 
-    public Void Close()
+    public override Void Close()
     {
         Flush();
         __stream.Close();
-    }
-
-    public Void Dispose()
-    {
-        Close();
     }
 }

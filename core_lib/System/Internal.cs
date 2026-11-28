@@ -557,6 +557,65 @@ internal static class Internal
     [Internal]
     public static extern Double Math_Log10(Double val);
 
+    [Internal]
+    public static extern Double Math_Log2(Double val);
+
+    [Internal]
+    public static extern Double Math_Exp(Double val);
+
+    [Internal]
+    public static extern Double Math_Exp2(Double val);
+
+    [Internal]
+    public static extern Double Math_Cbrt(Double val);
+
+    [Internal]
+    public static extern Double Math_Floor(Double val);
+
+    [Internal]
+    public static extern Double Math_Ceiling(Double val);
+
+    [Internal]
+    public static extern Double Math_Truncate(Double val);
+
+    // The nearest integer; the middle of two integers is rounded to the even one.
+    [Internal]
+    public static extern Double Math_Round(Double val);
+
+    [Internal]
+    public static extern Double Math_Atan2(Double y, Double x);
+
+    [Internal]
+    public static extern Double Math_Hypot(Double x, Double y);
+
+    [Internal]
+    public static extern Double Math_Fmod(Double x, Double y);
+
+    [Internal]
+    public static extern Double Math_Remainder(Double x, Double y);
+
+    [Internal]
+    public static extern Double Math_NextAfter(Double x, Double toward);
+
+    [Internal]
+    public static extern Double Math_CopySign(Double x, Double sign);
+
+    [Internal]
+    public static extern Double Math_Fma(Double x, Double y, Double z);
+
+    // The bits of a Double (a Single, that is given as a Double); the number of the bits.
+    [Internal]
+    public static extern Int64 Math_DoubleToBits(Double val);
+
+    [Internal]
+    public static extern Double Math_DoubleFromBits(Int64 bits);
+
+    [Internal]
+    public static extern Int32 Math_SingleToBits(Double val);
+
+    [Internal]
+    public static extern Double Math_SingleFromBits(Int32 bits);
+
     // Threads: see thread_manager.cpp. The time is in milliseconds, -1 is for ever.
 
     // Starts the thread of the object (a System.Threading.Thread, that runs its __Entry), returns its id.
@@ -648,6 +707,48 @@ internal static class Internal
 
     [Internal]
     public static extern Boolean File_Exists(String path);
+
+    [Internal]
+    public static extern Int32 Environment_ProcessId();
+
+    // The value of a variable of the environment, null if there is none.
+    [Internal]
+    public static extern String? Environment_GetVariable(String name);
+
+    // Sets (a null value removes) a variable of the environment: 0 when it is done.
+    [Internal]
+    public static extern Int32 Environment_SetVariable(String name, String? value);
+
+    [Internal]
+    public static extern Void Environment_Exit(Int32 code);
+
+    [Internal]
+    public static extern String Environment_MachineName();
+
+    [Internal]
+    public static extern String Environment_UserName();
+
+    // Runs a command with the shell and waits for it: "code\n" and what it wrote to the standard output; null when it could not be started.
+    [Internal]
+    public static extern String? Process_Execute(String command);
+
+    // The size of a file, -1 if there is none.
+    [Internal]
+    public static extern Int64 File_Size(String path);
+
+    // The time of the last write, UTC, in ticks since 1970-01-01, -1 if there is none.
+    [Internal]
+    public static extern Int64 File_ModifiedTicks(String path);
+
+    // The absolute path, without . and ..
+    [Internal]
+    public static extern String Path_Full(String path);
+
+    [Internal]
+    public static extern Void Console_WriteError(String value);
+
+    [Internal]
+    public static extern Void Console_WriteErrorLine(String value);
 
     [Internal]
     public static extern Boolean Directory_Exists(String path);

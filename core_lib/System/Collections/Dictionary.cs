@@ -94,6 +94,52 @@ public class Dictionary<TKey, TValue> : IDictionary<TKey, TValue>
 
     public Boolean ContainsKey(TKey key) => __find(key) >= 0;
 
+    // Adds a key, returns false (and changes nothing) if it is in the dictionary already.
+    public Boolean TryAdd(TKey key, TValue value)
+    {
+        if (__find(key) >= 0)
+            return false;
+
+        __insert(key, value, true);
+        return true;
+    }
+
+    // The value of the key, the default value of the type (or the value that is given) if there is no one.
+    public TValue GetValueOrDefault(TKey key)
+    {
+        Int32 index = __find(key);
+        return index < 0? __defaultValue : __values[index];
+    }
+
+    public TValue GetValueOrDefault(TKey key, TValue defaultValue)
+    {
+        Int32 index = __find(key);
+        return index < 0? defaultValue : __values[index];
+    }
+
+    // Whether a key has the value (the values are compared by the default equality of the type).
+    public Boolean ContainsValue(TValue value)
+    {
+        IEqualityComparer<TValue> comparer = EqualityComparer<TValue>.Default;
+
+        for (Int32 i = 0; i < __count; i++)
+        {
+            if (__hashes[i] >= 0 && comparer.Equals(__values[i], value))
+                return true;
+        }
+
+        return false;
+    }
+
+    // Removes the key, returns its value in the out param: false if there is no one.
+    public Boolean Remove(TKey key, out TValue value)
+    {
+        Int32 index = __find(key);
+        value = index < 0? __defaultValue : __values[index];
+
+        return index >= 0 && Remove(key);
+    }
+
     // Gets the value of the key, returns false if there is no one.
     public Boolean TryGetValue(TKey key, [MaybeNullWhen(false)] out TValue value)
     {

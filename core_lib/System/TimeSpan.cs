@@ -8,7 +8,7 @@
 
 // A length of time, positive or negative, in ticks: a tick is 100 nanoseconds. The range is about 29000 years each way
 // (Int64). A result that is out of the range is an OverflowException.
-public struct TimeSpan : IComparable<TimeSpan>, IEquatable<TimeSpan>, IEquality, IStringable
+public struct TimeSpan : IComparable<TimeSpan>, IEquatable<TimeSpan>, IEquality, IStringable, Numerics.IComparisonOperators<TimeSpan, TimeSpan, Boolean>
 {
     public const Int64 TicksPerMillisecond = 10000;
 

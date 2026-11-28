@@ -3806,6 +3806,10 @@ namespace X_ROOT_NS::modules::core {
                 if (is_type_compatible(argument_type, param_type)
                         || find_user_conversion(argument_type, param_type, false, false) != nullptr)
                     return __member_compare_t::match;
+
+                // A constant that holds in the type of the param (F(1) of F(UInt64 x)).
+                if (atype.constant != nullptr && is_constant_compatible(atype.constant, param_type))
+                    return __member_compare_t::match;
             }
 
             return __member_compare_t::not_match;
@@ -5219,6 +5223,10 @@ namespace X_ROOT_NS::modules::core {
                 if (type1 != type2)
                     return false;
             }
+
+            // M<T>(T a) and M<T>(ref T a) are two methods.
+            if (p1->ptype != p2->ptype)
+                return false;
         }
 
         return true;
@@ -5276,6 +5284,11 @@ namespace X_ROOT_NS::modules::core {
                     // A static constructor never duplicates an instance constructor.
                     if ((method->trait == method_trait_t::static_constructor)
                             != (((method_t *)member)->trait == method_trait_t::static_constructor))
+                        return false;
+
+                    // A destructor never duplicates a constructor that has no params.
+                    if ((method->trait == method_trait_t::destructor)
+                            != (((method_t *)member)->trait == method_trait_t::destructor))
                         return false;
 
                     // The conversions (operator T(S s)) that convert the same type are two when they make other types.
@@ -7532,6 +7545,12 @@ namespace X_ROOT_NS::modules::core {
         return __get_specified_type(__CoreTypeName(CoreType_TPtr), __tptr_type);
     }
 
+    // Returns System.Ref<> type.
+    general_type_t * xpool_t::get_tref_type()
+    {
+        return __get_specified_type(__CoreTypeName(CoreType_TRef), __tref_type);
+    }
+
     // Returns System.Delegate type.
     general_type_t * xpool_t::get_delegate_type()
     {
@@ -9568,8 +9587,19 @@ namespace X_ROOT_NS::modules::core {
     {
         switch (get_ftype())
         {
-            case __ftype_t::method:
-                return get_method()->get_type();
+            case __ftype_t::method: {
+                type_t * type = get_method()->get_type();
+
+                // A method that returns ref T (System.Ref<T>): the call is a T, that is a variable.
+                if (type != nullptr && type->this_gtype() == gtype_t::generic)
+                {
+                    generic_type_t * generic = (generic_type_t *)type;
+                    if (generic->template_ == __XPool.get_tref_type() && generic->args.size() == 1)
+                        return (type_t *)generic->args[0];
+                }
+
+                return type;
+            }
 
             case __ftype_t::variable: {
                 type_t * type = get_variable()->get_type();

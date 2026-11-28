@@ -111,6 +111,17 @@ namespace X_ROOT_NS::modules::compile {
     const char_t * lower_new_of_generic_param(ast_context_t & cctx, ast_walk_context_t & wctx,
                                                         new_expression_t * exp, generic_param_t * param);
 
+    // The T of a System.Ref<T> (what a method that returns ref T returns), null when the type is not one.
+    type_t * ref_element_type(type_t * type);
+
+    // The ref local variables that keep an address (ref Int32 r = ref a[i];): they are not another name of a variable.
+    void set_ref_init(variable_t * variable);
+    bool is_ref_init(variable_t * variable);
+
+    // The return statements that are return ref x; : the address of x is returned.
+    void mark_ref_return(const void * statement);
+    bool is_ref_return(const void * statement);
+
     // A ref local variable (ref Int32 r = ref x;) is another name of the variable x: the names of r are those of x.
     void set_ref_alias(variable_t * variable, variable_t * target);
     variable_t * ref_alias_of(variable_t * variable);

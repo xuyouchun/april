@@ -330,6 +330,22 @@ namespace X_ROOT_NS::modules::core {
 
     //-------- ---------- ---------- ---------- ----------
 
+    // Impl for System.Ref<>: the address of a value of any type (a method that returns ref T returns it), a pointer
+    // like System.Ptr<> whatever the type is. The compiler makes the code that reads and writes the value.
+    class __t_ref_type_impl_t : public __tcore_type_impl_t<vtype_t::ptr_>
+    {
+        typedef __tcore_type_impl_t<vtype_t::ptr_> __super_t;
+
+    public:
+        using __super_t::__super_t;
+
+        static const char_t type_name[];
+    };
+
+    const char_t __t_ref_type_impl_t::type_name[] = __CoreTypeName(CoreType_TRef);
+
+    //-------- ---------- ---------- ---------- ----------
+
     // Impl for attribute type.
     class __attribute_type_impl_base_t : public __tcore_type_impl_t<vtype_t::mobject_>
     {
@@ -916,6 +932,7 @@ namespace X_ROOT_NS::modules::core {
             __impls.append<__void_type_impl_t>();
             __impls.append<__ptr_type_impl_t>();
             __impls.append<__t_ptr_type_impl_t>();
+            __impls.append<__t_ref_type_impl_t>();
             __impls.append<__int8_type_impl_t>();
             __impls.append<__uint8_type_impl_t>();
             __impls.append<__int16_type_impl_t>();

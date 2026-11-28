@@ -1,0 +1,61 @@
+# What the system library has besides the basics
+
+This page lists what was added to `core_lib/System` after the first collections (see also algorithms.md, generic-math.md, span.md,
+ref-returns.md). Each item has a test in `test/unittest/core_lib/System/` (or `collection/`, `basic/`, `math/`).
+
+## Numbers
+
+| Type | |
+|---|---|
+| `Math`, `MathF` | generic `Max/Min/Clamp/Abs/Sign/DivRem`, `ref` `Max/Min`; the functions of `Double`; `MathF` is the same for `Single` |
+| `Single`, `Double` | `IFloatingPointIeee754<T>`: rounding, functions, constants, `CreateChecked/Saturating/Truncating`; `%` |
+| `Half` | 16 bit floating point (`(Half)1.5f`, `(Single)h`), the operators and the comparison, `FromBits`/`ToBits` |
+| `Complex` | two Doubles: the operators, `Exp Log Pow Sqrt Sin Cos Tan Sinh ... Asin Acos Atan`, `FromPolarCoordinates` |
+| `BigInteger` | any size: `+ - * / % << >> & \| ^ ~`, `DivRem`, `Pow`, `ModPow`, `GreatestCommonDivisor`, `Parse`, `ToString("D" / "X")`, bytes; Karatsuba and Knuth D |
+| `Int128`, `UInt128` | 128 bit integers (they wrap), the same operators, `Parse`, `ToString("X")`, bits |
+| `BitOperations` | `PopCount LeadingZeroCount TrailingZeroCount Log2 IsPow2 RoundUpToPowerOf2 RotateLeft RotateRight` |
+| `BitConverter` | the bytes and the bits of the numbers (`DoubleToInt64Bits`: natives `Math_DoubleToBits`) |
+| `Convert` | numbers in a base (2 to 36), hexadecimal, base 64, `ToInt32(Double)` (rounds to even) |
+| `Random` | xoshiro256**: `Next`, `NextInt64`, `NextDouble`, `NextBytes`, `NextGaussian` |
+
+## Text, dates, culture
+
+* `String`: `StringComparison` (ordinal, ignoring case), `Split` with options and several separators, `IndexOfAny`, `Trim(Char)`, `Join` of a
+  collection. `Char`: `IsPunctuation IsSymbol IsControl IsSeparator IsAscii*`, `ConvertToUtf32`.
+* `DateTime.ToString` takes the letters (`G g d D f F t T s u O R M Y`) and the patterns (`yyyy MM dd HH hh mm ss fff tt ddd MMMM 'text'`);
+  `Parse`, `TryParse`, `ParseExact`, `TryParseExact`. `DateOnly`, `TimeOnly`, `TimeZoneInfo` (UTC only: there are no local times).
+* `CultureInfo` (the invariant one, and `en-US`: the same symbols), `DateTimeFormatInfo` (the English names). Other cultures are a
+  `CultureNotFoundException`; the comparison of text is ordinal.
+* `Guid` (`NewGuid`, `Parse`, `ToString("N" "D" "B" "P")`), `Version`, `HashCode`.
+
+## IO and the system
+
+* `TextWriter` / `TextReader` are the base of `StreamWriter`, `StreamReader`, `StringWriter`, `StringReader`. `Console.Out`, `Console.Error`,
+  `Console.In`, `Console.SetOut/SetError/SetIn` (what `Console.Write` makes goes to the writer that was set).
+* `BinaryWriter` / `BinaryReader` (little endian, strings with the count of the bytes in 7 bit form), `FileInfo`, `DirectoryInfo`,
+  `File.GetLastWriteTimeUtc`, `Path.GetFullPath`.
+* `Memory<T>`, `ReadOnlyMemory<T>`, `ArrayPool<T>.Shared`, `Buffer.BlockCopy/ByteLength`.
+* `Environment`: `ProcessId`, `MachineName`, `UserName`, `GetEnvironmentVariable`, `SetEnvironmentVariable`, `ExpandEnvironmentVariables`, `Exit`.
+* `Process.Start(file, arguments)` runs the command to its end with the shell (`StandardOutput`, `ExitCode`); a process that goes on while the
+  program does is not here. `Debug` (`Assert`, `Fail`, `WriteLine`: they write to `Console.Error` and raise `AssertionFailedException`),
+  `Debugger.IsAttached` (false), `IProgress<T>`, `Progress<T>`.
+* A `FileStream` or a `Socket` that was not closed is closed when it is collected (destructors).
+
+## Not here
+
+`Marshal`, `GCHandle`, `Process` that runs along the program, the local time zones, other cultures, `System.Text.Json`, `Cryptography`,
+`Compression`, `Xml`, `Channels`, `WebSockets`.
+
+## Language things that this work fixed
+
+* Constants in arguments: `F(1)` of `F(UInt64 x)`, `new P(1, 2)` of `P(UInt8 a, Int16 b)` (the constant converts to the type that holds it).
+* A lambda is an argument of a constructor: `new Progress<Int32>(v => ...)`.
+* `a == b` of two classes that have no operator is the comparison of the references.
+* `x % y` of floating point numbers.
+* A struct `this` passed as an argument, converted ((Int64)this), or returned is copied like the value of a variable.
+* An indexer of a struct that a property gives (`h.Items[1]`), and a property that gives a `Span<T>` with a ref indexer.
+* The cast of a user conversion to another number ((Double)(Single)half); a conditional that is used as a number of another type
+  (`Double d = flag ? a : b` of Int32).
+* A destructor and a constructor without params of one class; `s == null` of a struct (a delegate) is an error (it crashed).
+* `Console.WriteLine(UInt64)` had no end of line.
+* Members of the current type with the name of the member of another type (`Double.IsNaN(x)` in a type that has `IsNaN`).

@@ -812,7 +812,7 @@ namespace X_ROOT_NS::modules::compile {
 
         // In protected regions, a leave command is inserted before the return, after the
         // value of the expression.
-        append_xilx<return_xilx_t>(ctx, expression, !suspend && __need_leave(ctx));
+        append_xilx<return_xilx_t>(ctx, expression, !suspend && __need_leave(ctx), is_ref_return(this));
     }
 
     // Returns exit type.

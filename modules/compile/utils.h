@@ -186,6 +186,11 @@ namespace X_ROOT_NS::modules::compile {
     bool is_scoped_pointer(expression_t * exp);
 
     // Compiles assign expression.
+    // Compiles the address of an expression that is a variable, a field, an element, a ref param or the result of a method that
+    // returns ref T: ref x. When it is returned (return ref x;) the variable must live after the method: it is not a local
+    // variable, nor a param that is not a ref.
+    void compile_ref_operand(__cctx_t & ctx, xil_pool_t & pool, expression_t * exp, bool returned = false);
+
     void compile_assign(__cctx_t & ctx, xil_pool_t & pool, local_variable_t * var,
                                                            expression_t * exp);
 

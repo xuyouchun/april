@@ -305,6 +305,16 @@ public class Socket : IDisposable
         Close();
     }
 
+    // A socket that was not closed is closed when the object is collected.
+    public ~Socket()
+    {
+        if (!__closed)
+        {
+            __closed = true;
+            Internal.Socket_Close(__handle);
+        }
+    }
+
     private Void __Check()
     {
         if (__closed)

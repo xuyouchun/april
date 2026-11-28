@@ -20,4 +20,68 @@ public static class Environment
 
     // The number of the processors of the machine.
     public static Int32 ProcessorCount => Internal.Environment_ProcessorCount();
+
+    // The id of the process.
+    public static Int32 ProcessId => Internal.Environment_ProcessId();
+
+    public static String MachineName => Internal.Environment_MachineName();
+
+    public static String UserName => Internal.Environment_UserName();
+
+    public static Boolean Is64BitProcess => true;
+
+    // The current directory (the one that the relative paths are from).
+    public static String CurrentDirectory => IO.Directory.GetCurrentDirectory();
+
+    // The value of a variable of the environment, null if there is none.
+    public static String? GetEnvironmentVariable(String name)
+    {
+        if (name == null || name.Length == 0)
+            throw new ArgumentException();
+
+        return Internal.Environment_GetVariable(name);
+    }
+
+    // Sets a variable of the environment of the process (a null or empty value removes it).
+    public static Void SetEnvironmentVariable(String name, String? value)
+    {
+        if (name == null || name.Length == 0 || name.Contains('='))
+            throw new ArgumentException();
+
+        if (Internal.Environment_SetVariable(name, value == null || value.Length == 0? null : value) != 0)
+            throw new InvalidOperationException("the variable could not be set");
+    }
+
+    // The text with the names of the variables of the environment between % (%PATH%) replaced by their values.
+    public static String ExpandEnvironmentVariables(String text)
+    {
+        String result = "";
+        Int32 k = 0;
+
+        while (k < text.Length)
+        {
+            Int32 end = text[k] == '%'? text.IndexOf('%', k + 1) : -1;
+            if (end > k + 1)
+            {
+                String? value = Internal.Environment_GetVariable(text.Substring(k + 1, end - k - 1));
+                if (value != null)
+                {
+                    result += value;
+                    k = end + 1;
+                    continue;
+                }
+            }
+
+            result += text[k].ToString();
+            k++;
+        }
+
+        return result;
+    }
+
+    // Ends the process with the code (the files that are open and the output are flushed by the system).
+    public static Void Exit(Int32 exitCode)
+    {
+        Internal.Environment_Exit(exitCode);
+    }
 }

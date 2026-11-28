@@ -17,6 +17,19 @@ public partial struct Boolean
 
     public Int32 GetHashCode() => Primitives.Hash(this);
 
+    // False is before True.
+    public static Boolean operator ==(Boolean left, Boolean right) => left == right;
+
+    public static Boolean operator !=(Boolean left, Boolean right) => left != right;
+
+    public static Boolean operator <(Boolean left, Boolean right) => !left && right;
+
+    public static Boolean operator >(Boolean left, Boolean right) => left && !right;
+
+    public static Boolean operator <=(Boolean left, Boolean right) => !left || right;
+
+    public static Boolean operator >=(Boolean left, Boolean right) => left || !right;
+
     public String ToString()
     {
         if (this)

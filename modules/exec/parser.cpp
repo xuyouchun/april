@@ -200,6 +200,227 @@ namespace X_ROOT_NS::modules::exec {
         return size;
     }
 
+    static bool __specialize_enabled()
+    {
+        static const bool enabled = []() {
+            const char * value = std::getenv("APRIL_SPECIALIZE");
+            return value == nullptr || std::atoi(value) != 0;
+        }();
+
+        return enabled;
+    }
+
+    // The xil type of a number or a boolean or a character; empty for the others.
+    static xil_type_t __number_xil_type(vtype_t vtype)
+    {
+        switch (vtype)
+        {
+            case vtype_t::int8_:    return xil_type_t::int8;
+            case vtype_t::uint8_:   return xil_type_t::uint8;
+            case vtype_t::int16_:   return xil_type_t::int16;
+            case vtype_t::uint16_:  return xil_type_t::uint16;
+            case vtype_t::int32_:   return xil_type_t::int32;
+            case vtype_t::uint32_:  return xil_type_t::uint32;
+            case vtype_t::int64_:   return xil_type_t::int64;
+            case vtype_t::uint64_:  return xil_type_t::uint64;
+            case vtype_t::float_:   return xil_type_t::float_;
+            case vtype_t::double_:  return xil_type_t::double_;
+            case vtype_t::bool_:    return xil_type_t::bool_;
+            case vtype_t::char_:    return xil_type_t::char_;
+            default:                return xil_type_t::empty;
+        }
+    }
+
+    void method_parser_t::__specialize_generics(std::vector<const xil_base_t *> & xils, al::svector_t<method_xil_block_t, 10> & blocks,
+                                                std::deque<std::vector<byte_t>> & storage)
+    {
+        if (!__specialize_enabled())
+            return;
+
+        const size_t count = xils.size();
+
+        bool any = false;
+        for (size_t i = 0; i < count && !any; i++)
+        {
+            any = command_of(xils[i]) == xil_command_t::copy
+                    && ((const copy_xil_t *)xils[i])->copy_type() == xil_copy_type_t::generic_copy;
+        }
+
+        if (!any)
+            return;
+
+        // The places that a jump, a switch or a block goes to (nothing that is dropped can be one of them).
+        std::vector<uint8_t> targets(count + 1, 0);
+        std::set<exec_switch_table_t *> tables;
+
+        for (size_t i = 0; i < count; i++)
+        {
+            if (command_of(xils[i]) != xil_command_t::jmp)
+                continue;
+
+            const jmp_xil_t * jmp = (const jmp_xil_t *)xils[i];
+
+            if (jmp->model() == xil_jmp_model_t::switch_)
+            {
+                exec_switch_table_t * table = __creating_ctx->switch_manager.get_table(jmp->tbl());
+                if (table == nullptr || !tables.insert(table).second)
+                    continue;
+
+                for (int k = 0; k < table->row_count; k++)
+                {
+                    int64_t t = (int64_t)i + table->rows[k].step;
+                    if (t >= 0 && t <= (int64_t)count)
+                        targets[t] = 1;
+                }
+
+                int64_t t = (int64_t)i + table->default_step;
+                if (t >= 0 && t <= (int64_t)count)
+                    targets[t] = 1;
+            }
+            else
+            {
+                int64_t t = (int64_t)i + jmp->step();
+                if (t >= 0 && t <= (int64_t)count)
+                    targets[t] = 1;
+            }
+        }
+
+        for (const method_xil_block_t & block : blocks)
+        {
+            if (block.xil_start <= count)   targets[block.xil_start] = 1;
+            if (block.xil_end <= count)     targets[block.xil_end] = 1;
+            if (block.entry_point <= count) targets[block.entry_point] = 1;
+        }
+
+        std::vector<uint8_t> dropped(count, 0);
+        std::vector<const xil_base_t *> replaced(count, nullptr);
+        bool changed = false;
+
+        for (size_t j = 1; j < count; j++)
+        {
+            if (command_of(xils[j]) != xil_command_t::copy)
+                continue;
+
+            const copy_xil_t * copy = (const copy_xil_t *)xils[j];
+            if (copy->copy_type() != xil_copy_type_t::generic_copy)
+                continue;
+
+            xil_copy_kind_t kind = copy->copy_kind();
+            if (kind != xil_copy_kind_t::reverse && kind != xil_copy_kind_t::ret)
+                continue;
+
+            // stack_alloc {T}, push argument_addr (local_addr), generic copy {T} reverse: the value of the variable is pushed.
+            // push argument_addr (local_addr), generic copy {T} ret: the same (the value that is returned).
+            const bool reverse = kind == xil_copy_kind_t::reverse;
+            if (reverse && j < 2)
+                continue;
+
+            const xil_base_t * address = xils[j - 1];
+            if (command_of(address) != xil_command_t::push || dropped[j - 1] || targets[j] != 0)
+                continue;
+
+            const push_xil_t * push = (const push_xil_t *)address;
+            xil_storage_type_t stype = push->stype();
+            if (stype != xil_storage_type_t::argument_addr && stype != xil_storage_type_t::local_addr)
+                continue;
+
+            if (stype == xil_storage_type_t::argument_addr && push->get_identity() == XIL_CALLING_BOTTOM_IDENTITY)
+                continue;
+
+            if (reverse)
+            {
+                const xil_base_t * alloc = xils[j - 2];
+                if (command_of(alloc) != xil_command_t::new_ || ((const new_xil_t *)alloc)->new_type() != xil_new_type_t::stack_alloc
+                        || dropped[j - 2] || targets[j - 1] != 0)
+                    continue;
+            }
+
+            rt_type_t * type = __creating_ctx->get_type(copy->type_ref());
+            if (type == nullptr)
+                continue;
+
+            xil_type_t dtype = __number_xil_type(type->get_vtype(__creating_ctx->env));
+            if (dtype == xil_type_t::empty)
+                continue;
+
+            storage.emplace_back(sizeof(push_xil_t) + 4, 0);
+            push_xil_t * clone = new (storage.back().data()) push_xil_t(
+                stype == xil_storage_type_t::argument_addr? xil_storage_type_t::argument : xil_storage_type_t::local, dtype
+            );
+
+            clone->set_identity(push->get_identity());
+
+            replaced[j] = clone;
+            dropped[j - 1] = 1;
+
+            if (reverse)
+                dropped[j - 2] = 1;
+
+            changed = true;
+        }
+
+        if (!changed)
+            return;
+
+        // The new xils, and the jumps, the switch tables and the blocks that go to the new places.
+        std::vector<const xil_base_t *> expanded;
+        std::vector<int32_t> map(count + 1, 0);
+
+        for (size_t i = 0; i < count; i++)
+        {
+            map[i] = (int32_t)expanded.size();
+
+            if (dropped[i])
+                continue;
+
+            expanded.push_back(replaced[i] != nullptr? replaced[i] : xils[i]);
+        }
+
+        map[count] = (int32_t)expanded.size();
+
+        std::set<exec_switch_table_t *> remapped;
+
+        for (size_t i = 0; i < count; i++)
+        {
+            if (command_of(xils[i]) != xil_command_t::jmp || dropped[i])
+                continue;
+
+            const jmp_xil_t * jmp = (const jmp_xil_t *)xils[i];
+
+            if (jmp->model() == xil_jmp_model_t::switch_)
+            {
+                exec_switch_table_t * table = __creating_ctx->switch_manager.get_table(jmp->tbl());
+                if (table == nullptr || !remapped.insert(table).second)
+                    continue;
+
+                auto remap = [&](int32_t step) -> int32_t { return map[i + step] - map[i]; };
+
+                for (int k = 0; k < table->row_count; k++)
+                    table->rows[k].step = remap(table->rows[k].step);
+
+                table->default_step = remap(table->default_step);
+                continue;
+            }
+
+            int32_t step = map[i + jmp->step()] - map[i];
+            if (step != jmp->step())
+            {
+                storage.emplace_back(sizeof(jmp_xil_t) + 4, 0);
+                jmp_xil_t * clone = new (storage.back().data()) jmp_xil_t(jmp->model(), step);
+                expanded[map[i]] = clone;
+            }
+        }
+
+        for (method_xil_block_t & block : blocks)
+        {
+            if (block.xil_start <= count)   block.xil_start = (uint32_t)map[block.xil_start];
+            if (block.xil_end <= count)     block.xil_end = (uint32_t)map[block.xil_end];
+            if (block.entry_point <= count) block.entry_point = (uint32_t)map[block.entry_point];
+        }
+
+        xils = std::move(expanded);
+    }
+
     void method_parser_t::__expand_calls(std::vector<const xil_base_t *> & xils, al::svector_t<method_xil_block_t, 10> & blocks,
                                          inline_state_t & state, exec_osr_t * osr_in)
     {
@@ -820,6 +1041,11 @@ namespace X_ROOT_NS::modules::exec {
 
         // The profile of the commands (APRIL_EXEC_PROFILE) wants a command for each xil: no superinstructions then.
         const bool profile = exec_profile_enabled();
+
+        // The generic code of a number: the params are loaded as numbers (the operators of the number are inlined then).
+        std::deque<std::vector<byte_t>> specialized_storage;
+        if (!profile && __exec_method != nullptr)
+            __specialize_generics(xils, block_array, specialized_storage);
 
         // The xils of the method (the index of a xil in the method is the one that the profile of a call has).
         const size_t orig_count = xils.size();

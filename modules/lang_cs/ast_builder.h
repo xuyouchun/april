@@ -53,6 +53,53 @@ namespace X_ROOT_NS::modules::lang_cs {
                 name_unit_t(this->__to_name(name), nullptr)
             );
         }
+
+        // The type name System.Ref<T> of the type name of a node: what the getter of a property that returns ref T returns (the
+        // node is the one of the type of the property).
+        type_name_ast_node_t * __make_ref_type_name_of(type_name_ast_node_t * element)
+        {
+            auto * general = this->template __new_ast<general_type_name_ast_node_t>();
+            general->is_ref_wrapper = true;
+            general->ref_element = element;
+            general->on_commit();
+
+            auto * type_name = this->template __new_ast<type_name_ast_node_t>();
+            type_name->set_child(type_name_ast_node_t::__underlying__, general);
+            type_name->on_commit();
+
+            return type_name;
+        }
+
+        // The type name System.Ref<T> of a type name T: what a method (or the getter of a property) that returns ref T returns,
+        // the address of a T.
+        type_name_ast_node_t * __make_ref_type_name(ast_node_t * element)
+        {
+            auto * arg = this->template __new_ast<generic_arg_ast_node_t>();
+            arg->set_child(generic_arg_ast_node_t::__type_name__, element);
+            arg->on_commit();
+
+            auto * args = this->template __new_ast<generic_args_ast_node_t>();
+            args->append_child(generic_args_ast_node_t::__generic_args__, arg);
+            args->on_commit();
+
+            auto * unit = this->template __new_ast<name_unit_ast_node_t>();
+            unit->name = this->__to_name(_T("Ref"));
+            unit->set_child(name_unit_ast_node_t::__generic_args__, args);
+            unit->on_commit();
+
+            auto * general = this->template __new_ast<general_type_name_ast_node_t>();
+            general->append_child(general_type_name_ast_node_t::__units__, this->__to_name_unit_ast(_T("System")));
+            general->append_child(general_type_name_ast_node_t::__units__, unit);
+            general->set_global_type(global_type_t::global);
+            general->is_ref_wrapper = true;
+            general->on_commit();
+
+            auto * type_name = this->template __new_ast<type_name_ast_node_t>();
+            type_name->set_child(type_name_ast_node_t::__underlying__, general);
+            type_name->on_commit();
+
+            return type_name;
+        }
     };
 
     ////////// ////////// ////////// ////////// //////////
@@ -311,6 +358,7 @@ namespace X_ROOT_NS::modules::lang_cs {
     __Builder(method_body)
 
         bool __throw = false;       // => throw expression;
+        bool __ref = false;         // => ref expression;
 
     __EndBuilder
 
@@ -320,6 +368,10 @@ namespace X_ROOT_NS::modules::lang_cs {
     __Builder(property)
 
         bool __throw = false;       // Type Name => throw expression;
+        bool __ref_ret = false;     // ref Type Name: the getter returns the address (System.Ref<Type>)
+        bool __ref_arrow = false;   // Type Name => ref expression;
+        bool __type_seen = false;   // The type of the property was read: a ref after it is the one of the arrow.
+        type_name_ast_node_t * __ret_node = nullptr;    // The node of the type of the property.
 
     __EndBuilder
 
@@ -585,6 +637,7 @@ namespace X_ROOT_NS::modules::lang_cs {
     __Builder(method)
 
         _operator_ast_node_t * __operator_ast_node = nullptr;
+        bool __ref_ret = false;     // ref Type Method(): it returns System.Ref<Type>
 
     __EndBuilder
 

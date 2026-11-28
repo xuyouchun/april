@@ -26,6 +26,56 @@ public abstract class Array : Object
     }
 
     public static Array<T> New<T>(Int32 length) => default(Array<T>);
+
+    // The algorithms of the arrays are those of Collections.Algorithms, on the span of the whole array.
+
+    public static Void Sort<T>(T[] array) where T : IComparable<T> => Collections.Algorithms.Sort<T>(new Span<T>(array));
+
+    public static Void Sort<T>(T[] array, Comparison<T> comparison) => Collections.Algorithms.Sort<T>(new Span<T>(array), comparison);
+
+    public static Void Sort<T, TComparer>(T[] array, TComparer comparer) where TComparer : Collections.IComparer<T>
+        => Collections.Algorithms.Sort<T, TComparer>(new Span<T>(array), comparer);
+
+    public static Void StableSort<T>(T[] array) where T : IComparable<T> => Collections.Algorithms.StableSort<T>(new Span<T>(array));
+
+    public static Void StableSort<T>(T[] array, Comparison<T> comparison)
+        => Collections.Algorithms.StableSort<T>(new Span<T>(array), comparison);
+
+    // (Reverse and Contains of an array are those of Linq: Collections.Algorithms.Reverse(span), Collections.Algorithms.Contains.)
+
+    public static Int32 IndexOf<T>(T[] array, T value) where T : IEquatable<T> => Collections.Algorithms.IndexOf<T>(new Span<T>(array), value);
+
+    public static Int32 LastIndexOf<T>(T[] array, T value) where T : IEquatable<T>
+        => Collections.Algorithms.LastIndexOf<T>(new Span<T>(array), value);
+
+    // The index of the value in an array that is sorted; when there is none, the complement (~) of the index where it would be.
+    public static Int32 BinarySearch<T>(T[] array, T value) where T : IComparable<T>
+        => Collections.Algorithms.BinarySearch<T>(new Span<T>(array), value);
+
+    // Sets all the items to the value.
+    public static Void Fill<T>(T[] array, T value) => new Span<T>(array).Fill(value);
+
+    // Sets all the items to the default value of the type.
+    public static Void Clear<T>(T[] array) => new Span<T>(array).Clear();
+
+    // Copies the count of items of the source to the destination (the arrays can be the same one).
+    public static Void Copy<T>(T[] source, T[] destination, Int32 count)
+        => new Span<T>(source, 0, count).CopyTo(new Span<T>(destination));
+
+    // A new array of the length with the items of the array that fit it.
+    public static T[] Resized<T>(T[] array, Int32 length)
+    {
+        if (length < 0)
+            throw new OutOfRangeException();
+
+        T[] result = new T[length];
+        Int32 n = array == null? 0 : (array.Length < length? array.Length : length);
+
+        for (Int32 k = 0; k < n; k++)
+            result[k] = array[k];
+
+        return result;
+    }
 }
 
 ////////// ////////// ////////// ////////// //////////

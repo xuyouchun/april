@@ -431,4 +431,158 @@ namespace Numerics
         // The number of the bits that are needed to hold the value (with the sign, if it is signed).
         Int32 GetShortestBitLength();
     }
+
+    ////////// ////////// ////////// ////////// //////////
+
+    // The numbers that have a fraction: floating point numbers.
+
+    // The constants of the numbers that are not integers.
+    public interface IFloatingPointConstants<TSelf> : INumberBase<TSelf>
+        where TSelf : IFloatingPointConstants<TSelf>
+    {
+        static abstract TSelf E { get; }
+
+        static abstract TSelf Pi { get; }
+
+        static abstract TSelf Tau { get; }
+    }
+
+    // The numbers that have a fraction (they are signed).
+    public interface IFloatingPoint<TSelf> :
+            INumber<TSelf>,
+            ISignedNumber<TSelf>
+        where TSelf : IFloatingPoint<TSelf>
+    {
+        // The smallest integer that is not smaller than the value.
+        static abstract TSelf Ceiling(TSelf x);
+
+        // The largest integer that is not larger than the value.
+        static abstract TSelf Floor(TSelf x);
+
+        // The nearest integer; a value that is in the middle of two integers is rounded to the even one.
+        static abstract TSelf Round(TSelf x);
+
+        // The integer part of the value (the fraction is cut).
+        static abstract TSelf Truncate(TSelf x);
+    }
+
+    public interface IExponentialFunctions<TSelf> : INumberBase<TSelf>
+        where TSelf : IExponentialFunctions<TSelf>
+    {
+        static abstract TSelf Exp(TSelf x);
+
+        static abstract TSelf Exp2(TSelf x);
+
+        static abstract TSelf Exp10(TSelf x);
+    }
+
+    public interface ILogarithmicFunctions<TSelf> : INumberBase<TSelf>
+        where TSelf : ILogarithmicFunctions<TSelf>
+    {
+        static abstract TSelf Log(TSelf x);
+
+        static abstract TSelf Log(TSelf x, TSelf newBase);
+
+        static abstract TSelf Log2(TSelf x);
+
+        static abstract TSelf Log10(TSelf x);
+    }
+
+    public interface IPowerFunctions<TSelf> : INumberBase<TSelf>
+        where TSelf : IPowerFunctions<TSelf>
+    {
+        static abstract TSelf Pow(TSelf x, TSelf y);
+    }
+
+    public interface IRootFunctions<TSelf> : INumberBase<TSelf>
+        where TSelf : IRootFunctions<TSelf>
+    {
+        static abstract TSelf Cbrt(TSelf x);
+
+        static abstract TSelf Hypot(TSelf x, TSelf y);
+
+        static abstract TSelf RootN(TSelf x, Int32 n);
+
+        static abstract TSelf Sqrt(TSelf x);
+    }
+
+    public interface ITrigonometricFunctions<TSelf> : INumberBase<TSelf>
+        where TSelf : ITrigonometricFunctions<TSelf>
+    {
+        static abstract TSelf Sin(TSelf x);
+
+        static abstract TSelf Cos(TSelf x);
+
+        static abstract TSelf Tan(TSelf x);
+
+        static abstract TSelf Asin(TSelf x);
+
+        static abstract TSelf Acos(TSelf x);
+
+        static abstract TSelf Atan(TSelf x);
+    }
+
+    public interface IHyperbolicFunctions<TSelf> : INumberBase<TSelf>
+        where TSelf : IHyperbolicFunctions<TSelf>
+    {
+        static abstract TSelf Sinh(TSelf x);
+
+        static abstract TSelf Cosh(TSelf x);
+
+        static abstract TSelf Tanh(TSelf x);
+
+        static abstract TSelf Asinh(TSelf x);
+
+        static abstract TSelf Acosh(TSelf x);
+
+        static abstract TSelf Atanh(TSelf x);
+    }
+
+    // The numbers of the standard IEEE 754 (Single, Double).
+    public interface IFloatingPointIeee754<TSelf> :
+            IExponentialFunctions<TSelf>,
+            IFloatingPoint<TSelf>,
+            IFloatingPointConstants<TSelf>,
+            IHyperbolicFunctions<TSelf>,
+            ILogarithmicFunctions<TSelf>,
+            IPowerFunctions<TSelf>,
+            IRootFunctions<TSelf>,
+            ITrigonometricFunctions<TSelf>
+        where TSelf : IFloatingPointIeee754<TSelf>
+    {
+        // The smallest value that is larger than 0.
+        static abstract TSelf Epsilon { get; }
+
+        static abstract TSelf NaN { get; }
+
+        static abstract TSelf NegativeInfinity { get; }
+
+        static abstract TSelf NegativeZero { get; }
+
+        static abstract TSelf PositiveInfinity { get; }
+
+        // The angle of the point (x, y) from the axis x, in radians.
+        static abstract TSelf Atan2(TSelf y, TSelf x);
+
+        // The remainder of the division as the standard has it: left - right * Round(left / right).
+        static abstract TSelf Ieee754Remainder(TSelf left, TSelf right);
+
+        // The exponent of the value (its base 2 logarithm, rounded down) as an integer.
+        static abstract Int32 ILogB(TSelf x);
+
+        // x * 2^n.
+        static abstract TSelf ScaleB(TSelf x, Int32 n);
+
+        // x * y + z, with one rounding.
+        static abstract TSelf FusedMultiplyAdd(TSelf left, TSelf right, TSelf addend);
+
+        // The value that is nearest to x and larger (smaller) than it.
+        static abstract TSelf BitIncrement(TSelf x);
+
+        static abstract TSelf BitDecrement(TSelf x);
+
+        // The linear interpolation: x + (y - x) * amount.
+        static virtual TSelf Lerp(TSelf x, TSelf y, TSelf amount) => x + (y - x) * amount;
+    }
+
 }

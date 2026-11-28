@@ -3,13 +3,17 @@
 
 #include <cstdio>
 #include <cerrno>
+#include <chrono>
 #include <filesystem>
 #include <iostream>
 #include <map>
 #include <mutex>
 
+#include <cstdlib>
+
 #ifdef _WIN32
     #include <io.h>
+    #include <process.h>
 #else
     #include <unistd.h>
 #endif
@@ -601,6 +605,185 @@ namespace X_ROOT_NS::modules::rtlib {
         });
 
         ctx.return_<const rt_char_t *>(found? __string_of(text) : nullptr);
+    }
+
+    // File_Size(path): the size of the file, -1 if there is none. File_ModifiedTicks(path): the time of the last write, UTC, in ticks of
+    // 100 nanoseconds since 1970-01-01, -1 if there is none.
+    void file_size(rtlib_context_t & ctx)
+    {
+        fs::path path = __path_of(*ctx.args<__path_args_t>()->path);
+        int64_t result = -1;
+
+        __blocking([&] {
+            std::error_code error;
+            auto size = fs::file_size(path, error);
+            if (!error)
+                result = (int64_t)size;
+        });
+
+        ctx.return_<int64_t>(result);
+    }
+
+    void file_modified_ticks(rtlib_context_t & ctx)
+    {
+        fs::path path = __path_of(*ctx.args<__path_args_t>()->path);
+        int64_t result = -1;
+
+        __blocking([&] {
+            std::error_code error;
+            auto time = fs::last_write_time(path, error);
+            if (error)
+                return;
+
+            // The clock of the files to the clock of the system.
+            auto now_file = fs::file_time_type::clock::now();
+            auto now_system = std::chrono::system_clock::now();
+            auto system_time = now_system + std::chrono::duration_cast<std::chrono::system_clock::duration>(time - now_file);
+
+            result = (int64_t)std::chrono::duration_cast<std::chrono::duration<int64_t, std::ratio<1, 10000000>>>(
+                system_time.time_since_epoch()).count();
+        });
+
+        ctx.return_<int64_t>(result);
+    }
+
+    // Path_Full(path): the absolute path, without . and ..
+    void path_full(rtlib_context_t & ctx)
+    {
+        fs::path path = __path_of(*ctx.args<__path_args_t>()->path);
+        std::error_code error;
+
+        ctx.return_<const rt_char_t *>(__string_of(fs::absolute(path, error).lexically_normal().wstring()));
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // Environment, Process
+
+    namespace
+    {
+        struct __two_strings_args_t
+        {
+            rstring_t   first;
+            rstring_t   second;
+        };
+
+        struct __exit_args_t
+        {
+            rint32_t    code;
+        };
+    }
+
+    // Environment_ProcessId(): the id of the process.
+    void environment_process_id(rtlib_context_t & ctx)
+    {
+        #ifdef _WIN32
+        ctx.return_<int32_t>((int32_t)_getpid());
+        #else
+        ctx.return_<int32_t>((int32_t)getpid());
+        #endif
+    }
+
+    // Environment_GetVariable(name): the value of the variable of the environment, null if there is none.
+    void environment_get_variable(rtlib_context_t & ctx)
+    {
+        const rt_char_t * name = *ctx.args<__path_args_t>()->path;
+        std::string key = fs::path(name == nullptr? std::wstring() : to_host_string(name, rt_string_length(name))).string();
+
+        const char * value = std::getenv(key.c_str());
+        ctx.return_<const rt_char_t *>(value == nullptr? nullptr : __string_of(fs::path(std::string(value)).wstring()));
+    }
+
+    // Environment_SetVariable(name, value): sets the variable (a null value removes it); 0 when it is done.
+    void environment_set_variable(rtlib_context_t & ctx)
+    {
+        __two_strings_args_t * args = ctx.args<__two_strings_args_t>();
+        const rt_char_t * name = *args->first, * value = *args->second;
+
+        std::string key = fs::path(name == nullptr? std::wstring() : to_host_string(name, rt_string_length(name))).string();
+        std::string text = value == nullptr? std::string() : fs::path(to_host_string(value, rt_string_length(value))).string();
+
+        #ifdef _WIN32
+        int result = _putenv_s(key.c_str(), text.c_str());
+        #else
+        int result = value == nullptr? unsetenv(key.c_str()) : setenv(key.c_str(), text.c_str(), 1);
+        #endif
+
+        ctx.return_<int32_t>(result == 0? 0 : -1);
+    }
+
+    // Environment_Exit(code): ends the process.
+    void environment_exit(rtlib_context_t & ctx)
+    {
+        std::cout.flush();
+        std::wcout.flush();
+        std::exit((int)*ctx.args<__exit_args_t>()->code);
+    }
+
+    // Process_Execute(command): runs the command with the shell, waits for it to end, gives "code\n" and what it wrote to the standard
+    // output; null when it could not be started.
+    void process_execute(rtlib_context_t & ctx)
+    {
+        const rt_char_t * command = *ctx.args<__path_args_t>()->path;
+        std::string line = fs::path(command == nullptr? std::wstring() : to_host_string(command, rt_string_length(command))).string();
+
+        std::string output;
+        int code = -1;
+        bool started = false;
+
+        __blocking([&] {
+            std::cout.flush();
+
+            #ifdef _WIN32
+            FILE * pipe = _popen(("\"" + line + "\"").c_str(), "r");
+            #else
+            FILE * pipe = popen(line.c_str(), "r");
+            #endif
+
+            if (pipe == nullptr)
+                return;
+
+            started = true;
+
+            char buffer[4096];
+            size_t n;
+            while ((n = fread(buffer, 1, sizeof(buffer), pipe)) > 0)
+                output.append(buffer, n);
+
+            #ifdef _WIN32
+            code = _pclose(pipe);
+            #else
+            int status = pclose(pipe);
+            code = (status != -1 && WIFEXITED(status))? WEXITSTATUS(status) : status;
+            #endif
+        });
+
+        if (!started)
+        {
+            ctx.return_<const rt_char_t *>(nullptr);
+            return;
+        }
+
+        std::wstring text = std::to_wstring(code) + L"\n" + fs::path(output).wstring();
+        ctx.return_<const rt_char_t *>(__string_of(text));
+    }
+
+    // Environment_MachineName(), Environment_UserName(): the names of the machine and of the user.
+    void environment_machine_name(rtlib_context_t & ctx)
+    {
+        const char * name = std::getenv("COMPUTERNAME");
+        if (name == nullptr)
+            name = std::getenv("HOSTNAME");
+
+        ctx.return_<const rt_char_t *>(__string_of(fs::path(std::string(name == nullptr? "localhost" : name)).wstring()));
+    }
+
+    void environment_user_name(rtlib_context_t & ctx)
+    {
+        const char * name = std::getenv("USERNAME");
+        if (name == nullptr)
+            name = std::getenv("USER");
+
+        ctx.return_<const rt_char_t *>(__string_of(fs::path(std::string(name == nullptr? "" : name)).wstring()));
     }
 
     // Directory_Current(): the current directory.

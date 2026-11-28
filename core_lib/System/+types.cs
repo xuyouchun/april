@@ -71,35 +71,35 @@ public partial struct UInt64 : IComparable<UInt64>, IEquatable<UInt64>, IEqualit
 ////////// ////////// ////////// ////////// //////////
 
 [Internal]
-public partial struct String : IComparable<String>, IEquatable<String>, IEquality, IStringable
+public partial struct String : IComparable<String>, IEquatable<String>, IEquality, IStringable, Numerics.IComparisonOperators<String, String, Boolean>
 {
 };
 
 ////////// ////////// ////////// ////////// //////////
 
 [Internal]
-public partial struct Boolean : IComparable<Boolean>, IEquatable<Boolean>, IEquality, IStringable
+public partial struct Boolean : IComparable<Boolean>, IEquatable<Boolean>, IEquality, IStringable, Numerics.IComparisonOperators<Boolean, Boolean, Boolean>
 {
 };
 
 ////////// ////////// ////////// ////////// //////////
 
 [Internal]
-public partial struct Char : IComparable<Char>, IEquatable<Char>, IEquality, IStringable
+public partial struct Char : IComparable<Char>, IEquatable<Char>, IEquality, IStringable, Numerics.IComparisonOperators<Char, Char, Boolean>, IMinMaxValue<Char>
 {
 };
 
 ////////// ////////// ////////// ////////// //////////
 
 [Internal]
-public partial struct Single : IComparable<Single>, IEquatable<Single>, IEquality, IStringable, IFormattable
+public partial struct Single : IComparable<Single>, IEquatable<Single>, IEquality, IStringable, IFormattable, Numerics.IFloatingPointIeee754<Single>, IMinMaxValue<Single>
 {
 };
 
 ////////// ////////// ////////// ////////// //////////
 
 [Internal]
-public partial struct Double : IComparable<Double>, IEquatable<Double>, IEquality, IStringable, IFormattable
+public partial struct Double : IComparable<Double>, IEquatable<Double>, IEquality, IStringable, IFormattable, Numerics.IFloatingPointIeee754<Double>, IMinMaxValue<Double>
 {
 };
 
@@ -115,6 +115,16 @@ public partial struct Ptr : IEquatable<Ptr>
 
 [Internal]
 public partial struct Ptr<T> where T : unmanaged
+{
+
+};
+
+////////// ////////// ////////// ////////// //////////
+
+// The address of a value: what a method that returns ref T returns (ref Int32 Pick(ref Int32 a, ref Int32 b)). It is not
+// written by the programs: the compiler makes it, and reads or writes the value that it is the address of.
+[Internal]
+public partial struct Ref<T>
 {
 
 };

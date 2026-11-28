@@ -67,6 +67,9 @@ public static class Path
     }
 
     // The name after the last separator.
+    // The absolute path of a path (the current directory is put before a relative one; . and .. are taken away).
+    public static String GetFullPath(String path) => Internal.Path_Full(path);
+
     public static String GetFileName(String path)
     {
         Int32 k = __LastSeparator(path);
@@ -123,6 +126,17 @@ public static class Path
 public static class File
 {
     public static Boolean Exists(String path) => Internal.File_Exists(path);
+
+    // The time of the last write, UTC (FileNotFoundException if there is no file).
+    public static DateTime GetLastWriteTimeUtc(String path)
+    {
+        Int64 ticks = Internal.File_ModifiedTicks(path);
+        if (ticks < 0)
+            throw new FileNotFoundException("could not find the file '" + path + "'");
+
+        return DateTime.UnixEpoch.AddTicks(ticks);
+    }
+
 
     public static Void Delete(String path)
     {

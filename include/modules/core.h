@@ -52,6 +52,7 @@ namespace X_ROOT_NS::modules::core {
     #define CoreType_Object       _T("Object")
     #define CoreType_Ptr          _T("Ptr")
     #define CoreType_TPtr         _T("Ptr<>")
+    #define CoreType_TRef         _T("Ref<>")
     #define CoreType_Attribute    _T("Attribute")
     #define CoreType_Array        _T("Array")
     #define CoreType_TArray       _T("Array<>")
@@ -2388,6 +2389,10 @@ namespace X_ROOT_NS::modules::core {
         // The method of the argument that is a lambda, nullptr for the others: the types of its
         // params and its return type are given by the type of the param that takes it.
         method_t * lambda = nullptr;
+
+        // The expression of the argument when it can be a constant integer (the constant converts to the type of a param that holds its
+        // value: F(1) of F(UInt64 x), new P(1, 2) of P(UInt8 a, Int16 b)), nullptr for the others.
+        expression_t * constant = nullptr;
 
         // Converts to a string.
         operator string_t() const;
@@ -5392,6 +5397,9 @@ namespace X_ROOT_NS::modules::core {
         // Returns System.Ptr<> type.
         general_type_t * get_tptr_type();
 
+        // Returns System.Ref<> type: what a method that returns ref T returns (the address of a T).
+        general_type_t * get_tref_type();
+
         // Returns System.Delegate type.
         general_type_t * get_delegate_type();
 
@@ -5518,6 +5526,7 @@ namespace X_ROOT_NS::modules::core {
         type_name_t      __struct_type_name;
         general_type_t * __ptr_type         = nullptr;
         general_type_t * __tptr_type        = nullptr;
+        general_type_t * __tref_type        = nullptr;
         general_type_t * __delegate_type    = nullptr;
         general_type_t * __multicast_delegate_type = nullptr;
         general_type_t * __list_type        = nullptr;
