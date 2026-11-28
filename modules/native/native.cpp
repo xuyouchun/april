@@ -60,8 +60,6 @@ namespace X_ROOT_NS::modules::native {
         // Runtime library functions that need the metadata of the program (an assembly
         // analyzer), which native programs do not have yet.
         const char * const __metadata_libfuncs[] = {
-            // The destructors do not run in a native program.
-            "GC_SuppressFinalize",
         };
 
         // Converts to a narrow string.
@@ -577,6 +575,20 @@ namespace X_ROOT_NS::modules::native {
 
             // Emits the type descriptors.
             void __emit_descriptors();
+
+            // The classes that have a destructor: the function that runs the destructors of an object (its class, then its base
+            // classes) is given to the runtime when the object is made. The functions are defined with the descriptors.
+            struct __finalizer_t
+            {
+                std::string             name;
+                std::vector<__fn_t *>   functions;
+            };
+
+            std::map<rt_type_t *, __finalizer_t>       __finalizers;
+            bool                                       __uses_finalizers = false;
+
+            // Returns the name of the function that runs the destructors of the objects of a class, or "" when it has none.
+            std::string __finalizer_of(rt_type_t * type);
 
             // Returns the symbol of a function in the virtual table of a class: the function, or the
             // function that takes the value from the boxed object when `this` is a value.
@@ -3365,6 +3377,19 @@ namespace X_ROOT_NS::modules::native {
 
                             __uses_new_object = true;
                             llb::value_t desc { llb::types::ptr, "@" + __descriptor_of(type) };
+
+                            // A class that has a destructor: the runtime has the function that runs it.
+                            std::string finalizer = __finalizer_of(type);
+                            if (!finalizer.empty())
+                            {
+                                __uses_finalizers = true;
+                                stack.push_back(f.call("ptr", APRIL_NATIVE_SYM_NEW_FINALIZABLE, {
+                                    llb::const_int("i64", (int64_t)type->get_size(__env)), desc,
+                                    llb::value_t { llb::types::ptr, "@" + finalizer }
+                                }));
+                                break;
+                            }
+
                             stack.push_back(f.call("ptr", APRIL_NATIVE_SYM_NEW_OBJECT, {
                                 llb::const_int("i64", (int64_t)type->get_size(__env)), desc
                             }));
@@ -4481,6 +4506,68 @@ namespace X_ROOT_NS::modules::native {
 
             __unbox_thunks[fn] = name;
             return name;
+        }
+
+        // Returns the name of the function that runs the destructors of the objects of a class, or "" when it has none.
+        std::string __generator_t::__finalizer_of(rt_type_t * type)
+        {
+            auto found = __finalizers.find(type);
+            if (found != __finalizers.end())
+                return found->second.name;
+
+            std::vector<__fn_t *> functions;
+
+            if (type->get_ttype(__env) == ttype_t::class_)
+            {
+                // The destructor of the class, then the ones of the base classes. (The methods of an instance of a generic class
+                // are those of its template: the destructor is generated for the instance.)
+                for (rt_type_t * t = type; t != nullptr; t = t->get_base_type(__env))
+                {
+                    rt_type_kind_t kind = t->get_kind();
+                    if (kind != rt_type_kind_t::general && kind != rt_type_kind_t::generic)
+                        break;
+
+                    rt_method_t * destructor = nullptr;
+                    t->each_method(__env, [&](ref_t, rt_method_base_t * method_base) {
+                        rt_method_t * method = dynamic_cast<rt_method_t *>(method_base);
+                        if (method != nullptr && (*method)->trait == method_trait_t::destructor)
+                        {
+                            destructor = method;
+                            return false;
+                        }
+
+                        return true;
+                    });
+
+                    if (destructor == nullptr)
+                        continue;
+
+                    rt_method_base_t * target = destructor;
+                    if (kind == rt_type_kind_t::generic)
+                    {
+                        assembly_analyzer_t analyzer(__env, t->get_assembly());
+                        target = analyzer.to_generic_method(destructor, t);
+                    }
+
+                    __fn_t * fn = __function_of(target);
+                    if (!fn->queued)
+                    {
+                        fn->queued = true;
+                        __queue.push_back(fn);
+                    }
+
+                    functions.push_back(fn);
+                }
+            }
+
+            if (functions.empty())
+                return "";
+
+            __finalizer_t & entry = __finalizers[type];
+            entry.name = "april.fin." + std::to_string(__finalizers.size());
+            entry.functions = functions;
+
+            return entry.name;
         }
 
         // Returns the index of an interface in __interfaces.
@@ -5765,6 +5852,19 @@ namespace X_ROOT_NS::modules::native {
                 );
             }
 
+            // The functions that run the destructors of an object: its class, then its base classes. A destructor that throws
+            // does not stop the program: the exception that is pending is dropped.
+            for (auto & it : __finalizers)
+            {
+                llb::function_t & thunk = __module.define(it.second.name, "void", { { "ptr", "object" } });
+
+                for (__fn_t * fn : it.second.functions)
+                    thunk.call("void", fn->name, { llb::value_t { llb::types::ptr, "%object" } });
+
+                thunk.store(llb::value_t { llb::types::ptr, "null" }, llb::value_t { llb::types::ptr, "@april.exception" });
+                thunk.ret();
+            }
+
             __module.add_global_line("@april.vcount = private constant i64 "
                                      + std::to_string(__max_virtual_offset + 1 + __generic_sites.size()));
             __module.add_global_line("@april.vreal = private constant i64 "
@@ -5789,6 +5889,9 @@ namespace X_ROOT_NS::modules::native {
 
             if (__uses_new_object)
                 __module.declare(APRIL_NATIVE_SYM_NEW_OBJECT, "ptr", { "i64", "ptr" });
+
+            if (__uses_finalizers)
+                __module.declare(APRIL_NATIVE_SYM_NEW_FINALIZABLE, "ptr", { "i64", "ptr", "ptr" });
 
             __module.add_global_line("@april.exception = global ptr null");
             __module.add_global_line("@april.yield = global ptr null");

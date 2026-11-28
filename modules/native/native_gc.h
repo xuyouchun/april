@@ -51,6 +51,13 @@ namespace april_native_gc {
     void *   weak_get(uint64_t handle);
     void     weak_free(uint64_t handle);
 
+    // An object that has a destructor: when nothing reaches it the collector queues it (it is alive until the function ran), and
+    // run_finalizers calls `finalizer(object)` for each object that was queued. The function is called on the thread that calls
+    // run_finalizers, after the collection (never from inside it). Suppressing is only before the object is queued.
+    void register_finalizer(void * object, void (* finalizer)(void *));
+    void suppress_finalizer(void * object);
+    void run_finalizers();
+
     // Allocates a zeroed block of `size` bytes, which lives while an address inside it
     // can be found from the roots. `has_refs` is false for blocks that hold no addresses.
     // May collect.

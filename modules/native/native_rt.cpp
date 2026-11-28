@@ -102,8 +102,9 @@ namespace X_ROOT_NS::modules::native {
         }
     }
 
-    // System.GC and WeakReference: the services that the runtime library asks of the collector (the destructors do not run
-    // in a native program: GC.SuppressFinalize is not supported, a program that uses it is run by the interpreter).
+    // System.GC and WeakReference: the services that the runtime library asks of the collector. The destructors run after a
+    // collection, on the thread that allocates (april_native_new_*) or that calls GC.Collect; ReRegisterForFinalize does nothing
+    // in a native program (the function of the object is not kept after it is suppressed).
     void __install_gc_services()
     {
         static rtlib::gc_services_t services;
@@ -113,6 +114,10 @@ namespace X_ROOT_NS::modules::native {
         services.weak_new           = [](void * object) -> uint64_t { return april_native_gc::weak_new(object); };
         services.weak_get           = [](uint64_t handle) -> void * { return april_native_gc::weak_get(handle); };
         services.weak_free          = [](uint64_t handle) { april_native_gc::weak_free(handle); };
+        services.suppress_finalize  = [](void * object, bool suppress) {
+            if (suppress)
+                april_native_gc::suppress_finalizer(object);
+        };
 
         rtlib::set_gc_services(&services);
     }
@@ -281,6 +286,24 @@ extern "C" {
         char * p = (char *)april_native_gc::alloc((size_t)(size > 0? size : 1) + 16, true);
 
         *(void **)(p + 8) = type;
+
+        // The destructors of the objects that the collection (this allocation made it, maybe) found.
+        april_native_gc::run_finalizers();
+
+        return p + 16;
+    }
+
+    void * april_native_new_finalizable(uint64_t size, void * type, void * finalizer)
+    {
+        X_ROOT_NS::modules::rtlib::runtime_guard_t guard;
+
+        char * p = (char *)april_native_gc::alloc((size_t)(size > 0? size : 1) + 16, true);
+
+        *(void **)(p + 8) = type;
+        april_native_gc::register_finalizer(p + 16, (void (*)(void *))finalizer);
+
+        april_native_gc::run_finalizers();
+
         return p + 16;
     }
 
@@ -314,6 +337,8 @@ extern "C" {
         int32_t * dims = (int32_t *)(array - 16 - 4 * (size_t)dimension);
         for (int32_t k = 0; k < dimension; k++)
             dims[k] = lengths[k];
+
+        april_native_gc::run_finalizers();
 
         return array;
     }

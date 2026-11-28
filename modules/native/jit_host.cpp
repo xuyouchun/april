@@ -50,6 +50,7 @@ namespace X_ROOT_NS::modules::native {
                 { APRIL_NATIVE_SYM_FIND_LIBFUNC,    (void *)&april_native_find_libfunc },
                 { APRIL_NATIVE_SYM_INVOKE,          (void *)&april_native_invoke },
                 { APRIL_NATIVE_SYM_NEW_OBJECT,      (void *)&april_native_new_object },
+                { APRIL_NATIVE_SYM_NEW_FINALIZABLE, (void *)&april_native_new_finalizable },
                 { APRIL_NATIVE_SYM_FIND_IFACE,      (void *)&april_native_find_interface_function },
                 { APRIL_NATIVE_SYM_IS_INSTANCE,     (void *)&april_native_is_instance },
                 { APRIL_NATIVE_SYM_CAST,            (void *)&april_native_cast },

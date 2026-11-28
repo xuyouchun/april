@@ -64,12 +64,17 @@ and the sweeping and includes nothing of the project. `APRIL_GC=0` switches the 
   `SuppressFinalize`, `ReRegisterForFinalize`, `WaitForPendingFinalizers`. `WeakReference` and `WeakReference<T>` (`TryGetTarget`,
   `SetTarget`; their destructor gives the handle back). The library functions are `GC_*` in `modules/rtlib/gc.cpp`; the back end gives
   them the services (`rtlib::set_gc_services`).
-* **A destructor** (`~C()`) runs after the collection that found the object, **at the next safepoint** of the thread that runs
-  (a call, a jump back: the collector sets the flag of the yield, `rtlib::set_safepoint_hook`) in a context of its own, the destructor
-  of the class first, then the ones of its base classes. What a destructor throws is lost. They do not run when the program ends. Limits:
-  the classes that are generic are not finalizable (the resolver does not resolve them); a **native program does not run destructors**
-  (`GC.SuppressFinalize` is not supported there: a program that uses it is run by the interpreter; the other `GC` functions and the
-  weak references work).
+* **A destructor** (`~C()`): an object of a class that has one (or a base class that has one, generic or not: `Box<T>`,
+  `Child : Box<Int32>`, `Wide<T> : Box<T>`) is registered when it is made, and is not freed when nothing reaches it: the collector
+  queues it, and the destructor of the class runs, then the ones of its base classes. What a destructor throws is lost. They do not
+  run when the program ends. The object is freed by the collection that follows.
+  * The **interpreter** runs them at the next safepoint of the thread that runs (a call, a jump back: the collector sets the flag of
+    the yield, `rtlib::set_safepoint_hook`), in a context of its own.
+  * A **native program** (and the JIT) runs them after the collection, on the thread that allocates (`april_native_new_*`, the
+    function that runs the destructors of a class is given to the runtime by `april_native_new_finalizable`: the generator defines
+    it, `__finalizer_of`) or that calls `GC.Collect`; the runtime lock is re-entrant, so a destructor can call the runtime.
+    `GC.SuppressFinalize` works until the object is queued; **`GC.ReRegisterForFinalize` does nothing in a native program** (the
+    function of the object is not kept once it is suppressed).
 * The collector looks at the stacks without knowing what a word is: an object can stay alive because of a stale word (one of twenty
   objects that were made and dropped, in `basic/gc_api.cs`), so a program must not count on a destructor to run at a given time.
 
@@ -112,4 +117,4 @@ cache (27 ns an object). The JIT suite runs in 9 minutes, it was 15 with the nat
 * **A parallel mark**: the chain of a list cannot be shared, and the type resolver and the caches are not made for threads.
 * The constants of a struct do not need a place in it (`TimeSpan` has 48 bytes, 8 are the value): the layout of the types (and the
   JIT and native back ends that read it) would change, it is not a matter of the collector.
-* The finalizers of the generic classes, and of the native programs.
+* `GC.ReRegisterForFinalize` in a native program.

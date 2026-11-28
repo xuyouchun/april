@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <unordered_map>
 #include <vector>
 
 // The garbage collector of native programs: a conservative, non moving mark and sweep, made on the space of the collector
@@ -227,9 +228,54 @@ namespace april_native_gc {
         __roots.push_back(slot);
     }
 
+    namespace
+    {
+        // The functions that run the destructors of the objects that have one.
+        std::unordered_map<uintptr_t, void (*)(void *)> __finalizers;
+    }
+
+    void register_finalizer(void * object, void (* finalizer)(void *))
+    {
+        __finalizers[(uintptr_t)object] = finalizer;
+        __space->register_finalizable(object);
+    }
+
+    void suppress_finalizer(void * object)
+    {
+        if (__space->unregister_finalizable(object))
+            __finalizers.erase((uintptr_t)object);
+    }
+
+    void run_finalizers()
+    {
+        // A destructor that allocates does not run the ones that are queued while it runs: the loop here does.
+        static thread_local bool running = false;
+        if (running || !__space->has_finalizable())
+            return;
+
+        running = true;
+
+        while (void * object = __space->take_finalizable())
+        {
+            auto it = __finalizers.find((uintptr_t)object);
+            if (it == __finalizers.end())
+                continue;
+
+            void (* finalizer)(void *) = it->second;
+            __finalizers.erase(it);
+
+            finalizer(object);
+        }
+
+        running = false;
+    }
+
     size_t collect()
     {
-        return __space->collect_now();
+        size_t collected = __space->collect_now();
+        run_finalizers();
+
+        return collected;
     }
 
     size_t total_memory()

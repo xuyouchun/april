@@ -14,6 +14,7 @@
 #define APRIL_NATIVE_SYM_FIND_LIBFUNC   "april_native_find_libfunc"
 #define APRIL_NATIVE_SYM_INVOKE         "april_native_invoke"
 #define APRIL_NATIVE_SYM_NEW_OBJECT     "april_native_new_object"
+#define APRIL_NATIVE_SYM_NEW_FINALIZABLE "april_native_new_finalizable"
 #define APRIL_NATIVE_SYM_FIND_IFACE     "april_native_find_interface_function"
 #define APRIL_NATIVE_SYM_IS_INSTANCE    "april_native_is_instance"
 #define APRIL_NATIVE_SYM_REFLECT_CHECK  "april_native_reflect_check"
@@ -81,6 +82,12 @@ extern "C" {
     // Objects and arrays are freed by the garbage collector (native_gc.cpp) when nothing
     // reaches them: from the stack, the registers, the roots or other objects.
     void * april_native_new_object(uint64_t size, void * type);
+
+    // Allocates the object of a class that has a destructor, as april_native_new_object does. `finalizer` is a function of the
+    // program (`void finalizer(object)`) that runs the destructor of the class and the ones of its base classes (the exception that
+    // a destructor throws is lost). When nothing reaches the object the collector queues it, and the function runs after a
+    // collection, on the thread that allocates (or by GC.Collect); then the object is freed by the next collection.
+    void * april_native_new_finalizable(uint64_t size, void * type, void * finalizer);
 
     // The type descriptor of a class, generated into the program:
     //

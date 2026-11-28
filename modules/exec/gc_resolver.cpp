@@ -49,6 +49,44 @@ namespace X_ROOT_NS::modules::exec {
             return !general->is_generic_template();
         }
 
+        // Returns whether a class, or a base class of it, has a destructor. The classes can be generic (Box<T>, and a class
+        // that has a base class Box<Int32>): the methods of an instance of a generic class are those of its template.
+        bool __has_destructor(analyzer_env_t & env, rt_type_t * type)
+        {
+            for (rt_type_t * t = type; t != nullptr; t = t->get_base_type(env))
+            {
+                rt_type_kind_t kind = t->get_kind();
+                if (kind != rt_type_kind_t::general && kind != rt_type_kind_t::generic)
+                    break;
+
+                bool found = false;
+                t->each_method(env, [&](ref_t, rt_method_base_t * method_base) {
+                    rt_method_t * method = dynamic_cast<rt_method_t *>(method_base);
+                    if (method != nullptr && (*method)->trait == method_trait_t::destructor)
+                        found = true;
+
+                    return !found;
+                });
+
+                if (found)
+                    return true;
+            }
+
+            return false;
+        }
+
+        // The scan info of an object of a class that cannot be resolved (it is generic, or a base class is): the whole
+        // payload is read, and the object is finalizable when it has a destructor.
+        bool __resolve_unknown_class(analyzer_env_t & env, rt_type_t * type, gc_scan_info_t & info)
+        {
+            if (!__has_destructor(env, type))
+                return false;
+
+            info = gc_scan_info_t();
+            info.finalizable = true;
+            return true;
+        }
+
         // Resolves scan info of an array: decided by the element storage.
         bool __resolve_array(analyzer_env_t & env, rt_array_type_t * type,
                              gc_scan_info_t & info)
@@ -172,12 +210,13 @@ namespace X_ROOT_NS::modules::exec {
             case rt_type_kind_t::general: {
 
                 if (!__is_plain_general(type))
-                    return false;
+                    return type->get_ttype(env) == ttype_t::class_? __resolve_unknown_class(env, type, info) : false;
 
                 switch (type->get_ttype(env))
                 {
                     case ttype_t::class_:
-                        return __resolve_class(env, type, info);
+                        // A base class that is generic: the fields are not resolved, but a destructor is found.
+                        return __resolve_class(env, type, info) || __resolve_unknown_class(env, type, info);
 
                     case ttype_t::struct_:
                     case ttype_t::enum_: {
@@ -197,7 +236,11 @@ namespace X_ROOT_NS::modules::exec {
                 }
             }
 
-            default:                                // Generic types, placeholders ...
+            case rt_type_kind_t::generic:           // An instance of a generic class: its fields are not resolved (the whole
+                                                    // payload is read), a destructor is.
+                return type->get_ttype(env) == ttype_t::class_? __resolve_unknown_class(env, type, info) : false;
+
+            default:                                // Placeholders ...
                 return false;
         }
     }

@@ -2536,6 +2536,9 @@ namespace X_ROOT_NS::modules::compile {
     }
 
     // Compile assign argument.
+    static void __append_object_copy_xil(__cctx_t & ctx, xil_pool_t & pool, type_t * type,
+                                                            xil_copy_kind_t copy_kind);
+
     struct __compile_assign_t
     {
         expression_t * this_;
@@ -2860,6 +2863,16 @@ namespace X_ROOT_NS::modules::compile {
                     }
 
                     __push_variable_address(ctx, pool, ca.var, ca.this_);
+
+                    // The value of the assignment is used (p = q = v): the address of the destination is kept, and the
+                    // struct is copied from it to the destination of the one who uses the value, as the struct of a variable is.
+                    bool keep = assign_type == __assign_to_type_t::default_ && ca.exp != nullptr
+                            && ca.exp->parent != nullptr && ca.exp->parent->parent != nullptr
+                            && is_effective(ctx, ca.exp->parent->parent);
+
+                    if (keep)
+                        pool.append<x_push_duplicate_xil_t>();
+
                     exp2->compile(ctx, pool, type1);
 
                     // A call returns a generic param: a struct is written at the destination
@@ -2870,6 +2883,9 @@ namespace X_ROOT_NS::modules::compile {
                             __ref_of(ctx, type2), xil_copy_kind_t::store
                         );
                     }
+
+                    if (keep)
+                        __append_object_copy_xil(ctx, pool, type1, xil_copy_kind_t::reverse);
                 }
             }
             else
