@@ -2055,7 +2055,7 @@ namespace X_ROOT_NS::modules::native {
                                     throw _ED(__e_t::unsupported_type, _T("(unresolved type of sizeof)"));
 
                                 sized = __current_instance_of(sized, host_type, analyzer);
-                                stack.push_back(llb::const_int("i64", (int64_t)sized->get_size(__env)));
+                                stack.push_back(llb::const_int("i64", (int64_t)sized->get_variable_size(__env)));
                             }   break;
 
                             case xil_storage_type_t::ptr_content: {

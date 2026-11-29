@@ -121,6 +121,17 @@ public static class Console
         Write("\n");
     }
 
+    // A type, a member (Console.WriteLine(x.GetType())): the name of it.
+    public static Void Write(Reflection.Type? value)
+    {
+        Write(value == null? "" : value.ToString());
+    }
+
+    public static Void WriteLine(Reflection.Type? value)
+    {
+        WriteLine(value == null? "" : value.ToString());
+    }
+
     // The text of the value (a struct, an enum, an object): its ToString().
     public static Void Write(Object? value)
     {

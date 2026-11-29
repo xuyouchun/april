@@ -648,6 +648,18 @@ namespace X_ROOT_NS::modules::compile {
             {
                 type_t * nest_type = type;
 
+                // The nest type of a generic type, found from inside of it (Cell in Bag<T>): it is that of Bag<T>, as Bag<T>.Cell is.
+                if (nest_type->this_gtype() == gtype_t::general && ((general_type_t *)nest_type)->params_count() > 0)
+                {
+                    general_type_t * host_template = (general_type_t *)nest_type;
+
+                    type_collection_t self_args;
+                    for (size_t k = 0; k < host_template->params_count(); k++)
+                        self_args.push_back((type_t *)host_template->param_at(k));
+
+                    nest_type = (type_t *)__XPool.new_generic_type(host_template, self_args, nullptr);
+                }
+
                 bool found = false;
 
                 for (name_unit_t * unit : _range(begin, end))

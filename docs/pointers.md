@@ -73,6 +73,14 @@ them by `p + n`, `As<T>()`, `ToPtr()`, a cast) can be held by a local variable a
 in a field, an element or a property, and it is not returned: the compiler says so ("the pointer ... is to the memory of the
 method"). A pointer that must live longer is that of `NativeMemory.Alloc` (or of a resource).
 
+## `RefAt`, `ElementAt`, `AddressOfAny`: any type, also a param of a generic type
+
+`Ptr<T>` is for the types that have no reference, and the value that it points to cannot be of a generic param. For the code that
+is generic (a `Span<T>` over native memory) the pointer to nothing (`Ptr`) has the members made by the compiler:
+`p.RefAt<T>(i)` is a `ref T` to the value that is `i` values after the address (`*(T*)(p + i * size of T)`, read, assigned,
+changed), `p.ElementAt<T>(i)` is the address (`Ptr`), and `Ptr.AddressOfAny(ref x)` is the address of a variable, a field or an item
+of any type. A class is the pointer that a variable of it is (8 bytes), a struct is its size.
+
 ## Memory: `System.Runtime.NativeMemory`
 
 | | |

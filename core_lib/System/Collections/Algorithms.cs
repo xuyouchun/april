@@ -68,28 +68,37 @@ public struct ReverseComparer<T, TComparer> : IComparer<T>
 
 public static class Algorithms
 {
+    // The mutating algorithms that work on an array: a span that is not over an array is copied to one, and written back at the end.
+    private static Span<T> __Work<T>(Span<T> span) => span.IsPointer ? new Span<T>(span.ToArray()) : span;
+
+    private static Void __Back<T>(Span<T> span, Span<T> work)
+    {
+        if (span.IsPointer)
+            work.CopyTo(span);
+    }
+
     ////////// ////////// ////////// ////////// //////////
     // Sort
 
     // Sorts the items in the order of the type (not stable).
     public static Void Sort<T>(Span<T> span) where T : IComparable<T>
-        => __Sort(span.Items, span.Offset, span.Offset + span.Length, new NaturalComparer<T>());
+        { Span<T> work = __Work(span); __Sort(work.Items, work.Offset, work.Offset + work.Length, new NaturalComparer<T>()); __Back(span, work); }
 
     public static Void Sort<T>(Span<T> span, Comparison<T> comparison)
-        => __Sort(span.Items, span.Offset, span.Offset + span.Length, new DelegateComparer<T>(comparison));
+        { Span<T> work = __Work(span); __Sort(work.Items, work.Offset, work.Offset + work.Length, new DelegateComparer<T>(comparison)); __Back(span, work); }
 
     public static Void Sort<T, TComparer>(Span<T> span, TComparer comparer) where TComparer : IComparer<T>
-        => __Sort(span.Items, span.Offset, span.Offset + span.Length, comparer);
+        { Span<T> work = __Work(span); __Sort(work.Items, work.Offset, work.Offset + work.Length, comparer); __Back(span, work); }
 
     // Sorts the items: the items that are equal stay in their order.
     public static Void StableSort<T>(Span<T> span) where T : IComparable<T>
-        => __StableSort(span.Items, span.Offset, span.Offset + span.Length, new NaturalComparer<T>());
+        { Span<T> work = __Work(span); __StableSort(work.Items, work.Offset, work.Offset + work.Length, new NaturalComparer<T>()); __Back(span, work); }
 
     public static Void StableSort<T>(Span<T> span, Comparison<T> comparison)
-        => __StableSort(span.Items, span.Offset, span.Offset + span.Length, new DelegateComparer<T>(comparison));
+        { Span<T> work = __Work(span); __StableSort(work.Items, work.Offset, work.Offset + work.Length, new DelegateComparer<T>(comparison)); __Back(span, work); }
 
     public static Void StableSort<T, TComparer>(Span<T> span, TComparer comparer) where TComparer : IComparer<T>
-        => __StableSort(span.Items, span.Offset, span.Offset + span.Length, comparer);
+        { Span<T> work = __Work(span); __StableSort(work.Items, work.Offset, work.Offset + work.Length, comparer); __Back(span, work); }
 
     // Whether the items are in order.
     public static Boolean IsSorted<T>(Span<T> span) where T : IComparable<T>
@@ -154,31 +163,31 @@ public static class Algorithms
 
     // Makes the items a heap.
     public static Void MakeHeap<T>(Span<T> span) where T : IComparable<T>
-        => __MakeHeap(span.Items, span.Offset, span.Length, new NaturalComparer<T>());
+        { Span<T> work = __Work(span); __MakeHeap(work.Items, work.Offset, work.Length, new NaturalComparer<T>()); __Back(span, work); }
 
     public static Void MakeHeap<T, TComparer>(Span<T> span, TComparer comparer) where TComparer : IComparer<T>
-        => __MakeHeap(span.Items, span.Offset, span.Length, comparer);
+        { Span<T> work = __Work(span); __MakeHeap(work.Items, work.Offset, work.Length, comparer); __Back(span, work); }
 
     // The last item is added to the heap that the others are.
     public static Void PushHeap<T>(Span<T> span) where T : IComparable<T>
-        => __PushHeap(span.Items, span.Offset, span.Length, new NaturalComparer<T>());
+        { Span<T> work = __Work(span); __PushHeap(work.Items, work.Offset, work.Length, new NaturalComparer<T>()); __Back(span, work); }
 
     public static Void PushHeap<T, TComparer>(Span<T> span, TComparer comparer) where TComparer : IComparer<T>
-        => __PushHeap(span.Items, span.Offset, span.Length, comparer);
+        { Span<T> work = __Work(span); __PushHeap(work.Items, work.Offset, work.Length, comparer); __Back(span, work); }
 
     // The first (the largest) item goes to the end, the others are a heap.
     public static Void PopHeap<T>(Span<T> span) where T : IComparable<T>
-        => __PopHeap(span.Items, span.Offset, span.Length, new NaturalComparer<T>());
+        { Span<T> work = __Work(span); __PopHeap(work.Items, work.Offset, work.Length, new NaturalComparer<T>()); __Back(span, work); }
 
     public static Void PopHeap<T, TComparer>(Span<T> span, TComparer comparer) where TComparer : IComparer<T>
-        => __PopHeap(span.Items, span.Offset, span.Length, comparer);
+        { Span<T> work = __Work(span); __PopHeap(work.Items, work.Offset, work.Length, comparer); __Back(span, work); }
 
     // Sorts the items of a heap.
     public static Void SortHeap<T>(Span<T> span) where T : IComparable<T>
-        => __SortHeap(span.Items, span.Offset, span.Length, new NaturalComparer<T>());
+        { Span<T> work = __Work(span); __SortHeap(work.Items, work.Offset, work.Length, new NaturalComparer<T>()); __Back(span, work); }
 
     public static Void SortHeap<T, TComparer>(Span<T> span, TComparer comparer) where TComparer : IComparer<T>
-        => __SortHeap(span.Items, span.Offset, span.Length, comparer);
+        { Span<T> work = __Work(span); __SortHeap(work.Items, work.Offset, work.Length, comparer); __Back(span, work); }
 
     public static Boolean IsHeap<T>(Span<T> span) where T : IComparable<T>
         => __IsHeap(span.Items, span.Offset, span.Length, new NaturalComparer<T>());

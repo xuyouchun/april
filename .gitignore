@@ -3,6 +3,7 @@
 *.sw*
 *.csec
 *.apl
+*.log
 libs/
 bin/
 build/

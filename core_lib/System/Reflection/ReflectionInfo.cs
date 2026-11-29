@@ -30,6 +30,15 @@ public abstract class ReflectionInfo
                                                                    : Internal.Reflection_GetTypeName(this);
 
     /// <summary>
+    /// Gets the text of the object: the full name of a type (<c>Collections.Dictionary&lt;String,Int32&gt;</c>), the name of a member.
+    /// The object is a handle of the tables of the runtime, not an object of the heap: a call of this method, and the text of a value
+    /// of the static type <c>Type</c> or <c>ReflectionInfo</c> (<c>Console.WriteLine(x.GetType())</c>, <c>$"{type}"</c>), are made without
+    /// asking the object for its type (as an <c>Object</c> does).
+    /// </summary>
+    public String ToString() => Internal.Reflection_IsMember(this) != 0? Internal.Reflection_GetInfoName(this)
+                                                                       : Internal.Reflection_GetTypeFullName(this);
+
+    /// <summary>
     /// Gets the attributes of the object: the ones of a type, a field, a method, a property, an
     /// event, a parameter, a generic parameter or an assembly. Each of them is made with the
     /// constructor and the arguments that were written, as <c>[Author("ann", 3)]</c>; the named

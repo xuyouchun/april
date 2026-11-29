@@ -170,6 +170,7 @@ namespace X_ROOT_NS::modules::core {
             mt->ttype           = (uint8_t)type->ttype;
             mt->vtype           = (uint8_t)type->vtype;
             mt->mtype           = (uint8_t)type->mtype;
+            mt->inline_length   = type->inline_length;
         }
 
         // Assigns type_ref metadata.
@@ -486,6 +487,23 @@ namespace X_ROOT_NS::modules::core {
             expression_t * init_value = field->init_value;
             if (init_value != nullptr && is_nan(init_value->execute()))
                 init_value = nullptr;
+
+            // A struct (Half h = 1.5f) is made by the constructor too: the conversion is a call.
+            if (init_value != nullptr && field_type != nullptr && is_custom_struct(field_type))
+                init_value = nullptr;
+
+            // A number of another type than the field has (UInt8 b = 200; Double d = 2): it is the number of the type of the field.
+            if (init_value != nullptr && field_type != nullptr && !is_enum(field_type))
+            {
+                vtype_t field_vtype = field_type->this_vtype();
+                cvalue_t value = init_value->execute();
+
+                if (is_number(value) && field_vtype != vtype_t::__default__ && field_vtype != vtype_t::__unknown__
+                        && field_vtype != vtype_t::void_ && (is_integer_vtype(field_vtype) || is_float_vtype(field_vtype)) && (vtype_t)value.number.type != field_vtype)
+                {
+                    init_value = __XPool.get_cvalue_expression(value.change_type(field_vtype));
+                }
+            }
 
             mt->init_value = __W->__commit_constant(init_value, field_type);
         }
@@ -1379,6 +1397,8 @@ namespace X_ROOT_NS::modules::core {
             type_t * type = to;
             if (is_enum(to) && is_general(to))
                 type = __XPool.get_internal_type(((general_type_t *)to)->get_underlying_vtype());
+            else if (is_enum(to) && is_generic(to))     // an enum nested in a generic type (Bag<T>.Kind)
+                type = __XPool.get_internal_type(((generic_type_t *)to)->template_->get_underlying_vtype());
 
             if (!is_type_compatible(from, type))
                 throw _ED(__e_t::unexpected_const_type, from, to);

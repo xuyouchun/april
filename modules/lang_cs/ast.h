@@ -287,6 +287,9 @@ namespace X_ROOT_NS::modules::lang_cs {
 
         __expression__,
 
+        // The length of an inline array: Byte buf[16].
+        __length__,
+
     __EndAst(_defination_st_item)
 
     typedef eobject_ast_t<defination_statement_item_t *> defination_statement_item_ast_t;

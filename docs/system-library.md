@@ -41,6 +41,10 @@ ref-returns.md). Each item has a test in `test/unittest/core_lib/System/` (or `c
   `Debugger.IsAttached` (false), `IProgress<T>`, `Progress<T>`.
 * A `FileStream` or a `Socket` that was not closed is closed when it is collected (destructors).
 
+## Inline arrays
+
+`Int32 buf[16]` in a field or a local variable: see inline-arrays.md (the spans over them, `foreach`, the initial values).
+
 ## Not here
 
 `Marshal`, `GCHandle`, `Process` that runs along the program, the local time zones, other cultures, `System.Text.Json`, `Cryptography`,

@@ -38,6 +38,10 @@ public partial struct Ptr
     // The address of a variable, a field or an element: Ptr.AddressOf(ref x).
     public static Ptr<T> AddressOf<T>(ref T value) where T : unmanaged { throw new InvalidOperationException("made by the compiler"); }
 
+    // The address of a variable, a field or an element of any type, as a pointer to nothing in particular: Ptr.AddressOfAny(ref x).
+    // (Ptr.AddressOf is for the types that have no reference; this is for the items of an inline array of any type, with RefAt<T>.)
+    public static Ptr AddressOfAny<T>(ref T value) { throw new InvalidOperationException("made by the compiler"); }
+
     // The address of the first character of a string, of the character of an index (0 to Length): the string must be alive
     // (kept by a variable) while the pointer is used, its characters are not written.
     public static Ptr<Char> AddressOf(String s) => (Ptr<Char>)Internal.String_AddressOf(s, 0);
@@ -49,6 +53,14 @@ public partial struct Ptr
 
         return (Ptr<Char>)Internal.String_AddressOf(s, index);
     }
+
+    // The value of the type T that is index values after the address (a reference to it: it is read, assigned, changed, and passed
+    // as a ref), p.RefAt<T>(i) is the same as *(T*)(p + i * size). The check of the address, and of the index, is not made. Unlike
+    // Ptr<T>, T can be a param of a generic type or method (a span of the bytes of a struct that is not in an array).
+    public ref T RefAt<T>(Int64 index) { throw new InvalidOperationException("made by the compiler"); }
+
+    // The address of the value of the type T that is index values after the address: p + index * size of T (no reference to the value).
+    public Ptr ElementAt<T>(Int64 index) { throw new InvalidOperationException("made by the compiler"); }
 
     // The address moves by bytes.
     public static Ptr operator +(Ptr p, Int64 bytes) { throw new InvalidOperationException("made by the compiler"); }

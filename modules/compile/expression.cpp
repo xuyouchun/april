@@ -211,6 +211,17 @@ namespace X_ROOT_NS::modules::compile {
         }
     }
 
+    // The value of a generic param that a call returns, taken as an object (Object o = Make<T>(x), "v" + Make<T>(x)): the call is made as
+    // the value of a local variable is made, and the object is the box (or the reference) of it.
+    static void __compile_generic_call_as_object(__cctx_t & ctx, xil_pool_t & pool, expression_t * exp)
+    {
+        local_variable_t * temp = ctx.define_temp_local(exp->get_type());
+        compile_assign(ctx, pool, temp, exp);
+
+        __push_variable_address(ctx, pool, temp);
+        pool.append<x_generic_copy_xil_t>(__ref_of(ctx, exp->get_type()), xil_copy_kind_t::box);
+    }
+
     // Compiles the object of a call of a member of a generic param (t.ToString(), T.Zero.ToString()): the
     // object is a reference, a value, or the address of a struct. A variable is its address. The value that a
     // call returned (T.Zero, T.Abs(a), (a + b)) is held in a local variable first, as the variable is: the
@@ -658,8 +669,13 @@ namespace X_ROOT_NS::modules::compile {
         type_t * type = exp->get_type();
         _A(type != nullptr);
 
+        // A struct is made zero, and its constructor is called when it has params, or when the constructor that the compiler made has the
+        // initial values of the fields to set (struct S { Int32 A = 5; }).
         if (is_value_type(type))
-            return exp->constructor->param_count() > 0;
+        {
+            return exp->constructor->param_count() > 0
+                    || (exp->constructor->body != nullptr && !exp->constructor->body->statements.empty());
+        }
 
         return true;
     }
@@ -2023,6 +2039,14 @@ namespace X_ROOT_NS::modules::compile {
             return;
         }
 
+        // The value of a generic param that a call returns, passed to a reference (F(Object o) called with Make<T>()).
+        if (exp->get_type() != nullptr && is_generic_param(exp->get_type()) && __is_generic_call_result(exp)
+                && is_ref_type(atype) && !is_generic_param(atype))
+        {
+            __compile_generic_call_as_object(ctx, pool, exp);
+            return;
+        }
+
         // A struct passed to a reference (F(Object o) called with a struct): it is boxed, like the
         // assignment of a struct to a reference does.
         if (exp->get_type() != nullptr && is_custom_struct(exp->get_type())
@@ -2389,9 +2413,56 @@ namespace X_ROOT_NS::modules::compile {
     // The instructions of a method of a pointer that is made by the compiler. The operands are in the stack, in the order
     // of the arguments (the pointer, the other operand, the value).
     // Returns false when the method is not one of them.
+    // The indexer of an inline array (the struct that the compiler makes of Int32 buf[16]), where the object and the index are in the
+    // stack: the address of the item is made here when the index is in the array (this + index * size), without a call; the call of the
+    // getter (that throws the exception) is the way of an index that is not.
+    static bool __try_compile_inline_index(__cctx_t & ctx, xil_pool_t & pool, method_base_t * method)
+    {
+        method_t * getter = dynamic_cast<method_t *>(method);
+        if (getter == nullptr || getter->get_name() != _T("get_Item") || !is_general(getter->get_host_type()))
+            return false;
+
+        general_type_t * host = (general_type_t *)getter->get_host_type();
+        if (host->inline_length == 0 || ref_element_type(getter->get_type()) == nullptr
+                || getter->params == nullptr || getter->params->size() != 1)
+            return false;
+
+        type_t * element = ref_element_type(getter->get_type());
+        statement_compile_context_t & sctx = ctx.statement_ctx;
+
+        local_variable_t * index = ctx.define_temp_local(__XPool.get_internal_type(vtype_t::int32_));
+        pool.append<x_pop_local_xil_t>(xil_type_t::int32, index->identity);
+
+        // The index as an unsigned number: a negative one is larger than the length.
+        pool.append<x_push_local_xil_t>(xil_type_t::int32, index->identity);
+        pool.append<x_push_convert_xil_t>(xil_type_t::int32, xil_type_t::uint32);
+        pool.append<x_push_const_xil_t<uint32_t>>(xil_type_t::uint32, tvalue_t((uint32_t)host->inline_length));
+        pool.append<x_cmp_xil_t>(xil_cmp_command_t::less, xil_type_t::uint32, xil_type_t::uint32);
+
+        jmp_xil_t * fast_jmp_xil = xil::append_jmp_xil(pool, xil_jmp_model_t::true_);
+
+        pool.append<x_push_local_xil_t>(xil_type_t::int32, index->identity);
+        pool.append<x_method_call_xil_t>(__call_type_of_method(method), __search_method_ref(ctx, method));
+        jmp_xil_t * end_jmp_xil = xil::append_jmp_xil(pool, xil_jmp_model_t::none);
+
+        xil::append_label_xil(sctx, pool, fast_jmp_xil);
+        pool.append<x_push_local_xil_t>(xil_type_t::int32, index->identity);
+        pool.append<x_push_convert_xil_t>(xil_type_t::int32, xil_type_t::int64);
+        pool.append<x_push_type_size_xil_t>(__ref_of(ctx, element));
+        pool.append<x_al_xil_t>(xil_al_command_t::mul, xil_type_t::int64, xil_type_t::int64);
+        pool.append<x_al_xil_t>(xil_al_command_t::add, xil_type_t::int64, xil_type_t::int64);
+        pool.append<x_push_convert_xil_t>(xil_type_t::int64, xil_type_t::ptr);
+
+        xil::append_label_xil(sctx, pool, end_jmp_xil);
+        return true;
+    }
+
     static bool __try_compile_pointer_method(__cctx_t & ctx, xil_pool_t & pool, method_base_t * method,
                                                                             expression_t * exp)
     {
+        if (__try_compile_inline_index(ctx, pool, method))
+            return true;
+
         __pointer_op_t op = __pointer_op_of(method);
         if (op == __pointer_op_t::none)
             return false;
@@ -2500,7 +2571,7 @@ namespace X_ROOT_NS::modules::compile {
             return false;
 
         string_t name = method->get_name();
-        if (name != _T("AddressOf"))
+        if (name != _T("AddressOf") && name != _T("AddressOfAny"))
             return false;
 
         arguments_t * args = exp->arguments();
@@ -2594,6 +2665,30 @@ namespace X_ROOT_NS::modules::compile {
             return false;
 
         pool.append<x_push_type_size_xil_t>(__ref_of(ctx, generic_method->args[0]));
+        return true;
+    }
+
+    // p.RefAt<T>(index): the address of the value that is index values after the pointer (a method that returns ref T: the address
+    // is the result). The pointer is below in the stack.
+    static bool __try_compile_ref_at(__cctx_t & ctx, xil_pool_t & pool, function_expression_t * exp, method_base_t * method)
+    {
+        generic_method_t * generic_method = dynamic_cast<generic_method_t *>(method);
+        if (generic_method == nullptr || generic_method->args.size() != 1)
+            return false;
+
+        string_t name = method->get_name();
+        if ((name != _T("RefAt") && name != _T("ElementAt")) || method->get_host_type() != __XPool.get_ptr_type())
+            return false;
+
+        arguments_t * args = exp->arguments();
+        if (args == nullptr || args->size() != 1)
+            return false;
+
+        (*args)[0]->expression->compile(ctx, pool, __XPool.get_internal_type(vtype_t::int64_));
+        pool.append<x_push_type_size_xil_t>(__ref_of(ctx, generic_method->args[0]));
+        pool.append<x_al_xil_t>(xil_al_command_t::mul, xil_type_t::int64, xil_type_t::int64);
+        pool.append<x_al_xil_t>(xil_al_command_t::add, xil_type_t::int64, xil_type_t::int64);
+        pool.append<x_push_convert_xil_t>(xil_type_t::int64, xil_type_t::ptr);
         return true;
     }
 
@@ -2698,7 +2793,7 @@ namespace X_ROOT_NS::modules::compile {
                 if (name == _T("StackAlloc") && host->to_identity().find(_T("NativeMemory")) != string_t::npos)
                     return true;
 
-                if (name == _T("AddressOf") && host == __XPool.get_ptr_type())
+                if ((name == _T("AddressOf") || name == _T("AddressOfAny")) && host == __XPool.get_ptr_type())
                 {
                     arguments_t * args = call->arguments();
                     if (args == nullptr || args->size() < 1)
@@ -2906,6 +3001,17 @@ namespace X_ROOT_NS::modules::compile {
             // The value of the assignment is the value that is assigned.
             if (pick)
                 pool.append<x_push_duplicate_xil_t>();
+
+            // The result of x += y of the numbers that are smaller than an Int32 is an Int32: it is cut to the type of the variable.
+            if (exp2 == nullptr)
+            {
+                xil_type_t ref_xil = to_xil_type(ca.ref_type);
+                if (ref_xil == xil_type_t::int8 || ref_xil == xil_type_t::uint8 || ref_xil == xil_type_t::int16
+                        || ref_xil == xil_type_t::uint16 || ref_xil == xil_type_t::char_)
+                {
+                    __try_append_convert_xil(pool, xil_type_t::int32, ref_xil);
+                }
+            }
 
             local_variable_t * value = ctx.define_temp_local(ca.ref_type);
             pool.append<x_pop_local_xil_t>(to_xil_type(ca.ref_type), value->identity);
@@ -3150,6 +3256,12 @@ namespace X_ROOT_NS::modules::compile {
                 pool.append<x_generic_copy_xil_t>(__ref_of(ctx, type2), xil_copy_kind_t::box);
 
                 __compile_assign_to(ctx, pool, ca, exp2, assign_type);
+            }
+            else if (is_generic_param(type2) && __is_generic_call_result(exp2) && is_ref_type(type1) && !is_generic_param(type1))
+            {
+                // The value of a generic param that a call returns, assigned to a reference (Object o = Make<T>(x)).
+                __compile_generic_call_as_object(ctx, pool, exp2);
+                __compile_assign_to(ctx, pool, ca, nullptr, assign_type);
             }
             else if (__is_custom_struct_like(type2))
             {
@@ -3675,7 +3787,11 @@ namespace X_ROOT_NS::modules::compile {
     static void __compile_inc_step(__cctx_t & ctx, xil_pool_t & pool, expression_t * exp, bool increment)
     {
         xil_type_t xtype = __xil_type(exp);
-        xil_type_t wide = xtype == xil_type_t::char_? xil_type_t::int32 : xtype;
+
+        // The numbers that are smaller than an Int32 are added as Int32 and cut again (the value that is stored has the type of the variable).
+        bool is_small = xtype == xil_type_t::char_ || xtype == xil_type_t::int8 || xtype == xil_type_t::uint8
+                            || xtype == xil_type_t::int16 || xtype == xil_type_t::uint16;
+        xil_type_t wide = is_small? xil_type_t::int32 : xtype;
 
         __try_append_convert_xil(pool, xtype, wide);
         __compile_number(ctx, pool, 1);
@@ -5521,6 +5637,17 @@ namespace X_ROOT_NS::modules::compile {
         return array_type;
     }
 
+    // Returns whether a type is a value that an object holds in a box when it is taken as an Object: a number, a Boolean, a Char, an enum.
+    static bool __is_boxed_number(type_t * type)
+    {
+        if (type == nullptr || is_generic_param(type) || !(is_value_type(type) || is_enum(type)))
+            return false;
+
+        vtype_t vtype = type->this_vtype();
+        return vtype != vtype_t::void_ && vtype != vtype_t::__default__ && vtype != vtype_t::__unknown__
+                && to_xil_type(vtype) != xil_type_t::object && !__is_custom_struct_like(type);
+    }
+
     // The value of the call of a method that returns ref T: the address is at the top of the stack. A number, a reference or a
     // string is read from it; a struct (or a value of a generic param) is the address, that is copied to the destination below
     // when the one who uses the value needs a copy (as a variable that is a struct is).
@@ -5547,8 +5674,10 @@ namespace X_ROOT_NS::modules::compile {
 
         pool.append<x_push_ptr_content_xil_t>(xil_type);
 
+        // A number that is taken as an object (Object o = s[k], s[k].GetType()) is not converted: the box is made by the one who takes
+        // it, as it is for the value of a variable.
         // (A reference or a string is a pointer: there is nothing to convert.)
-        if (env.dtype != xil_type_t::empty && xil_type != xil_type_t::ptr)
+        if (env.dtype != xil_type_t::empty && env.dtype != xil_type_t::object && xil_type != xil_type_t::ptr)
             __try_append_convert_xil(pool, xil_type, env.dtype);
     }
 
@@ -5635,7 +5764,8 @@ namespace X_ROOT_NS::modules::compile {
             
             bool address_of = __try_compile_address_of(ctx, pool, this, method)
                                 || __try_compile_size_of(ctx, pool, this, method)
-                                || __try_compile_stack_alloc(ctx, pool, this, method);
+                                || __try_compile_stack_alloc(ctx, pool, this, method)
+                                || __try_compile_ref_at(ctx, pool, this, method);
             if (!address_of)
                 __compile_arguments(ctx, pool, this->arguments(), method);
 
@@ -6164,7 +6294,14 @@ namespace X_ROOT_NS::modules::compile {
                     // items are T): as the call of a method, the getter writes it at a
                     // destination that is below, when the param is a custom struct.
                     type_t * type = this->get_type();
-                    bool generic_value_return = is_generic_param(type)
+
+                    // (A getter that returns ref T gives the address of the value: it is loaded, or copied to the destination, after
+                    // the call, there is no destination for the getter to write.)
+                    property_t * index_property = ((property_index_variable_t *)variable)->property;
+                    bool ref_getter = index_property != nullptr && index_property->get_method != nullptr
+                                        && ref_element_type(index_property->get_method->get_type()) != nullptr;
+
+                    bool generic_value_return = is_generic_param(type) && !ref_getter
                                                 && env.is_value_mark();
 
                     if (generic_value_return)
@@ -6252,6 +6389,10 @@ namespace X_ROOT_NS::modules::compile {
                 dtype = env.dtype;
 
             pool.append<x_push_array_element_xil_t>(dtype, array_type_ref);
+
+            // A number that is taken as an object (Object o = items[k], items[k].GetType()) is boxed.
+            if (env.dtype == xil_type_t::object && __is_boxed_number(element_type))
+                pool.append<x_push_box_xil_t>(__ref_of(ctx, element_type));
         }
     }
 
@@ -6466,6 +6607,13 @@ namespace X_ROOT_NS::modules::compile {
                 // A statement (new S(1, 2);): the struct is made in a temp variable, and nothing uses it.
                 local_variable_t * variable = ctx.define_temp_local(type);
                 __compile_local_variable(ctx, pool, variable);
+            }
+
+            // The initial values of the fields are set by the constructor, the others are zero.
+            if (this->constructor != nullptr && this->constructor->param_count() == 0)
+            {
+                pool.append<x_push_duplicate_xil_t>();
+                pool.append<x_object_copy_xil_t>(__ref_of(ctx, type), xil_copy_kind_t::zero);
             }
         }
         else

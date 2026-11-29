@@ -5,6 +5,7 @@ using System.Collections;
 using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
+using System.Reflection;
 
 typedef MyArray<T> = T[];
 typedef MyList<T> = List<MyArray<T>>;
@@ -16,14 +17,13 @@ class Program
     {
         try
         {
-            MyList<int> list = new MyList<int>();
-            list.Add(new MyArray<int> { 1, 2, 3 });
+            int a[10][2];
 
-            Console.WriteLine($"Hello, World! - {list[0][1]}");
+            Console.WriteLine($"Hello, World! - {a.GetType()}");
         }
         catch (Exception ex)
         {
-            Console.WriteLine(ex.Message);
+            Console.WriteLine($"Error: {ex.Message}");
         }
     }
  }

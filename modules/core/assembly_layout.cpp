@@ -476,7 +476,7 @@ namespace X_ROOT_NS::modules::core {
     __DefineEntityIOFunctions
         __M(name), __M(attributes), __M(decorate), __M(namespace_), __M(__tv_type),
         __M(mtype), __M(generic_params), __M(super_types), __M(methods), __M(properties),
-        __M(fields), __M(events), __M(nest_types), __V(1),
+        __M(fields), __M(events), __M(nest_types), __M(inline_length), __V(1),
     __EndDefineEntityIOFunctions
 
     #undef  __Mt

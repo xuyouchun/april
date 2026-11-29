@@ -1157,6 +1157,10 @@ namespace X_ROOT_NS::modules::rt {
         // Gets type full name: the namespace, the host types and the generic arguments.
         virtual rt_sid_t get_full_name(analyzer_env_t & env) { return get_name(env); }
 
+        // The size that decides the alignment of a field of this type, when it is not the size of the type: the size of the item of
+        // an inline array (Int32 buf[4] is aligned as an Int32). 0 for the others.
+        virtual msize_t get_inline_align(analyzer_env_t & env) { return 0; }
+
         // Gets type kind.
         virtual rt_type_kind_t get_kind() = 0;
 
@@ -1302,6 +1306,7 @@ namespace X_ROOT_NS::modules::rt {
 
         // Gets full name.
         virtual rt_sid_t get_full_name(analyzer_env_t & env) override final;
+        virtual msize_t get_inline_align(analyzer_env_t & env) override final;
 
         // Gets this kind.
         virtual rt_type_kind_t get_kind() override final { return rt_type_kind_t::general; }
@@ -1527,6 +1532,7 @@ namespace X_ROOT_NS::modules::rt {
 
         // Gets full name.
         virtual rt_sid_t get_full_name(analyzer_env_t & env) override final;
+        virtual msize_t get_inline_align(analyzer_env_t & env) override final;
 
         // Returns whether a value of this generic type can be used as the other type by the
         // variance of the generic params: IProducer<String> as IProducer<Object> when T is out.

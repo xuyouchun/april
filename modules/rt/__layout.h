@@ -586,12 +586,26 @@ namespace X_ROOT_NS::modules::rt {
             storage_type_t storage_type;
             msize_t size = type->get_variable_size(__ctx.env, &storage_type);
 
-            __items.push_back(__item_t { field, type, size, storage_type });
+            // A field that is an inline array is aligned as its item.
+            __items.push_back(__item_t { field, type, size, storage_type, type->get_inline_align(__ctx.env) });
+        }
+
+        // The type is an inline array: its only field is repeated count times (the alignment is the one of the item).
+        void set_inline_length(uint32_t count)
+        {
+            __inline_length = count;
         }
 
         // Commits it.
         void commit()
         {
+            if (__inline_length > 0)
+            {
+                _A(__items.size() == 1);
+                __items[0].align_size = __items[0].size;
+                __items[0].size *= __inline_length;
+            }
+
             al::sort(__items, [](__item_t & it1, __item_t & it2) {
                 return std::make_tuple(it1.storage_type, it1.size)
                     <  std::make_tuple(it2.storage_type, it2.size);
@@ -601,7 +615,7 @@ namespace X_ROOT_NS::modules::rt {
 
             for (__item_t & it : __items)
             {
-                __offset = unit_align(__offset, it.size);
+                __offset = unit_align(__offset, it.align_size != 0? it.align_size : it.size);
                 it.field->set_offset(__offset);
                 __offset += it.size;
 
@@ -613,6 +627,11 @@ namespace X_ROOT_NS::modules::rt {
 
             if (__storage_type == storage_type_t::__unknown__)
                 __storage_type = storage_type_t::value;
+
+            // A type that has references is as large as a multiple of 8 bytes: the references of the items of an array of it (an inline
+            // array too) are all aligned, the collector reads them as words of the memory.
+            if (__storage_type != storage_type_t::value)
+                __offset = _alignf(__offset, (msize_t)sizeof(void *));
         }
 
         // Returns type size.
@@ -630,10 +649,12 @@ namespace X_ROOT_NS::modules::rt {
             rt_type_t *         type;           // type.
             msize_t             size;           // Field size.
             storage_type_t      storage_type;   // Storage type.
+            msize_t             align_size = 0; // The size that is aligned, when it is not the size (an inline array).
         };
 
         typedef al::svector_t<__item_t, 32> __items_t;
 
+        uint32_t        __inline_length = 0;    // The length of an inline array.
         msize_t         __offset;               // Offset.
         storage_type_t  __storage_type;         // Storage type.
         __items_t       __items;                // Items.

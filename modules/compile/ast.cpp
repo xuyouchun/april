@@ -836,6 +836,13 @@ namespace X_ROOT_NS::modules::compile {
         X_D(array_element_type_unknown,
             _T("the type of the elements of the array cannot be known: give it, new Type[] { ... }, or make the elements of one type"))
 
+        // Byte buf[16].
+        X_D(enum_in_generic_type,
+            _T("the enum \"%1%\" is nested in a generic type: it is not supported yet, write it outside of the type"))
+
+        X_D(inline_array_length_invalid,
+            _T("the length of the inline array \"%1%\" must be a constant integer from 1 to 1048576"))
+
         // return ref x; and a method that returns ref T.
         X_D(method_ref_return_mismatch,
             _T("method \"%1%\": a method that returns ref T returns the address of a variable (return ref x;), and only such a method does"))
@@ -3693,6 +3700,45 @@ namespace X_ROOT_NS::modules::compile {
 
                 if (field_type != nullptr && __check_default_value(field_type, init_exp))
                 {
+                    // A struct that a conversion makes of the value (Half h = 1.5f; Byte buf[4] = { 1, 2 }, where the array is converted by
+                    // FromArray): the conversion is called, its result is assigned (a struct is not assigned a value of another type).
+                    type_t * init_type = init_exp->get_type();
+                    if (is_custom_struct(field_type) && !is_generic_param(field_type) && init_type != nullptr
+                            && !is_custom_struct(init_type) && init_type != field_type)
+                    {
+                        method_t * make = find_user_conversion(init_type, field_type, false, false);
+
+                        if (make == nullptr && is_array(init_type))
+                        {
+                            general_type_t * inline_template = is_general(field_type)? (general_type_t *)field_type
+                                        : (is_generic(field_type)? ((generic_type_t *)field_type)->template_ : nullptr);
+                            if (inline_template != nullptr && inline_template->inline_length > 0)
+                            {
+                                atypes_t atypes;
+                                atypes.push_back(init_type);
+                                make = find_method(field_type, method_trait_t::__default__, __to_name(_T("FromArray")), nullptr, &atypes);
+                            }
+                        }
+
+                        if (make != nullptr)
+                        {
+                            argument_t * argument = __new_obj<argument_t>();
+                            argument->expression = init_exp;
+
+                            arguments_t * arguments = __new_obj<arguments_t>();
+                            arguments->push_back(argument);
+
+                            init_exp = __new_system_expression<function_expression_t>(make, arguments);
+                            walk_expression(this->__context, __wctx, init_exp);
+                        }
+                        else
+                        {
+                            // (Half h = 1.5f, where the conversion is explicit.)
+                            this->__log(field, __c_t::invalid_type_cast, init_type, field_type);
+                            continue;
+                        }
+                    }
+
                     statements.push_back(__new_expression_statement<binary_expression_t>(
                         operator_t::assign, __new_field_expression(field), init_exp
                     ));
@@ -4328,6 +4374,13 @@ namespace X_ROOT_NS::modules::compile {
         }
 
         type->namespace_ = context.current_namespace();
+
+        // An enum that a generic type has: the runtime does not make the enums of the instances of a generic type.
+        if (is_enum(type) && type->host_type != nullptr && is_general(type->host_type)
+                && ((general_type_t *)type->host_type)->params_count() > 0)
+        {
+            this->__log(this, __c_t::enum_in_generic_type, type->name);
+        }
 
         if (!context.assembly.types.append_type(type))
             this->__log(this, __c_t::type_defination_duplicate, type);
@@ -6731,6 +6784,13 @@ namespace X_ROOT_NS::modules::compile {
     ////////// ////////// ////////// ////////// //////////
     // defination_st
 
+    // The serial of the inline arrays of the locals of a type (each one has a struct of its own, named by it).
+    static int __next_inline_serial(general_type_t * host)
+    {
+        static std::map<general_type_t *, int> serials;
+        return serials[host]++;
+    }
+
     // Commits this node.
     void defination_st_ast_node_t::on_commit()
     {
@@ -6757,6 +6817,19 @@ namespace X_ROOT_NS::modules::compile {
         switch ((walk_step_t)step)
         {
             case walk_step_t::default_:
+                // Byte buf[4] = { 1, 2 }: the array of the initializer has the type of the items.
+                for (int index = 0, count = this->items.size(); index < count; index++)
+                {
+                    defination_statement_item_t * var_item = this->items[index];
+                    new_array_ast_node_t * init_array = dynamic_cast<new_array_ast_node_t *>(var_item->expression);
+
+                    if (var_item->length_exp != nullptr && init_array != nullptr && init_array->type_name == nullptr)
+                    {
+                        init_array->type_name = var_item->type_name != nullptr?
+                                var_item->type_name : __to_eobject<type_name_t *>(__type_name__);
+                    }
+                }
+
                 __super_t::on_walk(context, step, tag);
                 if (__walk_default(context))
                 {
@@ -6801,6 +6874,32 @@ namespace X_ROOT_NS::modules::compile {
 
             type_name_t * type_name = var_item->type_name != nullptr?
                     var_item->type_name : __to_eobject<type_name_t *>(__type_name__);
+
+            // Byte buf[16]: the type of the variable is a struct that has the 16 bytes.
+            if (var_item->length_exp != nullptr && type_name != nullptr)
+            {
+                method_t * owner_method = context.current_method();
+                general_type_t * host = (general_type_t *)context.current_type();
+                string_t detail = (owner_method != nullptr? _str(owner_method->name) + _T("_") : string_t()) + _str(var_item->name)
+                                    + _F(_T("_%1%"), host != nullptr? __next_inline_serial(host) : 0);
+                type_name_t * array_type_name = this->__make_inline_array_type(
+                    context, host, type_name, var_item->length_exp, detail, this, _str(var_item->name), owner_method
+                );
+
+                // The error is told: the variable is defined with the type of its items, the code that follows has no more errors of it.
+                if (array_type_name != nullptr)
+                {
+                    type_name = var_item->type_name = array_type_name;
+
+                    // The items are zero each time the statement runs (a variable that has no value is not defined in the language, but the
+                    // memory of an array that was the one of another variable is not seen).
+                    if (var_item->expression == nullptr)
+                    {
+                        var_item->expression = this->__new_system_expression<default_value_expression_t>(array_type_name);
+                        walk_expression(this->__context, context, var_item->expression);
+                    }
+                }
+            }
 
             var_item->variable = vd.define_local(
                 type_name, var_item->name, this->constant,
@@ -7485,6 +7584,116 @@ namespace X_ROOT_NS::modules::compile {
         );
 
         return code->build_ast(__context.compile_context);
+    }
+
+    // Makes the struct of an inline array.
+    type_name_t * __utils_t::__make_inline_array_type(ast_walk_context_t & context, general_type_t * host,
+            type_name_t * item_type_name, expression_t * length_exp, const string_t & detail, __el_t * element, const string_t & display_name, method_t * method)
+    {
+        if (host == nullptr || item_type_name == nullptr || length_exp == nullptr)
+            return nullptr;
+
+        cvalue_t length_value = length_exp->execute();
+
+        // A constant of a type (const Int32 N = 8; Byte buf[N];): its name is resolved now.
+        if (length_value == cvalue_t::nan && !length_exp->walked)
+        {
+            walk_expression(this->__context, context, length_exp);
+            length_value = length_exp->execute();
+        }
+
+        if (length_value == cvalue_t::nan || !is_number(length_value) || !is_integer_vtype((vtype_t)length_value.number.type))
+        {
+            this->__log(element, __c_t::inline_array_length_invalid, display_name);
+            return nullptr;
+        }
+
+        int64_t length = (int64_t)length_value;
+        if (length < 1 || length > 1048576)
+        {
+            this->__log(element, __c_t::inline_array_length_invalid, display_name);
+            return nullptr;
+        }
+
+        string_t item_text = _str(item_type_name);
+        string_t N = _F(_T("%1%"), (int64_t)length);
+
+        // The params of the type that has the variable, and those of the method that has it: the struct that is made for them is a type
+        // of its own that has the params (the nest types of a generic type are not supported by the runtime yet).
+        std::vector<generic_param_t *> generic_params;
+        if (host->params != nullptr)
+        {
+            for (size_t k = 0; k < host->params->size(); k++)
+                generic_params.push_back(host->param_at(k));
+        }
+
+        if (method != nullptr && method->generic_params != nullptr)
+        {
+            for (generic_param_t * gp : *method->generic_params)
+                generic_params.push_back(gp);
+        }
+
+        bool is_generic_host = !generic_params.empty();
+
+        string_t generic_text;
+        for (generic_param_t * gp : generic_params)
+            generic_text += (generic_text.empty()? _T("<") : _T(", ")) + _str(gp->name);
+
+        if (!generic_text.empty())
+            generic_text += _T(">");
+
+        string_t type_name = to_generated_name(_T("inline"), detail, is_generic_host? host->to_identity() : _str(host->name));
+        string_t self_name = type_name + generic_text;
+
+        // The struct has the item (the type name of the user is its type) and the members that are made by code: the length, and the
+        // indexer that gives the address of an item (ref), checked.
+        string_t text = _T("public struct ") + type_name + generic_text + _T(" { public ") + item_text + _T(" __ap_item; ")
+            + _T("public Int32 Length { get { return ") + N + _T("; } } ")
+            + _T("public ref ") + item_text + _T(" this[Int32 index] { get { ")
+            + _T("if (index < 0 || index >= ") + N + _T(") throw new System.OutOfRangeException(); ")
+            + _T("return ref System.Ptr.AddressOfAny(ref this.__ap_item).RefAt<") + item_text + _T(">(index); } } ")
+            + _T("public System.Span<") + item_text + _T("> AsSpan() { return new System.Span<") + item_text
+            + _T(">(System.Ptr.AddressOfAny(ref this.__ap_item), ") + N + _T("); } ")
+            + _T("public System.SpanEnumerator<") + item_text + _T("> GetEnumerator() { return AsSpan().GetEnumerator(); } ")
+            + _T("public ") + item_text + _T("[] ToArray() { return AsSpan().ToArray(); } ")
+            + _T("public Void CopyTo(System.Span<") + item_text + _T("> destination) { AsSpan().CopyTo(destination); } ")
+            + _T("public Void Fill(") + item_text + _T(" value) { AsSpan().Fill(value); } ")
+            + _T("public Void Clear() { AsSpan().Clear(); } ")
+            + _T("public static ") + self_name + _T(" FromArray(") + item_text + _T("[] values) { ")
+            + _T("if (values.Length > ") + N + _T(") throw new System.OutOfRangeException(); ")
+            + self_name + _T(" result = new ") + self_name + _T("(); ")
+            + _T("for (Int32 k = 0; k < values.Length; k++) result[k] = values[k]; return result; } ")
+            + _T("public static implicit operator ") + self_name + _T("(") + item_text + _T("[] values) { return FromArray(values); } }");
+
+        ast_node_t * root = this->__parse_snippet(text);
+        if (root == nullptr || root->child_count() == 0)
+        {
+            this->__log(element, __c_t::inline_array_length_invalid, display_name);
+            return nullptr;
+        }
+
+        type_ast_node_t * node = (type_ast_node_t *)root->child_at(0);
+        general_type_t * type = (general_type_t *)node;
+        type->inline_length = (uint32_t)length;
+
+        this->__mark_generated_type(context, type);
+
+        if (!is_generic_host)
+            host->nest_types.push_back((type_t *)node);
+
+        auto * layer = context.enter_type_level();
+        node->on_walk(context, (int)walk_step_t::default_, nullptr);
+        context.leave_type_level(layer);
+
+        if (!is_generic_host)
+            return __new_obj<type_name_t>((type_t *)node);
+
+        // The type that the variable has is the struct with the params that the variable sees.
+        type_collection_t args;
+        for (generic_param_t * gp : generic_params)
+            args.push_back((type_t *)gp);
+
+        return __new_obj<type_name_t>((type_t *)__XPool.new_generic_type(type, args, nullptr));
     }
 
     // Gives the attribute CompilerGenerated to a member that the compiler makes.
@@ -10142,6 +10351,13 @@ namespace X_ROOT_NS::modules::compile {
                 if (__find_param_cell((method_t *)outer, captured_name) != nullptr)
                     continue;
 
+                if (is_general(type) && ((general_type_t *)type)->params_count() > 0)
+                {
+                    this->__log((ast_node_t *)this, __c_t::lambda_capture_not_supported,
+                        _T("a param that is modified is shared with the lambda, and the type that has the method is generic"));
+                    continue;
+                }
+
                 string_t param_cell_name = __generated_name(_T("cell"), lambda_serial, owner_text) + _str(captured_name);
                 ast_node_t * param_cell_root = this->__parse_snippet(
                     _T("public class ") + param_cell_name + _T(" { public Object value; }")
@@ -10193,6 +10409,15 @@ namespace X_ROOT_NS::modules::compile {
 
             if (!__is_name_written(local->owner_method, captured_name))
                 continue;
+
+            // The cell is a class nested in the type that has the method: the runtime does not make the nest types of the instances of a
+            // generic type for it yet (a variable that the lambda or the method modifies).
+            if (is_general(type) && ((general_type_t *)type)->params_count() > 0)
+            {
+                this->__log((ast_node_t *)this, __c_t::lambda_capture_not_supported,
+                    _T("a variable that is modified is shared with the lambda, and the type that has the method is generic"));
+                continue;
+            }
 
             string_t cell_name = __generated_name(_T("cell"), lambda_serial, owner_text) + _str(captured_name);
             string_t cell_text = _T("public class ") + cell_name + _T(" { public Object value; }");
@@ -10830,6 +11055,14 @@ namespace X_ROOT_NS::modules::compile {
     // Walks default step.
     bool field_ast_node_t::__walk_default(ast_walk_context_t & context, int step, void * tag)
     {
+        // Byte buf[4] = { 1, 2 }: the array of the initializer has the type of the items.
+        if (this->child_at(__length__) != nullptr)
+        {
+            new_array_ast_node_t * init_array = dynamic_cast<new_array_ast_node_t *>(this->child_at(__init_value__));
+            if (init_array != nullptr && init_array->type_name == nullptr)
+                init_array->type_name = this->type_name;
+        }
+
         context.push(this->to_eobject());
         bool r = __super_t::on_walk(context, step, tag);
         context.pop();
@@ -10839,6 +11072,18 @@ namespace X_ROOT_NS::modules::compile {
             this->__check_empty(this->type_name, this, __c_t::type_name_missing,
                     _F(_T("field %1%"), _str(this->name)));
             this->__check_empty(this->name, this, __c_t::name_empty, _T("field"));
+
+            // Byte buf[16]: the type of the field is a struct that has the 16 bytes.
+            if (this->child_at(__length__) != nullptr && this->type_name != nullptr)
+            {
+                type_name_t * array_type_name = this->__make_inline_array_type(
+                    context, (general_type_t *)context.current_type(), this->type_name,
+                    __to_eobject<expression_t *>(__length__), _str(this->name), __name_el, _str(this->name)
+                );
+
+                if (array_type_name != nullptr)
+                    this->type_name = array_type_name;
+            }
 
             variable_defination_t vd(this->__context, context, (field_t *)this);
             vd.define_field(this);

@@ -4760,6 +4760,9 @@ namespace X_ROOT_NS::modules::core {
         generic_params_t * params = nullptr;        // Generic params.
         generic_constraints_t * constraints =  nullptr; // Generic constraints.
 
+        // The number of items of an inline array: a struct that has one field and is the field repeated this times (Byte buf[16]), 0 for the others.
+        uint32_t inline_length = 0;
+
         type_impl_t * impl = type_impl_t::default_();   // Type implemenation for core types.
 
         vtype_t vtype = vtype_t::mobject_;          // vtype.

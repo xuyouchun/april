@@ -64,6 +64,11 @@ public class Object
         if (obj == null)
             return "";
 
+        // A type is a handle of the tables of the runtime, not an object of the heap: it has no type of its own to ask.
+        Type? asType = obj as Type;
+        if (asType != null)
+            return asType.FullName;
+
         IStringable stringable = obj as IStringable;
         if (stringable != null)
             return stringable.ToString();

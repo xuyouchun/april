@@ -1197,6 +1197,7 @@ namespace X_ROOT_NS::modules::core {
             type->params     = __to_generic_params(mt_type.generic_params);
             type->assembly   = &__assembly;
             type->namespace_ = __to_namespace(mt_type.namespace_);
+            type->inline_length = mt_type.inline_length;
         }
 
         // Fill nest types of general type.

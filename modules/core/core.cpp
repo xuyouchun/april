@@ -2027,12 +2027,18 @@ namespace X_ROOT_NS::modules::core {
                 type_args.push_back(transform_type(arg_type));
             }
 
+            // The host of a nest type of a generic type (Bag<T>.Cell) is the one with the arguments that this type has (Bag<Int32>.Cell).
+            type_t * host_type = type->host_type;
+            if (host_type != nullptr && host_type->this_gtype() == gtype_t::generic)
+                host_type = transform_type(host_type);
+
             generic_type_t * new_type = __XPool.new_generic_type(
-                type->template_, type_args, type->host_type
+                type->template_, type_args, host_type
             );
 
             new_type->decorate  = type->decorate;
-            new_type->host_type = nullptr;
+            if (host_type == nullptr || host_type->this_gtype() != gtype_t::generic)
+                new_type->host_type = nullptr;
 
             return new_type;
         }
@@ -5541,6 +5547,7 @@ namespace X_ROOT_NS::modules::core {
         general_type_t * template_ = tctx.template_;
 
         _A(template_ != nullptr);
+
         _A(template_->committed());
 
         // Tuple types.
@@ -5939,6 +5946,7 @@ namespace X_ROOT_NS::modules::core {
         new_nest_type->ttype      = template_->ttype;
         new_nest_type->mtype      = template_->mtype;
         new_nest_type->host_type  = this;
+        new_nest_type->inline_length = template_->inline_length;
 
         type_collection_t args;
         __tctx_t tctx0(this, template_, args);

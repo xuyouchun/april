@@ -932,6 +932,7 @@ namespace X_ROOT_NS::modules::core {
         ref_t           events;             // Events
         ref_t           type_defs;          // Typedefs
         ref_t           nest_types;         // Nest types.
+        uint32_t        inline_length;      // The length of an inline array (a struct of one field repeated), 0 for the others.
 
     __EndDefineMt(type)
 

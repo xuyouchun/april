@@ -2141,9 +2141,18 @@ namespace X_ROOT_NS::modules::lang_cs {
     {
         switch (node->value())
         {
+            case __AstValue(array_initializer):
+                __This->set_child(__Type::__expression__, this->__new_typeless_array(node));
+                break;
+
             default:
                 if (is<expression_ast_t *>(node))
-                    __This->set_child(__Type::__expression__, node);
+                {
+                    if (al::starts_with(args.flag, _T("length")))
+                        __This->set_child(__Type::__length__, node);
+                    else
+                        __This->set_child(__Type::__expression__, node);
+                }
                 break;
         }
     }
@@ -2728,7 +2737,16 @@ namespace X_ROOT_NS::modules::lang_cs {
                 break;
 
             case __AstValue(expression):
-                __This->set_child(__Type::__init_value__, node);
+                // Byte buf[16]: the length of an inline array.
+                if (al::starts_with(args.flag, _T("length")))
+                    __This->set_child(__Type::__length__, node);
+                else
+                    __This->set_child(__Type::__init_value__, node);
+                break;
+
+            // Byte buf[4] = { 1, 2 }: an array that has no type, new[] { 1, 2 } (the type of the items is given when it is walked).
+            case __AstValue(array_initializer):
+                __This->set_child(__Type::__init_value__, this->__new_typeless_array(node));
                 break;
         }
     }

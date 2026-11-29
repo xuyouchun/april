@@ -70,6 +70,20 @@ namespace X_ROOT_NS::modules::lang_cs {
             return type_name;
         }
 
+        // The array that an initializer of an inline array is (Byte buf[4] = { 1, 2 }): new[] { 1, 2 } without the type of the
+        // items, that is given when it is walked.
+        ast_node_t * __new_typeless_array(ast_node_t * initializer)
+        {
+            auto * array = this->template __new_ast<new_array_ast_node_t>();
+            array->set_child(new_array_ast_node_t::__initializer__, initializer);
+            array->set_child(new_array_ast_node_t::__lengths__,
+                this->template __new_ast_with_commit<__default_array_lengths_ast_node_t>()
+            );
+            array->on_commit();
+
+            return array;
+        }
+
         // The type name System.Ref<T> of a type name T: what a method (or the getter of a property) that returns ref T returns,
         // the address of a T.
         type_name_ast_node_t * __make_ref_type_name(ast_node_t * element)

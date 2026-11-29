@@ -2,8 +2,15 @@
 
 `Span<T>` and `ReadOnlySpan<T>` (`core_lib/System/Span.cs`) are a window on the items of an array: a range of the items,
 not a copy of them. A change of an item of a span is a change of the array and of the other spans on it; a slice is a
-window on the same items. A span is a struct of 3 fields (the array, the index of the first item, the length), so it is cheap to
-pass, to return and to slice. It keeps the array alive (it is a normal reference: the collector knows it).
+window on the same items. A span is a struct of 4 fields (the array, the index of the first item, the length, the address when it is not over an array), so it is
+cheap to pass, to return and to slice. It keeps the array alive (it is a normal reference: the collector knows it).
+
+A span can be over a memory that is not an array: `new Span<T>(pointer, length)` (a `Ptr`, see pointers.md: native memory, a
+buffer of `StackAlloc`), and `buf.AsSpan()` of an inline array (see inline-arrays.md). Such a span keeps nothing alive: the memory
+must live while the span is used, and there is no check of the address. The items of it are values that have no reference
+unless the memory is one that the collector knows (the inline array of an object that is alive). Everything that the span does
+(index, `Slice`, `CopyTo`, `Fill`, `foreach`, the algorithms of algorithms.md) is the same; the algorithms that sort or make a
+heap work on a copy of the items and write it back.
 
 ```csharp
 Int32[] items = new Int32[] { 10, 20, 30, 40, 50 };

@@ -1074,6 +1074,12 @@ namespace X_ROOT_NS::modules::compile {
         // return ref x; and a method that returns ref T.
         method_ref_return_mismatch = 5327,
 
+        // Byte buf[16]: the length is a constant integer.
+        inline_array_length_invalid = 5328,
+
+        // An enum nested in a generic type (the runtime does not have the enums that a generic type has).
+        enum_in_generic_type = 5329,
+
         // The type of the elements of new[] { ... } is one that all the elements are converted to.
         array_element_type_unknown = 5326,
 
@@ -1504,6 +1510,13 @@ namespace X_ROOT_NS::modules::compile {
 
             // Parses a source text, returns the root node.
             ast_node_t * __parse_snippet(const string_t & text);
+
+            // Makes the struct of an inline array (Byte buf[16]: a struct that has one field, repeated length times, nested in the type
+            // that has the array) and returns the name of its type; the type of the items is the type name that is given. Returns null
+            // when it is not possible (the error is logged).
+            type_name_t * __make_inline_array_type(ast_walk_context_t & context, general_type_t * host, type_name_t * item_type_name,
+                                                   expression_t * length_exp, const string_t & detail, __el_t * element,
+                                                   const string_t & display_name, method_t * method = nullptr);
 
             // Gives the attribute CompilerGenerated to a member that the compiler makes.
             void __mark_generated(ast_walk_context_t & context,
@@ -5051,6 +5064,9 @@ namespace X_ROOT_NS::modules::compile {
         
         // Initialize value.
         __init_value__,
+
+        // The length of an inline array: Byte buf[16].
+        __length__,
         
     EndAst(field)
 

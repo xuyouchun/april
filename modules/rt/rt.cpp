@@ -616,6 +616,20 @@ namespace X_ROOT_NS::modules::rt {
     // System.Collections.List<T>.
     rt_sid_t rt_general_type_t::get_full_name(analyzer_env_t & env)
     {
+        // An inline array (Int32 buf[4]): the type that the compiler made has the name of the items and the length, Int32[4].
+        if ((*this)->inline_length > 0 && !this->is_generic_template())
+        {
+            rt_type_t * item = nullptr;
+            assembly_analyzer_t item_analyzer = __analyzer(env);
+            this->each_field(env, [&](ref_t, rt_field_base_t * field) {
+                item = field->get_field_type(item_analyzer);
+                return false;
+            });
+
+            if (item != nullptr)
+                return item_analyzer.to_sid(_F(_T("%1%[%2%]"), (string_t)item->get_full_name(env), (int)(*this)->inline_length));
+        }
+
         string_t name = get_name(env);
         stringstream_t ss;
 
@@ -637,9 +651,39 @@ namespace X_ROOT_NS::modules::rt {
         return __analyzer(env).to_sid(ss.str());
     }
 
+    // The size of the item of an inline array (a field of this type is aligned as the item).
+    msize_t rt_general_type_t::get_inline_align(analyzer_env_t & env)
+    {
+        if ((*this)->inline_length == 0 || this->is_generic_template())
+            return 0;
+
+        msize_t size = 0;
+        assembly_analyzer_t analyzer = __analyzer(env);
+        this->each_field(env, [&](ref_t, rt_field_base_t * field) {
+            rt_type_t * item = field->get_field_type(analyzer);
+            size = item == nullptr? 0 : item->get_variable_size(env);
+            return false;
+        });
+
+        return size;
+    }
+
     // Returns name of general type.
     rt_sid_t rt_general_type_t::get_name(analyzer_env_t & env)
     {
+        if ((*this)->inline_length > 0 && !this->is_generic_template())
+        {
+            rt_type_t * item = nullptr;
+            assembly_analyzer_t item_analyzer = __analyzer(env);
+            this->each_field(env, [&](ref_t, rt_field_base_t * field) {
+                item = field->get_field_type(item_analyzer);
+                return false;
+            });
+
+            if (item != nullptr)
+                return item_analyzer.to_sid(_F(_T("%1%[%2%]"), (string_t)item->get_name(env), (int)(*this)->inline_length));
+        }
+
         ref_t generic_params = (*this)->generic_params;
         if (generic_params.count == 0 && host_type == nullptr)
             return assembly->to_sid(mt->name);
@@ -877,6 +921,7 @@ namespace X_ROOT_NS::modules::rt {
     {
         assembly_analyzer_t analyzer = __analyzer(env);
         type_layout_t<rt_field_base_t *> layout(analyzer, base_size);
+        layout.set_inline_length((*this)->inline_length);
 
         this->each_field(env, [&, this](ref_t, rt_field_base_t * field) {
 
@@ -1715,6 +1760,10 @@ namespace X_ROOT_NS::modules::rt {
             return vtype_t::mobject_;
         }
 
+        // An enum that a generic type has (Bag<T>.Kind) is its number.
+        if (ttype == ttype_t::enum_)
+            return template_->get_vtype(env);
+
         return vtype_t::ptr_;
     }
 
@@ -1747,8 +1796,45 @@ namespace X_ROOT_NS::modules::rt {
     }
 
     // Gets name.
+    // The size of the item of an inline array of a generic type.
+    msize_t rt_generic_type_t::get_inline_align(analyzer_env_t & env)
+    {
+        if (template_ == nullptr || (*template_)->inline_length == 0)
+            return 0;
+
+        msize_t size = 0;
+        assembly_analyzer_t analyzer0 = __analyzer(env);
+        generic_param_manager_t gp_mgr(analyzer0, this);
+        assembly_analyzer_t analyzer = __analyzer(env, &gp_mgr);
+
+        this->each_field(env, [&](ref_t, rt_field_base_t * field) {
+            rt_type_t * item = field->get_field_type(analyzer, this);
+            size = item == nullptr? 0 : item->get_variable_size(env);
+            return false;
+        });
+
+        return size;
+    }
+
     rt_sid_t rt_generic_type_t::get_name(analyzer_env_t & env)
     {
+        // An inline array of a generic type (T buf[4]): the name of the items and the length, Int32[4].
+        if (template_ != nullptr && (*template_)->inline_length > 0)
+        {
+            rt_type_t * item = nullptr;
+            assembly_analyzer_t analyzer0 = __analyzer(env);
+            generic_param_manager_t gp_mgr(analyzer0, this);
+            assembly_analyzer_t item_analyzer = __analyzer(env, &gp_mgr);
+
+            this->each_field(env, [&](ref_t, rt_field_base_t * field) {
+                item = field->get_field_type(item_analyzer, this);
+                return false;
+            });
+
+            if (item != nullptr)
+                return analyzer0.to_sid(_F(_T("%1%[%2%]"), (string_t)item->get_name(env), (int)(*template_)->inline_length));
+        }
+
         assembly_analyzer_t analyzer = __analyzer(env);
 
         stringstream_t ss;
@@ -1790,6 +1876,23 @@ namespace X_ROOT_NS::modules::rt {
     // Gets full name: with the namespace, like System.Collections.List<System.Int32>.
     rt_sid_t rt_generic_type_t::get_full_name(analyzer_env_t & env)
     {
+        // An inline array of a generic type (T buf[4]): the name of the items and the length, Int32[4].
+        if (template_ != nullptr && (*template_)->inline_length > 0)
+        {
+            rt_type_t * item = nullptr;
+            assembly_analyzer_t analyzer0 = __analyzer(env);
+            generic_param_manager_t gp_mgr(analyzer0, this);
+            assembly_analyzer_t item_analyzer = __analyzer(env, &gp_mgr);
+
+            this->each_field(env, [&](ref_t, rt_field_base_t * field) {
+                item = field->get_field_type(item_analyzer, this);
+                return false;
+            });
+
+            if (item != nullptr)
+                return analyzer0.to_sid(_F(_T("%1%[%2%]"), (string_t)item->get_full_name(env), (int)(*template_)->inline_length));
+        }
+
         assembly_analyzer_t analyzer = __analyzer(env);
 
         stringstream_t ss;
@@ -2081,6 +2184,7 @@ namespace X_ROOT_NS::modules::rt {
         assembly_analyzer_t analyzer = __analyzer(env, &gp_mgr);
 
         type_layout_t<__generic_field_wrapper_t> layout(analyzer, base_size);
+        layout.set_inline_length((*template_)->inline_length);
 
         this->each_field(env, [&, this](ref_t, rt_field_base_t * field) {
 

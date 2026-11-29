@@ -2947,13 +2947,13 @@ namespace X_ROOT_NS::modules::exec {
 
         typedef xil_extra_t<push_xil_t> exxil_t;
 
-        // sizeof(T): a constant of the size of the type (of the instance when it is a generic param).
+        // sizeof(T): a constant of the size of a variable of the type (the pointer of a class), of the instance when it is a generic param.
         int64_t type_size_value = 0;
 
         switch (args.stype)
         {
             case xil_storage_type_t::type_size:
-                type_size_value = (int64_t)ctx.size_of(xil.get_ref());
+                type_size_value = (int64_t)ctx.variable_size_of(xil.get_ref());
 
                 args.stype = xil_storage_type_t::constant;
                 args.constant.dtype = xil_type_t::int64;
