@@ -682,6 +682,10 @@ namespace X_ROOT_NS::modules::lang_cs {
                 }
 
                 // StringHelper.Part((x), "format", alignment)
+                tokens.push_back(__new_token_with_text(__Wt(name), p0, length, _T("System")));
+                punctuation(cs_token_value_t::member_point, _T("."));
+                tokens.push_back(__new_token_with_text(__Wt(name), p0, length, _T("Utilities")));
+                punctuation(cs_token_value_t::member_point, _T("."));
                 tokens.push_back(__new_token_with_text(__Wt(name), p0, length, _T("StringHelper")));
                 punctuation(cs_token_value_t::member_point, _T("."));
                 tokens.push_back(__new_token_with_text(__Wt(name), p0, length, _T("Part")));

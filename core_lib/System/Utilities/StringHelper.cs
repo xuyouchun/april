@@ -4,6 +4,8 @@
  *  StringHelper: what the compiler calls for the interpolated strings ($"..{x}..") and for the chains of + of strings (a + b + c).
  */
 
+namespace Utilities;
+
 ////////// ////////// ////////// ////////// //////////
 
 // The compiler makes the text of each operand of a chain of + of strings with Text (the same text as the operator + of String has
@@ -40,16 +42,12 @@ public static class StringHelper
 
     public static String Text(Half value) => value.ToString();
 
-    public static String Text(Reflection.Type? value) => value == null? "" : value.ToString();
-
-    public static String Text(Object? value) => Utilities.ObjectUtility.ToString(value);
+    public static String Text(Object? value) => ObjectUtility.ToString(value);
 
     // A hole that has a format or an alignment: {value,alignment:format} (the format is empty when there is none). The numbers use their ToString(format); an object that is
     // IFormattable too; for the others the format is ignored (as in String.Format). A positive alignment is the width of the text at
     // its right, a negative one at its left.
     public static String Part(String? value, String format, Int32 alignment) => __Align(Text(value), alignment);
-
-    public static String Part(Reflection.Type? value, String format, Int32 alignment) => __Align(Text(value), alignment);
 
     public static String Part(Char value, String format, Int32 alignment) => __Align(value.ToString(), alignment);
 
@@ -85,7 +83,7 @@ public static class StringHelper
     public static String Part(Double value, String format, Int32 alignment)
         => __Align(format.Length == 0 ? value.ToString() : value.ToString(format), alignment);
 
-    public static String Part<T>(T value, String format, Int32 alignment) => __Align(Utilities.ObjectUtility.Format((Object)value, format), alignment);
+    public static String Part<T>(T value, String format, Int32 alignment) => __Align(ObjectUtility.Format((Object)value, format), alignment);
 
     private static String __Align(String text, Int32 alignment)
     {

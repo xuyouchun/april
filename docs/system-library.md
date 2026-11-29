@@ -13,6 +13,8 @@ ref-returns.md). Each item has a test in `test/unittest/core_lib/System/` (or `c
 | `Complex` | two Doubles: the operators, `Exp Log Pow Sqrt Sin Cos Tan Sinh ... Asin Acos Atan`, `FromPolarCoordinates` |
 | `BigInteger` | any size: `+ - * / % << >> & \| ^ ~`, `DivRem`, `Pow`, `ModPow`, `GreatestCommonDivisor`, `Parse`, `ToString("D" / "X")`, bytes; Karatsuba and Knuth D |
 | `Int128`, `UInt128` | 128 bit integers (they wrap), the same operators, `Parse`, `ToString("X")`, bits |
+| `Int256`, `UInt256` | 256 bit integers made of two `UInt128` (they wrap), the same operators and functions as the 128 bit ones |
+| `Decimal` | as .NET has it: a 96 bit mantissa, a sign and a scale 0 to 28 (`1.50m` keeps its zero); `+ - *` keep the digits and round to the even when they do not fit, `/` gives all the digits that the mantissa has room for (`1m / 3m` is `0.3333333333333333333333333333m`), `Round` with `MidpointRounding`, `GetBits`, `(Decimal)double` with 15 digits |
 | `BitOperations` | `PopCount LeadingZeroCount TrailingZeroCount Log2 IsPow2 RoundUpToPowerOf2 RotateLeft RotateRight` |
 | `BitConverter` | the bytes and the bits of the numbers (`DoubleToInt64Bits`: natives `Math_DoubleToBits`) |
 | `Convert` | numbers in a base (2 to 36), hexadecimal, base 64, `ToInt32(Double)` (rounds to even) |
@@ -47,10 +49,12 @@ ref-returns.md). Each item has a test in `test/unittest/core_lib/System/` (or `c
 
 ## The functions of any object: `System.Utilities`
 
-`Object` has no static members. The functions of any object are in `System.Utilities.ObjectUtility` (`using System.Utilities;`), the namespace
-of the classes of functions: `ObjectUtility.ReferenceEquals(a, b)`, and the extension methods `obj.Equals(other)` (IEquality of the object, or the
-same object; two nulls are equal), `obj.HashOf()`, `obj.Format(format)` (what `{obj:format}` is) and `obj.ToString()` (the text of any object: IStringable
-of it, or the full name of its type; empty for null). A method that the type of the variable has (`IEquality.Equals`, `IStringable.ToString`) is the one that is
+`Object` has no members. The functions of any object are in `System.Utilities.ObjectUtility` (`using System.Utilities;`), the namespace
+of the classes of functions (`StringHelper`, that the compiler calls for the interpolated strings, is there too): `ObjectUtility.ReferenceEquals(a, b)`,
+and the extension methods `obj.GetType()`, `obj.Equals(other)` (IEquality of the object, or the same object; two nulls are equal), `obj.HashOf()`,
+`obj.Format(format)` (what `{obj:format}` is) and `obj.ToString()` (the text of any object: IStringable of it, or the text of its type; empty for
+null). `System.Enum` and all the classes of `System.Reflection` implement `IStringable` (an enum can declare a ToString of its own with `new`: it is the
+one that the type of the variable calls). A method that the type of the variable has (`IEquality.Equals`, `IStringable.ToString`) is the one that is
 called when it has one.
 
 ## Reflection handles are objects

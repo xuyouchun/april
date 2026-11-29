@@ -18,7 +18,7 @@ namespace Reflection;
 /// object (<c>type.GetField("x") == type.GetField("x")</c> is true).
 /// </remarks>
 [Internal]
-public abstract class ReflectionInfo
+public abstract class ReflectionInfo : IStringable
 {
     /// <summary>
     /// Gets the name of the object: the name of a member, the name of a parameter, the name of an

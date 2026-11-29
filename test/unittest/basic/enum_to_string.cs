@@ -1,5 +1,5 @@
-// The text of an enum value: the name of its item, the number when the value has no item; an enum that has a ToString of its
-// own keeps it.
+// The text of an enum value: the name of its item, the number when the value has no item; an enum can have a ToString of its own
+// (new): it is the one that is called by the type of the variable (not for an Object, or an Enum: they have the one of System.Enum).
 
 /* EXPECT
 
@@ -7,8 +7,8 @@ Green Blue Red
 High Minus Plus
 9 7 3
 text Green Green Low Zero
-named-1 named-0
-True True Green named-0 High
+named-1 A
+True True Green A High
 
 */
 
@@ -29,7 +29,7 @@ enum Named
 {
     A, B;
 
-    public override String ToString() { return "named-" + (Int32)this; }
+    public new String ToString() { return "named-" + (Int32)this; }
 }
 
 class Program
@@ -51,7 +51,7 @@ class Program
         // The ToString of the enum.
         Console.WriteLine(Named.B.ToString() + " " + ObjectUtility.ToString(Named.A));
 
-        // Every enum is a System.Enum: the ToString of it is the one of System.Enum, or the one that the enum overrides.
+        // Every enum is a System.Enum: the ToString of it is the one of System.Enum (an Enum variable has no other).
         Object boxed = Level.High;
         Enum asEnum = c;
         Enum named = Named.A;

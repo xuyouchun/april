@@ -2,7 +2,7 @@
  *  System.dll
  *
  *  ObjectUtility: the functions of any object. The ones that have an object are extension methods (obj.HashOf(), obj.Format("N2"), a.Equals(b),
- *  obj.ToString()): an instance method of the type of the variable (IEquality.Equals, IStringable.ToString) is the one that is called when
+ *  obj.ToString(), obj.GetType()): an instance method of the type of the variable (IEquality.Equals, IStringable.ToString) is the one that is called when
  *  the type has it. They are in the namespace Utilities (using System.Utilities;), where the classes of functions are.
  */
 
@@ -57,35 +57,20 @@ public static class ObjectUtility
         return ToString(obj);
     }
 
-    // Returns the text of the object: IStringable of it, or the full name of its type when the type
-    // does not have it (the text of null is an empty string).
+    // The type of the object (the one that it was made with, not the one of the variable).
+    public static Type GetType(this Object obj) => Type.GetType(obj);
+
+    // Returns the text of the object: IStringable of it, or the text of its type when it does not have it (the text of null is an empty
+    // string).
     public static String ToString(this Object? obj)
     {
         if (obj == null)
             return "";
 
-        // A type is a handle of the tables of the runtime, not an object of the heap: it has no type of its own to ask.
-        Reflection.ReflectionInfo? info = obj as Reflection.ReflectionInfo;
-        if (info != null)
-            return info.ToString();
-
         IStringable stringable = obj as IStringable;
         if (stringable != null)
             return stringable.ToString();
 
-        // An enum: the ToString that it declares, or the one of System.Enum (the name of the item).
-        Type type = Type.GetType(obj);
-        if (type.IsEnum)
-        {
-            Method? toString = type.GetMethod("ToString", new Type[0]);
-            if (toString != null)
-                return (String)toString.Invoke(obj, new Object?[0]);
-
-            Enum? value = obj as Enum;
-            if (value != null)
-                return value.ToString();
-        }
-
-        return type.FullName;
+        return GetType(obj).ToString();
     }
 }

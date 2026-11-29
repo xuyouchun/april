@@ -20,12 +20,12 @@ A string that has no holes is a string. The items of a hole are those of a forma
 
 * A hole that has neither alignment nor format is an operand of the `+` (its text is the one that the operator `+` of `String`
   gives: numbers, `Char`, `Boolean`, objects by `ObjectUtility.ToString`, null is nothing).
-* A hole that has them is `StringHelper.Part((expression), "format", alignment)`: a number uses its `ToString(format)`, an `IFormattable`
+* A hole that has them is `System.Utilities.StringHelper.Part((expression), "format", alignment)`: a number uses its `ToString(format)`, an `IFormattable`
   object its own, the other values ignore the format (as `String.Format` does); the alignment pads the text at the left (positive)
   or at the right (negative) with `PadLeft` / `PadRight`. (An alignment that is not a number written in the string is the old way:
   `String.Format`.)
 * The compiler joins the operands of a chain of `+` of strings (`a + b + c`, also the ones that you write) with **one call** of
-  `String.Concat` of all the texts, instead of one string for each `+` (`StringHelper.Text(x)` makes the text of an operand that is not a
+  `String.Concat` of all the texts, instead of one string for each `+` (`System.Utilities.StringHelper.Text(x)` makes the text of an operand that is not a
   string; groups of 8 operands for the chains that are longer). The evaluation is from the left to the right, as before. The
   texts of a hole that has no format are made as `Int32.ToString()`, without a culture. On 1,000,000 times of
   `$"Hello, {name}! {i} {"end"}"` the time was a sixth of the one of `String.Format` (native, same machine).
@@ -150,7 +150,7 @@ infinities are those of the `NumberFormatInfo` of the provider (the current ones
 * `Boolean`: `True` or `False`, any case, spaces around.
 * Not accepted: hexadecimal numbers, thousands separators, currency, parentheses, `NumberStyles`.
 
-`Object.GetType()` gives the `Reflection.Type` of an object, as `Type.GetType(obj)` does (the type of the object, not the one of the
+`obj.GetType()` (an extension method of `System.Utilities.ObjectUtility`: `using System.Utilities;`) gives the `Reflection.Type` of an object, as `Type.GetType(obj)` does (the type of the object, not the one of the
 variable): `error.GetType().Name`. `Type` has no `==`: use `ObjectUtility.ReferenceEquals(a, b)` (`using System.Utilities;`) to compare two of them.
 
 ## Limits

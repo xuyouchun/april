@@ -4196,11 +4196,11 @@ namespace X_ROOT_NS::modules::core {
                 }
             }
 
-            if (compatible != nullptr)
-                return compatible;
         }
 
-        return nullptr;
+        // (The conversion of a type that is compatible comes after all the exact ones: an exact implicit operator (UInt128 from UInt64) is
+        // not passed by an explicit one that takes a number that the type is converted to (UInt128 from Double).)
+        return compatible;
     }
 
     // Returns the primitive type that an implicit operator of the type converts it to.

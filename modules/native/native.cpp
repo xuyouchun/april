@@ -577,6 +577,7 @@ namespace X_ROOT_NS::modules::native {
             void __emit_descriptors();
             std::string __reflection_class_symbol(const char_t * class_name);
             bool __is_reflection_class(rt_type_t * type);
+            bool __reflection_classes_added = false;
 
             // The classes that have a destructor: the function that runs the destructors of an object (its class, then its base
             // classes) is given to the runtime when the object is made. The functions are defined with the descriptors.
@@ -4633,6 +4634,25 @@ namespace X_ROOT_NS::modules::native {
 
                 return fn;
             };
+
+            // The tables of reflection are objects of the classes of the reflection (Type, Method ...), that have the functions of the
+            // interfaces that they implement (the text of a Type is IStringable.ToString): they are classes of the program.
+            if (__uses_reflection && !__reflection_classes_added)
+            {
+                __reflection_classes_added = true;
+
+                for (const char_t * class_name : { _T("Type"), _T("Method"), _T("Field"), _T("Property"), _T("Event"), _T("Parameter"),
+                                                   _T("GenericParameter"), _T("Assembly") })
+                {
+                    try
+                    {
+                        __descriptor_of(__env.get_core_type(_T("Reflection"), class_name, 0));
+                    }
+                    catch (...)
+                    {
+                    }
+                }
+            }
 
             for (size_t k = 0; k < __classes.size(); k++)       // The list may grow.
             {

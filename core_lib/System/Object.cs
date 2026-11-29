@@ -1,7 +1,7 @@
 /*
  *  System.dll
  *
- *  Object and Enum. The functions that are of any object (ReferenceEquals, Equals, HashOf, Format, ToString) are in Utilities.ObjectUtility.
+ *  Object and Enum. The functions that are of any object (ReferenceEquals, Equals, HashOf, Format, ToString, GetType) are in Utilities.ObjectUtility.
  */
 
 using Reflection;
@@ -11,8 +11,6 @@ using Reflection;
 [Internal]
 public class Object
 {
-    // The type of the object (the one that it was made with, not the one of the variable).
-    public Type GetType() => Type.GetType(this);
 }
 
 ////////// ////////// ////////// ////////// //////////
@@ -34,11 +32,11 @@ public class Struct : ValueType
 ////////// ////////// ////////// ////////// //////////
 
 [Internal]
-public class Enum : ValueType
+public class Enum : ValueType, IStringable
 {
     // The text of the value: the name of its item, the number when the value has no item (a number that is
-    // cast to the enum). An enum that declares a ToString keeps its own.
-    public virtual String ToString()
+    // cast to the enum).
+    public String ToString()
     {
         String text = Internal.Enum_ToString(this);
 

@@ -2052,6 +2052,18 @@ namespace X_ROOT_NS::modules::compile {
         if (exp->get_type() != nullptr && is_custom_struct(exp->get_type())
                 && is_ref_type(atype) && !__is_custom_struct_like(atype))
         {
+            // A struct that a call or an operator makes (Decimal.Round(x) + " x"): it is made in a local variable, the box is made of it
+            // (the call has the place that it writes the struct at: it is not the box).
+            if (!is_generic_param(exp->get_type()) && !__is_generic_value_variable(exp) && !__is_generic_value_field(exp))
+            {
+                local_variable_t * temp = ctx.define_temp_local(exp->get_type());
+                compile_assign(ctx, pool, temp, exp);
+
+                __push_variable_address(ctx, pool, temp);
+                pool.append<x_push_box_xil_t>(__ref_of(ctx, exp->get_type()));
+                return;
+            }
+
             pool.append<x_new_xil_t>(__ref_of(ctx, exp->get_type()));
             pool.append<x_push_duplicate_xil_t>();
 
@@ -4819,7 +4831,13 @@ namespace X_ROOT_NS::modules::compile {
             {
                 // A chain of + of strings: one Concat of all the texts.
                 if (__try_compile_string_concat(ctx, pool, this))
+                {
+                    // The text that is taken as an Object (Object o = a + b + c, F(a + b + c) of a param Object) is boxed.
+                    if (env.dtype == xil_type_t::object && is_effective(ctx, this))
+                        pool.append<x_push_box_xil_t>(__ref_of(ctx, this->overload_method->get_type()));
+
                     return;
+                }
 
                 // The value of x += y is made by the method, assigned by the caller.
                 bool is_value = ctx.overload_assign_value == this;
@@ -5035,6 +5053,16 @@ namespace X_ROOT_NS::modules::compile {
             );
         }
 
+        // A value that an operator returns (a string, a number) and that is taken as an Object (Object o = a + "x") is boxed, as the
+        // value of a method is.
+        type_t * operator_type = method->get_type();
+        if (!pop_result && env.dtype == xil_type_t::object && operator_type != nullptr && !is_generic_param(operator_type)
+                && operator_type->this_vtype() != vtype_t::void_
+                && (is_system_value_type(operator_type->this_vtype()) || operator_type->this_vtype() == vtype_t::string_))
+        {
+            pool.append<x_push_box_xil_t>(__ref_of(ctx, operator_type));
+        }
+
         if (pop_result)
             __try_pop_empty_for_method(ctx, pool, method, this);
     }
@@ -5207,6 +5235,16 @@ namespace X_ROOT_NS::modules::compile {
             pool.append<x_generic_copy_xil_t>(
                 __ref_of(ctx, method->get_type()), xil_copy_kind_t::call_ret
             );
+        }
+
+        // A value that an operator returns (a string, a number) and that is taken as an Object (Object o = a + "x") is boxed, as the
+        // value of a method is.
+        type_t * operator_type = method->get_type();
+        if (!pop_result && env.dtype == xil_type_t::object && operator_type != nullptr && !is_generic_param(operator_type)
+                && operator_type->this_vtype() != vtype_t::void_
+                && (is_system_value_type(operator_type->this_vtype()) || operator_type->this_vtype() == vtype_t::string_))
+        {
+            pool.append<x_push_box_xil_t>(__ref_of(ctx, operator_type));
         }
 
         if (pop_result)

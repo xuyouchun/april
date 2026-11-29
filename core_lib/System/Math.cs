@@ -110,6 +110,21 @@ public static class Math
 
     public static Double Floor(Double val) => Internal.Math_Floor(val);
 
+    // The same for the decimals (the digits that are left are exact).
+    public static Decimal Floor(Decimal val) => Decimal.Floor(val);
+
+    public static Decimal Ceiling(Decimal val) => Decimal.Ceiling(val);
+
+    public static Decimal Truncate(Decimal val) => Decimal.Truncate(val);
+
+    public static Decimal Round(Decimal val) => Decimal.Round(val);
+
+    public static Decimal Round(Decimal val, Int32 decimals) => Decimal.Round(val, decimals);
+
+    public static Decimal Round(Decimal val, MidpointRounding mode) => Decimal.Round(val, mode);
+
+    public static Decimal Round(Decimal val, Int32 decimals, MidpointRounding mode) => Decimal.Round(val, decimals, mode);
+
     public static Double Ceiling(Double val) => Internal.Math_Ceiling(val);
 
     public static Double Truncate(Double val) => Internal.Math_Truncate(val);

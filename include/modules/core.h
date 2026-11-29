@@ -62,7 +62,7 @@ namespace X_ROOT_NS::modules::core {
     #define CoreType_MulticastDelegate _T("MulticastDelegate<,...>")
     #define CoreType_Enum         _T("Enum")
     #define CoreType_Monitor      _T("Threading.Monitor")
-    #define CoreType_StringHelper _T("StringHelper")
+    #define CoreType_StringHelper _T("Utilities.StringHelper")
     #define CoreType_Struct       _T("Struct")
     #define CoreType_ValueType    _T("ValueType")
     #define CoreType_Int8         _T("Int8")

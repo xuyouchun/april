@@ -446,13 +446,6 @@ public partial struct String
     public static String operator +(Boolean a, String? b)
         => Internal.String_Concat(a.ToString(), b);
 
-    // A type ("type: " + x.GetType()): its name.
-    public static String operator +(String? a, Reflection.Type? b)
-        => Internal.String_Concat(a, b == null? null : b.ToString());
-
-    public static String operator +(Reflection.Type? a, String? b)
-        => Internal.String_Concat(a == null? null : a.ToString(), b);
-
     // An object is converted by its ToString.
     public static String operator +(String? a, Object b)
     {
