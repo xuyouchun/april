@@ -23,6 +23,7 @@ single 3.14 1.2
 import System;
 
 using System;
+using System.Utilities;
 using System.Globalization;
 using System.Text;
 
@@ -95,8 +96,8 @@ class Program
         catch (ArgumentException) { nullCaught = "caught"; }
 
         Console.WriteLine("infos " + readOnly + " " + invariant + " " + european.IsReadOnly + " "
-            + Object.ReferenceEquals(NumberFormatInfo.GetInstance(null), NumberFormatInfo.CurrentInfo)
-            + " " + Object.ReferenceEquals(NumberFormatInfo.GetInstance(european), european) + " " + setCaught + " " + nullCaught);
+            + ObjectUtility.ReferenceEquals(NumberFormatInfo.GetInstance(null), NumberFormatInfo.CurrentInfo)
+            + " " + ObjectUtility.ReferenceEquals(NumberFormatInfo.GetInstance(european), european) + " " + setCaught + " " + nullCaught);
 
         Console.WriteLine("{0}-{1}", 1, 2);
         Console.Write("{0}", "");

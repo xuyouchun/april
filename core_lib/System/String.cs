@@ -390,7 +390,7 @@ public partial struct String
         if (formattable != null && ((format != null && format.Length > 0) || provider != null))
             return formattable.ToString(format, provider);
 
-        return Object.ToString(argument);
+        return Utilities.ObjectUtility.ToString(argument);
     }
 
     // Operators: they are found by the name of the operator.
@@ -459,7 +459,7 @@ public partial struct String
         if (b == null)
             return Internal.String_Concat(a, null);
 
-        return Internal.String_Concat(a, Object.ToString(b));
+        return Internal.String_Concat(a, Utilities.ObjectUtility.ToString(b));
     }
 
     public static String operator +(Object a, String? b)
@@ -467,7 +467,7 @@ public partial struct String
         if (a == null)
             return Internal.String_Concat(null, b);
 
-        return Internal.String_Concat(Object.ToString(a), b);
+        return Internal.String_Concat(Utilities.ObjectUtility.ToString(a), b);
     }
 
     public static Boolean operator ==(String a, String b)

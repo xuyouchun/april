@@ -21,6 +21,7 @@ kept True False
 import System;
 
 using System;
+using System.Utilities;
 using System.Text;
 
 class Program
@@ -42,7 +43,7 @@ class Program
         return sb.ToString();
     }
 
-    static Boolean Same(Object a, Object b) => Object.ReferenceEquals(a, b);
+    static Boolean Same(Object a, Object b) => ObjectUtility.ReferenceEquals(a, b);
 
     [EntryPoint]
     public static void Main()

@@ -12,6 +12,7 @@ objects 3 True
 import System;
 
 using System;
+using System.Utilities;
 using System.Threading;
 
 class Box
@@ -76,14 +77,14 @@ class Program
         Int32 distinct = 0;
         for (Int32 i = 0; i < 3; i++)
         {
-            Boolean fresh = !Object.ReferenceEquals(__objects[i], Box.Own());
+            Boolean fresh = !ObjectUtility.ReferenceEquals(__objects[i], Box.Own());
             for (Int32 j = 0; j < i; j++)
-                fresh = fresh && !Object.ReferenceEquals(__objects[i], __objects[j]);
+                fresh = fresh && !ObjectUtility.ReferenceEquals(__objects[i], __objects[j]);
 
             if (fresh)
                 distinct++;
         }
 
-        Console.WriteLine("objects " + distinct + " " + Object.ReferenceEquals(Box.Own(), Box.Own()));
+        Console.WriteLine("objects " + distinct + " " + ObjectUtility.ReferenceEquals(Box.Own(), Box.Own()));
     }
 }

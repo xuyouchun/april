@@ -202,7 +202,7 @@ public class Task
 
         for (Int32 k = 0; k < tasks.Length; k++)
         {
-            if (Object.ReferenceEquals(tasks[k], any))
+            if (Utilities.ObjectUtility.ReferenceEquals(tasks[k], any))
                 return k;
         }
 

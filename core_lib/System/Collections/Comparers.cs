@@ -203,13 +203,13 @@ public class ObjectComparer<T> : IEqualityComparer<T>
         if (equatable != null)
             return equatable.Equals(y);
 
-        return Object.Equals(a, b);
+        return Utilities.ObjectUtility.Equals(a, b);
     }
 
     public Int32 GetHashCode(T obj)
     {
         Object a = obj;
-        return Object.HashOf(a);
+        return Utilities.ObjectUtility.HashOf(a);
     }
 }
 

@@ -135,12 +135,12 @@ public static class Console
     // The text of the value (a struct, an enum, an object): its ToString().
     public static Void Write(Object? value)
     {
-        Write(Object.ToString(value));
+        Write(Utilities.ObjectUtility.ToString(value));
     }
 
     public static Void WriteLine(Object? value)
     {
-        WriteLine(Object.ToString(value));
+        WriteLine(Utilities.ObjectUtility.ToString(value));
     }
 
     public static Void Write(Char value)

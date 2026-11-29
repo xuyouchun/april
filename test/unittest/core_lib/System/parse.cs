@@ -33,6 +33,7 @@ done
 import System;
 
 using System;
+using System.Utilities;
 using System.Globalization;
 using System.Reflection;
 
@@ -108,7 +109,7 @@ class Program
         Object number = 5;
         Object thing = new Thing();
         Console.WriteLine("type " + number.GetType().Name + " " + text.GetType().Name + " " + thing.GetType().Name);
-        Console.WriteLine("same " + Object.ReferenceEquals(error.GetType(), typeof(InvalidOperationException)) + " " + Object.ReferenceEquals(error.GetType(), typeof(Exception)));
+        Console.WriteLine("same " + ObjectUtility.ReferenceEquals(error.GetType(), typeof(InvalidOperationException)) + " " + ObjectUtility.ReferenceEquals(error.GetType(), typeof(Exception)));
         Console.WriteLine("done");
     }
 }

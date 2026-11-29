@@ -18,12 +18,13 @@ done
 import System;
 
 using System;
+using System.Utilities;
 
 class Program
 {
     static String Join<T>(String text, T item) => text + item;
 
-    static String Kind(Object o) => Object.ToString(o);
+    static String Kind(Object o) => ObjectUtility.ToString(o);
 
     static String Hold<T>(T item) => Kind(item);
 
@@ -48,8 +49,8 @@ class Program
                                       + " " + equatable.Equals(4));
 
         Object o = a;
-        Console.WriteLine("object " + Object.HashOf(o) + " " + Object.ToString(o) + " " + Object.Equals(o, 4)
-                                   + " " + Object.Equals(o, "4"));
+        Console.WriteLine("object " + ObjectUtility.HashOf(o) + " " + ObjectUtility.ToString(o) + " " + ObjectUtility.Equals(o, 4)
+                                   + " " + ObjectUtility.Equals(o, "4"));
 
         String s = "abc";
         IComparable<String> text = s;

@@ -28,12 +28,36 @@ namespace X_ROOT_NS::modules::rt {
     }
 
     // Makes a member.
-    rt_reflect_member_t * rt_reflection_t::__new_member(const rt_char_t * name, void * declaring,
+    // The class of the reflection that a table is an object of: Reflection.Method ...
+    rt_type_t * rt_reflection_t::__class_of(const char_t * class_name)
+    {
+        auto it = __classes.find(class_name);
+        if (it != __classes.end())
+            return it->second;
+
+        rt_type_t * type = nullptr;
+        try
+        {
+            type = __env.get_core_type(_T("Reflection"), class_name, 0);
+            if (type != nullptr)
+                type->pre_new(__env);
+        }
+        catch (...)
+        {
+            type = nullptr;
+        }
+
+        __classes[class_name] = type;
+        return type;
+    }
+
+    rt_reflect_member_t * rt_reflection_t::__new_member(const char_t * class_name, const rt_char_t * name, void * declaring,
                                                         void * type, int64_t flags)
     {
         __member_pool.emplace_back();
+        __member_pool.back().header = __class_of(class_name);
 
-        rt_reflect_member_t * m = &__member_pool.back();
+        rt_reflect_member_t * m = &__member_pool.back().member;
         static const rt_char_t __empty[] = { 0 };
         m->name      = name != nullptr? name : __empty;
         m->declaring = declaring;
@@ -63,7 +87,7 @@ namespace X_ROOT_NS::modules::rt {
         if (it != __assemblies.end())
             return it->second;
 
-        rt_reflect_member_t * m = __new_member(assembly->get_name().ce_str(), nullptr, nullptr, 0);
+        rt_reflect_member_t * m = __new_member(_T("Assembly"), assembly->get_name().ce_str(), nullptr, nullptr, 0);
         __assemblies[assembly] = m;
         __set_attributes(m, assembly, assembly->get_attributes());
 
@@ -201,7 +225,7 @@ namespace X_ROOT_NS::modules::rt {
                     int pack_start = (int)(*template_)->generic_params.count - 1;
                     for (int k = pack_start; k < owner->atype_count(); k++)
                     {
-                        list.push_back(__new_member(analyzer.to_cstr(p.name), type,
+                        list.push_back(__new_member(_T("Parameter"), analyzer.to_cstr(p.name), type,
                             (void *)owner->atypes[k],
                             ((int64_t)p.param_type << reflect_flag_param_shift)
                                 | ((int64_t)list.size() << reflect_flag_position_shift)));
@@ -212,7 +236,7 @@ namespace X_ROOT_NS::modules::rt {
                     return true;
                 }
 
-                list.push_back(__new_member(analyzer.to_cstr(p.name), type,
+                list.push_back(__new_member(_T("Parameter"), analyzer.to_cstr(p.name), type,
                     type_of(p.type, is_generic_method),
                     ((int64_t)p.param_type << reflect_flag_param_shift)
                         | ((int64_t)list.size() << reflect_flag_position_shift)));
@@ -231,7 +255,7 @@ namespace X_ROOT_NS::modules::rt {
                 return true;
 
             rt_type_t * field_type = open? nullptr : field->get_field_type(ga, owner);
-            rt_reflect_member_t * m = __new_member(assembly->get_name(field).ce_str(), type,
+            rt_reflect_member_t * m = __new_member(_T("Field"), assembly->get_name(field).ce_str(), type,
                 field_type, __decorate_flags((decorate_value_t)(*field)->decorate)
                                 | reflect_flag_field);
 
@@ -281,7 +305,7 @@ namespace X_ROOT_NS::modules::rt {
             // The types of a generic method are made of its own arguments: they are null.
             bool is_generic_method = method->generic_param_count() > 0;
 
-            rt_reflect_member_t * m = __new_member(method->get_name().ce_str(), type,
+            rt_reflect_member_t * m = __new_member(_T("Method"), method->get_name().ce_str(), type,
                 type_of((*method)->type, is_generic_method),
                 __decorate_flags((decorate_value_t)(*method)->decorate)
                     | ((int64_t)(*method)->trait << reflect_flag_trait_shift));
@@ -361,7 +385,7 @@ namespace X_ROOT_NS::modules::rt {
             for (ref_t gp_ref : gp_refs)
             {
                 rt_generic_param_t * gp = analyzer.get_generic_param(gp_ref);
-                gps.push_back(__new_member(analyzer.to_cstr((*gp)->name), type, nullptr,
+                gps.push_back(__new_member(_T("GenericParameter"), analyzer.to_cstr((*gp)->name), type, nullptr,
                     ((int64_t)(*gp)->param_type << reflect_flag_param_shift)
                         | ((int64_t)(gp_ref.index - gp_refs.index) << reflect_flag_position_shift)));
                 __set_attributes(gps.back(), assembly, (*gp)->attributes);
@@ -391,7 +415,7 @@ namespace X_ROOT_NS::modules::rt {
         {
             rt_property_t * property = assembly->get_property(ref);
 
-            rt_reflect_member_t * m = __new_member(analyzer.to_cstr((*property)->name), type,
+            rt_reflect_member_t * m = __new_member(_T("Property"), analyzer.to_cstr((*property)->name), type,
                 type_of((*property)->type, false),
                 __decorate_flags((decorate_value_t)(*property)->decorate));
 
@@ -413,7 +437,7 @@ namespace X_ROOT_NS::modules::rt {
         {
             rt_event_t * event = assembly->get_event(ref);
 
-            rt_reflect_member_t * m = __new_member(analyzer.to_cstr((*event)->name), type,
+            rt_reflect_member_t * m = __new_member(_T("Event"), analyzer.to_cstr((*event)->name), type,
                 type_of((*event)->type, false),
                 __decorate_flags((decorate_value_t)(*event)->decorate));
 
@@ -431,7 +455,7 @@ namespace X_ROOT_NS::modules::rt {
         for (ref_t gp_ref : type_gp_refs)
         {
             rt_generic_param_t * gp = analyzer.get_generic_param(gp_ref);
-            gparams.push_back(__new_member(analyzer.to_cstr((*gp)->name), type, nullptr,
+            gparams.push_back(__new_member(_T("GenericParameter"), analyzer.to_cstr((*gp)->name), type, nullptr,
                 ((int64_t)(*gp)->param_type << reflect_flag_param_shift)
                     | ((int64_t)(gp_ref.index - type_gp_refs.index) << reflect_flag_position_shift)));
             __set_attributes(gparams.back(), assembly, (*gp)->attributes);

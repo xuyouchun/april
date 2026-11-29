@@ -49,7 +49,7 @@ public struct Nullable<T> : IStringable
             return "";
 
         Object boxed = __value;
-        return Object.ToString(boxed);
+        return Utilities.ObjectUtility.ToString(boxed);
     }
 
     private Boolean __hasValue;

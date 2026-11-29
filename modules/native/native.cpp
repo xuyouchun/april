@@ -575,6 +575,8 @@ namespace X_ROOT_NS::modules::native {
 
             // Emits the type descriptors.
             void __emit_descriptors();
+            std::string __reflection_class_symbol(const char_t * class_name);
+            bool __is_reflection_class(rt_type_t * type);
 
             // The classes that have a destructor: the function that runs the destructors of an object (its class, then its base
             // classes) is given to the runtime when the object is made. The functions are defined with the descriptors.
@@ -2181,6 +2183,9 @@ namespace X_ROOT_NS::modules::native {
                                     // descriptor of the type.
                                     if (!is_tuple_type(info_type))
                                     {
+                                        // (A Type is an object of Reflection.Type: the descriptors have its tables.)
+                                        __uses_reflection = true;
+
                                         // The type of an array: it is only its type that is wanted.
                                         if (info_type->get_kind() == rt_type_kind_t::array)
                                         {
@@ -5609,14 +5614,27 @@ namespace X_ROOT_NS::modules::native {
                 }
             }
 
-            __module.add_global_line(symbol + " = private constant { ptr, ptr, ptr, i64, ptr, ptr, i64, ptr, i64, ptr, ptr, i64, ptr, i64, i64, ptr, ptr, ptr } { ptr "
+            // The word before the table is the class of the reflection that it is an object of (Method, Field ...).
+            rt_type_t * member_class = ((rt_type_t **)m)[-1];
+            std::string member_header = "null";
+            if (member_class != nullptr)
+            {
+                auto class_it = __class_of.find(member_class);
+                if (class_it != __class_of.end())
+                    member_header = "@" + class_it->second->name;
+            }
+
+            const std::string member_body = "{ ptr, ptr, ptr, i64, ptr, ptr, i64, ptr, i64, ptr, ptr, i64, ptr, i64, i64, ptr, ptr, ptr }";
+            __module.add_global_line(symbol + ".obj = private constant { ptr, " + member_body + " } { ptr " + member_header + ", " + member_body + " { ptr "
                 + text_of(m->name) + ", ptr " + type_of(m->declaring) + ", ptr " + type_of(m->type)
                 + ", i64 " + std::to_string(m->flags) + ", ptr " + a + ", ptr " + b
                 + ", i64 " + std::to_string(m->param_count) + ", ptr " + params
                 + ", i64 " + std::to_string(m->gparam_count) + ", ptr " + gparams + ", ptr " + c + ", i64 " + std::to_string(m->offset)
                 + ", ptr " + key_or_static + ", i64 " + std::to_string(m->size)
                 + ", i64 " + std::to_string(m->value_kind) + ", ptr " + type_key
-                + ", ptr " + invoker + ", ptr " + __attributes_of(m) + " }");
+                + ", ptr " + invoker + ", ptr " + __attributes_of(m) + " } }");
+            __module.add_global_line(symbol + " = private alias " + member_body + ", ptr getelementptr inbounds ({ ptr, " + member_body
+                + " }, ptr " + symbol + ".obj, i32 0, i32 1)");
 
             return symbol;
         }
@@ -5688,6 +5706,47 @@ namespace X_ROOT_NS::modules::native {
             return meta;
         }
 
+        // The symbol of the descriptor of a class of the reflection (Reflection.Type ...), null when the program has none.
+        std::string __generator_t::__reflection_class_symbol(const char_t * class_name)
+        {
+            if (!__uses_reflection)
+                return "null";
+
+            try
+            {
+                rt_type_t * type = __env.get_core_type(_T("Reflection"), class_name, 0);
+                auto it = __class_of.find(type);
+                return it == __class_of.end()? "null" : "@" + it->second->name;
+            }
+            catch (...)
+            {
+                return "null";
+            }
+        }
+
+        // Returns whether a type is one of the classes that the tables of reflection are objects of (Reflection.Type ...): they are
+        // tested for (o is Type) and have no functions.
+        bool __generator_t::__is_reflection_class(rt_type_t * type)
+        {
+            if (type == nullptr || type->get_kind() != rt_type_kind_t::general)
+                return false;
+
+            for (const char_t * class_name : { _T("Type"), _T("Method"), _T("Field"), _T("Property"), _T("Event"), _T("Parameter"),
+                                               _T("GenericParameter"), _T("Assembly"), _T("Member"), _T("ReflectionInfo") })
+            {
+                try
+                {
+                    if (type == __env.get_core_type(_T("Reflection"), class_name, 0))
+                        return true;
+                }
+                catch (...)
+                {
+                }
+            }
+
+            return false;
+        }
+
         // Emits the type descriptors.
         void __generator_t::__emit_descriptors()
         {
@@ -5695,6 +5754,18 @@ namespace X_ROOT_NS::modules::native {
             // list grows).
             if (__uses_reflection)
             {
+                // The classes that the tables of reflection are objects of (the word before a descriptor, and before a table).
+                for (const char_t * class_name : { _T("Type"), _T("Method"), _T("Field"), _T("Property"), _T("Event"), _T("Parameter"), _T("GenericParameter"), _T("Assembly") })
+                {
+                    try
+                    {
+                        __meta_descriptor_of(__env.get_core_type(_T("Reflection"), class_name, 0));
+                    }
+                    catch (...)
+                    {
+                    }
+                }
+
                 for (size_t k = 0; k < __classes.size(); k++)
                 {
                     rt_reflect_type_t * info = __reflection.get_type(__classes[k]->type);
@@ -5787,7 +5858,7 @@ namespace X_ROOT_NS::modules::native {
                 // The types the class is derived from or implements, among the keys.
                 std::string casts = "null";
                 size_t cast_count = 0;
-                if (!c.meta_only)
+                if (!c.meta_only || __is_reflection_class(c.type))
                 {
                     c.type->pre_new(__env);
                     rt_vtable_t * vtbl = get_vtable(c.type);
@@ -5843,12 +5914,20 @@ namespace X_ROOT_NS::modules::native {
 
                 std::string meta = __uses_reflection? __reflect_meta_of(c) : "null";
 
+                // The word before the descriptor is the one that an object has: its class. A descriptor is a Type for the program, and a
+                // Type is an object of Reflection.Type (is, as, GetType(), the hash code of a key of a Dictionary).
                 std::string vtype = "[" + std::to_string(vcount) + " x ptr]";
+                std::string body = "{ ptr, i64, ptr, i64, " + vtype + ", ptr, ptr, ptr }";
                 __module.add_global_line(
-                    "@" + c.name + " = private constant { ptr, i64, ptr, i64, " + vtype + ", ptr, ptr, ptr } { ptr "
+                    "@" + c.name + ".obj = private constant { ptr, " + body + " } { ptr " + __reflection_class_symbol(_T("Type"))
+                    + ", " + body + " { ptr "
                     + table + ", i64 " + std::to_string(functions.ifunctions.size()) + ", ptr " + casts
                     + ", i64 " + std::to_string(cast_count) + ", " + vtype + " [" + vtext + "], ptr "
-                    + name_value.text + ", ptr " + full_name_value.text + ", ptr " + meta + " }"
+                    + name_value.text + ", ptr " + full_name_value.text + ", ptr " + meta + " } }"
+                );
+                __module.add_global_line(
+                    "@" + c.name + " = private alias " + body + ", ptr getelementptr inbounds ({ ptr, " + body
+                    + " }, ptr @" + c.name + ".obj, i32 0, i32 1)"
                 );
             }
 

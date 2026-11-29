@@ -70,7 +70,7 @@ public interface IFormattable
 
 ////////// ////////// ////////// ////////// //////////
 
-// A type that has a text of its own: Object.ToString(obj) returns it, the full
+// A type that has a text of its own: Utilities.ObjectUtility.ToString(obj) returns it, the full
 // name of the type is the text of the types that do not have it.
 public interface IStringable
 {

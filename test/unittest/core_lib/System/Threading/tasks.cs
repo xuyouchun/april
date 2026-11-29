@@ -21,6 +21,7 @@ source 99 True Canceled Faulted
 import System;
 
 using System;
+using System.Utilities;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -106,7 +107,7 @@ class Program
         race[0] = slow;
         race[1] = fast;
         Task winner = Task.WhenAny(race).Result;
-        Console.WriteLine("whenany " + Object.ReferenceEquals(winner, fast));
+        Console.WriteLine("whenany " + ObjectUtility.ReferenceEquals(winner, fast));
 
         Task[] two = new Task[2];
         two[0] = Task.Run(Nothing);

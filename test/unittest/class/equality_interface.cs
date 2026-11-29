@@ -17,6 +17,7 @@ done
 import System;
 
 using System;
+using System.Utilities;
 using System.Collections;
 
 class Point : IEquality
@@ -49,19 +50,19 @@ class Program
         Point a = new Point(1, 2);
         Point b = new Point(1, 2);
         Point c = new Point(2, 1);
-        Console.WriteLine("point " + Object.Equals(a, b) + " " + Object.Equals(a, c)
-                                  + " " + (Object.HashOf(a) != Object.HashOf(c)));
+        Console.WriteLine("point " + ObjectUtility.Equals(a, b) + " " + ObjectUtility.Equals(a, c)
+                                  + " " + (ObjectUtility.HashOf(a) != ObjectUtility.HashOf(c)));
 
         Plain p = new Plain();
-        Console.WriteLine("plain " + Object.Equals(p, p) + " " + Object.Equals(p, new Plain()));
+        Console.WriteLine("plain " + ObjectUtility.Equals(p, p) + " " + ObjectUtility.Equals(p, new Plain()));
 
-        Console.WriteLine("null " + Object.Equals(null, null) + " " + Object.Equals(a, null)
-                                 + " " + Object.Equals(null, a) + " " + Object.HashOf(null));
+        Console.WriteLine("null " + ObjectUtility.Equals(null, null) + " " + ObjectUtility.Equals(a, null)
+                                 + " " + ObjectUtility.Equals(null, a) + " " + ObjectUtility.HashOf(null));
 
         Object boxed = 4;
         Object text = "ab";
-        Console.WriteLine("boxed " + Object.Equals(boxed, 4) + " " + Object.Equals(boxed, 5)
-                                  + " " + Object.Equals(text, "abc") + " " + Object.Equals(text, "ab"));
+        Console.WriteLine("boxed " + ObjectUtility.Equals(boxed, 4) + " " + ObjectUtility.Equals(boxed, 5)
+                                  + " " + ObjectUtility.Equals(text, "abc") + " " + ObjectUtility.Equals(text, "ab"));
 
         Dictionary<Point, String> map = new Dictionary<Point, String>();
         map.Add(new Point(1, 1), "a");

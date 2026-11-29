@@ -15,6 +15,7 @@ True True Green named-0 High
 import System;
 
 using System;
+using System.Utilities;
 
 enum Color { Red, Green = 5, Blue }
 
@@ -45,10 +46,10 @@ class Program
 
         // A boxed value, the concatenation.
         Object o = c;
-        Console.WriteLine("text " + c + " " + o + " " + Object.ToString(Level.Low) + " " + Sign.Zero);
+        Console.WriteLine("text " + c + " " + o + " " + ObjectUtility.ToString(Level.Low) + " " + Sign.Zero);
 
         // The ToString of the enum.
-        Console.WriteLine(Named.B.ToString() + " " + Object.ToString(Named.A));
+        Console.WriteLine(Named.B.ToString() + " " + ObjectUtility.ToString(Named.A));
 
         // Every enum is a System.Enum: the ToString of it is the one of System.Enum, or the one that the enum overrides.
         Object boxed = Level.High;

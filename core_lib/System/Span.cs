@@ -178,7 +178,7 @@ public struct Span<T>
         }
         else if (destination.__address == 0)
         {
-            backward = Object.ReferenceEquals(__array, destination.__array) && destination.__start > __start;
+            backward = Utilities.ObjectUtility.ReferenceEquals(__array, destination.__array) && destination.__start > __start;
         }
 
         if (backward)
@@ -338,7 +338,7 @@ public struct ReadOnlySpan<T>
         }
         else if (!destination.IsPointer)
         {
-            backward = Object.ReferenceEquals(__array, destination.Items) && destination.Offset > __start;
+            backward = Utilities.ObjectUtility.ReferenceEquals(__array, destination.Items) && destination.Offset > __start;
         }
 
         if (backward)

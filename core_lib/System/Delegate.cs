@@ -39,8 +39,8 @@ public struct Delegate<TReturn, TArgs ...>
     /// <returns>True if they call the same method on the same object.</returns>
     public Boolean Equals(Delegate<TReturn, TArgs ...> other)
     {
-        return Object.ReferenceEquals(__instance, other.__instance)
-            && Object.ReferenceEquals(__method, other.__method);
+        return Utilities.ObjectUtility.ReferenceEquals(__instance, other.__instance)
+            && Utilities.ObjectUtility.ReferenceEquals(__method, other.__method);
     }
 }
 

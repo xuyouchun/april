@@ -19,7 +19,7 @@ String.Format("{{0}} is the index");              // {0} is the index
 A string that has no holes is a string. The items of a hole are those of a format: `{expression[,alignment][:format]}`.
 
 * A hole that has neither alignment nor format is an operand of the `+` (its text is the one that the operator `+` of `String`
-  gives: numbers, `Char`, `Boolean`, objects by `Object.ToString`, null is nothing).
+  gives: numbers, `Char`, `Boolean`, objects by `ObjectUtility.ToString`, null is nothing).
 * A hole that has them is `StringHelper.Part((expression), "format", alignment)`: a number uses its `ToString(format)`, an `IFormattable`
   object its own, the other values ignore the format (as `String.Format` does); the alignment pads the text at the left (positive)
   or at the right (negative) with `PadLeft` / `PadRight`. (An alignment that is not a number written in the string is the old way:
@@ -70,7 +70,7 @@ A raw string that has holes keeps the line rules above.
 * `index`: the argument (0 is the first). An index that is not in the arguments is a `FormatException`.
 * `alignment`: the width of the text of the argument; positive: the text is at the right, negative: at the left.
 * `format`: given to the argument when it is `IFormattable` (the numbers); the other arguments have their text
-  (`Object.ToString`) and ignore it. The text up to the `}` is the format (it has no `}`).
+  (`ObjectUtility.ToString`) and ignore it. The text up to the `}` is the format (it has no `}`).
 * `{{` and `}}` are the braces. A `{` that is not closed, a `}` alone, and an item without an index are a `FormatException`.
 * A null argument is nothing.
 
@@ -151,7 +151,7 @@ infinities are those of the `NumberFormatInfo` of the provider (the current ones
 * Not accepted: hexadecimal numbers, thousands separators, currency, parentheses, `NumberStyles`.
 
 `Object.GetType()` gives the `Reflection.Type` of an object, as `Type.GetType(obj)` does (the type of the object, not the one of the
-variable): `error.GetType().Name`. `Type` has no `==`: use `Object.ReferenceEquals(a, b)` to compare two of them.
+variable): `error.GetType().Name`. `Type` has no `==`: use `ObjectUtility.ReferenceEquals(a, b)` (`using System.Utilities;`) to compare two of them.
 
 ## Limits
 

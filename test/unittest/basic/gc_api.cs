@@ -18,6 +18,7 @@ generation 0 0
 import System;
 
 using System;
+using System.Utilities;
 
 class Res
 {
@@ -163,7 +164,7 @@ class Program
         keep.V = 7;
         WeakReference w = new WeakReference(keep);
         GC.Collect();
-        Console.WriteLine("weak kept " + w.IsAlive + " " + Object.ReferenceEquals(w.Target, keep));
+        Console.WriteLine("weak kept " + w.IsAlive + " " + ObjectUtility.ReferenceEquals(w.Target, keep));
 
         WeakReference<Item> generic = new WeakReference<Item>(keep);
         Item got;

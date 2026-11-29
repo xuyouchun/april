@@ -42,7 +42,7 @@ public static class StringHelper
 
     public static String Text(Reflection.Type? value) => value == null? "" : value.ToString();
 
-    public static String Text(Object? value) => Object.ToString(value);
+    public static String Text(Object? value) => Utilities.ObjectUtility.ToString(value);
 
     // A hole that has a format or an alignment: {value,alignment:format} (the format is empty when there is none). The numbers use their ToString(format); an object that is
     // IFormattable too; for the others the format is ignored (as in String.Format). A positive alignment is the width of the text at
@@ -85,7 +85,7 @@ public static class StringHelper
     public static String Part(Double value, String format, Int32 alignment)
         => __Align(format.Length == 0 ? value.ToString() : value.ToString(format), alignment);
 
-    public static String Part<T>(T value, String format, Int32 alignment) => __Align(Object.Format((Object)value, format), alignment);
+    public static String Part<T>(T value, String format, Int32 alignment) => __Align(Utilities.ObjectUtility.Format((Object)value, format), alignment);
 
     private static String __Align(String text, Int32 alignment)
     {

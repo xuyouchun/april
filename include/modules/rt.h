@@ -2268,13 +2268,25 @@ namespace X_ROOT_NS::modules::rt {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // The words before a type: the one right before it is the type of an object (as an object has), the type is System.Reflection.Type
+    // (set by rt_set_reflection_type_class when the class is known): a Type is an object for the code that asks for the type of an
+    // object (is, as, a cast, GetType(), the hash code of a key of a Dictionary). The one before that is the virtual table of the
+    // objects of the type.
+
+    // Registers the word of the type of a type (the one of the type that is made): it has the class of Type when it is known.
+    void rt_register_type_header(rt_type_t ** header);
+
+    // The class of the tables of the reflection that a handle is an object of (Type, Method, Field ...): the words that were
+    // registered have it from now on.
+    void rt_set_reflection_type_class(rt_type_t * type);
+
     // Gets virtual table.
     template<typename _type_t>
     rt_vtable_t * get_vtable(_type_t * type)
     {
         _A(type != nullptr);
 
-        return *((rt_vtable_t **)type - 1);
+        return *((rt_vtable_t **)type - 2);
     }
 
     // Sets virtual table.
@@ -2283,7 +2295,7 @@ namespace X_ROOT_NS::modules::rt {
     {
         _A(type != nullptr);
 
-        *((rt_vtable_t **)type - 1) = vtbl;
+        *((rt_vtable_t **)type - 2) = vtbl;
     }
 
     //-------- ---------- ---------- ---------- ----------
@@ -2596,9 +2608,13 @@ namespace X_ROOT_NS::modules::rt {
             typedef rt_entity_t<tidx> __entity_t;
 
             template<typename ... args_t>
-            __type_wrap_t(args_t && ... args) : type(std::forward<args_t>(args) ...) { }
+            __type_wrap_t(args_t && ... args) : type(std::forward<args_t>(args) ...)
+            {
+                rt_register_type_header(&header);
+            }
 
             rt_vtable_t *  vtbl = nullptr;
+            rt_type_t *    header = nullptr;    // The type of the type, see rt_register_type_header.
             __entity_t     type;
         };
 
@@ -2924,10 +2940,21 @@ namespace X_ROOT_NS::modules::rt {
         std::map<rt_assembly_t *, rt_reflect_member_t *> __assemblies;
 
         std::deque<rt_reflect_type_t>               __type_pool;
-        std::deque<rt_reflect_member_t>             __member_pool;
+        // A table of a member has the word before it that an object has: its type, the class of the reflection that it is an object
+        // of (Method, Field, ...), so it is an object for the code that asks for the type of an object.
+        struct __member_holder_t
+        {
+            rt_type_t *             header = nullptr;
+            rt_reflect_member_t     member = rt_reflect_member_t();
+        };
+
+        std::deque<__member_holder_t>               __member_pool;
+        std::map<string_t, rt_type_t *>             __classes;
+
+        rt_type_t * __class_of(const char_t * class_name);
         std::deque<std::vector<rt_reflect_member_t *>> __list_pool;
 
-        rt_reflect_member_t * __new_member(const rt_char_t * name, void * declaring, void * type,
+        rt_reflect_member_t * __new_member(const char_t * class_name, const rt_char_t * name, void * declaring, void * type,
                                                                             int64_t flags);
         rt_reflect_member_t ** __new_list(const std::vector<rt_reflect_member_t *> & items);
         rt_reflect_member_t * __assembly_of(rt_assembly_t * assembly);

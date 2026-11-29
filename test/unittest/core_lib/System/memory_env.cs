@@ -15,6 +15,7 @@ progress 1 2 3 6
 import System;
 
 using System;
+using System.Utilities;
 using System.Diagnostics;
 using System.IO;
 
@@ -35,7 +36,7 @@ class Program
         pool.Return(rented);
         Int32[] again = pool.Rent(12);
         Int32[] bigger = pool.Rent(17);
-        Console.WriteLine("pool " + rented.Length + " " + Object.ReferenceEquals(rented, again) + " " + bigger.Length + " " + (again.Length >= 12));
+        Console.WriteLine("pool " + rented.Length + " " + ObjectUtility.ReferenceEquals(rented, again) + " " + bigger.Length + " " + (again.Length >= 12));
 
         Int32[] numbers = new Int32[] { 67305985, 0 };
         UInt8[] bytes = new UInt8[8];

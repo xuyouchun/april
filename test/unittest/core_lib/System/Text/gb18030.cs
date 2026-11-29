@@ -22,6 +22,7 @@ errors a� | 61 84 31 a4 37
 import System;
 
 using System;
+using System.Utilities;
 using System.Text;
 
 class Program
@@ -102,7 +103,7 @@ class Program
         Encoding gb = Encoding.GB18030;
 
         Console.WriteLine("props " + gb.Name + " " + gb.CodePage + " " + gb.EncodingName + " " + gb.IsSingleByte
-            + " " + Object.ReferenceEquals(Encoding.GetEncoding("GB18030"), gb) + " " + Object.ReferenceEquals(Encoding.GetEncoding(54936), gb)
+            + " " + ObjectUtility.ReferenceEquals(Encoding.GetEncoding("GB18030"), gb) + " " + ObjectUtility.ReferenceEquals(Encoding.GetEncoding(54936), gb)
             + " " + gb.GetMaxByteCount(3));
 
         Console.WriteLine("single " + Hex(gb.GetBytes("A")) + " | " + Hex(gb.GetBytes("\u4E2D")) + " | " + Hex(gb.GetBytes("\u4F60\u597D"))

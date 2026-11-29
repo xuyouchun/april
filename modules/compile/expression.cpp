@@ -2039,8 +2039,8 @@ namespace X_ROOT_NS::modules::compile {
             return;
         }
 
-        // The value of a generic param that a call returns, passed to a reference (F(Object o) called with Make<T>()).
-        if (exp->get_type() != nullptr && is_generic_param(exp->get_type()) && __is_generic_call_result(exp)
+        // The value of a generic param that is not a variable (Make<T>(), default(T), c? a : b), passed to a reference (F(Object o)).
+        if (exp->get_type() != nullptr && is_generic_param(exp->get_type())
                 && is_ref_type(atype) && !is_generic_param(atype))
         {
             __compile_generic_call_as_object(ctx, pool, exp);
@@ -2062,7 +2062,14 @@ namespace X_ROOT_NS::modules::compile {
         // Custom struct.
         if (__is_custom_struct_like(atype))
         {
-            ref_t type_ref = __ref_of(ctx, atype);
+            // The place of a value of a generic param that the param of the method has as its type too (TOther.TryConvertTo<TSelf>(value),
+            // where the param of the method is the TSelf of the interface, that the one that calls has too): it is made for the
+            // value, the type of the param is not the one that the callee has.
+            type_t * place_type = atype;
+            if (is_generic_param(atype) && exp->get_type() != nullptr && is_generic_param(exp->get_type()))
+                place_type = exp->get_type();
+
+            ref_t type_ref = __ref_of(ctx, place_type);
 
             // A value, or null, for a nullable argument: it is made in a local variable
             // that is copied, like the other structs.
@@ -3257,9 +3264,9 @@ namespace X_ROOT_NS::modules::compile {
 
                 __compile_assign_to(ctx, pool, ca, exp2, assign_type);
             }
-            else if (is_generic_param(type2) && __is_generic_call_result(exp2) && is_ref_type(type1) && !is_generic_param(type1))
+            else if (is_generic_param(type2) && is_ref_type(type1) && !is_generic_param(type1))
             {
-                // The value of a generic param that a call returns, assigned to a reference (Object o = Make<T>(x)).
+                // The value of a generic param that is not a variable (Make<T>(x), default(T)), assigned to a reference (Object o = ...).
                 __compile_generic_call_as_object(ctx, pool, exp2);
                 __compile_assign_to(ctx, pool, ca, nullptr, assign_type);
             }

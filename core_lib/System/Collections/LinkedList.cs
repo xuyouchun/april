@@ -24,10 +24,10 @@ public class LinkedListNode<T>
     }
 
     // The node after this one, null for the last one (and for a node that is not in a list).
-    public LinkedListNode<T> Next => __list == null || Object.ReferenceEquals(__next, __list.__first)? null : __next;
+    public LinkedListNode<T> Next => __list == null || Utilities.ObjectUtility.ReferenceEquals(__next, __list.__first)? null : __next;
 
     // The node before this one, null for the first one.
-    public LinkedListNode<T> Previous => __list == null || Object.ReferenceEquals(this, __list.__first)? null : __previous;
+    public LinkedListNode<T> Previous => __list == null || Utilities.ObjectUtility.ReferenceEquals(this, __list.__first)? null : __previous;
 
     // The list that has the node, null when it is in no one.
     public LinkedList<T> List => __list;
@@ -121,7 +121,7 @@ public class LinkedList<T> : IReadOnlyCollection<T>
     {
         __ValidateMember(node);
 
-        if (Object.ReferenceEquals(node.__next, node))
+        if (Utilities.ObjectUtility.ReferenceEquals(node.__next, node))
         {
             __first = null;
         }
@@ -130,7 +130,7 @@ public class LinkedList<T> : IReadOnlyCollection<T>
             node.__next.__previous = node.__previous;
             node.__previous.__next = node.__next;
 
-            if (Object.ReferenceEquals(__first, node))
+            if (Utilities.ObjectUtility.ReferenceEquals(__first, node))
                 __first = node.__next;
         }
 
@@ -254,7 +254,7 @@ public class LinkedList<T> : IReadOnlyCollection<T>
 
         __InsertBefore(node, added);
 
-        if (Object.ReferenceEquals(node, __first))
+        if (Utilities.ObjectUtility.ReferenceEquals(node, __first))
             __first = added;
     }
 
@@ -280,7 +280,7 @@ public class LinkedList<T> : IReadOnlyCollection<T>
         if (node == null)
             throw new ArgumentException();
 
-        if (!Object.ReferenceEquals(node.__list, this))
+        if (!Utilities.ObjectUtility.ReferenceEquals(node.__list, this))
             throw new InvalidOperationException("The node is not in this list.");
     }
 

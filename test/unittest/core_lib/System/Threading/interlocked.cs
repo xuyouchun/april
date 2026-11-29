@@ -13,6 +13,7 @@ volatile 12 30
 import System;
 
 using System;
+using System.Utilities;
 using System.Threading;
 
 class Node
@@ -67,7 +68,7 @@ class Program
         Node? old1 = Interlocked.CompareExchange<Node?>(ref __node, n1, null);
         Node? old2 = Interlocked.CompareExchange<Node?>(ref __node, n2, null);
         Node? old3 = Interlocked.Exchange<Node?>(ref __node, n2);
-        Console.WriteLine("reference " + (old1 == null) + " " + Object.ReferenceEquals(old2, n1) + " " + Object.ReferenceEquals(old3, n1));
+        Console.WriteLine("reference " + (old1 == null) + " " + ObjectUtility.ReferenceEquals(old2, n1) + " " + ObjectUtility.ReferenceEquals(old3, n1));
 
         Int32 v = 12;
         Int64 w = 30;

@@ -63,7 +63,7 @@ public struct Tuple<TItems ...> : ITuple<TItems ...>, IStringable
 
         for (Int32 k = 0; k < GetSize(); k++)
         {
-            if (!Object.Equals(Get(k), other.Get(k)))
+            if (!Utilities.ObjectUtility.Equals(Get(k), other.Get(k)))
                 return false;
         }
 
@@ -77,7 +77,7 @@ public struct Tuple<TItems ...> : ITuple<TItems ...>, IStringable
 
         for (Int32 k = 0; k < GetSize(); k++)
         {
-            hash = hash * 31 + Object.HashOf(Get(k));
+            hash = hash * 31 + Utilities.ObjectUtility.HashOf(Get(k));
         }
 
         return hash;
@@ -94,7 +94,7 @@ public struct Tuple<TItems ...> : ITuple<TItems ...>, IStringable
                 text += ", ";
 
             Object item = Get(k);
-            text += item == null? "" : Object.ToString(item);
+            text += item == null? "" : Utilities.ObjectUtility.ToString(item);
         }
 
         return text + ")";

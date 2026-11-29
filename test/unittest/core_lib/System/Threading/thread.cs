@@ -16,6 +16,7 @@ errors 4
 import System;
 
 using System;
+using System.Utilities;
 using System.Threading;
 
 class Counter
@@ -48,7 +49,7 @@ class Program
     [EntryPoint]
     public static void Main()
     {
-        Console.WriteLine("main " + Thread.CurrentThread.ManagedThreadId + " " + Object.ReferenceEquals(Thread.CurrentThread, Thread.CurrentThread));
+        Console.WriteLine("main " + Thread.CurrentThread.ManagedThreadId + " " + ObjectUtility.ReferenceEquals(Thread.CurrentThread, Thread.CurrentThread));
 
         Thread a = new Thread(Count), b = new Thread(Count), c = new Thread(Count);
         a.Start(); b.Start(); c.Start();

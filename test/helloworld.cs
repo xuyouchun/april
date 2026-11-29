@@ -17,9 +17,9 @@ class Program
     {
         try
         {
-            int a[10][2];
+            string arr[10] = { "Hello", "World" };
 
-            Console.WriteLine($"Hello, World! - {a.GetType()}");
+            Console.WriteLine($"Hello, World! - {arr[1]}");
         }
         catch (Exception ex)
         {

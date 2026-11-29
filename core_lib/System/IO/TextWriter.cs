@@ -46,7 +46,7 @@ public abstract class TextWriter : IDisposable
 
     public virtual Void Write(Double value) => Write(value.ToString());
 
-    public virtual Void Write(Object? value) => Write(Object.ToString(value));
+    public virtual Void Write(Object? value) => Write(Utilities.ObjectUtility.ToString(value));
 
     public virtual Void Write(String format, params Object[] args) => Write(String.Format(format, args));
 
@@ -66,7 +66,7 @@ public abstract class TextWriter : IDisposable
 
     public Void WriteLine(Double value) => WriteLine(value.ToString());
 
-    public Void WriteLine(Object? value) => WriteLine(Object.ToString(value));
+    public Void WriteLine(Object? value) => WriteLine(Utilities.ObjectUtility.ToString(value));
 
     public Void WriteLine(String format, params Object[] args) => WriteLine(String.Format(format, args));
 

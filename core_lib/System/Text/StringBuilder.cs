@@ -222,7 +222,7 @@ public class StringBuilder : IStringable
         if (value == null)
             return this;
 
-        return Append(Object.ToString(value));
+        return Append(Utilities.ObjectUtility.ToString(value));
     }
 
     // Appends the end of a line.

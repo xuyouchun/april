@@ -1,4 +1,4 @@
-// IStringable: a type that has a text of its own implements it, Object.ToString(obj)
+// IStringable: a type that has a text of its own implements it, ObjectUtility.ToString(obj)
 // returns it (for the objects of any static type, the concatenation too). A type
 // that does not have it has the full name of its type as text: the namespace, the host types and
 // the generic arguments. The text of null is an empty string.
@@ -21,6 +21,7 @@ done
 import System;
 
 using System;
+using System.Utilities;
 using System.Collections;
 
 class Point : IStringable
@@ -58,27 +59,27 @@ class Program
         Console.WriteLine("point " + p.ToString());
 
         Object o = p;
-        Console.WriteLine("object " + Object.ToString(o));
+        Console.WriteLine("object " + ObjectUtility.ToString(o));
         Console.WriteLine("concat [" + o + "] [" + p + "]");
 
         Object nothing = null;
         Object seven = 7;
-        Console.WriteLine("helper " + Object.ToString(o) + " [" + Object.ToString(nothing) + "] "
-                                    + Object.ToString(seven));
+        Console.WriteLine("helper " + ObjectUtility.ToString(o) + " [" + ObjectUtility.ToString(nothing) + "] "
+                                    + ObjectUtility.ToString(seven));
 
         Object plain = new Plain();
-        Console.WriteLine("plain " + Object.ToString(plain));
+        Console.WriteLine("plain " + ObjectUtility.ToString(plain));
 
         Object circle = new Shapes.Circle();
         Object edge = new Shapes.Circle.Edge();
-        Console.WriteLine("named " + Object.ToString(circle));
-        Console.WriteLine("nested " + Object.ToString(edge));
+        Console.WriteLine("named " + ObjectUtility.ToString(circle));
+        Console.WriteLine("nested " + ObjectUtility.ToString(edge));
 
         Object list = new List<Int32>();
-        Console.WriteLine("generic " + Object.ToString(list));
+        Console.WriteLine("generic " + ObjectUtility.ToString(list));
 
         Object pair = new Pair<Int32, String>();
-        Console.WriteLine("generic2 " + Object.ToString(pair));
+        Console.WriteLine("generic2 " + ObjectUtility.ToString(pair));
 
         Console.WriteLine("done");
     }

@@ -13,6 +13,7 @@ same True
 import System;
 
 using System;
+using System.Utilities;
 
 abstract class Base
 {
@@ -59,6 +60,6 @@ class Program
         Console.WriteLine(b.Twice("abc"));
         Console.WriteLine(b.Count("abcd"));
         Console.WriteLine(b.Name);
-        Console.WriteLine("same " + Object.ReferenceEquals(b, Base.Shared));
+        Console.WriteLine("same " + ObjectUtility.ReferenceEquals(b, Base.Shared));
     }
 }

@@ -21,6 +21,7 @@ range caught caught
 import System;
 
 using System;
+using System.Utilities;
 using System.Text;
 
 class Program
@@ -126,7 +127,7 @@ class Program
         Console.WriteLine("names " + utf8.Name + " " + le.Name + " " + be.Name + " " + u32.Name + " " + ascii.Name + " " + latin1.Name);
         Console.WriteLine("max " + utf8.GetMaxByteCount(2) + " " + le.GetMaxByteCount(2) + " " + be.GetMaxByteCount(2) + " "
             + u32.GetMaxByteCount(2) + " " + ascii.GetMaxByteCount(3) + " " + latin1.GetMaxByteCount(3));
-        Console.WriteLine("same " + Object.ReferenceEquals(Encoding.UTF8, utf8) + " " + Object.ReferenceEquals(Encoding.Unicode, le));
+        Console.WriteLine("same " + ObjectUtility.ReferenceEquals(Encoding.UTF8, utf8) + " " + ObjectUtility.ReferenceEquals(Encoding.Unicode, le));
 
         Char[] chars = utf8.GetChars(utf8.GetBytes("a中b"));
         Console.WriteLine("chars " + chars.Length + " " + utf8.GetCharCount(utf8.GetBytes("a中b")) + " " + utf8.GetByteCount(chars));

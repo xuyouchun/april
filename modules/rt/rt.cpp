@@ -1,4 +1,5 @@
 #include <rt.h>
+#include <mutex>
 #include "utils.h"
 
 namespace X_ROOT_NS::modules::rt {
@@ -281,9 +282,10 @@ namespace X_ROOT_NS::modules::rt {
             {
                 __wrap_t(rt_general_type_t * template_, rt_type_t * host_type,
                                             rt_type_t ** atypes, int atype_count)
-                    : type(template_, host_type, atypes, atype_count) { }
+                    : type(template_, host_type, atypes, atype_count) { rt_register_type_header(&header); }
 
                 rt_vtable_t *       vtbl = nullptr;
+                rt_type_t *         header = nullptr;
                 rt_generic_type_t   type;
             };
 
@@ -307,9 +309,10 @@ namespace X_ROOT_NS::modules::rt {
             struct __wrap_t
             {
                 __wrap_t(rt_type_t * element_type, dimension_t dimension)
-                    : type(element_type, dimension) { }
+                    : type(element_type, dimension) { rt_register_type_header(&header); }
 
                 rt_vtable_t *   vtbl = nullptr;
+                rt_type_t *     header = nullptr;
                 rt_array_type_t type;
             };
 
@@ -3082,7 +3085,20 @@ namespace X_ROOT_NS::modules::rt {
     rt_assembly_t * analyzer_env_t::get_core_assembly()
     {
         if (__core_assembly == nullptr)
+        {
             __core_assembly = assemblies.load_assembly(_T(""), CoreAssembly);
+
+            // A Type is an object of System.Reflection.Type for the code that asks for the type of an object.
+            if (__core_assembly != nullptr)
+            {
+                rt_general_type_t * type_class = __core_assembly->get_type(_T("Reflection"), _T("Type"), 0);
+                if (type_class != nullptr)
+                {
+                    type_class->pre_new(*this);         // (its virtual table: a Type is cast, it is tested for an interface)
+                    rt_set_reflection_type_class(type_class);
+                }
+            }
+        }
 
         return __core_assembly;
     }
@@ -4449,6 +4465,36 @@ namespace X_ROOT_NS::modules::rt {
         return constrained_target_t { target, found, found_ref, is_virtual, virtual_offset };
     }
 
+
+
+    ////////// ////////// ////////// ////////// //////////
+    // The type of the types
+
+    namespace
+    {
+        std::mutex              __type_header_mutex;
+        std::vector<rt_type_t **> __type_headers;
+        rt_type_t *             __reflection_type_class = nullptr;
+    }
+
+    // Registers the word of the type of a type.
+    void rt_register_type_header(rt_type_t ** header)
+    {
+        std::lock_guard<std::mutex> lock(__type_header_mutex);
+
+        __type_headers.push_back(header);
+        *header = __reflection_type_class;
+    }
+
+    // Sets the class of the types.
+    void rt_set_reflection_type_class(rt_type_t * type)
+    {
+        std::lock_guard<std::mutex> lock(__type_header_mutex);
+
+        __reflection_type_class = type;
+        for (rt_type_t ** header : __type_headers)
+            *header = type;
+    }
 
 }   // namespace X_ROOT_NS::modules::rt
 

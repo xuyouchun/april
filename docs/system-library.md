@@ -45,6 +45,22 @@ ref-returns.md). Each item has a test in `test/unittest/core_lib/System/` (or `c
 
 `Int32 buf[16]` in a field or a local variable: see inline-arrays.md (the spans over them, `foreach`, the initial values).
 
+## The functions of any object: `System.Utilities`
+
+`Object` has no static members. The functions of any object are in `System.Utilities.ObjectUtility` (`using System.Utilities;`), the namespace
+of the classes of functions: `ObjectUtility.ReferenceEquals(a, b)`, and the extension methods `obj.Equals(other)` (IEquality of the object, or the
+same object; two nulls are equal), `obj.HashOf()`, `obj.Format(format)` (what `{obj:format}` is) and `obj.ToString()` (the text of any object: IStringable
+of it, or the full name of its type; empty for null). A method that the type of the variable has (`IEquality.Equals`, `IStringable.ToString`) is the one that is
+called when it has one.
+
+## Reflection handles are objects
+
+A `Type`, a `Method`, a `Field`, a `Property`, an `Event`, a `Parameter`, a `GenericParameter` and an `Assembly` are tables of the
+runtime, not objects of the heap; the word before each of them is the one that an object has (its class: `Reflection.Type` ...), so they
+can be an `Object`, be tested (`o is Type`, `o as Method`, `(Type)o`), have a text (`Console.WriteLine(o)` is the name of the type), and
+be the keys of a `Dictionary<Type, X>` or a `HashSet<Type>`. (The three back ends: `rt_register_type_header` of the interpreter and the
+JIT, the descriptors of the native programs.)
+
 ## Not here
 
 `Marshal`, `GCHandle`, `Process` that runs along the program, the local time zones, other cultures, `System.Text.Json`, `Cryptography`,

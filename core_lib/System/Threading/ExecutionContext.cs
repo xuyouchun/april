@@ -63,7 +63,7 @@ public sealed class ExecutionContext
 
         for (Int32 k = 0; k < context.__keys.Length; k++)
         {
-            if (Object.ReferenceEquals(context.__keys[k], key))
+            if (Utilities.ObjectUtility.ReferenceEquals(context.__keys[k], key))
                 return context.__values[k];
         }
 
@@ -79,7 +79,7 @@ public sealed class ExecutionContext
 
         for (Int32 k = 0; k < count; k++)
         {
-            if (Object.ReferenceEquals(context.__keys[k], key))
+            if (Utilities.ObjectUtility.ReferenceEquals(context.__keys[k], key))
                 index = k;
         }
 

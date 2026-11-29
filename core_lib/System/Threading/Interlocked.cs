@@ -90,7 +90,7 @@ public static class Interlocked
         lock (typeof(Interlocked))
         {
             T old = location;
-            if (Object.ReferenceEquals(old, comparand))
+            if (Utilities.ObjectUtility.ReferenceEquals(old, comparand))
                 location = value;
 
             return old;

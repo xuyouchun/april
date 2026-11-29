@@ -150,7 +150,7 @@ public struct HashCode
     // The code of an object (0 for null).
     public Void Add(Object? value)
     {
-        Add(value == null? 0 : Object.HashOf(value));
+        Add(value == null? 0 : Utilities.ObjectUtility.HashOf(value));
     }
 
     public Int32 ToHashCode() => __value ^ (__value >> 15);
