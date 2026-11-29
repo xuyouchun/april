@@ -65,13 +65,22 @@ can be an `Object`, be tested (`o is Type`, `o as Method`, `(Type)o`), have a te
 be the keys of a `Dictionary<Type, X>` or a `HashSet<Type>`. (The three back ends: `rt_register_type_header` of the interpreter and the
 JIT, the descriptors of the native programs.)
 
+## XML
+
+`System.Text.Xml`: `XmlReader`, `XmlWriter`, `XmlDocument` (the DOM, with its nodes), XPath 1.0, `XmlConvert`: see xml.md.
+
 ## Not here
 
 `Marshal`, `GCHandle`, `Process` that runs along the program, the local time zones, other cultures, `System.Text.Json`, `Cryptography`,
-`Compression`, `Xml`, `Channels`, `WebSockets`.
+`Compression`, `Channels`, `WebSockets`, LINQ to XML (`XDocument`).
 
 ## Language things that this work fixed
 
+* `while (true)` / `for (;;)` / `do .. while (true)` that end by a `break`: the code after the loop is reached (the exit type of the loop had no
+  "pass", so a void method that ended after such a loop had no `ret` and ran into the next code).
+* `base.Property` (and `base.Property = v`) in an override calls the property of the base class (it called the override: a stack overflow);
+  `this` of a class is an object for `==`/`!=` (`child.Parent != this`); a string `switch` compiles inside System.dll; the native back end takes a
+  `switch` of a `Char` and `(Char)aByte` as an argument.
 * Constants in arguments: `F(1)` of `F(UInt64 x)`, `new P(1, 2)` of `P(UInt8 a, Int16 b)` (the constant converts to the type that holds it).
 * A lambda is an argument of a constructor: `new Progress<Int32>(v => ...)`.
 * `a == b` of two classes that have no operator is the comparison of the references.

@@ -11,5 +11,6 @@ class Program
     public static void Main()
     {
         Int32 m[1024][1025];
+        m[0][0] = 1;
     }
 }

@@ -1833,8 +1833,10 @@ namespace X_ROOT_NS::modules::compile {
             expression_t * body_exp = index_exp->namex();
             __walk(body_exp);
 
+            // The type of the object is not known when it has an error (m[0][0] where m[0] is not an array): it is told.
             type_t * body_type = body_exp->get_type();
-            _A(body_type != nullptr);
+            if (body_type == nullptr)
+                return;
 
             // The object of ?[ is a reference.
             if (index_exp->null_conditional && !can_be_null(body_type))

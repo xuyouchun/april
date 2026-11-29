@@ -8636,6 +8636,10 @@ namespace X_ROOT_NS::modules::compile {
         if (__value == nullptr || __index == nullptr || this->expression == nullptr)
             return true;
 
+        // The type of the index, when the core types did not exist (the code of System is analyzed).
+        if (__index->type_name != nullptr && __index->type_name->type == nullptr)
+            __index->type_name->type = __XPool.get_internal_type(vtype_t::int32_);
+
         if (!this->expression->walked)
             walk_expression(this->__context, context, this->expression);
 

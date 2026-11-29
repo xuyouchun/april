@@ -875,8 +875,14 @@ namespace X_ROOT_NS::modules::compile {
             if (!et_body.has(__FreeExitFlags))
                 return __exit_type_t::dead_cycle;
 
-            return et_body.remove(__exit_type_t::break_, __exit_type_t::continue_,
-                                  __exit_type_t::pass);
+            // A loop that never ends by its condition ends by a break: the code that follows it is reached.
+            bool has_break = et_body.has(__exit_type_t::break_);
+            __e_exit_type_t et_loop = et_body.remove(__exit_type_t::break_, __exit_type_t::continue_,
+                                                     __exit_type_t::pass);
+            if (has_break)
+                et_loop.add(__exit_type_t::pass);
+
+            return et_loop;
         }
 
         __e_exit_type_t et_body = __exit_type(ctx, body);
@@ -943,8 +949,14 @@ namespace X_ROOT_NS::modules::compile {
             if (!et_body.has(__FreeExitFlags))
                 return __exit_type_t::dead_cycle;
 
-            return et_body.remove(__exit_type_t::break_, __exit_type_t::continue_,
-                                  __exit_type_t::pass);
+            // A loop that never ends by its condition ends by a break: the code that follows it is reached.
+            bool has_break = et_body.has(__exit_type_t::break_);
+            __e_exit_type_t et_loop = et_body.remove(__exit_type_t::break_, __exit_type_t::continue_,
+                                                     __exit_type_t::pass);
+            if (has_break)
+                et_loop.add(__exit_type_t::pass);
+
+            return et_loop;
         }
 
         // When condition always true.
@@ -1038,8 +1050,14 @@ namespace X_ROOT_NS::modules::compile {
             if (!et_body.has(__FreeExitFlags))
                 return __exit_type_t::dead_cycle;
 
-            return et_body.remove(__exit_type_t::break_, __exit_type_t::continue_,
-                                  __exit_type_t::pass);
+            // A loop that never ends by its condition ends by a break: the code that follows it is reached.
+            bool has_break = et_body.has(__exit_type_t::break_);
+            __e_exit_type_t et_loop = et_body.remove(__exit_type_t::break_, __exit_type_t::continue_,
+                                                     __exit_type_t::pass);
+            if (has_break)
+                et_loop.add(__exit_type_t::pass);
+
+            return et_loop;
         }
 
         // The body is not run when the condition is false: the loop ends the normal way.
@@ -1158,8 +1176,14 @@ namespace X_ROOT_NS::modules::compile {
             if (!et_body.has(__FreeExitFlags))
                 return __exit_type_t::dead_cycle;
 
-            return et_body.remove(__exit_type_t::break_, __exit_type_t::continue_,
-                                  __exit_type_t::pass);
+            // A loop that never ends by its condition ends by a break: the code that follows it is reached.
+            bool has_break = et_body.has(__exit_type_t::break_);
+            __e_exit_type_t et_loop = et_body.remove(__exit_type_t::break_, __exit_type_t::continue_,
+                                                     __exit_type_t::pass);
+            if (has_break)
+                et_loop.add(__exit_type_t::pass);
+
+            return et_loop;
         }
 
         // The body is not run when the condition is false: the loop ends the normal way.

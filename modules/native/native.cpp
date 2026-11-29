@@ -3167,6 +3167,10 @@ namespace X_ROOT_NS::modules::native {
                                 call_args[k] = f.cast("zext", call_args[k], callee->param_types[k]);
                             }
 
+                            // (Char)bytes[k]: a byte that is a Char has the 16 bits of it.
+                            if (call_args[k].type == "i8" && callee->param_types[k] == "i16")
+                                call_args[k] = f.cast("zext", call_args[k], "i16");
+
                             if (call_args[k].type != callee->param_types[k])
                             {
                                 throw _ED(__e_t::bad_stack, fn.display, _F(
@@ -3832,6 +3836,11 @@ namespace X_ROOT_NS::modules::native {
                             const __switch_table_t & t = switch_tables[jmp->tbl()];
 
                             llb::value_t v = pop_value("switch value");
+
+                            // A Char (16 bits, unsigned) or a byte: the table is of 32 bits.
+                            if (v.type == "i16" || v.type == "i8")
+                                v = f.cast("zext", v, "i32");
+
                             if (v.type != "i32")
                             {
                                 throw _ED(__e_t::bad_stack, fn.display,

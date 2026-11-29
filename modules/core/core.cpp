@@ -10159,6 +10159,10 @@ namespace X_ROOT_NS::modules::core {
                 && __type->this_ttype() == ttype_t::struct_ && __type->this_vtype() != vtype_t::mobject_)
             return __type->this_vtype();
 
+        // The this of a class is an object, like a variable of the class (this != other.Parent compares the two references).
+        if (__type != nullptr && __type->this_ttype() == ttype_t::class_)
+            return vtype_t::mobject_;
+
         return vtype_t::__unknown__;
     }
 

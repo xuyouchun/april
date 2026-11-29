@@ -3103,7 +3103,10 @@ namespace X_ROOT_NS::modules::compile {
                 if (!__try_compile_pointer_method(ctx, pool, method, exp))
                 {
                     ref_t method_ref = __search_method_ref(ctx, method);
-                    pool.append<x_method_call_xil_t>(__call_type_of_method(method), method_ref);
+                    // base.Property = v: the setter of the base class is called, not the one that overrides it.
+                    pool.append<x_method_call_xil_t>(
+                        ca.exp != nullptr && (__left_is_base(ca.exp) || __left_is_base(ca.exp->parent))? xil_call_type_t::instance : __call_type_of_method(method), method_ref
+                    );
                 }
 
                 __push_assigned_value(pool, kept);
@@ -4163,7 +4166,11 @@ namespace X_ROOT_NS::modules::compile {
         if (!__try_compile_pointer_method(ctx, pool, method, owner_exp))
         {
             ref_t method_ref = __search_method_ref(ctx, method);
-            pool.append<x_method_call_xil_t>(__call_type_of_method(method), method_ref);
+
+            // base.Property: the getter of the base class is called, not the one that overrides it.
+            pool.append<x_method_call_xil_t>(
+                __left_is_base(owner_exp->parent)? xil_call_type_t::instance : __call_type_of_method(method), method_ref
+            );
         }
 
         // A getter that returns ref T: the value is read from the address, unless the address is wanted (o[i] = v, ref o[i]).

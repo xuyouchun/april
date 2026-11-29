@@ -78,6 +78,10 @@
         </file>
 
         <file>
+            <path>Text/Xml/*.cs</path>
+        </file>
+
+        <file>
             <path>Numerics/*.cs</path>
         </file>
 
