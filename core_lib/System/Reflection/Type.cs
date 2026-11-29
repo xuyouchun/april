@@ -281,6 +281,15 @@ public sealed class Type : ReflectionInfo
     }
 
     /// <summary>
+    /// Gets the type of the items of an array type (<c>Int32</c> of <c>Int32[]</c>).
+    /// </summary>
+    /// <returns>The type of the items, or null if the type is not an array.</returns>
+    public Type? GetElementType() => Internal.Reflection_GetElementType(this);
+
+    /// <summary>Gets whether the type is an array.</summary>
+    public Boolean IsArray => Internal.Reflection_GetElementType(this) != null;
+
+    /// <summary>
     /// Gets the generic parameters of the type, in the order that they are declared in. A type
     /// that is made with arguments has the parameters of the generic type that it is made from.
     /// </summary>

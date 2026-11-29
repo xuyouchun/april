@@ -257,6 +257,7 @@ the others are errors.
 | AP5328 | error | `inline_array_length_invalid` | the length of the inline array "%1%" must be a constant integer from 1 to 1048576 (and at most that many items in all of its dimensions) |
 | AP5329 | error | `enum_in_generic_type` | the enum "%1%" is nested in a generic type: it is not supported yet, write it outside of the type |
 | AP5330 | error | `inline_array_initializer_shape` | the initializer of the inline array "%1%" has not its shape: a list of braces for each dimension but the last, no more items than its lengths |
+| AP5331 | error | `constructor_call_ambiguous` | the call of a constructor of "%1%" is ambiguous for (%2%): more than one constructor fits the arguments |
 | AP6100 | error | `generic_parameter_not_defined` | "%1%" does not define type parameter "%2%" |
 | AP6101 | error | `constraint_no_implicit_conversion` | type "%1%" cannot be used as type parameter "%2%" in "%3%": there is no implicit reference conversion from "%1%" to "%4%" |
 | AP6102 | error | `constraint_expect_value_type` | type "%1%" must be a non-nullable value type to be used as parameter "%2%" in "%3%" |

@@ -1083,6 +1083,9 @@ namespace X_ROOT_NS::modules::compile {
         // Int32 m[2][3] = { {1, 2, 3}, {4, 5, 6} }: the initializer has the shape of the array.
         inline_array_initializer_shape = 5330,
 
+        // Two constructors fit the arguments (new A(null), : this(a, null)): the call is not made by the compiler.
+        constructor_call_ambiguous = 5331,
+
         // The type of the elements of new[] { ... } is one that all the elements are converted to.
         array_element_type_unknown = 5326,
 
@@ -1513,6 +1516,10 @@ namespace X_ROOT_NS::modules::compile {
 
             // Parses a source text, returns the root node.
             ast_node_t * __parse_snippet(const string_t & text);
+
+            // Finds the constructor of the arguments; null when there is none or more than one fits (the error of the second is told: the
+            // flag ambiguous is true).
+            method_t * __find_constructor_logged(__el_t * element, type_t * type, arguments_t * arguments, bool & ambiguous);
 
             // Makes the struct of an inline array (Byte buf[16]: a struct that has one field, repeated length times, nested in the type
             // that has the array) and returns the name of its type; the type of the items is the type name that is given. Returns null

@@ -581,7 +581,7 @@ public class XmlWriterSettings
     public Boolean OmitXmlDeclaration { get; set; }
 
     // The encoding of the declaration, and of the bytes of a stream.
-    public Encoding Encoding { get; set; } = Text.Encoding.UTF8;
+    public Encoding Encoding { get; set; } = Encoding.UTF8;
 
     // The writer that was given to the XmlWriter is closed with it.
     public Boolean CloseOutput { get; set; }

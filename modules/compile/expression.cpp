@@ -1004,6 +1004,14 @@ namespace X_ROOT_NS::modules::compile {
         return bin_exp->exp1()->this_family() == expression_family_t::base;
     }
 
+    // Returns whether the expression is an index of base: base[i].
+    static bool __is_base_index(expression_t * exp)
+    {
+        return exp != nullptr && exp->this_family() == expression_family_t::index
+            && ((index_expression_t *)exp)->namex() != nullptr
+            && ((index_expression_t *)exp)->namex()->this_family() == expression_family_t::base;
+    }
+
     // Returns whether it's the right member expression.
     static bool __is_right_member(expression_t * exp, expression_t * exp2,
                                   expression_t ** out_exp1 = nullptr)
@@ -1690,52 +1698,63 @@ namespace X_ROOT_NS::modules::compile {
         pool.append<x_logic_xil_t>(xil_logic_command_t::not_);
     }
 
+    // Compares two values. A Char that is compared with a number (x == 'a', c < 65 of a number x) is the number that it is: the virtual
+    // machine compares the Chars of two Chars only.
+    static void __compile_compare(__cctx_t & ctx, xil_pool_t & pool, xil_cmp_command_t command,
+                                  expression_t * exp1, expression_t * exp2)
+    {
+        xil_type_t xtype1 = __xil_type(exp1), xtype2 = __xil_type(exp2);
+
+        auto number = [](xil_type_t xtype) {
+            vtype_t vtype = to_vtype(xtype);
+            return xtype != xil_type_t::char_ && (is_integer_vtype(vtype) || is_float_vtype(vtype));
+        };
+
+        exp1->compile(ctx, pool);
+
+        if (xtype1 == xil_type_t::char_ && number(xtype2))
+        {
+            __try_append_convert_xil(pool, xil_type_t::char_, xil_type_t::int32);
+            xtype1 = xil_type_t::int32;
+        }
+
+        exp2->compile(ctx, pool);
+
+        if (xtype2 == xil_type_t::char_ && number(xtype1))
+        {
+            __try_append_convert_xil(pool, xil_type_t::char_, xil_type_t::int32);
+            xtype2 = xil_type_t::int32;
+        }
+
+        pool.append<x_cmp_xil_t>(command, xtype1, xtype2);
+    }
+
     // Compiles less expression.
     static void __compile_less(__cctx_t & ctx, xil_pool_t & pool,
                                 expression_t * exp1, expression_t * exp2)
     {
-        exp1->compile(ctx, pool);
-        exp2->compile(ctx, pool);
-
-        pool.append<x_cmp_xil_t>(
-            xil_cmp_command_t::less, __xil_type(exp1), __xil_type(exp2)
-        );
+        __compile_compare(ctx, pool, xil_cmp_command_t::less, exp1, exp2);
     }
 
     // Compiles less equal expression.
     static void __compile_less_equal(__cctx_t & ctx, xil_pool_t & pool,
                                 expression_t * exp1, expression_t * exp2)
     {
-        exp1->compile(ctx, pool);
-        exp2->compile(ctx, pool);
-
-        pool.append<x_cmp_xil_t>(
-            xil_cmp_command_t::less_equal, __xil_type(exp1), __xil_type(exp2)
-        );
+        __compile_compare(ctx, pool, xil_cmp_command_t::less_equal, exp1, exp2);
     }
 
     // Compiles gerater expression.
     static void __compile_greater(__cctx_t & ctx, xil_pool_t & pool,
                                 expression_t * exp1, expression_t * exp2)
     {
-        exp1->compile(ctx, pool);
-        exp2->compile(ctx, pool);
-
-        pool.append<x_cmp_xil_t>(
-            xil_cmp_command_t::greater, __xil_type(exp1), __xil_type(exp2)
-        );
+        __compile_compare(ctx, pool, xil_cmp_command_t::greater, exp1, exp2);
     }
 
     // Compiles greater equals expression.
     static void __compile_greater_equal(__cctx_t & ctx, xil_pool_t & pool,
                                 expression_t * exp1, expression_t * exp2)
     {
-        exp1->compile(ctx, pool);
-        exp2->compile(ctx, pool);
-
-        pool.append<x_cmp_xil_t>(
-            xil_cmp_command_t::greater_equal, __xil_type(exp1), __xil_type(exp2)
-        );
+        __compile_compare(ctx, pool, xil_cmp_command_t::greater_equal, exp1, exp2);
     }
 
     // Compiles equals expression.
@@ -1745,12 +1764,7 @@ namespace X_ROOT_NS::modules::compile {
         if (__try_compile_nullable_null_compare(ctx, pool, exp1, exp2, true))
             return;
 
-        exp1->compile(ctx, pool);
-        exp2->compile(ctx, pool);
-
-        pool.append<x_cmp_xil_t>(
-            xil_cmp_command_t::equal, __xil_type(exp1), __xil_type(exp2)
-        );
+        __compile_compare(ctx, pool, xil_cmp_command_t::equal, exp1, exp2);
     }
 
     // Compiles not equals expression.
@@ -1760,12 +1774,7 @@ namespace X_ROOT_NS::modules::compile {
         if (__try_compile_nullable_null_compare(ctx, pool, exp1, exp2, false))
             return;
 
-        exp1->compile(ctx, pool);
-        exp2->compile(ctx, pool);
-
-        pool.append<x_cmp_xil_t>(
-            xil_cmp_command_t::not_equal, __xil_type(exp1), __xil_type(exp2)
-        );
+        __compile_compare(ctx, pool, xil_cmp_command_t::not_equal, exp1, exp2);
     }
 
     // Picks variable.
@@ -3169,11 +3178,13 @@ namespace X_ROOT_NS::modules::compile {
 
                 local_variable_t * kept = __keep_assigned_value(ctx, pool, pick, var->get_type());
 
-                // A virtual setter, or the setter of an interface, is called by its object.
+                // A virtual setter, or the setter of an interface, is called by its object (base[i] = v: the one of the base class).
                 if (!__try_compile_pointer_method(ctx, pool, method, exp))
                 {
                     ref_t method_ref = __search_method_ref(ctx, method);
-                    pool.append<x_method_call_xil_t>(__call_type_of_method(method), method_ref);
+                    pool.append<x_method_call_xil_t>(
+                        ca.exp != nullptr && __is_base_index(ca.exp)? xil_call_type_t::instance : __call_type_of_method(method), method_ref
+                    );
                 }
 
                 __push_assigned_value(pool, kept);
@@ -4169,7 +4180,7 @@ namespace X_ROOT_NS::modules::compile {
 
             // base.Property: the getter of the base class is called, not the one that overrides it.
             pool.append<x_method_call_xil_t>(
-                __left_is_base(owner_exp->parent)? xil_call_type_t::instance : __call_type_of_method(method), method_ref
+                __left_is_base(owner_exp->parent) || __is_base_index(owner_exp)? xil_call_type_t::instance : __call_type_of_method(method), method_ref
             );
         }
 
@@ -6227,6 +6238,11 @@ namespace X_ROOT_NS::modules::compile {
                     pool.append<x_generic_copy_xil_t>(
                         __ref_of(ctx, exp_type), xil_copy_kind_t::box
                     );
+                }
+                else if (is_generic_param(exp_type) && __is_generic_call_result(exp))
+                {
+                    // (Object)Get(): the value that a call returns, held in a local variable, then its object.
+                    __compile_generic_call_as_object(ctx, pool, exp);
                 }
                 else
                 {

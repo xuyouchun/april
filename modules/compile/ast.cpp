@@ -844,6 +844,10 @@ namespace X_ROOT_NS::modules::compile {
             _T("the length of the inline array \"%1%\" must be a constant integer from 1 to 1048576 (and at most that many items in all of its dimensions)"))
 
         // Int32 m[2][3] = { {1, 2, 3}, {4, 5, 6} }.
+        // new A(null) of two constructors that fit it.
+        X_D(constructor_call_ambiguous,
+            _T("the call of a constructor of \"%1%\" is ambiguous for (%2%): more than one constructor fits the arguments"))
+
         X_D(inline_array_initializer_shape,
             _T("the initializer of the inline array \"%1%\" has not its shape: a list of braces for each dimension but the last, no more items than its lengths"))
 
@@ -1310,7 +1314,14 @@ namespace X_ROOT_NS::modules::compile {
                         });
                     }
 
-                    if (!member->is_new() && !implements)
+                    // The items of an enum are the names that the author chose: one that has the name of a member of Enum (Parse, Format)
+                    // hides nothing that is used (the members of Enum are those of the type, not of the item).
+                    bool enum_item = type->this_ttype() == ttype_t::enum_ && member->this_type() == member_type_t::field;
+
+                    // A constructor does not hide the one of the base class (they are not inherited).
+                    bool constructor = member->this_type() == member_type_t::method && is_constructor_or_destructor((method_t *)member);
+
+                    if (!member->is_new() && !implements && !enum_item && !constructor)
                     {
                         // Missing new keyword.
                         this->__log(ce, c_t::hides_inherit_member,
@@ -3574,9 +3585,14 @@ namespace X_ROOT_NS::modules::compile {
             if (call_this)
             {
                 type_t * type = __wctx.current_type();
-                method_t * ctor = find_constructor(this->__context, type, args);
+                bool ambiguous = false;
+                method_t * ctor = this->__find_constructor_logged(node, type, args, ambiguous);
 
-                if (ctor == nullptr)
+                if (ctor == nullptr && ambiguous)
+                {
+                    // Told.
+                }
+                else if (ctor == nullptr)
                     this->__log(node, __c_t::constructor_method_not_found, type, args);
                 else if (ctor == &method)
                     this->__log(node, __c_t::constructor_calls_itself, type);
@@ -3667,8 +3683,9 @@ namespace X_ROOT_NS::modules::compile {
                 return nullptr;
             }
 
-            method_t * ctor = find_constructor(this->__context, base_type, args);
-            if (ctor == nullptr)
+            bool ambiguous = false;
+            method_t * ctor = this->__find_constructor_logged(node, base_type, args, ambiguous);
+            if (ctor == nullptr && !ambiguous)
                 this->__log(node, __c_t::constructor_method_not_found, base_type, args);
             else
                 convert_arguments(args, ctor);
@@ -6827,6 +6844,17 @@ namespace X_ROOT_NS::modules::compile {
                     defination_statement_item_t * var_item = this->items[index];
                     new_array_ast_node_t * init_array = dynamic_cast<new_array_ast_node_t *>(var_item->expression);
 
+                    // JsonNode?[] a = { 1, "x" }: the items are of the type of the elements of the array that the variable is.
+                    if (var_item->length_exps.empty() && init_array != nullptr && init_array->type_name == nullptr)
+                    {
+                        type_name_t * declared = var_item->type_name != nullptr?
+                                var_item->type_name : __to_eobject<type_name_t *>(__type_name__);
+                        array_type_name_t * array_declared = dynamic_cast<array_type_name_t *>(declared);
+
+                        if (array_declared != nullptr && array_declared->element_type_name != nullptr)
+                            init_array->type_name = array_declared->element_type_name;
+                    }
+
                     if (!var_item->length_exps.empty() && init_array != nullptr && init_array->type_name == nullptr)
                     {
                         init_array->type_name = var_item->type_name != nullptr?
@@ -7594,6 +7622,23 @@ namespace X_ROOT_NS::modules::compile {
         else
         {
             return __super_t::on_walk(context, step, tag);
+        }
+    }
+
+    // Finds the constructor of the arguments.
+    method_t * __utils_t::__find_constructor_logged(__el_t * element, type_t * type, arguments_t * arguments, bool & ambiguous)
+    {
+        ambiguous = false;
+
+        try
+        {
+            return find_constructor(this->__context, type, arguments);
+        }
+        catch (const method_compare_error_t &)
+        {
+            ambiguous = true;
+            this->__log(element, __c_t::constructor_call_ambiguous, type, to_arg_types_str(this->__context, arguments));
+            return nullptr;
         }
     }
 
@@ -9677,11 +9722,12 @@ namespace X_ROOT_NS::modules::compile {
                 type_t * type = to_type(this->type_name);
                 if (type != nullptr && !is_generic_param(type))
                 {
-                    this->constructor = find_constructor(
-                        this->__context, type, this->arguments()
+                    bool ambiguous = false;
+                    this->constructor = this->__find_constructor_logged(
+                        (ast_node_t *)this, type, this->arguments(), ambiguous
                     );
 
-                    if (this->constructor == nullptr)
+                    if (this->constructor == nullptr && !ambiguous)
                     {
                         __log((ast_node_t *)this, __c_t::type_constructor_not_match, type,
                             to_arg_types_str(this->__context, this->arguments())
@@ -9956,6 +10002,23 @@ namespace X_ROOT_NS::modules::compile {
         return true;
     }
 
+    // The items of an initializer that a conversion of the user makes of the type of the elements (new JsonNode[] { 1, "a" }).
+    static void __convert_initializer_items(array_initializer_t * initializer, type_t * element_type)
+    {
+        for (array_initialize_element_t & item : initializer->elements)
+        {
+            if (item.type == array_initialize_element_type_t::initializer)
+            {
+                __convert_initializer_items(item.initializer, element_type);
+                continue;
+            }
+
+            expression_t * converted = insert_user_conversion(item.expression, element_type);
+            if (converted != item.expression)
+                item.expression = converted;
+        }
+    }
+
     // Walks analysis step.
     bool new_array_ast_node_t::__walk_analysis(ast_walk_context_t & context)
     {
@@ -9966,6 +10029,10 @@ namespace X_ROOT_NS::modules::compile {
                 walk_expression(this->__context, context, exp);
                 return true;
             });
+
+            type_t * element_type = this->get_element_type();
+            if (element_type != nullptr && !is_generic_param(element_type))
+                __convert_initializer_items(initializer, element_type);
         }
 
         return true;
@@ -11260,6 +11327,17 @@ namespace X_ROOT_NS::modules::compile {
         std::vector<expression_t *> length_exps;
         this->each_child<expression_t *>(__length__, [&](expression_t * exp) { length_exps.push_back(exp); });
 
+        // JsonNode?[] items = { 1, "x" }: the items are of the type of the elements of the array that the field is.
+        if (length_exps.empty())
+        {
+            new_array_ast_node_t * typeless = dynamic_cast<new_array_ast_node_t *>(this->child_at(__init_value__));
+            array_type_name_t * array_declared = dynamic_cast<array_type_name_t *>(this->type_name);
+
+            if (typeless != nullptr && typeless->type_name == nullptr && array_declared != nullptr
+                    && array_declared->element_type_name != nullptr)
+                typeless->type_name = array_declared->element_type_name;
+        }
+
         // Byte buf[4] = { 1, 2 }: the array of the initializer has the type of the items.
         if (!length_exps.empty())
         {
@@ -12495,6 +12573,11 @@ namespace X_ROOT_NS::modules::compile {
                                                             (property_t *)this);
 
         __initializer = __to_eobject<expression_t *>(__initializer__);
+
+        // An indexer is named Item before the type collects its members (they are found by the name: an indexer that overrides another
+        // finds it).
+        if (this->name.empty() && this->params != nullptr)
+            this->name = __XPool.to_name(PropertyIndexName);
     }
 
     // Returns this eobject.
@@ -12545,7 +12628,7 @@ namespace X_ROOT_NS::modules::compile {
 
         if (!this->name.empty())
         {
-            if (this->params != nullptr)
+            if (this->params != nullptr && this->name != __XPool.to_name(PropertyIndexName))
             {
                 has_error = true;
                 this->__log(this->child_at(__params__), __c_t::unexpected_params, "property");

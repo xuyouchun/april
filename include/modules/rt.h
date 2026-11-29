@@ -2896,6 +2896,9 @@ namespace X_ROOT_NS::modules::rt {
         int64_t                 size;               // 104  The size of the objects of a class (native).
         void *                  attributes;         // 112  The attributes (native), like those of a member.
         rt_reflect_list_t       nested;             // 120  The nest types: the Types (rt_type_t *).
+        void *                  element;            // 136  An array type: the Type of its items, else null.
+        int64_t                 element_flags;      // 144  An array type: bit 0 is set when its items hold references (the collector scans them).
+        rt_reflect_member_t *   element_member;     // 152  An array type: a field at the offset 0 that has the type of an item (to read and write it).
     };
 
     // The attributes of a member or of a type: the interpreter reads them from the metadata, the

@@ -4787,6 +4787,23 @@ namespace X_ROOT_NS::modules::exec {
             if (rt_type->get_kind() == rt_type_kind_t::array)
                 instance_type = ((rt_array_type_t *)rt_type)->as_generic(ctx.env);
 
+            // A method that a generic type declares, of an object of a class that derives from an instance of it (V of V : G<Int32>): the
+            // method is the one of that instance (G<Int32>), the one of the template has no types.
+            rt_type_t * method_host = rt_method->get_host_type();
+            if (instance_type->get_kind() != rt_type_kind_t::generic && method_host != nullptr
+                    && method_host->get_kind() == rt_type_kind_t::general
+                    && ((rt_general_type_t *)method_host)->is_generic_template())
+            {
+                for (rt_type_t * t = instance_type; t != nullptr; t = t->get_base_type(ctx.env))
+                {
+                    if (t->get_kind() == rt_type_kind_t::generic && ((rt_generic_type_t *)t)->template_ == (rt_general_type_t *)method_host)
+                    {
+                        instance_type = t;
+                        break;
+                    }
+                }
+            }
+
             if (instance_type->get_kind() == rt_type_kind_t::generic || method_atype_count > 0)
             {
                 rt_generic_method_t * m = analyzer.to_generic_method(
@@ -4984,6 +5001,10 @@ namespace X_ROOT_NS::modules::exec {
         // The item of a tuple, read through its interface: the method of the tuple is called.
         if (method->this_type() == rt_member_type_t::dynamic)
             return __new_instance_call_command(ctx, method);
+
+        // A method of the generic type that is being run (a virtual method that a method of G<String> calls): the one of the instance.
+        if (method->this_type() == rt_member_type_t::general && __is_current_template(ctx, ((rt_method_t *)method)->host_type))
+            method = ctx.to_generic_method((rt_method_t *)method, ctx.type);
 
         rt_type_t * host_type = method->get_host_type();
         _A(host_type != nullptr);

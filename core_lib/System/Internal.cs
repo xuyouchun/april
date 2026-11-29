@@ -459,6 +459,26 @@ internal static class Internal
     [Internal]
     public static extern Object Reflection_NewObject(Type type);
 
+    // The type of the elements of an array type; null for a type that is not one.
+    [Internal]
+    public static extern Type? Reflection_GetElementType(Type type);
+
+    // An array of one dimension that has the type (Int32[]) and the length.
+    [Internal]
+    public static extern Array Reflection_NewArray(Type arrayType, Int32 length);
+
+    // The length of an array, all its dimensions.
+    [Internal]
+    public static extern Int32 Reflection_GetArrayLength(Object array);
+
+    // The item of an array of one dimension: an object is itself, a value is its box.
+    [Internal]
+    public static extern Object? Reflection_GetArrayItem(Object array, Int32 index);
+
+    // Sets the item: the object, or the box of the value.
+    [Internal]
+    public static extern Void Reflection_SetArrayItem(Object array, Int32 index, Object? value);
+
     // Checks the call of a method: 0 if it can be done, 1 if the object is null, 2 if the object or
     // an argument are not of the types that are needed (the interpreter checks while it calls).
     [Internal]

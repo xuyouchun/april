@@ -264,7 +264,7 @@ namespace X_ROOT_NS::modules::core {
         // The strings of the assembly are UTF-8, whatever the platform is.
         // The character 0 is written as C0 80 ("modified UTF-8"), the strings of the heap end with a byte 0.
         std::string s;
-        for (char c : ustring_to_utf8(to_ustring(string_t(sid.c_str(), sid.length()))))
+        for (char c : ustring_to_utf8(to_ustring(string_t(sid.c_str(), sid.length())), true))
         {
             if (c == 0)
                 s += "\xC0\x80";

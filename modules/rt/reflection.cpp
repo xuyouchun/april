@@ -135,6 +135,30 @@ namespace X_ROOT_NS::modules::rt {
         typedef rt_mt_t<__tidx_t::param> mt_param_t;
 
         rt_type_kind_t kind = type->get_kind();
+
+        // An array: its items (the serializers make arrays and fill them).
+        if (kind == rt_type_kind_t::array)
+        {
+            rt_type_t * element = static_cast<rt_array_type_t *>(type)->element_type;
+            element->pre_new(__env);
+
+            ttype_t ttype = element->get_ttype(__env);
+            bool is_string = element->get_vtype(__env) == vtype_t::string_;
+            bool is_reference = is_ref_type(ttype);
+
+            info->element = element;
+            info->element_flags = (is_string || is_reference)? 1 : 0;
+
+            rt_reflect_member_t * m = __new_member(_T("Field"), nullptr, type, element, reflect_flag_field);
+            m->offset = 0;
+            m->value_kind = (int64_t)(is_string? rt_reflect_value_kind_t::string :
+                    is_reference? rt_reflect_value_kind_t::reference : rt_reflect_value_kind_t::value);
+            m->size = (int64_t)(ttype == ttype_t::struct_? element->get_size(__env) : element->get_variable_size(__env));
+            info->element_member = m;
+            info->size = m->size;
+            return;
+        }
+
         if (kind != rt_type_kind_t::general && kind != rt_type_kind_t::generic)
             return;
 
@@ -496,6 +520,7 @@ namespace X_ROOT_NS::modules::rt {
         };
 
         call(info->base);
+        call(info->element);
 
         for (int64_t k = 0; k < info->nested.count; k++)
             call((void *)info->nested.items[k]);

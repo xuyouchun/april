@@ -65,13 +65,18 @@ can be an `Object`, be tested (`o is Type`, `o as Method`, `(Type)o`), have a te
 be the keys of a `Dictionary<Type, X>` or a `HashSet<Type>`. (The three back ends: `rt_register_type_header` of the interpreter and the
 JIT, the descriptors of the native programs.)
 
+## JSON
+
+`System.Text.Json`: `Utf8JsonReader`, `Utf8JsonWriter`, `JsonDocument`, `JsonNode` (`JsonObject`, `JsonArray`, `JsonValue`), `JsonSerializer` with options,
+attributes and converters: see json.md.
+
 ## XML
 
 `System.Text.Xml`: `XmlReader`, `XmlWriter`, `XmlDocument` (the DOM, with its nodes), XPath 1.0, `XmlConvert`: see xml.md.
 
 ## Not here
 
-`Marshal`, `GCHandle`, `Process` that runs along the program, the local time zones, other cultures, `System.Text.Json`, `Cryptography`,
+`Marshal`, `GCHandle`, `Process` that runs along the program, the local time zones, other cultures, `Cryptography`,
 `Compression`, `Channels`, `WebSockets`, LINQ to XML (`XDocument`).
 
 ## Language things that this work fixed

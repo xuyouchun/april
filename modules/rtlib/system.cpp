@@ -7,7 +7,7 @@ namespace X_ROOT_NS::modules::rtlib {
     ////////// ////////// ////////// ////////// //////////
 
     // Formats a floating point number like .NET: the shortest text that reads back to the
-    // same number, in scientific notation when the exponent is 15 or more or below -5.
+    // same number, in scientific notation when the exponent is 15 or more or below -4 (0.0001 is 0.0001, 0.00001 is 1E-05).
     template<typename _float_t> static std::wstring __format_floating(_float_t value)
     {
         if (value != value)
@@ -44,7 +44,7 @@ namespace X_ROOT_NS::modules::rtlib {
         }
 
         std::string result;
-        if (exponent >= 15 || exponent < -5)
+        if (exponent >= 15 || exponent < -4)
         {
             result = digits.substr(0, 1);
             if (digits.size() > 1)

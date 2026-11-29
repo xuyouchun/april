@@ -563,8 +563,9 @@ namespace X_ROOT_NS
     }
 
     // Converts a string of the virtual machine (UTF-16) to UTF-8. A surrogate that has no pair is the
-    // replacement character.
-    inline std::string ustring_to_utf8(const rt_char_t * s, size_t length)
+    // replacement character, or (when keep_surrogates) the three bytes of its own value ("WTF-8": the strings of
+    // an assembly have the surrogates that a program wrote, and utf8_to_ustring reads them back).
+    inline std::string ustring_to_utf8(const rt_char_t * s, size_t length, bool keep_surrogates = false)
     {
         std::string result;
         if (s == nullptr)
@@ -582,7 +583,7 @@ namespace X_ROOT_NS
                 c = 0x10000 + ((c - 0xD800) << 10) + ((uint32_t)s[k + 1] - 0xDC00);
                 k++;
             }
-            else if (c >= 0xD800 && c <= 0xDFFF)
+            else if (c >= 0xD800 && c <= 0xDFFF && !keep_surrogates)
             {
                 c = 0xFFFD;
             }
@@ -614,9 +615,9 @@ namespace X_ROOT_NS
         return result;
     }
 
-    inline std::string ustring_to_utf8(const ustring_t & s)
+    inline std::string ustring_to_utf8(const ustring_t & s, bool keep_surrogates = false)
     {
-        return ustring_to_utf8(s.c_str(), s.length());
+        return ustring_to_utf8(s.c_str(), s.length(), keep_surrogates);
     }
 
     ////////// ////////// ////////// ////////// //////////

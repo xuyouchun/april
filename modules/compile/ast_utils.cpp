@@ -1680,6 +1680,10 @@ namespace X_ROOT_NS::modules::compile {
                         }
                     }
                 }
+                else if (__is_name_of_own_type(name_exp, variable) && __walk_type(name_exp))
+                {
+                    // Encoding.UTF8 where Encoding is a property of the type Encoding: the type, as the member is static.
+                }
                 else
                 {
                     name_exp->set(variable);
@@ -1699,6 +1703,56 @@ namespace X_ROOT_NS::modules::compile {
                 if (!__walk_inherited_field(name_exp) && !__walk_type(name_exp))
                     ast_log(__cctx, name_exp, __c_t::variable_undefined, name);
             }
+        }
+
+        // A field or a property that has the name of its type (Encoding Encoding), where the name is the left of a member that is static
+        // in the type: the name is the type.
+        bool __is_name_of_own_type(name_expression_t * name_exp, variable_t * variable)
+        {
+            if (variable->this_type() != variable_type_t::field && variable->this_type() != variable_type_t::property)
+                return false;
+
+            expression_t * parent = name_exp->parent;
+            if (parent == nullptr || parent->this_family() != expression_family_t::binary
+                    || ((binary_expression_t *)parent)->op() != operator_t::member_point
+                    || ((binary_expression_t *)parent)->exp1() != name_exp)
+                return false;
+
+            type_t * type = variable->get_type();
+            if (type == nullptr || type->this_gtype() != gtype_t::general
+                    || ((general_type_t *)type)->name != name_exp->name)
+                return false;
+
+            // The member that follows: a name (T.Field) or a call (T.Method()).
+            expression_t * right = ((binary_expression_t *)parent)->exp2();
+            name_expression_t * member_name = nullptr;
+
+            if (right != nullptr && right->this_family() == expression_family_t::name)
+                member_name = (name_expression_t *)right;
+            else if (right != nullptr && right->this_family() == expression_family_t::function
+                    && ((function_expression_t *)right)->namex != nullptr
+                    && ((function_expression_t *)right)->namex->this_family() == expression_family_t::name)
+                member_name = (name_expression_t *)((function_expression_t *)right)->namex;
+
+            if (member_name == nullptr)
+                return false;
+
+            members_t members;
+            type->get_all_members(members);
+
+            bool has_static = false, has_instance = false;
+            for (member_t * member : members)
+            {
+                if (member->get_name() != member_name->name)
+                    continue;
+
+                if (member->is_static())
+                    has_static = true;
+                else
+                    has_instance = true;
+            }
+
+            return has_static && !has_instance;
         }
 
         // A name that is a field of a base class: the field of this.
@@ -4295,6 +4349,11 @@ namespace X_ROOT_NS::modules::compile {
             return expression;
 
         type_t * from = expression->get_type();
+
+        // null stays null in a type that has it (a user conversion from String? does not make a Node of it).
+        if (from != nullptr && is_null(from) && can_be_null(to))
+            return expression;
+
         if (from == nullptr || is_type_compatible(from, to) || is_constant_compatible(expression, to)
                 || find_user_conversion(from, to, false, false) == nullptr)
         {

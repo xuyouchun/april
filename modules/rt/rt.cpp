@@ -3927,44 +3927,56 @@ namespace X_ROOT_NS::modules::rt {
             return offset;
         }
 
+        // The method that an override overrides, found in the base types of the host by the prototype in their terms (the base types of an
+        // instance of a generic type are instances: G<Int32>.Mine of class W : G<Int32>). Returns false when there is none.
+        rt_type_t * owner_host = host_type != nullptr? host_type : method->get_host_type();
+
+        auto find_root = [&](int * out_offset) -> bool {
+            generic_param_manager_t owner_gp(env, owner_host);
+            assembly_analyzer_t owner_analyzer(env, method->get_assembly(), &owner_gp);
+
+            method_prototype_t prototype;
+            owner_analyzer.get_prototype(method, &prototype);
+
+            for (rt_type_t * type = owner_host->get_base_type(env); type != nullptr;
+                                                        type = type->get_base_type(env))
+            {
+                generic_param_manager_t type_gp(env, type);
+
+                rt_method_base_t * root = nullptr;
+                ref_t root_ref = ref_t::null;
+
+                type->each_method(env, [&](ref_t ref, rt_method_base_t * m) {
+                    if (!m->is_static() && m->is_virtual() && !m->is_override()
+                            && m->compare_to(env, prototype, &type_gp))
+                    {
+                        root = m;
+                        root_ref = ref;
+                        return false;
+                    }
+
+                    return true;
+                });
+
+                if (root != nullptr)
+                {
+                    *out_offset = (int)assembly_analyzer_t(env, root->get_assembly()).get_virtual_method_offset(root_ref);
+                    return true;
+                }
+            }
+
+            return false;
+        };
+
         if (decorate.is_override)
         {
             // An override in an instance of a generic type: the base types are those of the
             // instance, the method that it overrides is found by the prototype in their terms.
             if (host_type != nullptr && host_type->get_kind() == rt_type_kind_t::generic)
             {
-                generic_param_manager_t owner_gp(env, host_type);
-                assembly_analyzer_t owner_analyzer(env, method->get_assembly(), &owner_gp);
-
-                method_prototype_t prototype;
-                owner_analyzer.get_prototype(method, &prototype);
-
-                for (rt_type_t * type = host_type->get_base_type(env); type != nullptr;
-                                                            type = type->get_base_type(env))
-                {
-                    generic_param_manager_t type_gp(env, type);
-
-                    rt_method_base_t * root = nullptr;
-                    ref_t root_ref = ref_t::null;
-
-                    type->each_method(env, [&](ref_t ref, rt_method_base_t * m) {
-                        if (!m->is_static() && m->is_virtual() && !m->is_override()
-                                && m->compare_to(env, prototype, &type_gp))
-                        {
-                            root = m;
-                            root_ref = ref;
-                            return false;
-                        }
-
-                        return true;
-                    });
-
-                    if (root != nullptr)
-                    {
-                        return assembly_analyzer_t(env, root->get_assembly())
-                                                    .get_virtual_method_offset(root_ref);
-                    }
-                }
+                int found_offset = 0;
+                if (find_root(&found_offset))
+                    return found_offset;
 
                 throw __RtAssemblyErrorF("virtual method '%1%' not found", method->get_name());
             }
@@ -3980,7 +3992,14 @@ namespace X_ROOT_NS::modules::rt {
             {
                 rt_type = base_of(rt_type);
                 if (rt_type == nullptr)
+                {
+                    // A class that derives from an instance of a generic type (W of W : G<Int32>) overrides a method of it.
+                    int found_offset = 0;
+                    if (owner_host != nullptr && find_root(&found_offset))
+                        return found_offset;
+
                     throw __RtAssemblyErrorF("virtual method '%1%' not found", method->get_name());
+                }
 
                 base_assembly = rt_type->get_assembly();
 

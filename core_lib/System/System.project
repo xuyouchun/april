@@ -82,6 +82,10 @@
         </file>
 
         <file>
+            <path>Text/Json/*.cs</path>
+        </file>
+
+        <file>
             <path>Numerics/*.cs</path>
         </file>
 

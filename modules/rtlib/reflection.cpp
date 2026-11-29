@@ -975,6 +975,138 @@ namespace X_ROOT_NS::modules::rtlib {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // The arrays by their types: the serializers make an array of a type that is known when the program runs (the arrays have no members of
+    // reflection).
+
+    // Reflection_GetElementType: the type of the elements of an array type, null for the other types.
+    void reflection_element_type(rtlib_context_t & ctx)
+    {
+        rt_type_t * type = (rt_type_t *)ctx.args<__reflection_args_t>()->get_object();
+
+        if (type != nullptr && type->get_kind() == rt_type_kind_t::array)
+            return ctx.return_<void *>(((rt_array_type_t *)type)->element_type);
+
+        ctx.return_<void *>(nullptr);
+    }
+
+    // Reflection_NewArray: an array of one dimension that has the type, and the length.
+    struct __new_array_args_t
+    {
+        robject_t               type;
+        rint32_t                length;
+    };
+
+    void reflection_new_array(rtlib_context_t & ctx)
+    {
+        __new_array_args_t * args = ctx.args<__new_array_args_t>();
+        rt_array_type_t * type = (rt_array_type_t *)(void *)(rt_ref_t)args->type;
+        type->pre_new(*ctx.exec_env);
+
+        array_length_t length = (array_length_t)*args->length;
+        ctx.return_(ctx.heap->new_array(type, &length));
+    }
+
+    // Reflection_GetArrayLength: the length of an array (all its dimensions).
+    struct __array_args_t
+    {
+        robject_t               array;
+    };
+
+    void reflection_array_length(rtlib_context_t & ctx)
+    {
+        void * array = (void *)(rt_ref_t)ctx.args<__array_args_t>()->array;
+        ctx.return_<int32_t>(array == nullptr? 0 : (int32_t)mm::get_array_length(array));
+    }
+
+    // The address of an item of an array of one dimension, and how its value is read and written.
+    struct __array_item_t
+    {
+        byte_t *        address;
+        rt_type_t *     type;
+        msize_t         size;
+        bool            reference;
+        bool            string;
+    };
+
+    static __array_item_t __array_item_of(rtlib_context_t & ctx, void * array, int32_t index)
+    {
+        analyzer_env_t & env = *ctx.exec_env;
+        rt_array_type_t * array_type = (rt_array_type_t *)mm::get_object_type(array);
+        rt_type_t * element = array_type->element_type;
+        element->pre_new(env);
+
+        ttype_t ttype = element->get_ttype(env);
+
+        __array_item_t item;
+        item.type = element;
+        item.string = element->get_vtype(env) == vtype_t::string_;
+        item.reference = !item.string && is_ref_type(ttype);
+        item.size = ttype == ttype_t::struct_? element->get_size(env) : element->get_variable_size(env);
+        item.address = (byte_t *)array + (size_t)index * item.size;
+        return item;
+    }
+
+    // Reflection_GetArrayItem: the item at the index (the managed code checks it): an object is itself, a value is boxed.
+    struct __array_get_args_t
+    {
+        robject_t               array;
+        rint32_t                index;
+    };
+
+    void reflection_array_get(rtlib_context_t & ctx)
+    {
+        __array_get_args_t * args = ctx.args<__array_get_args_t>();
+        void * array = (void *)(rt_ref_t)args->array;
+        __array_item_t item = __array_item_of(ctx, array, (int32_t)*args->index);
+
+        if (item.reference)
+        {
+            rt_ref_t value = nullptr;
+            set_variable_value(&value, item.address, item.size);
+            return ctx.return_(value);
+        }
+
+        if (item.string && *(void **)item.address == nullptr)
+            return ctx.return_((rt_ref_t)nullptr);
+
+        rt_ref_t boxed = ctx.heap->new_obj(item.type);
+        set_variable_value((void *)boxed, item.address, item.size);
+        ctx.return_(boxed);
+    }
+
+    // Reflection_SetArrayItem: the value is the object of a reference, the box of a value (null for a string that is null).
+    struct __array_set_args_t
+    {
+        robject_t               array;
+        rint32_t                index;
+        robject_t               value;
+    };
+
+    void reflection_array_set(rtlib_context_t & ctx)
+    {
+        __array_set_args_t * args = ctx.args<__array_set_args_t>();
+        void * array = (void *)(rt_ref_t)args->array;
+        __array_item_t item = __array_item_of(ctx, array, (int32_t)*args->index);
+        rt_ref_t value = (rt_ref_t)args->value;
+
+        if (item.reference)
+        {
+            set_variable_value(item.address, &value, item.size);
+            return;
+        }
+
+        if (value == nullptr)
+        {
+            void * null_value = nullptr;
+            set_variable_value(item.address, &null_value, item.size);
+            return;
+        }
+
+        set_variable_value(item.address, (void *)value, item.size);
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+
     // Object_GetHashCode: the hash code of the identity of an object (the objects do not move).
     void object_get_hash_code(rtlib_context_t & ctx)
     {

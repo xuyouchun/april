@@ -287,6 +287,11 @@ namespace X_ROOT_NS::modules::rtlib {
     __DefineFunc(reflection_attribute_argument);
     __DefineFunc(reflection_type_attribute_argument);
     __DefineFunc(reflection_new_object);
+    __DefineFunc(reflection_element_type);
+    __DefineFunc(reflection_new_array);
+    __DefineFunc(reflection_array_length);
+    __DefineFunc(reflection_array_get);
+    __DefineFunc(reflection_array_set);
     __DefineFunc(reflection_check_field_access);
     __DefineFunc(reflection_set_field_value);
     __DefineFunc(reflection_parameter_count);

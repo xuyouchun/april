@@ -27,6 +27,45 @@ public abstract class Array : Object
 
     public static Array<T> New<T>(Int32 length) => default(Array<T>);
 
+    // The item of an array of one dimension: an object is itself, a value is its box.
+    public Object? GetValue(Int32 index)
+    {
+        if (this.Rank != 1)
+            throw new ArgumentException("The array has more than one dimension.");
+
+        if (index < 0 || index >= this.Length)
+            throw new OutOfRangeException();
+
+        return Internal.Reflection_GetArrayItem(this, index);
+    }
+
+    // Sets the item of an array of one dimension: an object, or the box of a value of the type of the items.
+    public Void SetValue(Object? value, Int32 index)
+    {
+        if (this.Rank != 1)
+            throw new ArgumentException("The array has more than one dimension.");
+
+        if (index < 0 || index >= this.Length)
+            throw new OutOfRangeException();
+
+        Internal.Reflection_SetArrayItem(this, index, value);
+    }
+
+    // An array of one dimension of the array type (Int32[]) that has the length.
+    public static Array CreateInstance(Reflection.Type arrayType, Int32 length)
+    {
+        if (arrayType == null)
+            throw new ArgumentException("arrayType");
+
+        if (!arrayType.IsArray)
+            throw new ArgumentException("The type is not an array type.");
+
+        if (length < 0)
+            throw new OutOfRangeException();
+
+        return Internal.Reflection_NewArray(arrayType, length);
+    }
+
     // The algorithms of the arrays are those of Collections.Algorithms, on the span of the whole array.
 
     public static Void Sort<T>(T[] array) where T : IComparable<T> => Collections.Algorithms.Sort<T>(new Span<T>(array));

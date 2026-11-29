@@ -451,6 +451,7 @@ namespace X_ROOT_NS::modules::native {
             rt_reflection_t                            __reflection { __env };
             bool                                       __uses_reflection = false;
             bool                                       __uses_field_access = false;
+            bool                                       __uses_new_array = false;       // Reflection_NewArray: any array type may be made.
             bool                                       __uses_enum_number = false;
             bool                                       __uses_thread_static = false;
             bool                                       __uses_poll = false;        // The jumps that go back are safepoints.
@@ -917,6 +918,59 @@ namespace X_ROOT_NS::modules::native {
                     return f.call("ptr", APRIL_NATIVE_SYM_ENUM_PARSE, { desc, table, args.at(1), args.at(2) });
 
                 return f.call("i64", APRIL_NATIVE_SYM_ENUM_NUMBER, { table, args.at(0) });
+            }
+
+            // The arrays that a serializer makes by their types: the table of an array type has the type of its items (+136), whether they have
+            // references (+144), and a member that reads and writes an item at the address of it (+152); the size of an item is the size (+104).
+            if (name == "Reflection_GetElementType" || name == "Reflection_NewArray" || name == "Reflection_GetArrayLength"
+                    || name == "Reflection_GetArrayItem" || name == "Reflection_SetArrayItem")
+            {
+                __uses_reflection = true;
+                __uses_arrays = true;
+                __uses_field_access = true;
+                __uses_new_array = __uses_new_array || name == "Reflection_NewArray";
+
+                auto meta_at = [&](llb::value_t type) {
+                    llb::value_t count = f.load("i64", llb::value_t { llb::types::ptr, "@april.vcount" });
+                    llb::value_t offset = f.binop("add", f.binop("mul", count, llb::const_int("i64", 8)),
+                                                         llb::const_int("i64", 48));
+
+                    return f.load("ptr", f.gep(llb::types::i8, type, offset));
+                };
+
+                if (name == "Reflection_GetElementType")
+                    return f.load("ptr", f.gep_bytes(meta_at(args.at(0)), 136));
+
+                if (name == "Reflection_GetArrayLength")
+                    return f.call("i32", APRIL_NATIVE_SYM_ARRAY_LENGTH, { args.at(0) });
+
+                if (name == "Reflection_NewArray")
+                {
+                    llb::value_t meta = meta_at(args.at(0));
+                    llb::value_t lengths = f.alloca_entry("[1 x i32]", "lens");
+                    f.store(args.at(1), f.gep_bytes(lengths, 0));
+
+                    llb::value_t size = f.load("i64", f.gep_bytes(meta, 104));
+                    llb::value_t has_refs = f.cast("trunc", f.load("i64", f.gep_bytes(meta, 144)), "i32");
+
+                    return f.call("ptr", APRIL_NATIVE_SYM_NEW_ARRAY, {
+                        size, llb::const_int("i32", 1), lengths, args.at(0), has_refs
+                    });
+                }
+
+                // The type of an array is the descriptor that is before it (Reflection_GetType).
+                llb::value_t array_type = f.load("ptr", f.gep_bytes(args.at(0), -8));
+                llb::value_t meta = meta_at(array_type);
+                llb::value_t member = f.load("ptr", f.gep_bytes(meta, 152));
+                llb::value_t size = f.load("i64", f.gep_bytes(meta, 104));
+                llb::value_t at = f.binop("mul", f.cast("sext", args.at(1), "i64"), size);
+                llb::value_t address = f.gep(llb::types::i8, args.at(0), at);
+
+                if (name == "Reflection_GetArrayItem")
+                    return f.call("ptr", APRIL_NATIVE_SYM_REFLECT_GET, { member, address });
+
+                f.call("void", APRIL_NATIVE_SYM_REFLECT_SET, { member, address, args.at(2) });
+                return llb::value_t { };
             }
 
             // The access to the fields is made by the runtime: it reads the table of the field.
@@ -2178,7 +2232,7 @@ namespace X_ROOT_NS::modules::native {
                                 {
                                     rt_type_t * info_type = analyzer.get_type(push->get_ref());
                                     if (info_type == nullptr)
-                                        throw _ED(__e_t::unsupported_xil, _T("push object (type info)"));
+                                        throw _ED(__e_t::unsupported_xil, string_t(_T("push object (type info) in ")) + fn.display);
 
                                     // The type of an object is its descriptor: typeof is the
                                     // descriptor of the type.
@@ -2197,7 +2251,7 @@ namespace X_ROOT_NS::modules::native {
 
                                         if (info_type->get_kind() != rt_type_kind_t::general
                                                 && info_type->get_kind() != rt_type_kind_t::generic)
-                                            throw _ED(__e_t::unsupported_xil, _T("push object (type info)"));
+                                            throw _ED(__e_t::unsupported_xil, string_t(_T("push object (type info) in ")) + fn.display);
 
                                         stack.push_back(llb::value_t { llb::types::ptr,
                                             "@" + __descriptor_of(info_type) });
@@ -2211,7 +2265,7 @@ namespace X_ROOT_NS::modules::native {
                                 }
 
                                 if (push->get_object_type() != xil_storage_object_type_t::method_info)
-                                    throw _ED(__e_t::unsupported_xil, _T("push object (type info)"));
+                                    throw _ED(__e_t::unsupported_xil, string_t(_T("push object (type info) in ")) + fn.display);
 
                                 // A method info is the function a delegate calls.
                                 rt_method_base_t * method = analyzer.get_method(push->get_ref());
@@ -4629,6 +4683,22 @@ namespace X_ROOT_NS::modules::native {
                     if (host_is_generic)
                         return analyzer.to_generic_method(static_cast<rt_method_t *>(base), type);
                 }
+                else if (type->get_kind() == rt_type_kind_t::general)
+                {
+                    // A method that a class has from an instance of a generic type (U of U : G<String>): the method
+                    // of that instance, the one of the template has no types.
+                    rt_type_t * declaring = base->get_host_type();
+                    if (declaring != nullptr && declaring->get_kind() == rt_type_kind_t::general
+                            && ((rt_general_type_t *)declaring)->is_generic_template())
+                    {
+                        for (rt_type_t * t = type->get_base_type(__env); t != nullptr; t = t->get_base_type(__env))
+                        {
+                            if (t->get_kind() == rt_type_kind_t::generic
+                                    && ((rt_generic_type_t *)t)->template_ == (rt_general_type_t *)declaring)
+                                return analyzer.to_generic_method(static_cast<rt_method_t *>(base), t);
+                        }
+                    }
+                }
 
                 return base;
             };
@@ -4660,6 +4730,17 @@ namespace X_ROOT_NS::modules::native {
                     catch (...)
                     {
                     }
+                }
+            }
+
+            // The arrays that a program makes by their types (Reflection_NewArray) are objects of classes: the array types that it knows have
+            // their classes (the checks of the casts read them).
+            if (__uses_new_array)
+            {
+                for (size_t k = 0; k < __classes.size(); k++)
+                {
+                    if (__classes[k]->type->get_kind() == rt_type_kind_t::array)
+                        __descriptor_of(__classes[k]->type);
                 }
             }
 
@@ -4977,7 +5058,23 @@ namespace X_ROOT_NS::modules::native {
                                 {
                                     rt_type_t * type = analyzer.get_type(type_ref);
                                     if (type != nullptr)
+                                    {
                                         __meta_descriptor_of(type);
+
+                                        // typeof(A) of a class: the class that the program makes by its constructors
+                                        // ([JsonConverter(typeof(A))]), its functions are generated.
+                                        if (type->get_ttype(__env) == ttype_t::class_
+                                                && (type->get_kind() == rt_type_kind_t::general
+                                                    || type->get_kind() == rt_type_kind_t::generic)
+                                                && !(is_general(type) && ((rt_general_type_t *)type)->is_generic_template()))
+                                        {
+                                            type->pre_new(__env);
+                                            if (__class_of[type]->meta_only)
+                                                added = true;
+
+                                            __descriptor_of(type);
+                                        }
+                                    }
                                 }
                                 else if ((*argument)->value_type != ref_t::null)
                                 {
@@ -5726,11 +5823,18 @@ namespace X_ROOT_NS::modules::native {
                 size = (int64_t)c.type->get_size(__env);
             }
 
-            __module.add_global_line(meta + " = private constant { ptr, i64, ptr, [5 x { i64, ptr }], i64, ptr, { i64, ptr } } { ptr "
+            // An array type: the type of its items, whether they hold references, and the member that reads and writes one.
+            if (info->element != nullptr)
+                size = info->size;
+
+            std::string element_member = info->element_member != nullptr? __reflect_member_of(info->element_member) : "null";
+
+            __module.add_global_line(meta + " = private constant { ptr, i64, ptr, [5 x { i64, ptr }], i64, ptr, { i64, ptr }, ptr, i64, ptr } { ptr "
                 + type_of(info->base) + ", i64 " + std::to_string(info->flags) + ", ptr " + assembly
                 + ", [5 x { i64, ptr }] [" + lists + "], i64 " + std::to_string(size) + ", ptr "
                 + __attributes_of(c.type) + ", { i64, ptr } { i64 " + std::to_string(info->nested.count)
-                + ", ptr " + nested_items + " } }");
+                + ", ptr " + nested_items + " }, ptr " + type_of(info->element) + ", i64 " + std::to_string(info->element_flags)
+                + ", ptr " + element_member + " }");
 
             return meta;
         }

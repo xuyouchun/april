@@ -173,6 +173,11 @@ namespace X_ROOT_NS::modules::rtlib {
             __append_libfunc(_T("Reflection_GetAttributeArgument"), reflection_attribute_argument);
             __append_libfunc(_T("Reflection_GetTypeAttributeArgument"), reflection_type_attribute_argument);
             __append_libfunc(_T("Reflection_NewObject"), reflection_new_object);
+            __append_libfunc(_T("Reflection_GetElementType"), reflection_element_type);
+            __append_libfunc(_T("Reflection_NewArray"), reflection_new_array);
+            __append_libfunc(_T("Reflection_GetArrayLength"), reflection_array_length);
+            __append_libfunc(_T("Reflection_GetArrayItem"), reflection_array_get);
+            __append_libfunc(_T("Reflection_SetArrayItem"), reflection_array_set);
             __append_libfunc(_T("Reflection_CheckFieldAccess"), reflection_check_field_access);
             __append_libfunc(_T("Reflection_SetFieldValue"), reflection_set_field_value);
             __append_libfunc(_T("Reflection_GetParameterCount"), reflection_parameter_count);
