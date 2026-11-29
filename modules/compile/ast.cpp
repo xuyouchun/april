@@ -7854,6 +7854,10 @@ namespace X_ROOT_NS::modules::compile {
                 + _T("return ref System.Ptr.AddressOfAny(ref this.__ap_item).RefAt<") + item_text + _T(">(index); } } ")
                 + _T("public System.Span<") + item_text + _T("> AsSpan() { return new System.Span<") + item_text
                 + _T(">(System.Ptr.AddressOfAny(ref this.__ap_item), ") + N + _T("); } ")
+                // The variable is passed to a Span (Sum(buf)): the operators take it by ref, so that the span is on the items and not on a copy.
+                + _T("public static implicit operator System.Span<") + item_text + _T(">(ref ") + self_name + _T(" self) { return self.AsSpan(); } ")
+                + _T("public static implicit operator System.ReadOnlySpan<") + item_text + _T(">(ref ") + self_name
+                + _T(" self) { return new System.ReadOnlySpan<") + item_text + _T(">(System.Ptr.AddressOfAny(ref self.__ap_item), ") + N + _T("); } ")
                 + _T("public System.SpanEnumerator<") + item_text + _T("> GetEnumerator() { return AsSpan().GetEnumerator(); } ")
                 + _T("public Void CopyTo(System.Span<") + item_text + _T("> destination) { AsSpan().CopyTo(destination); } ")
                 + _T("public Void Fill(") + item_text + _T(" value) { AsSpan().Fill(value); } ")

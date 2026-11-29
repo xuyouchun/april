@@ -1753,9 +1753,11 @@ namespace X_ROOT_NS::modules::native {
             };
 
             auto spill = [&](const std::string & label) {
+                // A struct that is a value in the stack is an address ("&..."): the address is kept (a struct that is made for the call
+                // that follows, before the branch of the argument), the type tells it with a & before it.
                 std::vector<std::string> types;
                 for (const llb::value_t & v : stack)
-                    types.push_back(v.type);
+                    types.push_back((!v.text.empty() && v.text[0] == '&')? "&" + v.type : v.type);
 
                 auto it = entry_types.find(label);
                 if (it == entry_types.end())
@@ -1774,8 +1776,8 @@ namespace X_ROOT_NS::modules::native {
                 {
                     if (stack[k].text[0] == '&')
                     {
-                        throw _ED(__e_t::unsupported_method, fn.display,
-                                  _T("a struct argument across a branch"));
+                        f.store(llb::value_t { llb::types::ptr, stack[k].text.substr(1) }, stack_slot(k, "ptr"));
+                        continue;
                     }
 
                     f.store(stack[k], stack_slot(k, stack[k].type));
@@ -1992,6 +1994,13 @@ namespace X_ROOT_NS::modules::native {
                         for (size_t k = 0; k < types_it->second.size(); k++)
                         {
                             const std::string & type = types_it->second[k];
+                            if (!type.empty() && type[0] == '&')
+                            {
+                                llb::value_t address = f.load("ptr", stack_slot(k, "ptr"));
+                                stack.push_back(llb::value_t { type.substr(1), "&" + address.text });
+                                continue;
+                            }
+
                             stack.push_back(f.load(type, stack_slot(k, type)));
                         }
                     }

@@ -45,6 +45,29 @@ g.Tag[3]++;                        // h.Tag[3] is 7 still
 | `GetEnumerator()` | `foreach (Int32 v in buf)`: the items, in order |
 | `ToArray()`, `CopyTo(Span<T>)`, `Fill(T)`, `Clear()` | the same as those of the span |
 
+## Passing it to a function
+
+The type of an inline array has no name that can be written in a parameter (`Int32 a[4]` is not a parameter), so a function that takes
+the items takes a **`Span<T>`** or a **`ReadOnlySpan<T>`**, and the variable is passed as it is:
+
+```csharp
+static Int32 Sum(Span<Int32> s) { ... }
+static Void Fill(Span<Int32> s, Int32 v) { ... }
+
+Int32 buf[4] = { 1, 2, 3, 4 };
+Sum(buf);                      // the same as Sum(buf.AsSpan())
+Fill(h.Values, 2);             // a field of an object; hd.Tag of a struct; grid[1] a row of Int32 grid[2][3]
+Span<Int32> sp = buf;          // a variable of the type Span<Int32>, too
+```
+
+* The conversion takes the array **by ref**: the span is on the items of the variable, so `Fill` changes `buf` (a copy of it would not).
+  The span does not keep the variable alive (see the limits below): do not keep it after the method (or the object) is gone.
+* A row of an array of more dimensions (`grid[1]`) is an inline array, it converts as well; `AsFlatSpan()` is the span of all the items.
+* The member of a value that a call returns (`Sum(Make().Data)`) is held in a temporary of the method, it lives while the method runs.
+* An overload of the exact type is the one that is called (`Over(Span<Int32>)` and `Over(Int32[])`: an inline array is not an array).
+* To pass the items **by value as a named type** (a copy of them, `ref`, `in`, a returned value, a generic argument `List<..>`), wrap them
+  in a struct: `struct Vec4 { public Int32 V[4]; }` is a type that has a name, it is copied, passed and returned as any struct.
+
 ## Size and name
 
 `UInt8 buf[4]` is 4 bytes: nothing is added to it, and a field of it is aligned as its item, not by its size (`struct { UInt8 A[5]; Int32 N; }`
