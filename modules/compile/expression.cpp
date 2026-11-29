@@ -4034,7 +4034,13 @@ namespace X_ROOT_NS::modules::compile {
         // When return type is custom struct, but not assign to a variable.
         if (__is_custom_struct_like(ret_type))
         {
-            if (exp->parent == nullptr)
+            // The value is dropped, and it is a member of an object (() => o.Value, a getter): the member is the right of the points
+            // that end the expression, the same as a call that is a statement.
+            expression_t * top = exp;
+            while (top->parent != nullptr && __is_right_member(top->parent, top))
+                top = top->parent;
+
+            if (exp->parent == nullptr || (top != exp && top->parent == nullptr))
             {
                 local_variable_t * variable = ctx.define_temp_local(ret_type);
                 __compile_local_variable(ctx, pool, variable);

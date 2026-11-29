@@ -7,15 +7,11 @@ using System;
 
 class A
 {
-    public A(Int64 a) { }
+    public A(Int32 a, Object? o) { }
 
-    public A(Int32 a, String? s) : this((Int64)a) { }
+    public A(Object? o, Int32 a) { }
 
-    public A(UInt64 a, Object? o) { }
-
-    public A(Int64 a, Object? o) { }
-
-    public A(Int32 a) : this(a, null) { }
+    public A(Int32 a) : this(a, 1) { }
 }
 
 class Program

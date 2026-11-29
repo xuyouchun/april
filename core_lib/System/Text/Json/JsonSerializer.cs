@@ -105,9 +105,9 @@ public static class JsonSerializer
         return (TValue)JsonEngine.Read(element, typeof(TValue), o, "$");
     }
 
-    public static TValue DeserializeFromNode<TValue>(JsonNode node) => DeserializeFromNode<TValue>(node, null);
+    public static TValue Deserialize<TValue>(JsonNode node) => Deserialize<TValue>(node, null);
 
-    public static TValue DeserializeFromNode<TValue>(JsonNode node, JsonSerializerOptions? options)
+    public static TValue Deserialize<TValue>(JsonNode node, JsonSerializerOptions? options)
     {
         return Deserialize<TValue>(node == null ? "null" : node.ToJsonString(), options);
     }

@@ -417,7 +417,7 @@ class Program
         writer.Flush();
         Console.WriteLine(sw.ToString());
         Console.WriteLine(JsonSerializer.Deserialize(ptJson, typeof(Point)).GetType().Name + " " + JsonSerializer.Serialize((Object)home, typeof(Address)));
-        Console.WriteLine(JsonSerializer.Deserialize<Address>(JsonDocument.Parse("{\"Zip\": 8}").RootElement).Zip + " " + JsonSerializer.DeserializeFromNode<Address>(JsonNode.Parse("{\"City\": \"N\"}")).City);
+        Console.WriteLine(JsonSerializer.Deserialize<Address>(JsonDocument.Parse("{\"Zip\": 8}").RootElement).Zip + " " + JsonSerializer.Deserialize<Address>(JsonNode.Parse("{\"City\": \"N\"}")).City);
 
         Console.WriteLine("-- errors");
         Fails("bad syntax", () => JsonSerializer.Deserialize<Person>("{"));

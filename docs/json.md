@@ -71,8 +71,6 @@ A node has one parent (`Parent`); `DeepClone` makes a copy that has none.
 
 ### Differences from .NET
 
-* `JsonSerializer.Deserialize<T>(JsonNode, options)` is `DeserializeFromNode<T>`: it clashes with the overload of the text (the overloads here are
-  chosen by the static types only).
 * `Type` is in `System.Reflection`: the programs that use `typeof` in the converters have `using System.Reflection;`.
 * A `Nullable<T>` is read and written through its private fields (`__hasValue`, `__value`) by the reflection.
 * No source generators, no `JsonTypeInfo`, no polymorphism attributes (`JsonDerivedType`), no `IAsyncEnumerable`, no streaming of a very large

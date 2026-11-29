@@ -4712,7 +4712,14 @@ namespace X_ROOT_NS::modules::core {
             }
 
             if (__matched_methods.size() >= 2)
+            {
+                // One that takes the types of the arguments better than the others: F(String, Object) is better than F(Node, Object) for
+                // ("x", 1) (Node is made of a String by a conversion).
+                if (__mi_t * best = __find_better_method())
+                    return __pick_method(*best);
+
                 __Throw(conflict, __matched_methods);
+            }
 
             if (!__matched_methods.empty())
                 return __pick_method(__matched_methods[0]);
@@ -4763,6 +4770,75 @@ namespace X_ROOT_NS::modules::core {
         };
 
         al::svector_t<__arg_types_data_t, 8> __arg_types_list;
+
+        // Returns the number that tells which of two methods takes the arguments better: positive when the first, negative when the
+        // second, 0 when it cannot be told. A param that is the type of its argument is better than one that is not; a param that converts
+        // to the other (and not back) is better (Int32 to Int64 and Double: Int64). Only the methods that have the same count of params
+        // that are not generic and are not variadic are compared; any argument that the second takes better makes the first not better.
+        int __compare_better(method_t * a, method_t * b)
+        {
+            atypes_t * atypes = __args.atypes;
+            size_t count = al::size_of(atypes);
+
+            if (a->param_count() != count || b->param_count() != count)
+                return 0;
+
+            int score = 0;
+            for (size_t index = 0; index < count; index++)
+            {
+                param_t * pa = a->param_at(index), * pb = b->param_at(index);
+                if (pa->ptype != param_type_t::__default__ || pb->ptype != param_type_t::__default__)
+                    return 0;
+
+                type_t * ta = pa->get_type(), * tb = pb->get_type(), * arg = atypes->at(index).type;
+                if (ta == nullptr || tb == nullptr || ta == tb || arg == nullptr || atypes->at(index).lambda != nullptr
+                        || has_generic_params(ta) || has_generic_params(tb))
+                    continue;
+
+                int better = 0;
+                if (ta == arg)
+                    better = 1;
+                else if (tb == arg)
+                    better = -1;
+                else
+                {
+                    bool a_to_b = is_type_compatible(ta, tb), b_to_a = is_type_compatible(tb, ta);
+                    if (a_to_b && !b_to_a)
+                        better = 1;
+                    else if (b_to_a && !a_to_b)
+                        better = -1;
+                }
+
+                if (better < 0)
+                    return -1;
+
+                score += better;
+            }
+
+            return score;
+        }
+
+        // Returns the matched method that is better than all the others, null if there is none.
+        __mi_t * __find_better_method()
+        {
+            for (__mi_t & a : __matched_methods)
+            {
+                bool best = true;
+                for (__mi_t & b : __matched_methods)
+                {
+                    if (&a != &b && __compare_better(a.method, b.method) <= 0)
+                    {
+                        best = false;
+                        break;
+                    }
+                }
+
+                if (best)
+                    return &a;
+            }
+
+            return nullptr;
+        }
 
         // Analyze method.
         // If exact_only, the method is taken only when it converts none of the arguments.
