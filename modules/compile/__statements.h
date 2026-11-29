@@ -131,8 +131,8 @@ namespace X_ROOT_NS::modules::compile {
         // The type of the item, when it is not that of the statement: (Int32 a, String b) = tuple;
         type_name_t *  type_name  = nullptr;
 
-        // The length of an inline array, when the item is one: Byte buf[16].
-        expression_t * length_exp = nullptr;
+        // The lengths of an inline array, when the item is one: Byte buf[16] (one), Int32 m[4][8] (two, the outermost first).
+        std::vector<expression_t *> length_exps;
 
         // The value of the item is an item of a tuple that another item of the statement holds:
         // the tuple is the variable tuple_source, and the item is Item<tuple_index + 1>.

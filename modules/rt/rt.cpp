@@ -87,6 +87,32 @@ namespace X_ROOT_NS::modules::rt {
     ////////// ////////// ////////// ////////// //////////
 
     // Returns whether a method is virtual.
+    // The name of an inline array that has the items of a type: Int32[4]; the items of a dimension are the inline array of the next
+    // (Int32 m[4][8]), whose name is Int32[8]: the name is Int32[4][8], the lengths are in the order of the declaration.
+    static string_t __inline_array_name(const string_t & item_name, int length)
+    {
+        size_t end = item_name.length(), begin = end;
+
+        // The lengths at the end of the name of the item: [8], [3][8].
+        while (begin > 0 && item_name[begin - 1] == _T(']'))
+        {
+            size_t open = item_name.rfind(_T('['), begin - 1);
+            if (open == string_t::npos || open + 2 > begin - 1)
+                break;
+
+            bool digits = true;
+            for (size_t k = open + 1; k + 1 < begin; k++)
+                digits = digits && item_name[k] >= _T('0') && item_name[k] <= _T('9');
+
+            if (!digits)
+                break;
+
+            begin = open;
+        }
+
+        return item_name.substr(0, begin) + _F(_T("[%1%]"), length) + item_name.substr(begin);
+    }
+
     static bool __is_virtual(decorate_t decorate)
     {
         return decorate.is_virtual || (!decorate.is_override && decorate.is_abstract);
@@ -630,7 +656,7 @@ namespace X_ROOT_NS::modules::rt {
             });
 
             if (item != nullptr)
-                return item_analyzer.to_sid(_F(_T("%1%[%2%]"), (string_t)item->get_full_name(env), (int)(*this)->inline_length));
+                return item_analyzer.to_sid(__inline_array_name((string_t)item->get_full_name(env), (int)(*this)->inline_length));
         }
 
         string_t name = get_name(env);
@@ -684,7 +710,7 @@ namespace X_ROOT_NS::modules::rt {
             });
 
             if (item != nullptr)
-                return item_analyzer.to_sid(_F(_T("%1%[%2%]"), (string_t)item->get_name(env), (int)(*this)->inline_length));
+                return item_analyzer.to_sid(__inline_array_name((string_t)item->get_name(env), (int)(*this)->inline_length));
         }
 
         ref_t generic_params = (*this)->generic_params;
@@ -1835,7 +1861,7 @@ namespace X_ROOT_NS::modules::rt {
             });
 
             if (item != nullptr)
-                return analyzer0.to_sid(_F(_T("%1%[%2%]"), (string_t)item->get_name(env), (int)(*template_)->inline_length));
+                return analyzer0.to_sid(__inline_array_name((string_t)item->get_name(env), (int)(*template_)->inline_length));
         }
 
         assembly_analyzer_t analyzer = __analyzer(env);
@@ -1893,7 +1919,7 @@ namespace X_ROOT_NS::modules::rt {
             });
 
             if (item != nullptr)
-                return analyzer0.to_sid(_F(_T("%1%[%2%]"), (string_t)item->get_full_name(env), (int)(*template_)->inline_length));
+                return analyzer0.to_sid(__inline_array_name((string_t)item->get_full_name(env), (int)(*template_)->inline_length));
         }
 
         assembly_analyzer_t analyzer = __analyzer(env);

@@ -841,7 +841,11 @@ namespace X_ROOT_NS::modules::compile {
             _T("the enum \"%1%\" is nested in a generic type: it is not supported yet, write it outside of the type"))
 
         X_D(inline_array_length_invalid,
-            _T("the length of the inline array \"%1%\" must be a constant integer from 1 to 1048576"))
+            _T("the length of the inline array \"%1%\" must be a constant integer from 1 to 1048576 (and at most that many items in all of its dimensions)"))
+
+        // Int32 m[2][3] = { {1, 2, 3}, {4, 5, 6} }.
+        X_D(inline_array_initializer_shape,
+            _T("the initializer of the inline array \"%1%\" has not its shape: a list of braces for each dimension but the last, no more items than its lengths"))
 
         // return ref x; and a method that returns ref T.
         X_D(method_ref_return_mismatch,
@@ -6823,10 +6827,22 @@ namespace X_ROOT_NS::modules::compile {
                     defination_statement_item_t * var_item = this->items[index];
                     new_array_ast_node_t * init_array = dynamic_cast<new_array_ast_node_t *>(var_item->expression);
 
-                    if (var_item->length_exp != nullptr && init_array != nullptr && init_array->type_name == nullptr)
+                    if (!var_item->length_exps.empty() && init_array != nullptr && init_array->type_name == nullptr)
                     {
                         init_array->type_name = var_item->type_name != nullptr?
                                 var_item->type_name : __to_eobject<type_name_t *>(__type_name__);
+
+                        // Int32 m[2][3] = { {1, 2, 3}, {4, 5, 6} }: the items are listed in the order of the memory.
+                        std::vector<int64_t> lengths;
+                        if (var_item->length_exps.size() > 1)
+                        {
+                            if (this->__eval_inline_lengths(context, var_item->length_exps, lengths, this, _str(var_item->name), false))
+                            {
+                                this->__flatten_inline_initializer(
+                                    init_array->initializer(), lengths, init_array->type_name, this, _str(var_item->name)
+                                );
+                            }
+                        }
                     }
                 }
 
@@ -6876,14 +6892,22 @@ namespace X_ROOT_NS::modules::compile {
                     var_item->type_name : __to_eobject<type_name_t *>(__type_name__);
 
             // Byte buf[16]: the type of the variable is a struct that has the 16 bytes.
-            if (var_item->length_exp != nullptr && type_name != nullptr)
+            std::vector<int64_t> inline_lengths;
+            if (!var_item->length_exps.empty() && type_name != nullptr
+                    && !this->__eval_inline_lengths(context, var_item->length_exps, inline_lengths, this, _str(var_item->name), true))
+            {
+                // The length is not valid, it is told: the variable has the type of its items.
+                inline_lengths.clear();
+            }
+
+            if (!inline_lengths.empty())
             {
                 method_t * owner_method = context.current_method();
                 general_type_t * host = (general_type_t *)context.current_type();
                 string_t detail = (owner_method != nullptr? _str(owner_method->name) + _T("_") : string_t()) + _str(var_item->name)
                                     + _F(_T("_%1%"), host != nullptr? __next_inline_serial(host) : 0);
                 type_name_t * array_type_name = this->__make_inline_array_type(
-                    context, host, type_name, var_item->length_exp, detail, this, _str(var_item->name), owner_method
+                    context, host, type_name, inline_lengths, detail, this, _str(var_item->name), owner_method
                 );
 
                 // The error is told: the variable is defined with the type of its items, the code that follows has no more errors of it.
@@ -7586,37 +7610,142 @@ namespace X_ROOT_NS::modules::compile {
         return code->build_ast(__context.compile_context);
     }
 
-    // Makes the struct of an inline array.
-    type_name_t * __utils_t::__make_inline_array_type(ast_walk_context_t & context, general_type_t * host,
-            type_name_t * item_type_name, expression_t * length_exp, const string_t & detail, __el_t * element, const string_t & display_name, method_t * method)
+    // Evaluates the lengths of an inline array: constants (a constant of a type is walked first: const Int32 N = 8; Byte buf[N];).
+    bool __utils_t::__eval_inline_lengths(ast_walk_context_t & context, const std::vector<expression_t *> & exps,
+            std::vector<int64_t> & lengths, __el_t * element, const string_t & display_name, bool report)
     {
-        if (host == nullptr || item_type_name == nullptr || length_exp == nullptr)
-            return nullptr;
+        lengths.clear();
+        int64_t total = 1;
 
-        cvalue_t length_value = length_exp->execute();
-
-        // A constant of a type (const Int32 N = 8; Byte buf[N];): its name is resolved now.
-        if (length_value == cvalue_t::nan && !length_exp->walked)
+        for (expression_t * exp : exps)
         {
-            walk_expression(this->__context, context, length_exp);
-            length_value = length_exp->execute();
+            if (exp == nullptr)
+                return false;
+
+            cvalue_t length_value = exp->execute();
+
+            if (length_value == cvalue_t::nan && !exp->walked)
+            {
+                walk_expression(this->__context, context, exp);
+                length_value = exp->execute();
+            }
+
+            if (length_value == cvalue_t::nan || !is_number(length_value) || !is_integer_vtype((vtype_t)length_value.number.type))
+            {
+                if (report)
+                    this->__log(element, __c_t::inline_array_length_invalid, display_name);
+
+                return false;
+            }
+
+            int64_t length = (int64_t)length_value;
+            total *= length > 0? length : 1;
+
+            if (length < 1 || length > 1048576 || total > 1048576)
+            {
+                if (report)
+                    this->__log(element, __c_t::inline_array_length_invalid, display_name);
+
+                return false;
+            }
+
+            lengths.push_back(length);
         }
 
-        if (length_value == cvalue_t::nan || !is_number(length_value) || !is_integer_vtype((vtype_t)length_value.number.type))
+        return !lengths.empty();
+    }
+
+    // Int32 m[2][3] = { {1, 2, 3}, {4} }: makes the initializer flat, in the order of the memory.
+    void __utils_t::__flatten_inline_initializer(array_initializer_t * initializer, const std::vector<int64_t> & lengths,
+            type_name_t * item_type_name, __el_t * element, const string_t & display_name)
+    {
+        if (initializer == nullptr || lengths.size() < 2)
+            return;
+
+        std::vector<array_initialize_element_t> flat;
+        int64_t pending = 0;        // The items that are not given yet: they are made only when one that follows them is.
+        bool ok = true;
+
+        // The items that the dimensions after the level hold.
+        auto inner_count = [&](size_t level) -> int64_t {
+            int64_t count = 1;
+            for (size_t k = level + 1; k < lengths.size(); k++)
+                count *= lengths[k];
+
+            return count;
+        };
+
+        std::function<void(array_initializer_t *, size_t)> fill = [&](array_initializer_t * list, size_t level) {
+            if ((int64_t)list->size() > lengths[level])
+            {
+                ok = false;
+                return;
+            }
+
+            bool last = level + 1 == lengths.size();
+
+            for (int64_t k = 0; k < lengths[level] && ok; k++)
+            {
+                if (k >= (int64_t)list->size())
+                {
+                    pending += inner_count(level);
+                    continue;
+                }
+
+                array_initialize_element_t & item = (*list)[(size_t)k];
+
+                if (last)
+                {
+                    if (item.type != array_initialize_element_type_t::expression)
+                    {
+                        ok = false;
+                        return;
+                    }
+
+                    for (; pending > 0; pending--)
+                    {
+                        expression_t * pad = this->__new_system_expression<default_value_expression_t>(item_type_name);
+                        pad->parent = item.expression->parent;
+                        flat.push_back(array_initialize_element_t(pad));
+                    }
+
+                    flat.push_back(item);
+                }
+                else
+                {
+                    if (item.type != array_initialize_element_type_t::initializer)
+                    {
+                        ok = false;
+                        return;
+                    }
+
+                    fill(item.initializer, level + 1);
+                }
+            }
+        };
+
+        fill(initializer, 0);
+
+        if (!ok)
         {
-            this->__log(element, __c_t::inline_array_length_invalid, display_name);
-            return nullptr;
+            this->__log(element, __c_t::inline_array_initializer_shape, display_name);
+            flat.clear();
         }
 
-        int64_t length = (int64_t)length_value;
-        if (length < 1 || length > 1048576)
-        {
-            this->__log(element, __c_t::inline_array_length_invalid, display_name);
-            return nullptr;
-        }
+        initializer->elements.clear();
+        for (array_initialize_element_t & item : flat)
+            initializer->elements.push_back(item);
+    }
 
-        string_t item_text = _str(item_type_name);
-        string_t N = _F(_T("%1%"), (int64_t)length);
+    // Makes the structs of an inline array.
+    type_name_t * __utils_t::__make_inline_array_type(ast_walk_context_t & context, general_type_t * host,
+            type_name_t * item_type_name, const std::vector<int64_t> & lengths, const string_t & detail, __el_t * element,
+            const string_t & display_name, method_t * method)
+    {
+        if (host == nullptr || item_type_name == nullptr || lengths.empty())
+            return nullptr;
+
+        string_t base_text = _str(item_type_name);
 
         // The params of the type that has the variable, and those of the method that has it: the struct that is made for them is a type
         // of its own that has the params (the nest types of a generic type are not supported by the runtime yet).
@@ -7642,58 +7771,127 @@ namespace X_ROOT_NS::modules::compile {
         if (!generic_text.empty())
             generic_text += _T(">");
 
-        string_t type_name = to_generated_name(_T("inline"), detail, is_generic_host? host->to_identity() : _str(host->name));
-        string_t self_name = type_name + generic_text;
+        // Int32 m[4][8]: the struct of the last dimension has the Int32 items, the one of the dimension before it has that struct as its
+        // item, and so on (the memory is one block, the rows follow each other).
+        string_t item_text = base_text;
+        type_name_t * result = nullptr;
 
-        // The struct has the item (the type name of the user is its type) and the members that are made by code: the length, and the
-        // indexer that gives the address of an item (ref), checked.
-        string_t text = _T("public struct ") + type_name + generic_text + _T(" { public ") + item_text + _T(" __ap_item; ")
-            + _T("public Int32 Length { get { return ") + N + _T("; } } ")
-            + _T("public ref ") + item_text + _T(" this[Int32 index] { get { ")
-            + _T("if (index < 0 || index >= ") + N + _T(") throw new System.OutOfRangeException(); ")
-            + _T("return ref System.Ptr.AddressOfAny(ref this.__ap_item).RefAt<") + item_text + _T(">(index); } } ")
-            + _T("public System.Span<") + item_text + _T("> AsSpan() { return new System.Span<") + item_text
-            + _T(">(System.Ptr.AddressOfAny(ref this.__ap_item), ") + N + _T("); } ")
-            + _T("public System.SpanEnumerator<") + item_text + _T("> GetEnumerator() { return AsSpan().GetEnumerator(); } ")
-            + _T("public ") + item_text + _T("[] ToArray() { return AsSpan().ToArray(); } ")
-            + _T("public Void CopyTo(System.Span<") + item_text + _T("> destination) { AsSpan().CopyTo(destination); } ")
-            + _T("public Void Fill(") + item_text + _T(" value) { AsSpan().Fill(value); } ")
-            + _T("public Void Clear() { AsSpan().Clear(); } ")
-            + _T("public static ") + self_name + _T(" FromArray(") + item_text + _T("[] values) { ")
-            + _T("if (values.Length > ") + N + _T(") throw new System.OutOfRangeException(); ")
-            + self_name + _T(" result = new ") + self_name + _T("(); ")
-            + _T("for (Int32 k = 0; k < values.Length; k++) result[k] = values[k]; return result; } ")
-            + _T("public static implicit operator ") + self_name + _T("(") + item_text + _T("[] values) { return FromArray(values); } }");
-
-        ast_node_t * root = this->__parse_snippet(text);
-        if (root == nullptr || root->child_count() == 0)
+        for (size_t level = lengths.size(); level-- > 0; )
         {
-            this->__log(element, __c_t::inline_array_length_invalid, display_name);
-            return nullptr;
+            size_t depth = lengths.size() - level;      // The dimensions that the struct has: itself, and those inside it.
+            string_t N = _F(_T("%1%"), lengths[level]);
+
+            int64_t total_length = 1;
+            for (size_t k = level; k < lengths.size(); k++)
+                total_length *= lengths[k];
+
+            string_t total = _F(_T("%1%"), total_length);
+
+            string_t level_detail = level == 0? detail : detail + _F(_T("_r%1%"), (int)level);
+            string_t type_name = to_generated_name(_T("inline"), level_detail, is_generic_host? host->to_identity() : _str(host->name));
+            string_t self_name = type_name + generic_text;
+
+            // The array of the items of all the dimensions (Int32[], Int32[][]), and the expression that makes its first level.
+            string_t jagged = base_text;
+            for (size_t k = 0; k < depth; k++)
+                jagged += _T("[]");
+
+            string_t jagged_new = base_text + _T("[") + N + _T("]");
+            for (size_t k = 1; k < depth; k++)
+                jagged_new += _T("[]");
+
+            // The struct has the item (the type name of the user is its type) and the members that are made by code: the length, and the
+            // indexer that gives the address of an item (ref), checked.
+            string_t text = _T("public struct ") + type_name + generic_text + _T(" { public ") + item_text + _T(" __ap_item; ")
+                + _T("public Int32 Length { get { return ") + N + _T("; } } ")
+                + _T("public ref ") + item_text + _T(" this[Int32 index] { get { ")
+                + _T("if (index < 0 || index >= ") + N + _T(") throw new System.OutOfRangeException(); ")
+                + _T("return ref System.Ptr.AddressOfAny(ref this.__ap_item).RefAt<") + item_text + _T(">(index); } } ")
+                + _T("public System.Span<") + item_text + _T("> AsSpan() { return new System.Span<") + item_text
+                + _T(">(System.Ptr.AddressOfAny(ref this.__ap_item), ") + N + _T("); } ")
+                + _T("public System.SpanEnumerator<") + item_text + _T("> GetEnumerator() { return AsSpan().GetEnumerator(); } ")
+                + _T("public Void CopyTo(System.Span<") + item_text + _T("> destination) { AsSpan().CopyTo(destination); } ")
+                + _T("public Void Fill(") + item_text + _T(" value) { AsSpan().Fill(value); } ")
+                + _T("public Void Clear() { AsSpan().Clear(); } ");
+
+            if (depth == 1)
+            {
+                text += _T("public ") + base_text + _T("[] ToArray() { return AsSpan().ToArray(); } ")
+                    + _T("public static ") + self_name + _T(" FromArray(") + base_text + _T("[] values) { ")
+                    + _T("if (values.Length > ") + N + _T(") throw new System.OutOfRangeException(); ")
+                    + self_name + _T(" result = new ") + self_name + _T("(); ")
+                    + _T("for (Int32 k = 0; k < values.Length; k++) result[k] = values[k]; return result; } ")
+                    + _T("public static implicit operator ") + self_name + _T("(") + base_text + _T("[] values) { return FromArray(values); } }");
+            }
+            else
+            {
+                // A dimension that has others inside: the rows are the items, the arrays are those of arrays (jagged), the flat array
+                // has the items of all the rows one after the other.
+                text += _T("public ") + jagged + _T(" ToArray() { ") + jagged + _T(" result = new ") + jagged_new + _T("; ")
+                    + _T("for (Int32 k = 0; k < ") + N + _T("; k++) result[k] = this[k].ToArray(); return result; } ")
+                    + _T("public static ") + self_name + _T(" FromArray(") + jagged + _T(" values) { ")
+                    + _T("if (values.Length > ") + N + _T(") throw new System.OutOfRangeException(); ")
+                    + self_name + _T(" result = new ") + self_name + _T("(); ")
+                    + _T("for (Int32 k = 0; k < values.Length; k++) if (values[k] != null) result[k] = ") + item_text + _T(".FromArray(values[k]); ")
+                    + _T("return result; } ")
+                    + _T("public static implicit operator ") + self_name + _T("(") + jagged + _T(" values) { return FromArray(values); } ")
+                    + _T("public Int32 Rank { get { return ") + _F(_T("%1%"), (int)depth) + _T("; } } ")
+                    + _T("public Int32 TotalLength { get { return ") + total + _T("; } } ")
+                    + _T("public Int32 GetLength(Int32 dimension) { ");
+
+                for (size_t k = 0; k < depth; k++)
+                    text += _F(_T("if (dimension == %1%) return %2%; "), (int)k, lengths[level + k]);
+
+                text += string_t(_T("throw new System.OutOfRangeException(); } "))
+                    + _T("public System.Span<") + base_text + _T("> AsFlatSpan() { return new System.Span<") + base_text
+                    + _T(">(System.Ptr.AddressOfAny(ref this.__ap_item), ") + total + _T("); } ")
+                    + _T("public ") + base_text + _T("[] ToFlatArray() { return AsFlatSpan().ToArray(); } ")
+                    + _T("public static ") + self_name + _T(" FromFlat(") + base_text + _T("[] values) { ")
+                    + _T("if (values.Length > ") + total + _T(") throw new System.OutOfRangeException(); ")
+                    + self_name + _T(" result = new ") + self_name + _T("(); ")
+                    + _T("System.Span<") + base_text + _T("> flat = result.AsFlatSpan(); ")
+                    + _T("for (Int32 k = 0; k < values.Length; k++) flat[k] = values[k]; return result; } ")
+                    + _T("public static implicit operator ") + self_name + _T("(") + base_text + _T("[] values) { return FromFlat(values); } }");
+            }
+
+            ast_node_t * root = this->__parse_snippet(text);
+            if (root == nullptr || root->child_count() == 0)
+            {
+                this->__log(element, __c_t::inline_array_length_invalid, display_name);
+                return nullptr;
+            }
+
+            type_ast_node_t * node = (type_ast_node_t *)root->child_at(0);
+            general_type_t * type = (general_type_t *)node;
+            type->inline_length = (uint32_t)lengths[level];
+
+            this->__mark_generated_type(context, type);
+
+            if (!is_generic_host)
+                host->nest_types.push_back((type_t *)node);
+
+            auto * layer = context.enter_type_level();
+            node->on_walk(context, (int)walk_step_t::default_, nullptr);
+            context.leave_type_level(layer);
+
+            if (!is_generic_host)
+            {
+                result = __new_obj<type_name_t>((type_t *)node);
+            }
+            else
+            {
+                // The type that the variable has is the struct with the params that the variable sees.
+                type_collection_t args;
+                for (generic_param_t * gp : generic_params)
+                    args.push_back((type_t *)gp);
+
+                result = __new_obj<type_name_t>((type_t *)__XPool.new_generic_type(type, args, nullptr));
+            }
+
+            item_text = self_name;
         }
 
-        type_ast_node_t * node = (type_ast_node_t *)root->child_at(0);
-        general_type_t * type = (general_type_t *)node;
-        type->inline_length = (uint32_t)length;
-
-        this->__mark_generated_type(context, type);
-
-        if (!is_generic_host)
-            host->nest_types.push_back((type_t *)node);
-
-        auto * layer = context.enter_type_level();
-        node->on_walk(context, (int)walk_step_t::default_, nullptr);
-        context.leave_type_level(layer);
-
-        if (!is_generic_host)
-            return __new_obj<type_name_t>((type_t *)node);
-
-        // The type that the variable has is the struct with the params that the variable sees.
-        type_collection_t args;
-        for (generic_param_t * gp : generic_params)
-            args.push_back((type_t *)gp);
-
-        return __new_obj<type_name_t>((type_t *)__XPool.new_generic_type(type, args, nullptr));
+        return result;
     }
 
     // Gives the attribute CompilerGenerated to a member that the compiler makes.
@@ -11055,12 +11253,26 @@ namespace X_ROOT_NS::modules::compile {
     // Walks default step.
     bool field_ast_node_t::__walk_default(ast_walk_context_t & context, int step, void * tag)
     {
+        std::vector<expression_t *> length_exps;
+        this->each_child<expression_t *>(__length__, [&](expression_t * exp) { length_exps.push_back(exp); });
+
         // Byte buf[4] = { 1, 2 }: the array of the initializer has the type of the items.
-        if (this->child_at(__length__) != nullptr)
+        if (!length_exps.empty())
         {
             new_array_ast_node_t * init_array = dynamic_cast<new_array_ast_node_t *>(this->child_at(__init_value__));
             if (init_array != nullptr && init_array->type_name == nullptr)
+            {
                 init_array->type_name = this->type_name;
+
+                // Int32 m[2][3] = { {1, 2, 3}, {4, 5, 6} }: the items are listed in the order of the memory.
+                std::vector<int64_t> lengths;
+                if (length_exps.size() > 1 && this->__eval_inline_lengths(context, length_exps, lengths, __name_el, _str(this->name), false))
+                {
+                    this->__flatten_inline_initializer(
+                        init_array->initializer(), lengths, init_array->type_name, __name_el, _str(this->name)
+                    );
+                }
+            }
         }
 
         context.push(this->to_eobject());
@@ -11074,11 +11286,13 @@ namespace X_ROOT_NS::modules::compile {
             this->__check_empty(this->name, this, __c_t::name_empty, _T("field"));
 
             // Byte buf[16]: the type of the field is a struct that has the 16 bytes.
-            if (this->child_at(__length__) != nullptr && this->type_name != nullptr)
+            std::vector<int64_t> inline_lengths;
+            if (!length_exps.empty() && this->type_name != nullptr
+                    && this->__eval_inline_lengths(context, length_exps, inline_lengths, __name_el, _str(this->name), true))
             {
                 type_name_t * array_type_name = this->__make_inline_array_type(
                     context, (general_type_t *)context.current_type(), this->type_name,
-                    __to_eobject<expression_t *>(__length__), _str(this->name), __name_el, _str(this->name)
+                    inline_lengths, _str(this->name), __name_el, _str(this->name)
                 );
 
                 if (array_type_name != nullptr)

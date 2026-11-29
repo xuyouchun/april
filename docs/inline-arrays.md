@@ -53,6 +53,39 @@ is 9 bytes). A type that has references is as large as a multiple of 8 (see belo
 `buf.GetType()` is the type that the compiler made, and its name is that of the items and the length: `Int32[4]` (`Name`,
 `FullName`, `Console.WriteLine(type)`); in a generic type it has the arguments, `Bag<Double>.Slots` is `Double[3]`.
 
+## More than one dimension: `Int32 m[4][8]`
+
+`Int32 m[4][8]` is 4 rows of 8 items, as in C: `m[i][j]` is the item `j` of the row `i`, and the memory is one block (`4 * 8 * 4`
+bytes, no more), row after row. It can be a field or a local variable, and any number of dimensions is possible
+(`Int32 b[2][3][4]`).
+
+The compiler makes one struct for each dimension: the one of the last has the items, the one of the dimension before it has
+that struct as its item, and so on. So the layout, the three back ends, the generic types and the checks of the index are those
+of a single dimension, and `m[i]` is a `ref` to the row (`ref Int32 r = ref m[3][7];` and `m[1].AsSpan()` change the memory of
+`m`, not a copy). The members of a single dimension (`Length`, `AsSpan()`, `Fill`, `Clear`, `CopyTo`, `foreach`) are those of
+the rows. The array has some more:
+
+| Member | |
+|---|---|
+| `Rank`, `TotalLength`, `GetLength(d)` | the number of dimensions, of all the items, the length of the dimension `d` |
+| `AsFlatSpan()` / `ToFlatArray()` | all the items, one after the other (row after row) |
+| `ToArray()` | an array of arrays, `Int32[][]` (the rows are copies) |
+
+An initializer has the braces of each dimension but the last; what is not given is zero, a row may be left empty:
+
+```
+Int32 n[2][3] = { {1, 2, 3}, {4} };    // 1 2 3 / 4 0 0
+Int32 p[3][2] = { {1}, {}, {5, 6} };   // 1 0 / 0 0 / 5 6
+```
+
+An array of arrays (`Int32[][]`, the rows) and an array of the items (`Int32[]`, one after the other: it is the memory of the
+array) are converted to it as well: `Int32 r[2][2] = rows;`. The initializer is made flat by the compiler (the items in the order
+of the memory, the missing ones between the others are `default(T)`), so a flat list of the items (`{ 1, 2, 3, 4 }`) or more
+items than a dimension holds is the error AP5330.
+
+The name of the type has the lengths in the order of the declaration: `Int32[4][8]`; its row is `Int32[8]`. The limit of 1048576
+is that of the items in all of the dimensions.
+
 ## Layout
 
 The struct has one field (the item) that is repeated `N` times: `mt_type_t.inline_length` in the assembly, and
@@ -73,4 +106,5 @@ more.
 
 | Code | |
 |---|---|
-| AP5328 | the length is not a constant integer from 1 to 1048576 |
+| AP5328 | the length is not a constant integer from 1 to 1048576 (all the dimensions together) |
+| AP5330 | the initializer of a multi-dimensional array has not its shape |

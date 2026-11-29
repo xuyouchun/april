@@ -297,7 +297,7 @@ namespace X_ROOT_NS::modules::lang_cs {
     void _defination_st_item_ast_node_t::on_commit()
     {
         __item.expression = __to_eobject<expression_t *>(__expression__);
-        __item.length_exp = __to_eobject<expression_t *>(__length__);
+        this->transform_child_to(__length__, __item.length_exps);
         __item.type_name  = __to_eobject<type_name_t *>(__type_name__);
 
         // (__el_t *)this of this class is not the element: the node is.

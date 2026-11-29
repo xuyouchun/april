@@ -299,7 +299,7 @@ $method:
 $_fields:
     $attributes
     $decorate
-    $type_name ($__item: $attributes name ( [ length:$expression ] )? (= ($expression | $array_initializer))? ) (, $__item)* \;
+    $type_name ($__item: $attributes name ( [ length:$expression ] )* (= ($expression | $array_initializer))? ) (, $__item)* \;
 ;
 
 # Fake method, used in property/event body.
@@ -417,7 +417,7 @@ $try_st:
 # Variables defination statememt: int a = 10, b = 20;
 # A ref local variable is another name of a variable: ref Int32 r = ref x; .
 $defination_st:
-    (const | ref)? $type_name ($__item: name ( [ length:$expression ] )? (= ref? ($expression | $array_initializer))?) (, $__item)* \;
+    (const | ref)? $type_name ($__item: name ( [ length:$expression ] )* (= ref? ($expression | $array_initializer))?) (, $__item)* \;
 ;
 
 # Deconstruction that declares variables: (int Number, string Str) = tuple; . Each item has a type (var too) and a name.

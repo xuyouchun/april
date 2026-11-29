@@ -2149,7 +2149,7 @@ namespace X_ROOT_NS::modules::lang_cs {
                 if (is<expression_ast_t *>(node))
                 {
                     if (al::starts_with(args.flag, _T("length")))
-                        __This->set_child(__Type::__length__, node);
+                        __This->append_child(__Type::__length__, node);
                     else
                         __This->set_child(__Type::__expression__, node);
                 }
@@ -2739,7 +2739,7 @@ namespace X_ROOT_NS::modules::lang_cs {
             case __AstValue(expression):
                 // Byte buf[16]: the length of an inline array.
                 if (al::starts_with(args.flag, _T("length")))
-                    __This->set_child(__Type::__length__, node);
+                    __This->append_child(__Type::__length__, node);
                 else
                     __This->set_child(__Type::__init_value__, node);
                 break;
