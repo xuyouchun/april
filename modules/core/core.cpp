@@ -3153,6 +3153,28 @@ namespace X_ROOT_NS::modules::core {
         if (from == to)
             return true;
 
+        // this of a generic class (Box) is the class itself, and Box<T> (the instance that has its own params) is the same type: a method that
+        // returns this has the return type Box<T>.
+        if (from->this_gtype() == gtype_t::general && to->this_gtype() == gtype_t::generic)
+        {
+            general_type_t * from_general = (general_type_t *)from;
+            generic_type_t * to_generic = (generic_type_t *)to;
+
+            if (to_generic->template_ == from_general && from_general->params_count() > 0
+                    && to_generic->args.size() == from_general->params_count())
+            {
+                bool own = true;
+                for (size_t k = 0; k < to_generic->args.size() && own; k++)
+                {
+                    type_t * arg = to_generic->args[k];
+                    own = is_generic_param(arg) && ((generic_param_t *)arg)->name == from_general->param_at(k)->name;
+                }
+
+                if (own)
+                    return true;
+            }
+        }
+
         // A lambda has not its return type yet: Delegate<?, P ...> is any Delegate<R, P ...>.
         if (from->this_gtype() == gtype_t::generic && to->this_gtype() == gtype_t::generic)
         {
@@ -4499,6 +4521,10 @@ namespace X_ROOT_NS::modules::core {
         generic_type_t * generic_type = (generic_type_t *)type;
         for (type_t * arg_type : generic_type->args)
         {
+            // The array of a generic param (IEnumerable<T[]>) has it too.
+            while (arg_type != nullptr && arg_type->this_gtype() == gtype_t::array)
+                arg_type = ((array_type_t *)arg_type)->element_type;
+
             if (is_generic_param(arg_type))
                 return true;
 
@@ -4780,17 +4806,43 @@ namespace X_ROOT_NS::modules::core {
             atypes_t * atypes = __args.atypes;
             size_t count = al::size_of(atypes);
 
-            if (a->param_count() != count || b->param_count() != count)
+            // A method that has params takes more arguments than it has params, as its items (the expanded form): each item is compared by the type
+            // of the items. F(D, params Object[]) is better than F(params Object[]) for (D, E).
+            size_t a_count = a->param_count(), b_count = b->param_count();
+            bool a_variadic = a_count > 0 && a->param_at(a_count - 1)->ptype == param_type_t::params;
+            bool b_variadic = b_count > 0 && b->param_at(b_count - 1)->ptype == param_type_t::params;
+
+            if (a_variadic? count + 1 < a_count : a_count != count)
+                return 0;
+
+            if (b_variadic? count + 1 < b_count : b_count != count)
                 return 0;
 
             int score = 0;
             for (size_t index = 0; index < count; index++)
             {
-                param_t * pa = a->param_at(index), * pb = b->param_at(index);
-                if (pa->ptype != param_type_t::__default__ || pb->ptype != param_type_t::__default__)
+                param_t * pa = a->param_at(index < a_count? index : a_count - 1), * pb = b->param_at(index < b_count? index : b_count - 1);
+                type_t * arg = atypes->at(index).type;
+
+                bool a_items = a_variadic && index + 1 >= a_count, b_items = b_variadic && index + 1 >= b_count;
+                if ((pa->ptype != param_type_t::__default__ && !a_items) || (pb->ptype != param_type_t::__default__ && !b_items))
                     return 0;
 
-                type_t * ta = pa->get_type(), * tb = pb->get_type(), * arg = atypes->at(index).type;
+                type_t * ta = pa->get_type(), * tb = pb->get_type();
+
+                // The items of params: the type of the items of its array. An array that is given as the params itself is not compared.
+                if (a_items || b_items)
+                {
+                    if (arg != nullptr && arg->this_gtype() == gtype_t::array)
+                        return 0;
+
+                    if (a_items)
+                        ta = ta != nullptr && ta->this_gtype() == gtype_t::array? ((array_type_t *)ta)->element_type : nullptr;
+
+                    if (b_items)
+                        tb = tb != nullptr && tb->this_gtype() == gtype_t::array? ((array_type_t *)tb)->element_type : nullptr;
+                }
+
                 if (ta == nullptr || tb == nullptr || ta == tb || arg == nullptr || atypes->at(index).lambda != nullptr
                         || has_generic_params(ta) || has_generic_params(tb))
                     continue;

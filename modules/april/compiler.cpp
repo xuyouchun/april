@@ -551,6 +551,16 @@ namespace X_ROOT_NS::modules::april {
 
         std::string ir = __generate_ir(build);
 
+        // APRIL_DUMP_IR=file: the LLVM IR of the program is written to the file (to see why a build is slow).
+        if (const char * dump = std::getenv("APRIL_DUMP_IR"))
+        {
+            if (*dump != 0)
+            {
+                std::ofstream out(dump, std::ios::binary);
+                out.write(ir.data(), (std::streamsize)ir.size());
+            }
+        }
+
         // The file appears when it is complete.
         fs::path partial = object;
         partial += ".tmp";

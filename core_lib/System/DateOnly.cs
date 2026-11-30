@@ -7,7 +7,7 @@
 ////////// ////////// ////////// ////////// //////////
 
 // A date: the year, the month and the day (0001-01-01 to 9999-12-31), kept as the number of the days since 0001-01-01.
-public struct DateOnly : IComparable<DateOnly>, IEquatable<DateOnly>, IEquality, IStringable, Numerics.IComparisonOperators<DateOnly, DateOnly, Boolean>
+public struct DateOnly : IComparable<DateOnly>, IEquatable<DateOnly>, IEquality, IStringable, IFormattable, Numerics.IComparisonOperators<DateOnly, DateOnly, Boolean>
 {
     public DateOnly(Int32 year, Int32 month, Int32 day)
     {
@@ -80,7 +80,10 @@ public struct DateOnly : IComparable<DateOnly>, IEquatable<DateOnly>, IEquality,
     // MM/dd/yyyy; or the format (d, D, M, Y, s, O, or a pattern of the date).
     public String ToString() => ToString("d");
 
-    public String ToString(String? format)
+    public String ToString(String? format) => ToString(format, null);
+
+    // The names and the patterns are the ones of the provider (or of the current culture).
+    public String ToString(String? format, IFormatProvider? provider)
     {
         DateTime t = ToDateTime(TimeOnly.MinValue);
         String f = format == null || format.Length == 0? "d" : format;
@@ -88,10 +91,8 @@ public struct DateOnly : IComparable<DateOnly>, IEquatable<DateOnly>, IEquality,
         if (f == "O" || f == "o" || f == "s")
             f = "yyyy'-'MM'-'dd";
 
-        return Globalization.DateTimeFormat.Format(f, t.Year, t.Month, t.Day, (Int32)t.DayOfWeek, 0, 0, 0, 0);
+        return Globalization.DateTimeFormat.Format(f, t.Year, t.Month, t.Day, (Int32)t.DayOfWeek, 0, 0, 0, 0, Globalization.DateTimeFormatInfo.GetInstance(provider));
     }
-
-    public String ToString(String? format, IFormatProvider? provider) => ToString(format);
 
     public static DateOnly Parse(String text)
     {
@@ -102,16 +103,30 @@ public struct DateOnly : IComparable<DateOnly>, IEquatable<DateOnly>, IEquality,
         return result;
     }
 
-    public static Boolean TryParse(String? text, out DateOnly result)
+    public static DateOnly Parse(String text, IFormatProvider? provider)
+    {
+        DateOnly result;
+        if (!TryParse(text, provider, out result))
+            throw new FormatException();
+
+        return result;
+    }
+
+    public static Boolean TryParse(String? text, out DateOnly result) => TryParse(text, null, out result);
+
+    // The short and the long date of the provider (or of the current culture), then M/d/yyyy, yyyy-M-d, d MMMM yyyy and MMMM d, yyyy.
+    public static Boolean TryParse(String? text, IFormatProvider? provider, out DateOnly result)
     {
         result = MinValue;
         if (text == null)
             return false;
 
-        String[] patterns = new String[] { "M/d/yyyy", "yyyy-M-d", "dddd, dd MMMM yyyy", "d MMMM yyyy", "MMMM d, yyyy" };
+        Globalization.DateTimeFormatInfo info = Globalization.DateTimeFormatInfo.GetInstance(provider);
+        String[] patterns = new String[] { Globalization.DateTimeFormat.Lenient(info.ShortDatePattern), Globalization.DateTimeFormat.Lenient(info.LongDatePattern),
+                                           "M'/'d'/'yyyy", "yyyy-M-d", "dddd, dd MMMM yyyy", "d MMMM yyyy", "MMMM d, yyyy" };
         for (Int32 k = 0; k < patterns.Length; k++)
         {
-            if (TryParseExact(text.Trim(), patterns[k], out result))
+            if (TryParseExact(text.Trim(), patterns[k], info, out result))
                 return true;
         }
 
@@ -127,14 +142,26 @@ public struct DateOnly : IComparable<DateOnly>, IEquatable<DateOnly>, IEquality,
         return result;
     }
 
-    public static Boolean TryParseExact(String? text, String format, out DateOnly result)
+    public static DateOnly ParseExact(String text, String format, IFormatProvider? provider)
+    {
+        DateOnly result;
+        if (!TryParseExact(text, format, provider, out result))
+            throw new FormatException();
+
+        return result;
+    }
+
+    public static Boolean TryParseExact(String? text, String format, out DateOnly result) => TryParseExact(text, format, null, out result);
+
+    public static Boolean TryParseExact(String? text, String format, IFormatProvider? provider, out DateOnly result)
     {
         result = MinValue;
         if (text == null)
             return false;
 
         Globalization.DateTimeParts parts = new Globalization.DateTimeParts();
-        if (!Globalization.DateTimeFormat.TryParse(text, format, parts) || !Globalization.DateTimeFormat.Valid(parts))
+        if (!Globalization.DateTimeFormat.TryParse(text, format, parts, Globalization.DateTimeFormatInfo.GetInstance(provider))
+                || !Globalization.DateTimeFormat.Valid(parts))
             return false;
 
         result = new DateOnly(parts.Year, parts.Month, parts.Day);
@@ -147,7 +174,7 @@ public struct DateOnly : IComparable<DateOnly>, IEquatable<DateOnly>, IEquality,
 ////////// ////////// ////////// ////////// //////////
 
 // A time of the day, from 00:00:00 to 23:59:59.9999999, in ticks of 100 nanoseconds. Adding wraps around the day.
-public struct TimeOnly : IComparable<TimeOnly>, IEquatable<TimeOnly>, IEquality, IStringable, Numerics.IComparisonOperators<TimeOnly, TimeOnly, Boolean>
+public struct TimeOnly : IComparable<TimeOnly>, IEquatable<TimeOnly>, IEquality, IStringable, IFormattable, Numerics.IComparisonOperators<TimeOnly, TimeOnly, Boolean>
 {
     public TimeOnly(Int32 hour, Int32 minute)
     {
@@ -245,17 +272,19 @@ public struct TimeOnly : IComparable<TimeOnly>, IEquatable<TimeOnly>, IEquality,
     // HH:mm:ss; or the format (t HH:mm, T HH:mm:ss, O, s, or a pattern of the time).
     public String ToString() => ToString("T");
 
-    public String ToString(String? format)
+    public String ToString(String? format) => ToString(format, null);
+
+    // The names and the patterns are the ones of the provider (or of the current culture).
+    public String ToString(String? format, IFormatProvider? provider)
     {
         String f = format == null || format.Length == 0? "T" : format;
 
         if (f == "O" || f == "o")
             f = "HH':'mm':'ss'.'fffffff";
 
-        return Globalization.DateTimeFormat.Format(f, 1, 1, 1, 1, Hour, Minute, Second, __ticks % TimeSpan.TicksPerSecond);
+        return Globalization.DateTimeFormat.Format(f, 1, 1, 1, 1, Hour, Minute, Second, __ticks % TimeSpan.TicksPerSecond,
+                                                   Globalization.DateTimeFormatInfo.GetInstance(provider));
     }
-
-    public String ToString(String? format, IFormatProvider? provider) => ToString(format);
 
     public static TimeOnly Parse(String text)
     {
@@ -266,16 +295,30 @@ public struct TimeOnly : IComparable<TimeOnly>, IEquatable<TimeOnly>, IEquality,
         return result;
     }
 
-    public static Boolean TryParse(String? text, out TimeOnly result)
+    public static TimeOnly Parse(String text, IFormatProvider? provider)
+    {
+        TimeOnly result;
+        if (!TryParse(text, provider, out result))
+            throw new FormatException();
+
+        return result;
+    }
+
+    public static Boolean TryParse(String? text, out TimeOnly result) => TryParse(text, null, out result);
+
+    // The long and the short time of the provider (or of the current culture), then H:mm:ss.FFFFFFF, H:mm:ss, H:mm, h:mm:ss tt and h:mm tt.
+    public static Boolean TryParse(String? text, IFormatProvider? provider, out TimeOnly result)
     {
         result = MinValue;
         if (text == null)
             return false;
 
-        String[] patterns = new String[] { "H:mm:ss.FFFFFFF", "H:mm:ss", "H:mm", "h:mm:ss tt", "h:mm tt" };
+        Globalization.DateTimeFormatInfo info = Globalization.DateTimeFormatInfo.GetInstance(provider);
+        String[] patterns = new String[] { Globalization.DateTimeFormat.Lenient(info.LongTimePattern), Globalization.DateTimeFormat.Lenient(info.ShortTimePattern),
+                                           "H:mm:ss.FFFFFFF", "H:mm:ss", "H:mm", "h:mm:ss tt", "h:mm tt" };
         for (Int32 k = 0; k < patterns.Length; k++)
         {
-            if (TryParseExact(text.Trim(), patterns[k], out result))
+            if (TryParseExact(text.Trim(), patterns[k], info, out result))
                 return true;
         }
 
@@ -291,14 +334,26 @@ public struct TimeOnly : IComparable<TimeOnly>, IEquatable<TimeOnly>, IEquality,
         return result;
     }
 
-    public static Boolean TryParseExact(String? text, String format, out TimeOnly result)
+    public static TimeOnly ParseExact(String text, String format, IFormatProvider? provider)
+    {
+        TimeOnly result;
+        if (!TryParseExact(text, format, provider, out result))
+            throw new FormatException();
+
+        return result;
+    }
+
+    public static Boolean TryParseExact(String? text, String format, out TimeOnly result) => TryParseExact(text, format, null, out result);
+
+    public static Boolean TryParseExact(String? text, String format, IFormatProvider? provider, out TimeOnly result)
     {
         result = MinValue;
         if (text == null)
             return false;
 
         Globalization.DateTimeParts parts = new Globalization.DateTimeParts();
-        if (!Globalization.DateTimeFormat.TryParse(text, format, parts) || !Globalization.DateTimeFormat.Valid(parts))
+        if (!Globalization.DateTimeFormat.TryParse(text, format, parts, Globalization.DateTimeFormatInfo.GetInstance(provider))
+                || !Globalization.DateTimeFormat.Valid(parts))
             return false;
 
         result = new TimeOnly(__TicksOf(parts.Hour, parts.Minute, parts.Second, 0) + parts.Fraction);
@@ -310,40 +365,4 @@ public struct TimeOnly : IComparable<TimeOnly>, IEquatable<TimeOnly>, IEquality,
 
 ////////// ////////// ////////// ////////// //////////
 
-// A time zone: there is one, UTC (the times of the library are UTC). Local is UTC too.
-public class TimeZoneInfo
-{
-    private TimeZoneInfo()
-    {
-    }
 
-    public static TimeZoneInfo Utc
-    {
-        get
-        {
-            if (__utc == null)
-                __utc = new TimeZoneInfo();
-
-            return __utc;
-        }
-    }
-
-    public static TimeZoneInfo Local => Utc;
-
-    public String Id => "UTC";
-
-    public String DisplayName => "Coordinated Universal Time";
-
-    public TimeSpan BaseUtcOffset => TimeSpan.Zero;
-
-    public Boolean SupportsDaylightSavingTime => false;
-
-    public TimeSpan GetUtcOffset(DateTime value) => TimeSpan.Zero;
-
-    // The time in the zone of a time that is UTC: the same time.
-    public static DateTime ConvertTimeFromUtc(DateTime value, TimeZoneInfo zone) => value;
-
-    public static DateTime ConvertTimeToUtc(DateTime value, TimeZoneInfo zone) => value;
-
-    private static TimeZoneInfo? __utc;
-}

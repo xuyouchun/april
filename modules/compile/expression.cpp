@@ -2265,8 +2265,23 @@ namespace X_ROOT_NS::modules::compile {
             for (int index = fixed_count; index < count; index++)
             {
                 expression_t * exp = (*arguments)[index]->expression;
-                if (!__try_compile_constant_expression(ctx, pool, exp, dtype))
+                if (__try_compile_constant_expression(ctx, pool, exp, dtype))
+                {
+                }
+                else if (exp->get_type() != nullptr && is_custom_struct(exp->get_type())
+                            && is_ref_type(element_type) && !is_generic_param(element_type))
+                {
+                    // A struct that is an argument of params Object[] (String.Format("{0}", t)): it is boxed, like the items of
+                    // Object[] { t } are.
+                    pool.append<x_new_xil_t>(__ref_of(ctx, exp->get_type()));
+                    pool.append<x_push_duplicate_xil_t>();
+
+                    exp->compile(ctx, pool);
+                }
+                else
+                {
                     exp->compile(ctx, pool, element_type);
+                }
 
                 pool.append<x_array_element_xil_t>(dtype);
             }
@@ -4122,8 +4137,13 @@ namespace X_ROOT_NS::modules::compile {
         // if it returned a custom struct (see __pre_call_method), what is left depends on the type
         // that the param is when the code runs: nothing for a struct, the address and the value
         // for the others (the value is nothing for Void).
+        // The call is the statement itself, or the right of the points that are the statement (q.Dequeue();).
+        expression_t * statement_exp = owner_exp;
+        while (statement_exp->parent != nullptr && __is_right_member(statement_exp->parent, statement_exp))
+            statement_exp = statement_exp->parent;
+
         if (ret_type != nullptr && ret_type->this_gtype() == gtype_t::generic_param
-                && owner_exp->parent == nullptr)
+                && statement_exp->parent == nullptr)
         {
             pool.append<x_pop_empty_xil_t>(__ref_of(ctx, ret_type), true);
             return true;
@@ -6424,7 +6444,40 @@ namespace X_ROOT_NS::modules::compile {
                 array_index_variable_t * variable, expression_t * namex,
                 const __environment_t & env)
     {
-        __compile_arguments(ctx, pool, this->arguments());
+        // The indices are Int32 for the array: an index of another number type (a UInt8, a UInt32 that is made by x & 0xFF) is converted, the
+        // native programs need the value of the type that the array takes.
+        arguments_t * index_arguments = this->arguments();
+        type_t * int32_type = __XPool.get_internal_type(vtype_t::int32_);
+
+        auto needs_conversion = [&](argument_t * argument) {
+            type_t * index_type = argument->expression->get_type();
+
+            return index_type != nullptr && index_type != int32_type && is_value_type(index_type) && !is_enum(index_type)
+                        && __is_number_xil_type(to_xil_type(index_type->this_vtype()));
+        };
+
+        bool converts = false;
+        if (index_arguments != nullptr)
+        {
+            for (argument_t * argument : *index_arguments)
+                converts = converts || needs_conversion(argument);
+        }
+
+        if (!converts)
+        {
+            __compile_arguments(ctx, pool, index_arguments);
+        }
+        else
+        {
+            for (argument_t * argument : *index_arguments)
+            {
+                if (needs_conversion(argument))
+                    argument->expression->compile(ctx, pool, int32_type);
+                else
+                    argument->expression->compile(ctx, pool);
+            }
+        }
+
         namex->compile(ctx, pool);
 
         type_t * element_type = __array_element_type_of(ctx, this);

@@ -8,7 +8,7 @@ namespace Net;
 
 ////////// ////////// ////////// ////////// //////////
 
-// An address of the web. Only http is known (the port is 80 when it is not written); a relative address is resolved against
+// An address of the web: http and ws (the port is 80 when it is not written), https and wss (443); a relative address is resolved against
 // another one with Uri(Uri, String).
 public class Uri : IStringable
 {
@@ -20,7 +20,7 @@ public class Uri : IStringable
     public Uri(String text)
     {
         if (!__Parse(text))
-            throw new FormatException("'" + text + "' is not an absolute http address");
+            throw new FormatException("'" + text + "' is not an absolute http, https, ws or wss address");
     }
 
     // The address that the text is, or the one that it is when it is relative to the base address.
@@ -46,13 +46,12 @@ public class Uri : IStringable
 
     private Boolean __Parse(String text)
     {
-        if (text.StartsWith("https://"))
-            throw new NotSupportedException("https is not supported (no TLS)");
-
-        if (!text.StartsWith("http://"))
+        String scheme = text.StartsWith("https://")? "https" : (text.StartsWith("http://")? "http" : (text.StartsWith("wss://")? "wss" : (text.StartsWith("ws://")? "ws" : "")));
+        if (scheme.Length == 0)
             return false;
 
-        String rest = text.Substring(7);
+        Boolean secure = scheme == "https" || scheme == "wss";
+        String rest = text.Substring(scheme.Length + 3);
 
         Int32 slash = rest.IndexOf('/');
         Int32 question = rest.IndexOf('?');
@@ -100,10 +99,10 @@ public class Uri : IStringable
         else
         {
             __host = rest;
-            __port = 80;
+            __port = secure ? 443 : 80;
         }
 
-        __scheme = "http";
+        __scheme = scheme;
         return __host.Length > 0;
     }
 
@@ -145,12 +144,34 @@ public class Uri : IStringable
     }
 
     // "http://host:port" (the port is not written when it is 80).
-    public String Authority => __scheme + "://" + __host + (__port == 80 ? "" : ":" + __port);
+    // True for the port of the scheme (80 for http, 443 for https): it is not written in the authority.
+    public Boolean IsDefaultPort => __port == (__scheme == "https" || __scheme == "wss" ? 443 : 80);
+
+    public String Authority => __scheme + "://" + __host + (IsDefaultPort ? "" : ":" + __port);
 
     public String AbsoluteUri => Authority + __pathAndQuery;
 
     public String ToString()
     {
         return AbsoluteUri;
+    }
+
+    // The text for a part of an address (a value of the query, a segment of the path): everything but the letters, the digits and - _ . ~ is %XX of
+    // the UTF-8 bytes (a space is %20).
+    public static String EscapeDataString(String stringToEscape)
+    {
+        if (stringToEscape == null)
+            throw new NullReferenceException();
+
+        return WebUtility.__PercentEncode(stringToEscape, "-_.~", false);
+    }
+
+    // The text that the %XX of the escaped one say (the + is not a space here).
+    public static String UnescapeDataString(String stringToUnescape)
+    {
+        if (stringToUnescape == null)
+            throw new NullReferenceException();
+
+        return WebUtility.__PercentDecode(stringToUnescape, false);
     }
 }

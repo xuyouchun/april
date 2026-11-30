@@ -201,6 +201,18 @@ namespace X_ROOT_NS::modules::rtlib {
     __DefineFunc(time_monotonic_ticks);
     __DefineFunc(memory_copy);
     __DefineFunc(memory_fill);
+    __DefineFunc(system_random_bytes);
+    __DefineFunc(process_start);
+    __DefineFunc(process_read);
+    __DefineFunc(process_write);
+    __DefineFunc(process_close_input);
+    __DefineFunc(process_wait);
+    __DefineFunc(process_exit_code);
+    __DefineFunc(process_kill);
+    __DefineFunc(process_id);
+    __DefineFunc(process_close);
+    __DefineFunc(environment_time_zone);
+    __DefineFunc(system_root_certificate);
     __DefineFunc(string_address_of);
 
     // What the runtime library asks of the garbage collector of the back end (the interpreter, a native program). The

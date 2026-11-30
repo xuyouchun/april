@@ -315,4 +315,20 @@ public partial struct Char
 
         return (((Int32)highSurrogate - 0xD800) << 10) + ((Int32)lowSurrogate - 0xDC00) + 0x10000;
     }
+
+    // The text of a code point: one character, or the pair of surrogates when it is over 0xFFFF.
+    public static String ConvertFromUtf32(Int32 utf32)
+    {
+        if (utf32 < 0 || utf32 > 0x10FFFF || (utf32 >= 0xD800 && utf32 <= 0xDFFF))
+            throw new OutOfRangeException();
+
+        if (utf32 < 0x10000)
+            return ((Char)utf32).ToString();
+
+        Int32 offset = utf32 - 0x10000;
+        Char high = (Char)(0xD800 + (offset >> 10));
+        Char low = (Char)(0xDC00 + (offset & 0x3FF));
+
+        return high.ToString() + low.ToString();
+    }
 }

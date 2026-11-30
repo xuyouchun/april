@@ -68,6 +68,6 @@ class Program
         Console.WriteLine("culture " + CultureInfo.InvariantCulture.Name + " " + culture.Name + " " + notFound + " " + (culture == CultureInfo.InvariantCulture)
                           + " " + DateTimeFormatInfo.InvariantInfo.GetMonthName(3).Length);
 
-        Console.WriteLine("zone " + TimeZoneInfo.Utc.Id + " " + TimeZoneInfo.Local.GetUtcOffset(DateTime.UtcNow) + " " + (TimeZoneInfo.ConvertTimeFromUtc(t, TimeZoneInfo.Local) == t));
+        Console.WriteLine("zone " + TimeZoneInfo.Utc.Id + " " + TimeZoneInfo.Utc.GetUtcOffset(DateTime.UtcNow) + " " + (TimeZoneInfo.ConvertTimeFromUtc(t, TimeZoneInfo.Utc) == t));
     }
 }

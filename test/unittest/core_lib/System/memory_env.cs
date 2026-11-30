@@ -53,6 +53,7 @@ class Program
 
         Process process = Process.Start("echo hello");
         String output = process.StandardOutput.ReadLine().Trim();
+        process.WaitForExit();
         Console.WriteLine("process " + process.ExitCode + " " + output + " " + process.HasExited + " " + Process.GetCurrentProcess().ProcessName + " " + (Process.GetCurrentProcess().Id > 0));
 
         Console.SetError(new StringWriter());

@@ -12,6 +12,8 @@ using Collections;
 using IO;
 using Reflection;
 using Text.Json.Nodes;
+using Threading;
+using Threading.Tasks;
 using Utilities;
 
 ////////// ////////// ////////// ////////// //////////
@@ -67,6 +69,41 @@ public static class JsonSerializer
     {
         return JsonNode.Parse(Serialize<TValue>(value, options));
     }
+
+    // ---- Streams that wait
+
+    // The JSON as UTF-8 is written to the stream (the task ends when it is written).
+    public static Task SerializeAsync<TValue>(Stream utf8Json, TValue value, JsonSerializerOptions? options, CancellationToken cancellationToken)
+    {
+        return JsonStreams.WriteTextAsync(utf8Json, Serialize<TValue>(value, options), cancellationToken);
+    }
+
+    public static Task SerializeAsync<TValue>(Stream utf8Json, TValue value, JsonSerializerOptions? options) => SerializeAsync<TValue>(utf8Json, value, options, CancellationToken.None);
+
+    public static Task SerializeAsync<TValue>(Stream utf8Json, TValue value) => SerializeAsync<TValue>(utf8Json, value, null, CancellationToken.None);
+
+    // The stream is read to its end, then the value is made of it.
+    public static Task<TValue> DeserializeAsync<TValue>(Stream utf8Json, JsonSerializerOptions? options, CancellationToken cancellationToken)
+    {
+        return JsonAsyncCompletion<TValue>.Of(JsonStreams.ReadAsync(utf8Json, typeof(TValue), options, cancellationToken));
+    }
+
+    public static Task<TValue> DeserializeAsync<TValue>(Stream utf8Json, JsonSerializerOptions? options) => DeserializeAsync<TValue>(utf8Json, options, CancellationToken.None);
+
+    public static Task<TValue> DeserializeAsync<TValue>(Stream utf8Json) => DeserializeAsync<TValue>(utf8Json, null, CancellationToken.None);
+
+    // The items of a JSON array, one after the other as the stream gives their text: await foreach (Item item in JsonSerializer.DeserializeAsyncEnumerable<Item>(stream))
+    // makes an item as soon as its text has come (the whole array is never in the memory).
+    public static IAsyncEnumerable<TValue> DeserializeAsyncEnumerable<TValue>(Stream utf8Json, JsonSerializerOptions? options, CancellationToken cancellationToken)
+    {
+        return new JsonAsyncEnumerable<TValue>(utf8Json, options, cancellationToken);
+    }
+
+    public static IAsyncEnumerable<TValue> DeserializeAsyncEnumerable<TValue>(Stream utf8Json, JsonSerializerOptions? options)
+        => DeserializeAsyncEnumerable<TValue>(utf8Json, options, CancellationToken.None);
+
+    public static IAsyncEnumerable<TValue> DeserializeAsyncEnumerable<TValue>(Stream utf8Json)
+        => DeserializeAsyncEnumerable<TValue>(utf8Json, null, CancellationToken.None);
 
     // ---- Reading
 

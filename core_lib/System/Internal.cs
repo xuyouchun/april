@@ -54,6 +54,19 @@ internal static class Internal
     [Internal]
     public static extern Void Memory_Fill(Ptr destination, UInt8 value, Int64 bytes);
 
+    // Fills the bytes with random ones of the operating system.
+    [Internal]
+    public static extern Void System_RandomBytes(Ptr destination, Int32 count);
+
+    // The id of the time zone of the system (the key of Windows, or the name of the IANA database); empty when it is not known.
+    [Internal]
+    public static extern String Environment_TimeZone();
+
+    // The certificates that the system trusts (DER): the count for the index -1, else the size of the certificate (it is copied to the buffer when
+    // it fits in the capacity), -1 when there is none.
+    [Internal]
+    public static extern Int32 System_RootCertificate(Int32 index, Ptr buffer, Int32 capacity);
+
     // The address of the character of a string, the index is checked by the caller (null for a string that is null).
     [Internal]
     public static extern Ptr String_AddressOf(String s, Int32 index);
@@ -751,6 +764,40 @@ internal static class Internal
     // Runs a command with the shell and waits for it: "code\n" and what it wrote to the standard output; null when it could not be started.
     [Internal]
     public static extern String? Process_Execute(String command);
+
+    // The processes that run along the program: the handle (a number) of a command that is started by the shell, or -1. The flags: 1 the standard
+    // input, 2 the output, 4 the error are pipes of the program. The directory can be null.
+    [Internal]
+    public static extern Int64 Process_Start(String command, String? directory, Int32 flags);
+
+    // The bytes of the output (which 1) or of the error (2): 0 at the end of the pipe, -1 when there is none or it failed. It waits.
+    [Internal]
+    public static extern Int32 Process_Read(Int64 handle, Int32 which, Ptr buffer, Int32 count);
+
+    // The bytes that were written to the standard input, or -1.
+    [Internal]
+    public static extern Int32 Process_Write(Int64 handle, Ptr buffer, Int32 count);
+
+    [Internal]
+    public static extern Void Process_CloseInput(Int64 handle);
+
+    // 1 when the process has ended, 0 when the milliseconds (-1: for ever) are over first.
+    [Internal]
+    public static extern Int32 Process_Wait(Int64 handle, Int32 milliseconds);
+
+    [Internal]
+    public static extern Int32 Process_ExitCode(Int64 handle);
+
+    // Ends the process and what it started.
+    [Internal]
+    public static extern Void Process_Kill(Int64 handle);
+
+    [Internal]
+    public static extern Int32 Process_Id(Int64 handle);
+
+    // The handle is given back (the process goes on).
+    [Internal]
+    public static extern Void Process_Close(Int64 handle);
 
     // The size of a file, -1 if there is none.
     [Internal]

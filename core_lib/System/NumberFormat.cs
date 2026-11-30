@@ -174,15 +174,63 @@ internal static class NumberFormat
         if (lower == 'f')
             return (negative? info.NegativeSign : "") + integer + fraction;
 
-        String number = __Group(integer, info.NumberGroupSeparator) + fraction;
+        String shape;
+        Int32[] sizes;
 
         if (lower == 'p')
-            return (negative? info.NegativeSign : "") + number + info.PercentSymbol;
+        {
+            shape = negative? info.PercentNegativeShape : info.PercentPositiveShape;
+            sizes = info.PercentGroups;
+        }
+        else if (lower == 'c')
+        {
+            shape = negative? info.CurrencyNegativeShape : info.CurrencyPositiveShape;
+            sizes = info.CurrencyGroups;
+        }
+        else
+        {
+            shape = negative? info.NumberNegativeShape : "#";
+            sizes = info.NumberGroups;
+        }
 
-        if (lower == 'c')
-            return (negative? info.NegativeSign : "") + info.CurrencySymbol + number;
+        return __Shape(shape, __Group(integer, info.NumberGroupSeparator, sizes) + fraction, info);
+    }
 
-        return (negative? info.NegativeSign : "") + number;
+    // The text of a number in the place that the shape says: # is the number, ¤ the currency symbol, % the percent symbol, - the negative sign
+    // (the other characters are written as they are).
+    private static String __Shape(String shape, String number, NumberFormatInfo info)
+    {
+        StringBuilder text = new StringBuilder();
+
+        for (Int32 k = 0; k < shape.Length; k++)
+        {
+            Char c = shape[k];
+
+            switch (c)
+            {
+                case '#':
+                    text.Append(number);
+                    break;
+
+                case '¤':
+                    text.Append(info.CurrencySymbol);
+                    break;
+
+                case '%':
+                    text.Append(info.PercentSymbol);
+                    break;
+
+                case '-':
+                    text.Append(info.NegativeSign);
+                    break;
+
+                default:
+                    text.Append(c);
+                    break;
+            }
+        }
+
+        return text.ToString();
     }
 
     // The default text of a number with the symbols of the info.
@@ -245,20 +293,41 @@ internal static class NumberFormat
         return digits.Substring(start);
     }
 
-    // Groups the digits by 3, from the right.
-    private static String __Group(String digits, String separator)
+    // Groups the digits by the sizes (3; 3 then 2), from the right.
+    private static String __Group(String digits, String separator, Int32[] sizes)
     {
         StringBuilder text = new StringBuilder(digits.Length + digits.Length / 3);
 
         for (Int32 k = 0; k < digits.Length; k++)
         {
-            if (k > 0 && (digits.Length - k) % 3 == 0)
+            if (k > 0 && __IsBoundary(digits.Length - k, sizes))
                 text.Append(separator);
 
             text.Append(digits[k]);
         }
 
         return text.ToString();
+    }
+
+    // Whether a separator is written before the digits that are `right` places from the right end: the sizes are the groups from the right,
+    // and the last size repeats (0: there are no more groups).
+    private static Boolean __IsBoundary(Int32 right, Int32[] sizes)
+    {
+        Int32 position = 0;
+
+        for (Int32 k = 0; ; k++)
+        {
+            Int32 size = sizes[k < sizes.Length? k : sizes.Length - 1];
+            if (size == 0)
+                return false;
+
+            position += size;
+            if (position == right)
+                return true;
+
+            if (position > right)
+                return false;
+        }
     }
 
     // ---- the custom formats
@@ -500,7 +569,7 @@ internal static class NumberFormat
                     {
                         result.Append(hasDigit? significant[significant.Length - 1 - j] : '0');
 
-                        if (group && j > 0 && j % 3 == 0)
+                        if (group && j > 0 && __IsBoundary(j, info.NumberGroups))
                             result.Append(info.NumberGroupSeparator);
                     }
                 }

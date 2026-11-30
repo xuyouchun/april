@@ -21,9 +21,10 @@ public enum DayOfWeek : Int32
 ////////// ////////// ////////// ////////// //////////
 
 // A point of time, from 0001-01-01 00:00:00 to 9999-12-31 23:59:59.9999999, in the Gregorian calendar, in ticks of 100
-// nanoseconds since the beginning of the year 1. All the times are UTC: the library has no time zones and no local time,
-// so there is no DateTime.Now, no Kind and no ToLocalTime. The text of a time is the one of the invariant culture.
-public struct DateTime : IComparable<DateTime>, IEquatable<DateTime>, IEquality, IStringable, Numerics.IComparisonOperators<DateTime, DateTime, Boolean>
+// nanoseconds since the beginning of the year 1. A DateTime has no kind: it is a point of the calendar, and the methods say what they take
+// (UtcNow is UTC, Now is the time of the wall of the zone of the system, TimeZoneInfo converts). The text of a time is the one of the invariant
+// culture.
+public struct DateTime : IComparable<DateTime>, IEquatable<DateTime>, IEquality, IStringable, IFormattable, Numerics.IComparisonOperators<DateTime, DateTime, Boolean>
 {
     private const Int64 MaxTicks = 3155378975999999999;
 
@@ -64,8 +65,17 @@ public struct DateTime : IComparable<DateTime>, IEquatable<DateTime>, IEquality,
     // the clock for measuring.
     public static DateTime UtcNow => new DateTime(Internal.Time_UtcNowTicks());
 
-    // The date of the clock of the system, UTC, at 00:00:00.
-    public static DateTime Today => UtcNow.Date;
+    // The time of the clock of the system in the time zone of the system (TimeZoneInfo.Local).
+    public static DateTime Now => TimeZoneInfo.ConvertTimeFromUtc(UtcNow, TimeZoneInfo.Local);
+
+    // The date of the clock of the wall of the zone of the system, at 00:00:00.
+    public static DateTime Today => Now.Date;
+
+    // The time of the wall of the zone of the system, for a time that is UTC.
+    public DateTime ToLocalTime() => TimeZoneInfo.ConvertTimeFromUtc(this, TimeZoneInfo.Local);
+
+    // The time UTC, for a time that is the one of the wall of the zone of the system.
+    public DateTime ToUniversalTime() => TimeZoneInfo.ToUniversal(this);
 
     private static Int64 __TimeTicks(Int32 hour, Int32 minute, Int32 second, Int32 millisecond)
     {
@@ -229,20 +239,22 @@ public struct DateTime : IComparable<DateTime>, IEquatable<DateTime>, IEquality,
 
     public Int32 GetHashCode() => __ticks.GetHashCode();
 
-    // MM/dd/yyyy HH:mm:ss (the general format of the invariant culture).
+    // MM/dd/yyyy HH:mm:ss (the general format of the invariant culture; the one of the current culture when the program sets it).
     public String ToString() => ToString("G");
 
     // The format is a letter (G MM/dd/yyyy HH:mm:ss, g, d MM/dd/yyyy, D, f, F, t HH:mm, T HH:mm:ss, s yyyy-MM-ddTHH:mm:ss, u,
     // O yyyy-MM-ddTHH:mm:ss.fffffffZ: the time is UTC, R, M, Y) or a pattern (yyyy MM dd HH hh mm ss fff tt ddd dddd MMM MMMM 'text': see
-    // Globalization.DateTimeFormat). The names are the English ones.
-    public String ToString(String? format)
+    // Globalization.DateTimeFormat). The names and the patterns are the ones of the provider (a CultureInfo or a DateTimeFormatInfo), or of the
+    // current culture: the English ones unless the program sets an other.
+    public String ToString(String? format) => ToString(format, null);
+
+    public String ToString(String? format, IFormatProvider? provider)
     {
         String f = format == null || format.Length == 0 ? "G" : format;
 
-        return Globalization.DateTimeFormat.Format(f, Year, Month, Day, (Int32)DayOfWeek, Hour, Minute, Second, __ticks % TimeSpan.TicksPerSecond);
+        return Globalization.DateTimeFormat.Format(f, Year, Month, Day, (Int32)DayOfWeek, Hour, Minute, Second, __ticks % TimeSpan.TicksPerSecond,
+                                                   Globalization.DateTimeFormatInfo.GetInstance(provider));
     }
-
-    public String ToString(String? format, IFormatProvider? provider) => ToString(format);
 
     ////////// ////////// ////////// ////////// //////////
     // Reading a text
@@ -258,27 +270,35 @@ public struct DateTime : IComparable<DateTime>, IEquatable<DateTime>, IEquality,
         return result;
     }
 
-    public static DateTime Parse(String text, IFormatProvider? provider) => Parse(text);
+    public static DateTime Parse(String text, IFormatProvider? provider)
+    {
+        DateTime result;
+        if (!TryParse(text, provider, out result))
+            throw new FormatException();
 
-    public static Boolean TryParse(String? text, out DateTime result)
+        return result;
+    }
+
+    public static Boolean TryParse(String? text, out DateTime result) => TryParse(text, null, out result);
+
+    // The patterns of the provider (its short and long dates and times), then the ones of ISO 8601 (yyyy-MM-dd HH:mm:ss, yyyy-MM-ddTHH:mm:ss).
+    public static Boolean TryParse(String? text, IFormatProvider? provider, out DateTime result)
     {
         result = MinValue;
         if (text == null)
             return false;
 
         String t = text.Trim();
-        String[] patterns = Globalization.DateTimeFormat.ParsePatterns;
+        String[] patterns = Globalization.DateTimeFormat.ParsePatterns(Globalization.DateTimeFormatInfo.GetInstance(provider));
 
         for (Int32 k = 0; k < patterns.Length; k++)
         {
-            if (TryParseExact(t, patterns[k], null, out result))
+            if (TryParseExact(t, patterns[k], provider, out result))
                 return true;
         }
 
         return false;
     }
-
-    public static Boolean TryParse(String? text, IFormatProvider? provider, out DateTime result) => TryParse(text, out result);
 
     // The time of a text that is as the format (a letter or a pattern) says.
     public static DateTime ParseExact(String text, String format, IFormatProvider? provider)
@@ -297,7 +317,8 @@ public struct DateTime : IComparable<DateTime>, IEquatable<DateTime>, IEquality,
             return false;
 
         Globalization.DateTimeParts parts = new Globalization.DateTimeParts();
-        if (!Globalization.DateTimeFormat.TryParse(text, format, parts) || !Globalization.DateTimeFormat.Valid(parts))
+        if (!Globalization.DateTimeFormat.TryParse(text, format, parts, Globalization.DateTimeFormatInfo.GetInstance(provider))
+                || !Globalization.DateTimeFormat.Valid(parts))
             return false;
 
         result = new DateTime(parts.Year, parts.Month, parts.Day, parts.Hour, parts.Minute, parts.Second).AddTicks(parts.Fraction);

@@ -19,6 +19,14 @@ internal static class Bytes
         if (count > 0)
             Internal.Memory_Copy(Ptr.AddressOf(destination, destinationIndex), Ptr.AddressOf(source, sourceIndex), count);
     }
+
+    // A copy of the bytes.
+    internal static UInt8[] Clone(UInt8[] source)
+    {
+        UInt8[] copy = new UInt8[source.Length];
+        Copy(source, 0, copy, 0, source.Length);
+        return copy;
+    }
 }
 
 ////////// ////////// ////////// ////////// //////////

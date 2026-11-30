@@ -8,6 +8,7 @@
 using Collections;
 using IO;
 using Net.Sockets;
+using Net.WebSockets;
 using Text;
 using Threading;
 using Threading.Tasks;
@@ -121,6 +122,17 @@ public class HttpListenerResponse
         Write(Encoding.UTF8.GetBytes(text));
     }
 
+    // The connection, and the response as sent: for the upgrade to a WebSocket (HttpListenerContext.AcceptWebSocketAsync).
+    internal Socket Connection => __socket;
+
+    internal Void Detach()
+    {
+        if (__sent)
+            throw new InvalidOperationException("the response was sent");
+
+        __sent = true;
+    }
+
     // Sends the response and closes the connection.
     public Void Close()
     {
@@ -199,6 +211,79 @@ public class HttpListenerContext
     public HttpListenerRequest Request => __request;
 
     public HttpListenerResponse Response => __response;
+
+    // Whether the request asks for the upgrade to a WebSocket (GET, Upgrade: websocket, Connection: Upgrade, a Sec-WebSocket-Key).
+    public Boolean IsWebSocketRequest
+    {
+        get
+        {
+            HttpHeaders headers = __request.Headers;
+            String? upgrade = headers.GetValue("Upgrade");
+            String? connection = headers.GetValue("Connection");
+
+            return __request.HttpMethod == "GET" && upgrade != null && upgrade.Trim().ToLower() == "websocket"
+                    && connection != null && connection.ToLower().Contains("upgrade") && headers.GetValue("Sec-WebSocket-Key") != null;
+        }
+    }
+
+    // The protocols that the client offers (Sec-WebSocket-Protocol), in its order.
+    public String[] RequestedSubProtocols
+    {
+        get
+        {
+            String? offered = __request.Headers.GetValue("Sec-WebSocket-Protocol");
+            if (offered == null)
+                return new String[0];
+
+            String[] items = offered.Split(',');
+            for (Int32 k = 0; k < items.Length; k++)
+                items[k] = items[k].Trim();
+
+            return items;
+        }
+    }
+
+    // Answers the upgrade (101) and gives the WebSocket of the connection: the response is not used after it. The subprotocol is one of the
+    // RequestedSubProtocols, or null for none. A request that is not an upgrade is an InvalidOperationException.
+    public Task<WebSocket> AcceptWebSocketAsync(String? subProtocol)
+    {
+        if (!IsWebSocketRequest)
+            throw new InvalidOperationException("the request is not an upgrade to a WebSocket");
+
+        if (subProtocol != null)
+        {
+            Boolean offered = false;
+            String[] requested = RequestedSubProtocols;
+            for (Int32 k = 0; k < requested.Length; k++)
+                offered = offered || requested[k] == subProtocol;
+
+            if (!offered)
+                throw new ArgumentException("the client did not offer the protocol '" + subProtocol + "'");
+        }
+
+        String? key = __request.Headers.GetValue("Sec-WebSocket-Key");
+
+        HttpHeaders sent = new HttpHeaders();
+        sent.Add("Upgrade", "websocket");
+        sent.Add("Connection", "Upgrade");
+        sent.Add("Sec-WebSocket-Accept", WebSocketHandshake.AcceptKey(key.Trim()));
+
+        if (subProtocol != null)
+            sent.Add("Sec-WebSocket-Protocol", subProtocol);
+
+        __response.Detach();
+
+        UInt8[] head = HttpText.Head("HTTP/1.1 101 Switching Protocols", sent);
+        NetworkStream stream = new NetworkStream(__response.Connection, true);
+        await stream.WriteAsync(head, 0, head.Length);
+
+        return new WebSocket(stream, true, subProtocol);
+    }
+
+    public Task<WebSocket> AcceptWebSocketAsync()
+    {
+        return await AcceptWebSocketAsync(null);
+    }
 }
 
 ////////// ////////// ////////// ////////// //////////

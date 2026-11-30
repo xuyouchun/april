@@ -5,6 +5,7 @@
 #include <cerrno>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <map>
 #include <mutex>
@@ -775,6 +776,57 @@ namespace X_ROOT_NS::modules::rtlib {
             name = std::getenv("HOSTNAME");
 
         ctx.return_<const rt_char_t *>(__string_of(fs::path(std::string(name == nullptr? "localhost" : name)).wstring()));
+    }
+
+    #ifdef _WIN32
+    extern "C" __declspec(dllimport) unsigned long __stdcall GetDynamicTimeZoneInformation(void * information);
+    #endif
+
+    // Environment_TimeZone(): the id of the time zone of the system: the key of Windows ("Pacific Standard Time"), or the name of the IANA database
+    // (the variable TZ, the file /etc/timezone, the link /etc/localtime); empty when it is not known.
+    void environment_time_zone(rtlib_context_t & ctx)
+    {
+        std::wstring name;
+
+        #ifdef _WIN32
+        // DYNAMIC_TIME_ZONE_INFORMATION: the key name is at the byte 172 (128 wide characters).
+        alignas(8) unsigned char information[512] = { 0 };
+        GetDynamicTimeZoneInformation(information);
+
+        const wchar_t * key = (const wchar_t *)(information + 172);
+        for (size_t i = 0; i < 128 && key[i] != 0; i++)
+            name.push_back(key[i]);
+        #else
+        if (const char * tz = std::getenv("TZ"))
+        {
+            std::string text(tz);
+            if (!text.empty() && text[0] == ':')
+                text.erase(0, 1);
+
+            name = fs::path(text).wstring();
+        }
+
+        std::error_code error;
+        if (name.empty())
+        {
+            fs::path link = fs::read_symlink("/etc/localtime", error);
+            std::string text = link.generic_string();
+            size_t at = text.find("zoneinfo/");
+
+            if (!error && at != std::string::npos)
+                name = fs::path(text.substr(at + 9)).wstring();
+        }
+
+        if (name.empty())
+        {
+            std::ifstream file("/etc/timezone");
+            std::string line;
+            if (file && std::getline(file, line))
+                name = fs::path(line).wstring();
+        }
+        #endif
+
+        ctx.return_<const rt_char_t *>(__string_of(name));
     }
 
     void environment_user_name(rtlib_context_t & ctx)

@@ -1,0 +1,182 @@
+    public static Matrix4x4 Multiply(Matrix4x4 a, Matrix4x4 b) => a * b;
+
+    public static Matrix4x4 Multiply(Matrix4x4 a, Single b) => a * b;
+
+    public static Matrix4x4 Add(Matrix4x4 a, Matrix4x4 b) => a + b;
+
+    public static Matrix4x4 Subtract(Matrix4x4 a, Matrix4x4 b) => a - b;
+
+    public static Matrix4x4 Negate(Matrix4x4 a) => -a;
+
+    public static Matrix4x4 Lerp(Matrix4x4 a, Matrix4x4 b, Single amount) => a + (b - a) * amount;
+
+    public Single GetDeterminant()
+    {
+        Single a = __m11, b = __m12, c = __m13, d = __m14;
+        Single e = __m21, f = __m22, g = __m23, h = __m24;
+        Single i = __m31, j = __m32, k = __m33, l = __m34;
+        Single m = __m41, n = __m42, o = __m43, p = __m44;
+
+        Single kp_lo = k * p - l * o;
+        Single jp_ln = j * p - l * n;
+        Single jo_kn = j * o - k * n;
+        Single ip_lm = i * p - l * m;
+        Single io_km = i * o - k * m;
+        Single in_jm = i * n - j * m;
+
+        return a * (f * kp_lo - g * jp_ln + h * jo_kn)
+             - b * (e * kp_lo - g * ip_lm + h * io_km)
+             + c * (e * jp_ln - f * ip_lm + h * in_jm)
+             - d * (e * jo_kn - f * io_km + g * in_jm);
+    }
+
+    // The inverse of the matrix; false when it has none (the determinant is zero): the result is a matrix of NaN.
+    public static Boolean Invert(Matrix4x4 matrix, out Matrix4x4 result)
+    {
+        Single a = matrix.__m11, b = matrix.__m12, c = matrix.__m13, d = matrix.__m14;
+        Single e = matrix.__m21, f = matrix.__m22, g = matrix.__m23, h = matrix.__m24;
+        Single i = matrix.__m31, j = matrix.__m32, k = matrix.__m33, l = matrix.__m34;
+        Single m = matrix.__m41, n = matrix.__m42, o = matrix.__m43, p = matrix.__m44;
+
+        Single kp_lo = k * p - l * o;
+        Single jp_ln = j * p - l * n;
+        Single jo_kn = j * o - k * n;
+        Single ip_lm = i * p - l * m;
+        Single io_km = i * o - k * m;
+        Single in_jm = i * n - j * m;
+
+        Single a11 = f * kp_lo - g * jp_ln + h * jo_kn;
+        Single a12 = -(e * kp_lo - g * ip_lm + h * io_km);
+        Single a13 = e * jp_ln - f * ip_lm + h * in_jm;
+        Single a14 = -(e * jo_kn - f * io_km + g * in_jm);
+
+        Single det = a * a11 + b * a12 + c * a13 + d * a14;
+
+        if (MathF.Abs(det) < Single.Epsilon)
+        {
+            Single nan = Single.NaN;
+            result = new Matrix4x4(nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan);
+            return false;
+        }
+
+        Single invDet = 1 / det;
+
+        Single gp_ho = g * p - h * o;
+        Single fp_hn = f * p - h * n;
+        Single fo_gn = f * o - g * n;
+        Single ep_hm = e * p - h * m;
+        Single eo_gm = e * o - g * m;
+        Single en_fm = e * n - f * m;
+
+        Single gl_hk = g * l - h * k;
+        Single fl_hj = f * l - h * j;
+        Single fk_gj = f * k - g * j;
+        Single el_hi = e * l - h * i;
+        Single ek_gi = e * k - g * i;
+        Single ej_fi = e * j - f * i;
+
+        result = new Matrix4x4(
+            a11 * invDet,
+            -(b * kp_lo - c * jp_ln + d * jo_kn) * invDet,
+            (b * gp_ho - c * fp_hn + d * fo_gn) * invDet,
+            -(b * gl_hk - c * fl_hj + d * fk_gj) * invDet,
+
+            a12 * invDet,
+            (a * kp_lo - c * ip_lm + d * io_km) * invDet,
+            -(a * gp_ho - c * ep_hm + d * eo_gm) * invDet,
+            (a * gl_hk - c * el_hi + d * ek_gi) * invDet,
+
+            a13 * invDet,
+            -(a * jp_ln - b * ip_lm + d * in_jm) * invDet,
+            (a * fp_hn - b * ep_hm + d * en_fm) * invDet,
+            -(a * fl_hj - b * el_hi + d * ej_fi) * invDet,
+
+            a14 * invDet,
+            (a * jo_kn - b * io_km + c * in_jm) * invDet,
+            -(a * fo_gn - b * eo_gm + c * en_fm) * invDet,
+            (a * fk_gj - b * ek_gi + c * ej_fi) * invDet);
+
+        return true;
+    }
+
+    public static Matrix4x4 CreateTranslation(Vector3 position) => new Matrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, position.X, position.Y, position.Z, 1);
+
+    public static Matrix4x4 CreateTranslation(Single x, Single y, Single z) => new Matrix4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1);
+
+    public static Matrix4x4 CreateScale(Vector3 scales) => new Matrix4x4(scales.X, 0, 0, 0, 0, scales.Y, 0, 0, 0, 0, scales.Z, 0, 0, 0, 0, 1);
+
+    public static Matrix4x4 CreateScale(Single x, Single y, Single z) => new Matrix4x4(x, 0, 0, 0, 0, y, 0, 0, 0, 0, z, 0, 0, 0, 0, 1);
+
+    public static Matrix4x4 CreateScale(Single scale) => CreateScale(scale, scale, scale);
+
+    public static Matrix4x4 CreateRotationX(Single radians)
+    {
+        Single c = MathF.Cos(radians), s = MathF.Sin(radians);
+        return new Matrix4x4(1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1);
+    }
+
+    public static Matrix4x4 CreateRotationY(Single radians)
+    {
+        Single c = MathF.Cos(radians), s = MathF.Sin(radians);
+        return new Matrix4x4(c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1);
+    }
+
+    public static Matrix4x4 CreateRotationZ(Single radians)
+    {
+        Single c = MathF.Cos(radians), s = MathF.Sin(radians);
+        return new Matrix4x4(c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+    }
+
+    public static Matrix4x4 CreateFromAxisAngle(Vector3 axis, Single angle) => CreateFromQuaternion(Quaternion.CreateFromAxisAngle(axis, angle));
+
+    public static Matrix4x4 CreateFromYawPitchRoll(Single yaw, Single pitch, Single roll) => CreateFromQuaternion(Quaternion.CreateFromYawPitchRoll(yaw, pitch, roll));
+
+    public static Matrix4x4 CreateFromQuaternion(Quaternion q)
+    {
+        Single xx = q.X * q.X, yy = q.Y * q.Y, zz = q.Z * q.Z;
+        Single xy = q.X * q.Y, wz = q.Z * q.W, xz = q.Z * q.X, wy = q.Y * q.W, yz = q.Y * q.Z, wx = q.X * q.W;
+
+        return new Matrix4x4(
+            1 - 2 * (yy + zz), 2 * (xy + wz), 2 * (xz - wy), 0,
+            2 * (xy - wz), 1 - 2 * (zz + xx), 2 * (yz + wx), 0,
+            2 * (xz + wy), 2 * (yz - wx), 1 - 2 * (yy + xx), 0,
+            0, 0, 0, 1);
+    }
+
+    // The view of a camera that looks from the position to the target (the right handed system).
+    public static Matrix4x4 CreateLookAt(Vector3 cameraPosition, Vector3 cameraTarget, Vector3 cameraUpVector)
+    {
+        Vector3 z = Vector3.Normalize(cameraPosition - cameraTarget);
+        Vector3 x = Vector3.Normalize(Vector3.Cross(cameraUpVector, z));
+        Vector3 y = Vector3.Cross(z, x);
+
+        return new Matrix4x4(x.X, y.X, z.X, 0, x.Y, y.Y, z.Y, 0, x.Z, y.Z, z.Z, 0,
+            -Vector3.Dot(x, cameraPosition), -Vector3.Dot(y, cameraPosition), -Vector3.Dot(z, cameraPosition), 1);
+    }
+
+    public static Matrix4x4 CreatePerspectiveFieldOfView(Single fieldOfView, Single aspectRatio, Single nearPlaneDistance, Single farPlaneDistance)
+    {
+        Single yScale = 1 / MathF.Tan(fieldOfView * 0.5f);
+        Single xScale = yScale / aspectRatio;
+        Single range = farPlaneDistance / (nearPlaneDistance - farPlaneDistance);
+
+        return new Matrix4x4(xScale, 0, 0, 0, 0, yScale, 0, 0, 0, 0, range, -1, 0, 0, nearPlaneDistance * range, 0);
+    }
+
+    public static Matrix4x4 CreateOrthographic(Single width, Single height, Single zNearPlane, Single zFarPlane)
+    {
+        Single range = 1 / (zNearPlane - zFarPlane);
+        return new Matrix4x4(2 / width, 0, 0, 0, 0, 2 / height, 0, 0, 0, 0, range, 0, 0, 0, range * zNearPlane, 1);
+    }
+
+    public Boolean Equals(Matrix4x4 other) => this == other;
+
+    public Boolean Equals(Object? obj) => obj is Matrix4x4 && this == (Matrix4x4)obj;
+
+    public Int32 GetHashCode()
+    {
+        HashCode hash = new HashCode();
+//HASH//        return hash.ToHashCode();
+    }
+
+    // { {M11:1 M12:0 M13:0 M14:0} {M21:0 M22:1 ...} ... }

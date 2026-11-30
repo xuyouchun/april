@@ -64,3 +64,10 @@ static Task Handle(HttpListenerContext context)
 * A response to `HEAD` has the length of the body and not the body; `Expect: 100-continue` is not understood.
 * The prefix is used for the address and the port only; the program tells the paths by `Request.Url`.
 * No encoding of the characters of a query (`%xx`): the text of the address is used as it is.
+
+## HTTPS, compression, WebSockets
+
+`HttpClient` speaks `https://` through `SslStream` (docs/crypto.md): the certificate of the server is checked against the roots of the system, or against
+`HttpClient.SslOptions` (`TrustedRoots`, `RemoteCertificateValidationCallback`). It asks for `Accept-Encoding: gzip, deflate` and decodes the body
+(`AutomaticDecompression`; the headers `Content-Encoding` and `Content-Length` are the ones of the data that the program gets).
+`HttpListener` is http only; it can give a connection to a WebSocket (docs/net.md). `Uri` knows `http`, `https`, `ws` and `wss`.

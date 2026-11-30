@@ -152,6 +152,13 @@ while a thread is in the runtime.
 * What the code of the program does with the fields of the objects is not locked: a program that shares data between threads needs
   `lock`, `Interlocked` or `Volatile` (the loads and the stores are not atomic instructions).
 
+## Channels: `System.Threading.Channels`
+
+`Channel.CreateUnbounded<T>()`, `Channel.CreateBounded<T>(capacity | BoundedChannelOptions)` (`FullMode`: `Wait`, `DropOldest`, `DropNewest`, `DropWrite`);
+`channel.Writer` (`TryWrite`, `WriteAsync`, `WaitToWriteAsync`, `Complete(error)`), `channel.Reader` (`TryRead`, `ReadAsync`, `WaitToReadAsync`, `ReadAllAsync()` for `await foreach`,
+`Completion`, `Count`, `CanCount`). A writer waits when a bounded channel is full (the back-pressure of a producer), a reader waits when it is empty; `Complete` ends the readers
+after the items that are left (`ChannelClosedException` for a write), and an error given to `Complete` is thrown to the reader at the end. A `CancellationToken` ends a wait.
+
 ## Not done yet
 
 `TaskScheduler`, `TaskFactory`, `SynchronizationContext`, `PeriodicTimer`, `Thread.Interrupt`.

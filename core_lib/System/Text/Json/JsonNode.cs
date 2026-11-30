@@ -310,7 +310,7 @@ public sealed class JsonValue : JsonNode
     public static JsonValue Create(Guid value) => new JsonValue(JsonValueKind.String, value.ToString(), value);
 
     // The value of an element that is a string, a number, true or false.
-    internal static JsonValue FromElement(JsonElement element)
+    internal new static JsonValue FromElement(JsonElement element)
     {
         switch (element.ValueKind)
         {

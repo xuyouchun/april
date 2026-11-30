@@ -87,5 +87,38 @@ The names (`IsName`, `IsNCName`, `IsNmToken`, `VerifyName` ..., `EncodeName`/`De
 
 ## Not here
 
-`XmlSerializer`, `XDocument` (LINQ to XML), `XmlTextReader`/`XmlTextWriter` (use `Create`), `XmlResolver`, schemas and validation, XSLT, the events of the
+`XmlSerializer`, `XmlTextReader`/`XmlTextWriter` (use `Create`), `XmlResolver`, schemas and validation, XSLT, the events of the
 document, `XPathNavigator`/`XPathDocument`, an overridable indexer (the language does not have it yet, the lists have `this[i]` only).
+
+## LINQ to XML: `System.Text.Xml.Linq`
+
+`XDocument`, `XElement`, `XAttribute`, `XName`, `XNamespace`, `XText`, `XCData`, `XComment`, `XProcessingInstruction`, `XDocumentType`, `XDeclaration`,
+`LoadOptions`, `SaveOptions`, the names and the members of System.Xml.Linq.
+
+```
+XNamespace ns = "http://example.com/ns";
+XElement library = new XElement(ns + "library",
+    new XAttribute("name", "City"),
+    new XElement(ns + "book", new XAttribute("id", 1), new XElement(ns + "title", "April"), new XElement(ns + "price", 12.5)));
+
+var titles = library.Elements(ns + "book").Where(b => (Double)b.Element(ns + "price") < 20).Select(b => (String)b.Element(ns + "title"));
+library.Element(ns + "book").SetAttributeValue("id", 2);
+String text = library.ToString();                 // indented; ToString(SaveOptions.DisableFormatting) is on one line
+XElement back = XElement.Parse(text);             // XDocument.Parse / Load(path | Stream | TextReader | XmlReader)
+```
+
+* A `String` is an `XName` (`"a"`, or `"{http://ns}a"`), `ns + "a"` is the name in a namespace; the same name is the same object. The content of an element
+  is made of nodes, strings (joined to the text before them), attributes, sequences of them (`IEnumerable`, arrays), and any other object (its text:
+  `true`, `1.5`, the dates as ISO 8601). A node that has a parent is copied when it is added.
+* The queries: `Elements()`, `Elements(name)`, `Element(name)`, `Descendants()`, `DescendantNodes()`, `Nodes()`, `Attributes()`, `Ancestors()`,
+  `ElementsAfterSelf()` ..., and the same ones on a sequence (`doc.Descendants("item").Elements("price")`), `InDocumentOrder()`, `Remove()` of a sequence.
+  The sequences are lists that are made when the method is called (not lazy).
+* The changes: `Add`, `AddFirst`, `AddAfterSelf`, `AddBeforeSelf`, `Remove`, `ReplaceWith`, `ReplaceAll`, `ReplaceNodes`, `RemoveNodes`, `RemoveAll`,
+  `SetValue`, `Value =`, `SetAttributeValue`, `SetElementValue`.
+* The conversions `(String)`, `(Int32)`, `(Int64)`, `(Double)`, `(Decimal)`, `(Boolean)`, `(DateTime)` of an element or an attribute, and the nullable ones
+  (`(Int32?)element` is null for a null element). `GetNamespaceOfPrefix`, `GetPrefixOfNamespace`, `GetDefaultNamespace`.
+* `XNode.DeepEquals`, `WriteTo(XmlWriter)`; the documents `Save` with the declaration. Reading uses `XmlReader` (the entities of the DTD are expanded; the
+  whitespace between the elements is dropped unless `LoadOptions.PreserveWhitespace`), writing uses `XmlWriter`.
+* Not there: the events of change (`Changed`), annotations, line information, `XStreamingElement`, `CreateReader`, `System.Xml.XPath.Extensions`
+  (`XPathSelectElement`: use `XmlDocument` for the XPath), XSLT, XML Schema (XSD).
+* `Linq.Enumerable` has `OfType<T>` and `Cast<T>` now (of a sequence of objects: `IEnumerable<out T>` makes a sequence of a class type one of `Object`).

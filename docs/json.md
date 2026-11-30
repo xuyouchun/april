@@ -73,8 +73,9 @@ A node has one parent (`Parent`); `DeepClone` makes a copy that has none.
 
 * `Type` is in `System.Reflection`: the programs that use `typeof` in the converters have `using System.Reflection;`.
 * A `Nullable<T>` is read and written through its private fields (`__hasValue`, `__value`) by the reflection.
-* No source generators, no `JsonTypeInfo`, no polymorphism attributes (`JsonDerivedType`), no `IAsyncEnumerable`, no streaming of a very large
-  document (the text is read as a whole), no `ReferenceHandler` (a cycle ends with a `JsonException` when the depth is over `MaxDepth`).
+* No source generators, no `JsonTypeInfo`. The order of the members is the properties, then the fields (the reflection has no order for both).
+* `JsonSerializer.Deserialize` reads the whole text to a tree (`JsonElement`) first; only `DeserializeAsyncEnumerable` reads a stream in pieces.
+* `UnknownDerivedTypeHandling.FallBackToBaseType` writes the members of the runtime type, not only the ones of the base (it only avoids the exception).
 
 ## How it is made
 
@@ -87,3 +88,36 @@ surrogate are kept as they are in the assemblies (WTF-8), so `"\uD800"` is a val
 The serializer uses what the reflection of the runtime has: arrays (`Array.CreateInstance(type, n)`, `GetValue`, `SetValue`,
 `Type.IsArray`, `GetElementType`), the attributes (`typeof(C)` as an argument), `Method.NewInstance`. On the native back end the classes that
 an attribute names with `typeof` are generated with their constructors, so that `NewInstance` can make the converter.
+
+### Derived types
+
+```
+[JsonDerivedType(typeof(Dog), "dog")]
+[JsonDerivedType(typeof(Cat), "cat")]
+class Animal { public String Name { get; set; } }
+class Dog : Animal { public Int32 Tricks { get; set; } }
+
+JsonSerializer.Serialize<Animal>(dog);                 // {"$type":"dog","Name":"Rex","Tricks":3}
+Animal a = JsonSerializer.Deserialize<Animal>(text);   // a Dog
+```
+
+`[JsonDerivedType(type)]` (no discriminator: it is written without it, and cannot be read), `[JsonDerivedType(type, "name")]`, `[JsonDerivedType(type, 7)]`;
+`[JsonPolymorphic(TypeDiscriminatorPropertyName = "kind", IgnoreUnrecognizedTypeDiscriminators = true, UnknownDerivedTypeHandling = ...)]`. The discriminator is the
+first property (it may be anywhere when it is read); it works for the properties, the items of lists, arrays and the values of dictionaries (the declared
+type is found from the parameter of `Add`), and for a base class that is above the declared type. An object whose type is not listed is a
+`NotSupportedException` (unless the type falls back); an unknown discriminator is a `JsonException` (unless it is ignored); a base that is abstract and has no
+discriminator is a `NotSupportedException`.
+
+### References
+
+`options.ReferenceHandler = ReferenceHandler.Preserve`: the first time an object (a class, an array, a collection, a dictionary) is written it has
+`"$id":"1"` (a list is `{"$id":"1","$values":[...]}`), the next times it is `{"$ref":"1"}`; the reading makes the same graph, cycles included.
+`ReferenceHandler.IgnoreCycles`: an object that holds itself is written as `null`. Without a handler a cycle is a `JsonException` (depth over `MaxDepth`).
+The objects that were met are kept in a copy of the options made for the call, so the options can be shared by many threads.
+
+### Streams
+
+`SerializeAsync(stream, value)`, `DeserializeAsync<T>(stream)`, and
+`await foreach (Item item in JsonSerializer.DeserializeAsyncEnumerable<Item>(stream))`: the array is read in chunks and an item is made as soon as its text
+is whole (the test gives a few bytes at a time), so the whole array is never in memory. The text of the stream must be an array (`JsonException` otherwise,
+and when the stream ends inside it).

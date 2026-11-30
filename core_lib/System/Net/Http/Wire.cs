@@ -41,6 +41,18 @@ internal class WireReader
         return __end > 0;
     }
 
+    // The bytes that were read from the stream and are not used yet (what follows the head of an upgrade, a frame of a WebSocket that came with it).
+    internal UInt8[] TakeBuffered()
+    {
+        UInt8[] rest = new UInt8[__end - __start];
+        for (Int32 k = 0; k < rest.Length; k++)
+            rest[k] = __buffer[__start + k];
+
+        __start = 0;
+        __end = 0;
+        return rest;
+    }
+
     // A line without its end (CRLF or LF): null at the end of the stream before any byte.
     internal Task<String?> ReadLine()
     {

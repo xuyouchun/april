@@ -41,6 +41,9 @@ public class List<T> : IList<T>, IReadOnlyList<T>
     // Items are not read only.
     public Boolean IsReadOnly => false;
 
+    // A view of the list that cannot be changed (it follows the changes of the list).
+    public ReadOnlyCollection<T> AsReadOnly() => new ReadOnlyCollection<T>(this);
+
     // The number of items.
     public Int32 Count => __count;
 

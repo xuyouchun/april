@@ -44,8 +44,34 @@ The files use the pool (`docs/io.md`): a file is not a thing that can be waited 
 
 ## Limits
 
-* IPv4 only (`Dns` returns the first IPv4 address); no UDP, no TLS, no unix sockets, no `SocketOptions` other than the three above.
+* IPv4 only (`Dns` returns the first IPv4 address); no UDP, no unix sockets, no `SocketOptions` other than the three above. TLS is `SslStream` on top of a
+  `NetworkStream` (docs/crypto.md).
 * HTTP on top of them: `docs/http.md`.
 * `Socket` has no timeouts: use a `CancellationToken` with the `Async` methods.
 * The name of a machine is resolved by a call that blocks (in the pool for `GetHostAddressAsync`).
 * A stream does not do two operations of the same kind at the same time (two `ReceiveAsync` on one socket).
+
+## WebSockets: `System.Net.WebSockets`
+
+RFC 6455, in `core_lib/System/Net/WebSockets/WebSocket.cs`.
+
+```
+ClientWebSocket client = new ClientWebSocket();
+client.Options.AddSubProtocol("chat");
+await client.ConnectAsync(new Uri("wss://example.com/socket"));        // ws:// and wss:// (TLS: docs/crypto.md)
+await client.SendTextAsync("hello");
+String answer = await client.ReceiveTextAsync();                        // null when the other side closed
+await client.CloseAsync(WebSocketCloseStatus.NormalClosure, "bye");
+```
+
+* The names of .NET: `WebSocket` (`State`, `SubProtocol`, `CloseStatus`, `SendAsync(buffer, offset, count, type, endOfMessage, token)`,
+  `ReceiveAsync(buffer, offset, count, token)` that gives a `WebSocketReceiveResult` (`Count`, `MessageType`, `EndOfMessage`, `CloseStatus`,
+  `CloseStatusDescription`), `CloseAsync`, `CloseOutputAsync`, `Abort`, `Dispose`), `ClientWebSocket` (`Options.AddSubProtocol`, `SetRequestHeader`, `SslOptions`),
+  `WebSocketState`, `WebSocketMessageType`, `WebSocketCloseStatus`, `WebSocketException`. The helpers that .NET has not: `SendTextAsync`, `SendBinaryAsync`,
+  `SendPingAsync`, `ReceiveMessageAsync` (a whole message, null at the close; `MaxMessageSize` 16 MB), `ReceiveTextAsync`.
+* The server: `HttpListenerContext.IsWebSocketRequest`, `RequestedSubProtocols`, `await context.AcceptWebSocketAsync(subProtocol)` (answers 101 and gives the
+  `WebSocket`; use it in the handler of `HttpListener.Serve`, the connection belongs to the socket after it).
+* A frame of a client is masked and one of a server is not; a frame that is not as the RFC says (reserved bits, a control frame that is long or in pieces, a
+  frame of the client that is not masked) is answered by a close with 1002, and the connection is given a second to be closed by the other side.
+  The pings are answered, the pongs are dropped. Checked with the frames of the RFC (5.7), and with `wss://ws.postman-echo.com` and `wss://echo.websocket.org`.
+* No extensions (`permessage-deflate`), no automatic pings (`KeepAliveInterval` is not there), one send and one receive at a time.

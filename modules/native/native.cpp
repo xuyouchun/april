@@ -312,6 +312,24 @@ namespace X_ROOT_NS::modules::native {
         // The generator.
         // The type that is the template of the current generic type (Box<T>), or a class that is nested
         // in it (the state of an iterator), is the one of the instance that runs.
+        // The value of an integer type that is wider than the type that it is stored to, cut to it; the others are as they are.
+        static llb::value_t __narrow_integer(llb::function_t & f, llb::value_t v, const std::string & target)
+        {
+            auto bits = [](const std::string & type) -> int {
+                if (type == "i64") return 64;
+                if (type == "i32") return 32;
+                if (type == "i16") return 16;
+                if (type == "i8")  return 8;
+                return 0;
+            };
+
+            int from = bits(v.type), to = bits(target);
+            if (from > to && to > 0)
+                return f.cast("trunc", v, target);
+
+            return v;
+        }
+
         static rt_type_t * __current_instance_of(rt_type_t * type, rt_type_t * host_type,
                                                  assembly_analyzer_t & analyzer)
         {
@@ -1493,7 +1511,10 @@ namespace X_ROOT_NS::modules::native {
             std::map<size_t, std::string> block_labels;
             auto jump_target = [&](size_t index, const jmp_xil_t * jmp) -> size_t {
                 int64_t target = (int64_t)index + (int64_t)jmp->step();
-                if (target < 0 || target >= (int64_t)xils.size())
+
+                // The end of the method is a place that a jump can go to: the loop that is the last statement (while (true) { .. return x; }) is
+                // left by the jump of its condition, that is never taken.
+                if (target < 0 || target > (int64_t)xils.size())
                 {
                     throw _ED(__e_t::bad_stack, fn.display, _T("jump out of the method"));
                 }
@@ -1940,7 +1961,7 @@ namespace X_ROOT_NS::modules::native {
                 llb::value_t indices = f.alloca_entry("[" + std::to_string(dimension) + " x i32]", "idx");
                 for (int k = dimension - 1; k >= 0; k--)
                 {
-                    llb::value_t index = pop_value("array index");
+                    llb::value_t index = __narrow_integer(f, pop_value("array index"), "i32");
                     if (index.type != "i32")
                         throw _ED(__e_t::bad_stack, fn.display, _T("array index is not int32"));
 
@@ -2684,6 +2705,11 @@ namespace X_ROOT_NS::modules::native {
                                 }
 
                                 llb::value_t v = pop_value("pop to a variable");
+
+                                // x += y, x++ of a UInt32: the number was made as an Int64, the variable keeps its low bits (as the
+                                // interpreter does).
+                                v = __narrow_integer(f, v, slots[id].type);
+
                                 if (v.type != slots[id].type)
                                 {
                                     throw _ED(__e_t::bad_stack, fn.display, _F(
@@ -2811,6 +2837,8 @@ namespace X_ROOT_NS::modules::native {
                                 {
                                     v = __convert_any(f, v, pop->dtype(), info.xtype);
                                 }
+
+                                v = __narrow_integer(f, v, __ll_type_of(info.type));
 
                                 if (v.type != __ll_type_of(info.type))
                                 {
@@ -4264,6 +4292,16 @@ namespace X_ROOT_NS::modules::native {
                     poll();
 
                 emit_xil(xils[xil_index]);
+            }
+
+            // The jumps to the end of the method (see jump_target) arrive here.
+            if (auto end_label = block_labels.find(xils.size()); end_label != block_labels.end())
+            {
+                if (!f.terminated())
+                    f.br(end_label->second);
+
+                f.set_block(end_label->second);
+                in_dead_code = false;
             }
 
             // A body that ends without `ret` (or only with dead code) stays well formed.

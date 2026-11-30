@@ -57,6 +57,7 @@ public class JsonSerializerOptions
         IndentCharacter = options.IndentCharacter;
         IndentSize = options.IndentSize;
         NewLine = options.NewLine;
+        ReferenceHandler = options.ReferenceHandler;
 
         for (Int32 k = 0; k < options.Converters.Count; k++)
             Converters.Add(options.Converters[k]);
@@ -103,6 +104,20 @@ public class JsonSerializerOptions
     public JsonNumberHandling NumberHandling { get; set; }
 
     public JavaScriptEncoder? Encoder { get; set; }
+
+    // What is done with an object that is reached again: ReferenceHandler.Preserve ($id and $ref), ReferenceHandler.IgnoreCycles (null for a cycle). The
+    // default is none: a cycle ends with a JsonException when the depth is over MaxDepth.
+    public ReferenceHandler? ReferenceHandler { get; set; }
+
+    // What a serialization that has a ReferenceHandler knows of the objects it met: it is made when the serialization starts, on a copy of the options.
+    internal JsonReferenceState? State;
+
+    internal JsonSerializerOptions WithState()
+    {
+        JsonSerializerOptions copy = new JsonSerializerOptions(this);
+        copy.State = new JsonReferenceState();
+        return copy;
+    }
 
     internal Int32 Depth => MaxDepth == 0 ? 64 : MaxDepth;
 

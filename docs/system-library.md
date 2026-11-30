@@ -25,10 +25,25 @@ ref-returns.md). Each item has a test in `test/unittest/core_lib/System/` (or `c
 * `String`: `StringComparison` (ordinal, ignoring case), `Split` with options and several separators, `IndexOfAny`, `Trim(Char)`, `Join` of a
   collection. `Char`: `IsPunctuation IsSymbol IsControl IsSeparator IsAscii*`, `ConvertToUtf32`.
 * `DateTime.ToString` takes the letters (`G g d D f F t T s u O R M Y`) and the patterns (`yyyy MM dd HH hh mm ss fff tt ddd MMMM 'text'`);
-  `Parse`, `TryParse`, `ParseExact`, `TryParseExact`. `DateOnly`, `TimeOnly`, `TimeZoneInfo` (UTC only: there are no local times).
-* `CultureInfo` (the invariant one, and `en-US`: the same symbols), `DateTimeFormatInfo` (the English names). Other cultures are a
-  `CultureNotFoundException`; the comparison of text is ordinal.
+  `Parse`, `TryParse`, `ParseExact`, `TryParseExact`. `DateOnly`, `TimeOnly`, `DateTimeOffset`, `TimeZoneInfo` (the IANA zones, the local zone), all of them
+  `IFormattable`; see globalization.md.
+* `CultureInfo` (the invariant culture and 83 cultures of CLDR: 35 languages, 48 regions), `NumberFormatInfo` and `DateTimeFormatInfo` (separators, groups, the places
+  of the signs, names, patterns), settable `CurrentCulture`: see globalization.md. The comparison of text is ordinal.
 * `Guid` (`NewGuid`, `Parse`, `ToString("N" "D" "B" "P")`), `Version`, `HashCode`.
+
+## Collections and LINQ (added later)
+
+* `Enumerable`: `Append`, `Prepend`, `TakeLast`, `SkipLast`, `Chunk`, `DistinctBy`, `UnionBy`, `IntersectBy`, `ExceptBy`, `MinBy`, `MaxBy`, `CountBy`
+  (the keys in the order they are found, as `KeyValuePair<TKey, Int32>`), `Order`, `OrderDescending`, `ToHashSet`; each has the form that takes a comparer.
+  `OfType<T>` and `Cast<T>` take a sequence of `Object` (there is no `IEnumerable` that is not generic; `IEnumerable<out T>` makes the sequence of a class type one).
+* `IReadOnlySet<T>` (`HashSet`, `SortedSet`: `Contains`, `IsSubsetOf`, `IsSupersetOf`, `Overlaps`, `SetEquals`); `SortedSet` has the set operations of
+  `HashSet` now (`SymmetricExceptWith` and the tests above).
+* `ReadOnlyCollection<T>` (`list.AsReadOnly()`: a view that follows the list), `ReadOnlyDictionary<TKey, TValue>` (a view of a dictionary),
+  `ImmutableArray<T>` (`Create`, `CreateRange`, `Empty`; `Add`, `AddRange`, `Insert`, `RemoveAt`, `Remove`, `SetItem` give another array).
+  There is no `ImmutableList`, `ImmutableDictionary` and `ObservableCollection`.
+* `BufferedStream` (a read buffer or a write buffer over any stream, `Seek`/`Position` count the bytes that were read ahead).
+* `WebUtility` (`UrlEncode`/`UrlDecode`: a space is `+`; `HtmlEncode`/`HtmlDecode`: `&amp; &lt; &gt; &quot; &#39;` and the numeric entities),
+  `Uri.EscapeDataString`/`UnescapeDataString` (a space is `%20`), `Char.ConvertFromUtf32`.
 
 ## IO and the system
 
@@ -38,8 +53,8 @@ ref-returns.md). Each item has a test in `test/unittest/core_lib/System/` (or `c
   `File.GetLastWriteTimeUtc`, `Path.GetFullPath`.
 * `Memory<T>`, `ReadOnlyMemory<T>`, `ArrayPool<T>.Shared`, `Buffer.BlockCopy/ByteLength`.
 * `Environment`: `ProcessId`, `MachineName`, `UserName`, `GetEnvironmentVariable`, `SetEnvironmentVariable`, `ExpandEnvironmentVariables`, `Exit`.
-* `Process.Start(file, arguments)` runs the command to its end with the shell (`StandardOutput`, `ExitCode`); a process that goes on while the
-  program does is not here. `Debug` (`Assert`, `Fail`, `WriteLine`: they write to `Console.Error` and raise `AssertionFailedException`),
+* `Process.Start(file, arguments)` starts a command (by the shell) that goes on along the program: the pipes, `WaitForExitAsync`, `Kill`, the events (io.md).
+  `Marshal` and `GCHandle` (io.md). `Debug` (`Assert`, `Fail`, `WriteLine`: they write to `Console.Error` and raise `AssertionFailedException`),
   `Debugger.IsAttached` (false), `IProgress<T>`, `Progress<T>`.
 * A `FileStream` or a `Socket` that was not closed is closed when it is collected (destructors).
 
@@ -65,19 +80,30 @@ can be an `Object`, be tested (`o is Type`, `o as Method`, `(Type)o`), have a te
 be the keys of a `Dictionary<Type, X>` or a `HashSet<Type>`. (The three back ends: `rt_register_type_header` of the interpreter and the
 JIT, the descriptors of the native programs.)
 
+## Cryptography, TLS, compression
+
+`System.Security.Cryptography` (hashes, HMAC, PBKDF2, HKDF, AES, AES-GCM, ChaCha20-Poly1305, RSA, ECDSA, ECDH, X25519, X.509), `SslStream` (TLS 1.2/1.3), `System.IO.Compression`
+(`DeflateStream`, `GZipStream`, `ZLibStream`), `System.IO.Hashing` (`CRC32`, `Adler32`): see crypto.md. `https://` in `HttpClient`, `wss://` in `ClientWebSocket`.
+
+## Channels, vectors
+
+`System.Threading.Channels` (threading.md); `Vector2/3/4`, `Quaternion`, `Matrix4x4` (vectors.md).
+
 ## JSON
 
 `System.Text.Json`: `Utf8JsonReader`, `Utf8JsonWriter`, `JsonDocument`, `JsonNode` (`JsonObject`, `JsonArray`, `JsonValue`), `JsonSerializer` with options,
-attributes and converters: see json.md.
+attributes, converters, derived types (`JsonDerivedType`), `ReferenceHandler` and the streams that wait (`DeserializeAsyncEnumerable`): see json.md.
 
 ## XML
 
-`System.Text.Xml`: `XmlReader`, `XmlWriter`, `XmlDocument` (the DOM, with its nodes), XPath 1.0, `XmlConvert`: see xml.md.
+`System.Text.Xml`: `XmlReader`, `XmlWriter`, `XmlDocument` (the DOM, with its nodes), XPath 1.0, `XmlConvert`, LINQ to XML (`XDocument`, `XElement` ...): see xml.md.
+`WebSockets` (`ClientWebSocket`, `HttpListenerContext.AcceptWebSocketAsync`): net.md.
 
 ## Not here
 
-`Marshal`, `GCHandle`, `Process` that runs along the program, the local time zones, other cultures, `Cryptography`,
-`Compression`, `Channels`, `WebSockets`, LINQ to XML (`XDocument`).
+XSLT and XML Schema, `ZipArchive` (the streams `DeflateStream`/`GZipStream`/`ZLibStream` are there), client certificates and session resumption of TLS,
+SIMD (`Vector<T>`), `ImmutableList` and `ImmutableDictionary`, the calendars other than the Gregorian one, the comparison of text by culture (`CompareInfo`),
+`XPathSelectElement` of LINQ to XML.
 
 ## Language things that this work fixed
 

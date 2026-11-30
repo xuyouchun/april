@@ -1,0 +1,236 @@
+/*
+ *  System.dll
+ *
+ *  Quaternion and Matrix4x4 (System.Numerics): the rotations and the transformations of the graphics (made by tools/gen_matrix.py). The matrix
+ *  has the elements by rows, a point is a row that is multiplied by the matrix (v * M), the translation is in M41, M42, M43 (as in .NET). The
+ *  elements are properties: a field of a type of the library cannot be read by another assembly yet.
+ */
+
+namespace Numerics;
+
+////////// ////////// ////////// ////////// //////////
+
+public struct Quaternion : IStringable
+{
+    private Single __x;
+    private Single __y;
+    private Single __z;
+    private Single __w;
+
+    public Quaternion(Single x, Single y, Single z, Single w)
+    {
+        __x = x;
+        __y = y;
+        __z = z;
+        __w = w;
+    }
+
+    public Quaternion(Vector3 vectorPart, Single scalarPart)
+    {
+        __x = vectorPart.X;
+        __y = vectorPart.Y;
+        __z = vectorPart.Z;
+        __w = scalarPart;
+    }
+
+    public Single X
+    {
+        get { return __x; }
+        set { __x = value; }
+    }
+
+    public Single Y
+    {
+        get { return __y; }
+        set { __y = value; }
+    }
+
+    public Single Z
+    {
+        get { return __z; }
+        set { __z = value; }
+    }
+
+    public Single W
+    {
+        get { return __w; }
+        set { __w = value; }
+    }
+
+    public static Quaternion Identity => new Quaternion(0, 0, 0, 1);
+
+    public Boolean IsIdentity => __x == 0 && __y == 0 && __z == 0 && __w == 1;
+
+    public Single LengthSquared() => __x * __x + __y * __y + __z * __z + __w * __w;
+
+    public Single Length() => MathF.Sqrt(LengthSquared());
+
+    public static Quaternion Normalize(Quaternion value)
+    {
+        Single length = value.Length();
+        return new Quaternion(value.__x / length, value.__y / length, value.__z / length, value.__w / length);
+    }
+
+    public static Quaternion Conjugate(Quaternion value) => new Quaternion(-value.__x, -value.__y, -value.__z, value.__w);
+
+    public static Quaternion Inverse(Quaternion value)
+    {
+        Single lengthSquared = value.LengthSquared();
+        return new Quaternion(-value.__x / lengthSquared, -value.__y / lengthSquared, -value.__z / lengthSquared, value.__w / lengthSquared);
+    }
+
+    public static Single Dot(Quaternion a, Quaternion b) => a.__x * b.__x + a.__y * b.__y + a.__z * b.__z + a.__w * b.__w;
+
+    public static Quaternion Negate(Quaternion value) => -value;
+
+    public static Quaternion Add(Quaternion a, Quaternion b) => a + b;
+
+    public static Quaternion Subtract(Quaternion a, Quaternion b) => a - b;
+
+    public static Quaternion Multiply(Quaternion a, Quaternion b) => a * b;
+
+    public static Quaternion Multiply(Quaternion a, Single b) => new Quaternion(a.__x * b, a.__y * b, a.__z * b, a.__w * b);
+
+    // The rotation value1, then the rotation value2 (value2 * value1 in the product that .NET has).
+    public static Quaternion Concatenate(Quaternion value1, Quaternion value2) => value2 * value1;
+
+    public static Quaternion Lerp(Quaternion a, Quaternion b, Single amount)
+    {
+        Single t = amount;
+        Single t1 = 1 - t;
+        Single dot = Dot(a, b);
+        Quaternion r;
+
+        if (dot >= 0)
+            r = new Quaternion(t1 * a.__x + t * b.__x, t1 * a.__y + t * b.__y, t1 * a.__z + t * b.__z, t1 * a.__w + t * b.__w);
+        else
+            r = new Quaternion(t1 * a.__x - t * b.__x, t1 * a.__y - t * b.__y, t1 * a.__z - t * b.__z, t1 * a.__w - t * b.__w);
+
+        return Normalize(r);
+    }
+
+    public static Quaternion Slerp(Quaternion a, Quaternion b, Single amount)
+    {
+        Single cosOmega = Dot(a, b);
+        Boolean flip = false;
+
+        if (cosOmega < 0)
+        {
+            flip = true;
+            cosOmega = -cosOmega;
+        }
+
+        Single s1, s2;
+
+        if (cosOmega > 0.999999f)
+        {
+            // The two are almost the same: a straight line.
+            s1 = 1 - amount;
+            s2 = flip ? -amount : amount;
+        }
+        else
+        {
+            Single omega = MathF.Acos(cosOmega);
+            Single invSinOmega = 1 / MathF.Sin(omega);
+
+            s1 = MathF.Sin((1 - amount) * omega) * invSinOmega;
+            s2 = flip ? -MathF.Sin(amount * omega) * invSinOmega : MathF.Sin(amount * omega) * invSinOmega;
+        }
+
+        return new Quaternion(s1 * a.__x + s2 * b.__x, s1 * a.__y + s2 * b.__y, s1 * a.__z + s2 * b.__z, s1 * a.__w + s2 * b.__w);
+    }
+
+    // The rotation of the angle (radians) round the axis (its length is 1).
+    public static Quaternion CreateFromAxisAngle(Vector3 axis, Single angle)
+    {
+        Single half = angle * 0.5f;
+        Single s = MathF.Sin(half);
+        return new Quaternion(axis.X * s, axis.Y * s, axis.Z * s, MathF.Cos(half));
+    }
+
+    public static Quaternion CreateFromYawPitchRoll(Single yaw, Single pitch, Single roll)
+    {
+        Single sr = MathF.Sin(roll * 0.5f), cr = MathF.Cos(roll * 0.5f);
+        Single sp = MathF.Sin(pitch * 0.5f), cp = MathF.Cos(pitch * 0.5f);
+        Single sy = MathF.Sin(yaw * 0.5f), cy = MathF.Cos(yaw * 0.5f);
+
+        return new Quaternion(cy * sp * cr + sy * cp * sr, sy * cp * cr - cy * sp * sr, cy * cp * sr - sy * sp * cr, cy * cp * cr + sy * sp * sr);
+    }
+
+    public static Quaternion CreateFromRotationMatrix(Matrix4x4 matrix)
+    {
+        Single trace = matrix.M11 + matrix.M22 + matrix.M33;
+
+        if (trace > 0)
+        {
+            Single s = MathF.Sqrt(trace + 1);
+            Single inverse = 0.5f / s;
+            return new Quaternion((matrix.M23 - matrix.M32) * inverse, (matrix.M31 - matrix.M13) * inverse, (matrix.M12 - matrix.M21) * inverse, s * 0.5f);
+        }
+
+        if (matrix.M11 >= matrix.M22 && matrix.M11 >= matrix.M33)
+        {
+            Single s = MathF.Sqrt(1 + matrix.M11 - matrix.M22 - matrix.M33);
+            Single inverse = 0.5f / s;
+            return new Quaternion(0.5f * s, (matrix.M12 + matrix.M21) * inverse, (matrix.M13 + matrix.M31) * inverse, (matrix.M23 - matrix.M32) * inverse);
+        }
+
+        if (matrix.M22 > matrix.M33)
+        {
+            Single s = MathF.Sqrt(1 + matrix.M22 - matrix.M11 - matrix.M33);
+            Single inverse = 0.5f / s;
+            return new Quaternion((matrix.M21 + matrix.M12) * inverse, 0.5f * s, (matrix.M32 + matrix.M23) * inverse, (matrix.M31 - matrix.M13) * inverse);
+        }
+
+        Single t = MathF.Sqrt(1 + matrix.M33 - matrix.M11 - matrix.M22);
+        Single u = 0.5f / t;
+        return new Quaternion((matrix.M31 + matrix.M13) * u, (matrix.M32 + matrix.M23) * u, 0.5f * t, (matrix.M12 - matrix.M21) * u);
+    }
+
+    public static Quaternion operator +(Quaternion a, Quaternion b) => new Quaternion(a.__x + b.__x, a.__y + b.__y, a.__z + b.__z, a.__w + b.__w);
+
+    public static Quaternion operator -(Quaternion a, Quaternion b) => new Quaternion(a.__x - b.__x, a.__y - b.__y, a.__z - b.__z, a.__w - b.__w);
+
+    public static Quaternion operator -(Quaternion a) => new Quaternion(-a.__x, -a.__y, -a.__z, -a.__w);
+
+    public static Quaternion operator *(Quaternion value1, Quaternion value2)
+    {
+        Single q1x = value1.__x, q1y = value1.__y, q1z = value1.__z, q1w = value1.__w;
+        Single q2x = value2.__x, q2y = value2.__y, q2z = value2.__z, q2w = value2.__w;
+
+        Single cx = q1y * q2z - q1z * q2y;
+        Single cy = q1z * q2x - q1x * q2z;
+        Single cz = q1x * q2y - q1y * q2x;
+        Single dot = q1x * q2x + q1y * q2y + q1z * q2z;
+
+        return new Quaternion(q1x * q2w + q2x * q1w + cx, q1y * q2w + q2y * q1w + cy, q1z * q2w + q2z * q1w + cz, q1w * q2w - dot);
+    }
+
+    public static Quaternion operator *(Quaternion a, Single b) => Multiply(a, b);
+
+    public static Boolean operator ==(Quaternion a, Quaternion b) => a.__x == b.__x && a.__y == b.__y && a.__z == b.__z && a.__w == b.__w;
+
+    public static Boolean operator !=(Quaternion a, Quaternion b) => !(a == b);
+
+    public Boolean Equals(Quaternion other) => this == other;
+
+    public Boolean Equals(Object? obj) => obj is Quaternion && this == (Quaternion)obj;
+
+    public Int32 GetHashCode()
+    {
+        HashCode hash = new HashCode();
+        hash.Add(__x);
+        hash.Add(__y);
+        hash.Add(__z);
+        hash.Add(__w);
+        return hash.ToHashCode();
+    }
+
+    // {X:1 Y:2 Z:3 W:4}
+    public String ToString() => "{X:" + __x.ToString() + " Y:" + __y.ToString() + " Z:" + __z.ToString() + " W:" + __w.ToString() + "}";
+}
+
+////////// ////////// ////////// ////////// //////////
+
+public struct Matrix4x4 : IStringable
+{

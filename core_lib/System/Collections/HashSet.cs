@@ -10,7 +10,7 @@ namespace Collections;
 
 // A set of items that are different (by the equality comparer that is given to the constructor, or by the default equality of the
 // type). The order of the items is not the order that they were added in. Contains, Add and Remove take a constant time.
-public class HashSet<T> : IReadOnlyCollection<T>
+public class HashSet<T> : IReadOnlySet<T>
 {
     public HashSet() : this(EqualityComparer<T>.Default)
     {

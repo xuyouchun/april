@@ -1368,7 +1368,8 @@ namespace X_ROOT_NS::modules::rt {
                 bool has_body = method->this_type() == rt_member_type_t::general
                                     && (*(rt_method_t *)method)->body != res_t::null;
 
-                if (!has_body)
+                // The type is an interface itself (a tuple of ITuple<..> that is made by `new`): its methods have no body, and the table keeps them.
+                if (!has_body && type->get_ttype(env) != ttype_t::interface_)
                 {
                     throw __RtAssemblyErrorF("cannot find member '%1%.%2%' in type '%3%'",
                         interface_type->get_name(env), method->get_name(), type->get_name(env)

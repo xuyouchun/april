@@ -473,7 +473,7 @@ public class SortedDictionary<TKey, TValue> : IDictionary<TKey, TValue>
 
 // A set of items that are different, in order (the order of the comparer that is given to the constructor, or the default order of
 // the type). Add, Remove and Contains take a time of log(n).
-public class SortedSet<T> : IReadOnlyCollection<T>
+public class SortedSet<T> : IReadOnlySet<T>
 {
     public SortedSet() : this(Comparer<T>.Default)
     {
@@ -569,6 +569,71 @@ public class SortedSet<T> : IReadOnlyCollection<T>
         IEnumerator<T> enumerator = other.GetEnumerator();
         while (enumerator.MoveNext())
             Remove(enumerator.Current);
+    }
+
+    // The set has the items that only one of the set and the collection has.
+    public Void SymmetricExceptWith(IEnumerable<T> other)
+    {
+        SortedSet<T> items = new SortedSet<T>(__comparer);
+        items.UnionWith(other);
+
+        T[] values = items.ToArray();
+        for (Int32 i = 0; i < values.Length; i++)
+        {
+            if (!Remove(values[i]))
+                Add(values[i]);
+        }
+    }
+
+    // Whether all the items of the set are in the collection.
+    public Boolean IsSubsetOf(IEnumerable<T> other)
+    {
+        SortedSet<T> items = new SortedSet<T>(__comparer);
+        items.UnionWith(other);
+
+        T[] values = ToArray();
+        for (Int32 i = 0; i < values.Length; i++)
+        {
+            if (!items.Contains(values[i]))
+                return false;
+        }
+
+        return true;
+    }
+
+    // Whether all the items of the collection are in the set.
+    public Boolean IsSupersetOf(IEnumerable<T> other)
+    {
+        IEnumerator<T> enumerator = other.GetEnumerator();
+        while (enumerator.MoveNext())
+        {
+            if (!Contains(enumerator.Current))
+                return false;
+        }
+
+        return true;
+    }
+
+    // Whether the set and the collection have an item in common.
+    public Boolean Overlaps(IEnumerable<T> other)
+    {
+        IEnumerator<T> enumerator = other.GetEnumerator();
+        while (enumerator.MoveNext())
+        {
+            if (Contains(enumerator.Current))
+                return true;
+        }
+
+        return false;
+    }
+
+    // Whether the set and the collection have the same items.
+    public Boolean SetEquals(IEnumerable<T> other)
+    {
+        SortedSet<T> items = new SortedSet<T>(__comparer);
+        items.UnionWith(other);
+
+        return items.Count == Count && IsSupersetOf(items);
     }
 
     // The items, in order.

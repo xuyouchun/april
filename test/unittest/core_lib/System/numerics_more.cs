@@ -5,7 +5,7 @@
 bits 3 29 4 31 True False 16 3 63
 rotate 17 2147483649 1 9223372036854775808
 mathf 3 2.5 4 2 True
-half 1 -2 0.5 65504 True True False 1.5 6 0.00006103515625 Infinity
+half 1 -2 0.5 65504 True True False 1.5 6 6.103515625E-05 Infinity
 half ops 3.5 1.5 3 0.75 -2.5 True True
 half bits 15360 49152 31744 True
 complex (4, 6) (-2, -2) (-5, 10) 5 True

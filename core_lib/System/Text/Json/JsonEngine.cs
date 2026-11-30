@@ -199,6 +199,10 @@ internal static class JsonEngine
 
     public static Void Write(Utf8JsonWriter writer, Object? value, Type declared, JsonSerializerOptions options)
     {
+        // A ReferenceHandler: the objects that are met are kept by a copy of the options (the options of the program are not changed).
+        if (options.ReferenceHandler != null && options.State == null)
+            options = options.WithState();
+
         WriteValue(writer, value, declared, options, 0);
     }
 
@@ -228,10 +232,95 @@ internal static class JsonEngine
             return;
         }
 
-        WriteKind(writer, value, type, JsonValues.KindOf(type), options, depth);
+        Int32 kind = JsonValues.KindOf(type);
+
+        // The writer does not open a container deeper than the maximum depth: the error is the one of a cycle.
+        if (depth >= options.Depth && (kind == JsonKinds.ObjectKind || kind == JsonKinds.ArrayKind || kind == JsonKinds.CollectionKind || kind == JsonKinds.DictionaryKind))
+            throw __Cycle(options.Depth);
+
+        JsonReferenceState? state = options.State;
+        Int32 id = 0;
+        Boolean pushed = false;
+
+        // The objects that are reached again: written as a reference (Preserve), or as null when they are being written (IgnoreCycles).
+        if (state != null && __IsReference(type, kind))
+        {
+            if (options.ReferenceHandler.Mode == 2)
+            {
+                if (state.OnStack(value))
+                {
+                    writer.WriteNullValue();
+                    return;
+                }
+
+                state.Stack.Add(value);
+                pushed = true;
+            }
+            else
+            {
+                Int32 known;
+                if (state.Ids.TryGetValue(value, out known))
+                {
+                    writer.WriteStartObject();
+                    writer.WriteString("$ref", known.ToString());
+                    writer.WriteEndObject();
+                    return;
+                }
+
+                state.Next = state.Next + 1;
+                id = state.Next;
+                state.Ids[value] = id;
+            }
+        }
+
+        try
+        {
+            WriteKind(writer, value, type, kind, options, depth, declared, id);
+        }
+        finally
+        {
+            if (pushed)
+                state.Stack.RemoveAt(state.Stack.Count - 1);
+        }
+    }
+
+    // The objects of the classes, the arrays, the collections and the dictionaries are references (the strings, the numbers, the structs are values).
+    private static Boolean __IsReference(Type type, Int32 kind)
+    {
+        if (kind == JsonKinds.ObjectKind)
+            return !type.IsStruct;
+
+        return kind == JsonKinds.ArrayKind || kind == JsonKinds.CollectionKind || kind == JsonKinds.DictionaryKind;
+    }
+
+    // The type of the items that a collection has (the parameter of its Add, Enqueue or Push), Object when it is not known.
+    private static Type ElementTypeOf(Type collection)
+    {
+        Method? add = JsonValues.FindMethod(collection, "Add", 1);
+
+        if (add == null)
+            add = JsonValues.FindMethod(collection, "Enqueue", 1);
+
+        if (add == null)
+            add = JsonValues.FindMethod(collection, "Push", 1);
+
+        return add == null? typeof(Object) : add.GetParameters()[0].ParameterType;
+    }
+
+    // The type of the values of a dictionary.
+    private static Type ValueTypeOf(Type dictionary)
+    {
+        Method? add = JsonValues.FindMethod(dictionary, "Add", 2);
+        return add == null? typeof(Object) : add.GetParameters()[1].ParameterType;
     }
 
     public static Void WriteKind(Utf8JsonWriter writer, Object value, Type type, Int32 kind, JsonSerializerOptions options, Int32 depth)
+    {
+        WriteKind(writer, value, type, kind, options, depth, null, 0);
+    }
+
+    // `declared` is the type that the value was declared with (for the discriminator of a polymorphic type), `id` the $id that is written (Preserve).
+    public static Void WriteKind(Utf8JsonWriter writer, Object value, Type type, Int32 kind, JsonSerializerOptions options, Int32 depth, Type? declared, Int32 id)
     {
         switch (kind)
         {
@@ -269,15 +358,15 @@ internal static class JsonEngine
                 break;
 
             case 9:
-                WriteArray(writer, (Array)value, options, depth);
+                WriteArray(writer, (Array)value, options, depth, id);
                 break;
 
             case 10:
-                WriteCollection(writer, value, type, options, depth);
+                WriteCollection(writer, value, type, options, depth, id);
                 break;
 
             case 11:
-                WriteDictionary(writer, value, type, options, depth);
+                WriteDictionary(writer, value, type, options, depth, id);
                 break;
 
             case 12:
@@ -302,7 +391,7 @@ internal static class JsonEngine
                 break;
 
             default:
-                WriteObject(writer, value, type, options, depth);
+                WriteObject(writer, value, type, options, depth, declared, id);
                 break;
         }
     }
@@ -366,15 +455,36 @@ internal static class JsonEngine
             writer.WriteNumberValue(d);
     }
 
-    private static Void WriteArray(Utf8JsonWriter writer, Array array, JsonSerializerOptions options, Int32 depth)
+    // The array of a value that has an id is an object that has $id and $values.
+    private static Void __StartList(Utf8JsonWriter writer, Int32 id)
     {
+        if (id > 0)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("$id", id.ToString());
+            writer.WritePropertyName("$values");
+        }
+
         writer.WriteStartArray();
+    }
+
+    private static Void __EndList(Utf8JsonWriter writer, Int32 id)
+    {
+        writer.WriteEndArray();
+
+        if (id > 0)
+            writer.WriteEndObject();
+    }
+
+    private static Void WriteArray(Utf8JsonWriter writer, Array array, JsonSerializerOptions options, Int32 depth, Int32 id)
+    {
+        __StartList(writer, id);
         Type element = Type.GetType(array).GetElementType();
 
         for (Int32 k = 0; k < array.Length; k++)
             WriteValue(writer, array.GetValue(k), element, options, depth + 1);
 
-        writer.WriteEndArray();
+        __EndList(writer, id);
     }
 
     // The items of an object that has GetEnumerator: the enumerator is an object that has MoveNext and Current.
@@ -390,16 +500,22 @@ internal static class JsonEngine
             each(current.GetValue(enumerator));
     }
 
-    private static Void WriteCollection(Utf8JsonWriter writer, Object collection, Type type, JsonSerializerOptions options, Int32 depth)
+    private static Void WriteCollection(Utf8JsonWriter writer, Object collection, Type type, JsonSerializerOptions options, Int32 depth, Int32 id)
     {
-        writer.WriteStartArray();
-        EachItem(collection, type, item => WriteValue(writer, item, typeof(Object), options, depth + 1));
-        writer.WriteEndArray();
+        __StartList(writer, id);
+        Type element = ElementTypeOf(type);
+        EachItem(collection, type, item => WriteValue(writer, item, element, options, depth + 1));
+        __EndList(writer, id);
     }
 
-    private static Void WriteDictionary(Utf8JsonWriter writer, Object dictionary, Type type, JsonSerializerOptions options, Int32 depth)
+    private static Void WriteDictionary(Utf8JsonWriter writer, Object dictionary, Type type, JsonSerializerOptions options, Int32 depth, Int32 id)
     {
         writer.WriteStartObject();
+
+        if (id > 0)
+            writer.WriteString("$id", id.ToString());
+
+        Type valueType = ValueTypeOf(type);
 
         EachItem(dictionary, type, pair =>
         {
@@ -412,7 +528,7 @@ internal static class JsonEngine
                 name = options.DictionaryKeyPolicy.ConvertName(name);
 
             writer.WritePropertyName(name);
-            WriteValue(writer, item, typeof(Object), options, depth + 1);
+            WriteValue(writer, item, valueType, options, depth + 1);
         });
 
         writer.WriteEndObject();
@@ -499,10 +615,26 @@ internal static class JsonEngine
         return false;
     }
 
-    private static Void WriteObject(Utf8JsonWriter writer, Object value, Type type, JsonSerializerOptions options, Int32 depth)
+    private static Void WriteObject(Utf8JsonWriter writer, Object value, Type type, JsonSerializerOptions options, Int32 depth, Type? declared, Int32 id)
     {
         JsonTypeInfo info = InfoOf(type, options);
         writer.WriteStartObject();
+
+        if (id > 0)
+            writer.WriteString("$id", id.ToString());
+
+        // The type is one of the derived types of its base: its discriminator is the first property.
+        JsonPolyInfo? poly;
+        JsonDerived? derived = JsonPoly.ForWrite(declared, type, out poly);
+        if (derived != null)
+        {
+            writer.WritePropertyName(poly.PropertyName);
+
+            if (derived.Discriminator is String)
+                writer.WriteStringValue((String)derived.Discriminator);
+            else
+                writer.WriteNumberValue((Int32)derived.Discriminator);
+        }
 
         for (Int32 k = 0; k < info.Members.Count; k++)
         {
@@ -542,6 +674,10 @@ internal static class JsonEngine
 
     public static Object? Read(JsonElement e, Type target, JsonSerializerOptions options, String path)
     {
+        // A ReferenceHandler: the objects that are read are kept by a copy of the options (the options of the program are not changed).
+        if (options.ReferenceHandler != null && options.State == null && path == "$")
+            options = options.WithState();
+
         JsonConverter? converter = ConverterOf(target, options);
 
         if (converter != null)
@@ -564,7 +700,106 @@ internal static class JsonEngine
             return null;
         }
 
+        // A reference to an object that was read ({"$ref":"1"}).
+        JsonReferenceState? state = options.State;
+        if (state != null && options.ReferenceHandler.Mode == 1 && e.ValueKind == JsonValueKind.Object)
+        {
+            JsonElement reference;
+            if (e.TryGetProperty("$ref", out reference))
+            {
+                Object? found;
+                if (!state.Read.TryGetValue(reference.GetString(), out found))
+                    throw new JsonException("Reference '" + reference.GetString() + "' was not found. Path: " + path);
+
+                return found;
+            }
+        }
+
+        // The type has derived types: the discriminator of the object tells which one it is.
+        if (kind == JsonKinds.ObjectKind && e.ValueKind == JsonValueKind.Object)
+        {
+            Type derived = __ResolveDerived(e, target, path);
+            if (!derived.Equals(target))
+            {
+                target = derived;
+                kind = JsonValues.KindOf(target);
+            }
+        }
+
         return ReadKind(e, target, kind, options, path);
+    }
+
+    // The derived type that the discriminator of the object names (the type itself when it has no derived types, or the object has no discriminator).
+    private static Type __ResolveDerived(JsonElement e, Type target, String path)
+    {
+        JsonPolyInfo? info = JsonPoly.Of(target);
+        if (info == null)
+            return target;
+
+        JsonElement d;
+        if (!e.TryGetProperty(info.PropertyName, out d))
+            return target;
+
+        Object key;
+        String text;
+        if (d.ValueKind == JsonValueKind.String)
+        {
+            text = d.GetString();
+            key = text;
+        }
+        else if (d.ValueKind == JsonValueKind.Number)
+        {
+            Int32 number = d.GetInt32();
+            text = number.ToString();
+            key = number;
+        }
+        else
+        {
+            throw __Cannot(target, path, "the type discriminator is not a string or a number");
+        }
+
+        JsonDerived? entry = info.FindByDiscriminator(key);
+        if (entry == null)
+        {
+            if (info.IgnoreUnrecognized)
+                return target;
+
+            throw new JsonException("Read unrecognized type discriminator id '" + text + "'. Path: " + path, path, null, null);
+        }
+
+        return entry.Derived;
+    }
+
+    // The value of $values of a list that has an id, and the id.
+    private static JsonElement __Unwrap(JsonElement e, JsonSerializerOptions options, out String? id)
+    {
+        id = null;
+
+        if (options.State != null && e.ValueKind == JsonValueKind.Object)
+        {
+            JsonElement values;
+            if (e.TryGetProperty("$values", out values))
+            {
+                JsonElement ident;
+                if (e.TryGetProperty("$id", out ident))
+                    id = ident.GetString();
+
+                return values;
+            }
+        }
+
+        return e;
+    }
+
+    // The object that has the id ($id) is known to the references that come after.
+    private static Void __Register(JsonElement e, Object obj, JsonSerializerOptions options)
+    {
+        if (options.State == null || e.ValueKind != JsonValueKind.Object)
+            return;
+
+        JsonElement ident;
+        if (e.TryGetProperty("$id", out ident))
+            options.State.Read[ident.GetString()] = obj;
     }
 
     // The values of the types that have no null: the numbers, the Boolean, the Char, the dates, the GUIDs, the enums, the structs of the user.
@@ -764,6 +999,9 @@ internal static class JsonEngine
 
     private static Object ReadArray(JsonElement e, Type target, JsonSerializerOptions options, String path)
     {
+        String? listId;
+        e = __Unwrap(e, options, out listId);
+
         if (e.ValueKind != JsonValueKind.Array)
             throw __Cannot(target, path, "");
 
@@ -774,12 +1012,18 @@ internal static class JsonEngine
         for (Int32 k = 0; k < count; k++)
             array.SetValue(Read(e[k], element, options, path + "[" + k + "]"), k);
 
+        if (listId != null)
+            options.State.Read[listId] = array;
+
         return array;
     }
 
     // A new object of the type: the constructor that has no parameters.
     private static Object Make(Type type, String path)
     {
+        if (type.IsAbstract || type.IsInterface)
+            throw new NotSupportedException("The type " + type.FullName + " is abstract or an interface: it cannot be made (" + path + "); give it derived types (JsonDerivedType).");
+
         Array<Method> methods = type.GetMethods();
 
         for (Int32 k = 0; k < methods.Length; k++)
@@ -796,6 +1040,9 @@ internal static class JsonEngine
 
     private static Object ReadCollection(JsonElement e, Type target, JsonSerializerOptions options, String path)
     {
+        String? listId;
+        e = __Unwrap(e, options, out listId);
+
         if (e.ValueKind != JsonValueKind.Array)
             throw __Cannot(target, path, "");
 
@@ -810,6 +1057,9 @@ internal static class JsonEngine
         Type element = add.GetParameters()[0].ParameterType;
         Object collection = Make(target, path);
         Int32 index = 0;
+
+        if (listId != null)
+            options.State.Read[listId] = collection;
 
         foreach (JsonElement item in e.EnumerateArray())
         {
@@ -830,9 +1080,13 @@ internal static class JsonEngine
         Type keyType = ps[0].ParameterType;
         Type valueType = ps[1].ParameterType;
         Object dictionary = Make(target, path);
+        __Register(e, dictionary, options);
 
         foreach (JsonProperty p in e.EnumerateObject())
         {
+            if (options.State != null && p.Name == "$id")
+                continue;
+
             Object key = ReadKey(p.Name, keyType, path);
             add.Invoke(dictionary, new Object?[] { key, Read(p.Value, valueType, options, path + "." + p.Name) });
         }
@@ -900,6 +1154,7 @@ internal static class JsonEngine
 
         JsonTypeInfo info = InfoOf(target, options);
         Object obj = Make(target, path);
+        __Register(e, obj, options);
 
         foreach (JsonProperty p in e.EnumerateObject())
         {

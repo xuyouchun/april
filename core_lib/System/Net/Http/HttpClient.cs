@@ -1,10 +1,12 @@
 /*
  *  System.dll
  *
- *  HttpClient: HTTP/1.1 requests over TCP (http only: there is no TLS).
+ *  HttpClient: HTTP/1.1 requests over TCP, and over TLS 1.3 for https (the certificate of the server is checked: SslOptions says what is trusted).
  */
 
 using IO;
+using IO.Compression;
+using Net.Security;
 using Net.Sockets;
 using Text;
 using Threading;
@@ -24,6 +26,22 @@ public class HttpClient : IDisposable
     private HttpHeaders __defaultHeaders = new HttpHeaders();
     private Int32 __maxRedirects = 10;
     private Int32 __maxBuffer = 16777216;
+    private SslClientAuthenticationOptions? __sslOptions;
+    private Boolean __decompress = true;
+
+    // The bodies that are gzip or deflate (the header Content-Encoding) are decoded, and the requests say that they accept them. true by default.
+    public Boolean AutomaticDecompression
+    {
+        get { return __decompress; }
+        set { __decompress = value; }
+    }
+
+    // How the https connections are made: the roots that are trusted, the callback that decides about a certificate. null is the roots of the system.
+    public SslClientAuthenticationOptions? SslOptions
+    {
+        get { return __sslOptions; }
+        set { __sslOptions = value; }
+    }
 
     public HttpClient()
     {
@@ -159,6 +177,63 @@ public class HttpClient : IDisposable
         return response;
     }
 
+    // The bytes of a body that gzip or deflate made: the deflate of HTTP is the format of ZLib (some servers send the raw one).
+    private static UInt8[] __Decompress(String encoding, UInt8[] data)
+    {
+        MemoryStream source = new MemoryStream(data);
+        Stream decoder;
+
+        if (encoding == "deflate")
+        {
+            Boolean zlib = data.Length >= 2 && (data[0] & 0x0F) == 8 && ((data[0] << 8) | data[1]) % 31 == 0;
+            decoder = zlib ? new ZLibStream(source, CompressionMode.Decompress) : new DeflateStream(source, CompressionMode.Decompress);
+        }
+        else
+        {
+            decoder = new GZipStream(source, CompressionMode.Decompress);
+        }
+
+        MemoryStream result = new MemoryStream();
+        UInt8[] buffer = new UInt8[4096];
+        while (true)
+        {
+            Int32 n = decoder.Read(buffer, 0, buffer.Length);
+            if (n <= 0)
+                break;
+
+            result.Write(buffer, 0, n);
+        }
+
+        return result.ToArray();
+    }
+
+    // The connection that is made safe by TLS: the handshake is done when it is called (the thread waits).
+    private Stream __Secure(Stream network, String host)
+    {
+        SslStream ssl = new SslStream(network, true);
+
+        SslClientAuthenticationOptions options = new SslClientAuthenticationOptions();
+        options.TargetHost = host;
+
+        if (__sslOptions != null)
+        {
+            options.TrustedRoots = __sslOptions.TrustedRoots;
+            options.RemoteCertificateValidationCallback = __sslOptions.RemoteCertificateValidationCallback;
+            options.VerificationTime = __sslOptions.VerificationTime;
+        }
+
+        try
+        {
+            ssl.AuthenticateAsClient(options);
+        }
+        catch (AuthenticationException e)
+        {
+            throw new HttpRequestException("the TLS connection to " + host + " failed: " + e.Message);
+        }
+
+        return ssl;
+    }
+
     // One request and its response, on a connection of its own.
     private Task<HttpResponseMessage> __Exchange(HttpMethod method, Uri uri, HttpHeaders headers, HttpContent? content,
                                                  CancellationToken token)
@@ -171,13 +246,16 @@ public class HttpClient : IDisposable
             socket.NoDelay = true;
             await socket.ConnectAsync(new IPEndPoint(address, uri.Port), token);
 
-            NetworkStream stream = new NetworkStream(socket, false);
+            Stream stream = new NetworkStream(socket, false);
+
+            if (uri.Scheme == "https")
+                stream = __Secure(stream, uri.Host);
 
             // The head and the body of the request.
             UInt8[] body = content == null ? new UInt8[0] : content.ToArray();
 
             HttpHeaders sent = new HttpHeaders();
-            sent.Add("Host", uri.Port == 80 ? uri.Host : uri.Host + ":" + uri.Port);
+            sent.Add("Host", uri.IsDefaultPort ? uri.Host : uri.Host + ":" + uri.Port);
             sent.Add("Connection", "close");
 
             if (content != null || method.Method == "POST" || method.Method == "PUT" || method.Method == "PATCH")
@@ -197,6 +275,9 @@ public class HttpClient : IDisposable
                 if (!sent.Contains(__defaultHeaders.NameAt(k)))
                     sent.Add(__defaultHeaders.NameAt(k), __defaultHeaders.ValueAt(k));
             }
+
+            if (__decompress && !sent.Contains("Accept-Encoding"))
+                sent.Add("Accept-Encoding", "gzip, deflate");
 
             UInt8[] head = HttpText.Head(method.Method + " " + uri.PathAndQuery + " HTTP/1.1", sent);
             await stream.WriteAsync(head, 0, head.Length, token);
@@ -240,12 +321,46 @@ public class HttpClient : IDisposable
             else
                 data = await reader.ReadBody(received, true, __maxBuffer);
 
+            // A body that is gzip or deflate is decoded: the headers of its encoding and of its length are not those of the data that the program gets.
+            Boolean decoded = false;
+            if (__decompress && data.Length > 0)
+            {
+                String encoding = "";
+                for (Int32 k = 0; k < received.Count; k++)
+                {
+                    if (received.NameAt(k).ToLower() == "content-encoding")
+                        encoding = received.ValueAt(k).Trim().ToLower();
+                }
+
+                if (encoding == "gzip" || encoding == "x-gzip" || encoding == "deflate")
+                {
+                    try
+                    {
+                        data = __Decompress(encoding, data);
+                        decoded = true;
+                    }
+                    catch (InvalidDataException e)
+                    {
+                        throw new HttpRequestException("the body of the response is not valid " + encoding + " data: " + e.Message);
+                    }
+                }
+            }
+
             response.Content = new ByteArrayContent(data);
             for (Int32 k = 0; k < received.Count; k++)
             {
-                if (received.NameAt(k).ToLower().StartsWith("content-"))
-                    response.Content.Headers.Add(received.NameAt(k), received.ValueAt(k));
+                String lower = received.NameAt(k).ToLower();
+                if (!lower.StartsWith("content-"))
+                    continue;
+
+                if (decoded && (lower == "content-encoding" || lower == "content-length"))
+                    continue;
+
+                response.Content.Headers.Add(received.NameAt(k), received.ValueAt(k));
             }
+
+            if (decoded)
+                response.Content.Headers.Add("Content-Length", data.Length.ToString());
 
             return response;
         }

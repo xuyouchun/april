@@ -118,6 +118,18 @@ namespace X_ROOT_NS::modules::rtlib {
             __append_libfunc(_T("Time_MonotonicTicks"), time_monotonic_ticks);
             __append_libfunc(_T("Memory_Copy"), memory_copy);
             __append_libfunc(_T("Memory_Fill"), memory_fill);
+            __append_libfunc(_T("System_RandomBytes"), system_random_bytes);
+            __append_libfunc(_T("Process_Start"), process_start);
+            __append_libfunc(_T("Process_Read"), process_read);
+            __append_libfunc(_T("Process_Write"), process_write);
+            __append_libfunc(_T("Process_CloseInput"), process_close_input);
+            __append_libfunc(_T("Process_Wait"), process_wait);
+            __append_libfunc(_T("Process_ExitCode"), process_exit_code);
+            __append_libfunc(_T("Process_Kill"), process_kill);
+            __append_libfunc(_T("Process_Id"), process_id);
+            __append_libfunc(_T("Process_Close"), process_close);
+            __append_libfunc(_T("Environment_TimeZone"), environment_time_zone);
+            __append_libfunc(_T("System_RootCertificate"), system_root_certificate);
             __append_libfunc(_T("String_AddressOf"), string_address_of);
 
             // Array functions.
