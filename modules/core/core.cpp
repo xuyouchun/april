@@ -6450,9 +6450,42 @@ namespace X_ROOT_NS::modules::core {
         __super_t::__sync_fields(tctx);
     }
 
+    // The lengths of an inline array that is made by the compiler (the struct of the lengths 4, 8 has the item of the length 8).
+    static void __collect_inline_lengths(general_type_t * type, std::vector<uint32_t> & lengths)
+    {
+        while (type != nullptr && type->inline_length > 0)
+        {
+            lengths.push_back(type->inline_length);
+
+            if (type->fields.size() != 1)
+                break;
+
+            type_t * item = to_type(type->fields[0]->type_name);
+            if (item == nullptr || item->this_gtype() != gtype_t::generic)
+                break;
+
+            type = (general_type_t *)((generic_type_t *)item)->template_;
+        }
+    }
+
     // Gets the short name of a generic type.
     const string_t generic_type_t::to_short_name() const
     {
+        // An inline array: Int32[4][8].
+        if (template_ && template_->inline_length > 0 && args.size() == 1 && (type_t *)args[0] != nullptr)
+        {
+            std::vector<uint32_t> lengths;
+            __collect_inline_lengths((general_type_t *)template_, lengths);
+
+            stringstream_t ss;
+            ss << _str(args[0]);
+
+            for (uint32_t length : lengths)
+                ss << _T("[") << length << _T("]");
+
+            return ss.str();
+        }
+
         stringstream_t ss;
         ss << (template_? template_->name : string_t(_T("?")));
 

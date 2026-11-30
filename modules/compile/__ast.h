@@ -1521,14 +1521,16 @@ namespace X_ROOT_NS::modules::compile {
             // flag ambiguous is true).
             method_t * __find_constructor_logged(__el_t * element, type_t * type, arguments_t * arguments, bool & ambiguous);
 
-            // Makes the struct of an inline array (Byte buf[16]: a struct that has one field, repeated length times, nested in the type
-            // that has the array) and returns the name of its type; the type of the items is the type name that is given. Returns null
-            // when it is not possible (the error is logged).
+            // Makes the structs of an inline array (Byte buf[16], Byte[16]: one struct for each list of lengths, with the type of the
+            // items as its generic arg: the same type is the one of every place that writes it) and returns its type. Returns null when it
+            // is not possible (the error is logged).
             // The lengths are those of the dimensions (Int32 m[4][8]: 4, 8): a struct is made for each of them, the one of a dimension
             // has the one of the next as its item.
-            type_name_t * __make_inline_array_type(ast_walk_context_t & context, general_type_t * host, type_name_t * item_type_name,
-                                                   const std::vector<int64_t> & lengths, const string_t & detail, __el_t * element,
-                                                   const string_t & display_name, method_t * method = nullptr);
+            type_t * __make_inline_array_type(ast_walk_context_t & context, type_t * item_type, const std::vector<int64_t> & lengths,
+                                              __el_t * element, const string_t & display_name);
+
+            // Returns whether the type is an inline array that was made (Int32[4][8]): its lengths and the type of its items.
+            bool __inline_array_info(ast_walk_context_t & context, type_t * type, std::vector<int64_t> & lengths, type_t *& leaf);
 
             // Evaluates the lengths of an inline array (the constants are walked). Returns false when one is not valid (told when
             // report is true).
@@ -2133,6 +2135,12 @@ namespace X_ROOT_NS::modules::compile {
         // Converts to a string.
         X_TO_STRING
     };
+
+    // Returns whether the brackets of the array type name have a length (Int32[4]): an inline array, not an array.
+    inline bool is_inline_array_type_name(array_type_name_t * type_name)
+    {
+        return type_name != nullptr && type_name->dimensions.size() == 1 && type_name->dimensions[0] != nullptr;
+    }
 
     ////////// ////////// ////////// ////////// //////////
 

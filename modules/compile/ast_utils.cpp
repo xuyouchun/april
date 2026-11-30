@@ -1026,7 +1026,18 @@ namespace X_ROOT_NS::modules::compile {
         if ((general_type_name = as<general_type_name_t *>(element_type_name)) != nullptr)
             element_type = ascertain_type(cctx, wctx, general_type_name);
         else if ((array_type_name = as<array_type_name_t *>(element_type_name)) != nullptr)
-            element_type = ascertain_type(cctx, wctx, array_type_name);
+        {
+            // The array of an inline array (Int32[4][]): the type of the element is made by its own node.
+            if (is_inline_array_type_name(array_type_name))
+            {
+                array_type_name->resolve(wctx);
+                element_type = to_type(array_type_name);
+            }
+            else
+            {
+                element_type = ascertain_type(cctx, wctx, array_type_name);
+            }
+        }
         else
             throw _E(ascertain_type_error_t::element_type_not_supported);
 

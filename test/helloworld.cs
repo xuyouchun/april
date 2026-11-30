@@ -6,6 +6,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
 using System.Reflection;
+using System.Utilities;
 
 typedef MyArray<T> = T[];
 typedef MyList<T> = List<MyArray<T>>;
@@ -19,7 +20,7 @@ class Program
         {
             string arr[10] = { "Hello", "World" };
 
-            Console.WriteLine($"Hello, World! - {arr[1]}");
+            Console.WriteLine($"Hello, World! - {arr.GetType()}");
         }
         catch (Exception ex)
         {

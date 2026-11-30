@@ -1,6 +1,6 @@
-# Inline arrays: `Int32 buf[16]`
+# Inline arrays: `Int32 buf[16]`, `Int32[16]`
 
-A field or a local variable can be declared with a length: `Type name[N]`. It has `N` items of the type **in the place of the
+A field, a local variable or a param can be declared with a length: `Type name[N]`, or `Type[N] name` (the same). It has `N` items of the type **in the place of the
 variable** (in the object that has the field, in the struct, in the frame of the method): there is no array object, no
 allocation, and the items are copied with the struct that has them.
 
@@ -25,17 +25,15 @@ g.Tag[3]++;                        // h.Tag[3] is 7 still
 
 * The length is a constant integer (a literal, a `const`) from 1 to 1048576.
 * The items can be of any type: numbers, structs (`pairs[1].X = 3`), references (`String`, classes: the collector finds them),
-  structs that have references. Items of other inline arrays are not possible (the type has no name to write).
+  structs that have references, other inline arrays (`Int32[4][8]`, see below).
 * `buf[i]` is a `ref` to the item (see ref-returns.md): it is read, assigned, changed (`buf[i] += 1`, `buf[i]++`), passed as a `ref`
   argument, kept in a `ref` local variable (`ref P r = ref pairs[1];`). An index that is not in `0 .. Length - 1` is an
   `OutOfRangeException`.
 * The initial value is `= { 1, 2, 3 }`: the items that are not given are zero; more values than the length is an
   `OutOfRangeException` (when the variable is made). A local variable without one is zero too (the other local variables are not).
   The initial values of the fields of a struct are set by `new S()` (not by `default(S)`, nor by a field or an array item of the type that has no value).
-* It is a struct that the compiler makes (nested in the type that has the variable, named `__ap_inline_<name>_<hash>`; in a generic type or a
-  generic method it is a type of its own that has the params of the type and of the method: `T Slots[4]` is fine), so the value
-  can be copied, passed and returned like any struct: `Box Make()` of a struct that has an inline array copies it. The members of
-  it are:
+* It is a struct that the compiler makes (see "The type" below), so the value can be copied, passed and returned like any struct:
+  `Box Make()` of a struct that has an inline array copies it. The members of it are:
 
 | Member | |
 |---|---|
@@ -45,10 +43,47 @@ g.Tag[3]++;                        // h.Tag[3] is 7 still
 | `GetEnumerator()` | `foreach (Int32 v in buf)`: the items, in order |
 | `ToArray()`, `CopyTo(Span<T>)`, `Fill(T)`, `Clear()` | the same as those of the span |
 
+## The type: `Int32[4]`
+
+`Int32[4]` is a type that has a name, it can be written wherever a type can: a variable, a field, a param, a result, a generic argument
+(`List<Int32[4]>`), `typeof(Int32[4])`, `default(Int32[4])`, a cast, a `typedef`. A variable is declared by the type or by its name, they
+are the same:
+
+```csharp
+Int32[4] a;                    // = Int32 a[4];
+Int32 b[4] = { 1, 2, 3, 4 };
+a = b;                         // the same type: it is copied
+static Int32[3] Make(Int32 x)  // a result
+static Int32 Sum(Int32[4] v)   // a param: the items are copied; Int32 v[4] is the same
+typedef Vec4 = Int32[4];       // a typedef is as it is for any type
+List<Int32[4]> list;
+Int32[4] two[2];               // = Int32[2][4] (the brackets of the name are the outermost ones, as in C)
+```
+
+* **The type is the same wherever it is written**, and two lengths are two types: `Int32[4]` and `Int32[6]` have no conversion between them
+  (`Int32[4] a = b6;` is an error). `Int32[4]` is not `Int32[]`: the array of the heap is `new Int32[4]` (and `default(Int32[4])` is the inline array).
+  A conversion from `Int32[]` (the items given one after the other) is there, and to `Span<Int32>` / `ReadOnlySpan<Int32>` (see below).
+* The inline arrays derive from **`System.InlineArray`** (that is a `Struct`, so a `ValueType`): `o is InlineArray`, a `Object` that has one in it.
+  (`struct_value is InlineArray` of a variable of the struct type crashes the compiler's code like `struct_value is AnyBaseClass`: box it first, `Object o = v;`.)
+* Brackets that follow each other are one type, written as in C: `Int32[4][8]` is 4 rows of 8 items, the same type as `Int32 m[4][8]`. A type
+  that has them is an item: `typedef Row = Int32[8]; Row[4]` is `Int32[4][8]` too. The brackets of an array (`Int32[]`) are another kind of
+  brackets: `Int32[4][]` is an array that has `Int32[4]` as its items (`typedef V4 = Int32[4]; Int32[4][] rows = new V4[2];`).
+* A param can be declared as `Int32 v[4]` or `Int32[4] v`; the value is passed **by value** (a copy: 16 bytes), as any struct. `ref Int32[4] v`
+  and `in` work as for any struct.
+* The length is a constant that is known when the type is written (see Limits); the item type can be a generic param: `T[3]` of
+  `class Bag<T>` is `Int32[3]` when T is `Int32`, the same type as the one that is written in the program.
+
+### How the compiler makes it
+
+One generic struct is made for each list of lengths (`__ap_inline_4<T>`, `__ap_inline_4_8<T>`), with the type of the items as its argument:
+`Int32[4]` is `__ap_inline_4<Int32>`, `Int32[4][8]` is `__ap_inline_4_8<Int32>` (its item is `__ap_inline_8<Int32>`, the row). They are made in the
+assembly that uses them, the first time that they are written (the types of System are not looked for in the assemblies that are used: an
+assembly that makes `Int32[4]` has its own). The members are those of the table above and, for more dimensions, those that follow.
+
 ## Passing it to a function
 
-The type of an inline array has no name that can be written in a parameter (`Int32 a[4]` is not a parameter), so a function that takes
-the items takes a **`Span<T>`** or a **`ReadOnlySpan<T>`**, and the variable is passed as it is:
+An inline array is passed **by value** as any struct (see above). A function that works on the items of a variable of the caller, or of any length,
+takes a **`Span<T>`** or a **`ReadOnlySpan<T>`**, and the variable is passed as it is:
 
 ```csharp
 static Int32 Sum(Span<Int32> s) { ... }
@@ -65,8 +100,7 @@ Span<Int32> sp = buf;          // a variable of the type Span<Int32>, too
 * A row of an array of more dimensions (`grid[1]`) is an inline array, it converts as well; `AsFlatSpan()` is the span of all the items.
 * The member of a value that a call returns (`Sum(Make().Data)`) is held in a temporary of the method, it lives while the method runs.
 * An overload of the exact type is the one that is called (`Over(Span<Int32>)` and `Over(Int32[])`: an inline array is not an array).
-* To pass the items **by value as a named type** (a copy of them, `ref`, `in`, a returned value, a generic argument `List<..>`), wrap them
-  in a struct: `struct Vec4 { public Int32 V[4]; }` is a type that has a name, it is copied, passed and returned as any struct.
+* To pass the items by value, as a named type (a copy of them, a returned value, a generic argument `List<..>`), use the type: `Int32[4]`.
 
 ## Size and name
 
@@ -120,6 +154,9 @@ more.
 ## Limits
 
 * The length must be known when the declaration is walked: a `const` that is declared later in another type may not be.
+* The struct of a list of lengths is made by the assembly that writes it first (the same name in two assemblies is two types): an assembly
+  that has `Int32[4]` in its public API gives the others a type that is not the `Int32[4]` that they write themselves. Take a `Span<Int32>` there.
+* The messages of the compiler show the made type (`__ap_inline_4_xxxx<Int32>`), not `Int32[4]`.
 * `buf[i]` is made inline by the compiler (a check of the index, and `address + i * size`, no call): in the interpreter it takes about
   twice the time of an array item (an array item is one fused instruction); the JIT is as fast as an array.
 * A `Span<T>` over an inline array of a local variable lives as long as the method; over a field, as long as the object (the span

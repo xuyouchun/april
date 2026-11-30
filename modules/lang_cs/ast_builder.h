@@ -678,7 +678,11 @@ namespace X_ROOT_NS::modules::lang_cs {
     ////////// ////////// ////////// ////////// //////////
     // param
 
-    __SimpleBuilder(param)
+    __Builder(param)
+
+        std::vector<ast_node_t *> __lengths;    // Int32 x[4][8]: the lengths that follow the name
+
+    __EndBuilder
 
     ////////// ////////// ////////// ////////// //////////
     // params

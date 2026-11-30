@@ -3152,12 +3152,35 @@ namespace X_ROOT_NS::modules::lang_cs {
                 break;
 
             case __AstValue(expression):
-                __This->set_child(__Type::__default_value__, node);
+                // Int32 x[4]: the length of an inline array, the same as the type Int32[4] x.
+                if (al::starts_with(args.flag, _T("length")))
+                    __lengths.push_back(node);
+                else
+                    __This->set_child(__Type::__default_value__, node);
                 break;
         }
     }
 
-    __OnCompleted(param, args) { }
+    __OnCompleted(param, args)
+    {
+        // Int32 x[4][8] is Int32[4][8] x: the node of the first brackets is the innermost of the tree of the type name.
+        if (!__lengths.empty() && __This->has_child(__Type::__type_name__))
+        {
+            ast_node_t * element = __This->child_at(__Type::__type_name__);
+
+            for (ast_node_t * length : __lengths)
+            {
+                auto * array_type = this->template __new_ast<array_type_name_ast_node_t>();
+                array_type->set_child(array_type_name_ast_node_t::__element_type_name__, element);
+                array_type->append_child(array_type_name_ast_node_t::__dimensions__, length);
+                array_type->on_commit();
+                element = array_type;
+            }
+
+            __This->set_child(__Type::__type_name__, element);
+            __lengths.clear();
+        }
+    }
 
     ////////// ////////// ////////// ////////// //////////
     // params

@@ -31,6 +31,14 @@ public class Struct : ValueType
 
 ////////// ////////// ////////// ////////// //////////
 
+// The base type of the inline arrays (Int32[4], Int32 buf[4]): the compiler makes a struct for each list of lengths, with the type of the
+// items as its generic arg, and gives it this base. Int32[4] and Int32[6] are different types.
+public class InlineArray : Struct
+{
+}
+
+////////// ////////// ////////// ////////// //////////
+
 [Internal]
 public class Enum : ValueType, IStringable
 {

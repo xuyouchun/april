@@ -2246,12 +2246,64 @@ namespace X_ROOT_NS::modules::compile {
         this->__walk_confirm(context);
     }
 
+    // Int32[4][8]: the brackets that follow each other are the lengths of one type, written as in C: the first ones are the outermost (4 rows
+    // of 8 items). The tree of the type name has the last brackets as its outermost node. Returns false when it is not an inline array;
+    // the lengths are in the order that they are written, and the type name is the one of the items.
+    static bool __split_inline_type_name(type_name_t * type_name, type_name_t *& item_type_name, std::vector<expression_t *> & exps)
+    {
+        array_type_name_t * node = dynamic_cast<array_type_name_t *>(type_name);
+        if (!is_inline_array_type_name(node))
+            return false;
+
+        exps.clear();
+
+        while (true)
+        {
+            exps.push_back(node->dimensions[0]);
+
+            array_type_name_t * inner = dynamic_cast<array_type_name_t *>(node->element_type_name);
+            if (inner == nullptr || !is_inline_array_type_name(inner))
+                break;
+
+            node = inner;
+        }
+
+        std::reverse(exps.begin(), exps.end());
+        item_type_name = node->element_type_name;
+
+        return item_type_name != nullptr;
+    }
+
     // Walks confirm step.
     bool array_type_name_ast_node_t::__walk_confirm(ast_walk_context_t & context)
     {
-        if (this->element_type_name != nullptr && this->type == nullptr)
-            this->type = __ascertain_type(context, (array_type_name_t *)this);
+        if (this->element_type_name == nullptr || this->type != nullptr)
+            return true;
 
+        // Int32[4]: the brackets have a length, the type is an inline array (see __make_inline_array_type).
+        type_name_t * item_type_name = nullptr;
+        std::vector<expression_t *> exps;
+
+        if (__split_inline_type_name(this, item_type_name, exps))
+        {
+            item_type_name->resolve(context);
+            type_t * item = to_type(item_type_name);
+
+            std::vector<int64_t> lengths;
+            if (item == nullptr || item->this_gtype() == gtype_t::unknown
+                    || !this->__eval_inline_lengths(context, exps, lengths, this, _str(item_type_name), true))
+            {
+                this->type = unknown_type_t::instance();
+                return true;
+            }
+
+            type_t * array_type = this->__make_inline_array_type(context, item, lengths, this, _str(item_type_name));
+            this->type = array_type != nullptr? array_type : unknown_type_t::instance();
+
+            return true;
+        }
+
+        this->type = __ascertain_type(context, (array_type_name_t *)this);
         return true;
     }
 
@@ -6805,13 +6857,6 @@ namespace X_ROOT_NS::modules::compile {
     ////////// ////////// ////////// ////////// //////////
     // defination_st
 
-    // The serial of the inline arrays of the locals of a type (each one has a struct of its own, named by it).
-    static int __next_inline_serial(general_type_t * host)
-    {
-        static std::map<general_type_t *, int> serials;
-        return serials[host]++;
-    }
-
     // Commits this node.
     void defination_st_ast_node_t::on_commit()
     {
@@ -6838,6 +6883,24 @@ namespace X_ROOT_NS::modules::compile {
         switch ((walk_step_t)step)
         {
             case walk_step_t::default_:
+                // Int32[2][3] m: the brackets of the type are the lengths of the variable, as in Int32 m[2][3] (the lengths of the variable
+                // are the outermost ones: Int32[4] m[2] is Int32 m[2][4]).
+                for (int index = 0, count = this->items.size(); index < count; index++)
+                {
+                    defination_statement_item_t * var_item = this->items[index];
+                    type_name_t * declared = var_item->type_name != nullptr?
+                            var_item->type_name : __to_eobject<type_name_t *>(__type_name__);
+
+                    type_name_t * item_type_name;
+                    std::vector<expression_t *> exps;
+
+                    if (__split_inline_type_name(declared, item_type_name, exps))
+                    {
+                        var_item->type_name = item_type_name;
+                        var_item->length_exps.insert(var_item->length_exps.end(), exps.begin(), exps.end());
+                    }
+                }
+
                 // Byte buf[4] = { 1, 2 }: the array of the initializer has the type of the items.
                 for (int index = 0, count = this->items.size(); index < count; index++)
                 {
@@ -6930,17 +6993,15 @@ namespace X_ROOT_NS::modules::compile {
 
             if (!inline_lengths.empty())
             {
-                method_t * owner_method = context.current_method();
-                general_type_t * host = (general_type_t *)context.current_type();
-                string_t detail = (owner_method != nullptr? _str(owner_method->name) + _T("_") : string_t()) + _str(var_item->name)
-                                    + _F(_T("_%1%"), host != nullptr? __next_inline_serial(host) : 0);
-                type_name_t * array_type_name = this->__make_inline_array_type(
-                    context, host, type_name, inline_lengths, detail, this, _str(var_item->name), owner_method
+                type_name->resolve(context);
+                type_t * array_type = this->__make_inline_array_type(
+                    context, to_type(type_name), inline_lengths, this, _str(var_item->name)
                 );
 
                 // The error is told: the variable is defined with the type of its items, the code that follows has no more errors of it.
-                if (array_type_name != nullptr)
+                if (array_type != nullptr)
                 {
+                    type_name_t * array_type_name = __new_obj<type_name_t>(array_type);
                     type_name = var_item->type_name = array_type_name;
 
                     // The items are zero each time the statement runs (a variable that has no value is not defined in the language, but the
@@ -7782,44 +7843,73 @@ namespace X_ROOT_NS::modules::compile {
             initializer->elements.push_back(item);
     }
 
-    // Makes the structs of an inline array.
-    type_name_t * __utils_t::__make_inline_array_type(ast_walk_context_t & context, general_type_t * host,
-            type_name_t * item_type_name, const std::vector<int64_t> & lengths, const string_t & detail, __el_t * element,
-            const string_t & display_name, method_t * method)
+    // The structs of the inline arrays that are made: one for each list of lengths (Int32[4][8] is __ap_inline_4_8<Int32>, its row Int32[8] is
+    // __ap_inline_8<Int32>) that has the type of the items as its generic param. The same type is the one of each place that writes it.
+    struct __inline_template_info_t
     {
-        if (host == nullptr || item_type_name == nullptr || lengths.empty())
+        general_type_t *        type;
+        std::vector<int64_t>    lengths;
+    };
+
+    static std::map<std::pair<assembly_t *, string_t>, __inline_template_info_t> __inline_templates;
+
+    // The lengths of the inline array that is the type (Int32[4][8]: 4, 8), and the type of its items (Int32); false when it is not one.
+    bool __utils_t::__inline_array_info(ast_walk_context_t & context, type_t * type, std::vector<int64_t> & lengths, type_t *& leaf)
+    {
+        if (type == nullptr || type->this_gtype() != gtype_t::generic)
+            return false;
+
+        generic_type_t * generic = (generic_type_t *)type;
+        if (generic->args.size() != 1)
+            return false;
+
+        for (auto & it : __inline_templates)
+        {
+            if (it.first.first == &context.assembly && it.second.type == (general_type_t *)generic->template_)
+            {
+                lengths = it.second.lengths;
+                leaf = generic->args[0];
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Makes the structs of an inline array, and returns its type: the struct of the lengths with the type of the items as its arg.
+    type_t * __utils_t::__make_inline_array_type(ast_walk_context_t & context, type_t * item_type,
+            const std::vector<int64_t> & lengths0, __el_t * element, const string_t & display_name)
+    {
+        if (item_type == nullptr || lengths0.empty())
             return nullptr;
 
-        string_t base_text = _str(item_type_name);
+        // Row[4] of the type Row = Int32[8] is Int32[4][8]: the same type as that is written by the lengths.
+        std::vector<int64_t> lengths = lengths0;
+        std::vector<int64_t> inner;
+        type_t * leaf = nullptr;
 
-        // The params of the type that has the variable, and those of the method that has it: the struct that is made for them is a type
-        // of its own that has the params (the nest types of a generic type are not supported by the runtime yet).
-        std::vector<generic_param_t *> generic_params;
-        if (host->params != nullptr)
+        if (this->__inline_array_info(context, item_type, inner, leaf))
         {
-            for (size_t k = 0; k < host->params->size(); k++)
-                generic_params.push_back(host->param_at(k));
+            lengths.insert(lengths.end(), inner.begin(), inner.end());
+            item_type = leaf;
         }
 
-        if (method != nullptr && method->generic_params != nullptr)
+        int64_t all = 1;
+        for (int64_t length : lengths)
         {
-            for (generic_param_t * gp : *method->generic_params)
-                generic_params.push_back(gp);
+            all *= length;
+            if (length < 1 || all > 1048576)
+            {
+                this->__log(element, __c_t::inline_array_length_invalid, display_name);
+                return nullptr;
+            }
         }
 
-        bool is_generic_host = !generic_params.empty();
+        const string_t base_text = _T("TItem");
+        const string_t generic_text = _T("<TItem>");
 
-        string_t generic_text;
-        for (generic_param_t * gp : generic_params)
-            generic_text += (generic_text.empty()? _T("<") : _T(", ")) + _str(gp->name);
-
-        if (!generic_text.empty())
-            generic_text += _T(">");
-
-        // Int32 m[4][8]: the struct of the last dimension has the Int32 items, the one of the dimension before it has that struct as its
-        // item, and so on (the memory is one block, the rows follow each other).
+        general_type_t * first = nullptr;
         string_t item_text = base_text;
-        type_name_t * result = nullptr;
 
         for (size_t level = lengths.size(); level-- > 0; )
         {
@@ -7832,9 +7922,22 @@ namespace X_ROOT_NS::modules::compile {
 
             string_t total = _F(_T("%1%"), total_length);
 
-            string_t level_detail = level == 0? detail : detail + _F(_T("_r%1%"), (int)level);
-            string_t type_name = to_generated_name(_T("inline"), level_detail, is_generic_host? host->to_identity() : _str(host->name));
+            string_t detail;
+            for (size_t k = level; k < lengths.size(); k++)
+                detail += (k > level? string_t(_T("_")) : string_t()) + _F(_T("%1%"), lengths[k]);
+
+            string_t type_name = to_generated_name(_T("inline"), detail, string_t());
             string_t self_name = type_name + generic_text;
+
+            auto key = std::make_pair(&context.assembly, type_name);
+            auto found = __inline_templates.find(key);
+
+            if (found != __inline_templates.end())
+            {
+                first = found->second.type;
+                item_text = self_name;
+                continue;
+            }
 
             // The array of the items of all the dimensions (Int32[], Int32[][]), and the expression that makes its first level.
             string_t jagged = base_text;
@@ -7845,9 +7948,9 @@ namespace X_ROOT_NS::modules::compile {
             for (size_t k = 1; k < depth; k++)
                 jagged_new += _T("[]");
 
-            // The struct has the item (the type name of the user is its type) and the members that are made by code: the length, and the
-            // indexer that gives the address of an item (ref), checked.
-            string_t text = _T("public struct ") + type_name + generic_text + _T(" { public ") + item_text + _T(" __ap_item; ")
+            // The struct has the item and the members that are made by code: the length, and the indexer that gives the address of an
+            // item (ref), checked.
+            string_t text = _T("public struct ") + type_name + generic_text + _T(" : System.InlineArray { public ") + item_text + _T(" __ap_item; ")
                 + _T("public Int32 Length { get { return ") + N + _T("; } } ")
                 + _T("public ref ") + item_text + _T(" this[Int32 index] { get { ")
                 + _T("if (index < 0 || index >= ") + N + _T(") throw new System.OutOfRangeException(); ")
@@ -7916,31 +8019,25 @@ namespace X_ROOT_NS::modules::compile {
 
             this->__mark_generated_type(context, type);
 
-            if (!is_generic_host)
-                host->nest_types.push_back((type_t *)node);
+            {
+                __inline_template_info_t info;
+                info.type = type;
+                info.lengths.assign(lengths.begin() + level, lengths.end());
+                __inline_templates[key] = info;
+            }
 
             auto * layer = context.enter_type_level();
             node->on_walk(context, (int)walk_step_t::default_, nullptr);
             context.leave_type_level(layer);
 
-            if (!is_generic_host)
-            {
-                result = __new_obj<type_name_t>((type_t *)node);
-            }
-            else
-            {
-                // The type that the variable has is the struct with the params that the variable sees.
-                type_collection_t args;
-                for (generic_param_t * gp : generic_params)
-                    args.push_back((type_t *)gp);
-
-                result = __new_obj<type_name_t>((type_t *)__XPool.new_generic_type(type, args, nullptr));
-            }
-
+            first = type;
             item_text = self_name;
         }
 
-        return result;
+        type_collection_t args;
+        args.push_back(item_type);
+
+        return (type_t *)__XPool.new_generic_type(first, args, nullptr);
     }
 
     // Gives the attribute CompilerGenerated to a member that the compiler makes.
@@ -11331,6 +11428,18 @@ namespace X_ROOT_NS::modules::compile {
         std::vector<expression_t *> length_exps;
         this->each_child<expression_t *>(__length__, [&](expression_t * exp) { length_exps.push_back(exp); });
 
+        // Int32[2][3] m: the brackets of the type are the lengths of the field, as in Int32 m[2][3].
+        {
+            type_name_t * item_type_name;
+            std::vector<expression_t *> exps;
+
+            if (__split_inline_type_name(this->type_name, item_type_name, exps))
+            {
+                this->type_name = item_type_name;
+                length_exps.insert(length_exps.end(), exps.begin(), exps.end());
+            }
+        }
+
         // JsonNode?[] items = { 1, "x" }: the items are of the type of the elements of the array that the field is.
         if (length_exps.empty())
         {
@@ -11376,13 +11485,13 @@ namespace X_ROOT_NS::modules::compile {
             if (!length_exps.empty() && this->type_name != nullptr
                     && this->__eval_inline_lengths(context, length_exps, inline_lengths, __name_el, _str(this->name), true))
             {
-                type_name_t * array_type_name = this->__make_inline_array_type(
-                    context, (general_type_t *)context.current_type(), this->type_name,
-                    inline_lengths, _str(this->name), __name_el, _str(this->name)
+                this->type_name->resolve(context);
+                type_t * array_type = this->__make_inline_array_type(
+                    context, to_type(this->type_name), inline_lengths, __name_el, _str(this->name)
                 );
 
-                if (array_type_name != nullptr)
-                    this->type_name = array_type_name;
+                if (array_type != nullptr)
+                    this->type_name = __new_obj<type_name_t>(array_type);
             }
 
             variable_defination_t vd(this->__context, context, (field_t *)this);

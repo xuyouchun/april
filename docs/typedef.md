@@ -9,6 +9,7 @@ typedef Num = Int32;
 typedef Names = List<String>;
 typedef Ints = Int32[];
 typedef Lower = Base;                      // class Derived : Lower { }
+typedef Vec4 = Int32[4];                   // an inline array (see inline-arrays.md): Vec4 v; Vec4[2] is Int32[2][4]
 ```
 
 The type is written with the names that are seen where the typedef is declared (the namespaces that are used, the other
