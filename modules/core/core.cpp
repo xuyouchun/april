@@ -2280,6 +2280,25 @@ namespace X_ROOT_NS::modules::core {
             return type;
         }
 
+        // A constant that is calculated from the params (N + 1): the params are replaced by what they are, it is calculated.
+        if (type->this_gtype() == gtype_t::const_expr)
+        {
+            const_expr_type_t * expr = (const_expr_type_t *)type;
+
+            const_expr_value_t value = const_expr::of_type(type, [this](type_t * param) -> type_t * {
+                name_t name = ((generic_param_t *)param)->name;
+                type_t * found = __search_type(*__template()->generic_params, args, name);
+
+                if (found == nullptr && is_generic(host_type))
+                    found = ((generic_type_t *)host_type)->type_at(name);
+
+                return found;
+            });
+
+            type_t * result = const_expr::to_type(value, expr->value_vtype);
+            return result != nullptr? result : type;
+        }
+
         if (has_generic_params(type))
         {
             generic_type_t * generic_type = (generic_type_t *)type;
@@ -4778,6 +4797,10 @@ namespace X_ROOT_NS::modules::core {
                 arg_type = ((array_type_t *)arg_type)->element_type;
 
             if (is_generic_param(arg_type))
+                return true;
+
+            // A constant that is calculated from params (N + 1) has them.
+            if (arg_type != nullptr && arg_type->this_gtype() == gtype_t::const_expr)
                 return true;
 
             if (has_generic_params(arg_type))

@@ -7057,11 +7057,11 @@ namespace X_ROOT_NS::modules::compile {
     }
 
     // The param of the declaration (that is a constant) that the name is; null for the others.
-    type_t * generic_arg_ast_node_t::__value_param_of_name(ast_walk_context_t & context, name_t name)
+    static type_t * __value_param_named(ast_context_t & cctx, ast_walk_context_t & context, name_t name)
     {
         try
         {
-            type_t * type = ascertain_type(this->__context, context, name);
+            type_t * type = ascertain_type(cctx, context, name);
             if (type != nullptr && type->this_gtype() == gtype_t::generic_param && ((generic_param_t *)type)->is_value())
                 return type;
         }
@@ -7072,20 +7072,26 @@ namespace X_ROOT_NS::modules::compile {
     }
 
     // Returns whether the expression has a param of the declaration that is a constant.
-    bool generic_arg_ast_node_t::__has_value_param(ast_walk_context_t & context, expression_t * exp)
+    static bool __has_value_param_in(ast_context_t & cctx, ast_walk_context_t & context, expression_t * exp)
     {
         if (exp == nullptr)
             return false;
 
         if (exp->this_family() == expression_family_t::name)
-            return __value_param_of_name(context, ((name_expression_t *)exp)->name) != nullptr;
+        {
+            name_expression_t * name_exp = (name_expression_t *)exp;
+            if (name_exp->expression_type == name_expression_type_t::generic_value)
+                return true;
+
+            return __value_param_named(cctx, context, name_exp->name) != nullptr;
+        }
 
         switch (exp->this_family())
         {
             case expression_family_t::expressions: case expression_family_t::unitary: case expression_family_t::binary:
                 for (size_t k = 0, count = exp->expression_count(); k < count; k++)
                 {
-                    if (__has_value_param(context, exp->expression_at(k)))
+                    if (__has_value_param_in(cctx, context, exp->expression_at(k)))
                         return true;
                 }
                 return false;
@@ -7095,12 +7101,13 @@ namespace X_ROOT_NS::modules::compile {
         }
     }
 
-    // The value of the expression that has params: the canonical form.
-    const_expr_value_t generic_arg_ast_node_t::__expr_value(ast_walk_context_t & context, expression_t * exp, bool & told)
+    // The value of the expression that has params: the canonical form; null when it is not one (report is called once).
+    static const_expr_value_t __value_of_expression(ast_context_t & cctx, ast_walk_context_t & context, expression_t * exp,
+                                                    const std::function<void ()> & report, bool & told)
     {
         auto invalid = [&]() -> const_expr_value_t {
             if (!told)
-                this->__log(this, __c_t::generic_value_expected, _str(exp));
+                report();
 
             told = true;
             return nullptr;
@@ -7112,13 +7119,18 @@ namespace X_ROOT_NS::modules::compile {
         switch (exp->this_family())
         {
             case expression_family_t::expressions:
-                return exp->expression_count() == 1? __expr_value(context, exp->expression_at(0), told) : invalid();
+                return exp->expression_count() == 1? __value_of_expression(cctx, context, exp->expression_at(0), report, told) : invalid();
 
-            case expression_family_t::name:
-                if (type_t * param = __value_param_of_name(context, ((name_expression_t *)exp)->name))
+            case expression_family_t::name: {
+                name_expression_t * name_exp = (name_expression_t *)exp;
+                if (name_exp->expression_type == name_expression_type_t::generic_value && name_exp->type != nullptr)
+                    return const_expr::param(name_exp->type);
+
+                if (type_t * param = __value_param_named(cctx, context, name_exp->name))
                     return const_expr::param(param);
 
                 break;
+            }
 
             case expression_family_t::unitary: {
                 unitary_expression_t * unitary = (unitary_expression_t *)exp;
@@ -7127,7 +7139,7 @@ namespace X_ROOT_NS::modules::compile {
                 if (op != operator_t::minus && op != operator_t::positive && op != operator_t::bit_not)
                     return invalid();
 
-                const_expr_value_t operand = __expr_value(context, unitary->exp(), told);
+                const_expr_value_t operand = __value_of_expression(cctx, context, unitary->exp(), report, told);
                 const_expr_value_t result = const_expr::unary(op, operand);
                 return result != nullptr? result : (operand != nullptr? invalid() : nullptr);
             }
@@ -7141,8 +7153,8 @@ namespace X_ROOT_NS::modules::compile {
                     case operator_t::add: case operator_t::sub: case operator_t::mul: case operator_t::div: case operator_t::mod:
                     case operator_t::left_shift: case operator_t::right_shift:
                     case operator_t::bit_and: case operator_t::bit_or: case operator_t::bit_xor: {
-                        const_expr_value_t left = __expr_value(context, binary->expression_at(0), told);
-                        const_expr_value_t right = __expr_value(context, binary->expression_at(1), told);
+                        const_expr_value_t left = __value_of_expression(cctx, context, binary->expression_at(0), report, told);
+                        const_expr_value_t right = __value_of_expression(cctx, context, binary->expression_at(1), report, told);
                         const_expr_value_t result = const_expr::binary(op, left, right);
                         return result != nullptr? result : (left != nullptr && right != nullptr? invalid() : nullptr);
                     }
@@ -7157,18 +7169,35 @@ namespace X_ROOT_NS::modules::compile {
         }
 
         // An operator that is not of numbers (N < 3), or a name that is not a param, with params in it.
-        if (__has_value_param(context, exp))
+        if (__has_value_param_in(cctx, context, exp))
             return invalid();
 
         // A constant: the compiler calculates it.
         if (!exp->walked)
-            walk_expression(this->__context, context, exp);
+            walk_expression(cctx, context, exp);
 
         cvalue_t value = exp->execute();
         if (is_nan(value) || !is_number(value))
             return invalid();
 
         return const_expr::constant((int64_t)value);
+    }
+
+    type_t * generic_arg_ast_node_t::__value_param_of_name(ast_walk_context_t & context, name_t name)
+    {
+        return __value_param_named(this->__context, context, name);
+    }
+
+    bool generic_arg_ast_node_t::__has_value_param(ast_walk_context_t & context, expression_t * exp)
+    {
+        return __has_value_param_in(this->__context, context, exp);
+    }
+
+    const_expr_value_t generic_arg_ast_node_t::__expr_value(ast_walk_context_t & context, expression_t * exp, bool & told)
+    {
+        return __value_of_expression(this->__context, context, exp, [&]() {
+            this->__log(this, __c_t::generic_value_expected, _str(exp));
+        }, told);
     }
 
     // The value of the expression is the type of the argument (the constant).
@@ -8625,6 +8654,28 @@ namespace X_ROOT_NS::modules::compile {
             if (param != nullptr)
             {
                 args.push_back(param);
+                continue;
+            }
+
+            // Byte limbs[(Size + 63) / 64]: an expression of the params that are constants: the length is calculated when the type is instantiated.
+            if (__has_value_param_in(this->__context, context, exp))
+            {
+                bool told = false;
+                const_expr_value_t value = __value_of_expression(this->__context, context, exp, [&]() {
+                    if (report)
+                        this->__log(element, __c_t::inline_array_length_invalid, display_name);
+                }, told);
+
+                type_t * type = value == nullptr? nullptr : const_expr::to_type(value, vtype_t::int32_);
+                if (type == nullptr)
+                {
+                    if (value != nullptr && report)
+                        this->__log(element, __c_t::inline_array_length_invalid, display_name);
+
+                    return false;
+                }
+
+                args.push_back(type);
                 continue;
             }
 
@@ -10275,7 +10326,8 @@ namespace X_ROOT_NS::modules::compile {
             method_t * template_ = generic_method->template_;
             _A(template_ != nullptr);
 
-            if (template_->constraints != nullptr && template_->constraints->size() > 0)
+            // (A method of another assembly keeps the condition on the values of its params, not the constraints that are written.)
+            if ((template_->constraints != nullptr && template_->constraints->size() > 0) || template_->value_constraint != nullptr)
                 __check_generic_constraints(this->__context, context, generic_method,
                                                                     (ast_node_t *)this);
         }

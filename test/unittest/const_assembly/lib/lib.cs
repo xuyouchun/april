@@ -20,6 +20,18 @@ namespace Geo
 
     public struct Gen<T> { public T V; public Int32 Count; }
 
+    // A private typedef of the type is used in its public members: the signatures have the type that it is.
+    public struct Own<Int32 N> where N >= 1 and N <= 100
+    {
+        typedef TSelf = Own<N>;
+
+        public Int32 V;
+
+        public static TSelf Make(Int32 v) { TSelf r; r.V = v; return r; }
+
+        public TSelf Twice() { TSelf r; r.V = V * 2; return r; }
+    }
+
     public class Util
     {
         public static Int32 Total<Int32 N>() where N >= 0 and N <= 1000

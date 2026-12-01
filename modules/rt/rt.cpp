@@ -4493,6 +4493,7 @@ namespace X_ROOT_NS::modules::rt {
         analyzer.get_prototype(template_, &prototype);
 
         rt_method_base_t * found = nullptr;
+        rt_type_t * found_type = nullptr;
         for (rt_type_t * type = receiver; type != nullptr && found == nullptr;
                                                             type = type->get_base_type(env))
         {
@@ -4502,11 +4503,20 @@ namespace X_ROOT_NS::modules::rt {
                 if (m->is_static() && m->compare_to(env, prototype, &type_gp))
                 {
                     found = m;
+                    found_type = type;
                     return false;
                 }
 
                 return true;
             });
+        }
+
+        // The method of a generic type is the one of its instance (Num<Int32>, UInt<24>).
+        if (found != nullptr && own_count == 0 && found_type->get_kind() == rt_type_kind_t::generic
+                && found->this_type() == rt_member_type_t::general)
+        {
+            assembly_analyzer_t found_analyzer(env, found->get_assembly());
+            return found_analyzer.to_generic_method(static_cast<rt_method_t *>(found), found_type);
         }
 
         // A generic method of the type is made for the arguments of the call.

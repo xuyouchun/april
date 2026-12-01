@@ -20,6 +20,9 @@ class Program
 
         Console.WriteLine(Util.Total<2>());
 
+        Own<3> own = Own<3>.Make(4).Twice();
+        Console.WriteLine(own.V);
+
         // The fields of a generic type of a library.
         Gen<Int32> g;
         g.V = 7;

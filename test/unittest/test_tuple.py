@@ -46,4 +46,4 @@ class TestConstAssembly:
         for mode in (['--interpret'], []):
             code, output = run('run', *mode, os.path.join(str(tmp_path), 'app.apl'))
             assert code == 0, output
-            assert output.split('\n')[:-1] == ['16 18', '16', '16', '9 text'], output
+            assert output.split('\n')[:-1] == ['16 18', '16', '16', '8', '9 text'], output

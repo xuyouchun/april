@@ -64,6 +64,29 @@ namespace X_ROOT_NS::modules::compile {
 
     // Returns whether the expression is a variable (a param, a local, a field) whose value is
     // a generic param: it is the address of the value.
+    // Box<T> (the instance whose args are the params of the template) and the template Box<T> are the same type.
+    static bool __is_instance_of_itself(type_t * instance, type_t * template_type)
+    {
+        if (instance == nullptr || template_type == nullptr || instance->this_gtype() != gtype_t::generic
+                || template_type->this_gtype() != gtype_t::general)
+            return false;
+
+        generic_type_t * generic = (generic_type_t *)instance;
+        general_type_t * template_ = (general_type_t *)template_type;
+
+        if (generic->template_ != template_ || generic->args.size() != template_->params_count())
+            return false;
+
+        for (size_t k = 0; k < generic->args.size(); k++)
+        {
+            type_t * arg = (type_t *)generic->args[k];
+            if (arg == nullptr || arg->this_gtype() != gtype_t::generic_param || ((generic_param_t *)arg)->name != template_->param_at(k)->name)
+                return false;
+        }
+
+        return true;
+    }
+
     static bool __is_generic_value_variable(expression_t * exp)
     {
         if (exp == nullptr || exp->this_family() != expression_family_t::name)
@@ -3407,7 +3430,8 @@ namespace X_ROOT_NS::modules::compile {
                 }
                 else
                 {
-                    if (type1 != type2)
+                    // The type of this in a generic type is the template, the type that is written is the instance that has its own params: the same.
+                    if (type1 != type2 && !__is_instance_of_itself(type1, type2))
                     {
                         __Failed("Custom struct assign failed, cannot assign '%1%' to '%2%'",
                                                                             type2, type1);
@@ -6666,8 +6690,11 @@ namespace X_ROOT_NS::modules::compile {
         {
             // (A value of a generic param is what the param is when the code runs: it is not converted here.)
             type_t * type = variable->property->get_method->get_type();
-            if (type_t * element = ref_element_type(type))
-                type = element;
+
+            // (The value that a getter of ref T reads from its address is already converted: see __append_ref_call_value.)
+            type_t * ref_element = ref_element_type(type);
+            if (ref_element != nullptr)
+                type = ref_element;
 
             if (type != nullptr && !is_generic_param(type) && is_value_type(type))
             {
@@ -6679,7 +6706,7 @@ namespace X_ROOT_NS::modules::compile {
 
                 if (env.dtype == xil_type_t::object && is_number)
                     pool.append<x_push_box_xil_t>(__ref_of(ctx, type));
-                else
+                else if (ref_element == nullptr)
                     __try_append_convert_xil(pool, type, env.dtype);
             }
         }
@@ -7228,8 +7255,25 @@ namespace X_ROOT_NS::modules::compile {
 
                 // The struct that this is is used as a value (Sum(this), (Int64)this, return this): it is copied to the destination
                 // that is below, as the value of a variable is.
-                if (is_custom_struct(method->host_type) && !__is_generic_definition(method->host_type) && __need_object_copy(this))
-                    __append_object_copy_xil(ctx, pool, method->host_type, xil_copy_kind_t::reverse);
+                if (is_custom_struct(method->host_type) && __need_object_copy(this))
+                {
+                    // In a generic struct the copy is of its instance that has its own params as the arguments (the runtime makes it of the arguments of
+                    // the instance that runs), not of the template.
+                    type_t * copy_type = method->host_type;
+
+                    if (__is_generic_definition(copy_type))
+                    {
+                        general_type_t * template_ = (general_type_t *)copy_type;
+                        type_collection_t args;
+
+                        for (generic_param_t * param : *template_->params)
+                            args.push_back((type_t *)param);
+
+                        copy_type = (type_t *)__XPool.new_generic_type(template_, args, template_->host_type);
+                    }
+
+                    __append_object_copy_xil(ctx, pool, copy_type, xil_copy_kind_t::reverse);
+                }
             }
             else
             {

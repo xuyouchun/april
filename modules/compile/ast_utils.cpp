@@ -998,8 +998,16 @@ namespace X_ROOT_NS::modules::compile {
                     value_type = to_type(param->value_type_name);
                 }
 
+                // The type of the param is not known yet (the types of the assembly that has the declaration are being made): the argument that is
+                // calculated from params (N + 1) keeps the type that it has, it is Int32.
                 vtype_t vtype = value_type == nullptr? vtype_t::__unknown__ : value_type->this_vtype();
-                if (!is_integer_vtype(vtype) && vtype != vtype_t::bool_ && vtype != vtype_t::char_)
+
+                bool valid_vtype = is_integer_vtype(vtype) || vtype == vtype_t::bool_ || vtype == vtype_t::char_;
+
+                if (!valid_vtype && arg->this_gtype() == gtype_t::const_expr)
+                    continue;
+
+                if (!valid_vtype)
                     throw _E(ascertain_type_error_t::generic_value_type_not_supported);
 
                 // A constant that is calculated from the params of the declaration (N + 1): it takes the type of the param, its value is known when

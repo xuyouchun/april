@@ -18,8 +18,11 @@ class Program
     {
         try
         {
-            Tuple<int, int> myTuple = new Tuple<int, int>(5, 10);
-            Console.WriteLine(myTuple.Item1); // Output: 5
+            typedef Int = System.Numerics.Int<360>;
+            Int a = 10, b = 20;
+            Int c = a + b;
+
+            Console.WriteLine($"The sum of {a} and {b} is {c}");
         }
         catch (Exception ex)
         {

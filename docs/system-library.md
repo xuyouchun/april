@@ -13,7 +13,8 @@ ref-returns.md). Each item has a test in `test/unittest/core_lib/System/` (or `c
 | `Complex` | two Doubles: the operators, `Exp Log Pow Sqrt Sin Cos Tan Sinh ... Asin Acos Atan`, `FromPolarCoordinates` |
 | `BigInteger` | any size: `+ - * / % << >> & \| ^ ~`, `DivRem`, `Pow`, `ModPow`, `GreatestCommonDivisor`, `Parse`, `ToString("D" / "X")`, bytes; Karatsuba and Knuth D |
 | `Int128`, `UInt128` | 128 bit integers (they wrap), the same operators, `Parse`, `ToString("X")`, bits |
-| `Int256`, `UInt256` | 256 bit integers made of two `UInt128` (they wrap), the same operators and functions as the 128 bit ones |
+| `Int256`, `UInt256` | 256 bit integers made of two `UInt128` (they wrap), the same operators and functions as the 128 bit ones |
+| `Int<Size>`, `UInt<Size>` (`System.Numerics`) | integers of any width from 1 to 65536 bits (`Int<24>`, `UInt<100>`), made of 64 bit limbs (they wrap), the operators of the other integers, `Resize<M>()`, `AddWithOverflow`, `Parse`, `ToString("D" / "X" / "B")`, bits: see [bit-integers.md](bit-integers.md) |
 | `Decimal` | as .NET has it: a 96 bit mantissa, a sign and a scale 0 to 28 (`1.50m` keeps its zero); `+ - *` keep the digits and round to the even when they do not fit, `/` gives all the digits that the mantissa has room for (`1m / 3m` is `0.3333333333333333333333333333m`), `Round` with `MidpointRounding`, `GetBits`, `(Decimal)double` with 15 digits |
 | `BitOperations` | `PopCount LeadingZeroCount TrailingZeroCount Log2 IsPow2 RoundUpToPowerOf2 RotateLeft RotateRight` |
 | `BitConverter` | the bytes and the bits of the numbers (`DoubleToInt64Bits`: natives `Math_DoubleToBits`) |
