@@ -201,9 +201,15 @@ namespace X_ROOT_NS::modules::core {
 
         // Resource.
         resource            =   34,
-        
+
+        // The type of a constant that is a generic argument (4 of InlineArray<Int32, 4>).
+        const_value_type    =   35,
+
+        // A node of the condition on the values of the generic params that are constants (where N >= 0).
+        generic_constraint_node = 36,
+
         // Vesion1 assembly.
-        __V1 = resource,
+        __V1 = generic_constraint_node,
 
     X_ENUM_END
 
@@ -237,6 +243,9 @@ namespace X_ROOT_NS::modules::core {
 
         // Typedef param.
         type_def_param,
+
+        // The type of a constant that is a generic argument.
+        const_value,
 
     X_ENUM_END
 
@@ -933,6 +942,8 @@ namespace X_ROOT_NS::modules::core {
         ref_t           type_defs;          // Typedefs
         ref_t           nest_types;         // Nest types.
         uint32_t        inline_length;      // The length of an inline array (a struct of one field repeated), 0 for the others.
+        ref_t           value_constraint;   // The nodes of the condition on the values of the generic params that are constants.
+        res_t           value_constraint_text;  // The condition as it is written.
 
     __EndDefineMt(type)
 
@@ -958,6 +969,35 @@ namespace X_ROOT_NS::modules::core {
         dimension_t     dimension;          // Dimension.
 
     __EndDefineMt(array_type)
+
+    ////////// ////////// ////////// ////////// //////////
+    // mt_const_value_type_t
+
+    // Metadata: const_value_type
+    __DefineMt(const_value_type, const_value_type_t *, (int)mt_type_extra_t::const_value)
+
+        uint8_t         value_vtype;        // The type of the value (vtype_t).
+        int64_t         value;              // The value.
+        ref_t           enum_type;          // The enum when the value is an item of one, null for the others.
+        ref_t           expr_nodes;         // A constant that is calculated from generic params (N + 1): the nodes of its expression (generic_constraint_node).
+        ref_t           expr_params;        // The generic params that the expression has (generic_argument), by the indexes of the nodes.
+
+    __EndDefineMt(const_value_type)
+
+    ////////// ////////// ////////// ////////// //////////
+    // mt_generic_constraint_node_t
+
+    // Metadata: generic_constraint_node
+    __DefineMt(generic_constraint_node, value_constraint_node_t *)
+
+        uint8_t         kind;               // The kind of the node (constant, param, unary, binary).
+        int32_t         op;                 // The operator.
+        int64_t         value;              // The constant.
+        int32_t         param;              // The index of the param.
+        int32_t         left;               // The operands: the indexes of the nodes of the condition.
+        int32_t         right;
+
+    __EndDefineMt(generic_constraint_node)
 
     ////////// ////////// ////////// ////////// //////////
     // mt_member_extra_t
@@ -1114,6 +1154,8 @@ namespace X_ROOT_NS::modules::core {
         method_trait_t  trait;              // Method trait.
         uint8_t         nullable;           // The type is annotated with ?: it can be null.
         res_t           item_names;         // The names of the items of a tuple type: "Number,Str".
+        ref_t           value_constraint;   // The nodes of the condition on the values of the generic params that are constants.
+        res_t           value_constraint_text;  // The condition as it is written.
 
     __EndDefineMt(method)
 
@@ -1254,6 +1296,7 @@ namespace X_ROOT_NS::modules::core {
         res_t           name;               // Param name
         ref_t           attributes;         // Param attributes.
         __param_type_t  param_type;         // Param type.
+        ref_t           value_type;         // The type of the value of a param that is a constant (Int32 N), null for a type.
 
     __EndDefineMt(generic_param)
 

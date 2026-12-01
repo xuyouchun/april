@@ -254,6 +254,10 @@ namespace X_ROOT_NS::modules::compile {
         // A param of an alias is not used.
         X_D(type_def_param_unused, _T("the param \"%1%\" of the typedef \"%2%\" is not used by the type that it names"))
 
+        // where N > 5 and N < 3.
+        X_D(generic_value_constraint_unsatisfiable,
+            _T("no values satisfy the condition on the values of the generic params (where %1%): nothing can be instantiated from the declaration"))
+
         // ---- AP0100 - AP0199: malformed code (names, missing parts, things that are not allowed there).
 
         // Name empty.
@@ -841,12 +845,34 @@ namespace X_ROOT_NS::modules::compile {
             _T("the enum \"%1%\" is nested in a generic type: it is not supported yet, write it outside of the type"))
 
         X_D(inline_array_length_invalid,
-            _T("the length of the inline array \"%1%\" must be a constant integer from 1 to 1048576 (and at most that many items in all of its dimensions)"))
+            _T("the length of the inline array \"%1%\" must be a constant integer from 0 to 1048576 (and at most that many items in all of its dimensions)"))
 
         // Int32 m[2][3] = { {1, 2, 3}, {4, 5, 6} }.
         // new A(null) of two constructors that fit it.
         X_D(constructor_call_ambiguous,
             _T("the call of a constructor of \"%1%\" is ambiguous for (%2%): more than one constructor fits the arguments"))
+
+        // Generic params that are constants (Int32 N).
+        X_D(generic_value_expected,
+            _T("the generic param of \"%1%\" is a constant: its argument must be a constant (Foo<4>), not a type"))
+
+        X_D(generic_type_expected,
+            _T("the generic param of \"%1%\" is a type: its argument must be a type, not a constant"))
+
+        X_D(generic_value_out_of_range,
+            _T("the constant that is the argument of \"%1%\" does not fit the type of the generic param"))
+
+        X_D(generic_value_type_not_supported,
+            _T("the type of a generic param that is a constant must be a number, Bool or Char (in \"%1%\")"))
+
+        X_D(generic_value_constraint_violated,
+            _T("\"%1%\" does not satisfy the condition on the values of its generic params: where %2%"))
+
+        X_D(generic_value_constraint_unproven,
+            _T("cannot prove that \"%1%\" satisfies the condition on the values of its generic params (where %2%): \"%3%\" is not told by the conditions of the declaration that has them; write it in its where clause"))
+
+        X_D(generic_value_constraint_invalid,
+            _T("the condition on the values of the generic params must be made of the params that are constants and of constants: %1%"))
 
         X_D(inline_array_initializer_shape,
             _T("the initializer of the inline array \"%1%\" has not its shape: a list of braces for each dimension but the last, no more items than its lengths"))
@@ -1864,6 +1890,266 @@ namespace X_ROOT_NS::modules::compile {
         return false;
     }
 
+    // The range of the values of a generic param that is a constant, by its type.
+    static void __value_range_of_param(generic_param_t * param, int64_t & low, int64_t & high)
+    {
+        type_t * value_type = to_type(param->value_type_name);
+        vtype_t vtype = value_type == nullptr? vtype_t::__unknown__ : value_type->this_vtype();
+
+        if (vtype == vtype_t::bool_)
+        {
+            low = 0, high = 1;
+            return;
+        }
+
+        int bits = (int)get_vtype_size(vtype) * 8;
+        if (bits <= 0 || bits > 64)
+        {
+            low = INT64_MIN / 4, high = INT64_MAX / 4;
+            return;
+        }
+
+        if (is_unsigned_vtype(vtype))
+            low = 0, high = bits >= 63? INT64_MAX / 4 : ((int64_t)1 << bits) - 1;
+        else
+            low = bits >= 63? INT64_MIN / 4 : -((int64_t)1 << (bits - 1)), high = bits >= 63? INT64_MAX / 4 : ((int64_t)1 << (bits - 1)) - 1;
+    }
+
+    // Builds the condition on the values of the generic params that are constants (where N >= 0 and N <= 100, where N % M == 0) from the expressions of
+    // the where clauses: the names of the params that are constants, the constants (that the compiler calculates), the operators of numbers, of
+    // comparison and of logic. The where clauses of a declaration are joined by and.
+    class __value_constraint_builder_t
+    {
+    public:
+        __value_constraint_builder_t(ast_context_t & cctx, ast_walk_context_t & wctx, generic_params_t * params)
+            : __cctx(cctx), __wctx(wctx), __params(params)
+        { }
+
+        // The condition; null when there is none, or when one of the expressions is not valid (it is told).
+        value_constraint_t * build(generic_constraints_t * constraints)
+        {
+            if (constraints == nullptr)
+                return nullptr;
+
+            __result = nullptr;
+            int root = -1;
+
+            for (generic_constraint_t * constraint : *constraints)
+            {
+                if (constraint->value_expression == nullptr)
+                    continue;
+
+                if (__result == nullptr)
+                    __result = __XPool.new_obj<value_constraint_t>();
+
+                __element = constraint;
+                int node = __build(constraint->value_expression);
+                if (node < 0)
+                    return nullptr;
+
+                root = root < 0? node : __result->add_binary(operator_t::logic_and, root, node);
+                __result->text += (__result->text.empty()? string_t() : string_t(_T(" and "))) + _str(constraint->value_expression);
+                __first = __first == nullptr? constraint : __first;
+            }
+
+            __warn_unsatisfiable();
+            return __result;
+        }
+
+    private:
+        ast_context_t &         __cctx;
+        ast_walk_context_t &    __wctx;
+        generic_params_t *      __params;
+        value_constraint_t *    __result = nullptr;
+        generic_constraint_t *  __element = nullptr;
+        generic_constraint_t *  __first = nullptr;
+
+        // No values satisfy the condition: a mistake (where N > 5 and N < 3). It is told only when it is proved.
+        void __warn_unsatisfiable()
+        {
+            if (__result == nullptr || __result->empty() || __params == nullptr || __first == nullptr)
+                return;
+
+            value_proof_t proof;
+            std::vector<value_proof_t::var_t> vars;
+
+            for (generic_param_t * param : *__params)
+            {
+                if (!param->is_value())
+                {
+                    vars.push_back(nullptr);
+                    continue;
+                }
+
+                int64_t low, high;
+                __value_range_of_param(param, low, high);
+
+                proof.set_range(param, low, high);
+                vars.push_back(param);
+            }
+
+            proof.add_fact(__result, vars);
+            if (proof.contradicts())
+                ast_log(__cctx, __first, __c_t::generic_value_constraint_unsatisfiable, __result->text);
+        }
+
+        int __invalid(expression_t * exp)
+        {
+            ast_log(__cctx, __element, __c_t::generic_value_constraint_invalid, exp == nullptr? string_t(_T("?")) : _str(exp));
+            return -1;
+        }
+
+        // The index of the param that has the name; -1 when the param is a type or there is none.
+        int __param_index(name_t name)
+        {
+            if (__params == nullptr)
+                return -1;
+
+            int index = 0;
+            for (generic_param_t * param : *__params)
+            {
+                if (param->name == name)
+                    return param->is_value()? index : -1;
+
+                index++;
+            }
+
+            return -1;
+        }
+
+        // Returns whether the expression has the name of a param of the declaration.
+        bool __has_param(expression_t * exp)
+        {
+            if (exp == nullptr)
+                return false;
+
+            if (exp->this_family() == expression_family_t::name)
+            {
+                name_expression_t * name_exp = (name_expression_t *)exp;
+                if (name_exp->expression_type == name_expression_type_t::generic_value)
+                    return true;
+
+                if (__params != nullptr)
+                {
+                    for (generic_param_t * param : *__params)
+                    {
+                        if (param->name == name_exp->name)
+                            return true;
+                    }
+                }
+
+                return false;
+            }
+
+            for (size_t k = 0, count = exp->expression_count(); k < count; k++)
+            {
+                if (__has_param(exp->expression_at(k)))
+                    return true;
+            }
+
+            return false;
+        }
+
+        int __build(expression_t * exp)
+        {
+            if (exp == nullptr)
+                return __invalid(exp);
+
+            // (N >= 0)
+            if (exp->this_family() == expression_family_t::expressions && exp->expression_count() == 1)
+                return __build(exp->expression_at(0));
+
+            // A part that has no param is a constant: the compiler calculates it (a literal, a const, an item of an enum, an expression of them).
+            if (!__has_param(exp))
+            {
+                if (!exp->walked)
+                    walk_expression(__cctx, __wctx, exp);
+
+                cvalue_t value = exp->execute();
+                if (is_nan(value) || !is_number(value))
+                    return __invalid(exp);
+
+                return __result->add_constant((int64_t)value);
+            }
+
+            switch (exp->this_family())
+            {
+                case expression_family_t::name: {
+                    name_expression_t * name_exp = (name_expression_t *)exp;
+                    int index = name_exp->expression_type == name_expression_type_t::generic_value?
+                            __param_index(((generic_param_t *)name_exp->type)->name) : __param_index(name_exp->name);
+
+                    return index < 0? __invalid(exp) : __result->add_param(index);
+                }
+
+                case expression_family_t::unitary: {
+                    unitary_expression_t * unitary = (unitary_expression_t *)exp;
+                    operator_t op = unitary->op();
+
+                    if (op != operator_t::minus && op != operator_t::positive && op != operator_t::bit_not && op != operator_t::logic_not)
+                        return __invalid(exp);
+
+                    int operand = __build(unitary->exp());
+                    return operand < 0? -1 : __result->add_unary(op, operand);
+                }
+
+                case expression_family_t::binary: {
+                    binary_expression_t * binary = (binary_expression_t *)exp;
+                    operator_t op = binary->op();
+
+                    switch (op)
+                    {
+                        case operator_t::add: case operator_t::sub: case operator_t::mul: case operator_t::div: case operator_t::mod:
+                        case operator_t::left_shift: case operator_t::right_shift:
+                        case operator_t::bit_and: case operator_t::bit_or: case operator_t::bit_xor:
+                        case operator_t::equal: case operator_t::not_equal: case operator_t::less: case operator_t::less_equal:
+                        case operator_t::greater: case operator_t::greater_equal:
+                        case operator_t::logic_and: case operator_t::logic_or:
+                            break;
+
+                        default:
+                            return __invalid(exp);
+                    }
+
+                    int left = __build(binary->expression_at(0));
+                    if (left < 0)
+                        return -1;
+
+                    int right = __build(binary->expression_at(1));
+                    return right < 0? -1 : __result->add_binary(op, left, right);
+                }
+
+                default:
+                    return __invalid(exp);
+            }
+        }
+    };
+
+    // The condition on the values of the generic params of a type or of a method: built when it is needed, once.
+    static std::set<void *> __value_constraints_tried;
+
+    static value_constraint_t * __value_constraint_of(ast_context_t & cctx, ast_walk_context_t & wctx, general_type_t * type)
+    {
+        if (type->value_constraint == nullptr && type->constraints != nullptr && set_insert(__value_constraints_tried, (void *)type))
+        {
+            __value_constraint_builder_t builder(cctx, wctx, type->params);
+            type->value_constraint = builder.build(type->constraints);
+        }
+
+        return type->value_constraint;
+    }
+
+    static value_constraint_t * __value_constraint_of(ast_context_t & cctx, ast_walk_context_t & wctx, method_t * method)
+    {
+        if (method->value_constraint == nullptr && method->constraints != nullptr && set_insert(__value_constraints_tried, (void *)method))
+        {
+            __value_constraint_builder_t builder(cctx, wctx, method->generic_params);
+            method->value_constraint = builder.build(method->constraints);
+        }
+
+        return method->value_constraint;
+    }
+
     template<typename _entity_t, typename _code_element_t>
     class __check_generic_constraints_t
     {
@@ -1881,15 +2167,20 @@ namespace X_ROOT_NS::modules::compile {
         // Check constraints.
         bool check()
         {
+            bool values_ok = __check_value_constraint();
+
             generic_constraints_t * constraints = __entity->template_->constraints;
             if (constraints == nullptr)
-                return __check_core_constraints();
+                return __check_core_constraints() && values_ok;
 
             __param_types.fill_by_generic(__entity);
 
-            bool ret = true;
+            bool ret = values_ok;
             for (generic_constraint_t * constraint : *constraints)
             {
+                if (constraint->value_expression != nullptr)     // A condition on values: not about a type.
+                    continue;
+
                 if (!__check(constraint))
                     ret = false;
             }
@@ -1898,6 +2189,165 @@ namespace X_ROOT_NS::modules::compile {
         }
 
     private:
+
+        // The values of the arguments that are constants satisfy the condition on the values of the params (where N >= 0 and N <= 100).
+        bool __check_value_constraint()
+        {
+            value_constraint_t * constraint = __value_constraint_of(__cctx, __wctx, __entity->template_);
+
+            // An argument that is an expression of params (N + 1) fits the type of its param.
+            bool ranges_ok = __check_expr_ranges();
+
+            if (constraint == nullptr || constraint->empty())
+                return ranges_ok;
+
+            std::vector<int64_t> values(__entity->args.size(), 0);
+            std::vector<value_proof_t::arg_t> proof_args(__entity->args.size());
+            bool has_vars = false;
+
+            for (size_t k = 0; k < __entity->args.size(); k++)
+            {
+                type_t * arg = (type_t *)__entity->args[k];
+                if (arg == nullptr)
+                    return true;
+
+                if (arg->this_gtype() == gtype_t::const_value)
+                {
+                    values[k] = ((const_value_type_t *)arg)->value;
+                    proof_args[k].value = values[k];
+                }
+                else if (arg->this_gtype() == gtype_t::generic_param && ((generic_param_t *)arg)->is_value())
+                {
+                    // A param of the declaration that has this instance: the conditions of the declaration are the facts.
+                    proof_args[k].is_var = true;
+                    proof_args[k].var = arg;
+                    has_vars = true;
+                }
+                else if (arg->this_gtype() == gtype_t::const_expr)
+                {
+                    // An expression of the params of the declaration (N + 1).
+                    const_expr_type_t * expr = (const_expr_type_t *)arg;
+                    proof_args[k].nodes = expr->nodes;
+
+                    for (type_t * param : expr->params)
+                        proof_args[k].vars.push_back(param);
+
+                    has_vars = true;
+                }
+            }
+
+            if (has_vars)
+                return __prove_value_constraint(constraint, proof_args) && ranges_ok;
+
+            if (constraint->is_satisfied(values))
+                return true;
+
+            this->__log(__c_t::generic_value_constraint_violated, __entity, constraint->text);
+            return false;
+        }
+
+        static generic_param_t * __param_at(general_type_t * type, size_t index)
+        {
+            return index < type->params_count()? type->param_at(index) : nullptr;
+        }
+
+        static generic_param_t * __param_at(method_t * method, size_t index)
+        {
+            return method->generic_params != nullptr && index < method->generic_params->size()? (*method->generic_params)[index] : nullptr;
+        }
+
+        // The value of an argument that is an expression of the params (N + 1) fits the type of the param that it is for (it is told by the conditions of
+        // the declaration that has the instance).
+        bool __check_expr_ranges()
+        {
+            auto * template_ = __entity->template_;
+            bool ok = true;
+
+            for (size_t k = 0; k < __entity->args.size(); k++)
+            {
+                type_t * arg = (type_t *)__entity->args[k];
+                generic_param_t * param = __param_at(template_, k);
+                if (arg == nullptr || param == nullptr || arg->this_gtype() != gtype_t::const_expr)
+                    continue;
+
+                const_expr_type_t * expr = (const_expr_type_t *)arg;
+                int64_t low, high;
+                __value_range_of_param(param, low, high);
+
+                // low <= expr and expr <= high, over the params of the expression (they are the params 0, 1, ... of the condition).
+                value_constraint_t * range = __XPool.new_obj<value_constraint_t>();
+                range->nodes = expr->nodes;
+
+                int root = (int)range->nodes.size() - 1;
+                int lo_node = range->add_binary(operator_t::greater_equal, root, range->add_constant(low));
+                int hi_node = range->add_binary(operator_t::less_equal, root, range->add_constant(high));
+                range->add_binary(operator_t::logic_and, lo_node, hi_node);
+                range->text = expr->text + _T(" fits the type of ") + _str(param->name);
+
+                std::vector<value_proof_t::arg_t> args(expr->params.size());
+                for (size_t p = 0; p < expr->params.size(); p++)
+                    args[p].is_var = true, args[p].var = expr->params[p];
+
+                if (!__prove_value_constraint(range, args))
+                    ok = false;
+            }
+
+            return ok;
+        }
+
+        // The range of the values of a param by its type.
+        static void __range_of(generic_param_t * param, int64_t & low, int64_t & high)
+        {
+            __value_range_of_param(param, low, high);
+        }
+
+        // The facts: the conditions of the declarations that have the code that has the instance (the method, the type, the types that have it).
+        void __add_facts(value_proof_t & proof, generic_params_t * params, value_constraint_t * constraint)
+        {
+            if (params == nullptr)
+                return;
+
+            std::vector<value_proof_t::var_t> vars;
+            for (generic_param_t * param : *params)
+            {
+                if (!param->is_value())
+                {
+                    vars.push_back(nullptr);
+                    continue;
+                }
+
+                int64_t low, high;
+                __range_of(param, low, high);
+
+                proof.set_name(param, _str(param->name));
+                proof.set_range(param, low, high);
+                vars.push_back(param);
+            }
+
+            proof.add_fact(constraint, vars);
+        }
+
+        // The condition holds for arguments that are params of the declarations that have the instance.
+        bool __prove_value_constraint(value_constraint_t * constraint, const std::vector<value_proof_t::arg_t> & args)
+        {
+            value_proof_t proof;
+
+            if (method_t * method = __wctx.current_method())
+                __add_facts(proof, method->generic_params, __value_constraint_of(__cctx, __wctx, method));
+
+            for (type_t * type = __wctx.current_type(); type != nullptr; type = type->host_type)
+            {
+                if (type->this_gtype() == gtype_t::general)
+                    __add_facts(proof, ((general_type_t *)type)->params, __value_constraint_of(__cctx, __wctx, (general_type_t *)type));
+            }
+
+            string_t reason;
+            if (proof.prove(constraint, args, &reason))
+                return true;
+
+            this->__log(__c_t::generic_value_constraint_unproven, __entity, constraint->text, reason);
+            return false;
+        }
 
         ast_walk_context_t &    __wctx;
         ast_context_t &         __cctx;
@@ -2111,6 +2561,9 @@ namespace X_ROOT_NS::modules::compile {
 
             for (generic_constraint_t * constraint : *constraints)
             {
+                if (constraint->value_expression != nullptr)     // A condition on values: not about a type.
+                    continue;
+
                 if (constraint->param_name == name)
                     return constraint;
             }
@@ -2289,9 +2742,9 @@ namespace X_ROOT_NS::modules::compile {
             item_type_name->resolve(context);
             type_t * item = to_type(item_type_name);
 
-            std::vector<int64_t> lengths;
+            std::vector<type_t *> lengths;
             if (item == nullptr || item->this_gtype() == gtype_t::unknown
-                    || !this->__eval_inline_lengths(context, exps, lengths, this, _str(item_type_name), true))
+                    || !this->__eval_inline_length_args(context, exps, lengths, this, _str(item_type_name), true))
             {
                 this->type = unknown_type_t::instance();
                 return true;
@@ -2613,6 +3066,9 @@ namespace X_ROOT_NS::modules::compile {
 
                 for (generic_constraint_t * constraint : *template_->constraints)
                 {
+                    if (constraint->value_expression != nullptr)     // A condition on values: not about a type.
+                        continue;
+
                     if (constraint->param_name != param->name)
                         continue;
 
@@ -3658,7 +4114,7 @@ namespace X_ROOT_NS::modules::compile {
                     ));
 
                     if (method.body == nullptr)
-                        method.body = __new_obj<method_body_t>(__wctx.current_region());
+                        method.body = __new_obj<method_body_t>(__new_body_region(method));
 
                     method.body->push_front(statements);
                 }
@@ -3684,7 +4140,7 @@ namespace X_ROOT_NS::modules::compile {
             if (statements.size() > 0)
             {
                 if (method.body == nullptr)
-                    method.body = __new_obj<method_body_t>(__wctx.current_region());
+                    method.body = __new_obj<method_body_t>(__new_body_region(method));
 
                 method.body->push_front(statements);
             }
@@ -3710,7 +4166,7 @@ namespace X_ROOT_NS::modules::compile {
             if (statements.size() > 0)
             {
                 if (method.body == nullptr)
-                    method.body = __new_obj<method_body_t>(__wctx.current_region());
+                    method.body = __new_obj<method_body_t>(__new_body_region(method));
 
                 method.body->push_front(statements);
             }
@@ -3718,6 +4174,13 @@ namespace X_ROOT_NS::modules::compile {
 
     private:
         ast_walk_context_t & __wctx;
+
+        // The variable region of the body that is made for a constructor: the root of the method, so that the local variables that the compiler
+        // defines in the code that it adds (a temporary of the conversion of an array to an inline array) belong to the method.
+        variable_region_t * __new_body_region(method_t & method)
+        {
+            return __new_obj<variable_region_t>(__wctx.current_region(), (variable_type_t)0xFF, &method);
+        }
 
         // Returns base constructor.
         method_t * __get_base_contructor(arguments_t * args, __el_t * node)
@@ -3781,19 +4244,15 @@ namespace X_ROOT_NS::modules::compile {
                     {
                         method_t * make = find_user_conversion(init_type, field_type, false, false);
 
-                        if (make == nullptr && is_array(init_type))
+                        // An array to an inline array (Byte buf[4] = { 1, 2 }): the items are copied by the cast that the compiler makes.
+                        if (make == nullptr && inline_array_conversion_kind(init_type, field_type) != 0)
                         {
-                            general_type_t * inline_template = is_general(field_type)? (general_type_t *)field_type
-                                        : (is_generic(field_type)? ((generic_type_t *)field_type)->template_ : nullptr);
-                            if (inline_template != nullptr && inline_template->inline_length > 0)
-                            {
-                                atypes_t atypes;
-                                atypes.push_back(init_type);
-                                make = find_method(field_type, method_trait_t::__default__, __to_name(_T("FromArray")), nullptr, &atypes);
-                            }
+                            auto * cast = __new_system_expression<type_cast_expression_t>(__XPool.to_type_name(field_type), init_exp);
+                            cast->is_implicit = true;
+                            init_exp = cast;
+                            walk_expression(this->__context, __wctx, init_exp);
                         }
-
-                        if (make != nullptr)
+                        else if (make != nullptr)
                         {
                             argument_t * argument = __new_obj<argument_t>();
                             argument->expression = init_exp;
@@ -4012,6 +4471,9 @@ namespace X_ROOT_NS::modules::compile {
 
         for (generic_constraint_t * constraint : *constraints)
         {
+            if (constraint->value_expression != nullptr)     // A condition on values: not about a type.
+                continue;
+
             for (generic_param_t * param : *params)
             {
                 if (param->name == constraint->param_name)
@@ -4182,6 +4644,9 @@ namespace X_ROOT_NS::modules::compile {
             {
                 for (generic_constraint_t * constraint : *part->constraints)
                 {
+                    if (constraint->value_expression != nullptr)     // A condition on values: not about a type.
+                        continue;
+
                     for (size_t k = 0; k < n1; k++)
                     {
                         generic_param_t * param = (*first->params)[k];
@@ -4448,6 +4913,10 @@ namespace X_ROOT_NS::modules::compile {
 
         type->namespace_ = context.current_namespace();
 
+        // System.InlineArray<T, N> repeats its field N times (the runtime reads the value of the 2nd param, see rt_generic_type_t::inline_count).
+        if (type->params_count() == 2 && type->name == __to_name(_T("InlineArray")) && __XPool.is_core_assembly(&context.assembly))
+            type->inline_length = 2;
+
         // An enum that a generic type has: the runtime does not make the enums of the instances of a generic type.
         if (is_enum(type) && type->host_type != nullptr && is_general(type->host_type)
                 && ((general_type_t *)type->host_type)->params_count() > 0)
@@ -4614,7 +5083,7 @@ namespace X_ROOT_NS::modules::compile {
                 method->decorate->access    = access_value_t::private_;
                 method->decorate->is_static = true;
                 method->trait    = method_trait_t::static_constructor;
-                method->body     = __new_obj<method_body_t>(context.current_region());
+                method->body     = __new_obj<method_body_t>(__new_obj<variable_region_t>(context.current_region(), (variable_type_t)0xFF, method));
                 method->body->push_back(__new_obj<return_statement_t>());
 
                 this->methods.push_back(method);
@@ -4991,6 +5460,9 @@ namespace X_ROOT_NS::modules::compile {
 
             for (generic_constraint_t * constraint : *constraints)
             {
+                if (constraint->value_expression != nullptr)     // A condition on values: not about a type.
+                    continue;
+
                 if (!set_insert(names, constraint->param_name))
                 {
                     __LogAndRet(constraint_duplicate_specified, constraint, constraint->param_name);
@@ -5371,7 +5843,10 @@ namespace X_ROOT_NS::modules::compile {
 
             // Check constraints.
             if (this->constraints != nullptr && this->constraints->size() > 0)
+            {
                 __check_generic_template_constraints(this->__context, this, this);
+                __value_constraint_of(this->__context, context, (general_type_t *)this);
+            }
         }
 
         object_t * tag_obj = (object_t *)tag;
@@ -5661,6 +6136,9 @@ namespace X_ROOT_NS::modules::compile {
             {
                 for (generic_constraint_t * constraint : *method->constraints)
                 {
+                    if (constraint->value_expression != nullptr)     // A condition on values: not about a type.
+                        continue;
+
                     string_t items;
                     auto add = [&](const string_t & item) {
                         items += (items.empty()? _T("") : _T(", ")) + item;
@@ -6238,7 +6716,10 @@ namespace X_ROOT_NS::modules::compile {
         method->decorate = __new_obj<decorate_t>();
         method->decorate->access = access_value_t::public_;
         method->trait    = method_trait_t::constructor;
-        method->body     = __new_obj<method_body_t>(context.current_region());
+
+        // The region of the method is its own: the local variables that the compiler defines in the code that it adds (the initial values of
+        // the fields) belong to the method.
+        method->body     = __new_obj<method_body_t>(__new_obj<variable_region_t>(context.current_region(), (variable_type_t)0xFF, method));
 
         method->body->push_back(__new_obj<return_statement_t>());
 
@@ -6321,6 +6802,7 @@ namespace X_ROOT_NS::modules::compile {
     {
        this->attributes = __to_eobject_with_owner<attributes_t *>(__attributes__,
                                                             (generic_param_t *)this);
+       this->value_type_name = __to_eobject<type_name_t *>(__value_type_name__);
     }
 
     // Returns this eobject.
@@ -6334,7 +6816,13 @@ namespace X_ROOT_NS::modules::compile {
     {
         this->__check_name_empty(this->name, _T("template param"));
 
-        return __super_t::on_walk(context, step, tag);
+        bool ret = __super_t::on_walk(context, step, tag);
+
+        // The type of a param that is a constant (Int32 N) is known when the declaration is kept in an assembly, used or not.
+        if (this->value_type_name != nullptr && to_type(this->value_type_name) == nullptr)
+            this->value_type_name->resolve(context);
+
+        return ret;
     }
 
     ////////// ////////// ////////// ////////// //////////
@@ -6391,6 +6879,7 @@ namespace X_ROOT_NS::modules::compile {
     void generic_constraint_ast_node_t::on_commit()
     {
         this->transform_child_to(__type_names__, this->type_names);
+        this->value_expression = __to_eobject<expression_t *>(__expression__);
 
         // notnull is not a type: the argument cannot be null. unmanaged is not either: the argument
         // has no references.
@@ -6471,10 +6960,40 @@ namespace X_ROOT_NS::modules::compile {
         this->atype = type;
     }
 
+    // The argument is a constant.
+    void generic_arg_ast_node_t::set_constant(const cvalue_t & value)
+    {
+        __constant = value;
+        __has_constant = true;
+    }
+
     // Commits this node.
     void generic_arg_ast_node_t::on_commit()
     {
+        if (__has_constant)
+        {
+            // The type of a constant is made for its value (the param that it is for converts it to its own type).
+            if (is_number(__constant))
+            {
+                vtype_t vtype = (vtype_t)__constant.number.type;
+                int64_t value = (int64_t)__constant;
+
+                // A minus on a number that is unsigned makes an Int64 of it (-1 is an Int32 as in the expressions).
+                if (__negative)
+                {
+                    value = -value;
+                    if (is_unsigned_vtype(vtype))
+                        vtype = vtype_t::int64_;
+                }
+
+                this->type_name = __XPool.to_type_name(__XPool.new_const_value_type(vtype, value));
+            }
+
+            return;
+        }
+
         this->type_name = __to_eobject<type_name_t *>(__type_name__);
+        __value_exp = __to_eobject<expression_t *>(__expression__);
     }
 
     // Returns this eobject.
@@ -6483,9 +7002,235 @@ namespace X_ROOT_NS::modules::compile {
         return this;
     }
 
+    // Foo<Limit>, Foo<Color.Red>: a name that is not a type but a constant (a constant field or variable, an item of an enum).
+    expression_t * generic_arg_ast_node_t::__constant_of_type_name(ast_walk_context_t & context)
+    {
+        general_type_name_t * name = dynamic_cast<general_type_name_t *>(this->type_name);
+        if (name == nullptr || name->units.empty() || name->global_type != global_type_t::__default__ || name->nullable)
+            return nullptr;
+
+        for (name_unit_t * unit : name->units)
+        {
+            if (unit == nullptr || unit->args != nullptr)
+                return nullptr;
+        }
+
+        // The first name is a variable that is a constant (a constant of the method, of the type), or a type that the others are members of.
+        expression_t * exp = nullptr;
+
+        if (name->units.size() == 1)
+        {
+            variable_region_t * region = context.current_region();
+            variable_t * variable = region != nullptr? region->get(name->units[0]->name) : nullptr;
+
+            if (variable == nullptr || is_nan(variable->execute()))
+                return nullptr;
+
+            return __new_system_expression<name_expression_t>(name->units[0]->name);
+        }
+
+        // Color.Red, Config.Limit: the first name is a type that has the constant as a field (a nest type is a type, not a constant).
+        try
+        {
+            type_t * host = ascertain_type(this->__context, context, name->units[0]->name);
+            if (host == nullptr || name->units.size() != 2)
+                return nullptr;
+
+            analyze_member_args_t member_args(member_type_t::field, name->units[1]->name);
+            if (host->get_member(member_args) == nullptr)
+                return nullptr;
+        }
+        catch (const logic_error_t<ascertain_type_error_t> &)
+        {
+            return nullptr;
+        }
+
+        exp = __new_system_expression<name_expression_t>(name->units[0]->name);
+
+        for (size_t k = 1; k < name->units.size(); k++)
+        {
+            expression_t * member = __new_system_expression<name_expression_t>(name->units[k]->name);
+            exp = __new_system_expression<binary_expression_t>(operator_t::member_point, exp, member);
+        }
+
+        return exp;
+    }
+
+    // The param of the declaration (that is a constant) that the name is; null for the others.
+    type_t * generic_arg_ast_node_t::__value_param_of_name(ast_walk_context_t & context, name_t name)
+    {
+        try
+        {
+            type_t * type = ascertain_type(this->__context, context, name);
+            if (type != nullptr && type->this_gtype() == gtype_t::generic_param && ((generic_param_t *)type)->is_value())
+                return type;
+        }
+        catch (const logic_error_t<ascertain_type_error_t> &)
+        { }
+
+        return nullptr;
+    }
+
+    // Returns whether the expression has a param of the declaration that is a constant.
+    bool generic_arg_ast_node_t::__has_value_param(ast_walk_context_t & context, expression_t * exp)
+    {
+        if (exp == nullptr)
+            return false;
+
+        if (exp->this_family() == expression_family_t::name)
+            return __value_param_of_name(context, ((name_expression_t *)exp)->name) != nullptr;
+
+        switch (exp->this_family())
+        {
+            case expression_family_t::expressions: case expression_family_t::unitary: case expression_family_t::binary:
+                for (size_t k = 0, count = exp->expression_count(); k < count; k++)
+                {
+                    if (__has_value_param(context, exp->expression_at(k)))
+                        return true;
+                }
+                return false;
+
+            default:
+                return false;
+        }
+    }
+
+    // The value of the expression that has params: the canonical form.
+    const_expr_value_t generic_arg_ast_node_t::__expr_value(ast_walk_context_t & context, expression_t * exp, bool & told)
+    {
+        auto invalid = [&]() -> const_expr_value_t {
+            if (!told)
+                this->__log(this, __c_t::generic_value_expected, _str(exp));
+
+            told = true;
+            return nullptr;
+        };
+
+        if (exp == nullptr)
+            return invalid();
+
+        switch (exp->this_family())
+        {
+            case expression_family_t::expressions:
+                return exp->expression_count() == 1? __expr_value(context, exp->expression_at(0), told) : invalid();
+
+            case expression_family_t::name:
+                if (type_t * param = __value_param_of_name(context, ((name_expression_t *)exp)->name))
+                    return const_expr::param(param);
+
+                break;
+
+            case expression_family_t::unitary: {
+                unitary_expression_t * unitary = (unitary_expression_t *)exp;
+                operator_t op = unitary->op();
+
+                if (op != operator_t::minus && op != operator_t::positive && op != operator_t::bit_not)
+                    return invalid();
+
+                const_expr_value_t operand = __expr_value(context, unitary->exp(), told);
+                const_expr_value_t result = const_expr::unary(op, operand);
+                return result != nullptr? result : (operand != nullptr? invalid() : nullptr);
+            }
+
+            case expression_family_t::binary: {
+                binary_expression_t * binary = (binary_expression_t *)exp;
+                operator_t op = binary->op();
+
+                switch (op)
+                {
+                    case operator_t::add: case operator_t::sub: case operator_t::mul: case operator_t::div: case operator_t::mod:
+                    case operator_t::left_shift: case operator_t::right_shift:
+                    case operator_t::bit_and: case operator_t::bit_or: case operator_t::bit_xor: {
+                        const_expr_value_t left = __expr_value(context, binary->expression_at(0), told);
+                        const_expr_value_t right = __expr_value(context, binary->expression_at(1), told);
+                        const_expr_value_t result = const_expr::binary(op, left, right);
+                        return result != nullptr? result : (left != nullptr && right != nullptr? invalid() : nullptr);
+                    }
+
+                    default:
+                        break;
+                }
+            }   break;
+
+            default:
+                break;
+        }
+
+        // An operator that is not of numbers (N < 3), or a name that is not a param, with params in it.
+        if (__has_value_param(context, exp))
+            return invalid();
+
+        // A constant: the compiler calculates it.
+        if (!exp->walked)
+            walk_expression(this->__context, context, exp);
+
+        cvalue_t value = exp->execute();
+        if (is_nan(value) || !is_number(value))
+            return invalid();
+
+        return const_expr::constant((int64_t)value);
+    }
+
+    // The value of the expression is the type of the argument (the constant).
+    void generic_arg_ast_node_t::__make_constant_type(ast_walk_context_t & context)
+    {
+        expression_t * exp = __value_exp;
+        __value_exp = nullptr;
+
+        // An expression of the params of the declaration (N + 1): a constant that is calculated when the declaration is instantiated.
+        if (__has_value_param(context, exp))
+        {
+            bool told = false;
+            const_expr_value_t value = __expr_value(context, exp, told);
+
+            // An argument that has an error is a constant that is 0 (the compiler goes on).
+            type_t * type = value == nullptr? nullptr : const_expr::to_type(value, vtype_t::int32_);
+            if (value != nullptr && type == nullptr)
+                this->__log(this, __c_t::generic_value_out_of_range, _str(exp));
+
+            if (type == nullptr)
+                type = __XPool.new_const_value_type(vtype_t::int32_, 0);
+
+            this->type_name = __XPool.to_type_name(type);
+            this->set_child(__type_name__, __new_obj<uncertain_type_name_ast_node_t>(this->__context));
+            return;
+        }
+
+        if (!exp->walked)
+            walk_expression(this->__context, context, exp);
+
+        cvalue_t value = exp->execute();
+        if (is_nan(value) || !is_number(value))
+        {
+            this->__log(this, __c_t::generic_value_expected, _str(exp));
+            this->type_name = __XPool.to_type_name(__XPool.new_const_value_type(vtype_t::int32_, 0));
+            this->set_child(__type_name__, __new_obj<uncertain_type_name_ast_node_t>(this->__context));
+            return;
+        }
+
+        // An item of an enum is the constant of that enum: Box<Color.Red>.
+        type_t * type = exp->get_type();
+        type_t * enum_type = type != nullptr && is_enum(type)? type : nullptr;
+        vtype_t vtype = enum_type != nullptr? enum_type->this_vtype() : (vtype_t)value.number.type;
+
+        this->type_name = __XPool.to_type_name(__XPool.new_const_value_type(vtype, (int64_t)value, enum_type));
+
+        // The names that were the type are not walked as a type.
+        this->set_child(__type_name__, __new_obj<uncertain_type_name_ast_node_t>(this->__context));
+    }
+
     // Walks this node.
     bool generic_arg_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
+        if ((walk_step_t)step == walk_step_t::default_)
+        {
+            if (__value_exp == nullptr && this->type_name != nullptr)
+                __value_exp = __constant_of_type_name(context);
+
+            if (__value_exp != nullptr)
+                __make_constant_type(context);
+        }
+
         this->__check_empty(this->type_name, this, __c_t::type_name_missing, _T("generic argument"));
 
         return __super_t::on_walk(context, step, tag);
@@ -6983,9 +7728,9 @@ namespace X_ROOT_NS::modules::compile {
                     var_item->type_name : __to_eobject<type_name_t *>(__type_name__);
 
             // Byte buf[16]: the type of the variable is a struct that has the 16 bytes.
-            std::vector<int64_t> inline_lengths;
+            std::vector<type_t *> inline_lengths;
             if (!var_item->length_exps.empty() && type_name != nullptr
-                    && !this->__eval_inline_lengths(context, var_item->length_exps, inline_lengths, this, _str(var_item->name), true))
+                    && !this->__eval_inline_length_args(context, var_item->length_exps, inline_lengths, this, _str(var_item->name), true))
             {
                 // The length is not valid, it is told: the variable has the type of its items.
                 inline_lengths.clear();
@@ -7747,7 +8492,8 @@ namespace X_ROOT_NS::modules::compile {
             int64_t length = (int64_t)length_value;
             total *= length > 0? length : 1;
 
-            if (length < 1 || length > 1048576 || total > 1048576)
+            // The length can be 0: the array has no size.
+            if (length < 0 || length > 1048576 || total > 1048576)
             {
                 if (report)
                     this->__log(element, __c_t::inline_array_length_invalid, display_name);
@@ -7843,201 +8589,88 @@ namespace X_ROOT_NS::modules::compile {
             initializer->elements.push_back(item);
     }
 
-    // The structs of the inline arrays that are made: one for each list of lengths (Int32[4][8] is __ap_inline_4_8<Int32>, its row Int32[8] is
-    // __ap_inline_8<Int32>) that has the type of the items as its generic param. The same type is the one of each place that writes it.
-    struct __inline_template_info_t
+    // The lengths of an inline array as the arguments of its type.
+    bool __utils_t::__eval_inline_length_args(ast_walk_context_t & context, const std::vector<expression_t *> & exps,
+            std::vector<type_t *> & args, __el_t * element, const string_t & display_name, bool report)
     {
-        general_type_t *        type;
-        std::vector<int64_t>    lengths;
-    };
+        args.clear();
+        int64_t total = 1;
 
-    static std::map<std::pair<assembly_t *, string_t>, __inline_template_info_t> __inline_templates;
-
-    // The lengths of the inline array that is the type (Int32[4][8]: 4, 8), and the type of its items (Int32); false when it is not one.
-    bool __utils_t::__inline_array_info(ast_walk_context_t & context, type_t * type, std::vector<int64_t> & lengths, type_t *& leaf)
-    {
-        if (type == nullptr || type->this_gtype() != gtype_t::generic)
-            return false;
-
-        generic_type_t * generic = (generic_type_t *)type;
-        if (generic->args.size() != 1)
-            return false;
-
-        for (auto & it : __inline_templates)
+        for (expression_t * exp : exps)
         {
-            if (it.first.first == &context.assembly && it.second.type == (general_type_t *)generic->template_)
+            // Int32 data[N]: N is a param that is a constant, of the type that has the array or of the method.
+            type_t * param = nullptr;
+            if (exp != nullptr && exp->this_family() == expression_family_t::name)
             {
-                lengths = it.second.lengths;
-                leaf = generic->args[0];
-                return true;
+                name_expression_t * name_exp = (name_expression_t *)exp;
+
+                if (name_exp->expression_type == name_expression_type_t::generic_value)
+                {
+                    param = name_exp->type;
+                }
+                else if (name_exp->expression_type == name_expression_type_t::__default__ && name_exp->declare_type_name == nullptr)
+                {
+                    try
+                    {
+                        type_t * type = ascertain_type(this->__context, context, name_exp->name);
+                        if (type != nullptr && type->this_gtype() == gtype_t::generic_param && ((generic_param_t *)type)->is_value())
+                            param = type;
+                    }
+                    catch (const logic_error_t<ascertain_type_error_t> &)
+                    {
+                    }
+                }
             }
-        }
 
-        return false;
-    }
-
-    // Makes the structs of an inline array, and returns its type: the struct of the lengths with the type of the items as its arg.
-    type_t * __utils_t::__make_inline_array_type(ast_walk_context_t & context, type_t * item_type,
-            const std::vector<int64_t> & lengths0, __el_t * element, const string_t & display_name)
-    {
-        if (item_type == nullptr || lengths0.empty())
-            return nullptr;
-
-        // Row[4] of the type Row = Int32[8] is Int32[4][8]: the same type as that is written by the lengths.
-        std::vector<int64_t> lengths = lengths0;
-        std::vector<int64_t> inner;
-        type_t * leaf = nullptr;
-
-        if (this->__inline_array_info(context, item_type, inner, leaf))
-        {
-            lengths.insert(lengths.end(), inner.begin(), inner.end());
-            item_type = leaf;
-        }
-
-        int64_t all = 1;
-        for (int64_t length : lengths)
-        {
-            all *= length;
-            if (length < 1 || all > 1048576)
+            if (param != nullptr)
             {
-                this->__log(element, __c_t::inline_array_length_invalid, display_name);
-                return nullptr;
-            }
-        }
-
-        const string_t base_text = _T("TItem");
-        const string_t generic_text = _T("<TItem>");
-
-        general_type_t * first = nullptr;
-        string_t item_text = base_text;
-
-        for (size_t level = lengths.size(); level-- > 0; )
-        {
-            size_t depth = lengths.size() - level;      // The dimensions that the struct has: itself, and those inside it.
-            string_t N = _F(_T("%1%"), lengths[level]);
-
-            int64_t total_length = 1;
-            for (size_t k = level; k < lengths.size(); k++)
-                total_length *= lengths[k];
-
-            string_t total = _F(_T("%1%"), total_length);
-
-            string_t detail;
-            for (size_t k = level; k < lengths.size(); k++)
-                detail += (k > level? string_t(_T("_")) : string_t()) + _F(_T("%1%"), lengths[k]);
-
-            string_t type_name = to_generated_name(_T("inline"), detail, string_t());
-            string_t self_name = type_name + generic_text;
-
-            auto key = std::make_pair(&context.assembly, type_name);
-            auto found = __inline_templates.find(key);
-
-            if (found != __inline_templates.end())
-            {
-                first = found->second.type;
-                item_text = self_name;
+                args.push_back(param);
                 continue;
             }
 
-            // The array of the items of all the dimensions (Int32[], Int32[][]), and the expression that makes its first level.
-            string_t jagged = base_text;
-            for (size_t k = 0; k < depth; k++)
-                jagged += _T("[]");
+            std::vector<expression_t *> one_exp { exp };
+            std::vector<int64_t> one;
 
-            string_t jagged_new = base_text + _T("[") + N + _T("]");
-            for (size_t k = 1; k < depth; k++)
-                jagged_new += _T("[]");
+            if (!this->__eval_inline_lengths(context, one_exp, one, element, display_name, report))
+                return false;
 
-            // The struct has the item and the members that are made by code: the length, and the indexer that gives the address of an
-            // item (ref), checked.
-            string_t text = _T("public struct ") + type_name + generic_text + _T(" : System.InlineArray { public ") + item_text + _T(" __ap_item; ")
-                + _T("public Int32 Length { get { return ") + N + _T("; } } ")
-                + _T("public ref ") + item_text + _T(" this[Int32 index] { get { ")
-                + _T("if (index < 0 || index >= ") + N + _T(") throw new System.OutOfRangeException(); ")
-                + _T("return ref System.Ptr.AddressOfAny(ref this.__ap_item).RefAt<") + item_text + _T(">(index); } } ")
-                + _T("public System.Span<") + item_text + _T("> AsSpan() { return new System.Span<") + item_text
-                + _T(">(System.Ptr.AddressOfAny(ref this.__ap_item), ") + N + _T("); } ")
-                // The variable is passed to a Span (Sum(buf)): the operators take it by ref, so that the span is on the items and not on a copy.
-                + _T("public static implicit operator System.Span<") + item_text + _T(">(ref ") + self_name + _T(" self) { return self.AsSpan(); } ")
-                + _T("public static implicit operator System.ReadOnlySpan<") + item_text + _T(">(ref ") + self_name
-                + _T(" self) { return new System.ReadOnlySpan<") + item_text + _T(">(System.Ptr.AddressOfAny(ref self.__ap_item), ") + N + _T("); } ")
-                + _T("public System.SpanEnumerator<") + item_text + _T("> GetEnumerator() { return AsSpan().GetEnumerator(); } ")
-                + _T("public Void CopyTo(System.Span<") + item_text + _T("> destination) { AsSpan().CopyTo(destination); } ")
-                + _T("public Void Fill(") + item_text + _T(" value) { AsSpan().Fill(value); } ")
-                + _T("public Void Clear() { AsSpan().Clear(); } ");
-
-            if (depth == 1)
+            total *= one[0];
+            if (total > 1048576)
             {
-                text += _T("public ") + base_text + _T("[] ToArray() { return AsSpan().ToArray(); } ")
-                    + _T("public static ") + self_name + _T(" FromArray(") + base_text + _T("[] values) { ")
-                    + _T("if (values.Length > ") + N + _T(") throw new System.OutOfRangeException(); ")
-                    + self_name + _T(" result = new ") + self_name + _T("(); ")
-                    + _T("for (Int32 k = 0; k < values.Length; k++) result[k] = values[k]; return result; } ")
-                    + _T("public static implicit operator ") + self_name + _T("(") + base_text + _T("[] values) { return FromArray(values); } }");
-            }
-            else
-            {
-                // A dimension that has others inside: the rows are the items, the arrays are those of arrays (jagged), the flat array
-                // has the items of all the rows one after the other.
-                text += _T("public ") + jagged + _T(" ToArray() { ") + jagged + _T(" result = new ") + jagged_new + _T("; ")
-                    + _T("for (Int32 k = 0; k < ") + N + _T("; k++) result[k] = this[k].ToArray(); return result; } ")
-                    + _T("public static ") + self_name + _T(" FromArray(") + jagged + _T(" values) { ")
-                    + _T("if (values.Length > ") + N + _T(") throw new System.OutOfRangeException(); ")
-                    + self_name + _T(" result = new ") + self_name + _T("(); ")
-                    + _T("for (Int32 k = 0; k < values.Length; k++) if (values[k] != null) result[k] = ") + item_text + _T(".FromArray(values[k]); ")
-                    + _T("return result; } ")
-                    + _T("public static implicit operator ") + self_name + _T("(") + jagged + _T(" values) { return FromArray(values); } ")
-                    + _T("public Int32 Rank { get { return ") + _F(_T("%1%"), (int)depth) + _T("; } } ")
-                    + _T("public Int32 TotalLength { get { return ") + total + _T("; } } ")
-                    + _T("public Int32 GetLength(Int32 dimension) { ");
+                if (report)
+                    this->__log(element, __c_t::inline_array_length_invalid, display_name);
 
-                for (size_t k = 0; k < depth; k++)
-                    text += _F(_T("if (dimension == %1%) return %2%; "), (int)k, lengths[level + k]);
-
-                text += string_t(_T("throw new System.OutOfRangeException(); } "))
-                    + _T("public System.Span<") + base_text + _T("> AsFlatSpan() { return new System.Span<") + base_text
-                    + _T(">(System.Ptr.AddressOfAny(ref this.__ap_item), ") + total + _T("); } ")
-                    + _T("public ") + base_text + _T("[] ToFlatArray() { return AsFlatSpan().ToArray(); } ")
-                    + _T("public static ") + self_name + _T(" FromFlat(") + base_text + _T("[] values) { ")
-                    + _T("if (values.Length > ") + total + _T(") throw new System.OutOfRangeException(); ")
-                    + self_name + _T(" result = new ") + self_name + _T("(); ")
-                    + _T("System.Span<") + base_text + _T("> flat = result.AsFlatSpan(); ")
-                    + _T("for (Int32 k = 0; k < values.Length; k++) flat[k] = values[k]; return result; } ")
-                    + _T("public static implicit operator ") + self_name + _T("(") + base_text + _T("[] values) { return FromFlat(values); } }");
+                return false;
             }
 
-            ast_node_t * root = this->__parse_snippet(text);
-            if (root == nullptr || root->child_count() == 0)
-            {
-                this->__log(element, __c_t::inline_array_length_invalid, display_name);
-                return nullptr;
-            }
-
-            type_ast_node_t * node = (type_ast_node_t *)root->child_at(0);
-            general_type_t * type = (general_type_t *)node;
-            type->inline_length = (uint32_t)lengths[level];
-
-            this->__mark_generated_type(context, type);
-
-            {
-                __inline_template_info_t info;
-                info.type = type;
-                info.lengths.assign(lengths.begin() + level, lengths.end());
-                __inline_templates[key] = info;
-            }
-
-            auto * layer = context.enter_type_level();
-            node->on_walk(context, (int)walk_step_t::default_, nullptr);
-            context.leave_type_level(layer);
-
-            first = type;
-            item_text = self_name;
+            args.push_back(__XPool.new_const_value_type(vtype_t::int32_, one[0]));
         }
 
-        type_collection_t args;
-        args.push_back(item_type);
+        return !args.empty();
+    }
 
-        return (type_t *)__XPool.new_generic_type(first, args, nullptr);
+    // Makes the type of an inline array: the instance of System.InlineArray<T, Int32 N> that has the type of the items and the length
+    // (Int32[4] is InlineArray<Int32, 4>); the dimensions are nested, Int32[4][8] is the instance of the length 4 that has the instance of the length 8
+    // as its item. The type is the same where it is written, as any generic type is, and the runtime makes it (see System/InlineArray.cs).
+    type_t * __utils_t::__make_inline_array_type(ast_walk_context_t & context, type_t * item_type,
+            const std::vector<type_t *> & lengths, __el_t * element, const string_t & display_name)
+    {
+        if (item_type == nullptr || lengths.empty())
+            return nullptr;
+
+        general_type_t * template_ = __XPool.get_inline_array_type();
+        type_t * type = item_type;
+
+        for (size_t level = lengths.size(); level-- > 0; )
+        {
+            type_collection_t args;
+            args.push_back(type);
+            args.push_back(lengths[level]);
+
+            type = (type_t *)__XPool.new_generic_type(template_, args, nullptr);
+        }
+
+        return type;
     }
 
     // Gives the attribute CompilerGenerated to a member that the compiler makes.
@@ -11481,9 +12114,9 @@ namespace X_ROOT_NS::modules::compile {
             this->__check_empty(this->name, this, __c_t::name_empty, _T("field"));
 
             // Byte buf[16]: the type of the field is a struct that has the 16 bytes.
-            std::vector<int64_t> inline_lengths;
+            std::vector<type_t *> inline_lengths;
             if (!length_exps.empty() && this->type_name != nullptr
-                    && this->__eval_inline_lengths(context, length_exps, inline_lengths, __name_el, _str(this->name), true))
+                    && this->__eval_inline_length_args(context, length_exps, inline_lengths, __name_el, _str(this->name), true))
             {
                 this->type_name->resolve(context);
                 type_t * array_type = this->__make_inline_array_type(
@@ -12551,6 +13184,10 @@ namespace X_ROOT_NS::modules::compile {
     // Walks the analysis step.
     bool method_ast_node_t::__walk_analysis(ast_walk_context_t & context)
     {
+        // The condition on the values of the generic params that are constants (where N >= 0), kept in the assembly.
+        if (this->constraints != nullptr)
+            __value_constraint_of(this->__context, context, (method_t *)this);
+
         // Construct, static constructor, destructor.
         switch (this->trait)
         {

@@ -23,7 +23,8 @@ Header g = h;                      // g has its own 16 bytes
 g.Tag[3]++;                        // h.Tag[3] is 7 still
 ```
 
-* The length is a constant integer (a literal, a `const`) from 1 to 1048576.
+* The length is a constant integer (a literal, a `const`) from 0 to 1048576: `Int32 a[0]` has no size (a field of it is not in the object, an array of
+  them has no memory, `Length` is 0, every index is an `OutOfRangeException`). `InlineArray<T, Int32 N>` is `where N >= 0 and N <= 1048576`.
 * The items can be of any type: numbers, structs (`pairs[1].X = 3`), references (`String`, classes: the collector finds them),
   structs that have references, other inline arrays (`Int32[4][8]`, see below).
 * `buf[i]` is a `ref` to the item (see ref-returns.md): it is read, assigned, changed (`buf[i] += 1`, `buf[i]++`), passed as a `ref`
@@ -75,10 +76,21 @@ Int32[4] two[2];               // = Int32[2][4] (the brackets of the name are th
 
 ### How the compiler makes it
 
-One generic struct is made for each list of lengths (`__ap_inline_4<T>`, `__ap_inline_4_8<T>`), with the type of the items as its argument:
-`Int32[4]` is `__ap_inline_4<Int32>`, `Int32[4][8]` is `__ap_inline_4_8<Int32>` (its item is `__ap_inline_8<Int32>`, the row). They are made in the
-assembly that uses them, the first time that they are written (the types of System are not looked for in the assemblies that are used: an
-assembly that makes `Int32[4]` has its own). The members are those of the table above and, for more dimensions, those that follow.
+`Int32[4]` is `System.InlineArray<Int32, 4>` (the struct `InlineArray<T, Int32 N>` is written once in core_lib/System/InlineArray.cs, see
+const-generics.md): the 4 is the argument of a param that is a constant, a type of its own (`const_value_type_t`, one for each value), so the identity
+of the type is that of a generic type, its template and its arguments, as it is for `Tuple<Int32, Int32>`: the same type in all the assemblies, made
+by the runtime when the program runs, no struct is made by the compiler. `Int32[4][8]` is `InlineArray<InlineArray<Int32, 8>, 4>`, and you can write
+`InlineArray<Int32, 4>` as well.
+
+* The mapping of the generic params of an instance (`generic_param_manager_t`) gives the constant for the name `N`, as it gives the types for the
+  other params. The code of the struct reads it as `N` (one instruction, `push type_value`): the interpreter makes it a constant of the instance, the
+  JIT and the native back end an immediate. `Ptr.RankOf<T>()`, `Ptr.TotalOf<T>()` and `Ptr.DimensionOf<T>(k)` are the same for the dimensions of a
+  type; they are made for the code of the library, not to be called.
+* The runtime repeats the only field `N` times (the template says which param: `general_type_t::inline_length` is its position).
+* The conversions from arrays (`Int32[]`, `E[][]` to `Int32[2][3]`) are made by the compiler where the type is known: a zero value, and the items are
+  copied by `ApAssign<E>` / `ApAssignRows<E>` of the struct.
+* The members of more than one dimension that need the type of the items of the last dimension take it as an argument: `m.AsFlatSpan<Int32>()`,
+  `m.ToFlatArray<Int32>()`; `m.ToArray()` is an array of the rows (`Int32[3][]`), not an array of arrays.
 
 ## Passing it to a function
 
@@ -97,7 +109,7 @@ Span<Int32> sp = buf;          // a variable of the type Span<Int32>, too
 
 * The conversion takes the array **by ref**: the span is on the items of the variable, so `Fill` changes `buf` (a copy of it would not).
   The span does not keep the variable alive (see the limits below): do not keep it after the method (or the object) is gone.
-* A row of an array of more dimensions (`grid[1]`) is an inline array, it converts as well; `AsFlatSpan()` is the span of all the items.
+* A row of an array of more dimensions (`grid[1]`) is an inline array, it converts as well; `AsFlatSpan<Int32>()` is the span of all the items.
 * The member of a value that a call returns (`Sum(Make().Data)`) is held in a temporary of the method, it lives while the method runs.
 * An overload of the exact type is the one that is called (`Over(Span<Int32>)` and `Over(Int32[])`: an inline array is not an array).
 * To pass the items by value, as a named type (a copy of them, a returned value, a generic argument `List<..>`), use the type: `Int32[4]`.
@@ -125,8 +137,8 @@ the rows. The array has some more:
 | Member | |
 |---|---|
 | `Rank`, `TotalLength`, `GetLength(d)` | the number of dimensions, of all the items, the length of the dimension `d` |
-| `AsFlatSpan()` / `ToFlatArray()` | all the items, one after the other (row after row) |
-| `ToArray()` | an array of arrays, `Int32[][]` (the rows are copies) |
+| `AsFlatSpan<E>()` / `ToFlatArray<E>()` | all the items, one after the other (row after row); E is the type of the items of the last dimension |
+| `ToArray()` | an array of the rows, `Int32[3][]` for `Int32[2][3]` (the rows are copies) |
 
 An initializer has the braces of each dimension but the last; what is not given is zero, a row may be left empty:
 
@@ -156,7 +168,6 @@ more.
 * The length must be known when the declaration is walked: a `const` that is declared later in another type may not be.
 * The struct of a list of lengths is made by the assembly that writes it first (the same name in two assemblies is two types): an assembly
   that has `Int32[4]` in its public API gives the others a type that is not the `Int32[4]` that they write themselves. Take a `Span<Int32>` there.
-* The messages of the compiler show the made type (`__ap_inline_4_xxxx<Int32>`), not `Int32[4]`.
 * `buf[i]` is made inline by the compiler (a check of the index, and `address + i * size`, no call): in the interpreter it takes about
   twice the time of an array item (an array item is one fused instruction); the JIT is as fast as an array.
 * A `Span<T>` over an inline array of a local variable lives as long as the method; over a field, as long as the object (the span
@@ -166,5 +177,5 @@ more.
 
 | Code | |
 |---|---|
-| AP5328 | the length is not a constant integer from 1 to 1048576 (all the dimensions together) |
+| AP5328 | the length is not a constant integer from 0 to 1048576 (all the dimensions together) |
 | AP5330 | the initializer of a multi-dimensional array has not its shape |

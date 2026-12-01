@@ -163,6 +163,8 @@ namespace X_ROOT_NS::modules::core {
         X_C(attribute,          _T("attribute"))
         X_C(attribute_argument, _T("attribute_argument"))
         X_C(resource,           _T("resource"))
+        X_C(const_value_type,   _T("const_value_type"))
+        X_C(generic_constraint_node, _T("generic_constraint_node"))
 
     X_ENUM_INFO_END
 
@@ -178,6 +180,7 @@ namespace X_ROOT_NS::modules::core {
         X_C(array,                  _T("array"))                // Array type.
         X_C(generic_param,          _T("generic_param"))        // Generic param.
         X_C(generic_param_index,    _T("generic_param_index"))  // Generic param index.
+        X_C(const_value,            _T("const_value"))          // The type of a constant that is a generic argument.
 
     X_ENUM_INFO_END
 
@@ -476,7 +479,7 @@ namespace X_ROOT_NS::modules::core {
     __DefineEntityIOFunctions
         __M(name), __M(attributes), __M(decorate), __M(namespace_), __M(__tv_type),
         __M(mtype), __M(generic_params), __M(super_types), __M(methods), __M(properties),
-        __M(fields), __M(events), __M(nest_types), __M(inline_length), __V(1),
+        __M(fields), __M(events), __M(nest_types), __M(inline_length), __M(value_constraint), __M(value_constraint_text), __V(1),
     __EndDefineEntityIOFunctions
 
     #undef  __Mt
@@ -499,6 +502,28 @@ namespace X_ROOT_NS::modules::core {
     // Metadata: Array type.
     __DefineEntityIOFunctions
         __M(element_type),  __M(dimension), __V(1),
+    __EndDefineEntityIOFunctions
+
+    #undef  __Mt
+
+    //-------- ---------- ---------- ---------- ----------
+
+    #define __Mt mt_generic_constraint_node_t
+
+    // Metadata: a node of the condition on the values of the generic params that are constants.
+    __DefineEntityIOFunctions
+        __M(kind), __M(op), __M(value), __M(param), __M(left), __M(right), __V(1),
+    __EndDefineEntityIOFunctions
+
+    #undef  __Mt
+
+    //-------- ---------- ---------- ---------- ----------
+
+    #define __Mt mt_const_value_type_t
+
+    // Metadata: the type of a constant that is a generic argument.
+    __DefineEntityIOFunctions
+        __M(value_vtype),  __M(value), __M(enum_type), __M(expr_nodes), __M(expr_params), __V(1),
     __EndDefineEntityIOFunctions
 
     #undef  __Mt
@@ -612,6 +637,7 @@ namespace X_ROOT_NS::modules::core {
     __DefineEntityIOFunctions
         __M(name), __M(decorate), __M(type), __M(owner),
         __M(attributes), __M(generic_params), __M(params), __M(body), __M(trait), __M(nullable),
+        __M(value_constraint), __M(value_constraint_text),
         __V(1),
     __EndDefineEntityIOFunctions
 
@@ -735,7 +761,7 @@ namespace X_ROOT_NS::modules::core {
 
     // Metadata: Generic param.
     __DefineEntityIOFunctions
-        __M(name), __M(attributes), __M(param_type), __V(1),
+        __M(name), __M(attributes), __M(param_type), __M(value_type), __V(1),
     __EndDefineEntityIOFunctions
 
     #undef __Mt

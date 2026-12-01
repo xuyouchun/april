@@ -320,6 +320,18 @@ namespace X_ROOT_NS::modules::compile {
         // The alias is not accessible.
         X_C(type_def_inaccessible,  _T("type def inaccessible"))
 
+        // The param of the generic type is a constant.
+        X_C(generic_value_expected, _T("the argument of a generic param that is a constant must be a constant"))
+
+        // The param of the generic type is a type.
+        X_C(generic_type_expected,  _T("the argument of a generic param that is a type must be a type, not a constant"))
+
+        // The constant does not fit the type of the param.
+        X_C(generic_value_out_of_range, _T("the constant does not fit the type of the generic param"))
+
+        // The type of the value of a param.
+        X_C(generic_value_type_not_supported, _T("the type of a generic param that is a constant must be a number, Bool or Char"))
+
     X_ENUM_INFO_END
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -944,7 +956,96 @@ namespace X_ROOT_NS::modules::compile {
                 });
             }
 
+            __check_generic_values(template_, types);
+
             return __new_generic_type(template_, xtypes, host_type);
+        }
+
+        // The arguments that are constants (InlineArray<Int32, 4>) are for the params that are constants (Int32 N), and are converted to their types:
+        // the 4 of Foo<Int64 N> is an Int64, so Foo<4> is one type wherever it is written.
+        void __check_generic_values(general_type_t * template_, type_collection_t & types)
+        {
+            for (size_t k = 0, count = std::min((size_t)types.size(), template_->params_count()); k < count; k++)
+            {
+                generic_param_t * param = template_->param_at(k);
+                type_t * arg = (type_t *)types[k];
+                if (arg == nullptr)
+                    continue;
+
+                bool is_const = arg->this_gtype() == gtype_t::const_value || arg->this_gtype() == gtype_t::const_expr;
+
+                // A param of a generic type that is a constant (N inside the type that has it).
+                bool is_value_param = arg->this_gtype() == gtype_t::generic_param && ((generic_param_t *)arg)->is_value();
+
+                if (!param->is_value())
+                {
+                    if (is_const || is_value_param)
+                        throw _E(ascertain_type_error_t::generic_type_expected);
+
+                    continue;
+                }
+
+                if (is_value_param)
+                    continue;
+
+                if (!is_const)
+                    throw _E(ascertain_type_error_t::generic_value_expected);
+
+                type_t * value_type = to_type(param->value_type_name);
+                if (value_type == nullptr && param->value_type_name != nullptr)
+                {
+                    param->value_type_name->resolve(__wctx);
+                    value_type = to_type(param->value_type_name);
+                }
+
+                vtype_t vtype = value_type == nullptr? vtype_t::__unknown__ : value_type->this_vtype();
+                if (!is_integer_vtype(vtype) && vtype != vtype_t::bool_ && vtype != vtype_t::char_)
+                    throw _E(ascertain_type_error_t::generic_value_type_not_supported);
+
+                // A constant that is calculated from the params of the declaration (N + 1): it takes the type of the param, its value is known when
+                // the declaration is instantiated.
+                if (arg->this_gtype() == gtype_t::const_expr)
+                {
+                    if (vtype == vtype_t::bool_ || (value_type != nullptr && is_enum(value_type)))
+                        throw _E(ascertain_type_error_t::generic_value_out_of_range);
+
+                    type_t * typed = const_expr::to_type(const_expr::of_type(arg), vtype);
+                    if (typed == nullptr)
+                        throw _E(ascertain_type_error_t::generic_value_out_of_range);
+
+                    types[k] = typex_t(typed, types[k].atype());
+                    continue;
+                }
+
+                const_value_type_t * constant = (const_value_type_t *)arg;
+                int64_t value = constant->value;
+
+                // An enum param takes the items of that enum, the others take no item of an enum.
+                type_t * param_enum = value_type != nullptr && is_enum(value_type)? value_type : nullptr;
+                if (constant->enum_type != param_enum)
+                    throw _E(ascertain_type_error_t::generic_value_out_of_range);
+
+                // A Bool is the argument of a Bool param, a number of a param that is a number or a Char.
+                if ((constant->value_vtype == vtype_t::bool_) != (vtype == vtype_t::bool_))
+                    throw _E(ascertain_type_error_t::generic_value_out_of_range);
+
+                // The value fits the type: the bits of the number, as the number of the type.
+                int bits = (int)get_vtype_size(vtype) * 8;
+                bool source_unsigned = is_unsigned_vtype(constant->value_vtype);
+                bool fits;
+
+                if (vtype == vtype_t::bool_)
+                    fits = value == 0 || value == 1;
+                else if (is_unsigned_vtype(vtype))
+                    fits = bits == 64? (value >= 0 || source_unsigned) : (value >= 0 && value < ((int64_t)1 << bits));
+                else
+                    fits = bits == 64? (!source_unsigned || value >= 0) : (value >= -((int64_t)1 << (bits - 1)) && value < ((int64_t)1 << (bits - 1)));
+
+                if (!fits)
+                    throw _E(ascertain_type_error_t::generic_value_out_of_range);
+
+                types[k] = typex_t((type_t *)__XPool.new_const_value_type(vtype, value, param_enum), types[k].atype());
+            }
         }
 
         // Creates a new generic type.
@@ -4366,7 +4467,7 @@ namespace X_ROOT_NS::modules::compile {
             return expression;
 
         if (from == nullptr || is_type_compatible(from, to) || is_constant_compatible(expression, to)
-                || find_user_conversion(from, to, false, false) == nullptr)
+                || (find_user_conversion(from, to, false, false) == nullptr && inline_array_conversion_kind(from, to) == 0))
         {
             return expression;
         }

@@ -149,6 +149,7 @@ namespace X_ROOT_NS::modules::lang_cs {
                 __Eqk(await);
                 __Eqks(add, __Wt(k_add), __Wt(name));
                 __Eqks(async, __Wt(k_async), __Wt(name));
+                __Eqks(and, __Wt(k_and), __Wt(name));
 
                 // assembly is a keyword in [assembly: Attribute]: after [, and before :.
                 if (__after_square && __equals_keyword(__p, _S(assembly)))
@@ -243,9 +244,20 @@ namespace X_ROOT_NS::modules::lang_cs {
                 __Eqk(namespace);
                 __Eqk(new);
 
-                // not is a keyword after is: x is not null.
+                // not is a keyword after is: x is not null, and before a bracket: not (N < 0) (it is the operator, not a call).
                 if (__after_is)
+                {
                     __Eqk(not);
+                }
+                else if (__equals_keyword(__p, _S(not)))
+                {
+                    const char_t * q = __p + 2;
+                    while (al::is_whitespace(*q))
+                        q++;
+
+                    if (*q == _T('('))
+                        __Eqk(not);
+                }
 
                 __Eqk(null);
                 break;
@@ -255,6 +267,7 @@ namespace X_ROOT_NS::modules::lang_cs {
                 __Eqk(operator);
                 __Eqk(out);
                 __Eqk(override);
+                __Eqks(or, __Wt(k_or), __Wt(name));
                 break;
 
             case _T('p'):

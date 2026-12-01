@@ -210,6 +210,7 @@ the others are errors.
 | AP4009 | warning | `nullable_field_uninitialized` | non-nullable field "%1%" must contain a non-null value when the constructor exits, consider declaring it as nullable |
 | AP4010 | warning | `nullable_constraint` | the nullable type "%1%" cannot be used as type parameter "%2%" of "%3%", which cannot be null |
 | AP4011 | warning | `type_def_param_unused` | the param "%1%" of the typedef "%2%" is not used by the type that it names |
+| AP4012 | warning | `generic_value_constraint_unsatisfiable` | no values satisfy the condition on the values of the generic params (where %1%): nothing can be instantiated from the declaration |
 | AP5100 | error | `method_no_return` | method "%1%": not all code paths return a value |
 | AP5101 | error | `method_unexpected_return_value` | method "%1%": "return" cannot be followed by an expression in a void method |
 | AP5102 | error | `method_return_value_missing` | method "%1%": "return" must be followed by an expression in a non-void method |
@@ -254,10 +255,17 @@ the others are errors.
 | AP5325 | error | `ref_local_not_variable` | a ref local variable is another name of a variable (a local variable, a param or a field): ref Type name = ref variable; |
 | AP5326 | error | `array_element_type_unknown` | the type of the elements of the array cannot be known: give it, new Type[] { ... }, or make the elements of one type |
 | AP5327 | error | `method_ref_return_mismatch` | method "%1%": a method that returns ref T returns the address of a variable (return ref x;), and only such a method does |
-| AP5328 | error | `inline_array_length_invalid` | the length of the inline array "%1%" must be a constant integer from 1 to 1048576 (and at most that many items in all of its dimensions) |
+| AP5328 | error | `inline_array_length_invalid` | the length of the inline array "%1%" must be a constant integer from 0 to 1048576 (and at most that many items in all of its dimensions) |
 | AP5329 | error | `enum_in_generic_type` | the enum "%1%" is nested in a generic type: it is not supported yet, write it outside of the type |
 | AP5330 | error | `inline_array_initializer_shape` | the initializer of the inline array "%1%" has not its shape: a list of braces for each dimension but the last, no more items than its lengths |
 | AP5331 | error | `constructor_call_ambiguous` | the call of a constructor of "%1%" is ambiguous for (%2%): more than one constructor fits the arguments |
+| AP5332 | error | `generic_value_expected` | the generic param of "%1%" is a constant: its argument must be a constant (Foo<4>), not a type |
+| AP5333 | error | `generic_type_expected` | the generic param of "%1%" is a type: its argument must be a type, not a constant |
+| AP5334 | error | `generic_value_out_of_range` | the constant that is the argument of "%1%" does not fit the type of the generic param |
+| AP5335 | error | `generic_value_type_not_supported` | the type of a generic param that is a constant must be a number, Bool or Char (in "%1%") |
+| AP5336 | error | `generic_value_constraint_violated` | "%1%" does not satisfy the condition on the values of its generic params: where %2% |
+| AP5337 | error | `generic_value_constraint_unproven` | cannot prove that "%1%" satisfies the condition on the values of its generic params (where %2%): "%3%" is not told by the conditions of the declaration that has them; write it in its where clause |
+| AP5338 | error | `generic_value_constraint_invalid` | the condition on the values of the generic params must be made of the params that are constants and of constants: %1% |
 | AP6100 | error | `generic_parameter_not_defined` | "%1%" does not define type parameter "%2%" |
 | AP6101 | error | `constraint_no_implicit_conversion` | type "%1%" cannot be used as type parameter "%2%" in "%3%": there is no implicit reference conversion from "%1%" to "%4%" |
 | AP6102 | error | `constraint_expect_value_type` | type "%1%" must be a non-nullable value type to be used as parameter "%2%" in "%3%" |

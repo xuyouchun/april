@@ -15,7 +15,7 @@ namespace X_ROOT_NS::modules::lang_cs {
         __keyword_begin,
 
         // keywords: a...
-        k_abstract,      k_add,        k_assembly, k_await,    k_async,
+        k_abstract,      k_add,        k_assembly, k_await,    k_async,    k_and,
         
         // keywords: b...
         k_base,         k_bool,     k_break,    k_byte,
@@ -70,6 +70,9 @@ namespace X_ROOT_NS::modules::lang_cs {
         // keywords: v...
         k_virtual,      k_void,     k_volatile, k_var,
         
+        // keywords: o... (contextual: the operator of the constraints of the generic params, a name otherwise)
+        k_or,
+
         // keywords: w...
         k_while,        k_where,        k_when,     k_required,     k_with,
 

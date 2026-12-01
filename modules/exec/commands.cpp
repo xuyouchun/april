@@ -2949,9 +2949,24 @@ namespace X_ROOT_NS::modules::exec {
 
         // sizeof(T): a constant of the size of a variable of the type (the pointer of a class), of the instance when it is a generic param.
         int64_t type_size_value = 0;
+        int64_t type_value_value = 0;
 
         switch (args.stype)
         {
+            // The value of a type that is a constant (N of InlineArray<T, N>): the type of the param is that of the instance.
+            case xil_storage_type_t::type_value: {
+                rt_type_t * constant_type = ctx.get_type(xil.get_ref());
+                if (constant_type == nullptr)
+                    X_UNEXPECTED_F("the type of the value is not found");
+
+                type_value_value = rt_inline_query(constant_type, xil.get_value_query());
+
+                args.stype = xil_storage_type_t::constant;
+                args.constant.dtype = xil_type_t::int64;
+                args.constant.data  = &type_value_value;
+                xt1 = xt2 = xil_type_t::int64;
+            }   break;
+
             case xil_storage_type_t::type_size:
                 type_size_value = (int64_t)ctx.variable_size_of(xil.get_ref());
 

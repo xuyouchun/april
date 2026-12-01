@@ -76,10 +76,10 @@ class Program
         Console.WriteLine(p[0][0] + " " + p[0][1] + " " + p[1][0] + " " + p[2][0] + " " + p[2][1]);
 
         // The block of the rows is a span of all the items.
-        Span<Int32> flat = m.AsFlatSpan();
+        Span<Int32> flat = m.AsFlatSpan<Int32>();
         Console.WriteLine(flat.Length + " " + flat[8 * 3 + 7]);
 
-        Int32[][] jag = n.ToArray();
+        Int32[3][] jag = n.ToArray();
         Console.WriteLine(jag.Length + " " + jag[1].Length + " " + jag[1][0]);
 
         Grid g = new Grid();
@@ -118,7 +118,7 @@ class Program
         lens[1][0] = 5;
         Console.WriteLine(lens[1][0] + " " + lens[0][0] + " " + lens[1][1]);
 
-        Int32[] copy = m.ToFlatArray();
+        Int32[] copy = m.ToFlatArray<Int32>();
         Console.WriteLine(copy[8] + " " + copy[17] + " " + copy[31] / 33 * 3 + 1);
         Console.WriteLine(copy.Length);
         Console.WriteLine(copy[0] == 0 && copy.Length == 32);

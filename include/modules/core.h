@@ -53,6 +53,7 @@ namespace X_ROOT_NS::modules::core {
     #define CoreType_Ptr          _T("Ptr")
     #define CoreType_TPtr         _T("Ptr<>")
     #define CoreType_TRef         _T("Ref<>")
+    #define CoreType_TInlineArray _T("InlineArray<,>")
     #define CoreType_Attribute    _T("Attribute")
     #define CoreType_Array        _T("Array")
     #define CoreType_TArray       _T("Array<>")
@@ -140,6 +141,7 @@ namespace X_ROOT_NS::modules::core {
     class type_t;
     class generic_param_t;
     class generic_constraint_t;
+    class value_constraint_t;
     class runtime_mobject_t { };
 
     ////////// ////////// ////////// ////////// //////////
@@ -2245,6 +2247,10 @@ namespace X_ROOT_NS::modules::core {
         
         array,          // Array type.
 
+        const_value,    // A constant that is a generic argument (4 of InlineArray<Int32, 4>), see const_value_type_t.
+
+        const_expr,     // A constant that is calculated from generic params (N + 1 of Pair<N, (N + 1)>), see const_expr_type_t.
+
         type_def_param, // Param in typedef.
         
         null,           // Null type.
@@ -2615,6 +2621,18 @@ namespace X_ROOT_NS::modules::core {
     // E.g. int32 -> int64. System.String -> System.Object.
     bool is_type_compatible(type_t * from, type_t * to);
 
+    // Returns whether the type is an inline array, an instance of System.InlineArray<T, N> (Int32[4] is InlineArray<Int32, 4>): its length N, and
+    // the type of its items T (Int32[8] for Int32[4][8]).
+    bool is_inline_array(type_t * type, uint32_t * out_length = nullptr, type_t ** out_element = nullptr);
+
+    // The conversion of an array to an inline array (Int32[] to Int32[4], Int32[2][3]): the compiler makes it, the items are copied.
+    // 0: there is none; 1: the items one after the other (T[] of the items of the first dimension, or E[] of the items of the last one);
+    // 2: an array of arrays of the items of the last dimension, for the rows of two dimensions (E[][] to Int32[2][3]).
+    int inline_array_conversion_kind(type_t * from, type_t * to);
+
+    // Returns the type of the items of the last dimension of an inline array (Int32 of Int32[4][8]), the type itself when it is not one.
+    type_t * inline_array_leaf_type(type_t * type);
+
     // Finds the method of a user conversion (implicit operator, explicit operator, explicit operator checked) that
     // converts a value of the type from to the type to: the type that is converted, or the type that is made, has
     // it. An explicit conversion takes an implicit one too; a checked context takes the checked one first. Returns
@@ -2912,6 +2930,39 @@ namespace X_ROOT_NS::modules::core {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // A constant that is a generic argument: InlineArray<Int32, 4> has the types Int32 and 4. The type of the constant is the number (or the bool, the
+    // char) with its vtype, one for each value, so the identity of a generic type that has constants is that of its template and its arguments, as it
+    // is for the types, and the runtime keeps them in the same table (the mapping of the generic params of an instance gives the value of a param).
+    class const_value_type_t : public __named_type_t
+    {
+        typedef type_t __super_t;
+
+    public:
+        // Constructor.
+        const_value_type_t(vtype_t value_vtype, int64_t value, type_t * enum_type = nullptr)
+            : value_vtype(value_vtype), value(value), enum_type(enum_type) { }
+
+        vtype_t     value_vtype;        // The type of the value: Int32, UInt8, Bool, Char...
+        int64_t     value;              // The value (an unsigned number is kept as its bits).
+        type_t *    enum_type;          // The enum when the value is an item of one (Color.Red): the constants of two enums are two types.
+
+        // Returns gtype, ttype, vtype.
+        virtual gtype_t this_gtype() override { return gtype_t::const_value; }
+        virtual ttype_t this_ttype() override { return ttype_t::__unknown__; }
+        virtual vtype_t this_vtype() override { return vtype_t::__unknown__; }
+        virtual mtype_t this_mtype() override { return mtype_t::__unknown__; }
+
+        // The members: none.
+        virtual member_t * get_member(analyze_member_args_t & args) override { return nullptr; }
+        virtual void get_members(analyze_members_args_t & args) override { }
+        virtual void get_all_members(members_t & out_members) override { }
+
+        // Converts to the names: the value.
+        virtual const string_t to_full_name() const override { return to_identity(); }
+        virtual const string_t to_short_name() const override { return to_identity(); }
+        virtual const string_t to_identity() const override;
+        virtual string_t to_prototype() const override { return to_identity(); }
+    };
 
     ////////// ////////// ////////// ////////// //////////
     // generic_param_t
@@ -2945,6 +2996,12 @@ namespace X_ROOT_NS::modules::core {
 
         // Generic param type.
         generic_param_type_t param_type = generic_param_type_t::__default__;
+
+        // The type of the value of a param that is a constant (Int32 N of InlineArray<T, Int32 N>); null for the params that are types.
+        type_name_t * value_type_name = nullptr;
+
+        // Returns whether the param is a constant.
+        bool is_value() const { return value_type_name != nullptr; }
 
         // The constraints (where T : ...) of the param: its members are those of their types.
         std::vector<generic_constraint_t *> constraints;
@@ -3083,6 +3140,9 @@ namespace X_ROOT_NS::modules::core {
         // Types or super types.
         __vector_t<type_name_t *> type_names;
 
+        // The condition of a constraint on values (where N % 2 == 0): the expression as it is written (a constraint that has it is not about a type).
+        expression_t * value_expression = nullptr;
+
         // Appends a type or super type.
         void append(type_name_t * type_name)
         {
@@ -3090,6 +3150,164 @@ namespace X_ROOT_NS::modules::core {
             type_names.push_back(type_name);
         }
     };
+
+    //-------- ---------- ---------- ---------- ----------
+
+    // The operators of the conditions on values: false when the calculation cannot be made (a division by 0, an overflow, a shift out of the number).
+    bool evaluate_value_operator(operator_t op, int64_t operand, int64_t & result);
+    bool evaluate_value_operator(operator_t op, int64_t a, int64_t b, int64_t & result);
+
+    // A node of a condition on the values of the generic params that are constants.
+    struct value_constraint_node_t
+    {
+        enum class kind_t : uint8_t { constant, param, unary, binary };
+
+        kind_t      kind  = kind_t::constant;
+        operator_t  op    = (operator_t)0;      // Of a unary or a binary node.
+        int64_t     value = 0;                  // Of a constant.
+        int32_t     param = 0;                  // Of a param: its index in the params of the type or of the method.
+        int32_t     left  = -1;                 // The operands: the indexes of the nodes (they are before the node).
+        int32_t     right = -1;
+    };
+
+    // A condition on the values of the generic params that are constants: where N >= 0 and N <= 100, where N % M == 0. A boolean expression of the
+    // values of the params and of integer constants (a Bool and a Char are numbers, an item of an enum is its number); it is kept as a tree in a list,
+    // the root is the last node, so the assemblies keep it (a table of the metadata) and the types of other assemblies are checked with it.
+    class value_constraint_t : public object_t
+    {
+    public:
+        typedef value_constraint_node_t node_t;
+
+        std::vector<node_t> nodes;              // The nodes: the operands are before the operators, the root is the last.
+        string_t            text;               // As it is written, for the messages.
+
+        // Adds a node, returns its index.
+        int add_constant(int64_t value);
+        int add_param(int index);
+        int add_unary(operator_t op, int operand);
+        int add_binary(operator_t op, int left, int right);
+
+        bool empty() const { return nodes.empty(); }
+
+        // Returns whether the values of the params (by their indexes) satisfy the condition. A calculation that cannot be made (a division by 0, an
+        // overflow, a shift that is out of the number) is a condition that is not satisfied.
+        bool is_satisfied(const std::vector<int64_t> & values) const;
+
+    private:
+        bool __evaluate(int index, const std::vector<int64_t> & values, int64_t & result) const;
+    };
+
+    // Proves that the condition of a generic declaration holds for the arguments of an instance that is written in other generic declarations, whose
+    // params that are constants are the arguments (Pair<N, M> in Outer<Int32 N, Int32 M>): the conditions of the declarations that have them are the facts.
+    // The proof is sound (it says yes only when the condition holds) and not complete (see value_proof.cpp for what it knows).
+    class value_proof_t
+    {
+    public:
+        typedef const void * var_t;
+
+        // The argument of a param of the condition: a constant, or a param of the declaration that has the instance (a var).
+        struct arg_t
+        {
+            bool        is_var = false;
+            int64_t     value = 0;
+            var_t       var = nullptr;
+
+            // An expression of the params of the declaration (N + 1): its nodes and its params by their indexes.
+            std::vector<value_constraint_node_t>    nodes;
+            std::vector<var_t>                      vars;
+        };
+
+        value_proof_t();
+        ~value_proof_t();
+        value_proof_t(const value_proof_t &) = delete;
+        value_proof_t & operator = (const value_proof_t &) = delete;
+
+        // Names a var for the reason that is told.
+        void set_name(var_t var, const string_t & name);
+
+        // The values that a var can have by its type.
+        void set_range(var_t var, int64_t low, int64_t high);
+
+        // A condition that holds: vars[k] is the param k of it (null for a param that is a type).
+        void add_fact(const value_constraint_t * constraint, const std::vector<var_t> & vars);
+
+        // Returns whether the condition holds for the arguments; the part of it that is not proved is told by reason.
+        bool prove(const value_constraint_t * goal, const std::vector<arg_t> & args, string_t * reason);
+
+        // Returns whether the facts cannot hold at once (no values of the vars fit them); false is "not known".
+        bool contradicts();
+
+    private:
+        struct __impl_t;
+        __impl_t * __impl;
+    };
+
+    ////////// ////////// ////////// ////////// //////////
+
+    // Calculates the nodes of an expression of integers (the nodes of a condition: constants, params by their indexes, operators of numbers) with the
+    // values of the params, as the integers of mathematics: the sums, the differences and the products have no overflow of their own. Returns false
+    // when a calculation cannot be made (a division by 0, a shift out of the number, a number that is larger than 2^62), or when the result does not
+    // fit the type.
+    bool evaluate_const_expr(vtype_t value_vtype, const std::vector<value_constraint_node_t> & nodes, const std::vector<int64_t> & values, int64_t & result);
+
+    // Returns whether the value fits the type of numbers.
+    bool const_value_fits(vtype_t value_vtype, int64_t value);
+
+    // The type of an argument of a generic param that is a constant when it is calculated from the params of the declaration that has the instance
+    // (Pair<N, (N + 1)> in Outer<Int32 N>). The expression is in its canonical form (a sum of terms that are products of params, sorted; the other
+    // operators are the terms that they are made of): (1 + N), (N + 1), (N + 2 - 1) are the same type, and (N + 1 - 1) is N. The instance of the
+    // declaration replaces the params by the values and the expression by its value.
+    class const_expr_type_t : public const_value_type_t
+    {
+        typedef const_value_type_t __super_t;
+
+    public:
+        const_expr_type_t(vtype_t value_vtype, const std::vector<value_constraint_node_t> & nodes, const std::vector<type_t *> & params, const string_t & text)
+            : __super_t(value_vtype, 0, nullptr), nodes(nodes), params(params), text(text) { }
+
+        std::vector<value_constraint_node_t>    nodes;          // The expression: the operands are before the operators, the root is the last.
+        std::vector<type_t *>                   params;         // The generic params (that are constants) that the nodes have, by their indexes.
+        string_t                                text;           // The canonical form as it is written: N + 1.
+
+        // Returns gtype.
+        virtual gtype_t this_gtype() override { return gtype_t::const_expr; }
+
+        // Converts to the names: the canonical form.
+        virtual const string_t to_full_name() const override { return text; }
+        virtual const string_t to_short_name() const override { return text; }
+        virtual const string_t to_identity() const override { return text; }
+    };
+
+    // A value that is a polynomial of the params (and of the operations that are not of a polynomial) in a canonical form. A failed calculation is null.
+    class const_expr_poly_t;
+    typedef std::shared_ptr<const_expr_poly_t> const_expr_value_t;
+
+    // Makes the canonical forms of expressions of constants and of the params that are constants.
+    namespace const_expr
+    {
+        const_expr_value_t constant(int64_t value);
+        const_expr_value_t param(type_t * generic_param);
+        const_expr_value_t unary(operator_t op, const_expr_value_t operand);
+        const_expr_value_t binary(operator_t op, const_expr_value_t left, const_expr_value_t right);
+
+        // The value of an argument of a generic param: a constant, a param, a calculated constant; null for the others. The params of a calculated
+        // constant are replaced by the types that the function tells (it returns null to keep them).
+        const_expr_value_t of_type(type_t * type, const std::function<type_t * (type_t *)> & replace = nullptr);
+
+        // The value of an expression that is kept as nodes (the nodes of a calculated constant), with the types of its params.
+        const_expr_value_t of_nodes(const std::vector<value_constraint_node_t> & nodes, const std::vector<type_t *> & params,
+                                    const std::function<type_t * (type_t *)> & replace = nullptr);
+
+        // Returns the number when the value is a constant, a param when it is only one.
+        bool is_constant(const const_expr_value_t & value, int64_t & number);
+        type_t * single_param(const const_expr_value_t & value);
+
+        // The type of the value: a constant (new_const_value_type), the param, or a calculated constant; null when it does not fit the vtype.
+        type_t * to_type(const const_expr_value_t & value, vtype_t value_vtype);
+
+        // The canonical form as it is written.
+        string_t to_text(const const_expr_value_t & value);
+    }
 
     typedef eobject_ast_t<generic_constraint_t::itype_t> generic_constraint_ast_t;
     typedef eobjects_t<generic_constraint_t *> generic_constraints_t;
@@ -3716,6 +3934,9 @@ namespace X_ROOT_NS::modules::core {
         method_variable_t * variable        = nullptr;      // Relation variable.
 
         generic_constraints_t * constraints =  nullptr; // Generic constraints.
+
+        // The condition on the values of the generic params that are constants (where N >= 0 and N <= 100); null when there is none.
+        value_constraint_t * value_constraint = nullptr;
 
         // Method trait.
         method_trait_t      trait           = method_trait_t::__default__;
@@ -4760,7 +4981,10 @@ namespace X_ROOT_NS::modules::core {
         generic_params_t * params = nullptr;        // Generic params.
         generic_constraints_t * constraints =  nullptr; // Generic constraints.
 
-        // The number of items of an inline array: a struct that has one field and is the field repeated this times (Byte buf[16]), 0 for the others.
+        // The condition on the values of the generic params that are constants (where N >= 0 and N <= 100); null when there is none.
+        value_constraint_t * value_constraint = nullptr;
+
+        // System.InlineArray<T, N>: the position (from 1) of the param that tells how many times the only field is repeated (N, the 2nd); 0 for the others.
         uint32_t inline_length = 0;
 
         type_impl_t * impl = type_impl_t::default_();   // Type implemenation for core types.
@@ -5338,6 +5562,13 @@ namespace X_ROOT_NS::modules::core {
         // Creates a new array type.
         array_type_t * new_array_type(type_t * element_type, dimension_t dimension);
 
+        // Returns the type of a constant that is a generic argument (one for each value of a type).
+        const_value_type_t * new_const_value_type(vtype_t value_vtype, int64_t value, type_t * enum_type = nullptr);
+
+        // Returns the type of a constant that is calculated from generic params (one for each canonical expression of a type).
+        const_expr_type_t * new_const_expr_type(vtype_t value_vtype, const std::vector<value_constraint_node_t> & nodes,
+                                                const std::vector<type_t *> & params, const string_t & text);
+
         // Creates a new generic method.
         generic_method_t * new_generic_method(method_t * template_, type_collection_t & types,
                                           type_t * host_type);
@@ -5399,6 +5630,9 @@ namespace X_ROOT_NS::modules::core {
 
         // Returns System.Ptr<> type.
         general_type_t * get_tptr_type();
+
+        // Returns System.InlineArray<T, N> type: Int32[4] is InlineArray<Int32, 4>; null while it is not made (the library is being compiled).
+        general_type_t * get_inline_array_type();
 
         // Returns System.Ref<> type: what a method that returns ref T returns (the address of a T).
         general_type_t * get_tref_type();
@@ -5530,6 +5764,9 @@ namespace X_ROOT_NS::modules::core {
         general_type_t * __ptr_type         = nullptr;
         general_type_t * __tptr_type        = nullptr;
         general_type_t * __tref_type        = nullptr;
+        std::map<std::tuple<int, int64_t, type_t *>, const_value_type_t *> __const_value_types;
+        std::map<std::pair<int, string_t>, const_expr_type_t *> __const_expr_types;
+        general_type_t * __inline_array_type = nullptr;
         general_type_t * __delegate_type    = nullptr;
         general_type_t * __multicast_delegate_type = nullptr;
         general_type_t * __list_type        = nullptr;
@@ -7432,6 +7669,8 @@ namespace X_ROOT_NS::modules::core {
         type,                   // A type.
         
         type_def,               // A typedef.
+
+        generic_value,          // A param of a generic type that is a constant (N of Int32 N): the value of the instance.
 
     X_ENUM_END
 

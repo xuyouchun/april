@@ -542,6 +542,18 @@ namespace X_ROOT_NS::modules::rt {
             return &__metadata_at<__tidx_t::generic_type>(ref);
         }
 
+        // Gets the metadata of the type of a constant.
+        virtual rt_mt_t<__tidx_t::const_value_type> * mt_of_const_value_type(ref_t ref) override
+        {
+            return &__metadata_at<__tidx_t::const_value_type>(ref);
+        }
+
+        // Gets the metadata of a node of the expression of a constant that is calculated from generic params.
+        virtual rt_mt_t<__tidx_t::generic_constraint_node> * mt_of_constraint_node(ref_t ref) override
+        {
+            return &__metadata_at<__tidx_t::generic_constraint_node>(ref);
+        }
+
         // Gets generic field metadata.
         virtual rt_mt_t<__tidx_t::generic_field> * mt_of_generic_field(ref_t ref) override
         {

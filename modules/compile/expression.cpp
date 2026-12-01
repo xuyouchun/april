@@ -2692,6 +2692,89 @@ namespace X_ROOT_NS::modules::compile {
         return false;
     }
 
+    // An array is converted to an inline array (Int32[] to Int32[4]): a zero value of the type, and the items of the array are copied to it by
+    // ApAssign<E> (the items one after the other) or ApAssignRows<E> (an array of arrays). The members are those of System.InlineArray<T>,
+    // that cannot make a value of its own type (the compiler knows the length here).
+    static void __compile_inline_from_array(__cctx_t & ctx, xil_pool_t & pool, expression_t * cast, expression_t * exp, type_t * type, int kind)
+    {
+        generic_type_t * inline_type = (generic_type_t *)type;
+        type_t * array_element = ((array_type_t *)exp->get_type())->element_type;
+
+        // The members of the instance: the generic method is made with the type of the items of the array.
+        method_t * template_ = nullptr;
+        for (method_t * method : inline_type->methods)
+        {
+            if (method->get_name() == (kind == 1? _T("ApAssign") : _T("ApAssignRows")))
+                template_ = method;
+        }
+
+        __FailedWhenNull(template_, _T("the members of the inline array are missing"));
+
+        type_t * item = kind == 1? array_element : ((array_type_t *)array_element)->element_type;
+        type_collection_t args;
+        args.push_back(item);
+
+        generic_method_t * assign = __XPool.new_generic_method(template_, args, type);
+        ref_t type_ref = __ref_of(ctx, type);
+
+        local_variable_t * temp = ctx.define_temp_local(type);
+
+        pool.append<x_push_local_addr_xil_t>(temp->identity);
+        pool.append<x_object_copy_xil_t>(type_ref, xil_copy_kind_t::zero);
+
+        pool.append<x_push_local_addr_xil_t>(temp->identity);
+        exp->compile(ctx, pool);
+        pool.append<x_method_call_xil_t>(__call_type_of_method(assign), __search_method_ref(ctx, assign));
+
+        pool.append<x_push_local_addr_xil_t>(temp->identity);
+
+        if (__need_object_copy(cast))
+            pool.append<x_object_copy_xil_t>(type_ref, xil_copy_kind_t::reverse);
+    }
+
+    // Ptr.RankOf<T>(), Ptr.TotalOf<T>(), Ptr.DimensionOf<T>(k): what the type of an inline array is made of. One instruction each.
+    static bool __try_compile_value_of(__cctx_t & ctx, xil_pool_t & pool, function_expression_t * exp, method_base_t * method)
+    {
+        generic_method_t * generic_method = dynamic_cast<generic_method_t *>(method);
+        if (generic_method == nullptr || generic_method->args.size() != 1 || method->get_host_type() != __XPool.get_ptr_type())
+            return false;
+
+        string_t name = method->get_name();
+        byte_t query = 0;
+
+        if (name == _T("RankOf"))
+        {
+            query = 1;
+        }
+        else if (name == _T("TotalOf"))
+        {
+            query = 2;
+        }
+        else if (name == _T("DimensionOf"))
+        {
+            arguments_t * args = exp->arguments();
+            if (args == nullptr || args->size() != 1)
+                return false;
+
+            cvalue_t value = (*args)[0]->expression->execute();
+            if (is_nan(value) || !is_number(value))
+                return false;
+
+            query = (byte_t)(3 + (int64_t)value);
+        }
+        else
+        {
+            return false;
+        }
+
+        pool.append<x_push_type_value_xil_t>(__ref_of(ctx, generic_method->args[0]), query);
+
+        // The results are Int32.
+        pool.append<x_push_convert_xil_t>(xil_type_t::int64, xil_type_t::int32);
+
+        return true;
+    }
+
     // NativeMemory.SizeOf<T>(): the size of the type, an instruction (the size of the instance when T is a generic param).
     static bool __try_compile_size_of(__cctx_t & ctx, xil_pool_t & pool, function_expression_t * exp, method_base_t * method)
     {
@@ -5451,6 +5534,21 @@ namespace X_ROOT_NS::modules::compile {
             case name_expression_type_t::type_def:
                 break;
 
+            // N of Int32 N: the value of the param in the instance that runs (an instruction that the three back ends make a constant).
+            case name_expression_type_t::generic_value:
+            {
+                type_t * value_type = this->get_type();
+                __FailedWhenNull(value_type, _T("the type of the value of a generic param is missing"));
+
+                pool.append<x_push_type_value_xil_t>(__ref_of(ctx, this->type), 0);
+
+                xil_type_t xil_type = to_xil_type(value_type->this_vtype());
+                if (xil_type != xil_type_t::int64)
+                    pool.append<x_push_convert_xil_t>(xil_type_t::int64, xil_type);
+
+                __post_compile_expression(ctx, pool, this, env);
+            }   break;
+
             default:
                 X_UNEXPECTED_F("unexpected name expression type '%1%'", this->expression_type);
         }
@@ -5852,6 +5950,7 @@ namespace X_ROOT_NS::modules::compile {
             }
             
             bool address_of = __try_compile_address_of(ctx, pool, this, method)
+                                || __try_compile_value_of(ctx, pool, this, method)
                                 || __try_compile_size_of(ctx, pool, this, method)
                                 || __try_compile_stack_alloc(ctx, pool, this, method)
                                 || __try_compile_ref_at(ctx, pool, this, method);
@@ -6168,6 +6267,13 @@ namespace X_ROOT_NS::modules::compile {
 
         type_t * exp_type = exp->get_type();
         __FailedWhenNull(exp_type, _T("type empty"));
+
+        // An array to an inline array (Int32[] to Int32[4]): the items are copied.
+        if (int kind = inline_array_conversion_kind(exp_type, type); kind != 0)
+        {
+            __compile_inline_from_array(ctx, pool, this, exp, type, kind);
+            return;
+        }
 
         // A conversion that the types declare (explicit operator, implicit operator): in a checked context, the
         // checked one when there is.

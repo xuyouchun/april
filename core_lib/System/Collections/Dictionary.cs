@@ -57,7 +57,7 @@ public class Dictionary<TKey, TValue> : IDictionary<TKey, TValue>
     }
 
     // The number of keys.
-    public Int32 Count => __count - __freeCount;
+    public Int32 Count => SlotCount - __freeCount;
 
     public Boolean IsReadOnly => false;
 
@@ -71,7 +71,7 @@ public class Dictionary<TKey, TValue> : IDictionary<TKey, TValue>
             if (index < 0)
                 throw new KeyNotFoundException("The key is not in the dictionary.");
 
-            return __values[index];
+            return SlotValues[index];
         }
 
         set
@@ -108,13 +108,13 @@ public class Dictionary<TKey, TValue> : IDictionary<TKey, TValue>
     public TValue GetValueOrDefault(TKey key)
     {
         Int32 index = __find(key);
-        return index < 0? __defaultValue : __values[index];
+        return index < 0? __defaultValue : SlotValues[index];
     }
 
     public TValue GetValueOrDefault(TKey key, TValue defaultValue)
     {
         Int32 index = __find(key);
-        return index < 0? defaultValue : __values[index];
+        return index < 0? defaultValue : SlotValues[index];
     }
 
     // Whether a key has the value (the values are compared by the default equality of the type).
@@ -122,9 +122,9 @@ public class Dictionary<TKey, TValue> : IDictionary<TKey, TValue>
     {
         IEqualityComparer<TValue> comparer = EqualityComparer<TValue>.Default;
 
-        for (Int32 i = 0; i < __count; i++)
+        for (Int32 i = 0; i < SlotCount; i++)
         {
-            if (__hashes[i] >= 0 && comparer.Equals(__values[i], value))
+            if (SlotHashes[i] >= 0 && comparer.Equals(SlotValues[i], value))
                 return true;
         }
 
@@ -135,7 +135,7 @@ public class Dictionary<TKey, TValue> : IDictionary<TKey, TValue>
     public Boolean Remove(TKey key, out TValue value)
     {
         Int32 index = __find(key);
-        value = index < 0? __defaultValue : __values[index];
+        value = index < 0? __defaultValue : SlotValues[index];
 
         return index >= 0 && Remove(key);
     }
@@ -150,29 +150,29 @@ public class Dictionary<TKey, TValue> : IDictionary<TKey, TValue>
             return false;
         }
 
-        value = __values[index];
+        value = SlotValues[index];
         return true;
     }
 
     // Removes the key, returns false if there is no one.
     public Boolean Remove(TKey key)
     {
-        Int32 hash = __hash_of(key);
+        Int32 hash = __hashOf(key);
         Int32 bucket = hash & (__buckets.Length - 1);
         Int32 previous = -1;
 
         for (Int32 i = __buckets[bucket] - 1; i >= 0; i = __next[i])
         {
-            if (__hashes[i] == hash && __comparer.Equals(__keys[i], key))
+            if (SlotHashes[i] == hash && __comparer.Equals(SlotKeys[i], key))
             {
                 if (previous < 0)
                     __buckets[bucket] = __next[i] + 1;
                 else
                     __next[previous] = __next[i];
 
-                __hashes[i] = -1;
-                __keys[i] = __defaultKey;
-                __values[i] = __defaultValue;
+                SlotHashes[i] = -1;
+                SlotKeys[i] = __defaultKey;
+                SlotValues[i] = __defaultValue;
 
                 // The slot goes to the list of the free ones.
                 __next[i] = __freeList;
@@ -194,14 +194,14 @@ public class Dictionary<TKey, TValue> : IDictionary<TKey, TValue>
         for (Int32 i = 0; i < __buckets.Length; i++)
             __buckets[i] = 0;
 
-        for (Int32 i = 0; i < __count; i++)
+        for (Int32 i = 0; i < SlotCount; i++)
         {
-            __hashes[i] = -1;
-            __keys[i] = __defaultKey;
-            __values[i] = __defaultValue;
+            SlotHashes[i] = -1;
+            SlotKeys[i] = __defaultKey;
+            SlotValues[i] = __defaultValue;
         }
 
-        __count = 0;
+        SlotCount = 0;
         __freeList = -1;
         __freeCount = 0;
     }
@@ -211,11 +211,11 @@ public class Dictionary<TKey, TValue> : IDictionary<TKey, TValue>
     {
         get
         {
-            List<TKey> keys = new List<TKey>(__count);
-            for (Int32 i = 0; i < __count; i++)
+            List<TKey> keys = new List<TKey>(SlotCount);
+            for (Int32 i = 0; i < SlotCount; i++)
             {
-                if (__hashes[i] >= 0)
-                    keys.Add(__keys[i]);
+                if (SlotHashes[i] >= 0)
+                    keys.Add(SlotKeys[i]);
             }
 
             return keys;
@@ -227,11 +227,11 @@ public class Dictionary<TKey, TValue> : IDictionary<TKey, TValue>
     {
         get
         {
-            List<TValue> values = new List<TValue>(__count);
-            for (Int32 i = 0; i < __count; i++)
+            List<TValue> values = new List<TValue>(SlotCount);
+            for (Int32 i = 0; i < SlotCount; i++)
             {
-                if (__hashes[i] >= 0)
-                    values.Add(__values[i]);
+                if (SlotHashes[i] >= 0)
+                    values.Add(SlotValues[i]);
             }
 
             return values;
@@ -245,11 +245,11 @@ public class Dictionary<TKey, TValue> : IDictionary<TKey, TValue>
     // Returns the index of the key, -1 if there is no one.
     private Int32 __find(TKey key)
     {
-        Int32 hash = __hash_of(key);
+        Int32 hash = __hashOf(key);
 
         for (Int32 i = __buckets[hash & (__buckets.Length - 1)] - 1; i >= 0; i = __next[i])
         {
-            if (__hashes[i] == hash && __comparer.Equals(__keys[i], key))
+            if (SlotHashes[i] == hash && __comparer.Equals(SlotKeys[i], key))
                 return i;
         }
 
@@ -257,21 +257,21 @@ public class Dictionary<TKey, TValue> : IDictionary<TKey, TValue>
     }
 
     // The hash code of a key, it is not negative: a free slot has -1.
-    private Int32 __hash_of(TKey key) => __comparer.GetHashCode(key) & 2147483647;
+    private Int32 __hashOf(TKey key) => __comparer.GetHashCode(key) & 2147483647;
 
     private Void __insert(TKey key, TValue value, Boolean add)
     {
-        Int32 hash = __hash_of(key);
+        Int32 hash = __hashOf(key);
         Int32 bucket = hash & (__buckets.Length - 1);
 
         for (Int32 i = __buckets[bucket] - 1; i >= 0; i = __next[i])
         {
-            if (__hashes[i] == hash && __comparer.Equals(__keys[i], key))
+            if (SlotHashes[i] == hash && __comparer.Equals(SlotKeys[i], key))
             {
                 if (add)
                     throw new InvalidOperationException("The key is in the dictionary already.");
 
-                __values[i] = value;
+                SlotValues[i] = value;
                 return;
             }
         }
@@ -285,19 +285,19 @@ public class Dictionary<TKey, TValue> : IDictionary<TKey, TValue>
         }
         else
         {
-            if (__count == __keys.Length)
+            if (SlotCount == SlotKeys.Length)
             {
                 __resize();
                 bucket = hash & (__buckets.Length - 1);
             }
 
-            index = __count;
-            __count++;
+            index = SlotCount;
+            SlotCount++;
         }
 
-        __hashes[index] = hash;
-        __keys[index] = key;
-        __values[index] = value;
+        SlotHashes[index] = hash;
+        SlotKeys[index] = key;
+        SlotValues[index] = value;
         __next[index] = __buckets[bucket] - 1;
         __buckets[bucket] = index + 1;
     }
@@ -305,22 +305,22 @@ public class Dictionary<TKey, TValue> : IDictionary<TKey, TValue>
     // Doubles the size of the tables, and puts the keys in the buckets again.
     private Void __resize()
     {
-        Int32 size = __keys.Length * 2;
+        Int32 size = SlotKeys.Length * 2;
 
         Int32[] hashes = new Int32[size];
         Int32[] next = new Int32[size];
         TKey[] keys = new TKey[size];
         TValue[] values = new TValue[size];
 
-        for (Int32 i = 0; i < __count; i++)
+        for (Int32 i = 0; i < SlotCount; i++)
         {
-            hashes[i] = __hashes[i];
-            keys[i] = __keys[i];
-            values[i] = __values[i];
+            hashes[i] = SlotHashes[i];
+            keys[i] = SlotKeys[i];
+            values[i] = SlotValues[i];
         }
 
         Int32[] buckets = new Int32[size];
-        for (Int32 i = 0; i < __count; i++)
+        for (Int32 i = 0; i < SlotCount; i++)
         {
             if (hashes[i] >= 0)
             {
@@ -334,10 +334,10 @@ public class Dictionary<TKey, TValue> : IDictionary<TKey, TValue>
             }
         }
 
-        __hashes = hashes;
+        SlotHashes = hashes;
         __next = next;
-        __keys = keys;
-        __values = values;
+        SlotKeys = keys;
+        SlotValues = values;
         __buckets = buckets;
     }
 
@@ -345,11 +345,11 @@ public class Dictionary<TKey, TValue> : IDictionary<TKey, TValue>
     {
         __buckets = new Int32[size];
         __next = new Int32[size];
-        __hashes = new Int32[size];
-        __keys = new TKey[size];
-        __values = new TValue[size];
+        SlotHashes = new Int32[size];
+        SlotKeys = new TKey[size];
+        SlotValues = new TValue[size];
 
-        __count = 0;
+        SlotCount = 0;
         __freeList = -1;
         __freeCount = 0;
     }
@@ -359,10 +359,10 @@ public class Dictionary<TKey, TValue> : IDictionary<TKey, TValue>
 
     // The slots, for the enumerator: the generic code of a type does not call a method that
     // returns T, it reads the arrays.
-    public Int32[] __hashes;            // The hash of each item, -1 for a free slot.
-    public TKey[] __keys;
-    public TValue[] __values;
-    public Int32 __count;               // The slots that are used or were used.
+    internal Int32[] SlotHashes;            // The hash of each item, -1 for a free slot.
+    internal TKey[] SlotKeys;
+    internal TValue[] SlotValues;
+    internal Int32 SlotCount;               // The slots that are used or were used.
 
     private Int32 __freeList;           // The first free slot, -1 for none.
     private Int32 __freeCount;
@@ -385,10 +385,10 @@ public class DictionaryEnumerator<TKey, TValue> : IEnumerator<KeyValuePair<TKey,
     // Goes to the next item, returns false at the end.
     public Boolean MoveNext()
     {
-        while (__index + 1 < __dictionary.__count)
+        while (__index + 1 < __dictionary.SlotCount)
         {
             __index++;
-            if (__dictionary.__hashes[__index] >= 0)
+            if (__dictionary.SlotHashes[__index] >= 0)
                 return true;
         }
 
@@ -401,7 +401,7 @@ public class DictionaryEnumerator<TKey, TValue> : IEnumerator<KeyValuePair<TKey,
         get
         {
             return new KeyValuePair<TKey, TValue>(
-                __dictionary.__keys[__index], __dictionary.__values[__index]
+                __dictionary.SlotKeys[__index], __dictionary.SlotValues[__index]
             );
         }
     }

@@ -15,9 +15,9 @@ public class Object
 
 ////////// ////////// ////////// ////////// //////////
 
-// The base type of the types that are values: ValueType is the base of Struct, Enum is a type of its own.
+// The base type of the types that are values: ValueType is the base of Struct, Enum and InlineArray.
 [Internal]
-public class ValueType : Object
+public abstract class ValueType : Object
 {
 }
 
@@ -25,22 +25,21 @@ public class ValueType : Object
 
 // The base type of all the structs (the compiler gives it to each struct that does not derive from other).
 [Internal]
-public class Struct : ValueType
+public abstract class Struct : ValueType
 {
 }
 
 ////////// ////////// ////////// ////////// //////////
 
-// The base type of the inline arrays (Int32[4], Int32 buf[4]): the compiler makes a struct for each list of lengths, with the type of the
-// items as its generic arg, and gives it this base. Int32[4] and Int32[6] are different types.
-public class InlineArray : Struct
+// The base type of the inline arrays (Int32[4], Int32 buf[4]): InlineArray<T, N> derives from it. Int32[4] and Int32[6] are different types.
+public abstract class InlineArray : ValueType
 {
 }
 
 ////////// ////////// ////////// ////////// //////////
 
 [Internal]
-public class Enum : ValueType, IStringable
+public abstract class Enum : ValueType, IStringable
 {
     // The text of the value: the name of its item, the number when the value has no item (a number that is
     // cast to the enum).

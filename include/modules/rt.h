@@ -10,6 +10,7 @@ namespace X_ROOT_NS::modules::rt {
 
     class rt_type_t;
     class rt_array_type_t;
+    class rt_const_value_type_t;
     class rt_method_t;
     class rt_assembly_t;
     class rt_general_type_t;
@@ -941,6 +942,9 @@ namespace X_ROOT_NS::modules::rt {
         rt_array_type_t * to_array_type(memory_t * memory, rt_type_t * element_type,
                                         dimension_t dimension);
 
+        // Gets the type of a constant that is a generic argument: one for each value.
+        rt_const_value_type_t * to_const_value_type(memory_t * memory, vtype_t value_vtype, int64_t value, rt_type_t * enum_type = nullptr);
+
         // Gets generic method.
         rt_generic_method_t * to_generic_method(memory_t * memory, rt_method_t * template_,
                         rt_type_t * host_type, rt_type_t ** atypes, int atype_count);
@@ -958,6 +962,7 @@ namespace X_ROOT_NS::modules::rt {
 
     private:
         al::heap_t<rt_type_t *[]> __types_heap;
+        std::map<std::tuple<int, int64_t, rt_type_t *>, rt_const_value_type_t *> __const_value_types;
         std::set<__rt_generic_args_key_t> __types_map;
 
         memory_t * __memory;
@@ -1120,6 +1125,9 @@ namespace X_ROOT_NS::modules::rt {
         // Place holder.
         place_holder,
 
+        // The type of a constant that is a generic argument (the 4 of InlineArray<Int32, 4>).
+        const_value,
+
     X_ENUM_END
 
     //-------- ---------- ---------- ---------- ----------
@@ -1260,6 +1268,10 @@ namespace X_ROOT_NS::modules::rt {
 
     // Returns whether it's a place holder.
     bool is_place_holder(rt_type_t * type);
+
+    // What a push type_value gets from a type: the value of a constant (query 0), or of an inline array (InlineArray<InlineArray<Int32, 8>, 4> is
+    // Int32[4][8]) its rank (1), the number of all its items (2), the length of the dimension k (3 + k, 0 when it has not the dimension).
+    int64_t rt_inline_query(rt_type_t * type, int query);
 
     //-------- ---------- ---------- ---------- ----------
     // General like type.
@@ -1521,6 +1533,13 @@ namespace X_ROOT_NS::modules::rt {
         rt_generic_type_t(rt_general_type_t * template_, rt_type_t * host_type,
                                             rt_type_t ** atypes, int atype_count);
 
+        // The number of the items of an inline array (System.InlineArray<T, N>: the value of N, 4 for Int32[4]); 0 for the other types. The template
+        // tells which of its params has it.
+        uint32_t inline_count() const;
+
+        // Returns whether the type is an inline array (its length can be 0).
+        bool is_inline_array() const;
+
         // Pre new object.
         virtual void pre_new(analyzer_env_t & env) override final;
 
@@ -1656,6 +1675,52 @@ namespace X_ROOT_NS::modules::rt {
     //-------- ---------- ---------- ---------- ----------
 
     // Runtime array time.
+    // The type of a constant that is a generic argument: InlineArray<Int32, 4> has the types Int32 and the constant 4. The mapping of the generic
+    // params of an instance (generic_param_manager_t) gives it for the name of the param, as it gives the other types, and the code that has the
+    // param (the length of an inline array) reads the value of it. It has no members, no size: it is not the type of a variable.
+    class rt_const_value_type_t : public rt_type_t
+    {
+    public:
+
+        // Constructor.
+        rt_const_value_type_t(vtype_t value_vtype, int64_t value, rt_type_t * enum_type = nullptr)
+            : value_vtype(value_vtype), value(value), enum_type(enum_type) { }
+
+        vtype_t     value_vtype;        // The type of the value.
+        int64_t     value;              // The value.
+        rt_type_t * enum_type;          // The enum when the value is an item of one.
+
+        virtual void pre_new(analyzer_env_t & env) override final { }
+        virtual void pre_static_call(analyzer_env_t & env) override final { }
+        virtual rt_sid_t get_name(analyzer_env_t & env) override final;
+        virtual rt_type_kind_t get_kind() override final { return rt_type_kind_t::const_value; }
+
+        virtual rt_type_t * get_base_type(analyzer_env_t & env, const __gp_mgr_t * gp_manager = nullptr) override final { return nullptr; }
+        virtual void each_super_type(analyzer_env_t & env, each_super_type_callback_t callback,
+                                                    const __gp_mgr_t * gp_manager) override final { }
+
+        virtual int get_method_offset(analyzer_env_t & env, ref_t method_ref) override final { return 0; }
+        virtual msize_t get_field_offset(analyzer_env_t & env, ref_t ref) override final { return 0; }
+        virtual msize_t get_field_offset(analyzer_env_t & env, int position) override final { return 0; }
+        virtual void each_field(analyzer_env_t & env, each_field_t f) override final { }
+        virtual void each_method(analyzer_env_t & env, each_method_t f) override final { }
+
+        virtual ref_t search_method(analyzer_env_t & env, method_prototype_t & prototype,
+                    search_method_options_t options = search_method_options_t::default_) override final { return ref_t::null; }
+
+        virtual msize_t get_variable_size(analyzer_env_t & env, storage_type_t * out_storage_type) override final { return 0; }
+        virtual rt_assembly_t * get_assembly() override final { return nullptr; }
+        virtual vtype_t get_vtype(analyzer_env_t & env) override final { return vtype_t::__unknown__; }
+        virtual rt_type_t * get_host_type() override final { return nullptr; }
+
+    protected:
+        virtual msize_t on_caculate_size(analyzer_env_t & env, storage_type_t * out_storage_type) override final { return 0; }
+        virtual msize_t on_caculate_layout(analyzer_env_t & env, msize_t base_size,
+                                           storage_type_t * out_storage_type) override final { return 0; }
+    };
+
+    ////////// ////////// ////////// ////////// //////////
+
     class rt_array_type_t : public rt_type_t
     {
     public:
@@ -2178,6 +2243,12 @@ namespace X_ROOT_NS::modules::rt {
         // Gets generic type metadata.
         virtual rt_mt_t<__tidx_t::generic_type> * mt_of_generic_type(ref_t ref) = 0;
 
+        // Gets the metadata of the type of a constant that is a generic argument.
+        virtual rt_mt_t<__tidx_t::const_value_type> * mt_of_const_value_type(ref_t ref) = 0;
+
+        // Gets the metadata of a node of the expression of a constant that is calculated from generic params.
+        virtual rt_mt_t<__tidx_t::generic_constraint_node> * mt_of_constraint_node(ref_t ref) = 0;
+
         // Gets generic field metadata.
         virtual rt_mt_t<__tidx_t::generic_field> * mt_of_generic_field(ref_t ref) = 0;
 
@@ -2464,6 +2535,12 @@ namespace X_ROOT_NS::modules::rt {
 
         // Gets array type.
         rt_array_type_t * to_array_type(rt_type_t * element_type, dimension_t dimension);
+
+        // Gets the type of a constant that is a generic argument.
+        rt_const_value_type_t * to_const_value_type(vtype_t value_vtype, int64_t value, rt_type_t * enum_type = nullptr);
+
+        // Gets the type of a constant that is calculated from the generic params (N + 1): its value for the arguments of the instance.
+        rt_type_t * get_const_expr_type(rt_mt_t<__tidx_t::const_value_type> * mt);
 
         // Gets generic type.
         rt_generic_type_t * to_generic_type(rt_general_type_t * template_,

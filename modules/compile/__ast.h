@@ -515,6 +515,9 @@ namespace X_ROOT_NS::modules::compile {
         // A param of an alias is not used by the type that the alias names.
         type_def_param_unused = 4011,
 
+        // The condition on the values of the generic params (where N > 5 and N < 3) is not satisfied by any values.
+        generic_value_constraint_unsatisfiable = 4012,
+
         __error__           = 7000,
 
         // ---- AP0100 - AP0199: malformed code (names, missing parts, things that are not allowed there).
@@ -1086,6 +1089,27 @@ namespace X_ROOT_NS::modules::compile {
         // Two constructors fit the arguments (new A(null), : this(a, null)): the call is not made by the compiler.
         constructor_call_ambiguous = 5331,
 
+        // Foo<Int32 N>: the argument of a param that is a constant must be a constant; Foo<Int32 N>.
+        generic_value_expected = 5332,
+
+        // Pair<T>: the argument of a param that is a type is not a constant.
+        generic_type_expected = 5333,
+
+        // Tag<UInt8 K>: the constant does not fit the type of the param.
+        generic_value_out_of_range = 5334,
+
+        // Foo<Double D>: the type of a param that is a constant is a number, Bool or Char.
+        generic_value_type_not_supported = 5335,
+
+        // Buf<Int32, 200> where N <= 100: the values of the arguments do not satisfy the condition on the values of the params.
+        generic_value_constraint_violated = 5336,
+
+        // Inner<N> where N <= M, in Outer<Int32 N>: the conditions of the enclosing declaration do not tell that the condition holds.
+        generic_value_constraint_unproven = 5337,
+
+        // The condition of a constraint on values is made of the params that are constants and of constants.
+        generic_value_constraint_invalid = 5338,
+
         // The type of the elements of new[] { ... } is one that all the elements are converted to.
         array_element_type_unknown = 5326,
 
@@ -1526,11 +1550,15 @@ namespace X_ROOT_NS::modules::compile {
             // is not possible (the error is logged).
             // The lengths are those of the dimensions (Int32 m[4][8]: 4, 8): a struct is made for each of them, the one of a dimension
             // has the one of the next as its item.
-            type_t * __make_inline_array_type(ast_walk_context_t & context, type_t * item_type, const std::vector<int64_t> & lengths,
+            // The lengths are the arguments of the param N of System.InlineArray<T, Int32 N>: the type of a constant, or a param of the type or of
+            // the method that is a constant (Int32 data[N] where N is Int32 N).
+            type_t * __make_inline_array_type(ast_walk_context_t & context, type_t * item_type, const std::vector<type_t *> & lengths,
                                               __el_t * element, const string_t & display_name);
 
-            // Returns whether the type is an inline array that was made (Int32[4][8]): its lengths and the type of its items.
-            bool __inline_array_info(ast_walk_context_t & context, type_t * type, std::vector<int64_t> & lengths, type_t *& leaf);
+            // The lengths of an inline array as the arguments of its type: the constants (see __eval_inline_lengths) and the names of the params that are
+            // constants. Returns false when one is not valid (told when report is true).
+            bool __eval_inline_length_args(ast_walk_context_t & context, const std::vector<expression_t *> & exps,
+                                           std::vector<type_t *> & args, __el_t * element, const string_t & display_name, bool report);
 
             // Evaluates the lengths of an inline array (the constants are walked). Returns false when one is not valid (told when
             // report is true).
@@ -2204,6 +2232,22 @@ namespace X_ROOT_NS::modules::compile {
                     this->__log(this, __c_t::inaccessible_protection_level, type_name);
                     break;
 
+                case ascertain_type_error_t::generic_value_expected:
+                    this->__log(this, __c_t::generic_value_expected, type_name);
+                    break;
+
+                case ascertain_type_error_t::generic_type_expected:
+                    this->__log(this, __c_t::generic_type_expected, type_name);
+                    break;
+
+                case ascertain_type_error_t::generic_value_out_of_range:
+                    this->__log(this, __c_t::generic_value_out_of_range, type_name);
+                    break;
+
+                case ascertain_type_error_t::generic_value_type_not_supported:
+                    this->__log(this, __c_t::generic_value_type_not_supported, type_name);
+                    break;
+
                 default: break;
             }
         }
@@ -2706,6 +2750,9 @@ namespace X_ROOT_NS::modules::compile {
         // Attributes.
         __attributes__,
 
+        // The type of the value of a param that is a constant (Int32 N).
+        __value_type_name__,
+
     EndAst(generic_param)
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -2777,6 +2824,9 @@ namespace X_ROOT_NS::modules::compile {
 
         // Typenames.
         __type_names__,
+
+        // The condition of a constraint on values: where N >= 0.
+        __expression__,
 
     EndAst(generic_constraint)
 
@@ -2850,6 +2900,9 @@ namespace X_ROOT_NS::modules::compile {
         // Typename.
         __type_name__,
 
+        // The constant that is the argument: Foo<(2 + 2)>.
+        __expression__,
+
     EndAst(generic_arg)
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -2861,11 +2914,38 @@ namespace X_ROOT_NS::modules::compile {
     {
         typedef __generic_arg_ast_node_t __super_t;
 
+        cvalue_t __constant;
+        bool     __has_constant = false;
+        bool     __negative = false;
+
+        expression_t * __value_exp = nullptr;       // The expression that has the value of a constant argument.
+
+        // Foo<Limit>, Foo<Color.Red>: a name that is not a type, but a constant: its expression; null for the others.
+        expression_t * __constant_of_type_name(ast_walk_context_t & context);
+
+        // The value of the expression is the type of the argument.
+        void __make_constant_type(ast_walk_context_t & context);
+
+        // The param of the declaration (that is a constant) that the name is; null for the others.
+        type_t * __value_param_of_name(ast_walk_context_t & context, name_t name);
+
+        // Returns whether the expression has a param of the declaration that is a constant (Pair<N, (N + 1)>).
+        bool __has_value_param(ast_walk_context_t & context, expression_t * exp);
+
+        // The value of the expression that has params: the canonical form; null when it is not one (it is told).
+        const_expr_value_t __expr_value(ast_walk_context_t & context, expression_t * exp, bool & told);
+
     public:
         using __generic_arg_ast_node_t::__generic_arg_ast_node_t;
 
         // Set param type, ref, out, params ...
         void set_atype(generic_arg_type_t atype);
+
+        // The argument is a constant (4 of InlineArray<Int32, 4>): its type is the type of the constant.
+        void set_constant(const cvalue_t & value);
+
+        // The constant has a minus.
+        void set_negative() { __negative = true; }
 
         // Commits this node.
         virtual void on_commit() override;

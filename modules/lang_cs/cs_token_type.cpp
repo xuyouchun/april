@@ -12,7 +12,7 @@ namespace X_ROOT_NS::modules::lang_cs {
         __C(empty, _T("empty"))
 
         // keywords: a...
-        __K(abstract)    __K(as)       __K(add)      __K(assembly) __K(await) __K(async)
+        __K(abstract)    __K(as)       __K(add)      __K(assembly) __K(await) __K(async)  __K(and)
 
         // keywords: b...
         __K(base)        __K(bool)     __K(break)     __K(byte)
@@ -67,6 +67,9 @@ namespace X_ROOT_NS::modules::lang_cs {
         // keywords: v...
         __K(virtual)     __K(void)    __K(volatile) __K(var)
         
+        // keywords: o...
+        __K(or)
+
         // keywords: w...
         __K(while)      __K(where)      __K(when)       __K(required)   __K(with)
 

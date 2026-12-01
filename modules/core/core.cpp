@@ -1975,6 +1975,16 @@ namespace X_ROOT_NS::modules::core {
                 case gtype_t::generic:
                     return __transform_generic_type((generic_type_t *)type);
 
+                case gtype_t::const_expr: {
+                    // The params are replaced by what they are in the instance: the expression is calculated (a constant), or is another one (a param
+                    // of the declaration that has the instance).
+                    const_expr_type_t * expr = (const_expr_type_t *)type;
+                    const_expr_value_t value = const_expr::of_type(type, [this](type_t * param) { return __type_at(((generic_param_t *)param)->name); });
+                    type_t * result = const_expr::to_type(value, expr->value_vtype);
+
+                    return result != nullptr? result : type;
+                }
+
                 default:
                     return type;
             }
@@ -2795,6 +2805,183 @@ namespace X_ROOT_NS::modules::core {
     }
 
     ////////// ////////// ////////// ////////// //////////
+    // value_constraint_t
+
+    // The operators of the conditions on values: false when the calculation cannot be made (a division by 0, an overflow, a shift out of the number).
+    bool evaluate_value_operator(operator_t op, int64_t operand, int64_t & result)
+    {
+        switch (op)
+        {
+            case operator_t::minus:
+                return !__builtin_sub_overflow((int64_t)0, operand, &result);
+
+            case operator_t::positive:
+                result = operand;
+                return true;
+
+            case operator_t::bit_not:
+                result = ~operand;
+                return true;
+
+            case operator_t::logic_not:
+                result = operand == 0? 1 : 0;
+                return true;
+
+            default:
+                return false;
+        }
+    }
+
+    bool evaluate_value_operator(operator_t op, int64_t a, int64_t b, int64_t & result)
+    {
+        switch (op)
+        {
+            case operator_t::add:           return !__builtin_add_overflow(a, b, &result);
+            case operator_t::sub:           return !__builtin_sub_overflow(a, b, &result);
+            case operator_t::mul:           return !__builtin_mul_overflow(a, b, &result);
+
+            case operator_t::div:
+                if (b == 0 || (a == INT64_MIN && b == -1))
+                    return false;
+
+                result = a / b;
+                return true;
+
+            case operator_t::mod:
+                if (b == 0 || (a == INT64_MIN && b == -1))
+                    return false;
+
+                result = a % b;
+                return true;
+
+            case operator_t::left_shift:
+                if (b < 0 || b > 62)
+                    return false;
+
+                result = (int64_t)((uint64_t)a << b);
+                return true;
+
+            case operator_t::right_shift:
+                if (b < 0 || b > 63)
+                    return false;
+
+                result = a >> b;
+                return true;
+
+            case operator_t::bit_and:       result = a & b; return true;
+            case operator_t::bit_or:        result = a | b; return true;
+            case operator_t::bit_xor:       result = a ^ b; return true;
+
+            case operator_t::equal:         result = a == b; return true;
+            case operator_t::not_equal:     result = a != b; return true;
+            case operator_t::less:          result = a <  b; return true;
+            case operator_t::less_equal:    result = a <= b; return true;
+            case operator_t::greater:       result = a >  b; return true;
+            case operator_t::greater_equal: result = a >= b; return true;
+
+            case operator_t::logic_and:     result = (a != 0 && b != 0); return true;
+            case operator_t::logic_or:      result = (a != 0 || b != 0); return true;
+
+            default:
+                return false;
+        }
+    }
+
+    int value_constraint_t::add_constant(int64_t value)
+    {
+        node_t node;
+        node.kind = node_t::kind_t::constant;
+        node.value = value;
+        nodes.push_back(node);
+        return (int)nodes.size() - 1;
+    }
+
+    int value_constraint_t::add_param(int index)
+    {
+        node_t node;
+        node.kind = node_t::kind_t::param;
+        node.param = index;
+        nodes.push_back(node);
+        return (int)nodes.size() - 1;
+    }
+
+    int value_constraint_t::add_unary(operator_t op, int operand)
+    {
+        node_t node;
+        node.kind = node_t::kind_t::unary;
+        node.op = op;
+        node.left = operand;
+        nodes.push_back(node);
+        return (int)nodes.size() - 1;
+    }
+
+    int value_constraint_t::add_binary(operator_t op, int left, int right)
+    {
+        node_t node;
+        node.kind = node_t::kind_t::binary;
+        node.op = op;
+        node.left = left;
+        node.right = right;
+        nodes.push_back(node);
+        return (int)nodes.size() - 1;
+    }
+
+    // Returns whether the values satisfy the condition.
+    bool value_constraint_t::is_satisfied(const std::vector<int64_t> & values) const
+    {
+        if (nodes.empty())
+            return true;
+
+        int64_t result = 0;
+        return __evaluate((int)nodes.size() - 1, values, result) && result != 0;
+    }
+
+    // Evaluates a node: false when the calculation cannot be made.
+    bool value_constraint_t::__evaluate(int index, const std::vector<int64_t> & values, int64_t & result) const
+    {
+        if (index < 0 || index >= (int)nodes.size())
+            return false;
+
+        const node_t & node = nodes[index];
+
+        switch (node.kind)
+        {
+            case node_t::kind_t::constant:
+                result = node.value;
+                return true;
+
+            case node_t::kind_t::param:
+                if (node.param < 0 || node.param >= (int)values.size())
+                    return false;
+
+                result = values[node.param];
+                return true;
+
+            case node_t::kind_t::unary: {
+                int64_t operand;
+                return __evaluate(node.left, values, operand) && evaluate_value_operator(node.op, operand, result);
+            }
+
+            case node_t::kind_t::binary: {
+                int64_t a, b;
+                if (!__evaluate(node.left, values, a))
+                    return false;
+
+                // The others are not calculated when the first operand tells the result.
+                if (node.op == operator_t::logic_and && a == 0)
+                    return result = 0, true;
+
+                if (node.op == operator_t::logic_or && a != 0)
+                    return result = 1, true;
+
+                return __evaluate(node.right, values, b) && evaluate_value_operator(node.op, a, b, result);
+            }
+        }
+
+        return false;
+    }
+
+    ////////// ////////// ////////// ////////// //////////
     // generic_constraint_type_t
 
     // Generic constraint type.
@@ -3142,6 +3329,68 @@ namespace X_ROOT_NS::modules::core {
     bool can_be_null(type_t * type)
     {
         return __is_nullable_reference(type);
+    }
+
+    // Returns whether the type is an inline array: an instance of System.InlineArray<T, N>.
+    bool is_inline_array(type_t * type, uint32_t * out_length, type_t ** out_element)
+    {
+        if (type == nullptr || type->this_gtype() != gtype_t::generic)
+            return false;
+
+        generic_type_t * generic = (generic_type_t *)type;
+        if (generic->args.size() != 2 || generic->template_ == nullptr || generic->template_ != __XPool.get_inline_array_type())
+            return false;
+
+        type_t * length = generic->args[1];
+        if (length == nullptr || length->this_gtype() != gtype_t::const_value)
+            return false;
+
+        if (out_length != nullptr)
+            *out_length = (uint32_t)((const_value_type_t *)length)->value;
+
+        if (out_element != nullptr)
+            *out_element = generic->args[0];
+
+        return true;
+    }
+
+    // Returns the type of the items of the last dimension of an inline array.
+    type_t * inline_array_leaf_type(type_t * type)
+    {
+        type_t * element;
+
+        while (is_inline_array(type, nullptr, &element))
+            type = element;
+
+        return type;
+    }
+
+    // The conversion of an array to an inline array.
+    int inline_array_conversion_kind(type_t * from, type_t * to)
+    {
+        if (!is_inline_array(to) || from == nullptr || from->this_gtype() != gtype_t::array)
+            return 0;
+
+        array_type_t * array = (array_type_t *)from;
+        if (array->dimension != 1)
+            return 0;
+
+        type_t * first = ((generic_type_t *)to)->args[0];
+        type_t * leaf = inline_array_leaf_type(to);
+        type_t * element = array->element_type;
+
+        if (element == first || element == leaf)
+            return 1;
+
+        // The rows of two dimensions: E[][] to the instance that has the instance of the last dimension as its item.
+        if (is_inline_array(first) && !is_inline_array(((generic_type_t *)first)->args[0])
+                && element != nullptr && element->this_gtype() == gtype_t::array
+                && ((array_type_t *)element)->dimension == 1 && ((array_type_t *)element)->element_type == leaf)
+        {
+            return 2;
+        }
+
+        return 0;
     }
 
     bool is_type_compatible(type_t * from, type_t * to)
@@ -4347,6 +4596,9 @@ namespace X_ROOT_NS::modules::core {
     {
         for (generic_constraint_t * constraint : *method->constraints)
         {
+            if (constraint->value_expression != nullptr)     // A condition on values: not about a type.
+                continue;
+
             size_t index = 0;
             for (; index < method->generic_params->size(); index++)
             {
@@ -6410,6 +6662,10 @@ namespace X_ROOT_NS::modules::core {
     // Returns a prototype name.
     string_t generic_type_t::to_prototype() const
     {
+        // An inline array that the compiler made is written as it is in the code: Int32[4][8].
+        if (is_inline_array((type_t *)this))
+            return this->to_short_name();
+
         stringstream_t ss;
 
         if (host_type != nullptr)
@@ -6450,38 +6706,29 @@ namespace X_ROOT_NS::modules::core {
         __super_t::__sync_fields(tctx);
     }
 
-    // The lengths of an inline array that is made by the compiler (the struct of the lengths 4, 8 has the item of the length 8).
-    static void __collect_inline_lengths(general_type_t * type, std::vector<uint32_t> & lengths)
-    {
-        while (type != nullptr && type->inline_length > 0)
-        {
-            lengths.push_back(type->inline_length);
-
-            if (type->fields.size() != 1)
-                break;
-
-            type_t * item = to_type(type->fields[0]->type_name);
-            if (item == nullptr || item->this_gtype() != gtype_t::generic)
-                break;
-
-            type = (general_type_t *)((generic_type_t *)item)->template_;
-        }
-    }
-
     // Gets the short name of a generic type.
     const string_t generic_type_t::to_short_name() const
     {
-        // An inline array: Int32[4][8].
-        if (template_ && template_->inline_length > 0 && args.size() == 1 && (type_t *)args[0] != nullptr)
+        // An inline array: Int32[4][8] is InlineArray<InlineArray<Int32, 8>, 4>.
+        uint32_t length;
+        type_t * element;
+
+        if (is_inline_array((type_t *)this, &length, &element))
         {
-            std::vector<uint32_t> lengths;
-            __collect_inline_lengths((general_type_t *)template_, lengths);
+            std::vector<uint32_t> lengths { length };
+            type_t * leaf = element;
+
+            while (is_inline_array(leaf, &length, &element))
+            {
+                lengths.push_back(length);
+                leaf = element;
+            }
 
             stringstream_t ss;
-            ss << _str(args[0]);
+            ss << _str(leaf);
 
-            for (uint32_t length : lengths)
-                ss << _T("[") << length << _T("]");
+            for (uint32_t item : lengths)
+                ss << _T("[") << item << _T("]");
 
             return ss.str();
         }
@@ -6526,6 +6773,10 @@ namespace X_ROOT_NS::modules::core {
     // Returns identity of a generic type.
     const string_t generic_type_t::to_identity() const
     {
+        // An inline array that the compiler made is written as it is in the code: Int32[4][8].
+        if (is_inline_array((type_t *)this))
+            return this->to_short_name();
+
         stringstream_t ss;
 
         __to_identity_no_gerneric_args(ss, template_, host_type);
@@ -6797,6 +7048,9 @@ namespace X_ROOT_NS::modules::core {
     {
         for (generic_constraint_t * constraint : constraints)
         {
+            if (constraint->value_expression != nullptr)     // A condition on values: not about a type.
+                continue;
+
             for (type_name_t * type_name : constraint->type_names)
             {
                 type_t * type = to_type(type_name);
@@ -6998,6 +7252,45 @@ namespace X_ROOT_NS::modules::core {
             return false;
 
         return ((generic_param_t *)type)->param_type == generic_param_type_t::params;
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // const_value_type_t
+
+    // Gets identity of the type of a constant: its value.
+    const string_t const_value_type_t::to_identity() const
+    {
+        // An item of an enum: Color(1).
+        if (enum_type != nullptr)
+            return _F(_T("%1%(%2%)"), enum_type->to_short_name(), value);
+
+        switch (value_vtype)
+        {
+            case vtype_t::bool_:
+                return value != 0? _T("true") : _T("false");
+
+            case vtype_t::uint8_: case vtype_t::uint16_: case vtype_t::uint32_: case vtype_t::uint64_:
+                return _F(_T("%1%"), (uint64_t)value);
+
+            default:
+                return _F(_T("%1%"), value);
+        }
+    }
+
+    // Returns the type of a constant that is a generic argument.
+    const_value_type_t * xpool_t::new_const_value_type(vtype_t value_vtype, int64_t value, type_t * enum_type)
+    {
+        auto key = std::make_tuple((int)value_vtype, value, enum_type);
+
+        auto it = __const_value_types.find(key);
+        if (it != __const_value_types.end())
+            return it->second;
+
+        const_value_type_t * type = memory_t::new_obj<const_value_type_t>(memory, value_vtype, value, enum_type);
+        __const_value_types[key] = type;
+
+        append_new_type(type);
+        return type;
     }
 
     ////////// ////////// ////////// ////////// //////////
@@ -7712,6 +8005,19 @@ namespace X_ROOT_NS::modules::core {
     general_type_t * xpool_t::get_tptr_type()
     {
         return __get_specified_type(__CoreTypeName(CoreType_TPtr), __tptr_type);
+    }
+
+    // Returns System.InlineArray<T, N> type, null while it is not made.
+    general_type_t * xpool_t::get_inline_array_type()
+    {
+        if (__inline_array_type == nullptr)
+        {
+            auto it = __new_system_type_dict.find(spool.to_sid(__CoreTypeName(CoreType_TInlineArray)));
+            if (it != __new_system_type_dict.end())
+                __inline_array_type = it->second;
+        }
+
+        return __inline_array_type;
     }
 
     // Returns System.Ref<> type.
@@ -9335,6 +9641,11 @@ namespace X_ROOT_NS::modules::core {
                 return type? type->this_vtype() : vtype_t::__unknown__;
             }   break;
 
+            case name_expression_type_t::generic_value: {
+                type_t * value_type = to_type(((generic_param_t *)type)->value_type_name);
+                return value_type? value_type->this_vtype() : vtype_t::__unknown__;
+            }   break;
+
             default:
                 return vtype_t::__unknown__;
         }
@@ -9356,6 +9667,10 @@ namespace X_ROOT_NS::modules::core {
 
             case name_expression_type_t::type_def:
                 return type_def->get_type();
+
+            // The value of a param that is a constant has the type that the param says.
+            case name_expression_type_t::generic_value:
+                return to_type(((generic_param_t *)type)->value_type_name);
 
             default:
                 return nullptr;
@@ -9390,7 +9705,10 @@ namespace X_ROOT_NS::modules::core {
     {
         _A(type != nullptr);
 
-        this->expression_type = name_expression_type_t::type;
+        // N of a type that has the param Int32 N is a value, not a type.
+        bool is_value = type->this_gtype() == gtype_t::generic_param && ((generic_param_t *)type)->is_value();
+
+        this->expression_type = is_value? name_expression_type_t::generic_value : name_expression_type_t::type;
         this->type = type;
     }
 

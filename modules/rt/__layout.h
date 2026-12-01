@@ -590,16 +590,18 @@ namespace X_ROOT_NS::modules::rt {
             __items.push_back(__item_t { field, type, size, storage_type, type->get_inline_align(__ctx.env) });
         }
 
-        // The type is an inline array: its only field is repeated count times (the alignment is the one of the item).
-        void set_inline_length(uint32_t count)
+        // The type is an inline array: its only field is repeated count times (the alignment is the one of the item). The count can be 0: the
+        // type has no size.
+        void set_inline(bool is_inline, uint32_t count)
         {
+            __is_inline = is_inline;
             __inline_length = count;
         }
 
         // Commits it.
         void commit()
         {
-            if (__inline_length > 0)
+            if (__is_inline)
             {
                 _A(__items.size() == 1);
                 __items[0].align_size = __items[0].size;
@@ -654,6 +656,7 @@ namespace X_ROOT_NS::modules::rt {
 
         typedef al::svector_t<__item_t, 32> __items_t;
 
+        bool            __is_inline = false;    // The type is an inline array.
         uint32_t        __inline_length = 0;    // The length of an inline array.
         msize_t         __offset;               // Offset.
         storage_type_t  __storage_type;         // Storage type.

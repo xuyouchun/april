@@ -33,6 +33,18 @@ namespace X_ROOT_NS::modules::compile {
         // The alias is not accessible.
         type_def_inaccessible,
 
+        // The param is a constant (Int32 N): the argument must be one.
+        generic_value_expected,
+
+        // The param is a type: the argument is a constant.
+        generic_type_expected,
+
+        // The constant does not fit the type of the param.
+        generic_value_out_of_range,
+
+        // The type of the value of a param is not supported (numbers, Bool and Char are).
+        generic_value_type_not_supported,
+
     X_ENUM_END
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -47,6 +59,9 @@ namespace X_ROOT_NS::modules::compile {
     // Ascertains type.
     type_t * ascertain_type(ast_context_t & cctx, ast_walk_context_t & wctx,
                                             array_type_name_t * type_name);
+
+    // Ascertains the type of a name (throws when there is none).
+    type_t * ascertain_type(ast_context_t & cctx, ast_walk_context_t & wctx, name_t name);
 
     // Walks expression.
     void walk_expression(ast_context_t & cctx, ast_walk_context_t & wctx,

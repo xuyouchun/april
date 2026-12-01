@@ -493,6 +493,18 @@ namespace X_ROOT_NS::modules::compile {
         }
     };
 
+    // Push the value of a type that is a constant (N of InlineArray<T, N>): an int64.
+    struct x_push_type_value_xil_t : xil_extra_t<push_xil_t>
+    {
+        typedef xil_extra_t<push_xil_t> __super_t;
+
+        x_push_type_value_xil_t(ref_t type_ref, byte_t query = 0) : __super_t(xil_storage_type_t::type_value, xil_type_t::int64)
+        {
+            this->set_ref(type_ref);
+            this->set_value_query(query);
+        }
+    };
+
     // Push duplicate xil.
     struct x_push_duplicate_xil_t : xil_extra_t<push_xil_t>
     {

@@ -426,6 +426,8 @@ namespace X_ROOT_NS::modules::core {
 
         X_C(type_size,          _T("type_size"))
 
+        X_C(type_value,         _T("type_value"))
+
     X_ENUM_INFO_END
 
     //-------- ---------- ---------- ---------- ----------
@@ -664,6 +666,9 @@ namespace X_ROOT_NS::modules::core {
 
             case xil_storage_type_t::type_size:
                 return _FT("push type_size {%1%}", get_ref());
+
+            case xil_storage_type_t::type_value:
+                return _FT("push type_value {%1%}", get_ref());
 
             default:
                 return _T("push ?");

@@ -322,6 +322,33 @@ namespace X_ROOT_NS::modules::rt {
         });
     }
     
+    // The name of the type of a constant: its value.
+    rt_sid_t rt_const_value_type_t::get_name(analyzer_env_t & env)
+    {
+        // The constant belongs to no assembly: the string id is made by the first one.
+        assembly_analyzer_t analyzer(env, env.assemblies.at(0));
+
+        if (enum_type != nullptr)
+            return analyzer.to_sid(_F(_T("%1%(%2%)"), (string_t)enum_type->get_name(env), value));
+
+        return analyzer.to_sid(core::const_value_type_t(value_vtype, value).to_identity());
+    }
+
+    // Gets the type of a constant that is a generic argument.
+    rt_const_value_type_t * rt_pool_t::to_const_value_type(memory_t * memory, vtype_t value_vtype, int64_t value, rt_type_t * enum_type)
+    {
+        auto key = std::make_tuple((int)value_vtype, value, enum_type);
+
+        auto it = __const_value_types.find(key);
+        if (it != __const_value_types.end())
+            return it->second;
+
+        rt_const_value_type_t * type = memory_t::new_obj<rt_const_value_type_t>(memory, value_vtype, value, enum_type);
+        __const_value_types[key] = type;
+
+        return type;
+    }
+
     // Gets array type.
     rt_array_type_t * rt_pool_t::to_array_type(memory_t * memory, rt_type_t * element_type,
                                                dimension_t dimension)
@@ -950,7 +977,7 @@ namespace X_ROOT_NS::modules::rt {
     {
         assembly_analyzer_t analyzer = __analyzer(env);
         type_layout_t<rt_field_base_t *> layout(analyzer, base_size);
-        layout.set_inline_length((*this)->inline_length);
+        layout.set_inline(false, 0);
 
         this->each_field(env, [&, this](ref_t, rt_field_base_t * field) {
 
@@ -1626,6 +1653,68 @@ namespace X_ROOT_NS::modules::rt {
         _A(template_ != nullptr);
     }
 
+    // What a push type_value gets from a type.
+    int64_t rt_inline_query(rt_type_t * type, int query)
+    {
+        if (type == nullptr)
+            return 0;
+
+        if (query == 0)
+            return type->get_kind() == rt_type_kind_t::const_value? ((rt_const_value_type_t *)type)->value : 0;
+
+        // The lengths of the dimensions: the item of a dimension is the instance of the next.
+        std::vector<int64_t> lengths;
+        while (type != nullptr && type->get_kind() == rt_type_kind_t::generic)
+        {
+            rt_generic_type_t * generic = (rt_generic_type_t *)type;
+            uint32_t count = generic->inline_count();
+            if (!generic->is_inline_array())
+                break;
+
+            lengths.push_back(count);
+            type = generic->atypes[0];
+        }
+
+        if (query == 1)
+            return (int64_t)lengths.size();
+
+        if (query == 2)
+        {
+            int64_t total = 1;
+            for (int64_t length : lengths)
+                total *= length;
+
+            return lengths.empty()? 0 : total;
+        }
+
+        size_t dimension = (size_t)(query - 3);
+        return dimension < lengths.size()? lengths[dimension] : 0;
+    }
+
+    // The number of the items of an inline array: the value of the param that the template says (the 2nd of System.InlineArray<T, N>).
+    bool rt_generic_type_t::is_inline_array() const
+    {
+        uint32_t position = (*template_)->inline_length;      // The position of the param, from 1.
+        if (position == 0 || position > (uint32_t)atype_count())
+            return false;
+
+        rt_type_t * count = atypes[position - 1];
+        return count != nullptr && count->get_kind() == rt_type_kind_t::const_value;
+    }
+
+    uint32_t rt_generic_type_t::inline_count() const
+    {
+        uint32_t position = (*template_)->inline_length;      // The position of the param, from 1.
+        if (position == 0 || position > (uint32_t)atype_count())
+            return 0;
+
+        rt_type_t * count = atypes[position - 1];
+        if (count == nullptr || count->get_kind() != rt_type_kind_t::const_value)
+            return 0;
+
+        return (uint32_t)((rt_const_value_type_t *)count)->value;
+    }
+
     // Pre new object.
     void rt_generic_type_t::pre_new(analyzer_env_t & env)
     {
@@ -1829,7 +1918,7 @@ namespace X_ROOT_NS::modules::rt {
     // The size of the item of an inline array of a generic type.
     msize_t rt_generic_type_t::get_inline_align(analyzer_env_t & env)
     {
-        if (template_ == nullptr || (*template_)->inline_length == 0)
+        if (template_ == nullptr || !this->is_inline_array())
             return 0;
 
         msize_t size = 0;
@@ -1849,7 +1938,7 @@ namespace X_ROOT_NS::modules::rt {
     rt_sid_t rt_generic_type_t::get_name(analyzer_env_t & env)
     {
         // An inline array of a generic type (T buf[4]): the name of the items and the length, Int32[4].
-        if (template_ != nullptr && (*template_)->inline_length > 0)
+        if (template_ != nullptr && this->is_inline_array())
         {
             rt_type_t * item = nullptr;
             assembly_analyzer_t analyzer0 = __analyzer(env);
@@ -1862,7 +1951,7 @@ namespace X_ROOT_NS::modules::rt {
             });
 
             if (item != nullptr)
-                return analyzer0.to_sid(__inline_array_name((string_t)item->get_name(env), (int)(*template_)->inline_length));
+                return analyzer0.to_sid(__inline_array_name((string_t)item->get_name(env), (int)this->inline_count()));
         }
 
         assembly_analyzer_t analyzer = __analyzer(env);
@@ -1907,7 +1996,7 @@ namespace X_ROOT_NS::modules::rt {
     rt_sid_t rt_generic_type_t::get_full_name(analyzer_env_t & env)
     {
         // An inline array of a generic type (T buf[4]): the name of the items and the length, Int32[4].
-        if (template_ != nullptr && (*template_)->inline_length > 0)
+        if (template_ != nullptr && this->is_inline_array())
         {
             rt_type_t * item = nullptr;
             assembly_analyzer_t analyzer0 = __analyzer(env);
@@ -1920,7 +2009,7 @@ namespace X_ROOT_NS::modules::rt {
             });
 
             if (item != nullptr)
-                return analyzer0.to_sid(__inline_array_name((string_t)item->get_full_name(env), (int)(*template_)->inline_length));
+                return analyzer0.to_sid(__inline_array_name((string_t)item->get_full_name(env), (int)this->inline_count()));
         }
 
         assembly_analyzer_t analyzer = __analyzer(env);
@@ -2214,7 +2303,7 @@ namespace X_ROOT_NS::modules::rt {
         assembly_analyzer_t analyzer = __analyzer(env, &gp_mgr);
 
         type_layout_t<__generic_field_wrapper_t> layout(analyzer, base_size);
-        layout.set_inline_length((*template_)->inline_length);
+        layout.set_inline(this->is_inline_array(), this->inline_count());
 
         this->each_field(env, [&, this](ref_t, rt_field_base_t * field) {
 
@@ -3354,6 +3443,16 @@ namespace X_ROOT_NS::modules::rt {
                 return to_array_type(element_type, dimension);
             }
 
+            case mt_type_extra_t::const_value: {
+                rt_mt_t<__tidx_t::const_value_type> * mt = current->mt_of_const_value_type(type_ref);
+
+                // A constant that is calculated from the generic params: its value for the arguments of the instance.
+                if (mt->expr_nodes != ref_t::null)
+                    return get_const_expr_type(mt);
+
+                return to_const_value_type((vtype_t)mt->value_vtype, mt->value, mt->enum_type == ref_t::null? nullptr : get_type(mt->enum_type));
+            }
+
             case mt_type_extra_t::generic: {
                 rt_mt_t<__tidx_t::generic_type> * mt = current->mt_of_generic_type(type_ref);
                 rt_general_type_t * template_ = _M(rt_general_type_t *, get_type(mt->template_));
@@ -3420,6 +3519,50 @@ namespace X_ROOT_NS::modules::rt {
             default:
                 X_UNEXPECTED();
         }
+    }
+
+    // Gets the type of a constant that is calculated from the generic params (N + 1): its value for the arguments of the instance.
+    rt_type_t * assembly_analyzer_t::get_const_expr_type(rt_mt_t<__tidx_t::const_value_type> * mt)
+    {
+        std::vector<value_constraint_node_t> nodes;
+        for (ref_t node_ref : mt->expr_nodes)
+        {
+            rt_mt_t<__tidx_t::generic_constraint_node> * node_mt = current->mt_of_constraint_node(node_ref);
+
+            value_constraint_node_t node;
+            node.kind  = (value_constraint_node_t::kind_t)node_mt->kind;
+            node.op    = (operator_t)node_mt->op;
+            node.value = node_mt->value;
+            node.param = node_mt->param;
+            node.left  = node_mt->left;
+            node.right = node_mt->right;
+            nodes.push_back(node);
+        }
+
+        std::vector<int64_t> values;
+        for (ref_t ga_ref : mt->expr_params)
+        {
+            rt_generic_argument_t * ga = current->get_generic_argument(ga_ref);
+            rt_type_t * type = get_type((*ga)->type);
+
+            // The params of a generic method that is to be found are not known yet: the type is a place holder.
+            if (type == nullptr || type->get_kind() != rt_type_kind_t::const_value)
+                return type;
+
+            values.push_back(((rt_const_value_type_t *)type)->value);
+        }
+
+        int64_t result;
+        if (!evaluate_const_expr((vtype_t)mt->value_vtype, nodes, values, result))
+            throw _ED(__e_t::assembly_error, _T("the value of a constant that is calculated from generic params does not fit its type"));
+
+        return to_const_value_type((vtype_t)mt->value_vtype, result, nullptr);
+    }
+
+    // Gets the type of a constant that is a generic argument.
+    rt_const_value_type_t * assembly_analyzer_t::to_const_value_type(vtype_t value_vtype, int64_t value, rt_type_t * enum_type)
+    {
+        return env.rpool.to_const_value_type(env.memory, value_vtype, value, enum_type);
     }
 
     // Gets array type.

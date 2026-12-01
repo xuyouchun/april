@@ -199,6 +199,7 @@ namespace X_ROOT_NS::modules::core {
         __list_t<general_type_t *>      __general_types;        // General types.
         __list_t<generic_type_t *>      __generic_types;        // Generic types.
         __list_t<array_type_t *>        __array_types;          // Array types.
+        __list_t<const_value_type_t *>  __const_value_types;    // The types of the constants of generic arguments.
         __list_t<generic_method_t *>    __generic_methods;      // Generic methods.
 
         __list_t<type_t *>              __super_types;          // Super types.
@@ -459,6 +460,9 @@ namespace X_ROOT_NS::modules::core {
                 case mt_type_extra_t::array:
                     return __get_array_type(ref);
 
+                case mt_type_extra_t::const_value:
+                    return __get_const_value_type(ref);
+
                 case mt_type_extra_t::generic_param:
                     return __get_generic_param(ref);
 
@@ -504,6 +508,87 @@ namespace X_ROOT_NS::modules::core {
             }
 
             return generic_type;
+        }
+
+        // Reads the condition on the values of the generic params that are constants; null when there is none.
+        value_constraint_t * __to_value_constraint(ref_t ref, res_t text)
+        {
+            if (ref == ref_t::null)
+                return nullptr;
+
+            auto & mgr = __mt_manager<__tidx_t::generic_constraint_node>();
+            __CheckRefLimit(ref, mgr.count(), _T("constraint node"));
+
+            value_constraint_t * constraint = __new_obj<value_constraint_t>();
+
+            mgr.each(ref, [constraint](int index, mt_generic_constraint_node_t & mt) {
+                value_constraint_node_t node;
+                node.kind  = (value_constraint_node_t::kind_t)mt.kind;
+                node.op    = (operator_t)mt.op;
+                node.value = mt.value;
+                node.param = mt.param;
+                node.left  = mt.left;
+                node.right = mt.right;
+                constraint->nodes.push_back(node);
+                return true;
+            });
+
+            constraint->text = text == res_t::null? string_t() : (string_t)__to_sid(text);
+            return constraint;
+        }
+
+        // Returns the type of a constant of ref.
+        const_value_type_t * __get_const_value_type(ref_t ref)
+        {
+            __CheckRefLimit(ref, __const_value_types.size(), _T("const value type"));
+
+            const_value_type_t * type = __const_value_types[ref.index];
+            if (type == nullptr)
+            {
+                auto & mgr = __mt_manager<__tidx_t::const_value_type>();
+
+                mt_const_value_type_t & mt = mgr[ref];
+
+                if (mt.expr_nodes != ref_t::null)
+                {
+                    // A constant that is calculated from generic params.
+                    std::vector<value_constraint_node_t> nodes;
+                    auto & node_mgr = __mt_manager<__tidx_t::generic_constraint_node>();
+                    __CheckRefLimit(mt.expr_nodes, node_mgr.count(), _T("constraint node"));
+
+                    node_mgr.each(mt.expr_nodes, [&nodes](int index, mt_generic_constraint_node_t & node_mt) {
+                        value_constraint_node_t node;
+                        node.kind  = (value_constraint_node_t::kind_t)node_mt.kind;
+                        node.op    = (operator_t)node_mt.op;
+                        node.value = node_mt.value;
+                        node.param = node_mt.param;
+                        node.left  = node_mt.left;
+                        node.right = node_mt.right;
+                        nodes.push_back(node);
+                        return true;
+                    });
+
+                    std::vector<type_t *> params;
+                    auto & arg_mgr = __mt_manager<__tidx_t::generic_argument>();
+                    __CheckRefLimit(mt.expr_params, arg_mgr.count(), _T("generic argument"));
+
+                    arg_mgr.each(mt.expr_params, [this, &params](int index, mt_generic_argument_t & arg_mt) {
+                        return params.push_back(__get_type(arg_mt.type)), true;
+                    });
+
+                    // The text is made again from the nodes (the canonical form).
+                    const_expr_value_t value = const_expr::of_nodes(nodes, params);
+                    type = (const_value_type_t *)const_expr::to_type(value, (vtype_t)mt.value_vtype);
+                }
+                else
+                {
+                    type = __XPool.new_const_value_type((vtype_t)mt.value_vtype, mt.value, __get_type(mt.enum_type));
+                }
+
+                __const_value_types[ref.index] = type;
+            }
+
+            return type;
         }
 
         // Returns array type of ref.
@@ -568,6 +653,7 @@ namespace X_ROOT_NS::modules::core {
 
             __set_placeholders_null<__tidx_t::generic_type>(__generic_types);
             __set_placeholders_null<__tidx_t::array_type>(__array_types);
+            __set_placeholders_null<__tidx_t::const_value_type>(__const_value_types);
             __set_placeholders_null<__tidx_t::generic_method>(__generic_methods);
             __set_placeholders<__tidx_t::type>(__general_types);
 
@@ -1198,6 +1284,7 @@ namespace X_ROOT_NS::modules::core {
             type->assembly   = &__assembly;
             type->namespace_ = __to_namespace(mt_type.namespace_);
             type->inline_length = mt_type.inline_length;
+            type->value_constraint = __to_value_constraint(mt_type.value_constraint, mt_type.value_constraint_text);
         }
 
         // Fill nest types of general type.
@@ -1258,6 +1345,7 @@ namespace X_ROOT_NS::modules::core {
             method->decorate        = __to_decorate(mt.decorate);
 
             method->type_name       = __to_type_name(mt.type, mt.nullable != 0, mt.item_names);
+            method->value_constraint = __to_value_constraint(mt.value_constraint, mt.value_constraint_text);
             method->generic_params  = __to_generic_params(mt.generic_params);
             method->params          = __to_params(mt.params);
             method->trait           = mt.trait;
@@ -1352,6 +1440,9 @@ namespace X_ROOT_NS::modules::core {
             generic_param->name       = __to_name(mt.name);
             generic_param->attributes = __to_attributes(mt.attributes, generic_param);
             generic_param->param_type = mt.param_type;
+
+            if (mt.value_type != ref_t::null)
+                generic_param->value_type_name = __to_type_name(mt.value_type);
         }
 
         //-------- ---------- ---------- ---------- ----------

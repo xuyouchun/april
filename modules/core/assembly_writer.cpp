@@ -171,6 +171,9 @@ namespace X_ROOT_NS::modules::core {
             mt->vtype           = (uint8_t)type->vtype;
             mt->mtype           = (uint8_t)type->mtype;
             mt->inline_length   = type->inline_length;
+
+            mt->value_constraint      = __W->__commit_value_constraint(type->value_constraint);
+            mt->value_constraint_text = type->value_constraint == nullptr? res_t::null : __S(__XPool.to_name(type->value_constraint->text));
         }
 
         // Assigns type_ref metadata.
@@ -207,6 +210,38 @@ namespace X_ROOT_NS::modules::core {
             mt->dimension    = type->dimension;
         }
 
+        // Assigns the metadata of a node of the condition on the values of the generic params that are constants.
+        void __assign_mt(mt_generic_constraint_node_t * mt, value_constraint_node_t * node)
+        {
+            mt->kind  = (uint8_t)node->kind;
+            mt->op    = (int32_t)node->op;
+            mt->value = node->value;
+            mt->param = node->param;
+            mt->left  = node->left;
+            mt->right = node->right;
+        }
+
+        // Assigns the metadata of the type of a constant.
+        void __assign_mt(mt_const_value_type_t * mt, const_value_type_t * type)
+        {
+            mt->value_vtype = (uint8_t)type->value_vtype;
+            mt->value       = type->value;
+            mt->enum_type   = __W->__commit_type(type->enum_type);
+
+            // A constant that is calculated from generic params: its expression and its params.
+            if (type->this_gtype() == gtype_t::const_expr)
+            {
+                const_expr_type_t * expr = (const_expr_type_t *)type;
+
+                type_collection_t params;
+                for (type_t * param : expr->params)
+                    params.push_back(typex_t(param));
+
+                mt->expr_nodes  = __W->__commit_value_nodes(expr->nodes);
+                mt->expr_params = __W->__commit_generic_arguments(params);
+            }
+        }
+
         // Assigns method ref metadata.
         void __assign_mt(mt_method_ref_t * mt, method_t * method)
         {
@@ -216,6 +251,14 @@ namespace X_ROOT_NS::modules::core {
             mt->params  = __W->__commit_method_ref_params(method);
 
             mt->generic_param_count = method->generic_param_count();
+        }
+
+        // Assigns field ref metadata: a field of a type of another assembly.
+        void __assign_mt(mt_field_ref_t * mt, field_t * field)
+        {
+            mt->host = __W->__commit_type(field->host_type);
+            mt->name = __S(field->name);
+            mt->type = __W->__commit_type(to_type(field->type_name));
         }
 
         // Assigns method ref param metadata.
@@ -293,6 +336,8 @@ namespace X_ROOT_NS::modules::core {
             mt->name       = __S(generic_param->name);
             mt->attributes = __W->__commit_attributes(generic_param->attributes);
             mt->param_type = generic_param->param_type;
+            mt->value_type = generic_param->value_type_name == nullptr? ref_t::null
+                           : __W->__commit_type(to_type(generic_param->value_type_name));
         }
 
         // Assigns generic argument metadata.
@@ -395,6 +440,9 @@ namespace X_ROOT_NS::modules::core {
             mt->attributes = __W->__commit_attributes(method->attributes);
             mt->params     = __W->__commit_params(method->params);
             mt->body       = res_t::null;
+
+            mt->value_constraint      = __W->__commit_value_constraint(method->value_constraint);
+            mt->value_constraint_text = method->value_constraint == nullptr? res_t::null : __S(__XPool.to_name(method->value_constraint->text));
         }
 
         // Assigns generic method metadata.
@@ -676,6 +724,8 @@ namespace X_ROOT_NS::modules::core {
                     __AssignMtCase(type_ref)
                     __AssignMtCase(generic_type)
                     __AssignMtCase(array_type)
+                    __AssignMtCase(const_value_type)
+                    __AssignMtCase(generic_constraint_node)
                     __AssignMtCase(attribute)
                     __AssignMtCaseEx(attribute_argument, type_t *)
                     __AssignMtCase(generic_param)
@@ -688,6 +738,7 @@ namespace X_ROOT_NS::modules::core {
                     __AssignMtCase(event)
                     __AssignMtCase(type_def)
                     __AssignMtCase(method_ref)
+                    __AssignMtCase(field_ref)
                     __AssignMtCase(method_ref_param)
                     __AssignMtCase(nest_type)
                     __AssignMtCase(super_type)
@@ -795,6 +846,45 @@ namespace X_ROOT_NS::modules::core {
             mt_array_type_t * mt_array_type;
             ref_t ref = mgr.append(type, &mt_array_type);
             __enque_assign(__tidx_t::array_type, mt_array_type, type);
+
+            return ref;
+        }
+
+        // Commits the nodes of the condition on the values of the generic params that are constants.
+        ref_t __commit_value_constraint(value_constraint_t * constraint)
+        {
+            return constraint == nullptr? __mt_manager<__tidx_t::generic_constraint_node>().current_null() : __commit_value_nodes(constraint->nodes);
+        }
+
+        ref_t __commit_value_nodes(std::vector<value_constraint_node_t> & nodes)
+        {
+            auto & mgr = __mt_manager<__tidx_t::generic_constraint_node>();
+
+            if (nodes.empty())
+                return mgr.current_null();
+
+            __vector_t<mt_generic_constraint_node_t *> mts;
+            size_t count = nodes.size();
+            ref_t ref = mgr.template acquire<std::back_insert_iterator<__vector_t<mt_generic_constraint_node_t *>>>(count, std::back_inserter(mts));
+
+            for (size_t index = 0; index < nodes.size(); index++)
+            {
+                al::zero_object(*mts[index]);
+                __enque_assign(__tidx_t::generic_constraint_node, mts[index], &nodes[index]);
+            }
+
+            return ref;
+        }
+
+        // Commits the type of a constant.
+        ref_t __commit_const_value_type(const_value_type_t * type)
+        {
+            auto & mgr = __mt_manager<__tidx_t::const_value_type>();
+            __SearchRet(mgr, type);
+
+            mt_const_value_type_t * mt_const_value_type;
+            ref_t ref = mgr.append(type, &mt_const_value_type);
+            __enque_assign(__tidx_t::const_value_type, mt_const_value_type, type);
 
             return ref;
         }
@@ -957,6 +1047,10 @@ namespace X_ROOT_NS::modules::core {
 
                 case gtype_t::array:
                     return __commit_array_type((array_type_t *)type);
+
+                case gtype_t::const_value:
+                case gtype_t::const_expr:
+                    return __commit_const_value_type((const_value_type_t *)type);
 
                 case gtype_t::generic_param:
                     return __commit_generic_param((generic_param_t *)type);
@@ -1239,6 +1333,10 @@ namespace X_ROOT_NS::modules::core {
 
             if (field->this_family() == member_family_t::position)
                 return __commit_position_field((position_field_t *)field);
+
+            // A field of a type of another assembly is a reference.
+            if (this->__is_extern(field))
+                return __commit_field_ref(field);
 
             auto & mgr = __mt_manager<__tidx_t::field>();
             __SearchRet(mgr, field);

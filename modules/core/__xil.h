@@ -375,6 +375,9 @@ namespace X_ROOT_NS::modules::core {
         type_size       = 25,       // Pushes the size of the type (the ref), an int64: sizeof(T), the type of
                                     // a generic param is that of the instance.
 
+        type_value      = 26,       // Pushes the value (an int64) of a type that is a constant (the ref): N of InlineArray<T, N>, the type of a
+                                    // generic param is that of the instance.
+
     __EnumEnd
 
     //-------- ---------- ---------- ---------- ----------
@@ -919,6 +922,11 @@ namespace X_ROOT_NS::modules::core {
         // Sets object type. (for external command: push object)
         void set_object_type(__object_type_t object_type) { __data = (byte_t)object_type; }
 
+        // What a push type_value asks (see rt_inline_query): 0 the value of the type, 1 the rank of an inline array, 2 the number of all its items,
+        // 3 + k the length of its dimension k.
+        byte_t get_value_query() const _NE { return __data; }
+        void set_value_query(byte_t query) _NE { __data = query; }
+
         // Gets box type.
         xil_box_type_t get_box_type() const _NE { return (xil_box_type_t)__data; }
 
@@ -981,6 +989,7 @@ namespace X_ROOT_NS::modules::core {
             case xil_storage_type_t::unbox:
             case xil_storage_type_t::tuple_values:
             case xil_storage_type_t::type_size:
+            case xil_storage_type_t::type_value:
                 size += sizeof(__ref_t);                // type_ref
                 break;
 

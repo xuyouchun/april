@@ -2135,6 +2135,15 @@ namespace X_ROOT_NS::modules::native {
                                 stack.push_back(v);
                             }   break;
 
+                            case xil_storage_type_t::type_value: {
+                                // The value of a type that is a constant (N of InlineArray<T, N>): the type of the param is that of the instance.
+                                rt_type_t * constant_type = analyzer.get_type(push->get_ref());
+                                if (constant_type == nullptr)
+                                    throw _ED(__e_t::unsupported_type, _T("(the type of the value is not found)"));
+
+                                stack.push_back(llb::const_int("i64", rt_inline_query(constant_type, push->get_value_query())));
+                            }   break;
+
                             case xil_storage_type_t::type_size: {
                                 // sizeof(T): the size of the type, of the instance when it is a generic param.
                                 rt_type_t * sized = analyzer.get_type(push->get_ref());

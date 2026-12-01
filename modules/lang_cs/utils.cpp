@@ -41,7 +41,7 @@ namespace X_ROOT_NS::modules::lang_cs {
             p.is_operator = is_operator;
         };
 
-        e.each(std::bind(set_operator, _2, true), w_t::k_is, w_t::k_as, w_t::k_not);
+        e.each(std::bind(set_operator, _2, true), w_t::k_is, w_t::k_as, w_t::k_not, w_t::k_and, w_t::k_or);
         e.each(w_t::__operator_begin, w_t::__operator_end, std::bind(set_operator, _2, true));
 
         // operator
@@ -75,6 +75,8 @@ namespace X_ROOT_NS::modules::lang_cs {
 
         __KOp(as)       __KOp(is)
         e[w_t::k_not].op = operator_t::logic_not;
+        e[w_t::k_and].op = operator_t::logic_and;
+        e[w_t::k_or].op  = operator_t::logic_or;
 
         #define __CsOp_(_name, _w)                                                      \
             e[w_t::_w].op   = (operator_t)cs_operator_t::_name;                         \

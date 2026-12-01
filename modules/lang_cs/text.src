@@ -98,7 +98,7 @@ $_expression:
           | \+=  | -=  | \*= | /=  | %=
           | =    | ==  | !=  | `>  | >= | `< | <=
           | <<   | <<= | >>  | >>=
-          | &&   | \|\|
+          | &&   | \|\|   | and  | or
           | \|   | ^   | &   | \|= | &= | ^=
           | \?\? | \?\?=
         ) $_expression                                  # binary operator
@@ -110,7 +110,7 @@ $_expression:
       | \? $_expression `\: $_expression                # xxx? xxx : xxx   ? :
       | (\+\+ | --)                                     # right unary operator
     )*
-    | (`\+ | `- | `\+\+ | `-- | ! | ~ ) $_expression    # left unary operator
+    | (`\+ | `- | `\+\+ | `-- | ! | ~ | not) $_expression    # left unary operator
 ;
 
 # Expression, such as a + b * c.
@@ -208,20 +208,21 @@ $type_def_params: < $type_def_param (, $type_def_param)* > ;
 $type_def: $attributes $decorate typedef name $type_def_params? = $type_name \; ;
 
 # Generic param.
-$generic_param:  $attributes (in | out)? name ...?;
+$generic_param:  $attributes (in | out)? ($type_name name | name ...?);
 
 # Generic params: MyClass<T, K>.
 $generic_params: < $generic_param (, $generic_param)* > ;
 
 # Generic constraint: where T : MyClass.
 $generic_constraint:
-    where name \: ($__item: $type_name | class \?? | struct | new \( \)) (, $__item *)*  ;
+    where ( name \: ($__item: $type_name | class \?? | struct | new \( \)) (, $__item *)*
+          | $expression ) ;      # where T : class ..., where N >= 0 and N <= 100 (a condition on the values of the params that are constants)
 
 # Generic constraints.
 $generic_constraints: $generic_constraint * ;
 
 # Generic argument.
-$generic_arg: (out | ref | params)? $type_name name?;
+$generic_arg: (out | ref | params)? ($type_name name? | `-? $cvalue | \( $expression \));
 
 # Generic arguments: MyClass<int, long>.
 $generic_args: < $generic_arg? (, $generic_arg?) * ...? !:> ;

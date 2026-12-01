@@ -38,6 +38,12 @@ public partial struct Ptr
     // The address of a variable, a field or an element: Ptr.AddressOf(ref x).
     public static Ptr<T> AddressOf<T>(ref T value) where T : unmanaged { throw new InvalidOperationException("made by the compiler"); }
 
+    // Of the type of an inline array (Int32[4][8]): the number of its dimensions, the number of all its items, the length of a dimension (the number
+    // of the dimension is a constant, 0 is the length of the array; 0 when it has not the dimension). Constants of each instance, made by the compiler.
+    public static Int32 RankOf<T>() { throw new InvalidOperationException("made by the compiler"); }
+    public static Int32 TotalOf<T>() { throw new InvalidOperationException("made by the compiler"); }
+    public static Int32 DimensionOf<T>(Int32 dimension) { throw new InvalidOperationException("made by the compiler"); }
+
     // The address of a variable, a field or an element of any type, as a pointer to nothing in particular: Ptr.AddressOfAny(ref x).
     // (Ptr.AddressOf is for the types that have no reference; this is for the items of an inline array of any type, with RefAt<T>.)
     public static Ptr AddressOfAny<T>(ref T value) { throw new InvalidOperationException("made by the compiler"); }

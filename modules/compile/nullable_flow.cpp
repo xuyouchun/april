@@ -1923,6 +1923,9 @@ namespace X_ROOT_NS::modules::core {
 
             for (generic_constraint_t * constraint : *template_->constraints)
             {
+                if (constraint->value_expression != nullptr)     // A condition on values: not about a type.
+                    continue;
+
                 if (constraint->param_name != param->name)
                     continue;
 

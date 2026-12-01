@@ -7,7 +7,7 @@ using System;
 
 class Program
 {
-    static Int32 Sum(Int32[0] x) { return 0; }
+    static Int32 Sum(Int32[2000000] x) { return 0; }
 
     [EntryPoint]
     public static void Main()

@@ -439,6 +439,11 @@ namespace X_ROOT_NS::modules::lang_cs {
             case __AstValue(attributes):
                 __This->set_child(__Type::__attributes__, node);
                 break;
+
+            // Int32 N: a param that is a constant, with the type of its value.
+            case __AstValue(type_name):
+                __This->set_child(__Type::__value_type_name__, node);
+                break;
         }
     }
 
@@ -498,6 +503,11 @@ namespace X_ROOT_NS::modules::lang_cs {
             case __AstValue(type_name):
                 __This->append_child(__Type::__type_names__, node);
                 break;
+
+            // where N >= 0 and N <= 100: a condition on the values of the params that are constants.
+            case __AstValue(expression):
+                __This->set_child(__Type::__expression__, node);
+                break;
         }
     }
 
@@ -543,6 +553,11 @@ namespace X_ROOT_NS::modules::lang_cs {
             case __TokenValue(name):
                 __This->name = this->__to_name(token);
                 break;
+
+            // A negative constant: InlineArray<Int32, -1>.
+            case __TokenValue(minus):
+                __This->set_negative();
+                break;
         }
     }
 
@@ -552,6 +567,16 @@ namespace X_ROOT_NS::modules::lang_cs {
         {
             case __AstValue(type_name):
                 __This->set_child(__Type::__type_name__, node);
+                break;
+
+            // InlineArray<Int32, 4>: the argument is a constant, the param that it is for says its type.
+            case __AstValue(cvalue):
+                __This->set_constant(*((cvalue_ast_node_t *)node)->to_eobject());
+                break;
+
+            // Foo<(2 + 2)>: the argument is an expression that has a constant value.
+            case __AstValue(expression):
+                __This->set_child(__Type::__expression__, node);
                 break;
         }
     }
