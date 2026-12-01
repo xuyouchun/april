@@ -1480,7 +1480,24 @@ namespace X_ROOT_NS::modules::compile {
     // Walk this node.
     bool expressions_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
-        return __super_t::on_walk(context, step, tag);
+        switch ((walk_step_t)step)
+        {
+            case walk_step_t::default_:
+                // Several expressions that are not a part of another one (the increase of a for statement: a++, b++) are analyzed as one.
+                if (this->expression_count() > 1 && is_top_expression(this))
+                    this->__delay(context, walk_step_t::analysis);
+
+                return __super_t::on_walk(context, step, tag);
+
+            case walk_step_t::analysis:
+                if (!this->walked)
+                    walk_expression(this->__context, context, this);
+
+                return true;
+
+            default:
+                return __super_t::on_walk(context, step, tag);
+        }
     }
 
     ////////// ////////// ////////// ////////// //////////

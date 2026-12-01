@@ -10629,7 +10629,13 @@ namespace X_ROOT_NS::modules::core {
         if (type_name == nullptr)
             return cvalue_t();
 
-        return cvalue_t(type_name->type);
+        // The type is not known yet (the name is not resolved), or it is a param of a generic type or method (the type that it is is known when the code
+        // runs): typeof(T) == typeof(Double) is not a constant.
+        type_t * type = type_name->type;
+        if (type == nullptr || type->this_gtype() == gtype_t::generic_param || has_generic_params(type))
+            return cvalue_t::nan;
+
+        return cvalue_t(type);
     }
 
     // Returns vtype of a type_of expression.

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<project>
+
+    <name>System.ScientificComputing</name>
+    <files>
+
+        <file>
+            <path>*.cs</path>
+        </file>
+
+        <file>
+            <path>LinearAlgebra/*.cs</path>
+        </file>
+
+        <file>
+            <path>NumericalAnalysis/*.cs</path>
+        </file>
+
+        <file>
+            <path>Signal/*.cs</path>
+        </file>
+
+        <file>
+            <path>Special/*.cs</path>
+        </file>
+
+        <file>
+            <path>Statistics/*.cs</path>
+        </file>
+
+        <file>
+            <path>AutoDiff/*.cs</path>
+        </file>
+
+        <file>
+            <path>Sparse/*.cs</path>
+        </file>
+
+    </files>
+
+</project>

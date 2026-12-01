@@ -469,6 +469,10 @@ namespace X_ROOT_NS::modules::core {
                 case mt_type_extra_t::type_def_param:
                     return __get_type_def_param(ref);
 
+                // A param of a generic method that is the argument of a type (new LU<T>(a) in a method of T): the place holder of the param.
+                case mt_type_extra_t::generic_param_index:
+                    return __get_generic_param_placeholder_type(ref.index);
+
                 default:
                     __Unexpected();
             }
@@ -986,6 +990,43 @@ namespace X_ROOT_NS::modules::core {
             }
         }
 
+        // Returns whether the type that the method declares is the one that the reference has: a param of the method that the reference has as a place
+        // holder (the argument of a type: Ptr<U>) is any param of the method.
+        bool __same_type_of_import(type_t * declared, type_t * referenced)
+        {
+            if (declared == referenced)
+                return true;
+
+            if (declared == nullptr || referenced == nullptr)
+                return false;
+
+            if (dynamic_cast<__generic_param_placeholder_type_t *>(referenced) != nullptr)
+                return declared->this_gtype() == gtype_t::generic_param;
+
+            if (declared->this_gtype() == gtype_t::generic && referenced->this_gtype() == gtype_t::generic)
+            {
+                generic_type_t * a = (generic_type_t *)declared, * b = (generic_type_t *)referenced;
+                if (a->template_ != b->template_ || a->args.size() != b->args.size())
+                    return false;
+
+                for (size_t k = 0; k < a->args.size(); k++)
+                {
+                    if (!__same_type_of_import((type_t *)a->args[k], (type_t *)b->args[k]))
+                        return false;
+                }
+
+                return true;
+            }
+
+            if (declared->this_gtype() == gtype_t::array && referenced->this_gtype() == gtype_t::array)
+            {
+                array_type_t * a = (array_type_t *)declared, * b = (array_type_t *)referenced;
+                return a->dimension == b->dimension && __same_type_of_import(a->element_type, b->element_type);
+            }
+
+            return false;
+        }
+
         // Imports method refs.
         void __import_method_refs()
         {
@@ -1021,7 +1062,7 @@ namespace X_ROOT_NS::modules::core {
                     throw _ED(__e_t::method_not_found, name);
 
                 type_t * ret_type = __get_import_method_param_type(mt->type);
-                if (to_type(method->type_name) != ret_type)
+                if (!__same_type_of_import(to_type(method->type_name), ret_type))
                 {
                     throw _ED(__e_t::method_return_type_not_matched, name);
                 }

@@ -798,7 +798,9 @@ namespace X_ROOT_NS::modules::exec {
                 _A( rt_field != nullptr );
                 _A( rt_type != nullptr );
 
-                rt_type_t * rt_field_type = rt_field->get_field_type(ctx,
+                // The type of the field is a ref of the assembly that has the type of the field (a field of a type of another assembly).
+                assembly_analyzer_t field_analyzer(ctx.env, rt_type->get_assembly(), ctx.gp_manager);
+                rt_type_t * rt_field_type = rt_field->get_field_type(field_analyzer,
                                         dynamic_cast<rt_generic_type_t *>(ctx.type));
 
                 _A( rt_field_type != nullptr );
@@ -864,13 +866,16 @@ namespace X_ROOT_NS::modules::exec {
 
                 rt_general_type_t * general_type = (rt_general_type_t *)rt_type;
 
+                // A field of a type of another assembly: the ref that the type has for it.
+                ref_t own_ref = ctx.own_field_ref(field_ref, rt_type);
+
                 if (!general_type->is_generic_template())
-                    return rt_type->get_field_offset(ctx.env, field_ref);
+                    return rt_type->get_field_offset(ctx.env, own_ref);
 
                 rt_type_t * type = ctx.to_generic_type(general_type);
                 _A(type != nullptr);
 
-                return type->get_field_offset(ctx.env, field_ref);
+                return type->get_field_offset(ctx.env, own_ref);
             }
 
             case mt_member_extra_t::position: {

@@ -572,6 +572,9 @@ namespace X_ROOT_NS::modules::exec {
             });
         };
 
+        // The libraries that the program refers to are loaded now: their static constructors run before the entry point.
+        load_referenced_assemblies(env);
+
         // The core library first: the others use it.
         add_static_constructors(env.get_core_assembly());
 

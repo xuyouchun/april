@@ -3339,7 +3339,7 @@ namespace X_ROOT_NS::modules::compile {
                 exp2->compile(ctx, pool, ca.ref_type);
 
                 // A call returns a generic param: a struct is written at the destination below, else the value is stored there.
-                if (is_generic_param(exp2->get_type()) && __is_generic_call_result(exp2))
+                if (is_generic_param(exp2->get_type()) && (__is_generic_call_result(exp2) || ctx.overload_assign_value == exp2))
                     pool.append<x_generic_copy_xil_t>(__ref_of(ctx, exp2->get_type()), xil_copy_kind_t::store);
 
                 if (keep)
@@ -3452,7 +3452,7 @@ namespace X_ROOT_NS::modules::compile {
 
                     // A call returns a generic param: a struct is written at the destination
                     // below, else the value is stored there.
-                    if (is_generic_param(type2) && __is_generic_call_result(exp2))
+                    if (is_generic_param(type2) && (__is_generic_call_result(exp2) || ctx.overload_assign_value == exp2))
                     {
                         pool.append<x_generic_copy_xil_t>(
                             __ref_of(ctx, type2), xil_copy_kind_t::store
@@ -6190,6 +6190,29 @@ namespace X_ROOT_NS::modules::compile {
         this->expression_at(this->expression_count() - 1)->compile(ctx, pool, env);
     }
 
+    // The expressions that the parser made (a++, b++ of a for statement): the same as the sequence above.
+    cvalue_t expressions_ast_node_t::execute()
+    {
+        return cvalue_t::nan;
+    }
+
+    void expressions_ast_node_t::compile(__cctx_t & ctx, xil_pool_t & pool, const __environment_t & env)
+    {
+        _A(this->expression_count() > 0);
+
+        for (size_t index = 0, count = this->expression_count() - 1; index < count; index++)
+        {
+            expression_t * exp = this->expression_at(index);
+            expression_t * parent = exp->parent;
+
+            exp->parent = nullptr;
+            exp->compile(ctx, pool);
+            exp->parent = parent;
+        }
+
+        this->expression_at(this->expression_count() - 1)->compile(ctx, pool, env);
+    }
+
     ////////// ////////// ////////// ////////// //////////
     // checked_expression_t
 
@@ -6291,6 +6314,21 @@ namespace X_ROOT_NS::modules::compile {
 
         type_t * exp_type = exp->get_type();
         __FailedWhenNull(exp_type, _T("type empty"));
+
+        // null is not a value: a struct (a delegate too) has none, only a nullable type (Int32?) does.
+        if (exp_type->this_gtype() == gtype_t::null && is_value_type(type) && !is_generic_param(type) && get_nullable_underlying(type) == nullptr
+                && type->this_vtype() == vtype_t::mobject_)
+        {
+            __Failed("cannot convert null to the type \"%1%\": it is a struct, it has no null", type);
+        }
+
+        // (String)null, (Object)null: the null of the type, no cast of the object.
+        if (exp_type->this_gtype() == gtype_t::null && type->this_vtype() == vtype_t::string_)
+        {
+            exp->compile(ctx, pool, type);
+            __post_compile_expression(ctx, pool, this, env);
+            return;
+        }
 
         // An array to an inline array (Int32[] to Int32[4]): the items are copied.
         if (int kind = inline_array_conversion_kind(exp_type, type); kind != 0)

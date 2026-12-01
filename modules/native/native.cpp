@@ -1432,9 +1432,11 @@ namespace X_ROOT_NS::modules::native {
                         rt_type_t * owner = general->is_generic_template()?
                                                 analyzer.to_generic_type(general) : field_host;
 
-                        info.offset = owner->get_field_offset(__env, ref);
+                        // A field of a type of another assembly: the offset is by the ref that the type has, and its type is a ref of that assembly.
+                        info.offset = owner->get_field_offset(__env, analyzer.own_field_ref(ref, field_host));
 
-                        rt_type_t * type = field->get_field_type(analyzer,
+                        assembly_analyzer_t field_analyzer(__env, field_host->get_assembly(), analyzer.gp_manager);
+                        rt_type_t * type = field->get_field_type(field_analyzer,
                                                 dynamic_cast<rt_generic_type_t *>(host_type));
                         if (type != nullptr && is_general(type)
                                 && ((rt_general_type_t *)type)->is_generic_template())
@@ -6382,6 +6384,9 @@ namespace X_ROOT_NS::modules::native {
                     __static_constructors.push_back(ctor);
                 });
             };
+
+            // The libraries that the program refers to are loaded now, not when the code that uses them runs.
+            load_referenced_assemblies(__env);
 
             add_static_constructors(__env.get_core_assembly());
 

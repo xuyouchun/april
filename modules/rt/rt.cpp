@@ -2333,6 +2333,22 @@ namespace X_ROOT_NS::modules::rt {
         return generic_type->is_tuple();
     }
 
+    // Loads the assemblies that the loaded ones refer to.
+    void load_referenced_assemblies(analyzer_env_t & env)
+    {
+        for (int k = 0; k < env.assemblies.count(); k++)
+        {
+            rt_assembly_t * assembly = env.assemblies.at(k);
+            int refs = assembly->assembly_ref_count();
+
+            for (int index = 0; index < refs; index++)
+            {
+                assembly_analyzer_t analyzer(env, assembly);
+                analyzer.get_assembly(ref_t((uint32_t)index, 1, 0));
+            }
+        }
+    }
+
     // Returns whether it's a runnable type, general type (except template) or generic type.
     bool is_runnable_type(rt_type_t * type)
     {
@@ -3803,6 +3819,31 @@ namespace X_ROOT_NS::modules::rt {
 
         al::assign_value(out_type, std::get<rt_type_t *>(r));
         return std::get<rt_field_base_t *>(r);
+    }
+
+    // The ref that the host type has for the field of a reference.
+    ref_t assembly_analyzer_t::own_field_ref(ref_t field_ref, rt_type_t * host_type)
+    {
+        if ((mt_member_extra_t)field_ref.extra != mt_member_extra_t::import || host_type == nullptr)
+            return field_ref;
+
+        rt_field_ref_t * rt_field_ref = current->get_field_ref(field_ref);
+        rt_sid_t name = __to_sid(rt_field_ref->mt->name);
+        rt_assembly_t * assembly = host_type->get_assembly();
+        ref_t found = field_ref;
+
+        host_type->each_field(env, [&](ref_t ref, rt_field_base_t * field_base) {
+            rt_field_t * field = (rt_field_t *)field_base;
+            if (name == assembly->to_sid((*field)->name))
+            {
+                found = ref;
+                return false;
+            }
+
+            return true;
+        });
+
+        return found;
     }
 
     // Gets field.

@@ -736,6 +736,15 @@ namespace X_ROOT_NS::modules::compile {
             if (r.success)
                 return r;
 
+            // The name of the assembly is the root of its namespaces for the other assemblies (System.ScientificComputing.LinearAlgebra): here too.
+            const mname_t * own_name = __wctx.assembly.name;
+            if (own_name != nullptr && __starts_with(own_name, begin, end))
+            {
+                r = __search_type(&__wctx.assembly, nullptr, begin + own_name->part_count(), end);
+                if (r.success)
+                    return r;
+            }
+
             // From all imports.
             for (import_t * import : document->all_imports())
             {

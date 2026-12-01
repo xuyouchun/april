@@ -29,6 +29,16 @@ class Program
         g.Count = 2;
         Gen<String> h;
         h.V = "text";
-        Console.WriteLine(g.V + g.Count + " " + h.V);
+        Console.WriteLine(g.V + g.Count + " " + h.V);
+
+        // The fields of the types that are not generic, the static one too (the initial value is the one of the static constructor of the library).
+        Counter counter = new Counter();
+        counter.Count = 3;
+        counter.Name = "ring";
+        counter.Position.X = 1.5;
+        Counter.Total += counter.Count;
+        Point2 point = counter.Position;
+        point.Y = 4.5;
+        Console.WriteLine(counter.Name + counter.Count + " " + counter.Position.X + " " + point.Y + " " + Counter.Total);
     }
 }

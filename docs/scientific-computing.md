@@ -1,0 +1,153 @@
+# System.ScientificComputing
+
+A library of its own (`core_lib/System.ScientificComputing/`, the assembly `System.ScientificComputing.apl`): arrays of many dimensions, small vectors and matrices
+whose sizes are in the types, linear algebra. It is not in `System.apl`; a program uses it with:
+
+```cs
+import System.ScientificComputing;
+
+using System.ScientificComputing;
+using System.ScientificComputing.LinearAlgebra;
+```
+
+Build it with `april compile core_lib/System.ScientificComputing/ScientificComputing.solution -o <folder>` (the assembly is named by the project), and give the
+`.apl` to the program: `april run prog.cs <folder>/System.ScientificComputing.apl`. The tests (`test/unittest/core_lib/System.ScientificComputing/`, `test_scientific.py`) do it.
+
+The root namespace is the name of the assembly: `System.ScientificComputing` has `NDArray<T>`, `Vec<T, N>`, `Mat<T, R, C>`; `.LinearAlgebra` has `Linalg` and `LU<T>`.
+
+## `NDArray<T>`: an array of any number of dimensions
+
+`T` is a number (`where T : INumberBase<T>`: the integers, `Single`, `Double`). The items are in the memory of an array of the language, row major (the last
+dimension changes the fastest), found by the shape and the strides, so most of the operations that change the way of reading the items give a **view** of the same data:
+
+```cs
+NDArray<Double> a = NDArray<Double>.Range(6).Reshape(2, 3);   // [[0, 1, 2], [3, 4, 5]]
+NDArray<Double> t = a.Transpose();                            // a view: no copy
+NDArray<Double> r = a.Row(1);                                 // [3, 4, 5], the same items as a
+NDArray<Double> s = a.Slice(1, 0, 2, 2);                      // dimension 1, from 0, 2 items, a step of 2
+a[0, 2] = 9;                                                  // r and t see it
+```
+
+| | |
+|---|---|
+| making | `new NDArray<T>(shape)` (zeros), `Zeros`, `Ones`, `Full(value, shape)`, `Identity(n)`, `Range(n)`, `FromArray(data, shape)` (the data is not copied), `FromRows(T[][])` |
+| shape | `Rank`, `Length`, `Dimension(axis)`, `Shape`, `Rows`, `Columns`, `IsContiguous` |
+| items | `a[i]`, `a[i, j]`, `a[i, j, k]`, `Get(indices)`, `Set(value, indices)`, `Fill(value)` |
+| views | `Reshape(shape)` (one dimension can be -1; a copy when the items are not one after the other), `Transpose()`, `Transpose(axes)`, `Slice(axis, start, count, step)`, `Row(i)`, `Column(j)` |
+| copies | `Copy()`, `ToArray()` (the items, one after the other) |
+| operators | `+ - * /` of two arrays (the items; the shapes are **broadcast** as NumPy does: from the last dimension, the same size or 1), of an array and a number, unary `-` |
+| reductions | `Sum()`, `Sum(axis)`, `Mean()`, `Mean(axis)` |
+| other | `Equals(other)`, `ToString()` |
+
+A wrong shape is an `ArgumentException`, an index out of the shape an `OutOfRangeException`.
+
+## `Vec<T, N>` and `Mat<T, R, C>`: the sizes are in the types
+
+They are values with the items inline (an inline array: no allocation, no collection), for the small ones: the sizes go from 1 to 32 (`where N >= 1 and N <= 32`, so
+`Mat<Double, 40, 2>` is AP5336). The sizes that do not fit are errors of the compiler:
+
+```cs
+Mat<Double, 2, 3> a;
+Mat<Double, 3, 4> b;
+Mat<Double, 2, 4> c = a.Multiply(b);     // the columns of the first are the rows of the second
+a.Multiply(a);                           // error: method "Multiply" is not defined
+a + b;                                   // error: operator "+" is not defined
+```
+
+`Vec`: `FromArray`, `Fill`, `Zero`, `this[i]`, `+ - *` (a number too), `/`, `Dot`, `LengthSquared`, `Sum`, `ToNDArray`. `Mat`: `FromArray` (by rows), `Identity()`, `this[i, j]`,
+`+ - *`, `Transpose()` (a `Mat<T, C, R>`), `Row(i)`, `Column(j)`, `ToNDArray`. The products are the extension methods `Multiply` of `FixedExtensions`
+(`Mat<R, K>` times `Mat<K, C>`, and a matrix times a `Vec<C>`): a method of a type cannot have a condition on the params of the type, a method that has
+its own params can.
+
+## Linear algebra
+
+`Linalg` (static): `Dot(a, b)`, `MatMul(a, b)` (two matrices, a matrix and a vector, a vector and a matrix), `Outer`, `Trace`, `Solve(a, b)`, `Determinant(a)`, `Inverse(a)`.
+`LU<T>` (`T : INumber<T>`) is the decomposition P A = L U with the partial pivoting: `IsSingular`, `Determinant`, `Solve(b)` (a vector, or a matrix of vectors),
+`Inverse()`, `Factors`, `Permutation`. A singular matrix has the determinant 0 and `Solve` throws `InvalidOperationException`.
+
+### Decompositions of matrices of `Single` and `Double` (`where T : IFloatingPointIeee754<T>`)
+
+| | |
+|---|---|
+| `QR<T>(a)` | A = Q R by the Householder reflections (a matrix that has at least as many rows as columns): `Q` (m x n), `R` (n x n), `IsFullRank`, `Solve(b)` (the least squares of a vector or a matrix of vectors) |
+| `Cholesky<T>(a)` | A = L L^T of a symmetric positive definite matrix (the lower triangle is read): `IsPositiveDefinite`, `L`, `Determinant`, `Solve(b)`, `Inverse()` |
+| `SymmetricEigen<T>(a)` | the eigenvalues (ascending) and the eigenvectors (the columns of `Vectors`, orthogonal) of a symmetric matrix, by the rotations of Jacobi (small values keep a small error) |
+| `SVD<T>(a)` | A = U diag(S) V^T (the method of Hestenes: the rotations of Jacobi of the columns), any shape: `U` (m x k), `V` (n x k), `Values` (descending), `Rank()`, `Rank(tolerance)`, `Norm2`, `Condition`, `PseudoInverse()`, `Solve(b)` (the solution of the smallest length) |
+| `Eigenvalues<T>(a)` | the eigenvalues of any square matrix (Hessenberg form, the QR algorithm with the double shift of Francis): `Real`, `Imaginary` (a pair of complex conjugates has the two parts apart), `AllReal`, and the eigenvector of the eigenvalue k by the inverse iteration: `VectorReal(k)`, `VectorImaginary(k)` (length 1, the largest item real and positive; the vectors of a matrix that is defective or has repeated eigenvalues are not reliable) |
+
+`Linalg` has the short forms: `LeastSquares(a, b)` (the QR when the matrix has a full rank, else the SVD), `Norm(a)` (the length of a vector, the Frobenius norm of a matrix), `Rank(a)`,
+`Condition(a)`, `PseudoInverse(a)`, `Eigen(a)`. Times (native, `Double`): QR of 600 x 400 79 ms, Cholesky of 400 x 400 14 ms, SVD of 200 x 200 80 ms, Jacobi eigenvalues of 200 x 200
+600 ms, the eigenvalues of a general 300 x 300 1.5 s (that loop is not yet made of pointers).
+
+## Numerical analysis (`System.ScientificComputing.NumericalAnalysis`)
+
+The functions are delegates; `T` is `Single` or `Double`. Note that `Func<TRet, TArgs...>` has the **result first**: a function of one number is `Func<T, T>`, a function of many
+variables to a number is `Func<T, NDArray<T>>`, the derivative of a state is `Func<NDArray<T>, T, NDArray<T>>` (takes `t` and `y`). A delegate is a value: it cannot be `null`.
+
+| | |
+|---|---|
+| `Roots` | `Bisect`, `Brent` (a zero between two points where the signs are opposite), `Newton` (with a derivative, or by finite differences), `Secant` |
+| `Differentiation` | `Derivative`, `SecondDerivative`, `Gradient`, `Jacobian` (central finite differences, the step is the cube root of the epsilon) |
+| `Integration` | `Quad` (adaptive Gauss-Kronrod of 15 points, the value and the estimate of the error in a `QuadResult<T>`; the limits can be infinite), `Integral` (the value), `Romberg`, `Simpson`, `Trapezoid` (samples) |
+| `Optimization` | `GoldenSection`, `Brent` (one variable); `NelderMead`, `BFGS` (the gradient is given or by finite differences) and `LevenbergMarquardt` (the least squares of the residuals: the fit of a model) return an `OptimizeResult<T>` (`X`, `Value`, `Iterations`, `Evaluations`, `Converged`) |
+| `Ode` | `Solve`, `SolveAt(times)` (Dormand-Prince 5(4), the step is chosen by the error), `SolveStiff`, `SolveStiffAt` (Rosenbrock of order 2, for the stiff equations): an `OdeSolution<T>` (`Times`, `Values` (a row for each time), `Last`, `Steps`, `Success`) |
+| `Interpolator<T>` | `Linear`, `NaturalSpline`, `ClampedSpline`, `Pchip` (the shape of the data is kept) of the points `x` (ascending), `y`: `Evaluate` (a number or an array), `Derivative`, `SecondDerivative`, `Integrate(a, b)` |
+| `Polynomial<T>` | the coefficients from the lowest degree; `Evaluate`, `Derivative`, `Integral`, `+ - *`, `Roots()` (the eigenvalues of the companion matrix), `Polynomial.Fit(x, y, degree)`, `FromRoots` |
+
+```cs
+Double root = Roots.Brent<Double>(x => Math.Cos(x) - x, 0.0, 1.0);                        // 0.7390851332151607
+Double area = Integration.Integral<Double>(x => Math.Exp(-x * x), Double.NegativeInfinity, Double.PositiveInfinity);   // sqrt(pi)
+OdeSolution<Double> orbit = Ode.Solve<Double>((t, y) => NDArray<Double>.FromArray(new Double[] { y[1], -y[0] }, 2), 0.0, 20.0, y0);
+```
+
+## `Signal`: `Fft`
+
+The discrete Fourier transform of a signal of **any** length (the algorithm of Cooley and Tukey when it is a power of 2, of Bluestein for the others), `Transform(re, im, inverse)` in place,
+`Forward(real, imaginary)`, `ForwardReal(signal)`, `Inverse(spectrum)`, `Forward2D`, `Inverse2D`, `Convolve(a, b)` (by the transforms), `Frequencies(n, d)`. The result is a
+`Spectrum<T>` (`Real`, `Imaginary`, `Magnitude`, `Phase`). 2^20 values in 350 ms, 100003 values (a prime) in 240 ms.
+
+## `SpecialFunctions`: `Special` (`Double`)
+
+`Gamma`, `LogGamma`, `Beta`, `LogBeta`, `Digamma`, `Factorial`, `Binomial`, `Erf`, `Erfc`, `ErfInv`, the regularized incomplete functions `GammaP`, `GammaQ`, `BetaI` (what the distributions of the probability
+are made of). The relative error is about 1e-14.
+
+## Statistics (`System.ScientificComputing.Statistics`)
+
+- **Random numbers**: `RandomGenerator` (base: `NextDouble`, `NextInt`, `NextNormal`, `NextExponential`, `Shuffle`, `Uniform(shape)`, `Normal(shape)`), with `Xoshiro256` (the default choice), `Pcg32` and `MersenneTwister` (MT19937: the same numbers as the standard libraries for the same seed). The same seed gives the same numbers.
+- **Descriptive**: `Describe.Mean/Variance/StdDev/Median/Quantile/Percentile/Mode/Skewness/Kurtosis/Covariance/Correlation/SpearmanCorrelation/Ranks/ZScores/CountBins/CovarianceMatrix/CorrelationMatrix` (generic on `IFloatingPointIeee754<T>`; use `Single` or `Double` arrays).
+- **Distributions** (`Double`): `Normal, Uniform, Exponential, Gamma, ChiSquared, Beta, StudentT, FisherF, LogNormal, Weibull, Cauchy` (`Pdf`, `Cdf`, `Survival`, `Quantile`, `Mean`, `Variance`, `Sample(generator[, count])`) and the discrete `Bernoulli, Binomial, Poisson, Geometric` (`Pmf`, `Cdf`, `Quantile`, `Sample`). They are made of `Special` (the incomplete gamma and beta functions).
+- **Tests**: `HypothesisTests.TTest` (one sample, Welch), `TTestPooled`, `TTestPaired`, `ZTest`, `MeanInterval`, `ChiSquaredFit`, `ChiSquaredIndependence`, `OneWayAnova`, `KolmogorovSmirnov` (against a distribution, or two samples), `MannWhitney`, `CorrelationTest`; the result is a `TestResult` (`Statistic`, `PValue`, `DegreesOfFreedom`).
+- **Regression**: `LinearRegression(x, y[, intercept])` (coefficients, standard errors, t statistics, p-values, R squared, adjusted, F test, residuals, `Predict`) and `LogisticRegression` (Newton iterations).
+
+## Automatic differentiation (`System.ScientificComputing.AutoDiff`)
+
+`Dual<T>` is a number with its derivative (the forward mode): the operators `+ - * /` and the comparisons work on it, `DualMath` has `Sin, Cos, Tan, Asin, Acos, Atan, Sinh, Cosh, Tanh, Exp, Log, Sqrt, Abs, Pow`. `AutoDiff.Derivative(f, x)`, `SecondDerivative`, `Gradient(f, x)` (a pass for each variable) and `Jacobian(f, x)` give the exact derivatives (no step of finite differences) of a function written with `Dual` values. The delegates have the result first: `Func<Dual<Double>, Dual<Double>[]>` takes a vector and gives a number.
+
+## Sparse matrices (`System.ScientificComputing.Sparse`)
+
+`SparseMatrix<T>` (CSR): `FromTriplets` (the same place is added), `FromDense`, `Identity`, indexer, `MatVec`, `MatMul` (with a dense matrix), `Transpose`, `Scale`, `+`, `-`, `*`, `Diagonal`, `ToDense`; the solvers `ConjugateGradient` (symmetric positive definite) and `BiCgStab` (any square matrix), with the Jacobi preconditioner, give a `SolveResult<T>` (`X`, `Iterations`, `RelativeResidual`, `Converged`).
+
+## Bessel functions (`SpecialFunctions.Bessel`)
+
+`J(n, x)`, `Y(n, x)`, `I(n, x)` (and `IScaled`), `K(n, x)` for a whole order n; about 1e-15 error (absolute for J and Y, relative for I and K).
+
+## How it is fast
+
+The loops are in `Kernels` and they use **pointers** (`Ptr<Double>`, `Ptr<Single>`: one load or store, no check of the index): the array is not read with `a[i]` (a check of the
+index for each item) but through the address of its first item that the kernel takes (`Ptr.AddressOfAny(ref data[offset])`; the pointer lives in the method, the array is
+kept alive by it, and the garbage collector does not move objects). Measured (native, a loop over 200 million products): `Double[]` 732 ms, `Span<Double>` 2497 ms, `Ptr<Double>` 136 ms.
+
+The code is generic (`INumberBase<T>`: `T.Zero`, `a + b`); for `Double` and `Single` a branch `if (typeof(T) == typeof(Double))` gives the loop over pointers (the
+branch is decided when the method is made for the type). The product of matrices makes the rows of the result by the sums of the rows of the second matrix (the items that
+are read are one after the other), in blocks of 64 rows so that they stay in the cache, and the rows are shared by the threads of the pool when the work is large:
+512 x 512 of `Double` in 14 ms (19 GFLOP/s, native), the LU of it in 23 ms.
+
+## Not yet
+
+`Complex` does not implement `INumberBase<T>` yet, so there is no `NDArray<Complex>`.
+
+## Speed, and what is left (phase 6)
+
+Measured with `Double` on one machine (512 x 512 matrices): the product 8 to 25 ms (the rows of B are taken 4 by 4, blocks that stay in the cache, one part of the rows for each thread), LU 25 to 55 ms, FFT of 2^18 values 72 ms (a version of `Double` with pointers), the eigenvalues and vectors of a symmetric 200 x 200 matrix 170 ms (a Householder tridiagonal reduction and QL for 24 x 24 or more; the rotations of Jacobi, which are the most exact, are kept for the small ones).
+
+Two things need the compiler, not the library, and are not done: (1) a SIMD type (`Vector<T>`, `Vector256<Double>`...) that the native back end compiles to vector instructions: the loops of `Axpy`, `Dot`, the product would be 2 to 4 times faster; (2) a C FFI to bind OpenBLAS/LAPACK (the product would go from about 10 to more than 50 GFlops for the large matrices). Both are projects of their own; the library calls its kernels only through `Kernels`, so each of them replaces the code in one place.

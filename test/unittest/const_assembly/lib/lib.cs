@@ -32,6 +32,17 @@ namespace Geo
         public TSelf Twice() { TSelf r; r.V = V * 2; return r; }
     }
 
+    // The fields (public) of the types that are not generic are read and written by the other assemblies.
+    public struct Point2 { public Double X; public Double Y; }
+
+    public class Counter
+    {
+        public Int32 Count;
+        public String Name;
+        public Point2 Position;
+        public static Int32 Total = 100;
+    }
+
     public class Util
     {
         public static Int32 Total<Int32 N>() where N >= 0 and N <= 1000

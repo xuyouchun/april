@@ -1399,6 +1399,10 @@ namespace X_ROOT_NS::modules::rt {
     // Returns whether it's a runnable type, general type (except template) or generic type.
     bool is_runnable_type(rt_type_t * type);
 
+    // Loads the assemblies that the loaded ones refer to, and those that they refer to: the static constructors of all of them run before the entry point (an
+    // assembly is loaded when the code that uses it runs, otherwise: too late for its static data).
+    void load_referenced_assemblies(analyzer_env_t & env);
+
     //-------- ---------- ---------- ---------- ----------
 
     // Runtime type ref.
@@ -2217,6 +2221,9 @@ namespace X_ROOT_NS::modules::rt {
         // Gets assembly ref.
         virtual rt_assembly_ref_t * get_assembly_ref(ref_t assembly_ref) = 0;
 
+        // The number of the assemblies that this one refers to.
+        virtual int assembly_ref_count() = 0;
+
         // Gets name.
         virtual rt_sid_t get_name(rt_assembly_ref_t * assembly_ref) = 0;
 
@@ -2558,6 +2565,10 @@ namespace X_ROOT_NS::modules::rt {
 
         // Gets field by field ref.
         rt_field_base_t * get_field(ref_t field_ref, rt_type_t ** out_type = nullptr);
+
+        // The ref that the host type (of another assembly) has for the field that a reference of this assembly names (a field of a type of a library: the
+        // offsets of the type are by its own refs). The other refs are returned as they are.
+        ref_t own_field_ref(ref_t field_ref, rt_type_t * host_type);
 
         // Gets generic param.
         rt_generic_param_t * get_generic_param(ref_t ref);

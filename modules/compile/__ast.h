@@ -1989,6 +1989,10 @@ namespace X_ROOT_NS::modules::compile {
 
         // Walks this node.
         virtual bool on_walk(ast_walk_context_t & context, int step, void * tag) override;
+
+        // Several expressions (for (...; ...; a++, b++)): the value of each one but the last is not used.
+        virtual cvalue_t execute() override;
+        virtual void compile(expression_compile_context_t & ctx, xil_pool_t & pool, const expression_compile_environment_t & env) override;
     };
 
     ////////// ////////// ////////// ////////// //////////
