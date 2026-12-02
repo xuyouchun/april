@@ -577,6 +577,13 @@ namespace X_ROOT_NS::modules::native {
             void __emit(__fn_t & fn);
 
             // Emits the call of a runtime library function.
+            // The call of a function of a dynamic library of C ([DllImport]): the descriptor is a global of the program, the call goes to the runtime
+            // (see april_native_dllimport); the error (0 none) is in `error`.
+            llb::value_t __emit_dllimport_call(llb::function_t & f, __fn_t & callee, const rtlib::native_call_description_t & description,
+                                               const std::vector<llb::value_t> & args, llb::value_t * error);
+            std::map<std::string, std::string>         __dllimports;
+            bool                                       __exc_message_declared = false;
+            bool                                       __dllimport_declared = false;
             llb::value_t __emit_libfunc_call(llb::function_t & f, __fn_t & caller,
                                     __fn_t & callee, const std::vector<llb::value_t> & args);
 
@@ -826,6 +833,47 @@ namespace X_ROOT_NS::modules::native {
         }
 
         //-------- ---------- ---------- ---------- ----------
+
+        // Emits the call of a function of a dynamic library of C.
+        llb::value_t __generator_t::__emit_dllimport_call(llb::function_t & f, __fn_t & callee,
+                const rtlib::native_call_description_t & description, const std::vector<llb::value_t> & args, llb::value_t * error)
+        {
+            if (!__dllimport_declared)
+            {
+                __module.declare(APRIL_NATIVE_SYM_DLLIMPORT, "i32", { "ptr", "ptr" });
+                __dllimport_declared = true;
+            }
+
+            std::string key = description.library + "|" + description.entry + "|" + description.signature + "|" + (description.utf16? "w" : "n");
+
+            auto found = __dllimports.find(key);
+            if (found == __dllimports.end())
+            {
+                std::string symbol = "@april.dllimport." + std::to_string(__dllimports.size());
+
+                llb::value_t library = __module.add_cstring(description.library);
+                llb::value_t entry = __module.add_cstring(description.entry);
+                llb::value_t signature = __module.add_cstring(description.signature);
+
+                __module.add_global_line(symbol + " = private global { ptr, ptr, i64, ptr, ptr } { ptr " + library.text + ", ptr " + entry.text
+                                         + ", i64 " + (description.utf16? "1" : "0") + ", ptr " + signature.text + ", ptr null }");
+
+                found = __dllimports.insert({ key, symbol }).first;
+            }
+
+            size_t units = std::max<size_t>(1, args.size());
+            llb::value_t block = f.alloca_entry(llb::types::array(units, llb::types::i64), "args");
+
+            for (size_t k = 0; k < args.size(); k++)
+                f.store(args[k], f.gep_bytes(block, (int64_t)(k * sizeof(uint64_t))));
+
+            *error = f.call("i32", APRIL_NATIVE_SYM_DLLIMPORT, { llb::value_t { llb::types::ptr, found->second }, block });
+
+            if (callee.ret_type == "void")
+                return llb::value_t { };
+
+            return f.load(callee.ret_type, block);      // The result is in the first unit.
+        }
 
         // Emits the call of a runtime library function: the arguments go to a block of
         // 8 byte units, with the layout of the interpreter's stack (see native_abi.h).
@@ -1894,8 +1942,8 @@ namespace X_ROOT_NS::modules::native {
             // (raise_runtime is defined below: the cast is made by the lambda after it.)
             // The exceptions that the runtime raises, like the interpreter does: an object of
             // a type of the core library, made without constructor. Leaves the current block.
-            auto raise_runtime = [&](const char_t * type_name) {
-                rt_type_t * exception_type = __env.get_core_type(_T(""), type_name, 0);
+            auto raise_runtime = [&](const char_t * type_name, const char_t * type_namespace = _T(""), bool with_message = false) {
+                rt_type_t * exception_type = __env.get_core_type(type_namespace, type_name, 0);
                 if (exception_type == nullptr)
                     throw _ED(__e_t::unsupported_type, string_t(type_name));
 
@@ -1907,17 +1955,29 @@ namespace X_ROOT_NS::modules::native {
                     llb::value_t { llb::types::ptr, "@" + __descriptor_of(exception_type) }
                 });
 
+                // The message of the error of a call of C (see april_native_dllimport).
+                if (with_message)
+                {
+                    if (!__exc_message_declared)
+                    {
+                        __module.declare(APRIL_NATIVE_SYM_EXC_MESSAGE, "void", { "ptr" });
+                        __exc_message_declared = true;
+                    }
+
+                    f.call("void", APRIL_NATIVE_SYM_EXC_MESSAGE, { exception });
+                }
+
                 f.store(exception, exception_global);
                 f.br(dispatch_label(inner_block(xil_index)));
             };
 
             // Continues after a check: `fail` is the condition of the exception.
-            auto raise_if = [&](const llb::value_t & fail, const char_t * type_name) {
+            auto raise_if = [&](const llb::value_t & fail, const char_t * type_name, const char_t * type_namespace = _T(""), bool with_message = false) {
                 std::string raise_block = f.new_block("raise"), go_on = f.new_block("checked");
                 f.cond_br(fail, raise_block, go_on);
 
                 f.set_block(raise_block);
-                raise_runtime(type_name);
+                raise_runtime(type_name, type_namespace, with_message);
 
                 f.set_block(go_on);
             };
@@ -2872,6 +2932,7 @@ namespace X_ROOT_NS::modules::native {
                     case xil_command_t::call: {
                         const call_xil_t * call = static_cast<const call_xil_t *>(xil);
                         xil_call_type_t call_type = call->call_type();
+                        rtlib::native_call_description_t dllimport;
 
                         if (call_type != xil_call_type_t::static_
                                 && call_type != xil_call_type_t::instance
@@ -3374,6 +3435,18 @@ namespace X_ROOT_NS::modules::native {
 
                             result = f.call_indirect(callee->ret_type, target, call_args);
                             check_exception();
+                        }
+                        else if (call_type == xil_call_type_t::internal && callee->method != nullptr
+                                    && rtlib::get_libfunc((string_t)callee->method->get_name()) == nullptr
+                                    && rtlib::describe_native_call(__env, callee->method, &dllimport))
+                        {
+                            // A function of a dynamic library of C: [DllImport].
+                            llb::value_t error;
+                            result = __emit_dllimport_call(f, *callee, dllimport, call_args, &error);
+
+                            raise_if(f.icmp("eq", error, llb::const_int("i32", 1)), _T("DllNotFoundException"), _T("Runtime.InteropServices"), true);
+                            raise_if(f.icmp("eq", error, llb::const_int("i32", 2)), _T("EntryPointNotFoundException"), _T("Runtime.InteropServices"), true);
+                            raise_if(f.icmp("eq", error, llb::const_int("i32", 3)), _T("NotSupportedException"), _T(""), true);
                         }
                         else if (call_type == xil_call_type_t::internal)
                         {

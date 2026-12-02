@@ -223,6 +223,11 @@ internal static class Kernels
 
         if (typeof(T) == typeof(Double))
         {
+            // A long vector: the library of C (BLAS) does it, when it is there.
+            Double native;
+            if (Blas.TryDot(a, ao, b, bo, n, out native))
+                return FromDouble<T>(native);
+
             Ptr<Double> pa = Ptr.AddressOfAny(ref a[ao]).As<Double>();
             Ptr<Double> pb = Ptr.AddressOfAny(ref b[bo]).As<Double>();
 

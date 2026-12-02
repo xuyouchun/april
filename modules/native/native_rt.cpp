@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 
 // Native runtime support: linked into every program compiled by the native back end.
 
@@ -130,6 +131,9 @@ extern "C" {
     {
         april_native_gc::init(stack_base);
 
+        // The arrays that the calls of C read are the ones of the native programs.
+        X_ROOT_NS::modules::rtlib::set_native_array_layout(true);
+
         // The program is the main thread.
         using namespace X_ROOT_NS::modules;
         rtlib::set_thread_switch_hooks(&native::__hooks);
@@ -252,6 +256,44 @@ extern "C" {
 
             return true;
         }
+    }
+
+    static thread_local std::string __dllimport_message;
+
+    void april_native_set_exception_message(void * exception)
+    {
+        using namespace X_ROOT_NS::modules;
+
+        // The message is the first field of an exception (Exception.__message): a string of the runtime.
+        if (exception != nullptr)
+            *(void **)exception = rt::rt_string_object_of(rtlib::new_rt_string(X_ROOT_NS::string_convert<char, X_ROOT_NS::char_t>(__dllimport_message)));
+    }
+
+    int32_t april_native_dllimport(april_native_dllimport_t * descriptor, void * units)
+    {
+        using namespace X_ROOT_NS::modules;
+
+        static std::mutex __mutex;
+        {
+            std::lock_guard<std::mutex> lock(__mutex);
+
+            if (descriptor->target == nullptr)
+            {
+                descriptor->target = rtlib::make_native_call_from(descriptor->library, descriptor->entry,
+                                                                  descriptor->utf16 != 0, descriptor->signature);
+            }
+        }
+
+        rtlib::native_call_target_t * target = (rtlib::native_call_target_t *)descriptor->target;
+        int error = rtlib::native_call(target, (X_ROOT_NS::modules::rt_stack_unit_t *)units);
+
+        if (error != 0)
+            __dllimport_message = rtlib::native_call_message(target, error);
+
+        if (error != 0 && std::getenv("APRIL_FFI_VERBOSE"))
+            std::fprintf(stderr, "%s\n", rtlib::native_call_message(target, error).c_str());
+
+        return error;
     }
 
     void april_native_set_string_type(void * type)

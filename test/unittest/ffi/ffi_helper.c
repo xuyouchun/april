@@ -1,0 +1,70 @@
+/* The library of C that the tests of DllImport call (test_ffi.py makes it with clang). */
+
+#include <stdint.h>
+#include <string.h>
+#include <stdlib.h>
+
+#ifdef _WIN32
+    #define EXPORT __declspec(dllexport)
+#else
+    #define EXPORT
+#endif
+
+/* Out and ref params. */
+EXPORT void ffi_divmod(int32_t a, int32_t b, int32_t * quotient, int32_t * remainder)
+{
+    *quotient = a / b;
+    *remainder = a % b;
+}
+
+EXPORT void ffi_scale(double * value, double factor) { *value *= factor; }
+
+EXPORT void ffi_set_flag(uint8_t * flag, uint16_t * letter, void ** pointer)
+{
+    *flag = 1;
+    *letter = 'Z';
+    *pointer = (void *)flag;
+}
+
+/* An array of strings (char **, the last one is null). */
+EXPORT int32_t ffi_count(const char ** items)
+{
+    int32_t count = 0;
+    while (items != NULL && items[count] != NULL)
+        count++;
+    return count;
+}
+
+EXPORT int64_t ffi_total_length(const char ** items)
+{
+    int64_t total = 0;
+    for (int32_t k = 0; items != NULL && items[k] != NULL; k++)
+        total += (int64_t)strlen(items[k]);
+    return total;
+}
+
+EXPORT const char * ffi_item(const char ** items, int32_t index) { return items[index]; }
+
+/* The same with 16 bit characters. */
+EXPORT int64_t ffi_wide_total_length(const uint16_t ** items)
+{
+    int64_t total = 0;
+    for (int32_t k = 0; items != NULL && items[k] != NULL; k++)
+    {
+        int32_t n = 0;
+        while (items[k][n] != 0)
+            n++;
+        total += n;
+    }
+    return total;
+}
+
+/* A string that the function makes (the program copies it). */
+static char __text[64];
+
+EXPORT const char * ffi_greeting(const char * name)
+{
+    strcpy(__text, "hello ");
+    strncat(__text, name == NULL? "nobody" : name, 40);
+    return __text;
+}

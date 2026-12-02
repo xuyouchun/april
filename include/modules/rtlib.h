@@ -77,6 +77,45 @@ namespace X_ROOT_NS::modules::rtlib {
     // Creates a string of the runtime from a text.
     const rt_char_t * new_rt_string(const std::wstring & text);
 
+    ////////// ////////// ////////// ////////// //////////
+    // The functions of the dynamic libraries of C: System.Runtime.InteropServices.DllImportAttribute (native_call.cpp).
+
+    struct native_call_target_t;
+
+    const int native_call_dll_not_found   = 1;      // The library cannot be loaded.
+    const int native_call_entry_not_found = 2;      // The function is not in the library.
+    const int native_call_unsupported     = 3;      // A type of the declaration cannot be passed to C.
+
+    // What the generators of the native programs need of a [DllImport]: the library, the function, the encoding, and the types as letters
+    // ("isd>d": an Int32, a String and a Double, and a Double as the result; v void, b B Int8 UInt8, h H Int16 UInt16, i I Int32 UInt32,
+    // l L Int64 UInt64, f Single, d Double, z Boolean, c Char, p Ptr, s String, ? a type that cannot be passed).
+    struct native_call_description_t
+    {
+        std::string library, entry, signature;
+        bool        utf16 = false;
+    };
+
+    bool describe_native_call(analyzer_env_t & env, rt_method_t * method, native_call_description_t * out);
+
+    // Makes the target of a function by its description (the native programs have it as text).
+    native_call_target_t * make_native_call_from(const std::string & library, const std::string & entry, bool utf16, const std::string & signature);
+
+    // Makes the target of a method that is `extern` and has [DllImport] (null when it has not); the target lives as long as the program.
+    native_call_target_t * make_native_call(analyzer_env_t & env, rt_method_t * method);
+
+    // Calls the function. The arguments are the stack units (one each), the result is written in the first unit. Returns 0, or an error.
+    int native_call(native_call_target_t * target, rt_stack_unit_t * units);
+
+    // The layout of the arrays that native_call reads (the strings of an array): the one of the native programs, or of the interpreter.
+    void set_native_array_layout(bool native);
+
+    // The text of an error of native_call.
+    std::string native_call_message(native_call_target_t * target, int error);
+
+    // The count of the units of the arguments, and whether there is a result.
+    int native_call_arg_count(native_call_target_t * target);
+    bool native_call_has_result(native_call_target_t * target);
+
     // The names and the values of the items of an enum (enum.cpp), by the table of reflection of its type (the
     // interpreter and the native programs have the same tables).
     const rt_char_t * enum_text_of(const rt_reflect_type_t * table, int64_t number);

@@ -62,6 +62,10 @@ public static partial class Linalg
         T[] cd = result.Data, ad = x.Data, bd = y.Data;
         Int32 ao = x.Offset, bo = y.Offset;
 
+        // The library of C (BLAS) does the product of Double and Single, when it is there and the matrices are not small.
+        if (Blas.TryGemm(cd, 0, ad, ao, bd, bo, m, n, p))
+            return result;
+
         // Many operations and many rows: the rows are shared by the threads (each one makes its own rows of the result).
         Int64 work = (Int64)m * n * p;
         Int32 parts = work >= 262144 && m >= 2? Math.Min(m, Environment.ProcessorCount) : 1;
@@ -100,7 +104,21 @@ public static partial class Linalg
         return total;
     }
 
-    public static NDArray<T> Solve<T>(NDArray<T> a, NDArray<T> b) where T : INumberBase<T> => new LU<T>(a).Solve(b);
+    public static NDArray<T> Solve<T>(NDArray<T> a, NDArray<T> b) where T : INumberBase<T>
+    {
+        // A square matrix of Double and one or more right sides: LAPACK (dgesv) does it, when it is there; a matrix that is singular, and the shapes that are
+        // not right, are for the LU (that tells what is wrong).
+        if (typeof(T) == typeof(Double) && a.Rank == 2 && (b.Rank == 1 || b.Rank == 2) && a.Dimension(0) == a.Dimension(1) && b.Dimension(0) == a.Dimension(0))
+        {
+            Int32 n = a.Dimension(0), nrhs = b.Rank == 1? 1 : b.Dimension(1);
+            T[] ad = a.ToArray(), bd = b.ToArray();
+
+            if (Blas.TrySolve(ad, bd, n, nrhs))
+                return NDArray<T>.FromArray(bd, b.Shape);
+        }
+
+        return new LU<T>(a).Solve(b);
+    }
 
     public static T Determinant<T>(NDArray<T> a) where T : INumberBase<T> => new LU<T>(a).Determinant;
 

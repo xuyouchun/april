@@ -73,7 +73,7 @@ def _all_files():
     for directory in sorted(os.listdir(common.get_test_path())):
         path = os.path.join(common.get_test_path(), directory)
         # "errors" holds the programs that must be rejected, they have no output.
-        if not os.path.isdir(path) or directory.startswith((".", "_")) or directory == "errors":
+        if not os.path.isdir(path) or directory.startswith((".", "_")) or directory in ("errors", "ffi"):
             continue
 
         for name in sorted(os.listdir(path)):

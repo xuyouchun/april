@@ -3974,6 +3974,10 @@ namespace X_ROOT_NS::modules::exec {
         __pre_new(ctx, exception_type);
         rt_ref_t exception = ctx.heap->new_obj(exception_type);
 
+        // The message is the first field of the exception (Exception.__message).
+        if (message != nullptr)
+            *(void **)(void *)exception = rt_string_object_of(rtlib::new_rt_string(message));
+
         ctx.restore_stack();
         ctx.push_exception(exception);
 
@@ -4115,6 +4119,62 @@ namespace X_ROOT_NS::modules::exec {
         }
     };
 
+    // A call of a function of a dynamic library of C: a method that is `extern` and has [DllImport]. The arguments are on the stack, as they are
+    // for the functions of the library of the runtime (internal call); the marshaling is made by rtlib::native_call.
+    class __native_call_command_t : public __command_base_t<__CallCmd(internal)>
+    {
+        typedef __native_call_command_t     __self_t;
+
+    public:
+        __native_call_command_t(rtlib::native_call_target_t * target, int param_unit_size, int ret_unit_size)
+            : __target(target), __param_unit_size(param_unit_size), __pop_unit_size(param_unit_size - ret_unit_size) { }
+
+        __BeginExecute(ctx)
+
+            int error = rtlib::native_call(__This->__target, ctx.stack.top() - __This->__param_unit_size);
+            if (error != 0)
+            {
+                // The exception is made with the type of the error (the message is not kept by the exceptions yet).
+                rt_type_t * type = nullptr;
+                switch (error)
+                {
+                    case rtlib::native_call_dll_not_found:
+                        type = ctx.env.get_core_type(_T("Runtime.InteropServices"), _T("DllNotFoundException"), 0);
+                        break;
+
+                    case rtlib::native_call_entry_not_found:
+                        type = ctx.env.get_core_type(_T("Runtime.InteropServices"), _T("EntryPointNotFoundException"), 0);
+                        break;
+
+                    default:
+                        type = ctx.env.get_core_type(_T(""), _T("NotSupportedException"), 0);
+                        break;
+                }
+
+                string_t message = string_convert<char, char_t>(rtlib::native_call_message(__This->__target, error));
+
+                __raise_exception(ctx, type, message.c_str());
+                return;
+            }
+
+            if (__This->__pop_unit_size >= 0)
+                ctx.stack.pop((size_t)__This->__pop_unit_size);
+            else
+                ctx.stack.alloc_units((size_t)(-__This->__pop_unit_size));
+
+        __EndExecute()
+
+        #if EXEC_TRACE
+
+        __ToString(_T("call native"))
+
+        #endif  // EXEC_TRACE
+
+    private:
+        rtlib::native_call_target_t *   __target;
+        int                             __param_unit_size, __pop_unit_size;
+    };
+
     // The command of Reflection_Invoke: it calls a method that is made of the reflection.
     static command_t * __new_reflection_invoke_command(__context_t & ctx);
 
@@ -4135,7 +4195,17 @@ namespace X_ROOT_NS::modules::exec {
 
         __libfunc_t libfunc = rtlib::get_libfunc(method_name);
         if (libfunc == nullptr)
+        {
+            // A function of a dynamic library of C: [DllImport].
+            if (rtlib::native_call_target_t * target = rtlib::make_native_call(ctx.env, rt_method))
+            {
+                int param_unit_size = rtlib::native_call_arg_count(target);
+                return __new_command<__native_call_command_t>(&__command_heap, target, param_unit_size,
+                                                              rtlib::native_call_has_result(target)? 1 : 0);
+            }
+
             throw _ED(exec_error_code_t::internal_function_not_found, method_name);
+        }
 
         // The this of the calling method: a function can use it (the constructor of a tuple).
         msize_t this_offset = (msize_t)-1;

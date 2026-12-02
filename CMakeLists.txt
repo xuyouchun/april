@@ -233,6 +233,16 @@ if(WIN32 AND LLVM_FOUND)
                             "$<TARGET_FILE:${__l}>" "${__sysroot}")
         endforeach()
 
+        # libffi (the calls of DllImport are made by the runtime of the native programs): the static library is linked with the others.
+        find_library(__ffi_static NAMES libffi.a ffi.a)
+        if(__ffi_static)
+            list(APPEND __copy_commands COMMAND ${CMAKE_COMMAND} -E copy_if_different "${__ffi_static}" "${__sysroot}")
+            # (The build directory too: the programs find the libraries there when april runs from the build.)
+            list(APPEND __copy_commands COMMAND ${CMAKE_COMMAND} -E copy_if_different "${__ffi_static}" "${CMAKE_BINARY_DIR}")
+        else()
+            message(STATUS "libffi.a not found: the native programs cannot call the libraries of C")
+        endif()
+
         add_custom_target(april_native_toolchain ALL ${__copy_commands}
             DEPENDS ${__april_libs}
             COMMENT "Copying the linker and the libraries of the native programs"
@@ -248,6 +258,11 @@ set(APRIL_MODULE_LIBS
     global common algorithm arch os lib
     mm compile core lang_cs lang_lq lang_c rtlib exec rt native
 )
+
+# libffi: the calls of the functions of the dynamic libraries of C (DllImport, modules/rtlib/native_call.cpp).
+find_library(APRIL_FFI_LIBRARY NAMES ffi libffi REQUIRED)
+find_path(APRIL_FFI_INCLUDE_DIR ffi.h REQUIRED)
+include_directories(${APRIL_FFI_INCLUDE_DIR})
 
 # The shared libraries: the modules that the others are built on are one library, the compiler
 # (core, compile and the languages), the runtime (rt, rtlib), the interpreter (exec: many thousands
@@ -296,6 +311,7 @@ if(APRIL_SHARED_MODULES)
 
     target_link_libraries(april_compiler PUBLIC april_base)
     target_link_libraries(april_runtime  PUBLIC april_compiler)
+    target_link_libraries(april_runtime  PUBLIC ${APRIL_FFI_LIBRARY})
     target_link_libraries(april_exec     PUBLIC april_runtime)
     target_link_libraries(april_native   PUBLIC april_runtime)
 endif()
@@ -316,7 +332,7 @@ function(april_link_modules TARGET)
     endif()
 
     # dlopen: the JIT library is loaded when it is there.
-    target_link_libraries(${TARGET} PRIVATE ${CMAKE_DL_LIBS})
+    target_link_libraries(${TARGET} PRIVATE ${CMAKE_DL_LIBS} ${APRIL_FFI_LIBRARY})
 endfunction()
 
 #---------- ---------- ---------- ---------- ----------

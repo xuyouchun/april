@@ -96,6 +96,11 @@ namespace X_ROOT_NS::modules::native {
                 argv.push_back(lib(std::string("lib") + name + ".a"));
             }
 
+            // libffi (the calls of DllImport), when it is in the sysroot.
+            std::error_code ec;
+            if (fs::is_regular_file(fs::path(sysroot) / "libffi.a", ec))
+                argv.push_back(lib("libffi.a"));
+
             argv.push_back("--end-group");
 
             const std::vector<std::string> runtime = {

@@ -21,6 +21,19 @@ def library(tmp_path_factory):
     return str(out / "System.ScientificComputing.apl")
 
 
+def _environment():
+    """The environment of the programs: the directory of OpenBLAS (APRIL_LIB_PATH) when it is installed (OPENBLAS_DIR, or the one of MSYS2), so that the
+    functions of BLAS are the ones that are used; without it the library does the work itself."""
+    env = dict(os.environ)
+
+    for directory in (os.environ.get("OPENBLAS_DIR"), "C:/msys64/clang64/bin", "/usr/lib/x86_64-linux-gnu", "/usr/local/lib"):
+        if directory and any(os.path.exists(os.path.join(directory, name)) for name in ("libopenblas.dll", "libopenblas.so", "libopenblas.dylib")):
+            env["APRIL_LIB_PATH"] = directory + os.pathsep + env.get("APRIL_LIB_PATH", "")
+            break
+
+    return env
+
+
 def _tests_path():
     return os.path.join(common.get_test_path(), "core_lib", "System.ScientificComputing")
 
@@ -57,7 +70,7 @@ class TestScientific:
         path = os.path.join(_tests_path(), code_file)
         command = [common.get_april_path(), "run"] + (["--interpret"] if mode == "interpret" else []) + [path, library]
 
-        r = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, errors="replace")
+        r = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, errors="replace", env=_environment())
         assert r.returncode == 0, r.stdout[-4000:]
 
         result = re.sub(r"\x1b\[[0-9;]*m", "", r.stdout).replace("\r", "").strip("\n")

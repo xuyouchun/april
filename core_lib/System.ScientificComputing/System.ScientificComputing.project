@@ -18,6 +18,10 @@
         </file>
 
         <file>
+            <path>Native/*.cs</path>
+        </file>
+
+        <file>
             <path>Signal/*.cs</path>
         </file>
 

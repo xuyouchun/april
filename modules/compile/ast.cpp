@@ -7449,6 +7449,30 @@ namespace X_ROOT_NS::modules::compile {
 
             this->arguments->push_back(argument);
         });
+
+        // A name = value that the grammar took for a positional argument (Lib, CharSet = CharSet.Utf16: after an argument that is a name, the
+        // rest of the list is read as arguments, and an assignment is an expression) is a named argument.
+        if (this->arguments != nullptr)
+        {
+            for (argument_t * argument : *this->arguments)
+            {
+                if (argument->name_type == argument_name_type_t::field || argument->expression == nullptr)
+                    continue;
+
+                if (argument->expression->this_family() != expression_family_t::binary)
+                    continue;
+
+                binary_expression_t * assign = (binary_expression_t *)argument->expression;
+                name_expression_t * left = as<name_expression_t *>(assign->exp1());
+
+                if (assign->op() != operator_t::assign || left == nullptr || left->name == name_t::null)
+                    continue;
+
+                argument->name = left->name;
+                argument->name_type = argument_name_type_t::field;
+                argument->expression = assign->exp2();
+            }
+        }
     }
 
     // Returns this eobject.

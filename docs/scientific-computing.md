@@ -182,3 +182,11 @@ The `Complex` versions are classes of their own (`Complex` is not `IFloatingPoin
 - `.apl` 现在保存泛型约束（类型和方法，表 `generic_constraint`，复用 `super_type` 表存约束的类型），跨程序集调用也检查约束：`Describe.Mean(NDArray<Int32>)`、`Dual<Int32>` 编译期报 AP6101。
 - 编译器已修：泛型方法里对泛型类的索引器/属性做复合赋值（`r[i, j] -= x`、`r[i]++`，T 为类型参数）。原因是复合赋值的值按“局部变量在下面等着”的协议编译，而 setter 没有；现在值按普通运算符调用的结果作为 setter 的实参（`ctx.overload_assign_argument`），并跳过“值被丢弃”的临时局部变量。测试 `interface/generic_compound_index.cs`。赋值的值当操作数用（`T r = (b[0] = x)`、`T r = b[i]++`）也已修：值先存进临时变量，再传给 setter，并作为表达式的值；一元 `++`/`--` 不再算“调用结果”，后置形式先保存旧值。
 
+## OpenBLAS (optional)
+
+`Linalg.MatMul` of `Double` and `Single`, `Linalg.Dot` and `Linalg.Solve` of `Double` call OpenBLAS (`cblas_dgemm`, `cblas_sgemm`, `cblas_ddot`,
+`LAPACKE_dgesv`) when it is installed and the sizes are not small (a product of 32768 operations or more, a vector of 4096 items, a system of 32
+unknowns); it is called through `[DllImport]` (see [ffi.md](ffi.md)), the matrices are in rows and are not copied. Put the directory of `libopenblas` in the `PATH` or in
+`APRIL_LIB_PATH`. Without it the library does the work itself, with the same results (the sums are in another order). `NativeBlas.IsAvailable` tells whether it was found,
+`NativeBlas.Enabled = false` (or `APRIL_NO_BLAS`) does without it. On this machine (the JIT): the product of two 1500 x 1500 matrices 91 ms by the library, 28 ms by OpenBLAS; a system of 500
+unknowns 150 ms, 30 ms.

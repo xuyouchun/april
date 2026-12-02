@@ -49,6 +49,8 @@
 #define APRIL_NATIVE_SYM_ARRAY_LENGTH_OF "april_native_array_length_of_dimension"
 #define APRIL_NATIVE_SYM_ADD_RESOURCE   "april_native_add_resource"
 #define APRIL_NATIVE_SYM_SET_STRING_TYPE "april_native_set_string_type"
+#define APRIL_NATIVE_SYM_DLLIMPORT      "april_native_dllimport"
+#define APRIL_NATIVE_SYM_EXC_MESSAGE    "april_native_set_exception_message"
 
 extern "C" {
 
@@ -67,6 +69,23 @@ extern "C" {
 
     // Gives the runtime the type of the strings (the descriptor of System.String): the head of the strings that it makes holds it.
     void april_native_set_string_type(void * type);
+
+    // A call of a function of a dynamic library of C ([DllImport]): the descriptor is a global of the program (the library, the function, the encoding
+    // (1: UTF-16), the types as letters, and the place where the target is kept); the units are the arguments, and the result is written in the first one.
+    // Returns 0, or the error: 1 the library cannot be loaded, 2 the function is not in it, 3 a type cannot be passed.
+    struct april_native_dllimport_t
+    {
+        const char *    library;
+        const char *    entry;
+        int64_t         utf16;
+        const char *    signature;
+        void *          target;
+    };
+
+    int32_t april_native_dllimport(april_native_dllimport_t * descriptor, void * units);
+
+    // Sets the message of an exception that the program made for the error of april_native_dllimport (the reason of the last error of the thread).
+    void april_native_set_exception_message(void * exception);
 
     // Releases the native runtime; called after the entry point returned.
     void april_native_shutdown();
