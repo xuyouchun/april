@@ -422,24 +422,107 @@ public sealed class SparseMatrix<T> where T : IFloatingPointIeee754<T>
         return result;
     }
 
+    // The order of the rows and of the columns that makes the profile of the matrix narrow (the algorithm of Cuthill and McKee, reversed): the pattern of A + A^T is walked by
+    // levels from a node of a small degree. order[j] is the index of the row (and of the column) that is put at the position j.
+    public Int32[] ReverseCuthillMcKee()
+    {
+        if (Rows != Columns)
+            throw new ArgumentException("the matrix must be square");
+
+        Int32 n = Rows;
+        SparseMatrix<T> t = Transpose();
+        Int32[] degree = new Int32[n];
+        for (Int32 i = 0; i < n; i++)
+            degree[i] = RowStart[i + 1] - RowStart[i] + t.RowStart[i + 1] - t.RowStart[i];
+
+        Int32[] order = new Int32[n];
+        Boolean[] visited = new Boolean[n];
+        Int32 head = 0, tail = 0;
+        Int32[] around = new Int32[n];
+
+        while (tail < n)
+        {
+            Int32 start = -1;
+            for (Int32 i = 0; i < n; i++)
+            {
+                if (!visited[i] && (start < 0 || degree[i] < degree[start]))
+                    start = i;
+            }
+
+            visited[start] = true;
+            order[tail] = start;
+            tail++;
+
+            while (head < tail)
+            {
+                Int32 u = order[head];
+                head++;
+                Int32 count = 0;
+
+                for (Int32 side = 0; side < 2; side++)
+                {
+                    SparseMatrix<T> m = side == 0? this : t;
+                    for (Int32 p = m.RowStart[u]; p < m.RowStart[u + 1]; p++)
+                    {
+                        Int32 w = m.ColumnIndex[p];
+                        if (!visited[w])
+                        {
+                            visited[w] = true;
+                            around[count] = w;
+                            count++;
+                        }
+                    }
+                }
+
+                // The neighbors by their degree that goes up (the insertion sort: there are few).
+                for (Int32 i = 1; i < count; i++)
+                {
+                    Int32 value = around[i];
+                    Int32 j = i;
+                    while (j > 0 && degree[around[j - 1]] > degree[value])
+                    {
+                        around[j] = around[j - 1];
+                        j--;
+                    }
+
+                    around[j] = value;
+                }
+
+                for (Int32 i = 0; i < count; i++)
+                {
+                    order[tail] = around[i];
+                    tail++;
+                }
+            }
+        }
+
+        Int32[] result = new Int32[n];
+        for (Int32 i = 0; i < n; i++)
+            result[i] = order[n - 1 - i];
+
+        return result;
+    }
+
     ////////// ////////// ////////// ////////// //////////
     // The solvers of the iterations
 
     // The solution of A x = b where A is symmetric and positive definite (the method of the conjugate gradients, the preconditioner of the diagonal). The iterations stop when the
     // norm of the residual is not more than tolerance times the norm of b.
-    public SolveResult<T> ConjugateGradient(NDArray<T> b, T tolerance, Int32 maxIterations)
+    public SolveResult<T> ConjugateGradient(NDArray<T> b, T tolerance, Int32 maxIterations) => ConjugateGradient(b, tolerance, maxIterations, new DiagonalPreconditioner<T>(this));
+
+    // With a preconditioner that is symmetric and positive definite (IncompleteCholesky makes the iterations much fewer).
+    public SolveResult<T> ConjugateGradient(NDArray<T> b, T tolerance, Int32 maxIterations, IPreconditioner<T> preconditioner)
     {
         __CheckSquare(b);
         Int32 n = Rows;
         T[] rhs = b.ToArray(), x = new T[n], r = new T[n], z = new T[n], p = new T[n], ap = new T[n];
-        T[] inverseDiagonal = __InverseDiagonal();
 
         for (Int32 i = 0; i < n; i++)
-        {
             r[i] = rhs[i];
-            z[i] = r[i] * inverseDiagonal[i];
+
+        preconditioner.Apply(r, z);
+        for (Int32 i = 0; i < n; i++)
             p[i] = z[i];
-        }
 
         T bNorm = T.Sqrt(__Dot(rhs, rhs, n));
         if (bNorm == T.Zero)
@@ -458,8 +541,9 @@ public sealed class SparseMatrix<T> where T : IFloatingPointIeee754<T>
             {
                 x[i] = x[i] + alpha * p[i];
                 r[i] = r[i] - alpha * ap[i];
-                z[i] = r[i] * inverseDiagonal[i];
             }
+
+            preconditioner.Apply(r, z);
 
             T rzNew = __Dot(r, z, n);
             T beta = rzNew / rz;
@@ -478,12 +562,14 @@ public sealed class SparseMatrix<T> where T : IFloatingPointIeee754<T>
     public SolveResult<T> ConjugateGradient(NDArray<T> b) => ConjugateGradient(b, Kernels.Epsilon<T>() * T.CreateChecked(100), Rows * 10 + 100);
 
     // The solution of A x = b for any square A (the stabilised method of the biconjugate gradients, the preconditioner of the diagonal).
-    public SolveResult<T> BiCgStab(NDArray<T> b, T tolerance, Int32 maxIterations)
+    public SolveResult<T> BiCgStab(NDArray<T> b, T tolerance, Int32 maxIterations) => BiCgStab(b, tolerance, maxIterations, new DiagonalPreconditioner<T>(this));
+
+    // With a preconditioner (IncompleteLU makes the iterations much fewer).
+    public SolveResult<T> BiCgStab(NDArray<T> b, T tolerance, Int32 maxIterations, IPreconditioner<T> preconditioner)
     {
         __CheckSquare(b);
         Int32 n = Rows;
         T[] rhs = b.ToArray(), x = new T[n], r = new T[n], rh = new T[n], p = new T[n], v = new T[n], s = new T[n], t = new T[n], ph = new T[n], sh = new T[n];
-        T[] inverseDiagonal = __InverseDiagonal();
 
         for (Int32 i = 0; i < n; i++)
         {
@@ -519,8 +605,7 @@ public sealed class SparseMatrix<T> where T : IFloatingPointIeee754<T>
 
             rho = rhoNew;
 
-            for (Int32 i = 0; i < n; i++)
-                ph[i] = p[i] * inverseDiagonal[i];
+            preconditioner.Apply(p, ph);
 
             __Multiply(ph, v);
             alpha = rho / __Dot(rh, v, n);
@@ -538,8 +623,7 @@ public sealed class SparseMatrix<T> where T : IFloatingPointIeee754<T>
                 break;
             }
 
-            for (Int32 i = 0; i < n; i++)
-                sh[i] = s[i] * inverseDiagonal[i];
+            preconditioner.Apply(s, sh);
 
             __Multiply(sh, t);
             omega = __Dot(t, s, n) / __Dot(t, t, n);
@@ -569,20 +653,6 @@ public sealed class SparseMatrix<T> where T : IFloatingPointIeee754<T>
 
         if (b.Length != Rows)
             throw new ArgumentException("the right side has not the length of the rows");
-    }
-
-    // 1 / the diagonal (1 where it is 0): the preconditioner of Jacobi.
-    private T[] __InverseDiagonal()
-    {
-        T[] result = new T[Rows];
-
-        for (Int32 i = 0; i < Rows; i++)
-        {
-            T d = this[i, i];
-            result[i] = d == T.Zero? T.One : T.One / d;
-        }
-
-        return result;
     }
 
     private static T __Dot(T[] a, T[] b, Int32 n)

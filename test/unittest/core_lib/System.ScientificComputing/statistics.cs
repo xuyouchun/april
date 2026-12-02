@@ -41,6 +41,16 @@ class Program
         return NDArray<Double>.FromArray(items, items.Length);
     }
 
+    // The mean of integers (Describe.Mean needs a floating point type).
+    static Double IntMean(NDArray<Int32> sample)
+    {
+        Double sum = 0;
+        for (Int32 k = 0; k < sample.Length; k++)
+            sum += sample[k];
+
+        return sum / sample.Length;
+    }
+
     static Double PoissonMean(RandomGenerator rng)
     {
         NDArray<Int32> sample = new Poisson(3).Sample(rng, 5000);
@@ -94,7 +104,7 @@ class Program
 
         // The samples have the moments of the distributions.
         Console.WriteLine(Near(Describe.Mean(new Gamma(3, 2).Sample(rng, 20000)), 1.5, 0.03) + " " + Near(Describe.Mean(new Beta(2, 5).Sample(rng, 20000)), 2.0 / 7, 0.02) + " "
-            + Near(Describe.Mean(new Binomial(100, 0.4).Sample(rng, 5000)), 40, 0.02) + " " + Near(Describe.Mean(new Poisson(50).Sample(rng, 5000)), 50, 0.02) + " "
+            + Near(IntMean(new Binomial(100, 0.4).Sample(rng, 5000)), 40, 0.02) + " " + Near(IntMean(new Poisson(50).Sample(rng, 5000)), 50, 0.02) + " "
             + Near(PoissonMean(rng), 3, 0.05) + " " + Near(Describe.Mean(new StudentT(8).Sample(rng, 20000)), 0, 0.05));
 
         // The tests.

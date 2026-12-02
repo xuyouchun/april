@@ -203,7 +203,7 @@ namespace X_ROOT_NS::modules::compile {
             }
 
             case expression_family_t::unitary:
-                return ((unitary_expression_t *)exp)->overload_method != nullptr;
+                return ((unitary_expression_t *)exp)->overload_method != nullptr && !((unitary_expression_t *)exp)->op_property->is_assign;
 
             // ((a + b)): the value of what is in the parentheses.
             case expression_family_t::expressions:
@@ -2066,7 +2066,7 @@ namespace X_ROOT_NS::modules::compile {
         // written at the place that is made for it, any other value is in the stack: it is not
         // known when the code is compiled, and a place that is not used moves the object of the
         // call of a delegate.
-        if (is_generic_param(atype) && __is_generic_call_result(exp))
+        if (is_generic_param(atype) && (__is_generic_call_result(exp) || ctx.overload_assign_argument == exp))
         {
             exp->compile(ctx, pool, __environment_t(type_mark_t::argument));
             return;
@@ -3147,6 +3147,46 @@ namespace X_ROOT_NS::modules::compile {
             pool.append<x_push_local_xil_t>(to_xil_type(kept->get_type()), kept->identity);
     }
 
+    // The value that a setter of a generic param is called with, when the value of the assignment is used (T r = (o[i] = v), o[i] += v as an operand): it
+    // is made in a temp variable first, the argument is a copy of it, and the temp is the value of the assignment. The value of x op= y is made by the
+    // operator, and is stored as the one of a local variable is.
+    static local_variable_t * __compile_generic_setter_value(__cctx_t & ctx, xil_pool_t & pool, expression_t * exp2, type_t * type)
+    {
+        local_variable_t * temp = ctx.define_temp_local(type);
+
+        if (ctx.overload_assign_argument == exp2)
+        {
+            ctx.overload_assign_argument = nullptr;
+            ctx.overload_assign_value = exp2;
+
+            compile_assign(ctx, pool, temp, exp2);
+
+            ctx.overload_assign_value = nullptr;
+        }
+        else
+        {
+            compile_assign(ctx, pool, temp, exp2);
+        }
+
+        ref_t type_ref = __ref_of(ctx, type);
+
+        pool.append<x_stack_alloc_xil_t>(type_ref);
+        __push_variable_address(ctx, pool, temp);
+        pool.append<x_generic_copy_xil_t>(type_ref, xil_copy_kind_t::reverse);
+
+        return temp;
+    }
+
+    // Pushes the value of the assignment that is kept in a temp variable: it is copied to the destination that is below it.
+    static void __push_generic_assigned_value(__cctx_t & ctx, xil_pool_t & pool, local_variable_t * temp)
+    {
+        if (temp == nullptr)
+            return;
+
+        __push_variable_address(ctx, pool, temp);
+        pool.append<x_generic_copy_xil_t>(__ref_of(ctx, temp->get_type()), xil_copy_kind_t::reverse);
+    }
+
     // Compiles assign to expression.
     static void __compile_assign_to(__cctx_t & ctx, xil_pool_t & pool, __compile_assign_t & ca,
         expression_t * exp2, __assign_to_type_t assign_type = __assign_to_type_t::default_)
@@ -3245,8 +3285,14 @@ namespace X_ROOT_NS::modules::compile {
                 }
 
                 // The value of x += y, x++ is in the stack.
+                local_variable_t * generic_kept = nullptr;
                 if (exp2 != nullptr)
-                    __compile_argument(ctx, pool, exp2, method, 0);
+                {
+                    if (pick && is_generic_param(var->get_type()))
+                        generic_kept = __compile_generic_setter_value(ctx, pool, exp2, var->get_type());
+                    else
+                        __compile_argument(ctx, pool, exp2, method, 0);
+                }
 
                 // The value of the assignment is the value that is assigned.
                 local_variable_t * kept = __keep_assigned_value(ctx, pool, pick, var->get_type());
@@ -3261,6 +3307,7 @@ namespace X_ROOT_NS::modules::compile {
                 }
 
                 __push_assigned_value(pool, kept);
+                __push_generic_assigned_value(ctx, pool, generic_kept);
 
             }   break;
 
@@ -3315,8 +3362,14 @@ namespace X_ROOT_NS::modules::compile {
 
                 // The value is the argument that follows the indices.
                 int index_count = index_var->arguments != nullptr? index_var->arguments->size() : 0;
+                local_variable_t * generic_kept = nullptr;
                 if (exp2 != nullptr)
-                    __compile_argument(ctx, pool, exp2, method, index_count);
+                {
+                    if (pick && is_generic_param(var->get_type()))
+                        generic_kept = __compile_generic_setter_value(ctx, pool, exp2, var->get_type());
+                    else
+                        __compile_argument(ctx, pool, exp2, method, index_count);
+                }
 
                 local_variable_t * kept = __keep_assigned_value(ctx, pool, pick, var->get_type());
 
@@ -3330,6 +3383,7 @@ namespace X_ROOT_NS::modules::compile {
                 }
 
                 __push_assigned_value(pool, kept);
+                __push_generic_assigned_value(ctx, pool, generic_kept);
 
             }   break;
 
@@ -5007,15 +5061,24 @@ namespace X_ROOT_NS::modules::compile {
         // Operators overload.
         if (this->overload_method != nullptr)
         {
-            if (this->op_property->is_assign && ctx.overload_assign_value != this)
+            if (this->op_property->is_assign && ctx.overload_assign_value != this && ctx.overload_assign_argument != this)
             {
                 // x += y: x = x + y, the method is that of +.
-                ctx.overload_assign_value = this;
-
                 __compile_assign_t ca = __pre_compile_assign_to(ctx, pool, exp1);
+
+                // A property or an indexer (o[i] -= y) of a generic param: the setter is called with the value that the operator makes, as it is with any other argument.
+                bool through_setter = ca.ref_addr == nullptr && ca.var != nullptr && is_generic_param(this->get_type())
+                        && (ca.var->this_type() == variable_type_t::property || ca.var->this_type() == variable_type_t::property_index);
+
+                if (through_setter)
+                    ctx.overload_assign_argument = this;
+                else
+                    ctx.overload_assign_value = this;
+
                 __compile_assign(ctx, pool, ca, this);
 
                 ctx.overload_assign_value = nullptr;
+                ctx.overload_assign_argument = nullptr;
             }
             else
             {
@@ -5031,7 +5094,7 @@ namespace X_ROOT_NS::modules::compile {
 
                 // The value of x += y is made by the method, assigned by the caller.
                 bool is_value = ctx.overload_assign_value == this;
-                __compile_operator_overload(ctx, pool, !is_value, !is_value, env);
+                __compile_operator_overload(ctx, pool, !is_value && ctx.overload_assign_argument != this, !is_value, env);
             }
 
             return;
@@ -5218,7 +5281,8 @@ namespace X_ROOT_NS::modules::compile {
         if (generic_value_return)
             pool.append<x_generic_stack_alloc_xil_t>(__ref_of(ctx, method->get_type()));
 
-        if (pre_call)
+        // (The value that is made for the setter is not dropped, whatever the expression is in: it has not a parent that holds it.)
+        if (pre_call && ctx.overload_assign_argument != this)
             __pre_call_method(ctx, pool, this, method);
 
         // Compile arguments.
@@ -5324,29 +5388,51 @@ namespace X_ROOT_NS::modules::compile {
 
         if (this->overload_method != nullptr)
         {
-            if (this->op_property->is_assign && ctx.overload_assign_value != this)
+            if (this->op_property->is_assign && ctx.overload_assign_value != this && ctx.overload_assign_argument != this)
             {
                 // x++, ++x: x = operator(x). The value of x++ is the old value of x.
                 bool right = op() == operator_t::right_increment
                                 || op() == operator_t::right_decrement;
 
-                ctx.overload_assign_value = this;
-
                 __compile_assign_t ca = __pre_compile_assign_to(ctx, pool, exp);
 
-                if (right && is_effective(ctx, this->parent))
+                bool through_setter = ca.ref_addr == nullptr && ca.var != nullptr && is_generic_param(this->get_type())
+                        && (ca.var->this_type() == variable_type_t::property || ca.var->this_type() == variable_type_t::property_index);
+
+                if (through_setter)
+                    ctx.overload_assign_argument = this;
+                else
+                    ctx.overload_assign_value = this;
+
+                // x++ of a property of a generic param whose value is used: the old value is kept in a temp variable, and is the value after the setter.
+                local_variable_t * old_value = nullptr;
+                if (through_setter && right && is_effective(ctx, this->parent))
+                {
+                    old_value = ctx.define_temp_local(this->get_type());
+                    compile_assign(ctx, pool, old_value, exp);
+                }
+                else if (right && is_effective(ctx, this->parent))
+                {
                     exp->compile(ctx, pool);
+                }
 
                 __compile_assign(ctx, pool, ca, this,
                     right? __assign_to_type_t::pop : __assign_to_type_t::default_
                 );
 
+                if (old_value != nullptr)
+                {
+                    __push_variable_address(ctx, pool, old_value);
+                    pool.append<x_generic_copy_xil_t>(__ref_of(ctx, old_value->get_type()), xil_copy_kind_t::reverse);
+                }
+
                 ctx.overload_assign_value = nullptr;
+                ctx.overload_assign_argument = nullptr;
             }
             else
             {
                 bool is_value = ctx.overload_assign_value == this;
-                __compile_operator_overload(ctx, pool, !is_value, !is_value, env);
+                __compile_operator_overload(ctx, pool, !is_value && ctx.overload_assign_argument != this, !is_value, env);
             }
 
             return;
@@ -5403,7 +5489,8 @@ namespace X_ROOT_NS::modules::compile {
         if (generic_value_return)
             pool.append<x_generic_stack_alloc_xil_t>(__ref_of(ctx, method->get_type()));
 
-        if (pre_call)
+        // (The value that is made for the setter is not dropped, whatever the expression is in: it has not a parent that holds it.)
+        if (pre_call && ctx.overload_assign_argument != this)
             __pre_call_method(ctx, pool, this, method);
 
         // Compile arguments.

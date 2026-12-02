@@ -18,7 +18,9 @@ class TestInterface(common.Base):
         'generic_math_checked.cs',
         'generic_tuple_items.cs',
         'struct_operator_results.cs',
-        'generic_conversions.cs'
+        'generic_conversions.cs',
+        'generic_conditional.cs',
+        'generic_compound_index.cs'
     ])
     def code_file(self, request):
         return request.param

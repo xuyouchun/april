@@ -208,8 +208,11 @@ namespace X_ROOT_NS::modules::core {
         // A node of the condition on the values of the generic params that are constants (where N >= 0).
         generic_constraint_node = 36,
 
+        // A constraint of a generic param of a method (where T : INumberBase<T>).
+        generic_constraint  =   37,
+
         // Vesion1 assembly.
-        __V1 = generic_constraint_node,
+        __V1 = generic_constraint,
 
     X_ENUM_END
 
@@ -944,6 +947,7 @@ namespace X_ROOT_NS::modules::core {
         uint32_t        inline_length;      // The length of an inline array (a struct of one field repeated), 0 for the others.
         ref_t           value_constraint;   // The nodes of the condition on the values of the generic params that are constants.
         res_t           value_constraint_text;  // The condition as it is written.
+        ref_t           constraints;        // The constraints of the generic params (generic_constraint).
 
     __EndDefineMt(type)
 
@@ -998,6 +1002,18 @@ namespace X_ROOT_NS::modules::core {
         int32_t         right;
 
     __EndDefineMt(generic_constraint_node)
+
+    ////////// ////////// ////////// ////////// //////////
+    // mt_generic_constraint_t
+
+    // Metadata: generic_constraint (a constraint on the types of a generic param: where T : INumberBase<T>, class, new()).
+    __DefineMt(generic_constraint, generic_constraint_t *)
+
+        res_t           param_name;         // The name of the param.
+        uint32_t        cttype;             // The flags: class, struct, new, notnull, nullable, unmanaged.
+        ref_t           types;              // The types that the argument must be compatible with (the items of the table super_type).
+
+    __EndDefineMt(generic_constraint)
 
     ////////// ////////// ////////// ////////// //////////
     // mt_member_extra_t
@@ -1156,6 +1172,7 @@ namespace X_ROOT_NS::modules::core {
         res_t           item_names;         // The names of the items of a tuple type: "Number,Str".
         ref_t           value_constraint;   // The nodes of the condition on the values of the generic params that are constants.
         res_t           value_constraint_text;  // The condition as it is written.
+        ref_t           constraints;        // The constraints of the generic params (generic_constraint).
 
     __EndDefineMt(method)
 

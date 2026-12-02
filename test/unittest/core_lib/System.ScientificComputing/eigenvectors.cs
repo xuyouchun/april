@@ -5,6 +5,8 @@
 True True
 True True
 True True 10
+True True
+True True
 
 */
 
@@ -86,5 +88,30 @@ class Program
         Eigenvalues<Double> e = Linalg.Eigen(a);
         residual = Residual(a, e, out lengthError);
         Console.WriteLine((residual < 1e-8) + " " + (lengthError < 1e-12) + " " + e.Count);
+
+        // A repeated eigenvalue (2, 2, 7): the two vectors of the 2 are different, and orthogonal to each other.
+        NDArray<Double> rep = NDArray<Double>.FromArray(new Double[] { 1, 0, 0, 0, 1, 0, 0, 0, 1 }, 3, 3) * 2.0;
+        Double[] u = new Double[] { 1.0 / 3, 2.0 / 3, 2.0 / 3 };
+        for (Int32 i = 0; i < 3; i++)
+            for (Int32 j = 0; j < 3; j++)
+                rep[i, j] = rep[i, j] + 5 * u[i] * u[j];
+
+        Eigenvalues<Double> re = Linalg.Eigen(rep);
+        Int32[] twos = new Int32[2];
+        Int32 found = 0;
+        for (Int32 k = 0; k < 3; k++)
+        {
+            if (Math.Abs(re.Real[k] - 2) < 1e-6 && found < 2)
+                twos[found++] = k;
+        }
+
+        NDArray<Double> v1 = re.VectorReal(twos[0]), v2 = re.VectorReal(twos[1]);
+        Double dot = v1[0] * v2[0] + v1[1] * v2[1] + v1[2] * v2[2];
+        Console.WriteLine((found == 2 && Math.Abs(dot) < 1e-6) + " " + (Residual(rep, re, out lengthError) < 1e-9));
+
+        // A matrix that has not two vectors for its repeated eigenvalue: the vector is still an eigenvector (the same one twice).
+        NDArray<Double> defective = NDArray<Double>.FromArray(new Double[] { 2, 1, 0, 2 }, 2, 2);
+        Eigenvalues<Double> de = Linalg.Eigen(defective);
+        Console.WriteLine((Residual(defective, de, out lengthError) < 1e-6) + " " + (lengthError < 1e-9));
     }
 }

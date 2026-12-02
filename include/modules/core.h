@@ -7354,6 +7354,9 @@ namespace X_ROOT_NS::modules::core {
         // is assigned: it is compiled as the value, without the assignment.
         expression_t * overload_assign_value = nullptr;
 
+        // x op= y (x++) of a property or an indexer of a generic param: the value is made as the one of the operator is, and is the argument of the setter.
+        expression_t * overload_assign_argument = nullptr;
+
         // The objects that the object initializers (new T { Name = value }) that are being compiled set
         // the members of: each is in a temp local variable. The properties that are init only are set
         // there.

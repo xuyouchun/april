@@ -60,12 +60,11 @@ public sealed class ComplexEigenvalues
         if (k < 0 || k >= __n)
             throw new ArgumentException("the number of the eigenvalue is out of the range");
 
-        if (__vectors[k] == null)
-            __vectors[k] = __MakeVector(k);
+        Complex[] vector = __Cached(k);
 
         Complex[] copy = new Complex[__n];
         for (Int32 i = 0; i < __n; i++)
-            copy[i] = __vectors[k][i];
+            copy[i] = vector[i];
 
         return NDArray<Complex>.FromArray(copy, __n);
     }
@@ -87,7 +86,69 @@ public sealed class ComplexEigenvalues
         }
     }
 
-    private Complex[] __MakeVector(Int32 k)
+    // The vector of the eigenvalue k, made once. The eigenvalues that are the same as this one and come before it: the vector is made orthogonal to their vectors, so that a
+    // repeated eigenvalue has different vectors (when the matrix has them; if it has not (a defective matrix), the vector that is orthogonal is not an eigenvector, and the
+    // plain one is kept).
+    private Complex[] __Cached(Int32 k)
+    {
+        if (__vectors[k] != null)
+            return __vectors[k];
+
+        Double close = 1e-8 * (1 + __values[k].Magnitude);
+        Int32 count = 0;
+        for (Int32 j = 0; j < k; j++)
+        {
+            if ((__values[j] - __values[k]).Magnitude <= close)
+                count++;
+        }
+
+        Complex[] result = null;
+        if (count > 0)
+        {
+            Int32[] against = new Int32[count];
+            count = 0;
+            for (Int32 j = 0; j < k; j++)
+            {
+                if ((__values[j] - __values[k]).Magnitude <= close)
+                    against[count++] = j;
+            }
+
+            result = __MakeVector(k, against);
+            if (!__IsEigenvector(k, result))
+                result = null;
+        }
+
+        if (result == null)
+            result = __MakeVector(k, new Int32[0]);
+
+        __vectors[k] = result;
+        return result;
+    }
+
+    private Boolean __IsEigenvector(Int32 k, Complex[] v)
+    {
+        Int32 n = __n;
+
+        Double norm = 0;
+        for (Int32 i = 0; i < n; i++)
+            for (Int32 j = 0; j < n; j++)
+                norm = Math.Max(norm, __matrix[i, j].Magnitude);
+
+        Double limit = 1e-6 * (norm * n + 1);
+        for (Int32 i = 0; i < n; i++)
+        {
+            Complex s = Complex.Zero;
+            for (Int32 j = 0; j < n; j++)
+                s += __matrix[i, j] * v[j];
+
+            if ((s - __values[k] * v[i]).Magnitude > limit)
+                return false;
+        }
+
+        return true;
+    }
+
+    private Complex[] __MakeVector(Int32 k, Int32[] against)
     {
         Int32 n = __n;
 
@@ -116,6 +177,19 @@ public sealed class ComplexEigenvalues
         for (Int32 step = 0; step < 4; step++)
         {
             x = lu.Solve(x);
+
+            for (Int32 c = 0; c < against.Length; c++)
+            {
+                Complex[] v = __Cached(against[c]);
+
+                // x - <v, x> v with <v, x> = the sum of conj(v) x.
+                Complex dot = Complex.Zero;
+                for (Int32 i = 0; i < n; i++)
+                    dot += Complex.Conjugate(v[i]) * x[i];
+
+                for (Int32 i = 0; i < n; i++)
+                    x[i] = x[i] - dot * v[i];
+            }
 
             Double length = 0;
             for (Int32 i = 0; i < n; i++)

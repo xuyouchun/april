@@ -48,6 +48,19 @@ public static class Math
         return val1 != val1? val1 : val2;
     }
 
+    // Values of different types (Math.Max(1, x) of a Double x): the numbers that convert to the type of the overload, as the overloads of the language do.
+    public static Double Max(Double val1, Double val2) => Max<Double>(val1, val2);
+
+    public static Double Min(Double val1, Double val2) => Min<Double>(val1, val2);
+
+    public static Single Max(Single val1, Single val2) => Max<Single>(val1, val2);
+
+    public static Single Min(Single val1, Single val2) => Min<Single>(val1, val2);
+
+    public static Int64 Max(Int64 val1, Int64 val2) => Max<Int64>(val1, val2);
+
+    public static Int64 Min(Int64 val1, Int64 val2) => Min<Int64>(val1, val2);
+
     // The reference to the larger variable: Math.Max(ref a, ref b) = 0; sets the larger one.
     public static ref T Max<T>(ref T val1, ref T val2) where T : IComparisonOperators<T, T, Boolean>
     {

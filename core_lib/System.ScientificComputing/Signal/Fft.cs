@@ -66,7 +66,7 @@ public sealed class Spectrum<T> where T : IFloatingPointIeee754<T>
 
 ////////// ////////// ////////// ////////// //////////
 
-public static class Fft
+public static partial class Fft
 {
     // The transform of the signal (re, im) of n values, in place. The inverse one is divided by n.
     public static Void Transform<T>(T[] re, T[] im, Boolean inverse) where T : IFloatingPointIeee754<T>

@@ -5,6 +5,7 @@
 True True
 True True True
 True 12
+True True
 
 */
 
@@ -115,5 +116,31 @@ class Program
 
         Boolean residual = Residual(a, e, out lengthError) < 1e-8;
         Console.WriteLine((residual && lengthError < 1e-12) + " " + e.Count);
+
+        // A repeated eigenvalue (2, 2, 7): the vectors of the 2 are orthogonal to each other.
+        Complex[] w = new Complex[] { new Complex(1, 1) / 3, new Complex(0, 2) / 3, new Complex(2, 0) / 3 };
+        NDArray<Complex> rep = new NDArray<Complex>(3, 3);
+        for (Int32 p = 0; p < 3; p++)
+            for (Int32 q = 0; q < 3; q++)
+                rep[p, q] = (p == q? new Complex(2, 0) : Complex.Zero) + w[p] * Complex.Conjugate(w[q]) * 9.0 * (5.0 / 9.0);
+
+        ComplexEigenvalues re = new ComplexEigenvalues(rep);
+        Int32 first = -1, second = -1;
+        for (Int32 k = 0; k < 3; k++)
+        {
+            if ((re.Values[k] - new Complex(2, 0)).Magnitude < 1e-6)
+            {
+                if (first < 0)
+                    first = k;
+                else
+                    second = k;
+            }
+        }
+
+        Complex inner = Complex.Zero;
+        for (Int32 p = 0; p < 3; p++)
+            inner += Complex.Conjugate(re.Vector(first)[p]) * re.Vector(second)[p];
+
+        Console.WriteLine((first >= 0 && second >= 0 && inner.Magnitude < 1e-6) + " " + (Residual(rep, re, out lengthError) < 1e-9));
     }
 }

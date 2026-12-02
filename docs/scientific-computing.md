@@ -154,6 +154,31 @@ are read are one after the other), in blocks of 64 rows so that they stay in the
 
 `ComplexEigenvalues(a)` (also `Linalg.Eigen(a)` of an `NDArray<Complex>`): the eigenvalues of any square complex matrix (Householder reduction to the Hessenberg form, the QR algorithm with the shift of Wilkinson and the rotations of Givens): `Count`, `Values`, `Vector(k)`, `Vectors` (the columns; inverse iteration, length 1, the largest item real and positive; not reliable for a defective matrix).
 
+## Matrix functions, norms, banded solvers (`LinearAlgebra/MatrixFunctions.cs`)
+
+`Linalg.Norm1`, `NormInf`, `Condition1` (exact), `ConditionEstimate1` (Hager/Higham, two LUs, a lower bound within a factor ~3), `ConditionInf`, `Kron`, `MatrixPower(a, k)` (negative k: the inverse), `Expm` (Pade 13 with scaling and squaring), `Sqrtm` (Denman-Beavers; no eigenvalue that is a negative real number), `Logm` (inverse scaling and squaring + the series of log(1 + x)), `SolveTriangular(t, b, lower, unit)`, `SolveTridiagonal(lower, diag, upper, b)`, `SolveBanded(a, kl, ku, b)` (elimination with exchange of rows in the band: n kl (kl + ku)).
+
+## Signal (`Signal/Transforms.cs`)
+
+`Fft.ForwardND/InverseND` (any number of axes; `Spectrum<T>` or `NDArray<Complex>`), `Dct.Forward/Inverse` (orthonormal type II / III, by one FFT of n values; `Forward2D/Inverse2D`), `Window.Rectangular/Bartlett/Hann/Hamming/Blackman/BlackmanHarris/Kaiser/Gaussian/Tukey` (symmetric, or `periodic = true`), `Window.Apply`.
+
+## Sparse direct solvers and preconditioners (`Sparse/Factorizations.cs`)
+
+`SparseLU<T>(a, ordering)` (left-looking, partial pivoting, dense work vector; `Solve`, `Determinant`, `IsSingular`, `FactorCount`), `SparseCholesky<T>(a, ordering)`, `SparseMatrix<T>.ReverseCuthillMcKee()` (the ordering), `IPreconditioner<T>` with `DiagonalPreconditioner`, `IncompleteLU` (ILU(0)) and `IncompleteCholesky` (IC(0)); `ConjugateGradient` and `BiCgStab` have overloads that take a preconditioner. `ComplexSparseMatrix` (CSR of `Complex`: `FromTriplets`, `FromDense`, `MatVec`, `Transpose`, `ConjugateTranspose`, `Solve` (the real system 2n x 2n by `SparseLU`), `SolveIterative`).
+
+## Special functions of a fractional order / complex argument (`Special/BesselFractional.cs`)
+
+`Bessel.J/Y/I/K(Double nu, Double x)` (any real order, x > 0; Steed + Temme), `Airy.Ai/Bi`, `ComplexSpecial.Gamma/LogGamma/Digamma` (Lanczos, reflection, Stirling).
+
 ## Not yet
 
-The `Complex` versions are classes of their own (`Complex` is not `IFloatingPointIeee754<T>`); there is no generic one.
+The `Complex` versions are classes of their own (`Complex` is not `IFloatingPointIeee754<T>`); there is no generic one. No Bessel functions of a complex argument, no complex erf; no sparse ordering better than reverse Cuthill-McKee (no minimum degree); `ConditionEstimate1` is for dense matrices only.
+
+## 已知缺陷修复（第七轮）
+
+- 特征向量：重特征值（簇）的向量对已算出的同簇向量做正交化，残差检查不通过则退回原向量（实数、复数版相同）。
+- `Complex * Int32` 重载二义性：`__compare_better` 现在也考虑类型自己声明的隐式转换。
+- `Math.Max/Min` 增加 `Double`、`Single`、`Int64` 的非泛型重载，支持混合类型调用。
+- `.apl` 现在保存泛型约束（类型和方法，表 `generic_constraint`，复用 `super_type` 表存约束的类型），跨程序集调用也检查约束：`Describe.Mean(NDArray<Int32>)`、`Dual<Int32>` 编译期报 AP6101。
+- 编译器已修：泛型方法里对泛型类的索引器/属性做复合赋值（`r[i, j] -= x`、`r[i]++`，T 为类型参数）。原因是复合赋值的值按“局部变量在下面等着”的协议编译，而 setter 没有；现在值按普通运算符调用的结果作为 setter 的实参（`ctx.overload_assign_argument`），并跳过“值被丢弃”的临时局部变量。测试 `interface/generic_compound_index.cs`。赋值的值当操作数用（`T r = (b[0] = x)`、`T r = b[i]++`）也已修：值先存进临时变量，再传给 setter，并作为表达式的值；一元 `++`/`--` 不再算“调用结果”，后置形式先保存旧值。
+

@@ -174,6 +174,7 @@ namespace X_ROOT_NS::modules::core {
 
             mt->value_constraint      = __W->__commit_value_constraint(type->value_constraint);
             mt->value_constraint_text = type->value_constraint == nullptr? res_t::null : __S(__XPool.to_name(type->value_constraint->text));
+            mt->constraints           = __W->__commit_generic_constraints(type->constraints);
         }
 
         // Assigns type_ref metadata.
@@ -219,6 +220,14 @@ namespace X_ROOT_NS::modules::core {
             mt->param = node->param;
             mt->left  = node->left;
             mt->right = node->right;
+        }
+
+        // Assigns the metadata of a constraint on the types of a generic param.
+        void __assign_mt(mt_generic_constraint_t * mt, generic_constraint_t * constraint)
+        {
+            mt->param_name = __S(constraint->param_name);
+            mt->cttype     = (uint32_t)constraint->cttype;
+            mt->types      = __W->__commit_super_type_names(constraint->type_names);
         }
 
         // Assigns the metadata of the type of a constant.
@@ -443,6 +452,7 @@ namespace X_ROOT_NS::modules::core {
 
             mt->value_constraint      = __W->__commit_value_constraint(method->value_constraint);
             mt->value_constraint_text = method->value_constraint == nullptr? res_t::null : __S(__XPool.to_name(method->value_constraint->text));
+            mt->constraints           = __W->__commit_generic_constraints(method->constraints);
         }
 
         // Assigns generic method metadata.
@@ -726,6 +736,7 @@ namespace X_ROOT_NS::modules::core {
                     __AssignMtCase(array_type)
                     __AssignMtCase(const_value_type)
                     __AssignMtCase(generic_constraint_node)
+                    __AssignMtCase(generic_constraint)
                     __AssignMtCase(attribute)
                     __AssignMtCaseEx(attribute_argument, type_t *)
                     __AssignMtCase(generic_param)
@@ -854,6 +865,30 @@ namespace X_ROOT_NS::modules::core {
         ref_t __commit_value_constraint(value_constraint_t * constraint)
         {
             return constraint == nullptr? __mt_manager<__tidx_t::generic_constraint_node>().current_null() : __commit_value_nodes(constraint->nodes);
+        }
+
+        // Commits the constraints on the types of the generic params (the conditions on values are kept by the value constraint).
+        ref_t __commit_generic_constraints(generic_constraints_t * constraints)
+        {
+            auto & mgr = __mt_manager<__tidx_t::generic_constraint>();
+
+            al::svector_t<generic_constraint_t *> types;
+            if (constraints != nullptr)
+            {
+                for (generic_constraint_t * constraint : *constraints)
+                {
+                    if (constraint->value_expression == nullptr)
+                        types.push_back(constraint);
+                }
+            }
+
+            if (types.empty())
+                return mgr.current_null();
+
+            return mgr.acquire(types, [this](ref_t ref0, generic_constraint_t * constraint, mt_generic_constraint_t * mt) {
+                al::zero_object(*mt);
+                __enque_assign(__tidx_t::generic_constraint, mt, constraint);
+            });
         }
 
         ref_t __commit_value_nodes(std::vector<value_constraint_node_t> & nodes)

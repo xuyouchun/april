@@ -816,6 +816,30 @@ namespace X_ROOT_NS::modules::core {
             );
         }
 
+        // Converts to the constraints on the types of the generic params.
+        generic_constraints_t * __to_generic_constraints(ref_t refs)
+        {
+            if (refs == ref_t::null)
+                return nullptr;
+
+            auto & mgr = __mt_manager<__tidx_t::generic_constraint>();
+            __CheckRefLimit(refs, mgr.count(), _T("generic constraint"));
+
+            generic_constraints_t * constraints = __new_obj<generic_constraints_t>();
+            mgr.each(refs, [this, constraints](int index, mt_generic_constraint_t & mt) {
+                generic_constraint_t * constraint = __new_obj<generic_constraint_t>();
+                constraint->param_name = __to_name(mt.param_name);
+                constraint->cttype     = (generic_constraint_ttype_t)mt.cttype;
+
+                __fill_type_names<__tidx_t::super_type>(__super_types, constraint->type_names,
+                                                        mt.types, _T("constraint type"));
+                constraints->push_back(constraint);
+                return true;
+            });
+
+            return constraints;
+        }
+
         // Converts to attribute arguments.
         arguments_t * __to_attribute_arguments(ref_t refs)
         {
@@ -1331,6 +1355,9 @@ namespace X_ROOT_NS::modules::core {
         // Fill nest types of general type.
         void __fill_general_type_nest_types(mt_type_t & mt_type, general_type_t * type)
         {
+            // (The super types are loaded: the types of the constraints are among them.)
+            type->constraints = __to_generic_constraints(mt_type.constraints);
+
             __fill_members<__tidx_t::type>(type, type->nest_types, __nest_types,
                                                 mt_type.nest_types, _T("nest type"));
         }
@@ -1388,6 +1415,7 @@ namespace X_ROOT_NS::modules::core {
             method->type_name       = __to_type_name(mt.type, mt.nullable != 0, mt.item_names);
             method->value_constraint = __to_value_constraint(mt.value_constraint, mt.value_constraint_text);
             method->generic_params  = __to_generic_params(mt.generic_params);
+            method->constraints     = __to_generic_constraints(mt.constraints);
             method->params          = __to_params(mt.params);
             method->trait           = mt.trait;
             method->attributes      = __to_attributes(mt.attributes, method);

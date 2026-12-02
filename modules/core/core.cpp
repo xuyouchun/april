@@ -5130,6 +5130,15 @@ namespace X_ROOT_NS::modules::core {
                 else
                 {
                     bool a_to_b = is_type_compatible(ta, tb), b_to_a = is_type_compatible(tb, ta);
+
+                    // The conversions that the types declare count too (Double to Complex is implicit, Complex to Double is not: F(Complex, Double) is
+                    // better than F(Complex, Complex) for (c, 1)).
+                    if (!a_to_b && !b_to_a)
+                    {
+                        a_to_b = find_user_conversion(ta, tb, false, false) != nullptr;
+                        b_to_a = find_user_conversion(tb, ta, false, false) != nullptr;
+                    }
+
                     if (a_to_b && !b_to_a)
                         better = 1;
                     else if (b_to_a && !a_to_b)

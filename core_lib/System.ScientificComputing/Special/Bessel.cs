@@ -39,7 +39,7 @@ internal sealed class BesselYPart
     private Double __x;
 }
 
-public static class Bessel
+public static partial class Bessel
 {
     // J_n(x) = (1 / 2 pi) the integral of cos(n t - x sin t) over a period.
     public static Double J(Int32 n, Double x)

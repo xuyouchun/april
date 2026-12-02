@@ -88,6 +88,73 @@ public sealed class Eigenvalues<T> where T : IFloatingPointIeee754<T>
         if (__vectors[k] != null)
             return __vectors[k];
 
+        // The eigenvalues that are the same as this one and come before it: the vector is made orthogonal to their vectors, so that a repeated eigenvalue has different vectors
+        // (when the matrix has them; if it has not (a defective matrix), the vector that is orthogonal is not an eigenvector, and the plain one is kept).
+        T scale = T.One + T.Abs(__real[k]) + T.Abs(__imaginary[k]);
+        T close = T.CreateChecked(1e-8) * scale;
+        Int32 count = 0;
+        for (Int32 j = 0; j < k; j++)
+        {
+            if (T.Abs(__real[j] - __real[k]) + T.Abs(__imaginary[j] - __imaginary[k]) <= close)
+                count++;
+        }
+
+        T[] result = null;
+        if (count > 0)
+        {
+            Int32[] against = new Int32[count];
+            count = 0;
+            for (Int32 j = 0; j < k; j++)
+            {
+                if (T.Abs(__real[j] - __real[k]) + T.Abs(__imaginary[j] - __imaginary[k]) <= close)
+                    against[count++] = j;
+            }
+
+            result = __Compute(k, against);
+            if (!__IsEigenvector(k, result))
+                result = null;
+        }
+
+        if (result == null)
+            result = __Compute(k, new Int32[0]);
+
+        return result;
+    }
+
+    // Whether A v = lambda v for the vector (the error is small with the size of the matrix).
+    private Boolean __IsEigenvector(Int32 k, T[] v)
+    {
+        Int32 n = __n;
+        T a = __real[k], b = __imaginary[k];
+
+        T norm = T.Zero;
+        for (Int32 i = 0; i < n * n; i++)
+        {
+            if (T.Abs(__matrix[i]) > norm)
+                norm = T.Abs(__matrix[i]);
+        }
+
+        T limit = T.CreateChecked(1e-6) * (norm * T.CreateChecked(n) + T.One);
+        for (Int32 i = 0; i < n; i++)
+        {
+            T sr = T.Zero, si = T.Zero;
+            for (Int32 j = 0; j < n; j++)
+            {
+                sr = sr + __matrix[i * n + j] * v[j];
+                si = si + __matrix[i * n + j] * v[n + j];
+            }
+
+            T er = sr - (a * v[i] - b * v[n + i]);
+            T ei = si - (a * v[n + i] + b * v[i]);
+            if (T.Abs(er) > limit || T.Abs(ei) > limit)
+                return false;
+        }
+
+        return true;
+    }
+
+    private T[] __Compute(Int32 k, Int32[] against)
+    {
         Int32 n = __n;
         Boolean isComplex = __imaginary[k] != T.Zero;
         Int32 size = isComplex? 2 * n : n;
@@ -134,6 +201,37 @@ public sealed class Eigenvalues<T> where T : IFloatingPointIeee754<T>
         for (Int32 step = 0; step < 4; step++)
         {
             x = lu.Solve(x);
+
+            for (Int32 c = 0; c < against.Length; c++)
+            {
+                T[] v = __Vector(against[c]);
+
+                if (isComplex)
+                {
+                    // x - <v, x> v with <v, x> = the sum of conj(v) x.
+                    T dr = T.Zero, di = T.Zero;
+                    for (Int32 i = 0; i < n; i++)
+                    {
+                        dr = dr + v[i] * x[i] + v[n + i] * x[n + i];
+                        di = di + v[i] * x[n + i] - v[n + i] * x[i];
+                    }
+
+                    for (Int32 i = 0; i < n; i++)
+                    {
+                        x[i] = x[i] - (dr * v[i] - di * v[n + i]);
+                        x[n + i] = x[n + i] - (dr * v[n + i] + di * v[i]);
+                    }
+                }
+                else
+                {
+                    T dot = T.Zero;
+                    for (Int32 i = 0; i < n; i++)
+                        dot = dot + v[i] * x[i];
+
+                    for (Int32 i = 0; i < n; i++)
+                        x[i] = x[i] - dot * v[i];
+                }
+            }
 
             T length = T.Zero;
             for (Int32 i = 0; i < size; i++)
