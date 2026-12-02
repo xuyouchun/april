@@ -47,6 +47,29 @@ namespace X_ROOT_NS::modules::rtlib {
 
     //-------- ---------- ---------- ---------- ----------
 
+    // A string: the stack unit holds the object (the pointer to its type), the functions of the library work with the pointer
+    // to the first character: it is converted when the argument is read, and when the result is written.
+    template<> struct rt_arg_t<const rt_char_t *>
+    {
+        // Constructor.
+        rt_arg_t() = default;
+        rt_arg_t(const rt_char_t * chars) : __object(rt_string_object_of(chars)) { }
+
+        static const int unit_size = _alignf(sizeof(void *), sizeof(__unit_t)) / sizeof(__unit_t);
+
+        union
+        {
+            __unit_t __units[unit_size];
+            void   * __object;
+        };
+
+        // Returns the pointer to the first character.
+        operator const rt_char_t * () { return rt_string_chars_of(__object); }
+        const rt_char_t * operator *() { return rt_string_chars_of(__object); }
+    };
+
+    //-------- ---------- ---------- ---------- ----------
+
     // Runtime times.
 
     typedef rt_arg_t<const rt_char_t *> rstring_t;

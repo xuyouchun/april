@@ -48,6 +48,7 @@
 #define APRIL_NATIVE_SYM_ARRAY_RANK     "april_native_array_rank"
 #define APRIL_NATIVE_SYM_ARRAY_LENGTH_OF "april_native_array_length_of_dimension"
 #define APRIL_NATIVE_SYM_ADD_RESOURCE   "april_native_add_resource"
+#define APRIL_NATIVE_SYM_SET_STRING_TYPE "april_native_set_string_type"
 
 extern "C" {
 
@@ -63,6 +64,9 @@ extern "C" {
     // Registers a resource of the program (the bytes that are embedded in the assemblies, Resource.GetBytes):
     // `name` is UTF-8, NUL-terminated, `data` has `size` bytes. They are constants of the program, not copied.
     void april_native_add_resource(const char * name, const void * data, int64_t size);
+
+    // Gives the runtime the type of the strings (the descriptor of System.String): the head of the strings that it makes holds it.
+    void april_native_set_string_type(void * type);
 
     // Releases the native runtime; called after the entry point returned.
     void april_native_shutdown();

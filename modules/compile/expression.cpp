@@ -3877,6 +3877,38 @@ namespace X_ROOT_NS::modules::compile {
         xil::append_label_xil(sctx, pool, finally_jmp_xil);
     }
 
+    // Compiles the operand of is / as: an object. The value of a generic param is the object that it is (a reference, or a boxed value), as
+    // it is for (Object)value.
+    static void __compile_operand_as_object(__cctx_t & ctx, xil_pool_t & pool, expression_t * exp)
+    {
+        type_t * type = exp->get_type();
+
+        if (type != nullptr && is_generic_param(type))
+        {
+            if (__is_generic_value_variable(exp))
+            {
+                __compile_variable(ctx, pool, ((name_expression_t *)exp)->variable, __environment_t::empty, exp);
+                pool.append<x_generic_copy_xil_t>(__ref_of(ctx, type), xil_copy_kind_t::box);
+                return;
+            }
+
+            if (__is_generic_value_field(exp))
+            {
+                __compile_generic_field(ctx, pool, exp);
+                pool.append<x_generic_copy_xil_t>(__ref_of(ctx, type), xil_copy_kind_t::box);
+                return;
+            }
+
+            if (__is_generic_call_result(exp))
+            {
+                __compile_generic_call_as_object(ctx, pool, exp);
+                return;
+            }
+        }
+
+        exp->compile(ctx, pool);
+    }
+
     // Compiles as expression.
     static void __compile_as(__cctx_t & ctx, xil_pool_t & pool,
                                 expression_t * exp1, expression_t * exp2)
@@ -3885,35 +3917,7 @@ namespace X_ROOT_NS::modules::compile {
         ref_t type_ref = __ref_of(ctx, type);
         _A(type_ref != ref_t::null);
 
-        // o as String: a String in an object is boxed, the String is its value (null when the object is not a String).
-        type_t * type1 = exp1->get_type();
-        if (type->this_vtype() == vtype_t::string_ && type1 != nullptr && type1->this_vtype() != vtype_t::string_
-                && is_ref_type(type1))
-        {
-            statement_compile_context_t & sctx = ctx.statement_ctx;
-
-            local_variable_t * temp = ctx.define_temp_local(type1);
-            xil_type_t xtype1 = to_xil_type(type1);
-
-            exp1->compile(ctx, pool);
-            pool.append<x_pop_local_xil_t>(xtype1, temp->identity);
-
-            pool.append<x_push_local_xil_t>(xtype1, temp->identity);
-            pool.append<x_cast_xil_t>(xil_cast_command_t::is, type_ref);
-            jmp_xil_t * null_jmp_xil = xil::append_jmp_xil(pool, xil_jmp_model_t::false_);
-
-            pool.append<x_push_local_xil_t>(xtype1, temp->identity);
-            pool.append<x_push_unbox_xil_t>(type_ref);
-            jmp_xil_t * end_jmp_xil = xil::append_jmp_xil(pool, xil_jmp_model_t::none);
-
-            xil::append_label_xil(sctx, pool, null_jmp_xil);
-            pool.append<x_push_null_xil_t>();
-
-            xil::append_label_xil(sctx, pool, end_jmp_xil);
-            return;
-        }
-
-        exp1->compile(ctx, pool);
+        __compile_operand_as_object(ctx, pool, exp1);
 
         pool.append<x_cast_xil_t>(xil_cast_command_t::as, type_ref);
     }
@@ -4006,7 +4010,7 @@ namespace X_ROOT_NS::modules::compile {
             return;
         }
 
-        exp1->compile(ctx, pool);
+        __compile_operand_as_object(ctx, pool, exp1);
 
         type_t * type = __to_actual_type(exp2);
         ref_t type_ref = __ref_of(ctx, type);
@@ -5307,12 +5311,12 @@ namespace X_ROOT_NS::modules::compile {
             );
         }
 
-        // A value that an operator returns (a string, a number) and that is taken as an Object (Object o = a + "x") is boxed, as the
+        // A value that an operator returns (a number) and that is taken as an Object (Object o = a + "x") is boxed, as the
         // value of a method is.
         type_t * operator_type = method->get_type();
         if (!pop_result && env.dtype == xil_type_t::object && operator_type != nullptr && !is_generic_param(operator_type)
                 && operator_type->this_vtype() != vtype_t::void_
-                && (is_system_value_type(operator_type->this_vtype()) || operator_type->this_vtype() == vtype_t::string_))
+                && is_system_value_type(operator_type->this_vtype()))
         {
             pool.append<x_push_box_xil_t>(__ref_of(ctx, operator_type));
         }
@@ -5514,12 +5518,12 @@ namespace X_ROOT_NS::modules::compile {
             );
         }
 
-        // A value that an operator returns (a string, a number) and that is taken as an Object (Object o = a + "x") is boxed, as the
+        // A value that an operator returns (a number) and that is taken as an Object (Object o = a + "x") is boxed, as the
         // value of a method is.
         type_t * operator_type = method->get_type();
         if (!pop_result && env.dtype == xil_type_t::object && operator_type != nullptr && !is_generic_param(operator_type)
                 && operator_type->this_vtype() != vtype_t::void_
-                && (is_system_value_type(operator_type->this_vtype()) || operator_type->this_vtype() == vtype_t::string_))
+                && is_system_value_type(operator_type->this_vtype()))
         {
             pool.append<x_push_box_xil_t>(__ref_of(ctx, operator_type));
         }
@@ -6175,7 +6179,7 @@ namespace X_ROOT_NS::modules::compile {
                 // A value that a method returns (a number, a string; T = Int32 of a generic method) is used as an Object: it is
                 // boxed, like (Object)Method().
                 if (env.dtype == xil_type_t::object && ret_type != nullptr && ret_type->this_vtype() != vtype_t::void_
-                        && (is_system_value_type(ret_type->this_vtype()) || ret_type->this_vtype() == vtype_t::string_))
+                        && is_system_value_type(ret_type->this_vtype()))
                 {
                     pool.append<x_push_box_xil_t>(__ref_of(ctx, ret_type));
                 }

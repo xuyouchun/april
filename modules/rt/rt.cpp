@@ -4,6 +4,28 @@
 
 namespace X_ROOT_NS::modules::rt {
 
+    ////////// ////////// ////////// ////////// //////////
+    // The strings of the runtime: the type of their objects, the empty string.
+
+    void *& rt_string_type_slot() _NE
+    {
+        static void * __type = nullptr;
+        return __type;
+    }
+
+    static struct { void * type; int32_t length; int32_t reserved; rt_char_t end; } __rt_empty_string = { nullptr, 0, 0, 0 };
+
+    const rt_char_t * rt_empty_string() _NE
+    {
+        return &__rt_empty_string.end;
+    }
+
+    void rt_set_string_type(void * type) _NE
+    {
+        rt_string_type_slot() = type;
+        __rt_empty_string.type = type;
+    }
+
     typedef rt_error_code_t __e_t;
     typedef generic_param_manager_t __gp_mgr_t;
 
@@ -216,6 +238,13 @@ namespace X_ROOT_NS::modules::rt {
 
         // The characters are copied: the strings of the pool have a head.
         return to_sid(ustring_t(s.s, s.length));
+    }
+
+    // Sets the type in the head of the strings of the pool.
+    void rt_spool_t::set_string_type(void * type)
+    {
+        for (const rt_string_t & s : __string_set)
+            *((void **)rt_string_object_of(s.s) - 1) = type;
     }
 
     // Converts string to sid.

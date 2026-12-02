@@ -254,6 +254,11 @@ extern "C" {
         }
     }
 
+    void april_native_set_string_type(void * type)
+    {
+        X_ROOT_NS::modules::rt::rt_set_string_type(type);
+    }
+
     void april_native_add_resource(const char * name, const void * data, int64_t size)
     {
         X_ROOT_NS::string_t host = X_ROOT_NS::string_convert<char, X_ROOT_NS::char_t>(std::string(name));
@@ -594,9 +599,10 @@ extern "C" {
         rtlib::runtime_guard_t guard;
 
         if (object == nullptr)
-            return X_ROOT_NS::modules::rt::rt_empty_string();
+            return X_ROOT_NS::modules::rt::rt_string_object_of(X_ROOT_NS::modules::rt::rt_empty_string());
 
-        return rtlib::enum_text_of((const rt::rt_reflect_type_t *)table, april_native_enum_number(table, object));
+        return X_ROOT_NS::modules::rt::rt_string_object_of(
+            rtlib::enum_text_of((const rt::rt_reflect_type_t *)table, april_native_enum_number(table, object)));
     }
 
     void * april_native_enum_parse(void * type, const void * table, const void * text, int8_t ignore_case)
@@ -609,7 +615,7 @@ extern "C" {
             return nullptr;
 
         int64_t number;
-        if (!rtlib::enum_parse_text((const rt::rt_reflect_type_t *)table, (const X_ROOT_NS::rt_char_t *)text,
+        if (!rtlib::enum_parse_text((const rt::rt_reflect_type_t *)table, X_ROOT_NS::modules::rt::rt_string_chars_of(text),
                                     ignore_case != 0, &number))
             return nullptr;
 
@@ -882,10 +888,8 @@ extern "C" {
                 if (a.string == nullptr)
                     return nullptr;
 
-                void * boxed = april_native_new_object((uint64_t)a.size, a.type);
-                memcpy(boxed, &a.string, sizeof(a.string));
-
-                return boxed;
+                // A String is a reference: the string is the value.
+                return (void *)a.string;
             }
 
             case 5: {
@@ -920,14 +924,13 @@ extern "C" {
 
         switch (p->value_kind)
         {
+            case 1:    // A String is a reference, a string that is written is the value.
             case 3: {
                 if (a.string == nullptr)
                     return nullptr;
 
-                void * boxed = april_native_new_object((uint64_t)p->size, p->type);
-                memcpy(boxed, &a.string, sizeof(a.string));
-
-                return boxed;
+                // A String is a reference: the string is the value.
+                return (void *)a.string;
             }
 
             case 2: {
@@ -983,10 +986,8 @@ extern "C" {
                 if (a.string == nullptr)
                     return nullptr;
 
-                void * boxed = april_native_new_object((uint64_t)a.size, a.type);
-                memcpy(boxed, &a.string, sizeof(a.string));
-
-                return boxed;
+                // A String is a reference: the string is the value.
+                return (void *)a.string;
             }
 
             case 5: {
@@ -1021,14 +1022,13 @@ extern "C" {
 
         switch (member->value_kind)
         {
+            case 1:    // A String is a reference, a string that is written is the value.
             case 3: {
                 if (a.string == nullptr)
                     return nullptr;
 
-                void * boxed = april_native_new_object((uint64_t)member->size, member->type);
-                memcpy(boxed, &a.string, sizeof(a.string));
-
-                return boxed;
+                // A String is a reference: the string is the value.
+                return (void *)a.string;
             }
 
             case 2: {

@@ -225,7 +225,7 @@ namespace X_ROOT_NS::modules::rt {
                 return;
 
             ttype_t ttype = t->get_ttype(__env);
-            bool is_string = t->get_vtype(__env) == vtype_t::string_;
+            bool is_string = false;     // A String is a reference.
 
             m->value_kind = (int64_t)(is_string? rt_reflect_value_kind_t::string :
                     is_ref_type(ttype)? rt_reflect_value_kind_t::reference
@@ -290,7 +290,7 @@ namespace X_ROOT_NS::modules::rt {
                 m->offset = (int64_t)type->get_field_offset(__env, ref);
 
                 ttype_t ttype = field_type->get_ttype(__env);
-                bool is_string = field_type->get_vtype(__env) == vtype_t::string_;
+                bool is_string = false;     // A String is a reference.
 
                 m->value_kind = (int64_t)(is_string? rt_reflect_value_kind_t::string :
                         is_ref_type(ttype)? rt_reflect_value_kind_t::reference
@@ -344,7 +344,7 @@ namespace X_ROOT_NS::modules::rt {
             {
                 vtype_t this_vtype = type->get_vtype(__env);
                 if (!((decorate_t)(*method)->decorate).is_static
-                        && (is_system_value_type(this_vtype) || this_vtype == vtype_t::string_
+                        && (is_system_value_type(this_vtype)
                             || type->get_ttype(__env) == ttype_t::enum_))
                 {
                     m->flags |= reflect_flag_value_this

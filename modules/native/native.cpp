@@ -501,7 +501,7 @@ namespace X_ROOT_NS::modules::native {
                     rt_attribute_argument_t * argument, rt_type_t * param_type, int64_t value_kind,
                     int64_t size, uint64_t * bits, std::string * text, __attribute_extra_t * extra);
             rt_reflect_member_t * __constructor_member_of(rt_method_base_t * constructor);
-            std::string __text_global_of(const rt_char_t * s);
+            std::string __text_global_of(const rt_char_t * s, bool as_object = false);
             std::set<rt_method_base_t *>               __invoke_tried;
             std::map<std::string, std::string>         __shape_thunks;
             __fn_t * __invoker_fn_of(rt_reflect_member_t * member);
@@ -1159,7 +1159,7 @@ namespace X_ROOT_NS::modules::native {
                 if (what == "Event")                return item_at(list_of(args.at(0), 3), args.at(1));
                 if (what == "TypeGenericParameter") return item_at(list_of(args.at(0), 4), args.at(1));
 
-                if (what == "InfoName")             return load_at("ptr", args.at(0), 0);
+                if (what == "InfoName")             return f.gep_bytes(load_at("ptr", args.at(0), 0), -(int64_t)(rt_string_object_head_size - sizeof(void *)));
                 if (what == "InfoDeclaringType")    return load_at("ptr", args.at(0), 8);
                 if (what == "InfoType")             return load_at("ptr", args.at(0), 16);
                 if (what == "InfoFlags")            return load_at("i64", args.at(0), 24);
@@ -2073,7 +2073,7 @@ namespace X_ROOT_NS::modules::native {
                                             push->get_extra<res_t>()
                                         ));
 
-                                        stack.push_back(__module.add_wstring(chars, 16));
+                                        stack.push_back(__module.add_wstring(chars, 16, true));
                                     }   break;
 
                                     case xil_type_t::object:        // The null constant.
@@ -3192,7 +3192,7 @@ namespace X_ROOT_NS::modules::native {
                                 llb::value_t value = is_block? address : f.load(ll, address);
 
                                 llb::value_t item;
-                                bool is_string = item_type->get_vtype(__env) == vtype_t::string_;
+                                bool is_string = false;     // A String is a reference: it is not boxed.
 
                                 if (is_ref_type(item_type->get_ttype(__env)) && !is_string)
                                 {
@@ -3392,17 +3392,15 @@ namespace X_ROOT_NS::modules::native {
                         }
                         else
                         {
-                            // The object of an instance method is not null. (A string that is null is the empty string,
-                            // as it is for the interpreter: its methods read it.)
+                            // The object of an instance method is not null (the methods of a string too: a null string has none).
                             size_t this_index = hidden_dst? 1 : 0;
                             rt_type_t * host_type = callee->base != nullptr? callee->base->get_host_type() : nullptr;
-                            bool string_host = host_type != nullptr && host_type->get_vtype(__env) == vtype_t::string_;
 
                             // The this of a pointer (Ptr, Ptr<T>) is the address, that can be 0.
                             bool pointer_host = host_type != nullptr && host_type->get_vtype(__env) == vtype_t::ptr_;
 
                             if (call_type == xil_call_type_t::instance && this_index < call_args.size()
-                                    && call_args[this_index].type == "ptr" && !string_host && !pointer_host)
+                                    && call_args[this_index].type == "ptr" && !pointer_host)
                             {
                                 raise_if_null(call_args[this_index]);
                             }
@@ -3763,7 +3761,7 @@ namespace X_ROOT_NS::modules::native {
                         // destination below.
                         if (copy->copy_kind() == xil_copy_kind_t::unbox)
                         {
-                            bool is_string = type->get_vtype(__env) == vtype_t::string_;
+                            bool is_string = false;     // A String is a reference: it is not boxed.
                             if (is_ref_type(type->get_ttype(__env)) && !is_string)
                                 break;
 
@@ -3805,7 +3803,7 @@ namespace X_ROOT_NS::modules::native {
                         // value is boxed.
                         if (copy->copy_kind() == xil_copy_kind_t::box)
                         {
-                            bool is_string = type->get_vtype(__env) == vtype_t::string_;
+                            bool is_string = false;     // A String is a reference: it is not boxed.
 
                             std::string ll = __ll_type_of(type);
                             llb::value_t address = pop_value("box source");
@@ -4589,8 +4587,7 @@ namespace X_ROOT_NS::modules::native {
 
             // `this` is the reference of the object, a struct is its address: only the value of a
             // primitive type is not, and a string (the object that boxes a string has its pointer).
-            bool this_is_string = !fn->param_rt_types.empty() && fn->param_rt_types[0] != nullptr
-                    && fn->param_rt_types[0]->get_vtype(__env) == vtype_t::string_;
+            bool this_is_string = false;    // The this of a String is the string (a reference), not a box.
 
             if (is_static || fn->param_types.empty() || (fn->param_types[0] == "ptr" && !this_is_string)
                     || fn->param_types[0][0] == '[')
@@ -5218,8 +5215,7 @@ namespace X_ROOT_NS::modules::native {
             {
                 __class_t & c = *__classes[k];
                 vtype_t class_vtype = c.type->get_vtype(__env);
-                bool is_number = (class_vtype >= vtype_t::int8_ && class_vtype < vtype_t::ptr_)
-                                    || class_vtype == vtype_t::string_;
+                bool is_number = (class_vtype >= vtype_t::int8_ && class_vtype < vtype_t::ptr_);
 
                 // The classes, and the structs of the program, and the numbers (Int32.ToString).
                 if (c.meta_only || (c.type->get_ttype(__env) != ttype_t::class_
@@ -5369,9 +5365,9 @@ namespace X_ROOT_NS::modules::native {
         }
 
         // Returns the symbol of a string of the program.
-        std::string __generator_t::__text_global_of(const rt_char_t * s)
+        std::string __generator_t::__text_global_of(const rt_char_t * s, bool as_object)
         {
-            return __module.add_wstring(__units_of_string(s), 16).text;
+            return __module.add_wstring(__units_of_string(s), 16, as_object).text;
         }
 
         // Returns the table of the constructor of an attribute, null if the type has none for it.
@@ -5426,7 +5422,7 @@ namespace X_ROOT_NS::modules::native {
             if (vtype == vtype_t::string_)
             {
                 if (value.value_type == cvalue_type_t::string)
-                    *text = __text_global_of(value.rt_string());
+                    *text = __text_global_of(value.rt_string(), true);   // The value of a String: the object.
 
                 return;
             }
@@ -5645,7 +5641,7 @@ namespace X_ROOT_NS::modules::native {
 
                         named += std::string(named_count > 0? ", " : "")
                                + "{ ptr, ptr, i64, ptr, i64, i64, ptr } { ptr "
-                               + __text_global_of(name) + ", ptr " + __reflect_member_of(target) + ", i64 "
+                               + __text_global_of(name, true) + ", ptr " + __reflect_member_of(target) + ", i64 "
                                + std::to_string((int64_t)bits) + ", ptr " + text + ", i64 "
                                + std::to_string(extra.kind) + ", i64 " + std::to_string(extra.size)
                                + ", ptr " + extra.type + " }";
@@ -5711,6 +5707,8 @@ namespace X_ROOT_NS::modules::native {
             std::string symbol = "@april.rm." + std::to_string(__reflect_members.size());
             __reflect_members[m] = symbol;
 
+            // The names of the tables are read as texts by the library (the first character): Reflection_GetInfoName
+            // gives the object of the string.
             auto text_of = [&](const rt_char_t * s) {
                 return __module.add_wstring(__units_of(s), 16).text;
             };
@@ -6098,10 +6096,10 @@ namespace X_ROOT_NS::modules::native {
                 }
 
                 // The name of the type.
-                llb::value_t name_value = __module.add_wstring(__units_of(c.type->get_name(__env).ce_str()), 16);
+                llb::value_t name_value = __module.add_wstring(__units_of(c.type->get_name(__env).ce_str()), 16, true);
 
                 // The full name of the type.
-                llb::value_t full_name_value = __module.add_wstring(__units_of(c.type->get_full_name(__env).ce_str()), 16);
+                llb::value_t full_name_value = __module.add_wstring(__units_of(c.type->get_full_name(__env).ce_str()), 16, true);
 
                 std::string meta = __uses_reflection? __reflect_meta_of(c) : "null";
 
@@ -6152,6 +6150,7 @@ namespace X_ROOT_NS::modules::native {
 
             // The runtime support, declared.
             __module.declare(APRIL_NATIVE_SYM_INIT,         "void", { "ptr" });
+            __module.declare(APRIL_NATIVE_SYM_SET_STRING_TYPE, "void", { "ptr" });
             __module.declare(APRIL_NATIVE_SYM_ADD_ROOT,     "void", { "ptr" });
             __module.declare(APRIL_NATIVE_SYM_SHUTDOWN,     "void", { });
             __module.declare(APRIL_NATIVE_SYM_FIND_LIBFUNC, "ptr",  { "ptr" });
@@ -6278,6 +6277,7 @@ namespace X_ROOT_NS::modules::native {
             // The collector scans the stack up to the frame of `main`.
             llb::value_t stack_base = main_f.alloca_("i8", "stackbase");
             main_f.call("void", APRIL_NATIVE_SYM_INIT, { stack_base });
+            main_f.call("void", APRIL_NATIVE_SYM_SET_STRING_TYPE, { llb::value_t { llb::types::ptr, __module.string_type_symbol } });
             main_f.call("void", APRIL_NATIVE_SYM_ADD_ROOT,
                         { llb::value_t { llb::types::ptr, "@april.exception" } });
 
@@ -6405,6 +6405,13 @@ namespace X_ROOT_NS::modules::native {
                         __queue[k]->origin = origin != nullptr? origin : __queue[k];
                 }
             };
+
+            // The strings of the program are objects of System.String: the head of each one holds the descriptor of the type.
+            {
+                rt_general_type_t * string_type = __env.get_core_type(_T(""), _T("String"), 0);
+                string_type->pre_new(__env);
+                __module.string_type_symbol = "@" + __descriptor_of(string_type);
+            }
 
             // Emitting functions finds classes and call sites, which find functions...
             do

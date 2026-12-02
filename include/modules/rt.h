@@ -458,13 +458,22 @@ namespace X_ROOT_NS::modules::rt {
 
     ////////// ////////// ////////// ////////// //////////
 
-    // The strings of the virtual machine (the value of a String): the length is kept in the 8 bytes
-    // before the first character (the first 4 bytes are the length, the others are reserved), the
-    // characters end with 0 for the functions of C++ (a string can have the character 0, too). A
-    // pointer to a string points to its first character, a null pointer is the empty string.
+    // The strings of the virtual machine: a string is an object, its memory is
+    //     [type of the object 8][length 4][reserved 4][characters, end with 0]
+    // The value of a String (a local variable, a field, an element of an array, a stack unit) is the reference to the
+    // object: it points after the word of the type, to the length (the type is at reference - 8, as any object has it), a
+    // null pointer is the null reference. The functions of C++ of the library work with the
+    // pointer to the first character (rt_string_chars_of / rt_string_object_of convert them): the length is kept in the 8
+    // bytes before the first character (the first 4 bytes are the length, the others are reserved), the characters end
+    // with 0 for the functions of C++ (a string can have the character 0, too).
     static const size_t rt_string_head_size = 8;
+    static const size_t rt_string_object_head_size = 16;
 
-    // Returns the length of a string. O(1).
+    // The type of the strings (System.String), that the head of a string holds: it is set when the type is known. (They are
+    // defined in rt.cpp: the libraries share one value.)
+    void *& rt_string_type_slot() _NE;
+
+    // Returns the length of a string (the pointer to the first character). O(1).
     inline int32_t rt_string_length(const rt_char_t * s) _NE
     {
         if (s == nullptr)
@@ -478,7 +487,7 @@ namespace X_ROOT_NS::modules::rt {
     // Returns the size of the memory of a string of the length, with the head and the last 0.
     inline size_t rt_string_bytes(size_t length) _NE
     {
-        return rt_string_head_size + (length + 1) * sizeof(rt_char_t);
+        return rt_string_object_head_size + (length + 1) * sizeof(rt_char_t);
     }
 
     // Writes the head and the last 0 into the memory (rt_string_bytes of the length), returns the
@@ -487,22 +496,34 @@ namespace X_ROOT_NS::modules::rt {
     {
         int32_t n = (int32_t)length;
 
-        std::memset(memory, 0, rt_string_head_size);
-        std::memcpy(memory, &n, sizeof(n));
+        std::memset(memory, 0, rt_string_object_head_size);
+        *(void **)memory = rt_string_type_slot();
+        std::memcpy((char *)memory + sizeof(void *), &n, sizeof(n));
 
-        rt_char_t * chars = (rt_char_t *)((char *)memory + rt_string_head_size);
+        rt_char_t * chars = (rt_char_t *)((char *)memory + rt_string_object_head_size);
         chars[length] = 0;
 
         return chars;
     }
 
-    // Returns the empty string.
-    inline const rt_char_t * rt_empty_string() _NE
+    // The reference of a string (the value of a String): like any object, it points after the word of the type (the type is
+    // at reference - 8), that is to the length. By the pointer to the first character (null is null).
+    inline void * rt_string_object_of(const rt_char_t * chars) _NE
     {
-        alignas(8) static const struct { int32_t length; int32_t reserved; rt_char_t end; }
-                                                            __empty = { 0, 0, 0 };
-        return &__empty.end;
+        return chars == nullptr? nullptr : (void *)((const char *)chars - (rt_string_object_head_size - sizeof(void *)));
     }
+
+    // The pointer to the first character of the string that an object is (null is null).
+    inline const rt_char_t * rt_string_chars_of(const void * object) _NE
+    {
+        return object == nullptr? nullptr : (const rt_char_t *)((const char *)object + (rt_string_object_head_size - sizeof(void *)));
+    }
+
+    // Returns the empty string (the pointer to its first character).
+    const rt_char_t * rt_empty_string() _NE;
+
+    // Sets the type of the strings: the head of the strings that were made before gets it (the empty string).
+    void rt_set_string_type(void * type) _NE;
 
     ////////// ////////// ////////// ////////// //////////
 
@@ -622,6 +643,9 @@ namespace X_ROOT_NS::modules::rt {
 
         // Converts a string of the virtual machine (UTF-16) to string id.
         rt_sid_t to_sid(const ustring_t & s);
+
+        // Sets the type in the head of the strings of the pool (they are objects, they were made before the type was known).
+        void set_string_type(void * type);
 
         X_TO_STRING_IMPL(_T("rt_spool_t"))
 

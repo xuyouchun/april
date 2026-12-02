@@ -40,13 +40,12 @@ and the sweeping and includes nothing of the project. `APRIL_GC=0` switches the 
   `modules/exec/gc_resolver.cpp`, cached by type: a table by the address in front of the map): `none` (the object is atomic),
   the byte ranges of its reference fields, or all of it. A type that cannot be resolved is read all (an array of them: by steps of 4).
   A class that has a destructor, or a base class that has one, is `finalizable`.
-* A **string is a reference** for the collector: `__size_of_struct` gives the storage type `ref` to the `string_` vtype, so a
-  class field, an array element or a struct that has a string is scanned (the struct is a `mixture`). In the locals of a method
-  the strings stay in the group of the values (that layout is arranged by the index of the variables of the blocks), but they are
-  flagged (`__item_t::holds_ref`) and left out of the value-only region.
-* **The strings of the library** (`rtlib::set_string_allocator`) are atomic spaces of the heap (`rt_heap_t::new_atomic`); a
-  reference points to the characters, 8 bytes after the head, which is inside the cell. They were never freed before, and did not
-  count for the threshold.
+* A **string is an object** (`System.String` is a class, see [string.md](string.md)): a class field, an array element or a struct that has a
+  string is scanned (the struct is a `mixture`). In the locals of a method the strings stay in the group of the values (that layout is
+  arranged by the index of the variables of the blocks), but they are flagged (`__item_t::holds_ref`) and left out of the value-only region.
+* **The strings of the library** (`rtlib::set_string_allocator`) are atomic spaces of the heap (`rt_heap_t::new_atomic`, they hold no
+  references): `[type 8][length 4][reserved 4][characters]`. A reference to a string points after the type word (to the length), as the
+  reference to any object does, so it is inside the cell. They never count as scanned words.
 
 ## What the collector needs from the layouts (found by `basic/gc_*.cs`)
 

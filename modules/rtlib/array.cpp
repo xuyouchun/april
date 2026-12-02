@@ -241,19 +241,14 @@ namespace X_ROOT_NS::modules::rtlib {
         __tuple_field_info_t & info = g->infos[index];
         analyzer_env_t & env = *ctx.exec_env;
 
-        // A reference is the item itself, a value (and a string, that is a pointer to its
-        // characters) is boxed.
-        bool is_string = info.type->get_vtype(env) == vtype_t::string_;
-        if (!is_string && is_ref_type(info.type->get_ttype(env)))
+        // A reference (a string too) is the item itself, a value is boxed.
+        if (is_ref_type(info.type->get_ttype(env)))
         {
             rt_ref_t item = nullptr;
             set_variable_value(&item, ptr + info.offset, info.size);
 
             return ctx.return_(item);
         }
-
-        if (is_string && *(void **)(ptr + info.offset) == nullptr)
-            return ctx.return_((rt_ref_t)nullptr);
 
         info.type->pre_new(env);
         rt_ref_t obj = ctx.heap->new_obj(info.type);

@@ -71,7 +71,7 @@ public partial struct UInt64 : IComparable<UInt64>, IEquatable<UInt64>, IEqualit
 ////////// ////////// ////////// ////////// //////////
 
 [Internal]
-public partial struct String : IComparable<String>, IEquatable<String>, IEquality, IStringable, Numerics.IComparisonOperators<String, String, Boolean>
+public partial class String : IComparable<String>, IEquatable<String>, IEquality, IStringable, Numerics.IComparisonOperators<String, String, Boolean>
 {
 };
 

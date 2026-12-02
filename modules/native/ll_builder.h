@@ -604,6 +604,10 @@ namespace X_ROOT_NS::modules::native::ll {
         module_t(std::string source_name = "april")
             : __source_name(std::move(source_name)) { }
 
+        // The symbol of the type of the strings (System.String), that is in the head of the strings of the program ("" when
+        // it is not known: null).
+        std::string string_type_symbol;
+
         // Declares an external function (e.g. of the native runtime).
         void declare(const std::string & name, const std::string & ret_type,
                      const std::vector<std::string> & param_types)
@@ -636,18 +640,21 @@ namespace X_ROOT_NS::modules::native::ll {
         // Adds a wide string constant (a NUL-terminated array of 32 bit chars, the
         // layout of april's wchar_t strings on Linux; 16 bit chars on Windows), returns
         // a pointer operand.
-        value_t add_wstring(const std::u32string & chars, unsigned char_bits = 32)
+        value_t add_wstring(const std::u32string & chars, unsigned char_bits = 32, bool as_object = false)
         {
             std::string name = "@.wstr." + std::to_string(__globals.size());
 
-            // The strings of the virtual machine (16 bits) have a head of 8 bytes before the first
-            // character: the length (32 bits) and 32 bits that are reserved. The pointer is to the
-            // first character.
+            // The strings of the virtual machine (16 bits) are objects: the head of 16 bytes is the type (64 bits),
+            // the length (32 bits) and 32 bits that are reserved. The pointer is to the first character, or to
+            // the reference of the object (the value of a String: after the type) when as_object.
             if (char_bits == 16)
             {
                 const std::string i16 = types::i16;
 
-                std::string text = name + " = private unnamed_addr constant "
+                // { the type of the object, the length (32 bits), 32 bits that are reserved, the characters, 0 }
+                std::string text = name + " = private unnamed_addr constant <{ ptr, "
+                                 + types::array(chars.size() + 1 + 4, i16) + " }> <{ ptr "
+                                 + (string_type_symbol.empty()? std::string("null") : string_type_symbol) + ", "
                                  + types::array(chars.size() + 1 + 4, i16) + " [";
 
                 uint32_t length = (uint32_t)chars.size();
@@ -658,10 +665,14 @@ namespace X_ROOT_NS::modules::native::ll {
                 for (char32_t ch : chars)
                     text += i16 + " " + std::to_string((uint32_t)ch) + ", ";
 
-                text += i16 + " 0], align 8";
+                text += i16 + " 0] }>, align 8";
                 __globals.push_back(text);
 
-                return value_t { types::ptr, "getelementptr inbounds (i8, ptr " + name + ", i64 8)" };
+                // The reference of an object points after the word of the type.
+                if (as_object)
+                    return value_t { types::ptr, "getelementptr inbounds (i8, ptr " + name + ", i64 8)" };
+
+                return value_t { types::ptr, "getelementptr inbounds (i8, ptr " + name + ", i64 16)" };
             }
 
             std::string type = types::i32;

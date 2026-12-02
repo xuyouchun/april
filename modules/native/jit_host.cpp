@@ -46,6 +46,7 @@ namespace X_ROOT_NS::modules::native {
                 { "__main",                         (void *)&__no_constructors },
             #endif
                 { APRIL_NATIVE_SYM_INIT,            (void *)&april_native_init },
+                { APRIL_NATIVE_SYM_SET_STRING_TYPE, (void *)&april_native_set_string_type },
                 { APRIL_NATIVE_SYM_SHUTDOWN,        (void *)&april_native_shutdown },
                 { APRIL_NATIVE_SYM_FIND_LIBFUNC,    (void *)&april_native_find_libfunc },
                 { APRIL_NATIVE_SYM_INVOKE,          (void *)&april_native_invoke },

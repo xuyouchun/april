@@ -33,7 +33,7 @@ public enum StringSplitOptions : Int32
 
 ////////// ////////// ////////// ////////// //////////
 
-public partial struct String
+public partial class String
 {
     // A Half is a number of its own for a text (it has conversions to Single and to Double: the operators of them are both fit).
     public static String operator +(String? a, Half b) => Internal.String_Concat(a, b.ToString());

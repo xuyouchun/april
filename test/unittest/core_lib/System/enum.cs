@@ -10,7 +10,7 @@ many 12 A0 A5 A11 A7
 flags Read, None
 generic Green Blue Red False Red
 error bad bad bad
-types True True True True True True
+types True True True True True False
 
 */
 

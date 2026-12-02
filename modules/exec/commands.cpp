@@ -2518,7 +2518,7 @@ namespace X_ROOT_NS::modules::exec {
 
         #define __ConstantStringValue()                                                 \
             (args.constant.dtype == xil_type_t::empty? default_value_of<const rt_char_t *>()   \
-                : ctx.to_cstr(args.constant.get_data<res_t>()))
+                : (const rt_char_t *)rt_string_object_of(ctx.to_cstr(args.constant.get_data<res_t>())))
 
         // The this of a struct is pushed as a pointer: an argument of an object type is the same
         // stack unit.
@@ -2884,6 +2884,15 @@ namespace X_ROOT_NS::modules::exec {
             __CaseConvert(object, object)
             __CaseConvert(string, string)
             __CaseConvert(ptr,    ptr)
+
+            // A String is an object: the value is the same (the conversion of one reference to another).
+            case __V(xil_storage_type_t::convert, xil_type_t::string, xil_type_t::object):
+            case __V(xil_storage_type_t::convert, xil_type_t::object, xil_type_t::string):
+                return __convert_command_manager.template get_command<
+                    __StCmd(push, convert, object, object),
+                    xil_type_t::object, xil_type_t::object
+                >();
+
             __CaseConvert(ptr,    int64)
             __CaseConvert(int64,  ptr)
             __CaseConvert(ptr,    uint64)
@@ -3326,7 +3335,8 @@ namespace X_ROOT_NS::modules::exec {
             if (is_custom_struct(ctx.env, type))
                 return 0;
 
-            return 1 + unit_size_of(ctx.size_of(xil.get_ref()));
+            // (The size of the variable: a reference is a pointer, not the object that it is.)
+            return 1 + unit_size_of(ctx.variable_size_of(xil.get_ref()));
         }
 
         return unit_size_of(__size_of_pop_empty(ctx, xil));
@@ -4842,7 +4852,7 @@ namespace X_ROOT_NS::modules::exec {
         // the object (a value and a reference take one unit of the stack).
         exec_method_t * exec_method = (exec_method_t *)func.method;
         vtype_t rt_vtype = rt_type->get_vtype(ctx.env);
-        if ((is_system_value_type(rt_vtype) || rt_vtype == vtype_t::string_)
+        if (is_system_value_type(rt_vtype)
                 && exec_method->method != nullptr && exec_method->method->get_host_type() == rt_type)
         {
             if (changed != nullptr)
@@ -4851,8 +4861,7 @@ namespace X_ROOT_NS::modules::exec {
             rt_stack_unit_t * slot = ctx.stack.top() - this_offset;
             rt_stack_unit_t unit = 0;
 
-            memcpy(&unit, (void *)obj, rt_vtype == vtype_t::string_? sizeof(rt_ref_t)
-                                                                   : get_vtype_size(rt_vtype));
+            memcpy(&unit, (void *)obj, get_vtype_size(rt_vtype));
             *(rt_stack_unit_t *)slot = unit;
         }
         else if (cache != nullptr && (cached == nullptr || cached->count < __call_site_cache_t::max_count))
@@ -7728,25 +7737,20 @@ namespace X_ROOT_NS::modules::exec {
                 // enum) is boxed.
                 if (kind == xil_copy_kind_t::box)
                 {
-                    if (is_ref_type(type->get_ttype(ctx.env))
-                            && type->get_vtype(ctx.env) != vtype_t::string_)
+                    if (is_ref_type(type->get_ttype(ctx.env)))
                         return __get_object_copy_command(size, xil_copy_kind_t::ret);
 
-                    return __get_generic_box_command(
-                        type, size, type->get_vtype(ctx.env) == vtype_t::string_
-                    );
+                    return __get_generic_box_command(type, size, false);
                 }
 
                 // (T)obj: a reference is the object (it was checked by the cast).
                 if (kind == xil_copy_kind_t::unbox)
                 {
-                    bool is_string = type->get_vtype(ctx.env) == vtype_t::string_;
-
-                    if (is_ref_type(type->get_ttype(ctx.env)) && !is_string)
+                    if (is_ref_type(type->get_ttype(ctx.env)))
                         __ReturnInstance(__empty_command_t);
 
                     return __get_generic_unbox_command(
-                        type, size, is_string, is_custom_struct(ctx.env, type)
+                        type, size, false, is_custom_struct(ctx.env, type)
                     );
                 }
 
@@ -9829,14 +9833,13 @@ namespace X_ROOT_NS::modules::exec {
     // an enum, a char, a bool, a string) are boxed. A struct of the user is not supported.
     static bool __invoke_is_boxed(analyzer_env_t & env, rt_type_t * type)
     {
-        return type->get_vtype(env) == vtype_t::string_ || !is_ref_type(type->get_ttype(env));
+        return !is_ref_type(type->get_ttype(env));
     }
 
     // The size of a value that is boxed.
     static size_t __invoke_value_size(analyzer_env_t & env, rt_type_t * type)
     {
-        return type->get_vtype(env) == vtype_t::string_? sizeof(void *)
-                                                        : (size_t)type->get_variable_size(env);
+        return (size_t)type->get_variable_size(env);
     }
 
     // Returns whether an object is a value of a type.
@@ -9902,9 +9905,9 @@ namespace X_ROOT_NS::modules::exec {
         rt_stack_unit_t * units = ctx.stack.alloc(size);
         memset((void *)units, 0, _alignf(size, sizeof(rt_stack_unit_t)));
 
-        // A string can be null, the others are the box of a value of exactly that type.
+        // The box of a value of exactly that type.
         if (item == nullptr)
-            return type->get_vtype(env) == vtype_t::string_;
+            return false;
 
         if (mm::get_object_type(item) != type)
             return false;
@@ -10070,10 +10073,6 @@ namespace X_ROOT_NS::modules::exec {
 
             // The value is on the stack while the object is made (the gc scans the stack).
             void * boxed = nullptr;
-            bool is_null_string = type->get_vtype(env) == vtype_t::string_
-                                    && *(void **)(ctx.stack.top() - units) == nullptr;
-
-            if (!is_null_string)
             {
                 __pre_new(ctx, type);
                 boxed = (void *)ctx.heap->new_obj(type);

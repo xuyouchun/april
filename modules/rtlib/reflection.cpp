@@ -626,10 +626,8 @@ namespace X_ROOT_NS::modules::rtlib {
             if (value.value_type != cvalue_type_t::string)
                 return nullptr;
 
-            rt_ref_t boxed = ctx.heap->new_obj(type);
-            *(const rt_char_t **)(void *)boxed = value.rt_string();
-
-            return boxed;
+            // A String is a reference: the string is the value.
+            return (rt_ref_t)rt_string_object_of(value.rt_string());
         }
 
         if (value.value_type != cvalue_type_t::number)
@@ -725,8 +723,8 @@ namespace X_ROOT_NS::modules::rtlib {
             // A string is a pointer to its characters (they are in the assembly).
             if (vtype == vtype_t::string_)
             {
-                mm::set_array_element<const rt_char_t *>((void *)array, (array_length_t)k,
-                        value.value_type == cvalue_type_t::string? value.rt_string() : nullptr);
+                mm::set_array_element<void *>((void *)array, (array_length_t)k,
+                        value.value_type == cvalue_type_t::string? rt_string_object_of(value.rt_string()) : nullptr);
                 continue;
             }
 
@@ -1039,8 +1037,8 @@ namespace X_ROOT_NS::modules::rtlib {
 
         __array_item_t item;
         item.type = element;
-        item.string = element->get_vtype(env) == vtype_t::string_;
-        item.reference = !item.string && is_ref_type(ttype);
+        item.string = false;    // A String is a reference.
+        item.reference = is_ref_type(ttype);
         item.size = ttype == ttype_t::struct_? element->get_size(env) : element->get_variable_size(env);
         item.address = (byte_t *)array + (size_t)index * item.size;
         return item;

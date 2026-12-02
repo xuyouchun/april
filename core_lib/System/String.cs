@@ -7,7 +7,7 @@
 
 ////////// ////////// ////////// ////////// //////////
 
-public partial struct String
+public partial class String
 {
     public Int32 CompareTo(String other) => Internal.String_Compare(this, other);
 

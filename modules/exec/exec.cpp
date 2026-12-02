@@ -590,6 +590,12 @@ namespace X_ROOT_NS::modules::exec {
         // Lets the gc tell which parts of objects hold references.
         gc_type_resolver_scope_t gc_resolver_scope(__ctx.heap, env);
 
+        // The strings are objects of System.String: the head of each one holds its type (the strings of the pool were made before).
+        rt_general_type_t * string_type = env.get_core_type(_T(""), _T("String"), 0);
+        string_type->pre_new(env);
+        rt_set_string_type(string_type);
+        __ctx.spool.set_string_type(string_type);
+
         // The runtime library asks the collector: strings, System.GC, WeakReference, destructors.
         __gc_services_scope_t gc_services_scope(__ctx.heap, env);
 
