@@ -100,11 +100,11 @@ public static partial class Linalg
         return total;
     }
 
-    public static NDArray<T> Solve<T>(NDArray<T> a, NDArray<T> b) where T : INumber<T> => new LU<T>(a).Solve(b);
+    public static NDArray<T> Solve<T>(NDArray<T> a, NDArray<T> b) where T : INumberBase<T> => new LU<T>(a).Solve(b);
 
-    public static T Determinant<T>(NDArray<T> a) where T : INumber<T> => new LU<T>(a).Determinant;
+    public static T Determinant<T>(NDArray<T> a) where T : INumberBase<T> => new LU<T>(a).Determinant;
 
-    public static NDArray<T> Inverse<T>(NDArray<T> a) where T : INumber<T> => new LU<T>(a).Inverse();
+    public static NDArray<T> Inverse<T>(NDArray<T> a) where T : INumberBase<T> => new LU<T>(a).Inverse();
 }
 
 ////////// ////////// ////////// ////////// //////////
@@ -149,7 +149,7 @@ internal sealed class GemmJob<T> where T : INumberBase<T>
 
 // The decomposition of a square matrix A into P A = L U: L is lower triangular with 1 on its diagonal, U is upper triangular, P is a permutation of the
 // rows (the one that puts the item of the largest absolute value of the column on the diagonal, which keeps the errors small).
-public sealed class LU<T> where T : INumber<T>
+public sealed class LU<T> where T : INumberBase<T>
 {
     public LU(NDArray<T> matrix)
     {
@@ -169,11 +169,11 @@ public sealed class LU<T> where T : INumber<T>
         {
             // The row of the largest item of the column, from the diagonal down.
             Int32 pivot = k;
-            T best = T.Abs(__lu[k * n + k]);
+            Double best = Kernels.Modulus(__lu[k * n + k]);
 
             for (Int32 i = k + 1; i < n; i++)
             {
-                T value = T.Abs(__lu[i * n + k]);
+                Double value = Kernels.Modulus(__lu[i * n + k]);
                 if (value > best)
                 {
                     best = value;
@@ -181,7 +181,7 @@ public sealed class LU<T> where T : INumber<T>
                 }
             }
 
-            if (best == T.Zero)
+            if (best == 0)
             {
                 __singular = true;
                 continue;
@@ -226,7 +226,10 @@ public sealed class LU<T> where T : INumber<T>
             if (__singular)
                 return T.Zero;
 
-            T result = __sign < 0? -T.One : T.One;
+            T result = T.One;
+            if (__sign < 0)
+                result = -result;
+
             for (Int32 k = 0; k < __size; k++)
                 result = result * __lu[k * __size + k];
 

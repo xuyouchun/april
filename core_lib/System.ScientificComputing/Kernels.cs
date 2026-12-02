@@ -178,8 +178,17 @@ internal static class Kernels
             return;
         }
 
-        for (Int32 k = 0; k < n; k++)
-            r[ro + k] = scalarFirst? Apply(op, s, a[ao + k]) : Apply(op, a[ao + k], s);
+        // (Not a c ? x : y of two calls: for a T that is a struct the compiler gives a wrong value.)
+        if (scalarFirst)
+        {
+            for (Int32 k = 0; k < n; k++)
+                r[ro + k] = Apply(op, s, a[ao + k]);
+        }
+        else
+        {
+            for (Int32 k = 0; k < n; k++)
+                r[ro + k] = Apply(op, a[ao + k], s);
+        }
     }
 
     ////////// ////////// ////////// ////////// //////////
@@ -329,6 +338,20 @@ internal static class Kernels
             x[xo + k] = c * xv - s * yv;
             y[yo + k] = s * xv + c * yv;
         }
+    }
+
+    // The absolute value as a Double (the modulus of a Complex): it orders the items that are not ordered by themselves (the pivots of the LU decomposition).
+    private static TTo __ToDouble<TTo, TFrom>(TFrom value) where TTo : INumberBase<TTo> where TFrom : INumberBase<TFrom> => TTo.CreateChecked(value);
+
+    public static Double Modulus<T>(T value) where T : INumberBase<T>
+    {
+        if (typeof(T) == typeof(Double))
+            return Math.Abs((Double)(Object)value);
+
+        if (typeof(T) == typeof(Complex))
+            return ((Complex)(Object)value).Magnitude;
+
+        return __ToDouble<Double, T>(T.Abs(value));
     }
 
     // The smallest number that makes 1 + e different from 1 (2^-52 for Double, 2^-23 for Single).

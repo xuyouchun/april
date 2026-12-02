@@ -108,6 +108,35 @@ public static class Fft
 
     public static Spectrum<T> Inverse<T>(Spectrum<T> spectrum) where T : IFloatingPointIeee754<T> => __Make(spectrum.Real, spectrum.Imaginary, true);
 
+    // The transform of a vector of Complex numbers (the result is a vector of Complex numbers).
+    public static NDArray<Complex> Forward(NDArray<Complex> signal) => __MakeComplex(signal, false);
+
+    public static NDArray<Complex> Inverse(NDArray<Complex> spectrum) => __MakeComplex(spectrum, true);
+
+    private static NDArray<Complex> __MakeComplex(NDArray<Complex> values, Boolean inverse)
+    {
+        if (values.Rank != 1)
+            throw new ArgumentException("the transform takes a vector");
+
+        Int32 n = values.Length;
+        Double[] re = new Double[n], im = new Double[n];
+
+        for (Int32 k = 0; k < n; k++)
+        {
+            Complex c = values[k];
+            re[k] = c.Real;
+            im[k] = c.Imaginary;
+        }
+
+        Transform(re, im, inverse);
+
+        NDArray<Complex> result = new NDArray<Complex>(n);
+        for (Int32 k = 0; k < n; k++)
+            result[k] = new Complex(re[k], im[k]);
+
+        return result;
+    }
+
     // The spectrum of a signal that has real values.
     public static Spectrum<T> ForwardReal<T>(NDArray<T> signal) where T : IFloatingPointIeee754<T> => __Make(signal, new NDArray<T>(signal.Shape), false);
 
@@ -160,6 +189,50 @@ public static class Fft
         }
 
         return new Spectrum<T>(re, im);
+    }
+
+    // The transform of a matrix of Complex numbers.
+    public static NDArray<Complex> Forward2D(NDArray<Complex> values) => __MakeComplex2D(values, false);
+
+    public static NDArray<Complex> Inverse2D(NDArray<Complex> values) => __MakeComplex2D(values, true);
+
+    private static NDArray<Complex> __MakeComplex2D(NDArray<Complex> values, Boolean inverse)
+    {
+        if (values.Rank != 2)
+            throw new ArgumentException("the transform takes a matrix");
+
+        Int32 rows = values.Dimension(0), columns = values.Dimension(1);
+        NDArray<Complex> result = values.Copy();
+
+        for (Int32 i = 0; i < rows; i++)
+        {
+            Double[] re = new Double[columns], im = new Double[columns];
+            for (Int32 j = 0; j < columns; j++)
+            {
+                re[j] = result[i, j].Real;
+                im[j] = result[i, j].Imaginary;
+            }
+
+            Transform(re, im, inverse);
+            for (Int32 j = 0; j < columns; j++)
+                result[i, j] = new Complex(re[j], im[j]);
+        }
+
+        for (Int32 j = 0; j < columns; j++)
+        {
+            Double[] re = new Double[rows], im = new Double[rows];
+            for (Int32 i = 0; i < rows; i++)
+            {
+                re[i] = result[i, j].Real;
+                im[i] = result[i, j].Imaginary;
+            }
+
+            Transform(re, im, inverse);
+            for (Int32 i = 0; i < rows; i++)
+                result[i, j] = new Complex(re[i], im[i]);
+        }
+
+        return result;
     }
 
     // The linear convolution of two signals of real values: the length is the sum of the lengths minus 1.

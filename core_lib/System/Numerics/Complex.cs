@@ -13,7 +13,9 @@ namespace Numerics;
 public struct Complex : IEquatable<Complex>, IEquality, IStringable,
         IAdditionOperators<Complex, Complex, Complex>, ISubtractionOperators<Complex, Complex, Complex>,
         IMultiplyOperators<Complex, Complex, Complex>, IDivisionOperators<Complex, Complex, Complex>,
-        IUnaryNegationOperators<Complex, Complex>, IEqualityOperators<Complex, Complex, Boolean>
+        IUnaryNegationOperators<Complex, Complex>, IEqualityOperators<Complex, Complex, Boolean>,
+        IUnaryPlusOperators<Complex, Complex>, IIncrementOperators<Complex>, IDecrementOperators<Complex>,
+        IAdditiveIdentity<Complex, Complex>, IMultiplicativeIdentity<Complex, Complex>, INumberBase<Complex>
 {
     public Complex(Double real, Double imaginary)
     {
@@ -58,11 +60,11 @@ public struct Complex : IEquatable<Complex>, IEquality, IStringable,
 
     public static Complex Divide(Complex left, Complex right) => left / right;
 
-    public Boolean IsNaN => Double.IsNaN(__real) || Double.IsNaN(__imaginary);
+    public static Boolean IsNaN(Complex value) => Double.IsNaN(value.__real) || Double.IsNaN(value.__imaginary);
 
-    public Boolean IsInfinity => Double.IsInfinity(__real) || Double.IsInfinity(__imaginary);
+    public static Boolean IsInfinity(Complex value) => Double.IsInfinity(value.__real) || Double.IsInfinity(value.__imaginary);
 
-    public Boolean IsFinite => Double.IsFinite(__real) && Double.IsFinite(__imaginary);
+    public static Boolean IsFinite(Complex value) => Double.IsFinite(value.__real) && Double.IsFinite(value.__imaginary);
 
     public static Complex operator +(Complex left, Complex right) => new Complex(left.__real + right.__real, left.__imaginary + right.__imaginary);
 
@@ -108,6 +110,18 @@ public struct Complex : IEquatable<Complex>, IEquality, IStringable,
     public static Boolean operator ==(Complex left, Complex right) => left.__real == right.__real && left.__imaginary == right.__imaginary;
 
     public static Boolean operator !=(Complex left, Complex right) => !(left == right);
+
+    public static Complex operator +(Complex value) => value;
+
+    public static Complex operator ++(Complex value) => new Complex(value.__real + 1, value.__imaginary);
+
+    public static Complex operator --(Complex value) => new Complex(value.__real - 1, value.__imaginary);
+
+    public static Complex AdditiveIdentity => new Complex(0, 0);
+
+    public static Complex MultiplicativeIdentity => new Complex(1, 0);
+
+    public static Int32 Radix => 2;
 
     public static implicit operator Complex(Double value) => new Complex(value, 0);
 
@@ -196,6 +210,110 @@ public struct Complex : IEquatable<Complex>, IEquality, IStringable,
         Complex l = Log((ImaginaryOne + value) / (ImaginaryOne - value));
         return new Complex(-l.__imaginary / 2, l.__real / 2);
     }
+
+    ////////// ////////// ////////// ////////// //////////
+    // INumberBase: the members that have another form in the type (Abs gives a Double, IsNaN is a property) are the explicit ones.
+
+    static Complex INumberBase<Complex>.Abs(Complex value) => new Complex(value.Magnitude, 0);
+
+    static Boolean INumberBase<Complex>.IsCanonical(Complex value) => true;
+
+    static Boolean INumberBase<Complex>.IsComplexNumber(Complex value) => value.__real != 0 && value.__imaginary != 0;
+
+    static Boolean INumberBase<Complex>.IsImaginaryNumber(Complex value) => value.__real == 0 && value.__imaginary != 0;
+
+    static Boolean INumberBase<Complex>.IsRealNumber(Complex value) => value.__imaginary == 0;
+
+    static Boolean INumberBase<Complex>.IsEvenInteger(Complex value) => value.__imaginary == 0 && Double.IsEvenInteger(value.__real);
+
+    static Boolean INumberBase<Complex>.IsOddInteger(Complex value) => value.__imaginary == 0 && Double.IsOddInteger(value.__real);
+
+    static Boolean INumberBase<Complex>.IsInteger(Complex value) => value.__imaginary == 0 && Double.IsInteger(value.__real);
+
+    static Boolean INumberBase<Complex>.IsNegative(Complex value) => value.__imaginary == 0 && Double.IsNegative(value.__real);
+
+    static Boolean INumberBase<Complex>.IsPositive(Complex value) => value.__imaginary == 0 && Double.IsPositive(value.__real);
+
+    static Boolean INumberBase<Complex>.IsNegativeInfinity(Complex value) => value.__imaginary == 0 && Double.IsNegativeInfinity(value.__real);
+
+    static Boolean INumberBase<Complex>.IsPositiveInfinity(Complex value) => value.__imaginary == 0 && Double.IsPositiveInfinity(value.__real);
+
+    static Boolean INumberBase<Complex>.IsNormal(Complex value) => Double.IsNormal(value.__real) && (value.__imaginary == 0 || Double.IsNormal(value.__imaginary));
+
+    static Boolean INumberBase<Complex>.IsSubnormal(Complex value) => Double.IsSubnormal(value.__real) || Double.IsSubnormal(value.__imaginary);
+
+    static Boolean INumberBase<Complex>.IsZero(Complex value) => value.__real == 0 && value.__imaginary == 0;
+
+    static Complex INumberBase<Complex>.MaxMagnitude(Complex x, Complex y) => __MaxMagnitude(x, y);
+
+    private static Complex __MaxMagnitude(Complex x, Complex y)
+    {
+        Double a = x.Magnitude, b = y.Magnitude;
+
+        if (a > b || Double.IsNaN(a))
+            return x;
+
+        return a == b && x.__real < 0 && y.__real >= 0? y : (a == b? x : y);
+    }
+
+    static Complex INumberBase<Complex>.MaxMagnitudeNumber(Complex x, Complex y) => IsNaN(x)? y : (IsNaN(y)? x : __MaxMagnitude(x, y));
+
+    static Complex INumberBase<Complex>.MinMagnitude(Complex x, Complex y) => __MinMagnitude(x, y);
+
+    private static Complex __MinMagnitude(Complex x, Complex y)
+    {
+        Double a = x.Magnitude, b = y.Magnitude;
+
+        if (a < b || Double.IsNaN(a))
+            return x;
+
+        return a == b && x.__real >= 0 && y.__real < 0? y : (a == b? x : y);
+    }
+
+    static Complex INumberBase<Complex>.MinMagnitudeNumber(Complex x, Complex y) => IsNaN(x)? y : (IsNaN(y)? x : __MinMagnitude(x, y));
+
+    // The numbers of the library (Single, Double, the integers) become a Complex with the imaginary part 0; a Complex stays.
+    private static Boolean __From<TOther>(TOther value, out Complex result)
+    {
+        Object boxed = value;
+
+        if (boxed is Complex)
+        {
+            result = (Complex)boxed;
+            return true;
+        }
+
+        Double number;
+        if (FloatConversions.TryRead(value, out number))
+        {
+            result = new Complex(number, 0);
+            return true;
+        }
+
+        result = new Complex(0, 0);
+        return false;
+    }
+
+    static Boolean INumberBase<Complex>.TryConvertFromChecked<TOther>(TOther value, out Complex result) => __From(value, out result);
+
+    static Boolean INumberBase<Complex>.TryConvertFromSaturating<TOther>(TOther value, out Complex result) => __From(value, out result);
+
+    static Boolean INumberBase<Complex>.TryConvertFromTruncating<TOther>(TOther value, out Complex result) => __From(value, out result);
+
+    // To a real type: the imaginary part must be 0 when the conversion is checked; the others take the real part.
+    static Boolean INumberBase<Complex>.TryConvertToChecked<TOther>(Complex value, out TOther result)
+    {
+        if (value.__imaginary != 0)
+            throw new OverflowException();
+
+        return FloatConversions.TryWrite<TOther>(value.__real, FloatConversions.Checked, out result);
+    }
+
+    static Boolean INumberBase<Complex>.TryConvertToSaturating<TOther>(Complex value, out TOther result)
+        => FloatConversions.TryWrite<TOther>(value.__real, FloatConversions.Saturating, out result);
+
+    static Boolean INumberBase<Complex>.TryConvertToTruncating<TOther>(Complex value, out TOther result)
+        => FloatConversions.TryWrite<TOther>(value.__real, FloatConversions.Truncating, out result);
 
     ////////// ////////// ////////// ////////// //////////
 

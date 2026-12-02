@@ -2006,6 +2006,27 @@ namespace X_ROOT_NS::modules::compile {
             return;
         }
 
+        // c ? a : b of a generic param, passed as a generic param: each branch is an argument by itself (a variable is copied to the place that is made for the
+        // argument, a call writes it there), the branches have not a copy in common.
+        if (!expand && is_generic_param(atype) && exp->is_condition() && exp->get_type() != nullptr && is_generic_param(exp->get_type()))
+        {
+            statement_compile_context_t & sctx = ctx.statement_ctx;
+
+            exp->expression_at(0)->compile(ctx, pool);
+            jmp_xil_t * false_jmp_xil = xil::append_jmp_xil(pool, xil_jmp_model_t::false_);
+
+            __compile_argument(ctx, pool, exp->expression_at(1), param_types, index, expand);
+            jmp_xil_t * end_jmp_xil = xil::append_jmp_xil(pool, xil_jmp_model_t::none);
+
+            if (false_jmp_xil != nullptr)
+                xil::append_label_xil(sctx, pool, false_jmp_xil);
+
+            __compile_argument(ctx, pool, exp->expression_at(2), param_types, index, expand);
+            xil::append_label_xil(sctx, pool, end_jmp_xil);
+
+            return;
+        }
+
         // The items of a params generic parameter that are the arguments of the call: f(items ...).
         if (expand)
         {
@@ -3317,6 +3338,37 @@ namespace X_ROOT_NS::modules::compile {
         }
     }
 
+    // The value of an expression that is put at the destination that is below it: a generic param that a call returns is a struct that the call has written there, or a value
+    // that is stored there; c ? a : b of a generic param has the two ways in its branches (a variable is copied to the destination, a call is stored), so each branch
+    // does it by itself (the branches have not a copy in common).
+    static void __compile_generic_value_store(__cctx_t & ctx, xil_pool_t & pool, expression_t * exp2, type_t * type)
+    {
+        if (exp2->is_condition() && is_generic_param(exp2->get_type()))
+        {
+            statement_compile_context_t & sctx = ctx.statement_ctx;
+
+            exp2->expression_at(0)->compile(ctx, pool);
+            jmp_xil_t * false_jmp_xil = xil::append_jmp_xil(pool, xil_jmp_model_t::false_);
+
+            __compile_generic_value_store(ctx, pool, exp2->expression_at(1), type);
+            jmp_xil_t * end_jmp_xil = xil::append_jmp_xil(pool, xil_jmp_model_t::none);
+
+            if (false_jmp_xil != nullptr)
+                xil::append_label_xil(sctx, pool, false_jmp_xil);
+
+            __compile_generic_value_store(ctx, pool, exp2->expression_at(2), type);
+            xil::append_label_xil(sctx, pool, end_jmp_xil);
+
+            return;
+        }
+
+        exp2->compile(ctx, pool, type);
+
+        // A call returns a generic param: a struct is written at the destination below, else the value is stored there.
+        if (is_generic_param(exp2->get_type()) && (__is_generic_call_result(exp2) || ctx.overload_assign_value == exp2))
+            pool.append<x_generic_copy_xil_t>(__ref_of(ctx, exp2->get_type()), xil_copy_kind_t::store);
+    }
+
     // Compiles assign expression.
     static void __compile_assign(__cctx_t & ctx, xil_pool_t & pool, __compile_assign_t ca,
         expression_t * exp2, __assign_to_type_t assign_type = __assign_to_type_t::default_)
@@ -3336,11 +3388,7 @@ namespace X_ROOT_NS::modules::compile {
                 if (keep)
                     pool.append<x_push_duplicate_xil_t>();
 
-                exp2->compile(ctx, pool, ca.ref_type);
-
-                // A call returns a generic param: a struct is written at the destination below, else the value is stored there.
-                if (is_generic_param(exp2->get_type()) && (__is_generic_call_result(exp2) || ctx.overload_assign_value == exp2))
-                    pool.append<x_generic_copy_xil_t>(__ref_of(ctx, exp2->get_type()), xil_copy_kind_t::store);
+                __compile_generic_value_store(ctx, pool, exp2, ca.ref_type);
 
                 if (keep)
                     __append_object_copy_xil(ctx, pool, ca.ref_type, xil_copy_kind_t::reverse);
@@ -3448,16 +3496,7 @@ namespace X_ROOT_NS::modules::compile {
                     if (keep)
                         pool.append<x_push_duplicate_xil_t>();
 
-                    exp2->compile(ctx, pool, type1);
-
-                    // A call returns a generic param: a struct is written at the destination
-                    // below, else the value is stored there.
-                    if (is_generic_param(type2) && (__is_generic_call_result(exp2) || ctx.overload_assign_value == exp2))
-                    {
-                        pool.append<x_generic_copy_xil_t>(
-                            __ref_of(ctx, type2), xil_copy_kind_t::store
-                        );
-                    }
+                    __compile_generic_value_store(ctx, pool, exp2, type1);
 
                     if (keep)
                         __append_object_copy_xil(ctx, pool, type1, xil_copy_kind_t::reverse);

@@ -142,12 +142,18 @@ branch is decided when the method is made for the type). The product of matrices
 are read are one after the other), in blocks of 64 rows so that they stay in the cache, and the rows are shared by the threads of the pool when the work is large:
 512 x 512 of `Double` in 14 ms (19 GFLOP/s, native), the LU of it in 23 ms.
 
+## Complex
+
+`Complex` (System.Numerics, in the core library) implements `INumberBase<Complex>`, so `NDArray<Complex>` works: the arithmetic, `Sum`, `MatMul`, `Trace` and the other functions that need `INumberBase<T>`. `Complex.Abs` gives a `Double` (as in .NET); through the generic math (`T.Abs`) it gives a `Complex` with the modulus as the real part.
+
+`LU<T>`, `Linalg.Solve`, `Linalg.Determinant` and `Linalg.Inverse` need `INumberBase<T>` only: the pivot is the item of the largest modulus (`Kernels.Modulus`), so they work for `Complex` too. `Fft.Forward(NDArray<Complex>)` and `Fft.Inverse(NDArray<Complex>)` transform a vector of Complex numbers (any length); `Forward2D` and `Inverse2D` of an `NDArray<Complex>` transform a matrix.
+
+`ComplexQR(a)` (A = Q R by Householder reflections, `Q^H Q = I`, the diagonal of R is complex; `Q`, `R`, `IsFullRank`, `Solve(b)` = least squares; `Linalg.LeastSquares` has an overload) and `ComplexCholesky(a)` (A = L L^H of a hermitian positive definite matrix: `IsPositiveDefinite`, `L`, `Determinant` (a Double), `Solve`, `Inverse`) are classes of Complex only, not generic.
+
+`ComplexSVD(a)` (A = U diag(S) V^H by the one sided Jacobi with a phase turn of each pair; any shape; `U`, `V`, `Values` (Double, descending), `Rank()`, `Norm2`, `Condition`, `PseudoInverse()`, `Solve(b)`; `Linalg.PseudoInverse` and `Linalg.Rank` have overloads).
+
+`ComplexEigenvalues(a)` (also `Linalg.Eigen(a)` of an `NDArray<Complex>`): the eigenvalues of any square complex matrix (Householder reduction to the Hessenberg form, the QR algorithm with the shift of Wilkinson and the rotations of Givens): `Count`, `Values`, `Vector(k)`, `Vectors` (the columns; inverse iteration, length 1, the largest item real and positive; not reliable for a defective matrix).
+
 ## Not yet
 
-`Complex` does not implement `INumberBase<T>` yet, so there is no `NDArray<Complex>`.
-
-## Speed, and what is left (phase 6)
-
-Measured with `Double` on one machine (512 x 512 matrices): the product 8 to 25 ms (the rows of B are taken 4 by 4, blocks that stay in the cache, one part of the rows for each thread), LU 25 to 55 ms, FFT of 2^18 values 72 ms (a version of `Double` with pointers), the eigenvalues and vectors of a symmetric 200 x 200 matrix 170 ms (a Householder tridiagonal reduction and QL for 24 x 24 or more; the rotations of Jacobi, which are the most exact, are kept for the small ones).
-
-Two things need the compiler, not the library, and are not done: (1) a SIMD type (`Vector<T>`, `Vector256<Double>`...) that the native back end compiles to vector instructions: the loops of `Axpy`, `Dot`, the product would be 2 to 4 times faster; (2) a C FFI to bind OpenBLAS/LAPACK (the product would go from about 10 to more than 50 GFlops for the large matrices). Both are projects of their own; the library calls its kernels only through `Kernels`, so each of them replaces the code in one place.
+The `Complex` versions are classes of their own (`Complex` is not `IFloatingPointIeee754<T>`); there is no generic one.
