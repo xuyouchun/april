@@ -126,6 +126,7 @@ namespace X_ROOT_NS::modules::compile {
         { }
 
         name_t         name       = name_t::null;   // Name.
+        bool           is_local_function = false;   // The variable is a local function: its lambda may call it (it is shared with it).
         expression_t * expression = nullptr;        // Expression.
 
         // The type of the item, when it is not that of the statement: (Int32 a, String b) = tuple;
@@ -139,7 +140,7 @@ namespace X_ROOT_NS::modules::compile {
         name_t         tuple_source = name_t::null;
         int            tuple_index  = -1;
 
-        local_variable_t * variable;                // Local variable.
+        local_variable_t * variable = nullptr;      // Local variable.
 
         // The assignment of the field that holds the variable, when it is a field of the state
         // object of an iterator.

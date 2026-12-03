@@ -603,6 +603,72 @@ namespace X_ROOT_NS::modules::lang_cs {
             __value = node;
     }
 
+    // A local function, T F(P1 a, P2 b) body, is the variable of a lambda:  Delegate<T, P1, P2> F = (P1 a, P2 b) body;
+    __ApplyToken(local_function_st, token, args)
+    {
+        if (token->value == __TokenValue(name))
+        {
+            __name = this->__to_name(token);
+            __name_token = token;
+        }
+    }
+
+    __ApplyAst(local_function_st, node, args)
+    {
+        switch (node->value())
+        {
+            case __AstValue(type_name):
+                __ret = node;
+                break;
+
+            case __AstValue(params):
+                __params = node;
+                break;
+
+            case __AstValue(method_body):
+                __body = node;
+                break;
+        }
+    }
+
+    __OnCompleted(local_function_st, args)
+    {
+        _A(__ret != nullptr && __body != nullptr);
+
+        // The type of the variable: Delegate<T, P1, P2>.
+        std::vector<ast_node_t *> types;
+        types.push_back(__ret);
+
+        if (__params != nullptr)
+        {
+            auto * params_node = (params_ast_node_t *)__params;
+
+            for (size_t k = 0, count = params_node->child_count(params_ast_node_t::__params__); k < count; k++)
+            {
+                auto * param_node = (param_ast_node_t *)params_node->child_at(params_ast_node_t::__params__, k);
+                types.push_back(param_node->child_at(param_ast_node_t::__type_name__));
+            }
+        }
+
+        __This->set_child(__Type::__type_name__, this->__make_delegate_type_name(types));
+
+        // The lambda: the params and the body of the function.
+        auto * lambda = this->template __new_ast<lambda_ast_node_t>();
+        if (__params != nullptr)
+            lambda->set_child(lambda_ast_node_t::__params__, __params);
+
+        lambda->set_child(lambda_ast_node_t::__body__, __body);
+        lambda->on_commit();
+
+        auto * item = this->template __new_ast<_defination_st_item_ast_node_t>();
+        item->set_name(__name, __name_token);
+        item->set_child(_defination_st_item_ast_node_t::__expression__, lambda);
+        item->on_commit();
+
+        __This->append_child(__Type::__items__, item);
+        __This->is_local_function = true;
+    }
+
     // (T1 a, T2 b) = value; is: var __tupleN = value; and the variables, of the items of the tuple.
     __OnCompleted(deconstruct_st, args)
     {

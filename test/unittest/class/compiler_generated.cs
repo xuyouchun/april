@@ -18,13 +18,13 @@ type Host
   method Start 0
   method __ap_move_0 1
   method __ap_lambda_0 1
-  method __ap_lambda_0 1
   method get_Count 1
   method set_Count 1
   method add_Changed 1
   method remove_Changed 1
   method raise_Changed 1
   method Host 1
+  method __ap_lambda_0 1
   property Count 1
 type Host.__ap_iterator_0
   field __ap_state 1

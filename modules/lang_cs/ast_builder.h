@@ -84,6 +84,40 @@ namespace X_ROOT_NS::modules::lang_cs {
             return array;
         }
 
+        // The type name System.Delegate<R, P1, P2 ...> of the type names of a return type and of the params: the type of a local function.
+        type_name_ast_node_t * __make_delegate_type_name(const std::vector<ast_node_t *> & types)
+        {
+            auto * args = this->template __new_ast<generic_args_ast_node_t>();
+
+            for (ast_node_t * type : types)
+            {
+                auto * arg = this->template __new_ast<generic_arg_ast_node_t>();
+                arg->set_child(generic_arg_ast_node_t::__type_name__, type);
+                arg->on_commit();
+
+                args->append_child(generic_args_ast_node_t::__generic_args__, arg);
+            }
+
+            args->on_commit();
+
+            auto * unit = this->template __new_ast<name_unit_ast_node_t>();
+            unit->name = this->__to_name(_T("Delegate"));
+            unit->set_child(name_unit_ast_node_t::__generic_args__, args);
+            unit->on_commit();
+
+            auto * general = this->template __new_ast<general_type_name_ast_node_t>();
+            general->append_child(general_type_name_ast_node_t::__units__, this->__to_name_unit_ast(_T("System")));
+            general->append_child(general_type_name_ast_node_t::__units__, unit);
+            general->set_global_type(global_type_t::global);
+            general->on_commit();
+
+            auto * type_name = this->template __new_ast<type_name_ast_node_t>();
+            type_name->set_child(type_name_ast_node_t::__underlying__, general);
+            type_name->on_commit();
+
+            return type_name;
+        }
+
         // The type name System.Ref<T> of a type name T: what a method (or the getter of a property) that returns ref T returns,
         // the address of a T.
         type_name_ast_node_t * __make_ref_type_name(ast_node_t * element)
@@ -257,6 +291,19 @@ namespace X_ROOT_NS::modules::lang_cs {
     typedef defination_st_ast_node_t        deconstruct_st_ast_node_t;
     typedef defination_st_ast_node_t        deconstruct_var_st_ast_node_t;
     typedef statement_group_st_ast_node_t   deconstruct_assign_st_ast_node_t;
+
+    // A local function is the definition of a variable that holds a lambda.
+    typedef defination_st_ast_node_t        local_function_st_ast_node_t;
+
+    __Builder(local_function_st)
+
+        ast_node_t * __ret = nullptr;
+        ast_node_t * __params = nullptr;
+        ast_node_t * __body = nullptr;
+        token_t    * __name_token = nullptr;
+        name_t       __name;
+
+    __EndBuilder
 
     __Builder(deconstruct_st)
 

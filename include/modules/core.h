@@ -6007,6 +6007,10 @@ namespace X_ROOT_NS::modules::core {
         method_t *     owner_method = nullptr;          // The method that defines it.
         local_variable_t * cell_local = nullptr;
         field_variable_t * cell_value = nullptr;
+
+        // A local function: the method of its lambda. A call of the variable is a call of the method, when the lambda has no environment.
+        void *         direct_source = nullptr;
+        method_t *  (* direct_method_of)(void * source) = nullptr;
         msize_t        identity     = unknown_msize;    // Identity of the variable.
         msize_t        index        = unknown_msize;    // Index of the variable.
         bool           is_temp      = false;            // A temporary variable of the compiler.

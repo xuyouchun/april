@@ -7832,6 +7832,23 @@ namespace X_ROOT_NS::modules::compile {
                     }
                 }
 
+                // A local function: its variable is defined before its lambda is walked, so that the lambda sees it (a function may call
+                // itself). The lambda shares the variable with the statement (the variable has a cell: the lambda is made before it has a value).
+                if (this->is_local_function)
+                {
+                    variable_defination_t vd(this->__context, context, (defination_statement_t *)this);
+
+                    for (defination_statement_item_t * var_item : this->items)
+                    {
+                        var_item->is_local_function = true;
+
+                        type_name_t * declared = var_item->type_name != nullptr?
+                                var_item->type_name : __to_eobject<type_name_t *>(__type_name__);
+
+                        __define_variable(context, vd, var_item, declared);
+                    }
+                }
+
                 __super_t::on_walk(context, step, tag);
                 if (__walk_default(context))
                 {
@@ -7855,6 +7872,39 @@ namespace X_ROOT_NS::modules::compile {
     }
 
     static bool __method_has_lambda(method_t * method);
+
+    // Defines the variable of an item.
+    void defination_st_ast_node_t::__define_variable(ast_walk_context_t & context, variable_defination_t & vd,
+                                                     defination_statement_item_t * var_item, type_name_t * type_name)
+    {
+        var_item->variable = vd.define_local(
+            type_name, var_item->name, this->constant,
+            var_item->expression, var_item
+        );
+
+        // The variable may be a field of the state object of an iterator.
+        method_t * current_method = context.current_method();
+        if (var_item->variable != nullptr)
+        {
+            var_item->variable->definition = var_item;
+            var_item->variable->owner_method = current_method;
+
+            // A variable of a method that has lambdas may be shared with them (see lambda_ast_node_t): the slot of its
+            // cell is made here, in the region of the variable (it holds an object, the type is that of the cell).
+            // (In a state machine the slot is a field of the state object too: the variable keeps its own cell for each time the statement
+            // runs, across the yields and the awaits.)
+            if (!this->constant && current_method != nullptr && __method_has_lambda(current_method))
+            {
+                var_item->variable->cell_local = vd.define_local(
+                    __new_obj<type_name_t>(__XPool.get_object_type()),
+                    __to_name(_T("__cell_") + _str(var_item->name)), false, nullptr, var_item
+                );
+            }
+        }
+
+        if (current_method != nullptr && current_method->iterator_info != nullptr)
+            ((iterator_info_t *)current_method->iterator_info)->defs.push_back(var_item);
+    }
 
     // Walks default step.
     bool defination_st_ast_node_t::__walk_default(ast_walk_context_t & context)
@@ -7909,33 +7959,9 @@ namespace X_ROOT_NS::modules::compile {
                 }
             }
 
-            var_item->variable = vd.define_local(
-                type_name, var_item->name, this->constant,
-                var_item->expression, var_item
-            );
-
-            // The variable may be a field of the state object of an iterator.
-            method_t * current_method = context.current_method();
-            if (var_item->variable != nullptr)
-            {
-                var_item->variable->definition = var_item;
-                var_item->variable->owner_method = current_method;
-
-                // A variable of a method that has lambdas may be shared with them (see lambda_ast_node_t): the slot of its
-                // cell is made here, in the region of the variable (it holds an object, the type is that of the cell).
-                // (In a state machine the slot is a field of the state object too: the variable keeps its own cell for each time the statement
-                // runs, across the yields and the awaits.)
-                if (!this->constant && current_method != nullptr && __method_has_lambda(current_method))
-                {
-                    var_item->variable->cell_local = vd.define_local(
-                        __new_obj<type_name_t>(__XPool.get_object_type()),
-                        __to_name(_T("__cell_") + _str(var_item->name)), false, nullptr, var_item
-                    );
-                }
-            }
-
-            if (current_method != nullptr && current_method->iterator_info != nullptr)
-                ((iterator_info_t *)current_method->iterator_info)->defs.push_back(var_item);
+            // (The variable of a local function was defined before its lambda was walked.)
+            if (var_item->variable == nullptr)
+                __define_variable(context, vd, var_item, type_name);
 
             if (var_item->expression != nullptr && !__is_uncertain(type_name))
             {
@@ -8032,6 +8058,14 @@ namespace X_ROOT_NS::modules::compile {
                 set_ref_alias(var_item->variable, aliased);
                 var_item->expression = nullptr;
                 continue;
+            }
+
+            // A local function: the calls of it may call the method of its lambda (when the lambda has no environment).
+            if (this->is_local_function)
+            {
+                lambda_ast_node_t * lambda = dynamic_cast<lambda_ast_node_t *>(var_item->expression);
+                if (lambda != nullptr)
+                    lambda->set_function_variable(var_item->variable);
             }
 
             // An item of a tuple: the variable that holds it has its type now.
@@ -11135,10 +11169,83 @@ namespace X_ROOT_NS::modules::compile {
         return true;
     }
 
+    static void __collect_expressions(ast_node_t * node, std::vector<expression_t *> & expressions, bool deep = true);
+
     // Walks the items of the lambda that were kept apart.
     void lambda_ast_node_t::analyze_now(ast_walk_context_t & context)
     {
         context.run_pending(__pending);
+        __decide_static();
+    }
+
+    // A lambda of an instance method that uses nothing of its method (no variable, no member of the object) is a static method: the body
+    // is analyzed, the names are known. (It is called directly when it is a local function, and a delegate of it needs no object.)
+    void lambda_ast_node_t::__decide_static()
+    {
+        method_ast_node_t * method = dynamic_cast<method_ast_node_t *>(__plain_method);
+        if (method == nullptr || method->decorate == nullptr || method->decorate->is_static || method->lambda_state_method != nullptr
+                || __static_decided)
+        {
+            return;
+        }
+
+        __static_decided = true;
+
+        std::vector<expression_t *> exps;
+        __collect_expressions(method->child_at(method_ast_node_t::__body__), exps);
+        __collect_expressions(method->lambda_expression_node, exps);
+
+        auto is_right = [](expression_t * exp) -> bool {
+            binary_expression_t * binary = dynamic_cast<binary_expression_t *>(exp->parent);
+            return binary != nullptr && binary->op() == operator_t::member_point && binary->exp2() == exp;
+        };
+
+        for (expression_t * exp : exps)
+        {
+            switch (exp->this_family())
+            {
+                case expression_family_t::this_:
+                case expression_family_t::base:
+                    return;
+
+                case expression_family_t::name: {
+                    name_expression_t * name_exp = (name_expression_t *)exp;
+                    variable_t * variable = name_exp->variable;
+
+                    if (dynamic_cast<lambda_ast_node_t *>(exp) != nullptr)
+                        return;
+
+                    if (name_exp->expression_type != name_expression_type_t::variable || variable == nullptr)
+                        break;
+
+                    variable_type_t vt = variable->this_type();
+                    if (vt == variable_type_t::field || vt == variable_type_t::property
+                            || vt == variable_type_t::event || vt == variable_type_t::method)
+                    {
+                        member_t * relation = variable->get_relation_member();
+                        if (relation == nullptr || (!relation->is_static() && !is_right(exp)))
+                            return;
+                    }
+                    break;
+                }
+
+                case expression_family_t::function: {
+                    function_expression_t * call = (function_expression_t *)exp;
+                    if (call->get_ftype() == function_expression_type_t::method)
+                    {
+                        method_t * called = dynamic_cast<method_t *>(call->get_method());
+                        if (called == nullptr || (!called->is_static() && !is_right(exp)))
+                            return;
+                    }
+                    break;
+                }
+
+                default:
+                    break;
+            }
+        }
+
+        method->decorate->is_static = true;
     }
 
     // Returns whether the node has a return statement that returns a value, the lambdas in it
@@ -11190,7 +11297,7 @@ namespace X_ROOT_NS::modules::compile {
     // Collects the expressions of a node and its children. The expressions of the lambdas that
     // are in it are collected too, if deep is true, or the lambdas only.
     static void __collect_expressions(ast_node_t * node, std::vector<expression_t *> & expressions,
-                                                                         bool deep = true)
+                                                                         bool deep)
     {
         if (node == nullptr)
             return;
@@ -11404,6 +11511,20 @@ namespace X_ROOT_NS::modules::compile {
     static bool __host_is_generic(type_t * host)
     {
         return host != nullptr && is_general(host) && ((general_type_t *)host)->params_count() > 0;
+    }
+
+    // The method of the lambda, for a direct call: not in a generic method, nor in a generic type, nor in a state machine.
+    method_t * lambda_ast_node_t::direct_method() const
+    {
+        // (A lambda that uses the variables of its method has an environment: __method.)
+        method_t * method = __plain_method;
+        if (method == nullptr || method->lambda_state_method != nullptr)
+            return nullptr;
+
+        if (method->generic_params != nullptr && method->generic_params->size() > 0)
+            return nullptr;
+
+        return __host_is_generic(__host)? nullptr : method;
     }
 
     // The params of the type that has the method, then those of the method.
@@ -11802,7 +11923,8 @@ namespace X_ROOT_NS::modules::compile {
             __collect_expressions(owner_ast->child_at(method_ast_node_t::__body__), owner_exps);
             __collect_expressions(owner_ast->lambda_expression_node, owner_exps);
 
-            if (!__is_name_written(local->owner_method, captured_name))
+            // (A local function is shared with its own lambda, that is made before the function has a value.)
+            if (!((defination_statement_item_t *)local->definition)->is_local_function && !__is_name_written(local->owner_method, captured_name))
                 continue;
 
             string_t cell_name = __generated_name(_T("cell"), lambda_serial, owner_text) + _str(captured_name);
@@ -12010,6 +12132,8 @@ namespace X_ROOT_NS::modules::compile {
             context.end_pending(__pending);
 
             context.leave_type_level(layer);
+
+            __plain_method = method;
         }
 
         context.delay_bias = saved_bias;
@@ -12467,6 +12591,14 @@ namespace X_ROOT_NS::modules::compile {
                             && ((name_expression_t *)exp)->variable == variable)
                     {
                         ((name_expression_t *)exp)->variable = local->cell_value;
+                    }
+
+                    // The call of a delegate that is the variable: f(1).
+                    if (exp->this_family() == expression_family_t::function
+                            && ((function_expression_t *)exp)->get_ftype() == function_expression_type_t::variable
+                            && ((function_expression_t *)exp)->get_variable() == variable)
+                    {
+                        ((function_expression_t *)exp)->set_variable(local->cell_value);
                     }
                 }
 

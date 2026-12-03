@@ -29,6 +29,8 @@ namespace X_ROOT_NS::modules::lang_cs {
 
         tuple_args,
 
+        local_function_st,
+
         deconstruct_st,
 
         deconstruct_var_st,

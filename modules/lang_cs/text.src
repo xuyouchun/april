@@ -422,6 +422,10 @@ $defination_st:
     (const | ref)? $type_name ($__item: name ( [ length:$expression ] )* (= ref? ($expression | $array_initializer))?) (, $__item)* \;
 ;
 
+# Local function: int Square(int x) => x * x; , void Log(string message) { ... } . It is a variable that holds a lambda, a delegate that
+# is the type of the function (see the builder, ast_builder.cpp): it has no static, it is static when it uses no variable and no member of the object.
+$local_function_st: ret:$type_name name \( $params? \) $method_body ;
+
 # Deconstruction that declares variables: (int Number, string Str) = tuple; . Each item has a type (var too) and a name.
 $deconstruct_st: $tuple_args = $expression \; ;
 
@@ -470,7 +474,7 @@ $statement:
     $do_while_st | $while_st | $for_st | $for_each_st | $using_st
   | $if_st | $switch_st | $try_st | $empty_st
   | $break_st | $continue_st | $throw_st | $return_st | $goto_st | $label_st | $yield_st
-  | $deconstruct_assign_st | $deconstruct_var_st | $deconstruct_st | $expression_st | $defination_st | $type_def_st
+  | $local_function_st | $deconstruct_assign_st | $deconstruct_var_st | $deconstruct_st | $expression_st | $defination_st | $type_def_st
   | $statement_group_st
 ;
 

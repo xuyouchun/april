@@ -278,6 +278,7 @@ namespace X_ROOT_NS::modules::lang_cs {
             __Case(generic_arg)
             __Case(generic_args)
             __Case_(tuple_args, generic_args)
+            __Case(local_function_st)
             __Case(deconstruct_st)
             __Case(deconstruct_var_st)
             __Case(deconstruct_assign_st)

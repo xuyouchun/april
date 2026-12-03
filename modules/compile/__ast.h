@@ -3718,6 +3718,9 @@ namespace X_ROOT_NS::modules::compile {
         // A ref local variable: ref Int32 r = ref x; , the name is another name of the variable.
         bool is_ref = false;
 
+        // A local function (see the builder): the variable is defined before the lambda is walked, the lambda can call the function.
+        bool is_local_function = false;
+
         // Makes the value of an item that is an item of a tuple: tuple.Item<N>.
         void __make_tuple_item(ast_walk_context_t & context, defination_statement_item_t * var_item);
 
@@ -3727,6 +3730,10 @@ namespace X_ROOT_NS::modules::compile {
 
         // Walks analysis step.
         bool __walk_analysis(ast_walk_context_t & context);
+
+        // Defines the variable of an item.
+        void __define_variable(ast_walk_context_t & context, variable_defination_t & vd,
+                               defination_statement_item_t * var_item, type_name_t * type_name);
     };
 
     ////////// ////////// ////////// ////////// //////////
@@ -5132,6 +5139,22 @@ namespace X_ROOT_NS::modules::compile {
             return __method != nullptr? __method->lambda_env_new : nullptr;
         }
 
+        // Returns the method of the lambda when a call of it can be a direct call: a method that is not generic (nor is its type).
+        method_t * direct_method() const;
+
+        // The variable of a local function that holds this lambda.
+        void set_function_variable(local_variable_t * variable)
+        {
+            __function_variable = variable;
+
+            // The method is made when the lambda is walked, that may be after this call: it is asked for when the call is compiled.
+            if (variable != nullptr)
+            {
+                variable->direct_source = this;
+                variable->direct_method_of = [](void * source) -> method_t * { return ((lambda_ast_node_t *)source)->direct_method(); };
+            }
+        }
+
         // Commits this node.
         virtual void on_commit() override;
 
@@ -5156,7 +5179,14 @@ namespace X_ROOT_NS::modules::compile {
         field_t *                   __this_field = nullptr;
         method_t *                  __method = nullptr;
         method_t *                  __outer = nullptr;
+        local_variable_t *          __function_variable = nullptr;
+        method_t *                  __plain_method = nullptr;   // The method of a lambda that uses nothing of its method.
         ast_walk_context_t::pending_t * __pending = nullptr;
+
+        bool                        __static_decided = false;
+
+        // Makes the lambda a static method when it uses nothing of the object.
+        void __decide_static();
 
         // Makes the method of the lambda.
         void __walk_default(ast_walk_context_t & context);

@@ -6239,6 +6239,28 @@ namespace X_ROOT_NS::modules::compile {
         variable_t * variable = this->get_variable();
         _A(variable != nullptr);
 
+        // A local function whose lambda has no environment (it uses nothing of the method, it is a static method): the call is a
+        // call of the method, not of the delegate.
+        if (variable->this_type() == variable_type_t::local && !__is_right_member(this->parent, this))
+        {
+            local_variable_t * local = (local_variable_t *)variable;
+            method_t * direct = local->direct_method_of != nullptr? local->direct_method_of(local->direct_source) : nullptr;
+            if (direct != nullptr && local->cell_value == nullptr && direct->lambda_env_new == nullptr && direct->is_static())
+            {
+                __pre_call_method(ctx, pool, this, direct);
+                __compile_arguments(ctx, pool, this->arguments(), direct);
+
+                pool.append<x_method_call_xil_t>(__call_type_of_method(direct), __search_method_ref(ctx, direct));
+
+                if (env.dtype != xil_type_t::empty)
+                    __try_append_convert_xil(pool, direct->get_type(), env);
+                else
+                    __try_pop_empty_for_method(ctx, pool, direct, this);
+
+                return;
+            }
+        }
+
         type_t * type = variable->get_type();
         if (type->this_gtype() != gtype_t::generic)
             __Failed("delegate type error, should be System.Deletate<...>, but not %1%", type);
