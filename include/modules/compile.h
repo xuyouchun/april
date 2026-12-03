@@ -1764,6 +1764,58 @@ namespace X_ROOT_NS::modules::compile {
 
     //-------- ---------- ---------- ---------- ----------
 
+    // The values that a language has of its own: the tokens (the keywords of lq, the token -> of c) and the branches of the
+    // grammar (the clauses of a query). The language numbers them alone: 1, 2, 3 ... (the code). The value that the analyzer
+    // sees is the code in the range of the language, the range is made of its id: the codes of two languages are never the
+    // same value, and a language does not know of the others.
+    //
+    // The value is 16 bits (element_value_t): a language has `size` - 1 values of a kind at most, and the languages are
+    // 29 at most (the ids 1 to 29, see lang_branch_range_t; 31 for the tokens).
+    struct lang_value_range_t
+    {
+        static const int size = 1024;
+
+        // `first` is where the ranges of the kind begin: the range of the language is first + id * size.
+        lang_value_range_t(lang_id_t lang_id, int first)
+            : base((element_value_t)(first + (int)lang_id * size))
+        {
+            _A(lang_id >= 1 && first + (int)lang_id * size + size - 1 <= (int)max_value<element_value_t>());
+        }
+
+        const element_value_t base;     // The first value of the range, that no code has.
+
+        // Returns the value of the code (an integer, or an enum of the language).
+        template<typename code_t> element_value_t value(code_t code) const
+        {
+            int number = (int)code;
+            _A(number >= 1 && number < size);
+
+            return (element_value_t)(base + number);
+        }
+
+        // Returns whether the value is one of the language.
+        bool contains(element_value_t value) const
+        {
+            return value > base && value < base + size;
+        }
+
+        // Returns the code of a value of the language.
+        int code(element_value_t value) const
+        {
+            _A(contains(value));
+            return value - base;
+        }
+    };
+
+    // The range of the values of the tokens of a language. The tokens of cs are the values below the first range (cs numbers
+    // its tokens from 0, they are fewer than `size`).
+    struct lang_token_range_t : lang_value_range_t
+    {
+        explicit lang_token_range_t(lang_id_t lang_id) : lang_value_range_t(lang_id, 0) { }
+    };
+
+    //-------- ---------- ---------- ---------- ----------
+
     namespace
     {
         // A simple language creator.
@@ -1804,6 +1856,11 @@ namespace X_ROOT_NS::modules::compile {
 
         // Registers a language creator.
         lang_id_t register_lang(const char_t * name, lang_creator_t * creator);
+
+        // Gives another name to a language that is registered: the code of another language names it in
+        // the flag that embeds its code, <%linq ... %> and <%lq ... %> are the same language. The name that the
+        // language was registered with stays the one that get_lang_name tells.
+        void add_lang_alias(lang_id_t lang_id, const char_t * alias);
 
         // Registers a language creator.
         template<typename _lang_t>

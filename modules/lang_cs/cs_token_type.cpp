@@ -76,10 +76,6 @@ namespace X_ROOT_NS::modules::lang_cs {
         // keywords: y...
         __K(yield)
 
-        // The contextual keywords of the language lq.
-        __K(select)     __K(orderby)  __K(group)    __K(by)     __K(let)    __K(join)
-        __K(on)         __K(equals)   __K(into)     __K(ascending)  __K(descending)
-
         // algorithm
         __C(add, _T("+"))  __C(sub, _T("-"))   __C(mul, _T("*"))   __C(div, _T("/"))
         __C(mod, _T("%"))                                           // + - * / %
@@ -135,6 +131,10 @@ namespace X_ROOT_NS::modules::lang_cs {
         __C(arrow, _T("=>"))                                        // =>
 
     X_ENUM_INFO_END
+
+    // The tokens of the other languages are in the ranges that follow those of cs (see lang_token_range_t).
+    static_assert((int)cs_token_value_t::__end__ < lang_token_range_t::size,
+                                    "the tokens of cs have to be fewer than the size of the range of a language");
 
     ////////// ////////// ////////// ////////// //////////
 

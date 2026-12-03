@@ -10,6 +10,14 @@ namespace X_ROOT_NS::modules::lang_lq {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // A word of the code of cs that is a keyword of lq: the token is one of the values, or a name.
+    struct lq_keyword_t
+    {
+        const char_t *  text;
+        size_t          length;
+        token_value_t   values[3];
+    };
+
     // The services of lq: the services of cs, but the patterns, the values of the nodes and the
     // building of the ast nodes of the clauses of a query, and the contextual keywords of lq.
     class lq_lang_service_t : public lang_service_extension_t
@@ -17,12 +25,16 @@ namespace X_ROOT_NS::modules::lang_lq {
         typedef lang_service_extension_t __super_t;
 
     public:
-        lq_lang_service_t(lang_service_base_t * cs_service) : __super_t(cs_service) { }
+        lq_lang_service_t(lang_service_base_t * cs_service, lang_id_t lang_id);
 
         // lang_token_read_service_t
         virtual token_reader_t * create_token_reader(token_reader_context_t & context) override;
 
         // lang_token_property_service_t
+        virtual const token_property_t * get_token_property(token_value_t value) override;
+
+        virtual const string_t get_token_string(token_value_t value) override;
+
         virtual const string_t get_branch_string(analyze_node_value_t value) override;
 
         // lang_statement_analyze_service_t
@@ -41,6 +53,11 @@ namespace X_ROOT_NS::modules::lang_lq {
             const code_unit_t * cu) override;
 
         X_TO_STRING_IMPL(_T("lq_lang_service_t"))
+
+    private:
+        lang_token_range_t          __range;        // The range of the values of the tokens of lq.
+        lang_branch_range_t         __branches;     // The range of the values of the branches of lq.
+        std::vector<lq_keyword_t>   __keywords;     // The words that are keywords of lq.
     };
 
     ////////// ////////// ////////// ////////// //////////

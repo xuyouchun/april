@@ -15,8 +15,9 @@ namespace X_ROOT_NS::modules::lang_c {
         class __c_token_enumerator_t : public token_enumerator_t, public object_t
         {
         public:
-            __c_token_enumerator_t(token_reader_context_t & context, token_enumerator_t * base)
-                : __context(context), __base(base)
+            __c_token_enumerator_t(token_reader_context_t & context, token_enumerator_t * base,
+                                                                    token_value_t ptr_member)
+                : __context(context), __base(base), __ptr_member(ptr_member)
             { }
 
             // Reads the next token: the characters - and > that are together are the token ->.
@@ -34,7 +35,7 @@ namespace X_ROOT_NS::modules::lang_c {
                     {
                         const code_unit_t & cu = token->code_unit;
                         token = __context.new_obj<token_t>(
-                            c_ptr_member_token_value, cu.s, (int32_t)(cu.length + 1), cu.file
+                            __ptr_member, cu.s, (int32_t)(cu.length + 1), cu.file
                         );
                     }
                     else
@@ -51,6 +52,7 @@ namespace X_ROOT_NS::modules::lang_c {
         private:
             token_reader_context_t & __context;
             token_enumerator_t *     __base;
+            token_value_t            __ptr_member;      // The value of the token -> .
             token_t *                __pending = nullptr;
 
             // Returns whether the token is the character.
@@ -64,15 +66,15 @@ namespace X_ROOT_NS::modules::lang_c {
         class __c_token_reader_t : public token_reader_t, public object_t
         {
         public:
-            __c_token_reader_t(token_reader_context_t & context, token_reader_t * base)
-                : __context(context), __base(base)
+            __c_token_reader_t(token_reader_context_t & context, token_reader_t * base, token_value_t ptr_member)
+                : __context(context), __base(base), __ptr_member(ptr_member)
             { }
 
             virtual token_enumerator_t * read(const char_t * code, size_t length,
                                               const code_file_t * file) override
             {
                 return __context.new_obj<__c_token_enumerator_t>(
-                    __context, __base->read(code, length, file)
+                    __context, __base->read(code, length, file), __ptr_member
                 );
             }
 
@@ -81,6 +83,7 @@ namespace X_ROOT_NS::modules::lang_c {
         private:
             token_reader_context_t & __context;
             token_reader_t *         __base;
+            token_value_t            __ptr_member;      // The value of the token -> .
         };
     }
 
@@ -90,7 +93,7 @@ namespace X_ROOT_NS::modules::lang_c {
     token_reader_t * c_lang_service_t::create_token_reader(token_reader_context_t & context)
     {
         return context.new_obj<__c_token_reader_t>(
-            context, __super_t::create_token_reader(context)
+            context, __super_t::create_token_reader(context), __range.value(c_ptr_member_token_code)
         );
     }
 
@@ -100,7 +103,7 @@ namespace X_ROOT_NS::modules::lang_c {
     // Returns token property.
     const token_property_t * c_lang_service_t::get_token_property(token_value_t value)
     {
-        if (value == c_ptr_member_token_value)
+        if (value == __range.value(c_ptr_member_token_code))
             return &__ptr_member_property;
 
         return __super_t::get_token_property(value);
@@ -109,7 +112,7 @@ namespace X_ROOT_NS::modules::lang_c {
     // Returns string description of a token.
     const string_t c_lang_service_t::get_token_string(token_value_t value)
     {
-        if (value == c_ptr_member_token_value)
+        if (value == __range.value(c_ptr_member_token_code))
             return _T("->");
 
         return __super_t::get_token_string(value);
@@ -118,8 +121,8 @@ namespace X_ROOT_NS::modules::lang_c {
     // Returns string description of branch.
     const string_t c_lang_service_t::get_branch_string(analyze_node_value_t value)
     {
-        if (is_c_branch(value))
-            return _title((c_branch_type_t)value);
+        if (__branches.contains(value))
+            return _title((c_branch_t)__branches.code(value));
 
         return __super_t::get_branch_string(value);
     }
@@ -136,14 +139,14 @@ namespace X_ROOT_NS::modules::lang_c {
     {
         if (node_type == analyze_node_type_t::branch || node_type == analyze_node_type_t::branch_ref)
         {
-            analyze_node_value_t value = get_c_node_value(name);
-            if ((long)value != -1)
-                return value;
+            c_branch_t branch = find_c_branch(name);
+            if (branch != c_branch_t::__unknown__)
+                return (analyze_node_value_t)__branches.value(branch);
         }
 
         // The token -> .
         if (node_type == analyze_node_type_t::token && name == _T("->"))
-            return (analyze_node_value_t)c_ptr_member_token_value;
+            return (analyze_node_value_t)__range.value(c_ptr_member_token_code);
 
         return __super_t::get_node_value(context, name, node_type);
     }
@@ -151,7 +154,7 @@ namespace X_ROOT_NS::modules::lang_c {
     // Builds ast node.
     ast_node_t * c_lang_service_t::build_ast(ast_context_t & context, lang_ast_build_args_t & args)
     {
-        if (is_c_branch(args.node_value))
+        if (__branches.contains(args.node_value))
             return build_c_ast(context, args);
 
         // A simple expression has the token -> .

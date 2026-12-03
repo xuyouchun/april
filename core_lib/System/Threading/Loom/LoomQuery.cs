@@ -125,6 +125,11 @@ public sealed class LoomQuery<T>
         return SortBy<K>(key, false);
     }
 
+    public LoomQuery<T> SortByDescending<K>(Delegate<K, T> key)
+    {
+        return SortBy<K>(key, true);
+    }
+
     public LoomQuery<T> Distinct()
     {
         HashSet<T> seen = new HashSet<T>();

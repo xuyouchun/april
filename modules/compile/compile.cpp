@@ -1121,6 +1121,22 @@ namespace X_ROOT_NS::modules::compile {
         return lang_id;
     }
 
+    // Gives another name to a language.
+    void simple_lang_factory_t::add_lang_alias(lang_id_t lang_id, const char_t * alias)
+    {
+        _A(lang_id != unknown_lang_id);
+        _A(!al::is_empty(alias));
+
+        _L(__lock);
+
+        // A name belongs to one language.
+        auto it = __name_id_map.find(alias);
+        if (it != __name_id_map.end() && it->second != lang_id)
+            throw _E(compile_error_code_t::unknown_lang, sprintf(_T("language name \"%1%\" is used twice"), alias));
+
+        __name_id_map[alias] = lang_id;
+    }
+
     // Returns language id of name.
     lang_id_t simple_lang_factory_t::get_lang_id(const string_t & name)
     {

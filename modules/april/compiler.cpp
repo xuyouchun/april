@@ -26,8 +26,12 @@ namespace X_ROOT_NS::modules::april {
         : __xheap(_T("april_compiler")), __controller(controller)
     {
         __lang_factory.register_lang_t<lang_cs::cs_lang_t>();
-        __lang_factory.register_lang_t<lang_lq::lq_lang_t>();
         __lang_factory.register_lang_t<lang_c::c_lang_t>();
+
+        // The languages that are embedded in the code of another one have their short name (<%lq ... %>) and
+        // their full name (<%linq ... %>) both.
+        __lang_factory.add_lang_alias(__lang_factory.register_lang_t<lang_lq::lq_lang_t>(), _T("linq"));
+        __lang_factory.add_lang_alias(__lang_factory.register_lang_t<lang_lm::lm_lang_t>(), _T("loom"));
 
         __compiler = __new_obj<compiler_t>(&__lang_factory, __controller);
         __solution = __new_obj<solution_t>(__global_context(), solution_name);

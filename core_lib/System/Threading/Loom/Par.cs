@@ -119,6 +119,11 @@ public static class Par
     }
 
     // The same, with a step (it is more than 0).
+    public static Void For(Int32 begin, Int32 until, Int32 step, Delegate<Void, Int32> body)
+    {
+        For(begin, until, step, body, null);
+    }
+
     public static Void For(Int32 begin, Int32 until, Int32 step, Delegate<Void, Int32> body, LoomOptions options)
     {
         if (step <= 0)
@@ -232,6 +237,11 @@ public static class Par
     }
 
     // body(i, j) for the indexes of two ranges ([from1, to1) and [from2, to2)): the work is shared by the rows.
+    public static Void For2D(Int32 from1, Int32 to1, Int32 from2, Int32 to2, Delegate<Void, Int32, Int32> body)
+    {
+        For2D(from1, to1, from2, to2, body, null);
+    }
+
     public static Void For2D(Int32 from1, Int32 to1, Int32 from2, Int32 to2, Delegate<Void, Int32, Int32> body, LoomOptions options)
     {
         if (to2 <= from2)
@@ -307,17 +317,20 @@ public static class Par
         Do(branches, null);
     }
 
-    // Starts the work and returns at once.
-    public static Task Spawn(Delegate<Void> body)
+    // Starts the work that gives no value and returns at once. It is not a Spawn that takes a Delegate<Void>: a lambda that
+    // has a call as its body (() => F()) fits a Delegate<Void> and a Delegate<T> both, and Spawn(() => F()) would be the one
+    // of the void.
+    public static Task Start(Delegate<Void> body)
     {
-        return Spawn(body, null);
+        return Start(body, null);
     }
 
-    public static Task Spawn(Delegate<Void> body, LoomOptions options)
+    public static Task Start(Delegate<Void> body, LoomOptions options)
     {
         return Task.Run(body, LoomOptions.Of(options).Cancel);
     }
 
+    // Starts the work that gives a value and returns at once.
     public static Task<T> Spawn<T>(Delegate<T> body)
     {
         return Spawn<T>(body, null);
@@ -328,12 +341,14 @@ public static class Par
         return Task.Run<T>(body, LoomOptions.Of(options).Cancel);
     }
 
-    // Waits for the task; the exception that it threw is thrown.
-    public static Void Join(Task task)
+    // Waits for the task that gives no value; the exception that it threw is thrown. It is not a Join: Join(task) of a Task<T> would
+    // be this one (a conversion to the base) and not Join<T>.
+    public static Void Wait(Task task)
     {
         task.Wait();
     }
 
+    // Waits for the task, and gives its value; the exception that it threw is thrown.
     public static T Join<T>(Task<T> task)
     {
         return task.Result;

@@ -1,0 +1,48 @@
+#! tools/text2cpp.py
+
+//-------- ---------- ---------- ---------- ----------
+__pattern
+
+#----------------------------------------
+
+# The patterns of the language lm (Loom) are added to the patterns of the language cs: the expressions, the statements and
+# the type names are those of cs. Each construct is made to the calls of System.Threading.Loom.Par (see lm_ast.cpp).
+
+# A stage of a data parallel query. The ones that have an argument: map (x => x * 2), filter (x => x > 0), flat, take (n),
+# skip (n), any (p), all (p), foreach (f); the sort: sort, sort by (k), sort by (k) desc; group by (k); the ones that have
+# an operator and its identity: scan ((a, b) => a + b, 0), reduce ((a, b) => a + b, 0); and the ones that have no argument:
+# distinct, sum, count, min, max, avg, collect.
+$lm_stage:
+      (map | filter | flat | take | skip | any | all | foreach) \( $expression \)
+    | sort (by \( $expression \))? desc?
+    | group by \( $expression \)
+    | (scan | reduce) \( $expression , $expression \)
+    | distinct | sum | count | min | max | avg | collect
+    ;
+
+# Data parallel query: par xs | map (x => x * x) | filter (x => x > 1) | sum. The source is a simple expression, the
+# bar is not the operator of the bits here (a bar in a stage is, in the brackets of its argument).
+$lm_query: par $_single_expression (\| $lm_stage)* ;
+
+# Range of the indexes: 0 .. n, 0 .. n step 2 (n is not included).
+$lm_range: $expression \.\. $expression (step $expression)? ;
+
+# Parallel for: for i in 0 .. n par { ... } , for x in xs par { ... } , for (i, j) in 0 .. rows by 0 .. columns par { ... } .
+$lm_for:
+    for (name | \( name , name \)) in ($lm_range (by $lm_range)? | $expression) par $method_body ;
+
+# Parallel branches: par { a(); b(); { c(); d(); } } . Each statement is a branch (a block is one), the work goes on when all
+# of them ended.
+$lm_do: par { $statement* } ;
+
+# Task: spawn Heavy(x) (it has a value, it is a Task<T>), spawn { Work(); } (a block, it is a Task).
+$lm_spawn: spawn ($method_body | $expression) ;
+
+# Waits for a task of a value, and gives the value: join task.
+$lm_join: join $expression ;
+
+# Root, entrypoint of code analyzer: the code of an embedded construct, <%lm par xs | sum %>.
+# The analyzer adds the token code_end after the code: the last expression ends as the ones that are followed by a
+# token do.
+$: ($lm_query | $lm_for | $lm_do | $lm_spawn | $lm_join) code_end? ;
+

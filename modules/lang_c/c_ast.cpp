@@ -260,7 +260,7 @@ namespace X_ROOT_NS::modules::lang_c {
 
         public:
             __call_builder_t(ast_context_t & context, lang_ast_build_args_t & args)
-                : __super_t(context, args), __branch((c_branch_type_t)args.node_value)
+                : __super_t(context, args), __branch((c_branch_t)lang_branch_range_t(context.lang->get_id()).code(args.node_value))
             { }
 
             virtual void apply_token(token_t * token, __apply_token_args_t & args) override { }
@@ -277,7 +277,7 @@ namespace X_ROOT_NS::modules::lang_c {
             // Build completed.
             virtual void completed(__completed_args_t & args) override
             {
-                if (__type == nullptr || (__branch == c_branch_type_t::c_stackalloc && __count == nullptr))
+                if (__type == nullptr || (__branch == c_branch_t::c_stackalloc && __count == nullptr))
                     throw _E(__e_t::format_error, _T("a type is expected"));
 
                 __nodes_t nodes(__context, __type);
@@ -290,7 +290,7 @@ namespace X_ROOT_NS::modules::lang_c {
                 __node->append_name(nodes.name(_T("NativeMemory")), nodes.token(__cs_token_t::name));
                 __node->append_token(nodes.token(__cs_token_t::member_point));
 
-                if (__branch == c_branch_type_t::c_sizeof)
+                if (__branch == c_branch_t::c_sizeof)
                     __node->append_expression(nodes.call_name(_T("SizeOf"), { }, false, __type));
                 else
                     __node->append_expression(nodes.call_name(_T("StackAlloc"), { __count }, false, __type));
@@ -299,7 +299,7 @@ namespace X_ROOT_NS::modules::lang_c {
             }
 
         private:
-            c_branch_type_t __branch;
+            c_branch_t __branch;
             ast_node_t *    __type = nullptr;
             ast_node_t *    __count = nullptr;
         };
@@ -313,7 +313,7 @@ namespace X_ROOT_NS::modules::lang_c {
 
         public:
             __unary_builder_t(ast_context_t & context, lang_ast_build_args_t & args)
-                : __super_t(context, args), __branch((c_branch_type_t)args.node_value)
+                : __super_t(context, args), __branch((c_branch_t)lang_branch_range_t(context.lang->get_id()).code(args.node_value))
             { }
 
             // Applies token: the operator.
@@ -335,7 +335,7 @@ namespace X_ROOT_NS::modules::lang_c {
 
                 ast_node_t * operand = __operand;
 
-                if (__branch == c_branch_type_t::c_deref)
+                if (__branch == c_branch_t::c_deref)
                 {
                     // *p: (p).Value ; the operand can be p++ : the group keeps it together: (p++).Value is the value that p
                     // pointed to before it moved. The group is the brackets and an expression.
@@ -365,7 +365,7 @@ namespace X_ROOT_NS::modules::lang_c {
             }
 
         private:
-            c_branch_type_t __branch;
+            c_branch_t __branch;
             ast_node_t *    __operand = nullptr;
         };
     }
@@ -383,7 +383,7 @@ namespace X_ROOT_NS::modules::lang_c {
             // Applies token.
             virtual void apply_token(token_t * token, ast_builder_apply_token_args_t & args) override
             {
-                if (token->value != c_ptr_member_token_value)
+                if (token->value != lang_token_range_t(this->__context.lang->get_id()).value(c_ptr_member_token_code))
                 {
                     __super_t::apply_token(token, args);
                     return;
@@ -415,17 +415,17 @@ namespace X_ROOT_NS::modules::lang_c {
     // Builds the ast node of a branch of c.
     ast_node_t * build_c_ast(ast_context_t & context, lang_ast_build_args_t & args)
     {
-        switch ((c_branch_type_t)args.node_value)
+        switch ((c_branch_t)lang_branch_range_t(context.lang->get_id()).code(args.node_value))
         {
-            case c_branch_type_t::c_deref:
-            case c_branch_type_t::c_address:
+            case c_branch_t::c_deref:
+            case c_branch_t::c_address:
                 return __unary_builder_t(context, args).build();
 
-            case c_branch_type_t::c_pointer_type_name:
+            case c_branch_t::c_pointer_type_name:
                 return __pointer_type_builder_t(context, args).build();
 
-            case c_branch_type_t::c_sizeof:
-            case c_branch_type_t::c_stackalloc:
+            case c_branch_t::c_sizeof:
+            case c_branch_t::c_stackalloc:
                 return __call_builder_t(context, args).build();
 
             default:

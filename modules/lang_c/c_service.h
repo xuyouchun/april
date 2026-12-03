@@ -17,7 +17,8 @@ namespace X_ROOT_NS::modules::lang_c {
         typedef lang_service_extension_t __super_t;
 
     public:
-        c_lang_service_t(lang_service_base_t * cs_service) : __super_t(cs_service) { }
+        c_lang_service_t(lang_service_base_t * cs_service, lang_id_t lang_id)
+            : __super_t(cs_service), __range(lang_id), __branches(lang_id) { }
 
         // lang_token_read_service_t
         virtual token_reader_t * create_token_reader(token_reader_context_t & context) override;
@@ -40,6 +41,10 @@ namespace X_ROOT_NS::modules::lang_c {
                                                     lang_ast_build_args_t & args) override;
 
         X_TO_STRING_IMPL(_T("c_lang_service_t"))
+
+    private:
+        lang_token_range_t  __range;        // The range of the values of the tokens of c.
+        lang_branch_range_t __branches;     // The range of the values of the branches of c.
     };
 
     ////////// ////////// ////////// ////////// //////////

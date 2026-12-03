@@ -63,19 +63,16 @@ namespace X_ROOT_NS::modules::lang_c {
         return pattern + _T("\n") + __c_pattern;
     }
 
-    // Returns the value of a node of c, or -1 when the name is not one of c.
-    analyze_node_value_t get_c_node_value(const string_t & name)
+    // Returns the branch of c of the name, or c_branch_t::__unknown__ when the name is not one of c.
+    c_branch_t find_c_branch(const string_t & name)
     {
-        if (name.compare(0, 2, _T("c_")) != 0)
-            return (analyze_node_value_t)-1;
-
-        return (analyze_node_value_t)(c_branch_type_t)X_ET(c_branch_type_t, name);
+        return (c_branch_t)X_ET(c_branch_t, name);
     }
 
     ////////// ////////// ////////// ////////// //////////
 
-    // C branch type.
-    X_BRANCH_ENUM_INFO(c_branch_type_t)
+    // C branch.
+    X_ENUM_INFO(c_branch_t)
 
         X_C(c_stmt,         _T("c_stmt"),       _T("statement"))
         X_C(c_deref,        _T("c_deref"),      _T("expression"))
@@ -84,7 +81,7 @@ namespace X_ROOT_NS::modules::lang_c {
         X_C(c_sizeof,       _T("c_sizeof"),     _T("expression"))
         X_C(c_stackalloc,   _T("c_stackalloc"), _T("expression"))
 
-    X_BRANCH_ENUM_INFO_END
+    X_ENUM_INFO_END
 
     ////////// ////////// ////////// ////////// //////////
 

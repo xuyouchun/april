@@ -79,10 +79,6 @@ namespace X_ROOT_NS::modules::lang_cs {
         // keywords: y...
         k_yield,
 
-        // The contextual keywords of the language lq (they are names in the code of cs).
-        k_select,       k_orderby,  k_group,    k_by,       k_let,      k_join,
-        k_on,           k_equals,   k_into,     k_ascending, k_descending,
-
         __keyword_end,
         //-------- ---------- ---------- ---------- ----------
         __operator_begin,

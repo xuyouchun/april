@@ -13,33 +13,39 @@ namespace X_ROOT_NS::modules::lang_lq {
     // Returns the patterns of the language: those of cs, with the patterns of lq.
     const string_t get_lq_analyze_pattern()
     {
-        string_t pattern = lang_cs::get_analyze_tree_pattern();
-
-        // The root of cs is not the root of lq.
-        size_t begin = pattern.find(_T("\n$:"));
-        _A(begin != string_t::npos);
-
-        size_t end = pattern.find(_T('\n'), begin + 1);
-        _A(end != string_t::npos);
-
-        pattern.erase(begin + 1, end - begin);
-
-        return pattern + _T("\n") + __lq_pattern;
+        return lang_cs::get_embedded_analyze_pattern(__lq_pattern);
     }
 
-    // Returns the value of a node of lq, or -1 when the name is not one of lq.
-    analyze_node_value_t get_lq_node_value(const string_t & name)
+    // Returns the branch of lq of the name, or lq_branch_t::__unknown__ when the name is not one of lq.
+    lq_branch_t find_lq_branch(const string_t & name)
     {
-        if (name.compare(0, 3, _T("lq_")) != 0)
-            return (analyze_node_value_t)-1;
+        return (lq_branch_t)X_ET(lq_branch_t, name);
+    }
 
-        return (analyze_node_value_t)(lq_branch_type_t)X_ET(lq_branch_type_t, name);
+    // Returns the token of lq of the name, or lq_token_t::__unknown__ when the name is not one of lq.
+    lq_token_t find_lq_token(const string_t & name)
+    {
+        return (lq_token_t)X_ET(lq_token_t, name);
     }
 
     ////////// ////////// ////////// ////////// //////////
 
-    // Lq branch type.
-    X_BRANCH_ENUM_INFO(lq_branch_type_t)
+    // Lq token.
+    #define __K(name)   X_C(k_##name, _T(#name))
+
+    X_ENUM_INFO(lq_token_t)
+
+        __K(select)     __K(orderby)  __K(group)    __K(by)     __K(let)    __K(join)
+        __K(on)         __K(equals)   __K(into)     __K(ascending)  __K(descending)
+
+    X_ENUM_INFO_END
+
+    #undef __K
+
+    ////////// ////////// ////////// ////////// //////////
+
+    // Lq branch.
+    X_ENUM_INFO(lq_branch_t)
 
         X_C(lq_query,       _T("lq_query"),     _T("query expression"))
         X_C(lq_from,        _T("lq_from"),      _T("from clause"))
@@ -52,7 +58,7 @@ namespace X_ROOT_NS::modules::lang_lq {
         X_C(lq_group,       _T("lq_group"),     _T("group clause"))
         X_C(lq_into,        _T("lq_into"),      _T("into clause"))
 
-    X_BRANCH_ENUM_INFO_END
+    X_ENUM_INFO_END
 
     ////////// ////////// ////////// ////////// //////////
 

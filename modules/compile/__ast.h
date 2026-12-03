@@ -197,6 +197,16 @@ namespace X_ROOT_NS::modules::compile {
 
     X_ENUM_END
 
+    // The range of the values of the branches of the grammar of a language that has branches of its own (the clauses of lq): see
+    // lang_value_range_t. The branches of cs are the values from `__user_defined__` of xbranch_value_t, they are fewer than the
+    // size of a range: the ranges of the other languages follow them.
+    struct lang_branch_range_t : lang_value_range_t
+    {
+        explicit lang_branch_range_t(lang_id_t lang_id)
+            : lang_value_range_t(lang_id, (int)xbranch_value_t::__user_defined__)
+        { }
+    };
+
     ////////// ////////// ////////// ////////// //////////
 
     #define __X_BRANCH_ENUM_ITEM(name)  \

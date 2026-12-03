@@ -57,6 +57,23 @@ namespace X_ROOT_NS::modules::lang_cs {
         return __cs_pattern;
     }
 
+    // Returns the patterns of a language that is embedded in cs: those of cs, with the patterns of the language. The root of cs is
+    // not the root of the language, its patterns have the root.
+    const string_t get_embedded_analyze_pattern(const char_t * patterns)
+    {
+        string_t pattern = __cs_pattern;
+
+        size_t begin = pattern.find(_T("\n$:"));
+        _A(begin != string_t::npos);
+
+        size_t end = pattern.find(_T('\n'), begin + 1);
+        _A(end != string_t::npos);
+
+        pattern.erase(begin + 1, end - begin);
+
+        return pattern + _T("\n") + patterns;
+    }
+
     ////////// ////////// ////////// ////////// //////////
 
     // Cs Branch type.
@@ -96,6 +113,10 @@ namespace X_ROOT_NS::modules::lang_cs {
         X_C(_operator,                  _T("_operator"), _T("operator"))
 
     X_BRANCH_ENUM_INFO_END
+
+    // The branches of the other languages are in the ranges that follow those of cs (see lang_branch_range_t).
+    static_assert((int)cs_branch_type_t::__end__ <= lang_branch_range_t::size + (int)xbranch_value_t::__user_defined__,
+                                    "the branches of cs have to be fewer than the size of the range of a language");
 
     ////////// ////////// ////////// ////////// //////////
 

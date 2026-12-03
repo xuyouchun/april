@@ -145,6 +145,7 @@ april_add_module(compile "modules/compile")
 april_add_module(core    "modules/core")
 april_add_module(lang_cs "modules/lang_cs")
 april_add_module(lang_lq "modules/lang_lq")
+april_add_module(lang_lm "modules/lang_lm")
 april_add_module(lang_c  "modules/lang_c")
 april_add_module(rtlib   "modules/rtlib")
 april_add_module(exec    "modules/exec")
@@ -256,7 +257,7 @@ endif()
 # --end-group on Linux so cross-archive references never depend on ordering.
 set(APRIL_MODULE_LIBS
     global common algorithm arch os lib
-    mm compile core lang_cs lang_lq lang_c rtlib exec rt native
+    mm compile core lang_cs lang_lq lang_lm lang_c rtlib exec rt native
 )
 
 # libffi: the calls of the functions of the dynamic libraries of C (DllImport, modules/rtlib/native_call.cpp).
@@ -300,7 +301,7 @@ if(APRIL_SHARED_MODULES)
     endfunction()
 
     april_add_shared(april_base     global common algorithm arch os lib mm)
-    april_add_shared(april_compiler core compile lang_cs lang_lq lang_c)
+    april_add_shared(april_compiler core compile lang_cs lang_lq lang_lm lang_c)
     april_add_shared(april_runtime  rt rtlib)
 
     april_add_shared(april_exec     exec)
@@ -375,6 +376,26 @@ add_custom_command(
 target_sources(lang_lq_objects PRIVATE "${__lq_csec_file}")
 set_source_files_properties("${__lq_csec_file}" PROPERTIES HEADER_FILE_ONLY TRUE)
 target_include_directories(lang_lq_objects PRIVATE "${__lq_csec_dir}")
+
+# lang_lm: text.src -> text.csec (the patterns of the constructs of Loom)
+
+set(__lm_csec_dir  "${CMAKE_BINARY_DIR}/generated/lang_lm")
+set(__lm_csec_file "${__lm_csec_dir}/text.csec")
+
+add_custom_command(
+    OUTPUT "${__lm_csec_file}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${__lm_csec_dir}"
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/tools/text2cpp.py"
+            "${CMAKE_SOURCE_DIR}/modules/lang_lm/text.src" "${__lm_csec_file}"
+    DEPENDS "${CMAKE_SOURCE_DIR}/modules/lang_lm/text.src"
+            "${CMAKE_SOURCE_DIR}/tools/text2cpp.py"
+    COMMENT "Generating lang_lm/text.csec"
+    VERBATIM
+)
+
+target_sources(lang_lm_objects PRIVATE "${__lm_csec_file}")
+set_source_files_properties("${__lm_csec_file}" PROPERTIES HEADER_FILE_ONLY TRUE)
+target_include_directories(lang_lm_objects PRIVATE "${__lm_csec_dir}")
 
 # lang_c: text.src -> text.csec (the patterns of the statement of c)
 

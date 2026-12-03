@@ -17,15 +17,28 @@ namespace X_ROOT_NS::modules::lang_lq {
     // Returns the patterns of the language: those of cs, with the patterns of lq.
     const string_t get_lq_analyze_pattern();
 
-    // Returns the value of a node of lq, or -1 when the name is not one of lq.
-    analyze_node_value_t get_lq_node_value(const string_t & name);
+    ////////// ////////// ////////// ////////// //////////
+
+    // The contextual keywords of lq: names in the code of cs, keywords in a query. The codes are numbered by lq alone (1, 2,
+    // ...): the value of a token is its code in the range of the language (lang_token_range_t), lq does not know the codes
+    // of the other languages.
+    X_ENUM_(lq_token_t, sizeof(int16_t))
+
+        k_select,   k_orderby,  k_group,    k_by,       k_let,      k_join,
+        k_on,       k_equals,   k_into,     k_ascending, k_descending,
+
+    X_ENUM_END
+
+    // Returns the token of lq of the name, or lq_token_t::__unknown__ when the name is not one of lq.
+    lq_token_t find_lq_token(const string_t & name);
 
     ////////// ////////// ////////// ////////// //////////
 
-    // The branches of lq: their values are after those of cs.
-    X_BRANCH_ENUM(lq_branch_type_t)
+    // The branches of the grammar of lq. The codes are numbered by lq alone (1, 2, ...): the value of a branch is its code in
+    // the range of the language (lang_branch_range_t).
+    X_ENUM_(lq_branch_t, sizeof(int16_t))
 
-        lq_query = __user_defined__ + 512,
+        lq_query,
 
         lq_from,
 
@@ -45,13 +58,10 @@ namespace X_ROOT_NS::modules::lang_lq {
 
         lq_into,
 
-    X_BRANCH_ENUM_END
+    X_ENUM_END
 
-    // Returns whether the value is one of the branches of lq.
-    X_INLINE bool is_lq_branch(analyze_node_value_t value)
-    {
-        return (long)value >= (long)lq_branch_type_t::lq_query;
-    }
+    // Returns the branch of lq of the name, or lq_branch_t::__unknown__ when the name is not one of lq.
+    lq_branch_t find_lq_branch(const string_t & name);
 
     ////////// ////////// ////////// ////////// //////////
 

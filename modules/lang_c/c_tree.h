@@ -17,18 +17,17 @@ namespace X_ROOT_NS::modules::lang_c {
     // Returns the patterns of the language: those of cs, with the patterns of c.
     const string_t get_c_analyze_pattern();
 
-    // Returns the value of a node of c, or -1 when the name is not one of c.
-    analyze_node_value_t get_c_node_value(const string_t & name);
-
-    // The token -> of c: p->x is p.Value.x. Its value is not one of the tokens of cs.
-    const token_value_t c_ptr_member_token_value = 4096;
+    // The token -> of c: p->x is p.Value.x. Its code is 1: the value of the token is its code in the range of the language
+    // (lang_token_range_t), it is not one of the tokens of cs.
+    const int c_ptr_member_token_code = 1;
 
     ////////// ////////// ////////// ////////// //////////
 
-    // The branches of c: their values are after those of cs, and those of lq.
-    X_BRANCH_ENUM(c_branch_type_t)
+    // The branches of the grammar of c. The codes are numbered by c alone (1, 2, ...): the value of a branch is its code in
+    // the range of the language (lang_branch_range_t).
+    X_ENUM_(c_branch_t, sizeof(int16_t))
 
-        c_stmt = __user_defined__ + 1024,
+        c_stmt,
 
         c_deref,
 
@@ -40,13 +39,10 @@ namespace X_ROOT_NS::modules::lang_c {
 
         c_stackalloc,
 
-    X_BRANCH_ENUM_END
+    X_ENUM_END
 
-    // Returns whether the value is one of the branches of c.
-    X_INLINE bool is_c_branch(analyze_node_value_t value)
-    {
-        return (long)value >= (long)c_branch_type_t::c_stmt;
-    }
+    // Returns the branch of c of the name, or c_branch_t::__unknown__ when the name is not one of c.
+    c_branch_t find_c_branch(const string_t & name);
 
     ////////// ////////// ////////// ////////// //////////
 

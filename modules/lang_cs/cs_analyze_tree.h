@@ -23,6 +23,10 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     const char_t * get_analyze_tree_pattern();
 
+    // Returns the patterns of a language that is embedded in cs: those of cs, with the patterns of the language (that have
+    // its root).
+    const string_t get_embedded_analyze_pattern(const char_t * patterns);
+
     ////////// ////////// ////////// ////////// //////////
 
     X_BRANCH_ENUM(cs_branch_type_t)
