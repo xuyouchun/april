@@ -196,6 +196,7 @@ the others are errors.
 | AP3220 | error | `tuple_item_name_invalid` | "%1%" cannot be the name of an item of a tuple |
 | AP3230 | error | `type_not_found` | type "%1%" is not found |
 | AP3231 | error | `label_not_found` | label "%1%" is not found |
+| AP3232 | error | `generic_nesting_too_deep` | the generic type "%1%" is nested more than %2% levels deep: a generic type that makes an instance of itself with a growing argument has no end |
 | AP3300 | error | `assembly_reference_itself` | assembly "%1%" references itself |
 | AP3301 | error | `assembly_circular_reference` | assembly "%1%" has a circular reference |
 | AP3302 | error | `assembly_not_found` | assembly "%1%" is not found |

@@ -628,6 +628,9 @@ namespace X_ROOT_NS::modules::core {
         // Label not found.
         label_not_found = 3231,
 
+        // A generic type is nested too deep: a generic type that makes an instance of itself with a growing argument has no end.
+        generic_nesting_too_deep = 3232,
+
     X_ENUM_END
 
     //-------- ---------- ---------- ---------- ----------
@@ -5091,6 +5094,13 @@ namespace X_ROOT_NS::modules::core {
 
         // Type arguments.
         type_collection_t args;
+
+        // The depth of the generic types in this one: Int32 has 0, Box<Int32> has 1, Box<Pair<Int32, Int32>> has 2 (set by xpool_t).
+        uint16_t nesting = 1;
+
+        // The deepest generic type that the compiler makes: a type that has a member that gives a type of itself with a growing argument
+        // (Box<T> has Box<Pair<K, T>> Wrap<K>()) makes instances without end, and the compiler runs out of memory.
+        static const uint16_t max_nesting = 32;
 
         // Returns gtype.
         virtual gtype_t this_gtype() _NE override final { return gtype_t::generic; }

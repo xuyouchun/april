@@ -133,6 +133,16 @@ internal sealed class ParallelRange
             return __break;
     }
 
+    // An iteration threw: the loop does not begin more iterations.
+    internal Void Fail(Exception e)
+    {
+        lock (this)
+        {
+            Failed = true;
+            Errors.Add(e);
+        }
+    }
+
     internal Boolean ShouldExit(Int64 index)
     {
         lock (this)
@@ -231,6 +241,13 @@ public static class Parallel
 
     private static ParallelLoopResult Run(ParallelRange range, Int32 fromInclusive, Int32 toExclusive, ParallelOptions options)
     {
+        return Run(range, range.Work, fromInclusive, toExclusive, options);
+    }
+
+    // `work` is what each worker runs (it takes iterations from the range until there is none).
+    internal static ParallelLoopResult Run(ParallelRange range, Delegate<Void> work, Int32 fromInclusive, Int32 toExclusive,
+                                           ParallelOptions options)
+    {
         if (options.CancellationToken.IsCancellationRequested)
             throw new OperationCanceledException();
 
@@ -246,13 +263,12 @@ public static class Parallel
         Int32 degree = options.MaxDegreeOfParallelism > 0? options.MaxDegreeOfParallelism : Environment.ProcessorCount;
         Int32 helpers = (count < degree? count : degree) - 1;
 
-        Delegate<Void> work = range.Work;
         Task[] tasks = new Task[helpers];
 
         for (Int32 k = 0; k < helpers; k++)
             tasks[k] = Task.Run(work);
 
-        range.Work();
+        work();
 
         for (Int32 k = 0; k < helpers; k++)
             tasks[k].Wait();
@@ -265,6 +281,42 @@ public static class Parallel
 
         Int64 lowest = range.LowestBreak();
         return new ParallelLoopResult(!range.Stopped && lowest < 0, lowest);
+    }
+
+    // A loop with a state for each worker: localInit makes it when the worker begins, body(index, loop, local) returns the new one, and
+    // localFinally(local) runs when the worker ends (it may run in several threads at the same time: it has to be safe, for example to
+    // merge the state into a total with a lock).
+    public static ParallelLoopResult For<TLocal>(Int32 fromInclusive, Int32 toExclusive, Delegate<TLocal> localInit,
+                                                 Delegate<TLocal, Int32, ParallelLoopState, TLocal> body, Delegate<Void, TLocal> localFinally)
+    {
+        return For<TLocal>(fromInclusive, toExclusive, new ParallelOptions(), localInit, body, localFinally);
+    }
+
+    public static ParallelLoopResult For<TLocal>(Int32 fromInclusive, Int32 toExclusive, ParallelOptions options,
+                                                 Delegate<TLocal> localInit, Delegate<TLocal, Int32, ParallelLoopState, TLocal> body,
+                                                 Delegate<Void, TLocal> localFinally)
+    {
+        ParallelRange range = new ParallelRange();
+        LocalWorker<TLocal> worker = new LocalWorker<TLocal>(range, localInit, body, localFinally);
+
+        return Run(range, worker.Work, fromInclusive, toExclusive, options);
+    }
+
+    public static ParallelLoopResult ForEach<T, TLocal>(IEnumerable<T> source, Delegate<TLocal> localInit,
+                                                        Delegate<TLocal, T, ParallelLoopState, TLocal> body, Delegate<Void, TLocal> localFinally)
+    {
+        return ForEach<T, TLocal>(source, new ParallelOptions(), localInit, body, localFinally);
+    }
+
+    public static ParallelLoopResult ForEach<T, TLocal>(IEnumerable<T> source, ParallelOptions options, Delegate<TLocal> localInit,
+                                                        Delegate<TLocal, T, ParallelLoopState, TLocal> body, Delegate<Void, TLocal> localFinally)
+    {
+        ForEachLocalState<T, TLocal> state = new ForEachLocalState<T, TLocal>();
+        state.Items = Copy(source);
+        state.Body = body;
+
+        Delegate<TLocal, Int32, ParallelLoopState, TLocal> run = state.Run;
+        return For<TLocal>(0, state.Items.Count, options, localInit, run, localFinally);
     }
 
     // Runs body(item) for each item.
@@ -322,6 +374,80 @@ public static class Parallel
 
         Delegate<Void, Int32> run = state.Run;
         For(0, actions.Length, options, run);
+    }
+}
+
+// A worker of a loop that has a state for each worker.
+internal sealed class LocalWorker<TLocal>
+{
+    private ParallelRange __range;
+    private Delegate<TLocal> __init;
+    private Delegate<TLocal, Int32, ParallelLoopState, TLocal> __body;
+    private Delegate<Void, TLocal> __finally;
+
+    internal LocalWorker(ParallelRange range, Delegate<TLocal> init, Delegate<TLocal, Int32, ParallelLoopState, TLocal> body,
+                         Delegate<Void, TLocal> localFinally)
+    {
+        __range = range;
+        __init = init;
+        __body = body;
+        __finally = localFinally;
+    }
+
+    internal Void Work()
+    {
+        // A worker that finds no iteration makes no state.
+        Int32 index = __range.Take();
+        if (index < 0)
+            return;
+
+        ParallelLoopState state = new ParallelLoopState(__range);
+        TLocal local;
+
+        try
+        {
+            local = __init();
+        }
+        catch (Exception e)
+        {
+            __range.Fail(e);
+            return;
+        }
+
+        try
+        {
+            while (index >= 0)
+            {
+                state.Begin(index);
+                local = __body(index, state, local);
+                index = __range.Take();
+            }
+        }
+        catch (Exception e)
+        {
+            __range.Fail(e);
+        }
+
+        // The state is given back, also when the loop failed or stopped.
+        try
+        {
+            __finally(local);
+        }
+        catch (Exception e)
+        {
+            __range.Fail(e);
+        }
+    }
+}
+
+internal sealed class ForEachLocalState<T, TLocal>
+{
+    internal List<T> Items;
+    internal Delegate<TLocal, T, ParallelLoopState, TLocal> Body;
+
+    internal TLocal Run(Int32 index, ParallelLoopState state, TLocal local)
+    {
+        return Body(Items[index], state, local);
     }
 }
 

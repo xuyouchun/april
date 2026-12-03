@@ -3,6 +3,7 @@
 #include <algorithm.h>
 #include "utils.h"
 #include <boost/lexical_cast.hpp>
+#include <chrono>       // TEMP-TIMING
 
 namespace X_ROOT_NS::modules::compile {
 
@@ -831,7 +832,7 @@ namespace X_ROOT_NS::modules::compile {
     // Reads token.
     string_t analyze_tree_builder_t::__read_token(string_t & out_tag)
     {
-        stringstream_t ss;
+        string_t s;
         bool flag_assigned = false;
 
         while (true)
@@ -841,15 +842,15 @@ namespace X_ROOT_NS::modules::compile {
             {
                 if (*++__p == _T('\0'))
                     throw _E(__e_t::format_error);
-                ss << *__p++;
+                s.push_back(*__p++);
             }
             else if (c == _T(':'))
             {
                 if (flag_assigned)
-                    throw __FF(_T("multipy flags of \"%1%\""), ss.str());
+                    throw __FF(_T("multipy flags of \"%1%\""), s);
 
                 flag_assigned = true;
-                out_tag = ss.str();
+                out_tag = std::move(s);
 
                 if (out_tag.length() == 0)
                     throw __F(_T("empty token flag"));
@@ -857,7 +858,7 @@ namespace X_ROOT_NS::modules::compile {
                 if (al::is_whitespace(*++__p))
                     throw __FF(_T("unexpected empty char after flag \"%1%\""), out_tag);
 
-                ss = stringstream_t();
+                s.clear();
             }
             else if (is_analyze_tree_token_end(c))
             {
@@ -865,16 +866,14 @@ namespace X_ROOT_NS::modules::compile {
             }
             else
             {
-                ss << *__p++;
+                s.push_back(*__p++);
             }
         }
-
-        string_t s = ss.str();
 
         if (s.length() == 0)
             throw _E(__e_t::format_error, _T("format error: empty token name"));
 
-        return std::move(s);
+        return s;
     }
 
     // Reads branch.
@@ -2138,8 +2137,11 @@ namespace X_ROOT_NS::modules::compile {
         analyze_tree_build_context_t * build_context
                 = memory_t::new_obj<analyze_tree_build_context_t>(memory, memory);
 
+        auto __t0 = std::chrono::steady_clock::now();   // TEMP-TIMING
         analyze_tree_builder_t builder(build_context, pattern, provider);
         analyze_root_node_t * root = builder.build();
+        if (getenv("APRIL_TIME_PATTERN"))               // TEMP-TIMING
+            fprintf(stderr, "build=%.3fms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - __t0).count());   // TEMP-TIMING
 
         std::vector<analyze_node_t *> nodes({ root });
         analyze_normal_path_node_t * path_node = build_context->

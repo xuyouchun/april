@@ -66,6 +66,10 @@
         </file>
 
         <file>
+            <path>Threading/Loom/*.cs</path>
+        </file>
+
+        <file>
             <path>Collections/Concurrent/*.cs</path>
         </file>
 

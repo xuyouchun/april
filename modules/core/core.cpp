@@ -96,6 +96,9 @@ namespace X_ROOT_NS::modules::core {
         // Label not found.
         X_D(label_not_found, _T("label \"%1%\" is not found"))
 
+        // A generic type is nested too deep.
+        X_D(generic_nesting_too_deep, _T("the generic type \"%1%\" is nested more than %2% levels deep: a generic type that makes an instance of itself with a growing argument has no end"))
+
     X_ENUM_INFO_END
 
     //-------- ---------- ---------- ---------- ----------
@@ -7812,6 +7815,25 @@ namespace X_ROOT_NS::modules::core {
         // Do nothing.
     }
 
+    // Returns the depth of the generic types in a type (0 for a type that is not generic).
+    static uint16_t __generic_nesting_of(type_t * type)
+    {
+        if (type == nullptr)
+            return 0;
+
+        switch (type->this_gtype())
+        {
+            case gtype_t::generic:
+                return ((generic_type_t *)type)->nesting;
+
+            case gtype_t::array:
+                return __generic_nesting_of(((array_type_t *)type)->base_type);
+
+            default:
+                return 0;
+        }
+    }
+
     // Creates a new generic type.
     generic_type_t * xpool_t::new_generic_type(general_type_t * template_,
                                        xtype_collection_t & types, type_t * host_type)
@@ -7825,6 +7847,20 @@ namespace X_ROOT_NS::modules::core {
         {
             type = memory_t::new_obj<generic_type_t>(memory, template_,
                                     (const type_collection_t &)types, host_type);
+
+            uint16_t deepest = __generic_nesting_of(host_type);
+            for (type_t * arg_type : type->args)
+                deepest = std::max(deepest, __generic_nesting_of(arg_type));
+
+            type->nesting = deepest + 1;
+
+            // Stop before the type is kept: a type that makes an instance of itself with a growing argument has no end.
+            if (type->nesting > generic_type_t::max_nesting)
+            {
+                throw _ED(compile_error_code_t::generic_nesting_too_deep,
+                                                template_->name, (int)generic_type_t::max_nesting);
+            }
+
             generic_type_cache->set(key, type);
 
             append_new_type(type);

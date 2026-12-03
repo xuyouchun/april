@@ -11489,10 +11489,26 @@ namespace X_ROOT_NS::modules::compile {
         return has;
     }
 
-    // Returns whether the expression is the target of an assignment (x = ..., x += ..., x++).
+    // Returns whether the expression is the target of an assignment (x = ..., x += ..., x++), or the argument
+    // of a ref / out param (F(ref x)): the callee writes it.
     static bool __is_written_target(expression_t * exp)
     {
         expression_t * parent = exp->parent;
+
+        if (__arguments_expression_base_t * call = dynamic_cast<__arguments_expression_base_t *>(parent))
+        {
+            if (arguments_t * arguments = call->arguments())
+            {
+                for (argument_t * argument : *arguments)
+                {
+                    if (argument->expression == exp)
+                        return argument->atype == param_type_t::ref || argument->atype == param_type_t::out;
+                }
+            }
+
+            return false;
+        }
+
         op_expression_base_t * op_exp = dynamic_cast<op_expression_base_t *>(parent);
         if (op_exp == nullptr)
             return false;
