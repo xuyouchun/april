@@ -6127,7 +6127,9 @@ namespace X_ROOT_NS::modules::compile {
                     // environment.
                     method_t * lambda = dynamic_cast<method_t *>(method);
 
-                    if (lambda != nullptr && lambda->lambda_env_new != nullptr)
+                    if (lambda != nullptr && lambda->is_lambda && ctx.statement_ctx.method == lambda && lambda->lambda_env_type != nullptr)
+                        pool.append<x_push_this_ref_xil_t>();       // A call of the function by itself: this is the environment.
+                    else if (lambda != nullptr && lambda->lambda_env_new != nullptr)
                         lambda->lambda_env_new->compile(ctx, pool);
                     else
                         __push_member_owner(ctx, pool);
@@ -6256,6 +6258,69 @@ namespace X_ROOT_NS::modules::compile {
                     __try_append_convert_xil(pool, direct->get_type(), env);
                 else
                     __try_pop_empty_for_method(ctx, pool, direct, this);
+
+                return;
+            }
+
+            // The calls that have no delegate: a call of the function by itself (the object is the environment), a call before its
+            // declaration (the environment is made here, from the variables that it uses), a call in another function of a function
+            // that is declared later.
+            method_t * function = local->function_method_of != nullptr? local->function_method_of(local->direct_source) : nullptr;
+            method_t * current = ctx.statement_ctx.method;
+            bool by_itself = function != nullptr && current == function;
+            bool outside = function != nullptr && current != nullptr && current->is_lambda && !by_itself
+                            && local->owner_method != current && local->cell_value == nullptr;
+
+            if (function != nullptr && (by_itself || outside || this->forward_local_call))
+            {
+                if (function->lambda_state_method != nullptr && current != nullptr && current->is_lambda && !by_itself)
+                    __Failed("the local function '%1%' is called before its declaration, in an iterator or a method that awaits: it is not supported", local->name);
+
+                // A function that uses variables, called in another function: its environment is made from the variables that the
+                // environment of this one has (it has them: see lambda_ast_node_t::collect_forward_names).
+                std::vector<std::pair<name_expression_t *, variable_t *>> swapped;
+
+                if (outside && function->lambda_env_new != nullptr)
+                {
+                    if (function->lambda_env_new->this_family() != expression_family_t::new_)
+                        __Failed("the local function '%1%' cannot be called in another function before its declaration", local->name);
+
+                    // The object of the callee is the one that the environment of this function has (the push of this loads it).
+                    if (function->lambda_this_field != nullptr && current->lambda_this_field == nullptr)
+                        __Failed("the local function '%1%' uses the members of the object, it cannot be called in this function before its declaration", local->name);
+
+                    arguments_t * env_args = ((new_expression_t *)function->lambda_env_new)->arguments();
+                    for (argument_t * argument : *env_args)
+                    {
+                        expression_t * arg = argument->expression;
+                        name_expression_t * arg_name = arg != nullptr && arg->this_family() == expression_family_t::name?
+                                                                                    (name_expression_t *)arg : nullptr;
+                        variable_t * replacement = nullptr;
+
+                        if (arg != nullptr && arg->this_family() == expression_family_t::this_)
+                            continue;
+
+                        for (auto & item : current->lambda_variable_map)
+                        {
+                            if (arg_name != nullptr && item.first == arg_name->variable)
+                                replacement = item.second;
+                        }
+
+                        if (replacement == nullptr)
+                            __Failed("the local function '%1%' uses variables that are declared after the function that calls it", local->name);
+
+                        swapped.push_back({ arg_name, arg_name->variable });
+                        arg_name->variable = replacement;
+                    }
+                }
+
+                variable_t * saved = variable;
+                this->set_method(function);
+                __compile_method(ctx, pool, env);
+                this->set_variable(saved);
+
+                for (auto & item : swapped)
+                    item.first->variable = item.second;
 
                 return;
             }

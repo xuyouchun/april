@@ -424,7 +424,7 @@ $defination_st:
 
 # Local function: int Square(int x) => x * x; , void Log(string message) { ... } . It is a variable that holds a lambda, a delegate that
 # is the type of the function (see the builder, ast_builder.cpp): it has no static, it is static when it uses no variable and no member of the object.
-$local_function_st: ret:$type_name name \( $params? \) $method_body ;
+$local_function_st: $attributes ret:$type_name name \( $params? \) $method_body ;
 
 # Deconstruction that declares variables: (int Number, string Str) = tuple; . Each item has a type (var too) and a name.
 $deconstruct_st: $tuple_args = $expression \; ;

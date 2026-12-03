@@ -297,6 +297,7 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     __Builder(local_function_st)
 
+        ast_node_t * __attributes = nullptr;
         ast_node_t * __ret = nullptr;
         ast_node_t * __params = nullptr;
         ast_node_t * __body = nullptr;

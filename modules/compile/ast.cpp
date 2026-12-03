@@ -755,6 +755,9 @@ namespace X_ROOT_NS::modules::compile {
             _T("IEnumerator<T>"))
 
         // The method that waits with await cannot be made.
+        // A local function is called before its declaration, in an iterator or a method that awaits.
+        X_D(local_function_called_early, _T("the local function \"%1%\" is called before its declaration, in a lambda of an iterator or of a method that awaits: it has to be declared before the lambda"))
+
         X_D(await_not_supported, _T("the await of \"%1%\" is not supported: %2%"))
 
         // ---- AP5300 - AP5399: expressions.
@@ -3597,6 +3600,27 @@ namespace X_ROOT_NS::modules::compile {
         return this;
     }
 
+    // The local functions of a block are defined before its statements are walked: a call before the declaration sees them.
+    static void __predefine_local_functions(ast_walk_context_t & context, ast_node_t * node, int depth = 0)
+    {
+        if (node == nullptr || depth > 3)
+            return;
+
+        for (size_t index = 0, count = node->child_count(); index < count; index++)
+        {
+            ast_node_t * child = node->child_at(index);
+            defination_st_ast_node_t * definition = dynamic_cast<defination_st_ast_node_t *>(child);
+
+            if (definition != nullptr)
+            {
+                if (definition->is_local_function)
+                    definition->predefine_local_function(context);
+            }
+            else if (child != nullptr && dynamic_cast<statement_t *>(child) == nullptr)
+                __predefine_local_functions(context, child, depth + 1);
+        }
+    }
+
     // Walks this node.
     bool method_body_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
@@ -3604,6 +3628,7 @@ namespace X_ROOT_NS::modules::compile {
         {
             case walk_step_t::default_:
                 this->variable_region = context.current_region();
+                __predefine_local_functions(context, this);
                 if (__super_t::on_walk(context, step, tag))
                 {
                     this->__delay(context, walk_step_t::post_analysis);
@@ -7836,16 +7861,13 @@ namespace X_ROOT_NS::modules::compile {
                 // itself). The lambda shares the variable with the statement (the variable has a cell: the lambda is made before it has a value).
                 if (this->is_local_function)
                 {
-                    variable_defination_t vd(this->__context, context, (defination_statement_t *)this);
+                    this->predefine_local_function(context);
 
+                    // The declaration is reached: the calls after it are the calls of the delegate.
                     for (defination_statement_item_t * var_item : this->items)
                     {
-                        var_item->is_local_function = true;
-
-                        type_name_t * declared = var_item->type_name != nullptr?
-                                var_item->type_name : __to_eobject<type_name_t *>(__type_name__);
-
-                        __define_variable(context, vd, var_item, declared);
+                        if (var_item->variable != nullptr)
+                            var_item->variable->function_pending = false;
                     }
                 }
 
@@ -7872,6 +7894,35 @@ namespace X_ROOT_NS::modules::compile {
     }
 
     static bool __method_has_lambda(method_t * method);
+
+    // Defines the variables of a local function, once.
+    void defination_st_ast_node_t::predefine_local_function(ast_walk_context_t & context)
+    {
+        variable_defination_t vd(this->__context, context, (defination_statement_t *)this);
+
+        for (defination_statement_item_t * var_item : this->items)
+        {
+            var_item->is_local_function = true;
+            if (var_item->variable != nullptr)
+                continue;
+
+            type_name_t * declared = var_item->type_name != nullptr?
+                    var_item->type_name : __to_eobject<type_name_t *>(__type_name__);
+
+            __define_variable(context, vd, var_item, declared);
+
+            if (var_item->variable != nullptr)
+            {
+                var_item->variable->function_pending = true;
+                var_item->variable->function_unanalyzed = true;
+                var_item->variable->function_position = this->code_unit != nullptr? this->code_unit->s : nullptr;
+
+                lambda_ast_node_t * lambda = dynamic_cast<lambda_ast_node_t *>(var_item->expression);
+                if (lambda != nullptr)
+                    lambda->set_function_variable(var_item->variable);
+            }
+        }
+    }
 
     // Defines the variable of an item.
     void defination_st_ast_node_t::__define_variable(ast_walk_context_t & context, variable_defination_t & vd,
@@ -8014,6 +8065,8 @@ namespace X_ROOT_NS::modules::compile {
             if (var_item->variable == nullptr)
                 continue;
 
+            var_item->variable->function_unanalyzed = false;
+
             // ref Int32 r = ref x; : r is another name of the variable x, nothing is assigned.
             if (this->is_ref)
             {
@@ -8058,14 +8111,6 @@ namespace X_ROOT_NS::modules::compile {
                 set_ref_alias(var_item->variable, aliased);
                 var_item->expression = nullptr;
                 continue;
-            }
-
-            // A local function: the calls of it may call the method of its lambda (when the lambda has no environment).
-            if (this->is_local_function)
-            {
-                lambda_ast_node_t * lambda = dynamic_cast<lambda_ast_node_t *>(var_item->expression);
-                if (lambda != nullptr)
-                    lambda->set_function_variable(var_item->variable);
             }
 
             // An item of a tuple: the variable that holds it has its type now.
@@ -10127,6 +10172,9 @@ namespace X_ROOT_NS::modules::compile {
             context.checked_mode = this->checked? 1 : 2;
 
         this->variable_region = context.current_region();
+        if ((walk_step_t)step == walk_step_t::default_)
+            __predefine_local_functions(context, this);
+
         bool r = __super_t::on_walk(context, step, tag);
 
         context.checked_mode = saved;
@@ -11178,6 +11226,85 @@ namespace X_ROOT_NS::modules::compile {
         __decide_static();
     }
 
+    // The names of the variables of the method that a local function that is declared later uses, and the ones that the local functions that
+    // it calls use (the lambda that calls it makes its environment, so it has them too).
+    void lambda_ast_node_t::collect_forward_names(variable_region_t * region, method_t * outer, std::vector<name_t> & names,
+                                                  std::vector<lambda_ast_node_t *> & visited)
+    {
+        if (std::find(visited.begin(), visited.end(), this) != visited.end())
+            return;
+
+        visited.push_back(this);
+
+        std::vector<expression_t *> used;
+        __collect_expressions(this->child_at(__body__), used);
+        __collect_expressions(this->child_at(__expression__), used);
+
+        params_t * typed_params = __to_eobject<params_t *>(__params__);
+
+        auto is_param = [&](name_t used_name) {
+            for (name_t param_name : __param_names)
+            {
+                if (param_name == used_name)
+                    return true;
+            }
+
+            if (typed_params != nullptr)
+            {
+                for (param_t * param : *typed_params)
+                {
+                    if (param->name == used_name)
+                        return true;
+                }
+            }
+
+            return false;
+        };
+
+        for (expression_t * exp : used)
+        {
+            if (exp->this_family() != expression_family_t::name)
+                continue;
+
+            name_t used_name = ((name_expression_t *)exp)->name;
+            if (used_name.empty() || is_param(used_name))
+                continue;
+
+            bool outer_param = false;
+            if (outer->params != nullptr)
+            {
+                for (param_t * param : *outer->params)
+                    outer_param = outer_param || param->name == used_name;
+            }
+
+            for (name_t outer_name : outer->lambda_captured_names)
+                outer_param = outer_param || outer_name == used_name;
+
+            variable_t * variable = region->get(used_name);
+            bool local = variable != nullptr
+                && (variable->this_type() == variable_type_t::local || variable->this_type() == variable_type_t::param);
+
+            if (!local && !outer_param)
+                continue;
+
+            // A local function that is declared later: the one that calls it needs what it uses; one that is not, is a variable.
+            if (variable != nullptr && variable->this_type() == variable_type_t::local)
+            {
+                local_variable_t * function = (local_variable_t *)variable;
+                if (function->function_method_of != nullptr)
+                {
+                    if (function->direct_source != (void *)this)
+                        ((lambda_ast_node_t *)function->direct_source)->collect_forward_names(region, outer, names, visited);
+
+                    continue;
+                }
+            }
+
+            if (std::find(names.begin(), names.end(), used_name) == names.end())
+                names.push_back(used_name);
+        }
+    }
+
     // A lambda of an instance method that uses nothing of its method (no variable, no member of the object) is a static method: the body
     // is analyzed, the names are known. (It is called directly when it is a local function, and a delegate of it needs no object.)
     void lambda_ast_node_t::__decide_static()
@@ -11231,6 +11358,19 @@ namespace X_ROOT_NS::modules::compile {
 
                 case expression_family_t::function: {
                     function_expression_t * call = (function_expression_t *)exp;
+
+                    // A call of another local function that is not a static method (yet): it may need the object.
+                    if (call->get_ftype() == function_expression_type_t::variable && call->get_variable() != nullptr
+                            && call->get_variable()->this_type() == variable_type_t::local)
+                    {
+                        local_variable_t * called_local = (local_variable_t *)call->get_variable();
+                        method_t * called_method = called_local->function_method_of != nullptr?
+                                                called_local->function_method_of(called_local->direct_source) : nullptr;
+
+                        if (called_method != nullptr && called_method != (method_t *)method && !called_method->is_static())
+                            return;
+                    }
+
                     if (call->get_ftype() == function_expression_type_t::method)
                     {
                         method_t * called = dynamic_cast<method_t *>(call->get_method());
@@ -11847,6 +11987,71 @@ namespace X_ROOT_NS::modules::compile {
                 if (!local && !outer_param)
                     continue;
 
+                // A local function that is called (and is not used as a value) is not a captured variable when it is the one that this
+                // lambda is (the call is a call of the method of the object that is the environment), or when it is declared later (the
+                // call is a call of its method).
+                if (variable != nullptr && variable->this_type() == variable_type_t::local
+                        && ((local_variable_t *)variable)->function_method_of != nullptr)
+                {
+                    local_variable_t * function = (local_variable_t *)variable;
+                    bool self = function == __function_variable;
+
+                    // The method of the function that is called (its environment is made by the call, from the environment of this lambda).
+                    method_t * function_method = function->function_method_of(function->direct_source);
+
+                    // (Not in a state machine: the method of a lambda in it is not called directly.)
+                    bool in_state = ((method_t *)outer)->iterator_info != nullptr || ((method_t *)outer)->lambda_state_method != nullptr;
+
+                    if (self || (!in_state && (function->function_pending || function_method != nullptr)))
+                    {
+                        // Every use of the name is the name of a call; for the function itself, the calls are not those of a lambda in it.
+                        bool calls_only = true;
+                        for (expression_t * use : __used)
+                        {
+                            if (use->this_family() != expression_family_t::name || ((name_expression_t *)use)->name != used_name)
+                                continue;
+
+                            bool called = false;
+                            for (expression_t * other : __used)
+                            {
+                                called = called || (other->this_family() == expression_family_t::function
+                                                    && ((function_expression_t *)other)->namex == use);
+                            }
+
+                            bool own = std::find(__own.begin(), __own.end(), use) != __own.end();
+                            calls_only = calls_only && called && (own || !self);
+                        }
+
+                        if (calls_only)
+                        {
+                            __function_names.push_back(used_name);
+
+                            // A function that is declared later and uses variables: the call makes its environment, from this one.
+                            if (!self)
+                            {
+                                std::vector<name_t> forward_names;
+                                std::vector<lambda_ast_node_t *> visited;
+                                ((lambda_ast_node_t *)function->direct_source)->collect_forward_names(region, (method_t *)outer, forward_names, visited);
+
+                                for (name_t forward_name : forward_names)
+                                {
+                                    if (std::find(__captured_names.begin(), __captured_names.end(), forward_name) == __captured_names.end())
+                                        __captured_names.push_back(forward_name);
+                                }
+                            }
+
+                            continue;
+                        }
+
+                        if (!self && function->function_pending)
+                        {
+                            this->__log((ast_node_t *)this, __c_t::lambda_capture_not_supported,
+                                _T("because a local function that is declared later is used as a value"));
+                            continue;
+                        }
+                    }
+                }
+
                 if (std::find(__captured_names.begin(), __captured_names.end(), used_name)
                                                                     == __captured_names.end())
                 {
@@ -12101,11 +12306,12 @@ namespace X_ROOT_NS::modules::compile {
         int saved_bias = context.delay_bias;
         context.delay_bias = untyped_params != nullptr? 1 : 0;
 
-        if (captures)
+        if (captures || !__function_names.empty())
         {
             // The variables of the method are seen by the lambda.
             method->lambda_walk_inside = true;
             method->lambda_captured_names = __captured_names;
+            method->lambda_captured_names.insert(method->lambda_captured_names.end(), __function_names.begin(), __function_names.end());
 
             __pending = context.begin_pending();
             method->on_walk(context, (int)walk_step_t::default_, nullptr);
@@ -12120,6 +12326,10 @@ namespace X_ROOT_NS::modules::compile {
 
             __method = method;
             __outer  = outer;
+
+            // A lambda that calls local functions only (no variable of the method): its method has no environment.
+            if (!captures)
+                __plain_method = method;
 
             this->__delay(context, walk_step_t::end);
         }
@@ -12416,6 +12626,20 @@ namespace X_ROOT_NS::modules::compile {
                 this->__log((ast_node_t *)this, __c_t::lambda_capture_member);
                 break;
             }
+        }
+
+        // The fields that have the variables (a call of a local function that is declared later makes its environment from them).
+        for (size_t index = 0; index < __captured.size(); index++)
+        {
+            if (shared_fields[index] != nullptr)
+                continue;
+
+            field_t * field = fields[index];
+            if (field->variable == nullptr)
+                field->variable = __new_obj<field_variable_t>(field);
+
+            local_variable_t * holder = __cell_local_of(__captured[index]);
+            __method->lambda_variable_map.push_back({ holder != nullptr? (variable_t *)holder : __captured[index], field->variable });
         }
 
         // The names are the fields.
@@ -12961,6 +13185,11 @@ namespace X_ROOT_NS::modules::compile {
         if (body != nullptr)
             this->set_child(__body__, body);
 
+        // The attributes of a local function are those of its method.
+        lambda_ast_node_t * lambda = dynamic_cast<lambda_ast_node_t *>(lambda_node);
+        if (lambda != nullptr && lambda->child_at(lambda_ast_node_t::__attributes__) != nullptr)
+            this->set_child(__attributes__, lambda->child_at(lambda_ast_node_t::__attributes__));
+
         this->on_commit();
 
         if (untyped_params != nullptr)
@@ -13503,6 +13732,11 @@ namespace X_ROOT_NS::modules::compile {
         for (function_expression_t * call : info->calls)
         {
             variable_t * called = call->get_variable();
+
+            // (A call before the declaration of the function is a call of its method: it has no delegate.)
+            if (call->forward_local_call)
+                continue;
+
             if (called != nullptr && called->this_type() == variable_type_t::local
                     && ((local_variable_t *)called)->hoisted != nullptr)
             {

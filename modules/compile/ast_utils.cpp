@@ -3502,6 +3502,25 @@ namespace X_ROOT_NS::modules::compile {
                         function_exp->set_variable(variable);
                         __walk_arguments(function_exp->arguments());
 
+                        // A local function that is declared later in the block: the call is a call of its method.
+                        if (variable->this_type() == variable_type_t::local)
+                        {
+                            local_variable_t * local = (local_variable_t *)variable;
+                            ast_node_t * call_node = dynamic_cast<ast_node_t *>(function_exp);
+
+                            // Written before the declaration (the walk of the statements of a state machine is not in the order of the code).
+                            if (local->function_position != nullptr && call_node != nullptr && call_node->code_unit != nullptr
+                                    && call_node->code_unit->s < local->function_position)
+                            {
+                                function_exp->forward_local_call = true;
+
+                                // The statements of a state machine are not run in the order of the code: the function has no value.
+                                method_t * state = __wctx.current_method();
+                                if (state != nullptr && state->is_lambda && state->lambda_state_method != nullptr)
+                                    ast_log(__cctx, namex_exp, __c_t::local_function_called_early, name_exp->name);
+                            }
+                        }
+
                         // Only a delegate is called: x(1) of a number or of a nullable delegate is an error.
                         if (type_t * variable_type = variable->get_type();
                                 variable_type != nullptr && !__is_delegate_type(variable_type))

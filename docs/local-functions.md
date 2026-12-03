@@ -37,21 +37,11 @@ System.Delegate<Int32, Int32> Square = (Int32 x) => x * x;
 so everything of the lambdas is the one of the functions:
 
 * The function sees the variables and the params of the method, in the code before it, and shares them: it can change them, and the method
-  sees the changes (see `lambda_capture_modified.cs`). In an iterator and in a method that awaits, the variables are the ones of the state
-  machine (see `lambda_state_machine.cs`).
-* It sees the members of the object (`this`), also when it uses variables of the method.
-* It can call itself, and the functions that are declared before it. The variable of the function is defined before its lambda is
-  walked, and it is shared with it (`defination_st_ast_node_t::is_local_function`).
-* A generic method can have local functions that use its type params (`T Keep(T x) => x;`).
-* There is no `static`: the lambda is a static method when it uses no variable of the method and no member of the object (also in an
-  instance method: it is decided when the body is analyzed, `lambda_ast_node_t::__decide_static`); it is a method of the object when it uses
-  a member (or `this`, or has a lambda in it).
-* The function is a delegate: it can be passed (`Apply(Square, 3)`) and returned.
-
-## Limits
-
-* It has to be declared before it is called, as the variables are (the use of a variable before its definition is not told by the
-  compiler: a call of a function that is declared later runs what is not there).
+  sees the changes (see `lambda_capture_modified.cs`). In an iterator and in a method that awaits a function can be called before its declaration too
+  (`local_function_forward_state.cs`); in a lambda of a state machine it has to be declared before the lambda (error AP5209).
+* A function that calls itself does not capture itself: the call is a call of its method on its own environment.
+* Attributes can be written before the function, like the ones of a method (`[Tag("x")] Int32 F(Int32 a) => a;`): they are the attributes of
+  the method of its lambda (`local_function_attributes.cs`; the JIT of that test hangs, see the note in the test).
 * The params are those of a delegate: no `ref`, `out`, `params`, no default value.
 * The function has no type params of its own (`T F<T>(T x)`), no overloads (the name is a variable).
 * The calls are the calls of a delegate, except for a function that is a static method (the method is static and the lambda uses nothing

@@ -617,6 +617,10 @@ namespace X_ROOT_NS::modules::lang_cs {
     {
         switch (node->value())
         {
+            case __AstValue(attributes):
+                __attributes = node;
+                break;
+
             case __AstValue(type_name):
                 __ret = node;
                 break;
@@ -658,6 +662,8 @@ namespace X_ROOT_NS::modules::lang_cs {
             lambda->set_child(lambda_ast_node_t::__params__, __params);
 
         lambda->set_child(lambda_ast_node_t::__body__, __body);
+        if (__attributes != nullptr && __attributes->child_count() > 0)
+            lambda->set_child(lambda_ast_node_t::__attributes__, __attributes);
         lambda->on_commit();
 
         auto * item = this->template __new_ast<_defination_st_item_ast_node_t>();

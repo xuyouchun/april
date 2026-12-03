@@ -996,6 +996,9 @@ namespace X_ROOT_NS::modules::compile {
         // The method that waits with await cannot be made.
         await_not_supported = 5208,
 
+        // A local function is called before its declaration, in a lambda of an iterator or of a method that awaits.
+        local_function_called_early = 5209,
+
         // ---- AP5300 - AP5399: expressions.
 
         // Unexpected expression.
@@ -3721,6 +3724,10 @@ namespace X_ROOT_NS::modules::compile {
         // A local function (see the builder): the variable is defined before the lambda is walked, the lambda can call the function.
         bool is_local_function = false;
 
+        // Defines the variables of a local function (the block does it before it walks its statements, so that the calls before the
+        // declaration see the function). The variables are pending until the declaration is walked.
+        void predefine_local_function(ast_walk_context_t & context);
+
         // Makes the value of an item that is an item of a tuple: tuple.Item<N>.
         void __make_tuple_item(ast_walk_context_t & context, defination_statement_item_t * var_item);
 
@@ -5104,6 +5111,9 @@ namespace X_ROOT_NS::modules::compile {
         // Body, an expression.
         __expression__,
 
+        // Attributes (of a local function).
+        __attributes__,
+
     EndAst(lambda)
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -5142,6 +5152,14 @@ namespace X_ROOT_NS::modules::compile {
         // Returns the method of the lambda when a call of it can be a direct call: a method that is not generic (nor is its type).
         method_t * direct_method() const;
 
+        // The names that a local function that is declared later uses (and those of the ones that it calls): a lambda that calls it needs them
+        // to make its environment.
+        void collect_forward_names(variable_region_t * region, method_t * outer, std::vector<name_t> & names,
+                                   std::vector<lambda_ast_node_t *> & visited);
+
+        // The method of the lambda, with or without an environment.
+        method_t * function_method() const { return __method != nullptr? __method : __plain_method; }
+
         // The variable of a local function that holds this lambda.
         void set_function_variable(local_variable_t * variable)
         {
@@ -5152,6 +5170,7 @@ namespace X_ROOT_NS::modules::compile {
             {
                 variable->direct_source = this;
                 variable->direct_method_of = [](void * source) -> method_t * { return ((lambda_ast_node_t *)source)->direct_method(); };
+                variable->function_method_of = [](void * source) -> method_t * { return ((lambda_ast_node_t *)source)->function_method(); };
             }
         }
 
@@ -5170,6 +5189,7 @@ namespace X_ROOT_NS::modules::compile {
         // The local variables of the method that has the lambda, that it uses: it is a method
         // of the object of the class __env_node, that has a copy of them.
         std::vector<name_t>         __captured_names;
+        std::vector<name_t>         __function_names;   // Local functions that it calls and are not captured (see the capture).
         std::vector<variable_t *>   __captured;
         std::vector<expression_t *> __used;     // Those of the lambdas in it too.
         std::vector<expression_t *> __own;      // Not those of the lambdas in it.

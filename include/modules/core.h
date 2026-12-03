@@ -140,6 +140,7 @@ namespace X_ROOT_NS::modules::core {
 
     class type_t;
     class field_t;
+    class variable_t;
     class generic_param_t;
     class generic_constraint_t;
     class value_constraint_t;
@@ -3955,6 +3956,10 @@ namespace X_ROOT_NS::modules::core {
         // is made by this expression, it is an object of a class that has the values of them.
         expression_t * lambda_env_new = nullptr;
 
+        // The variables of the method that has the lambda that its environment has (the field of the environment that has each): the
+        // calls of a local function that is declared later make its environment from them.
+        std::vector<std::pair<variable_t *, variable_t *>> lambda_variable_map;
+
         // The class of that environment, and its field that has the object of the method that made the lambda (this of it): the members
         // of the object are reached through it, as the object of the lambda is the environment. It is null when the lambda does not
         // have the object.
@@ -6011,6 +6016,20 @@ namespace X_ROOT_NS::modules::core {
         // A local function: the method of its lambda. A call of the variable is a call of the method, when the lambda has no environment.
         void *         direct_source = nullptr;
         method_t *  (* direct_method_of)(void * source) = nullptr;
+
+        // The method of the lambda of a local function, with or without an environment (see direct_method_of: the one for a call that
+        // needs no delegate).
+        method_t *  (* function_method_of)(void * source) = nullptr;
+
+        // A local function that is declared in the block but the walk has not reached its declaration: the calls before it are
+        // calls of its method, the delegate is not made yet.
+        bool           function_pending = false;
+
+        // The same for the analysis step, where the calls are analyzed: the calls analyzed before it are the ones before the declaration.
+        bool           function_unanalyzed = false;
+
+        // The code position of the declaration of a local function: a call that is written before it is a forward call.
+        const char_t * function_position = nullptr;
         msize_t        identity     = unknown_msize;    // Identity of the variable.
         msize_t        index        = unknown_msize;    // Index of the variable.
         bool           is_temp      = false;            // A temporary variable of the compiler.
@@ -8471,6 +8490,9 @@ namespace X_ROOT_NS::modules::core {
 
         expression_t    * namex         = nullptr;      // Name
         generic_args_t  * generic_args  = nullptr;      // Generic arguments.
+
+        // The call of a local function before its declaration (the method is called, with the environment that is made here).
+        bool              forward_local_call = false;
 
         // Sets namex, namex maybe a name or an expression.
         void set_namex(expression_t * namex) _NE;
