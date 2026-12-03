@@ -41,7 +41,7 @@ namespace X_ROOT_NS::modules::native {
         // The functions that the programs call: the runtime of the native programs.
         std::vector<april_jit_symbol_t> __symbols()
         {
-            return {
+            std::vector<april_jit_symbol_t> symbols = {
             #ifdef _WIN32
                 { "__main",                         (void *)&__no_constructors },
             #endif
@@ -67,6 +67,17 @@ namespace X_ROOT_NS::modules::native {
                 { APRIL_NATIVE_SYM_ARRAY_RANK,      (void *)&april_native_array_rank },
                 { APRIL_NATIVE_SYM_ARRAY_LENGTH_OF, (void *)&april_native_array_length_of_dimension },
             };
+
+            // The functions of the numbers.
+            #define __APRIL_MATH_SYMBOL(name) \
+                symbols.push_back({ APRIL_NATIVE_MATH_PREFIX #name, (void *)&april_native_math_##name });
+
+            APRIL_NATIVE_MATH_1(__APRIL_MATH_SYMBOL)
+            APRIL_NATIVE_MATH_2(__APRIL_MATH_SYMBOL)
+
+            #undef __APRIL_MATH_SYMBOL
+
+            return symbols;
         }
 
     #ifdef _WIN32

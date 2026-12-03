@@ -3,6 +3,7 @@
 #include "native_abi.h"
 #include "native_gc.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -1098,6 +1099,12 @@ extern "C" {
 
         return nullptr;
     }
+
+    #define __APRIL_MATH_DEFINE_1(name)     double april_native_math_##name(double x) { return std::name(x); }
+    #define __APRIL_MATH_DEFINE_2(name)     double april_native_math_##name(double x, double y) { return std::name(x, y); }
+
+    APRIL_NATIVE_MATH_1(__APRIL_MATH_DEFINE_1)
+    APRIL_NATIVE_MATH_2(__APRIL_MATH_DEFINE_2)
 
     void april_native_invoke(void * libfunc, uint64_t * args)
     {

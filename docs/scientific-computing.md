@@ -142,8 +142,10 @@ branch is decided when the method is made for the type). The product of matrices
 are read are one after the other), in blocks of 64 rows so that they stay in the cache, and the rows are shared by the threads when the work is large (a parallel loop of the language Loom, `<%lm for part in 0 .. parts par { ... } %>`, see lang-lm.md):
 512 x 512 of `Double` in 14 ms (19 GFLOP/s, native), the LU of it in 23 ms. The other parallel loops of the library are Loom too: the elementwise operations of the arrays
 (`Kernels.Binary`, `BinaryScalar`: blocks of items, from 131072 items) and the product of a sparse matrix with a vector (blocks of rows, from 131072 items of the matrix); their results
-do not depend on the blocks. A loop that calls the functions of the runtime (`Math.Sin`, the creation of objects) is not made parallel: in a native program the threads take one lock to
-enter the runtime, and in the interpreter one thread runs at a time (so the 2D transform stays a plain loop: its transforms call `Math.Sin` and `Math.Cos`).
+do not depend on the blocks. The transforms of the rows and of the columns of a 2D transform (`Fft.Forward2D`, `Inverse2D`) are parallel loops too, from 16384 items. The functions of the
+numbers (`Math.Sin`, `Math.Sqrt` ...) are not calls of the runtime in a native program (the instructions of the processor and the functions of the C library: a call of the
+runtime takes the lock of the runtime, one thread at a time), so a parallel loop can call them; the creation of objects and the other functions of the runtime still take it.
+In the interpreter one thread runs at a time: a parallel loop gives no gain there.
 
 ## Complex
 

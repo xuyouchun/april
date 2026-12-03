@@ -12,6 +12,7 @@ namespace Signal;
 
 using System;
 using System.Numerics;
+using System.Threading.Loom;
 
 ////////// ////////// ////////// ////////// //////////
 
@@ -164,31 +165,55 @@ public static partial class Fft
         Int32 rows = real.Dimension(0), columns = real.Dimension(1);
         NDArray<T> re = real.Copy(), im = imaginary.Copy();
 
-        for (Int32 i = 0; i < rows; i++)
+        // The rows are transformed one by one, then the columns. The transforms of the rows (and of the columns) do not depend on
+        // each other: they are a parallel loop when the matrix is big.
+        if (__Parallel2D(rows, columns))
         {
-            T[] r = re.Row(i).ToArray(), m = im.Row(i).ToArray();
-            Transform(r, m, inverse);
+            <%lm for i in 0 .. rows par { __TransformRow(re, im, i, columns, inverse); } %>;
+            <%lm for j in 0 .. columns par { __TransformColumn(re, im, j, rows, inverse); } %>;
+        }
+        else
+        {
+            for (Int32 i = 0; i < rows; i++)
+                __TransformRow(re, im, i, columns, inverse);
 
             for (Int32 j = 0; j < columns; j++)
-            {
-                re[i, j] = r[j];
-                im[i, j] = m[j];
-            }
-        }
-
-        for (Int32 j = 0; j < columns; j++)
-        {
-            T[] r = re.Column(j).ToArray(), m = im.Column(j).ToArray();
-            Transform(r, m, inverse);
-
-            for (Int32 i = 0; i < rows; i++)
-            {
-                re[i, j] = r[i];
-                im[i, j] = m[i];
-            }
+                __TransformColumn(re, im, j, rows, inverse);
         }
 
         return new Spectrum<T>(re, im);
+    }
+
+    // The items that a matrix has at least for its transform to be a parallel loop.
+    private const Int32 __ItemsFor2D = 16384;
+
+    private static Boolean __Parallel2D(Int32 rows, Int32 columns)
+    {
+        return (Int64)rows * columns >= __ItemsFor2D && Environment.ProcessorCount > 1;
+    }
+
+    private static Void __TransformRow<T>(NDArray<T> re, NDArray<T> im, Int32 i, Int32 columns, Boolean inverse) where T : IFloatingPointIeee754<T>
+    {
+        T[] r = re.Row(i).ToArray(), m = im.Row(i).ToArray();
+        Transform(r, m, inverse);
+
+        for (Int32 j = 0; j < columns; j++)
+        {
+            re[i, j] = r[j];
+            im[i, j] = m[j];
+        }
+    }
+
+    private static Void __TransformColumn<T>(NDArray<T> re, NDArray<T> im, Int32 j, Int32 rows, Boolean inverse) where T : IFloatingPointIeee754<T>
+    {
+        T[] r = re.Column(j).ToArray(), m = im.Column(j).ToArray();
+        Transform(r, m, inverse);
+
+        for (Int32 i = 0; i < rows; i++)
+        {
+            re[i, j] = r[i];
+            im[i, j] = m[i];
+        }
     }
 
     // The transform of a matrix of Complex numbers.
@@ -204,35 +229,49 @@ public static partial class Fft
         Int32 rows = values.Dimension(0), columns = values.Dimension(1);
         NDArray<Complex> result = values.Copy();
 
-        for (Int32 i = 0; i < rows; i++)
+        if (__Parallel2D(rows, columns))
         {
-            Double[] re = new Double[columns], im = new Double[columns];
-            for (Int32 j = 0; j < columns; j++)
-            {
-                re[j] = result[i, j].Real;
-                im[j] = result[i, j].Imaginary;
-            }
-
-            Transform(re, im, inverse);
-            for (Int32 j = 0; j < columns; j++)
-                result[i, j] = new Complex(re[j], im[j]);
+            <%lm for i in 0 .. rows par { __TransformComplexRow(result, i, columns, inverse); } %>;
+            <%lm for j in 0 .. columns par { __TransformComplexColumn(result, j, rows, inverse); } %>;
         }
-
-        for (Int32 j = 0; j < columns; j++)
+        else
         {
-            Double[] re = new Double[rows], im = new Double[rows];
             for (Int32 i = 0; i < rows; i++)
-            {
-                re[i] = result[i, j].Real;
-                im[i] = result[i, j].Imaginary;
-            }
+                __TransformComplexRow(result, i, columns, inverse);
 
-            Transform(re, im, inverse);
-            for (Int32 i = 0; i < rows; i++)
-                result[i, j] = new Complex(re[i], im[i]);
+            for (Int32 j = 0; j < columns; j++)
+                __TransformComplexColumn(result, j, rows, inverse);
         }
 
         return result;
+    }
+
+    private static Void __TransformComplexRow(NDArray<Complex> result, Int32 i, Int32 columns, Boolean inverse)
+    {
+        Double[] re = new Double[columns], im = new Double[columns];
+        for (Int32 j = 0; j < columns; j++)
+        {
+            re[j] = result[i, j].Real;
+            im[j] = result[i, j].Imaginary;
+        }
+
+        Transform(re, im, inverse);
+        for (Int32 j = 0; j < columns; j++)
+            result[i, j] = new Complex(re[j], im[j]);
+    }
+
+    private static Void __TransformComplexColumn(NDArray<Complex> result, Int32 j, Int32 rows, Boolean inverse)
+    {
+        Double[] re = new Double[rows], im = new Double[rows];
+        for (Int32 i = 0; i < rows; i++)
+        {
+            re[i] = result[i, j].Real;
+            im[i] = result[i, j].Imaginary;
+        }
+
+        Transform(re, im, inverse);
+        for (Int32 i = 0; i < rows; i++)
+            result[i, j] = new Complex(re[i], im[i]);
     }
 
     // The linear convolution of two signals of real values: the length is the sum of the lengths minus 1.

@@ -418,6 +418,10 @@ namespace X_ROOT_NS::modules::native {
             // llvm.sadd.with.overflow.i32 -> i32 .
             std::map<std::string, std::string> __overflow_intrinsics;
             bool                    __uses_trunc = false;       // llvm.trunc.f64
+
+            // The functions of the numbers that are called without the runtime (see __emit_math_call): the name of the function that
+            // the program declares and calls, and the count of its params (all of them are Double).
+            std::map<std::string, int>  __math_symbols;
             bool                    __uses_new_object = false;
 
             // The objects that hold the static fields of types: a global of each, which is
@@ -586,6 +590,13 @@ namespace X_ROOT_NS::modules::native {
             bool                                       __dllimport_declared = false;
             llb::value_t __emit_libfunc_call(llb::function_t & f, __fn_t & caller,
                                     __fn_t & callee, const std::vector<llb::value_t> & args);
+
+            // The functions of the numbers (Math_Sin, Math_Sqrt, Math_DoubleToBits ...) are not calls of the runtime: they are the
+            // instructions of the processor, or the functions of the C library. A call of the runtime takes the lock of the runtime
+            // (one thread at a time): the threads that call Math.Sin in a loop would wait for each other. Returns whether the
+            // function is one of them.
+            bool __emit_math_call(llb::function_t & f, const std::string & name,
+                                  const std::vector<llb::value_t> & args, llb::value_t & result);
 
             // Returns the type descriptor of a class (generated at the end).
             const std::string & __descriptor_of(rt_type_t * type);
@@ -877,10 +888,102 @@ namespace X_ROOT_NS::modules::native {
 
         // Emits the call of a runtime library function: the arguments go to a block of
         // 8 byte units, with the layout of the interpreter's stack (see native_abi.h).
+        bool __generator_t::__emit_math_call(llb::function_t & f, const std::string & name,
+                                             const std::vector<llb::value_t> & args, llb::value_t & result)
+        {
+            // The bits of the numbers: the same bytes, seen as another type. A Single is given as a Double (see rtlib/math.cpp).
+            if (name == "Math_DoubleToBits")
+            {
+                result = f.cast("bitcast", args.at(0), "i64");
+                return true;
+            }
+
+            if (name == "Math_DoubleFromBits")
+            {
+                result = f.cast("bitcast", args.at(0), "double");
+                return true;
+            }
+
+            if (name == "Math_SingleToBits")
+            {
+                result = f.cast("bitcast", f.cast("fptrunc", args.at(0), "float"), "i32");
+                return true;
+            }
+
+            if (name == "Math_SingleFromBits")
+            {
+                result = f.cast("fpext", f.cast("bitcast", args.at(0), "float"), "double");
+                return true;
+            }
+
+            // The functions that are an instruction of the processor (or are made by few of them): the intrinsics of LLVM (their results are
+            // exact: the same whatever the code that makes them is); the others are made by the functions that the runtime calls (std::sin: the
+            // library of C that the runtime is made with: the results of the interpreter and of the programs are the same), without its lock.
+            static const struct { const char * name; const char * symbol; int params; } functions[] = {
+                { "Math_Sqrt",      "llvm.sqrt.f64",        1 },
+                { "Math_Floor",     "llvm.floor.f64",       1 },
+                { "Math_Ceiling",   "llvm.ceil.f64",        1 },
+                { "Math_Truncate",  "llvm.trunc.f64",       1 },
+                { "Math_Round",     "llvm.nearbyint.f64",   1 },
+                { "Math_CopySign",  "llvm.copysign.f64",    2 },
+                { "Math_Fma",       "llvm.fma.f64",         3 },
+
+                { "Math_Pow",       APRIL_NATIVE_MATH_PREFIX "pow",         2 },
+                { "Math_Sin",       APRIL_NATIVE_MATH_PREFIX "sin",         1 },
+                { "Math_Cos",       APRIL_NATIVE_MATH_PREFIX "cos",         1 },
+                { "Math_Tan",       APRIL_NATIVE_MATH_PREFIX "tan",         1 },
+                { "Math_Sinh",      APRIL_NATIVE_MATH_PREFIX "sinh",        1 },
+                { "Math_Cosh",      APRIL_NATIVE_MATH_PREFIX "cosh",        1 },
+                { "Math_Tanh",      APRIL_NATIVE_MATH_PREFIX "tanh",        1 },
+                { "Math_Asin",      APRIL_NATIVE_MATH_PREFIX "asin",        1 },
+                { "Math_Acos",      APRIL_NATIVE_MATH_PREFIX "acos",        1 },
+                { "Math_Atan",      APRIL_NATIVE_MATH_PREFIX "atan",        1 },
+                { "Math_Asinh",     APRIL_NATIVE_MATH_PREFIX "asinh",       1 },
+                { "Math_Acosh",     APRIL_NATIVE_MATH_PREFIX "acosh",       1 },
+                { "Math_Atanh",     APRIL_NATIVE_MATH_PREFIX "atanh",       1 },
+                { "Math_Log",       APRIL_NATIVE_MATH_PREFIX "log",         1 },
+                { "Math_Log10",     APRIL_NATIVE_MATH_PREFIX "log10",       1 },
+                { "Math_Log2",      APRIL_NATIVE_MATH_PREFIX "log2",        1 },
+                { "Math_Exp",       APRIL_NATIVE_MATH_PREFIX "exp",         1 },
+                { "Math_Exp2",      APRIL_NATIVE_MATH_PREFIX "exp2",        1 },
+                { "Math_Cbrt",      APRIL_NATIVE_MATH_PREFIX "cbrt",        1 },
+                { "Math_Atan2",     APRIL_NATIVE_MATH_PREFIX "atan2",       2 },
+                { "Math_Hypot",     APRIL_NATIVE_MATH_PREFIX "hypot",       2 },
+                { "Math_Fmod",      APRIL_NATIVE_MATH_PREFIX "fmod",        2 },
+                { "Math_Remainder", APRIL_NATIVE_MATH_PREFIX "remainder",   2 },
+                { "Math_NextAfter", APRIL_NATIVE_MATH_PREFIX "nextafter",   2 },
+            };
+
+            for (const auto & function : functions)
+            {
+                if (name != function.name)
+                    continue;
+
+                _A((int)args.size() == function.params);
+
+                std::string symbol = function.symbol;
+                if (symbol == "llvm.trunc.f64")
+                    __uses_trunc = true;
+                else
+                    __math_symbols[symbol] = function.params;
+
+                result = f.call("double", symbol, args);
+                return true;
+            }
+
+            return false;
+        }
+
         llb::value_t __generator_t::__emit_libfunc_call(llb::function_t & f, __fn_t & caller,
                             __fn_t & callee, const std::vector<llb::value_t> & args)
         {
             std::string name = __narrow(callee.method->get_name().c_str());
+
+            {
+                llb::value_t math;
+                if (name.compare(0, 5, "Math_") == 0 && __emit_math_call(f, name, args, math))
+                    return math;
+            }
 
             // The type of an object is its descriptor, that holds the name of the type after
             // the virtual functions: the number of them is the same for all the classes.
@@ -6313,6 +6416,9 @@ namespace X_ROOT_NS::modules::native {
 
             if (__uses_trap)
                 __module.declare("llvm.trap", "void", { });
+
+            for (auto && it : __math_symbols)
+                __module.declare(it.first, "double", std::vector<std::string>((size_t)it.second, "double"));
 
             for (auto && it : __overflow_intrinsics)
                 __module.declare(it.first, "{ " + it.second + ", i1 }", { it.second, it.second });

@@ -52,6 +52,18 @@
 #define APRIL_NATIVE_SYM_DLLIMPORT      "april_native_dllimport"
 #define APRIL_NATIVE_SYM_EXC_MESSAGE    "april_native_set_exception_message"
 
+// The functions of the C library that the programs call without the runtime (Math.Sin ...): the runtime calls the same ones (std::sin), so the
+// results are the same in the interpreter and in the programs. The name of the function that a program calls is the prefix and the name of
+// the function of C. A call of the runtime takes its lock (one thread at a time), these functions do not use the runtime.
+#define APRIL_NATIVE_MATH_PREFIX        "april_native_math_"
+
+#define APRIL_NATIVE_MATH_1(X)                                                                          \
+    X(sin) X(cos) X(tan) X(asin) X(acos) X(atan) X(sinh) X(cosh) X(tanh) X(asinh) X(acosh) X(atanh)    \
+    X(log) X(log10) X(log2) X(exp) X(exp2) X(cbrt)
+
+#define APRIL_NATIVE_MATH_2(X)                                                                          \
+    X(pow) X(atan2) X(hypot) X(fmod) X(remainder) X(nextafter)
+
 extern "C" {
 
     // Initializes the native runtime; called by the generated `main` before the
@@ -99,6 +111,12 @@ extern "C" {
     // takes ceil(size / 8) units, in declaration order. The return value, if any,
     // is written to the first unit of the block.
     void april_native_invoke(void * libfunc, uint64_t * args);
+
+    #define __APRIL_MATH_DECLARE_1(name)    double april_native_math_##name(double x);
+    #define __APRIL_MATH_DECLARE_2(name)    double april_native_math_##name(double x, double y);
+
+    APRIL_NATIVE_MATH_1(__APRIL_MATH_DECLARE_1)
+    APRIL_NATIVE_MATH_2(__APRIL_MATH_DECLARE_2)
 
     // Allocates a zeroed object of `size` bytes; returns its address. The word before
     // the object holds `type`, the address of the type descriptor (see below).

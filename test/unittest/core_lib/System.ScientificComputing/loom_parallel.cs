@@ -1,6 +1,6 @@
 // The loops of the library that are parallel loops of Loom (<%lm for ... par %>): the product of matrices, the elementwise operations of the
-// arrays, the product of a sparse matrix with a vector. The sizes are over the ones that make them parallel, and the results are those of the
-// plain loops.
+// arrays, the product of a sparse matrix with a vector, the transform of the rows and of the columns of a 2D transform. The sizes are over the
+// ones that make them parallel, and the results are those of the plain loops.
 
 /* EXPECT
 
@@ -8,6 +8,9 @@ elementwise Double True
 elementwise Complex True
 product True
 sparse True
+fft2d Double True
+fft2d Complex True
+inverse True
 
 */
 
@@ -18,6 +21,7 @@ using System;
 using System.Numerics;
 using System.ScientificComputing;
 using System.ScientificComputing.LinearAlgebra;
+using System.ScientificComputing.Signal;
 using System.ScientificComputing.Sparse;
 using System.ScientificComputing.Statistics;
 
@@ -120,5 +124,81 @@ class Program
         }
 
         Console.WriteLine("sparse " + sparseOk);
+
+        // The 2D transform: the rows, then the columns, one transform for each; the plain loops give the same numbers.
+        Int32 side = 128;
+        NDArray<Double> re = g.Uniform(side, side), im = g.Uniform(side, side);
+        Spectrum<Double> spectrum = Fft.Forward2D(re, im);
+
+        Double[] mr = new Double[side * side], mi = new Double[side * side];
+        for (Int32 i = 0; i < side; i++)
+            for (Int32 j = 0; j < side; j++)
+            {
+                mr[i * side + j] = re[i, j];
+                mi[i * side + j] = im[i, j];
+            }
+
+        Double[] tr = new Double[side], ti = new Double[side];
+        for (Int32 i = 0; i < side; i++)
+        {
+            for (Int32 j = 0; j < side; j++)
+            {
+                tr[j] = mr[i * side + j];
+                ti[j] = mi[i * side + j];
+            }
+
+            Fft.Transform(tr, ti, false);
+            for (Int32 j = 0; j < side; j++)
+            {
+                mr[i * side + j] = tr[j];
+                mi[i * side + j] = ti[j];
+            }
+        }
+
+        for (Int32 j = 0; j < side; j++)
+        {
+            for (Int32 i = 0; i < side; i++)
+            {
+                tr[i] = mr[i * side + j];
+                ti[i] = mi[i * side + j];
+            }
+
+            Fft.Transform(tr, ti, false);
+            for (Int32 i = 0; i < side; i++)
+            {
+                mr[i * side + j] = tr[i];
+                mi[i * side + j] = ti[i];
+            }
+        }
+
+        Boolean fftOk = true;
+        for (Int32 i = 0; i < side; i++)
+            for (Int32 j = 0; j < side; j++)
+                fftOk = fftOk && spectrum.Real[i, j] == mr[i * side + j] && spectrum.Imaginary[i, j] == mi[i * side + j];
+
+        Console.WriteLine("fft2d Double " + fftOk);
+
+        // The matrix of Complex numbers: the same transform.
+        NDArray<Complex> field = new NDArray<Complex>(side, side);
+        for (Int32 i = 0; i < side; i++)
+            for (Int32 j = 0; j < side; j++)
+                field[i, j] = new Complex(re[i, j], im[i, j]);
+
+        NDArray<Complex> transformed = Fft.Forward2D(field);
+        Boolean complexFft = true;
+        for (Int32 i = 0; i < side; i++)
+            for (Int32 j = 0; j < side; j++)
+                complexFft = complexFft && transformed[i, j].Real == mr[i * side + j] && transformed[i, j].Imaginary == mi[i * side + j];
+
+        Console.WriteLine("fft2d Complex " + complexFft);
+
+        // The inverse gives the matrix back.
+        Spectrum<Double> back = Fft.Inverse2D(spectrum.Real, spectrum.Imaginary);
+        Double error = 0;
+        for (Int32 i = 0; i < side; i++)
+            for (Int32 j = 0; j < side; j++)
+                error = Math.Max(error, Math.Max(Math.Abs(back.Real[i, j] - re[i, j]), Math.Abs(back.Imaginary[i, j] - im[i, j])));
+
+        Console.WriteLine("inverse " + (error < 1e-12));
     }
 }
