@@ -3911,6 +3911,7 @@ namespace X_ROOT_NS::modules::compile {
         // type that the method that does the work has). It is given when the types are known.
         std::vector<std::pair<type_name_t *, type_name_t *>> param_remaps;
         param_variable_t *  base = nullptr;             // The state object, it is a param.
+        bool                hoisted_done = false;       // The fields of the local variables are made.
 
         std::vector<local_variable_t *>             locals;     // The local variables.
         std::vector<name_expression_t *>            refs;       // The names of local variables.
@@ -5322,6 +5323,10 @@ namespace X_ROOT_NS::modules::compile {
         // The node of the lambda, for the messages.
         ast_node_t * lambda_node = nullptr;
 
+        // Makes the fields of the state object for the local variables of a state machine (an iterator, a method that awaits), and gives
+        // each variable the field (variable->hoisted). It is done once: the end step of the method does it, a lambda that shares a
+        // variable with the method needs the field before that.
+        void hoist_iterator_locals(ast_walk_context_t & context);
 
         // Commits this node.
         virtual void on_commit() override;

@@ -3961,6 +3961,10 @@ namespace X_ROOT_NS::modules::core {
         type_t * lambda_env_type = nullptr;
         field_t * lambda_this_field = nullptr;
 
+        // The method of a state machine (an iterator, a method that awaits) that has the lambda, or that has the lambda that has this one:
+        // the lambda shares the variables of that method that it modifies (see lambda_ast_node_t).
+        method_t * lambda_state_method = nullptr;
+
         // The variable of the method is not defined when the method is walked: the lambda
         // is walked where the variables of the method that has it are seen.
         bool lambda_walk_inside = false;

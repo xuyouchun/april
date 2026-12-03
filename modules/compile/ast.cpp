@@ -6489,9 +6489,6 @@ namespace X_ROOT_NS::modules::compile {
 
         if (generic_method)
         {
-            if (__is_async_enumerable_text(_str(method->type_name)))
-                __Fail("a generic method that is an async iterator");
-
             if (method->constraints != nullptr)
             {
                 for (generic_constraint_t * constraint : *method->constraints)
@@ -6604,31 +6601,36 @@ namespace X_ROOT_NS::modules::compile {
         // The state class.
         string_t state_text, methods_text;
 
+        // A generic method: the state object has the object of the method (not static), and calls the method that does the work itself.
+        string_t host_text = _str(this->name);
+        if (this->params != nullptr && this->params->size() > 0)
+        {
+            host_text += _T("<");
+            for (size_t k = 0; k < this->params->size(); k++)
+                host_text += (k > 0? _T(", ") : _T("")) + string_t(_str((*this->params)[k]->name));
+
+            host_text += _T(">");
+        }
+
+        bool is_static = method->is_static();
+        string_t owner_field = !generic_method || is_static? string_t() : _T(" public ") + host_text + _T(" @HOST@;");
+
+        // The params of the constructor of the state object: the delegate of the method that does the work (a method that is not
+        // generic), the object of the method (a generic one that is not static), and the params of the method of the user.
+        string_t owner_param = generic_method? (is_static? string_t() : host_text + _T(" host")) : string_t(_T("Delegate<Void, Object> move"));
+        string_t constructor_params = owner_param + (owner_param.empty() && !ctor_params.empty()? ctor_params.substr(2) : ctor_params);
+        string_t owner_assign = !generic_method || is_static? string_t() : string_t(_T(" this.@HOST@ = host;"));
+        string_t owner_call = is_static? host_text : string_t(_T("@HOST@"));
+
+        string_t run_text = generic_method? owner_call + _T(".") + move_name + generic_text + _T("(this);")
+                                          : string_t(_T("@DELEGATE@(this);"));
+
+        // What the method of the user passes to the constructor: the object (a generic method that is not static), or the delegate, and the params.
+        string_t new_args = generic_method? (is_static? args_text : string_t(_T("this")) + (args_text.empty()? string_t() : _T(", ") + args_text))
+                                          : string_t(_T("@DELEGATE@")) + (args_text.empty()? string_t() : _T(", ") + args_text);
+
         if (!iterator_mode)
         {
-            // A generic method: the state object has the object of the method (not static), and calls the method that does the work itself.
-            string_t host_text = _str(this->name);
-            if (this->params != nullptr && this->params->size() > 0)
-            {
-                host_text += _T("<");
-                for (size_t k = 0; k < this->params->size(); k++)
-                    host_text += (k > 0? _T(", ") : _T("")) + string_t(_str((*this->params)[k]->name));
-
-                host_text += _T(">");
-            }
-
-            bool is_static = method->is_static();
-            string_t owner_field = !generic_method || is_static? string_t() : _T(" public ") + host_text + _T(" @HOST@;");
-            // The params of the constructor of the state object: the delegate of the method that does the work (a method that is not
-            // generic), the object of the method (a generic one that is not static), and the params of the method of the user.
-            string_t owner_param = generic_method? (is_static? string_t() : host_text + _T(" host")) : string_t(_T("Delegate<Void, Object> move"));
-            string_t constructor_params = owner_param + (owner_param.empty() && !ctor_params.empty()? ctor_params.substr(2) : ctor_params);
-            string_t owner_assign = !generic_method || is_static? string_t() : string_t(_T(" this.@HOST@ = host;"));
-            string_t owner_call = is_static? host_text : string_t(_T("@HOST@"));
-
-            string_t run_text = generic_method? owner_call + _T(".") + move_name + generic_text + _T("(this);")
-                                              : string_t(_T("@DELEGATE@(this);"));
-
             state_text = G + _T("public class ") + state_name + generic_text + constraints_text + _T(" {")
                 + _T(" public Int32 @STATE@; public ") + builder_type + _T(" @BUILDER@;")
                 + _T(" public Delegate<Void, Object> @DELEGATE@;")
@@ -6647,8 +6649,7 @@ namespace X_ROOT_NS::modules::compile {
                 + constraints_text + _T(" {")
                 + (generic_method? string_t() : _T(" Delegate<Void, Object> @DELEGATE@ = ") + move_name + _T(";"))
                 + _T(" ") + state_name + generic_text + _T(" @MACHINE@ = new ") + state_name + generic_text + _T("(")
-                + (generic_method? (is_static? args_text : string_t(_T("this")) + (args_text.empty()? string_t() : _T(", ") + args_text))
-                                 : string_t(_T("@DELEGATE@")) + (args_text.empty()? string_t() : _T(", ") + args_text))
+                + new_args
                 + _T(");")
                 + _T(" @MACHINE@.@RUN@();")
                 + (entry_main? _T(" @MACHINE@.@BUILDER@.Task.Wait();") : _T(""))
@@ -6666,13 +6667,14 @@ namespace X_ROOT_NS::modules::compile {
             // return: the task ends with true), or ends (false).
             string_t task_type = _T("Task");
 
-            state_text = G + _T("public class ") + state_name + _T(" : IAsyncEnumerator<") + element
-                + _T(">, IAsyncEnumerable<") + element + _T("> {")
+            state_text = G + _T("public class ") + state_name + generic_text + _T(" : IAsyncEnumerator<") + element
+                + _T(">, IAsyncEnumerable<") + element + _T(">") + constraints_text + _T(" {")
                 + _T(" public Int32 @STATE@; public ") + element + _T(" @CURRENT@; public ") + builder_type + _T(" @BUILDER@;")
                 + _T(" public Delegate<Void, Object> @DELEGATE@;")
-                + _T(" public Delegate<Void> @CONT@; public Delegate<Void> @RUNDEL@;") + fields_text
-                + _T(" public ") + state_name + _T("(Delegate<Void, Object> move") + ctor_params + _T(") {")
-                + _T(" @DELEGATE@ = move; @RUNDEL@ = @RUN@; @CONT@ = @QUEUE@;") + ctor_assigns + _T(" }")
+                + _T(" public Delegate<Void> @CONT@; public Delegate<Void> @RUNDEL@;") + owner_field + fields_text
+                + _T(" public ") + state_name + _T("(") + constructor_params + _T(") {")
+                + (generic_method? string_t() : string_t(_T(" @DELEGATE@ = move;"))) + _T(" @RUNDEL@ = @RUN@; @CONT@ = @QUEUE@;")
+                + owner_assign + ctor_assigns + _T(" }")
                 + _T(" public ") + element + _T(" Current { get { return @CURRENT@; } }")
                 + _T(" public ") + task_type + _T("<Boolean> MoveNextAsync() {")
                 + _T(" if (@STATE@ == -1) return ") + task_type + _T(".FromResult<Boolean>(false);")
@@ -6681,22 +6683,22 @@ namespace X_ROOT_NS::modules::compile {
                 + _T(" public ") + task_type + _T(" DisposeAsync() { @STATE@ = -1; return ") + task_type + _T(".CompletedTask; }")
                 + _T(" public IAsyncEnumerator<") + element + _T("> GetAsyncEnumerator() { return this; }")
                 + _T(" public Void @FINISH@() { @STATE@ = -1; }")
-                + _T(" public Void @RUN@() { @DELEGATE@(this); }")
+                + _T(" public Void @RUN@() { ") + run_text + _T(" }")
                 + _T(" public Void @QUEUE@() { AsyncTaskBuilder.Schedule(@RUNDEL@); }")
                 + _T(" }");
 
             methods_text =
-                string_t(_T("public class __Snippet { public ")) + return_type + _T(" ") + name + _T("(") + params_text + _T(") {")
-                + _T(" Delegate<Void, Object> @DELEGATE@ = ") + move_name + _T(";")
-                + _T(" return new ") + state_name + _T("(@DELEGATE@")
-                + (args_text.empty()? string_t() : _T(", ") + args_text) + _T("); }")
-                + _T(" private ") + static_text + _T("Void ") + move_name + _T("(Object @SOURCE@) {")
-                + _T(" try { ") + work_name + _T("(@SOURCE@); }")
-                + _T(" catch (Exception @ERROR@) { ((") + state_name + _T(")@SOURCE@).@FINISH@();")
-                + _T(" ((") + state_name + _T(")@SOURCE@).@BUILDER@.SetException(@ERROR@); } }")
-                + _T(" private ") + static_text + _T("Void ") + work_name + _T("(Object @SOURCE@) {")
-                + _T(" ((") + state_name + _T(")@SOURCE@).@FINISH@();")
-                + _T(" ((") + state_name + _T(")@SOURCE@).@BUILDER@.SetResult(false); } }");
+                string_t(_T("public class __Snippet { public ")) + return_type + _T(" ") + name + generic_text + _T("(") + params_text + _T(")")
+                + constraints_text + _T(" {")
+                + (generic_method? string_t() : _T(" Delegate<Void, Object> @DELEGATE@ = ") + move_name + _T(";"))
+                + _T(" return new ") + state_name + generic_text + _T("(") + new_args + _T("); }")
+                + _T(" private ") + static_text + _T("Void ") + move_name + generic_text + _T("(Object @SOURCE@)") + constraints_text + _T(" {")
+                + _T(" try { ") + work_name + generic_text + _T("(@SOURCE@); }")
+                + _T(" catch (Exception @ERROR@) { ((") + state_name + generic_text + _T(")@SOURCE@).@FINISH@();")
+                + _T(" ((") + state_name + generic_text + _T(")@SOURCE@).@BUILDER@.SetException(@ERROR@); } }")
+                + _T(" private ") + static_text + _T("Void ") + work_name + generic_text + _T("(Object @SOURCE@)") + constraints_text + _T(" {")
+                + _T(" ((") + state_name + generic_text + _T(")@SOURCE@).@FINISH@();")
+                + _T(" ((") + state_name + generic_text + _T(")@SOURCE@).@BUILDER@.SetResult(false); } }");
         }
 
         string_t state_field = __generated_name(_T("state"), string_t(), state_name);
@@ -11882,6 +11884,9 @@ namespace X_ROOT_NS::modules::compile {
             __to_eobject<expression_t *>(__expression__), (ast_node_t *)this, untyped_params
         );
 
+        // The state machine that has the lambda (directly, or through the lambdas that have it).
+        ((method_t *)method)->lambda_state_method = outer->iterator_info != nullptr? (method_t *)outer : outer->lambda_state_method;
+
         // A lambda in a generic method has the generic params of the method (T of the lambda is T of the method).
         if (outer->generic_params != nullptr && outer->generic_params->size() > 0)
         {
@@ -12037,6 +12042,35 @@ namespace X_ROOT_NS::modules::compile {
             return;
         }
 
+        // A variable of a state machine (an iterator, a method that awaits) that is modified, by the lambda or by the method: it is a field of the
+        // state object, the lambda has the state object (as the lambda of a variable that has a cell has the cell) and uses that field.
+        std::vector<field_t *> shared_fields(__captured.size(), nullptr);
+        {
+            method_ast_node_t * state_ast = (method_ast_node_t *)__method->lambda_state_method;
+            iterator_info_t * state_info = state_ast != nullptr? (iterator_info_t *)state_ast->iterator_info : nullptr;
+
+            for (size_t index = 0; state_info != nullptr && index < __captured.size(); index++)
+            {
+                variable_t * variable = __captured[index];
+                // A local variable of the state machine (the params of the method of the user are among them).
+                if (variable->this_type() != variable_type_t::local || __cell_local_of(variable) != nullptr
+                        || std::find(state_info->locals.begin(), state_info->locals.end(), (local_variable_t *)variable) == state_info->locals.end())
+                {
+                    continue;
+                }
+
+                // Modified anywhere in the method (by name: the names that a lambda made before this one changed are still the same).
+                if (!__is_name_written((method_t *)state_ast, variable->get_name()))
+                    continue;
+
+                state_ast->hoist_iterator_locals(context);
+
+                field_variable_t * hoisted = ((local_variable_t *)variable)->hoisted;
+                if (hoisted != nullptr && hoisted->field != nullptr)
+                    shared_fields[index] = hoisted->field;
+            }
+        }
+
         // The types of the variables.
         for (size_t index = 0; index < __captured.size(); index++)
         {
@@ -12045,6 +12079,10 @@ namespace X_ROOT_NS::modules::compile {
             // A variable that is modified: the lambda has its cell.
             if (__cell_local_of(__captured[index]) != nullptr)
                 type_name = __cell_local_of(__captured[index])->type_name;
+
+            // A variable of a state machine: the lambda has the state object (the param of the method that is the state).
+            if (shared_fields[index] != nullptr)
+                type_name = ((param_variable_t *)((iterator_info_t *)__method->lambda_state_method->iterator_info)->base)->param->type_name;
 
             // The class that has params of its own (the type that has the method is generic): the type is the one with them.
             type_name = __lambda_type_name(type_name, env, __host, (method_t *)__outer);
@@ -12106,6 +12144,10 @@ namespace X_ROOT_NS::modules::compile {
 
             // The ones that have a cell are shared: they can be modified.
             bool has_cell = __cell_local_of(name_exp->variable) != nullptr;
+
+            // The ones of a state machine are fields of the state object: they are shared too.
+            for (size_t k = 0; k < __captured.size(); k++)
+                has_cell = has_cell || (__captured[k] == name_exp->variable && shared_fields[k] != nullptr);
 
             if (!has_cell && std::find(__captured.begin(), __captured.end(), name_exp->variable)
                                                                     != __captured.end())
@@ -12194,14 +12236,22 @@ namespace X_ROOT_NS::modules::compile {
             for (size_t index = 0; index < __captured.size(); index++)
             {
                 local_variable_t * cell_holder = __cell_local_of(__captured[index]);
-                bool cell = cell_holder != nullptr;
+                bool shared = shared_fields[index] != nullptr;
+                bool cell = cell_holder != nullptr || shared;
 
                 field_t * field = fields[index];
                 if (field->variable == nullptr)
                     field->variable = __new_obj<field_variable_t>(field);
 
-                // The cell that a lambda in this one passes to its own environment: the field that has it.
-                if (cell && name_exp->variable == cell_holder)
+                // The cell that a lambda in this one passes to its own environment: the field that has it. (The state object, for
+                // the variables of a state machine.)
+                if (cell_holder != nullptr && name_exp->variable == cell_holder)
+                {
+                    name_exp->variable = field->variable;
+                    continue;
+                }
+
+                if (shared && name_exp->variable == (variable_t *)((iterator_info_t *)__method->lambda_state_method->iterator_info)->base)
                 {
                     name_exp->variable = field->variable;
                     continue;
@@ -12216,8 +12266,8 @@ namespace X_ROOT_NS::modules::compile {
                     continue;
                 }
 
-                // The value of the variable is the field of the cell that the field of the environment has.
-                auto * value = __new_obj<field_variable_t>(__cell_value_of(__captured[index])->field);
+                // The value of the variable is the field of the cell (of the state object) that the field of the environment has.
+                auto * value = __new_obj<field_variable_t>(shared? shared_fields[index] : __cell_value_of(__captured[index])->field);
                 value->hoist_base = field->variable;
                 name_exp->variable = value;
             }
@@ -12240,13 +12290,14 @@ namespace X_ROOT_NS::modules::compile {
             for (size_t index = 0; index < __captured.size(); index++)
             {
                 local_variable_t * cell_holder = __cell_local_of(__captured[index]);
-                bool cell = cell_holder != nullptr;
+                bool shared = shared_fields[index] != nullptr;
+                bool cell = cell_holder != nullptr || shared;
 
                 field_t * field = fields[index];
                 if (field->variable == nullptr)
                     field->variable = __new_obj<field_variable_t>(field);
 
-                if (cell && called == cell_holder)
+                if (cell_holder != nullptr && called == cell_holder)
                 {
                     call->set_variable(field->variable);
                     break;
@@ -12261,7 +12312,7 @@ namespace X_ROOT_NS::modules::compile {
                     break;
                 }
 
-                auto * value = __new_obj<field_variable_t>(__cell_value_of(__captured[index])->field);
+                auto * value = __new_obj<field_variable_t>(shared? shared_fields[index] : __cell_value_of(__captured[index])->field);
                 value->hoist_base = field->variable;
                 call->set_variable(value);
                 break;
@@ -12381,11 +12432,19 @@ namespace X_ROOT_NS::modules::compile {
 
         // The object of the delegate: new Env(variable, ...)
         arguments_t * arguments = __new_obj<arguments_t>();
-        for (variable_t * variable : __captured)
+        for (size_t captured_index = 0; captured_index < __captured.size(); captured_index++)
         {
+            variable_t * variable = __captured[captured_index];
             argument_t * argument = __new_obj<argument_t>();
 
-            if (__cell_local_of(variable) != nullptr)
+            if (shared_fields[captured_index] != nullptr)
+            {
+                // The state object: the param of the method that is the state.
+                argument->expression = __new_obj<system_expression_t<name_expression_t>>(
+                    (variable_t *)((iterator_info_t *)__method->lambda_state_method->iterator_info)->base
+                );
+            }
+            else if (__cell_local_of(variable) != nullptr)
             {
                 argument->expression = __new_obj<system_expression_t<name_expression_t>>(
                     (variable_t *)__cell_local_of(variable)
@@ -13035,6 +13094,101 @@ namespace X_ROOT_NS::modules::compile {
     //     if (state == 1) goto label1; ...
     //     ... current = x; state = 1; return true; label1: ...
     //     state = -1; return false;
+    // Makes the fields of the state object for the local variables, and gives each variable its field (it is done once).
+    void method_ast_node_t::hoist_iterator_locals(ast_walk_context_t & context)
+    {
+        iterator_info_t * info = (iterator_info_t *)this->iterator_info;
+        if (info == nullptr || info->hoisted_done)
+            return;
+
+        general_type_t * state = info->state_type;
+        if (info->base == nullptr || state == nullptr || this->body == nullptr)
+            return;
+
+        info->hoisted_done = true;
+
+        auto find_field = [&](name_t name) -> field_t * {
+            for (field_t * field : state->fields)
+            {
+                if (field->name == name)
+                    return field;
+            }
+
+            return nullptr;
+        };
+
+        // The state object of a generic method has the generic params, that are not those of this method: the fields are declared with
+        // those of the state object, and the code uses the fields of the instance that has those of this method (State<T>).
+        bool generic_state = state->params != nullptr && state->params->size() > 0 && this->generic_params != nullptr;
+        type_t * state_instance = nullptr;
+
+        auto code_field_of = [&](field_t * field) -> field_t * {
+            if (!generic_state)
+                return field;
+
+            if (state_instance == nullptr)
+            {
+                type_collection_t args;
+                for (generic_param_t * gp : *this->generic_params)
+                    args.push_back((type_t *)gp);
+
+                state_instance = __XPool.new_generic_type(state, args, state->host_type);
+                context.commit_types();
+
+                if (state_instance->this_gtype() == gtype_t::generic)
+                    ((generic_type_t *)state_instance)->sync_template_fields();
+            }
+
+            analyze_member_args_t member_args(member_type_t::field, field->name);
+            field_t * found = (field_t *)state_instance->get_member(member_args, true);
+            return found != nullptr? found : field;
+        };
+
+        // (All the fields are made before the variables that use them: the fields of a generic object are known when it is made.)
+        int index = 0;
+        std::vector<std::pair<local_variable_t *, field_t *>> hoisted;
+
+        for (local_variable_t * variable : info->locals)
+        {
+            if (variable->no_hoist)
+                continue;
+
+            field_t * field = find_field(variable->name);   // The params.
+            if (field == nullptr)
+            {
+                field = __new_obj<field_t>();
+                field->name = __to_name(__generated_name(_T("local"),
+                    _F(_T("%1%_%2%"), ++index, _str(variable->name)), _str(state->name)));
+                field->type_name = variable->type_name;
+
+                if (generic_state && variable->type_name != nullptr)
+                {
+                    field->type_name = __new_obj<type_name_t>(__remap_generic_params(
+                        variable->type_name->type, this->generic_params, state->params
+                    ));
+                }
+
+                field->decorate = __new_obj<decorate_t>(decorate_value_t::public_);
+                field->host_type = state;
+                field->variable = __new_obj<field_variable_t>(field);
+
+                state->append_member(field);
+                this->__mark_generated(context, field, field);
+            }
+
+            hoisted.push_back({ variable, field });
+        }
+
+        for (auto & item : hoisted)
+        {
+            auto * variable = __new_obj<field_variable_t>(code_field_of(item.second));
+            variable->hoist_base = info->base;
+            item.first->hoisted = variable;
+        }
+
+        context.commit_types();
+    }
+
     void method_ast_node_t::__walk_iterator_end(ast_walk_context_t & context)
     {
         typedef system_expression_t<binary_expression_t> __binary_t;
@@ -13110,46 +13264,8 @@ namespace X_ROOT_NS::modules::compile {
             return assign;
         };
 
-        // The local variables are fields. (All the fields are made before the variables that
-        // use them: the fields of a generic object are known when it is made.)
-        int index = 0;
-        std::vector<std::pair<local_variable_t *, field_t *>> hoisted;
-
-        for (local_variable_t * variable : info->locals)
-        {
-            if (variable->no_hoist)
-                continue;
-
-            field_t * field = find_field(variable->name);   // The params.
-            if (field == nullptr)
-            {
-                field = __new_obj<field_t>();
-                field->name = __to_name(__generated_name(_T("local"),
-                    _F(_T("%1%_%2%"), ++index, _str(variable->name)), _str(state->name)));
-                field->type_name = variable->type_name;
-
-                if (generic_state && variable->type_name != nullptr)
-                {
-                    field->type_name = __new_obj<type_name_t>(__remap_generic_params(
-                        variable->type_name->type, this->generic_params, state->params
-                    ));
-                }
-
-                field->decorate = __new_obj<decorate_t>(decorate_value_t::public_);
-                field->host_type = state;
-                field->variable = __new_obj<field_variable_t>(field);
-
-                state->append_member(field);
-                this->__mark_generated(context, field, field);
-            }
-
-            hoisted.push_back({ variable, field });
-        }
-
-        for (auto & item : hoisted)
-            item.first->hoisted = variable_of(item.second);
-
-        context.commit_types();
+        // The local variables are fields.
+        hoist_iterator_locals(context);
 
         // The names are the fields.
         for (name_expression_t * name_exp : info->refs)
