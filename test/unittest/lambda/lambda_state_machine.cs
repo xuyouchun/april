@@ -14,6 +14,8 @@ type 10 71
 async generic 4
 async iterator 2 6 12
 loop 0 1 2
+fresh 0 10 20 1 2 11 21 12
+fresh await 5 10 105 110
 by two lambdas 3 5
 done
 
@@ -168,6 +170,45 @@ class Program
         }
     }
 
+    // A variable that is declared in a loop is a new one each time (as in a method that is not a state machine), across the yields.
+    static IEnumerable<Int32> Fresh()
+    {
+        Delegate<Int32>[] steps = new Delegate<Int32>[3];
+
+        for (Int32 i = 0; i < 3; i++)
+        {
+            Int32 n = i * 10;
+            steps[i] = () => { n += 1; return n; };
+            yield return n;
+        }
+
+        Delegate<Int32> first = steps[0];
+        Delegate<Int32> second = steps[1];
+        Delegate<Int32> third = steps[2];
+        yield return first();
+        yield return first();
+        yield return second();
+        yield return third();
+        yield return second();
+    }
+
+    // The same in a method that awaits.
+    static Task<String> FreshAwait()
+    {
+        Delegate<Int32>[] steps = new Delegate<Int32>[2];
+
+        for (Int32 i = 0; i < 2; i++)
+        {
+            Int32 n = i * 100;
+            steps[i] = () => { n += 5; return n; };
+            await Task.Run(() => 1);
+        }
+
+        Delegate<Int32> first = steps[0];
+        Delegate<Int32> second = steps[1];
+        return first() + " " + first() + " " + second() + " " + second();
+    }
+
     static Task<String> Steps2()
     {
         String text = "";
@@ -212,6 +253,12 @@ class Program
         text = "loop";
         foreach (Int32 x in Loop(3)) text += " " + x;
         Console.WriteLine(text);
+
+        text = "fresh";
+        foreach (Int32 x in Fresh()) text += " " + x;
+        Console.WriteLine(text);
+
+        Console.WriteLine("fresh await " + FreshAwait().GetAwaiter().GetResult());
 
         text = "by two lambdas";
         foreach (Int32 x in Two()) text += " " + x;

@@ -678,8 +678,11 @@ namespace X_ROOT_NS::modules::compile {
                 pool.append<x_push_local_xil_t>(xil_type_t::object, ((local_variable_t *)base)->identity);
                 break;
 
-            case variable_type_t::field:        // The field of the environment of a lambda that has the cell.
-                pool.append<x_push_this_ref_xil_t>();
+            case variable_type_t::field:        // The field of the environment of a lambda that has the cell, or of the state object that has it.
+                // A field of the state object of an iterator: the object is a param of the method.
+                if (!__push_hoist_base(ctx, pool, base))
+                    pool.append<x_push_this_ref_xil_t>();
+
                 pool.append<x_push_field_xil_t>(
                     __search_field_ref(ctx, ((field_variable_t *)base)->field), xil_type_t::object
                 );

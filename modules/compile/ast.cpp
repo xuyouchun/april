@@ -7923,8 +7923,9 @@ namespace X_ROOT_NS::modules::compile {
 
                 // A variable of a method that has lambdas may be shared with them (see lambda_ast_node_t): the slot of its
                 // cell is made here, in the region of the variable (it holds an object, the type is that of the cell).
-                if (!this->constant && current_method != nullptr && current_method->iterator_info == nullptr
-                        && __method_has_lambda(current_method))
+                // (In a state machine the slot is a field of the state object too: the variable keeps its own cell for each time the statement
+                // runs, across the yields and the awaits.)
+                if (!this->constant && current_method != nullptr && __method_has_lambda(current_method))
                 {
                     var_item->variable->cell_local = vd.define_local(
                         __new_obj<type_name_t>(__XPool.get_object_type()),
@@ -11548,6 +11549,53 @@ namespace X_ROOT_NS::modules::compile {
         return found != nullptr? found : field;
     }
 
+    // The cells that are not finished: the type of the variable was not known when the class of the cell was made (a type that is generic).
+    struct __pending_cell_t
+    {
+        local_variable_t *  local;
+        general_type_t *    cell_type;
+        field_t *           value_field;
+        type_t *            host;
+        method_t *          outer;
+    };
+
+    static std::vector<__pending_cell_t> & __pending_cells()
+    {
+        static std::vector<__pending_cell_t> cells;
+        return cells;
+    }
+
+    // Finishes the cells whose types are known: the field has the type with the params of the class, and the code uses the field of the
+    // instance of the class (and the local variable that has the cell is of that instance).
+    static void __finish_cells(ast_walk_context_t & context)
+    {
+        std::vector<__pending_cell_t> & cells = __pending_cells();
+
+        for (size_t k = 0; k < cells.size(); )
+        {
+            __pending_cell_t cell = cells[k];
+
+            if (cell.local->type_name == nullptr || cell.local->type_name->type == nullptr)
+            {
+                k++;
+                continue;
+            }
+
+            cells.erase(cells.begin() + k);
+
+            cell.value_field->type_name = __lambda_type_name(cell.local->type_name, cell.cell_type, cell.host, cell.outer);
+
+            type_t * instance = __lambda_class_instance(context, cell.cell_type, cell.host, cell.outer);
+            field_t * field = __instance_field(instance, cell.value_field);
+
+            if (field->variable == nullptr)
+                field->variable = __XPool.new_obj<field_variable_t>(field);
+
+            cell.local->cell_local->type_name->type = instance;
+            cell.local->cell_value->field = field;
+        }
+    }
+
     // Returns whether the environment of a lambda that is in the method has the object of the method (this of it).
     static bool __this_is_captured(method_t * outer, type_t * type)
     {
@@ -11744,7 +11792,7 @@ namespace X_ROOT_NS::modules::compile {
 
             local_variable_t * local = (local_variable_t *)found;
             if (local->cell_local == nullptr || local->cell_value != nullptr || local->definition == nullptr || local->constant
-                    || local->owner_method == nullptr || local->owner_method->iterator_info != nullptr)
+                    || local->owner_method == nullptr)
             {
                 continue;
             }
@@ -11782,11 +11830,27 @@ namespace X_ROOT_NS::modules::compile {
                 continue;
 
             // The type of the field is the one of the variable (it may be known later: the type name is the same object).
-            value_field->type_name = __lambda_type_name(local->type_name, cell_type, type, (method_t *)outer);
+            type_t * cell_instance;
+            field_t * cell_field;
 
-            // The local variable of the cell was made where the variable was defined (it was an object).
-            type_t * cell_instance = __lambda_class_instance(context, cell_type, type, (method_t *)outer);
-            field_t * cell_field = __instance_field(cell_instance, value_field);
+            // The class has params of its own (the type that has the method is generic) and the type of the variable is not known yet: the
+            // type of the field is the one with the params of the class, it is made when it is known (the end of a lambda), see __finish_cells.
+            if (__host_is_generic(type) && local->type_name != nullptr && local->type_name->type == nullptr)
+            {
+                value_field->type_name = local->type_name;
+                cell_instance = (type_t *)cell_type;
+                cell_field = value_field;
+
+                __pending_cells().push_back({ local, cell_type, value_field, type, (method_t *)outer });
+            }
+            else
+            {
+                value_field->type_name = __lambda_type_name(local->type_name, cell_type, type, (method_t *)outer);
+
+                // The local variable of the cell was made where the variable was defined (it was an object).
+                cell_instance = __lambda_class_instance(context, cell_type, type, (method_t *)outer);
+                cell_field = __instance_field(cell_instance, value_field);
+            }
 
             local->cell_local->type_name->type = cell_instance;
             if (cell_field->variable == nullptr)
@@ -11794,6 +11858,10 @@ namespace X_ROOT_NS::modules::compile {
 
             local->cell_value = __new_obj<field_variable_t>(cell_field);
             local->cell_value->hoist_base = local->cell_local;
+
+            // In a state machine the value is in the cell, the slot of the cell is the field of the state object (the variable has none).
+            if (local->owner_method->iterator_info != nullptr)
+                local->no_hoist = true;
         }
 
         // The class of the object that has the values of the variables.
@@ -11968,6 +12036,9 @@ namespace X_ROOT_NS::modules::compile {
     // object of that class that has the values of the variables when the lambda is made.
     void lambda_ast_node_t::__walk_end(ast_walk_context_t & context)
     {
+        // The types of the variables are known now.
+        __finish_cells(context);
+
         if (__env_node == nullptr || __method == nullptr)
             return;
 
@@ -12410,9 +12481,12 @@ namespace X_ROOT_NS::modules::compile {
                 new_cell->type_name = __new_obj<type_name_t>(cell_class);
                 new_cell->set_arguments(__new_obj<arguments_t>());
 
-                expression_t * make = __new_obj<system_expression_t<binary_expression_t>>(operator_t::assign,
-                    __new_obj<__name_t>((variable_t *)local->cell_local), new_cell
-                );
+                auto * cell_name = __new_obj<__name_t>((variable_t *)local->cell_local);
+                expression_t * make = __new_obj<system_expression_t<binary_expression_t>>(operator_t::assign, cell_name, new_cell);
+
+                // The slot of the cell of a state machine is a field of the state object: the name is changed to it with the others.
+                if (local->owner_method->iterator_info != nullptr)
+                    ((iterator_info_t *)local->owner_method->iterator_info)->refs.push_back(cell_name);
 
                 walk_expression(this->__context, context, make);
                 new_cell->constructor = find_constructor(this->__context, cell_class, new_cell->arguments());
@@ -12446,9 +12520,13 @@ namespace X_ROOT_NS::modules::compile {
             }
             else if (__cell_local_of(variable) != nullptr)
             {
-                argument->expression = __new_obj<system_expression_t<name_expression_t>>(
-                    (variable_t *)__cell_local_of(variable)
-                );
+                auto * cell_name = __new_obj<system_expression_t<name_expression_t>>((variable_t *)__cell_local_of(variable));
+                argument->expression = cell_name;
+
+                // The slot of the cell of a state machine is a field of the state object: the name is changed to it with the others (a
+                // lambda in a lambda gets it from the environment of the one that has it).
+                if (((method_t *)__outer)->iterator_info != nullptr)
+                    ((iterator_info_t *)((method_t *)__outer)->iterator_info)->refs.push_back(cell_name);
             }
             else
             {
@@ -13266,6 +13344,14 @@ namespace X_ROOT_NS::modules::compile {
 
         // The local variables are fields.
         hoist_iterator_locals(context);
+
+        // The variables that have a cell (a lambda modifies them): the field of the cell is reached through the cell, and the slot that has the
+        // cell is a field of the state object.
+        for (local_variable_t * variable : info->locals)
+        {
+            if (variable->cell_value != nullptr && variable->cell_local != nullptr && variable->cell_local->hoisted != nullptr)
+                variable->cell_value->hoist_base = variable->cell_local->hoisted;
+        }
 
         // The names are the fields.
         for (name_expression_t * name_exp : info->refs)
