@@ -3,7 +3,6 @@
 #include <algorithm.h>
 #include "utils.h"
 #include <boost/lexical_cast.hpp>
-#include <chrono>       // TEMP-TIMING
 
 namespace X_ROOT_NS::modules::compile {
 
@@ -2137,11 +2136,8 @@ namespace X_ROOT_NS::modules::compile {
         analyze_tree_build_context_t * build_context
                 = memory_t::new_obj<analyze_tree_build_context_t>(memory, memory);
 
-        auto __t0 = std::chrono::steady_clock::now();   // TEMP-TIMING
         analyze_tree_builder_t builder(build_context, pattern, provider);
         analyze_root_node_t * root = builder.build();
-        if (getenv("APRIL_TIME_PATTERN"))               // TEMP-TIMING
-            fprintf(stderr, "build=%.3fms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - __t0).count());   // TEMP-TIMING
 
         std::vector<analyze_node_t *> nodes({ root });
         analyze_normal_path_node_t * path_node = build_context->

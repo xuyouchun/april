@@ -113,7 +113,7 @@ namespace X_ROOT_NS {
         static const enum_info_t<enum_t> & search(const string_t & s, enum_search_type_t search_type)
         {
             const enum_info_t<enum_t> * enum_info;
-            auto map = __get_enum_info_map(enum_t());
+            const auto & map = __get_enum_info_map(enum_t());
             switch (search_type)
             {
                 case enum_search_type_t::name:
@@ -136,7 +136,7 @@ namespace X_ROOT_NS {
 
         // Tries to search a enum info by title/name, return nullptr when not found.
         static const enum_info_t<enum_t> * __try_search(
-                std::map<string_t, const enum_info_t<enum_t> *> & map, const string_t & s)
+                const std::map<string_t, const enum_info_t<enum_t> *> & map, const string_t & s)
         {
             auto it = map.find(s);
             return it == map.cend()? nullptr : it->second;
@@ -163,7 +163,7 @@ namespace X_ROOT_NS {
         template<typename callback_t>                                                   \
         void each(enum_t value, callback_t callback)                                    \
         {                                                                               \
-            auto map = __get_enum_info_map(enum_t()).enum_map;                          \
+            const auto & map = __get_enum_info_map(enum_t()).enum_map;                  \
             for (auto it = map.cbegin(); it != map.cend(); it++)                         \
             {                                                                           \
                 callback(*it->second);                                                  \
@@ -180,7 +180,7 @@ namespace X_ROOT_NS {
                                                                                         \
         const enum_info_t<enum_t> & _enum(enum_t value)                                 \
         {                                                                               \
-            auto map = __get_enum_info_map(enum_t()).enum_map;                          \
+            const auto & map = __get_enum_info_map(enum_t()).enum_map;                  \
             auto it = map.find(value);                                                  \
             return it == map.cend()? _enum(enum_t::__unknown__) : *it->second;          \
         }                                                                               \
