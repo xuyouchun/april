@@ -12,6 +12,7 @@ import System;
 using System;
 using System.Numerics;
 using System.Runtime;
+using System.Threading.Loom;
 
 ////////// ////////// ////////// ////////// //////////
 
@@ -57,7 +58,38 @@ internal static class Kernels
     ////////// ////////// ////////// ////////// //////////
     // Elementwise: r[k] = a[k] op b[k]
 
+    // The items that a part has at least: a loop over fewer items is not shared (the time of the threads is more than the time of the items).
+    private const Int32 __PartItems = 65536;
+
+    // The parts that the items of an elementwise loop are shared in (1: the loop is not parallel). The result is the same whatever the
+    // parts are: each item is made by its own operation.
+    private static Int32 __Parts(Int32 n)
+    {
+        return n >= 2 * __PartItems? Math.Min(n / __PartItems, Environment.ProcessorCount) : 1;
+    }
+
     public static Void Binary<T>(Int32 op, T[] r, Int32 ro, T[] a, Int32 ao, T[] b, Int32 bo, Int32 n) where T : INumberBase<T>
+    {
+        Int32 parts = __Parts(n);
+        if (parts <= 1)
+        {
+            __Binary(op, r, ro, a, ao, b, bo, n);
+            return;
+        }
+
+        Int32 size = (n + parts - 1) / parts;
+
+        <%lm for part in 0 .. parts par
+        {
+            Int32 begin = part * size;
+            Int32 length = Math.Min(n, begin + size) - begin;
+
+            if (length > 0)
+                __Binary(op, r, ro + begin, a, ao + begin, b, bo + begin, length);
+        } %>;
+    }
+
+    private static Void __Binary<T>(Int32 op, T[] r, Int32 ro, T[] a, Int32 ao, T[] b, Int32 bo, Int32 n) where T : INumberBase<T>
     {
         if (n <= 0)
             return;
@@ -140,6 +172,27 @@ internal static class Kernels
 
     // r[k] = a[k] op s (scalar on the right), or s op a[k] (on the left).
     public static Void BinaryScalar<T>(Int32 op, T[] r, Int32 ro, T[] a, Int32 ao, T s, Boolean scalarFirst, Int32 n) where T : INumberBase<T>
+    {
+        Int32 parts = __Parts(n);
+        if (parts <= 1)
+        {
+            __BinaryScalar(op, r, ro, a, ao, s, scalarFirst, n);
+            return;
+        }
+
+        Int32 size = (n + parts - 1) / parts;
+
+        <%lm for part in 0 .. parts par
+        {
+            Int32 begin = part * size;
+            Int32 length = Math.Min(n, begin + size) - begin;
+
+            if (length > 0)
+                __BinaryScalar(op, r, ro + begin, a, ao + begin, s, scalarFirst, length);
+        } %>;
+    }
+
+    private static Void __BinaryScalar<T>(Int32 op, T[] r, Int32 ro, T[] a, Int32 ao, T s, Boolean scalarFirst, Int32 n) where T : INumberBase<T>
     {
         if (n <= 0)
             return;

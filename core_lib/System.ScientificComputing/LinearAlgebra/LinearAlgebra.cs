@@ -2,7 +2,7 @@
  *  System.ScientificComputing.dll
  *
  *  LinearAlgebra: the product of matrices and vectors, and the LU decomposition (with the partial pivoting) with what is made of it: the solution
- *  of a system of equations, the determinant, the inverse. The product of two big matrices runs in the threads of the pool, a block of rows for each.
+ *  of a system of equations, the determinant, the inverse. The product of two big matrices is a parallel loop of Loom: a block of rows for each part.
  */
 
 import System;
@@ -11,7 +11,7 @@ namespace LinearAlgebra;
 
 using System;
 using System.Numerics;
-using System.Threading.Tasks;
+using System.Threading.Loom;
 
 ////////// ////////// ////////// ////////// //////////
 
@@ -76,8 +76,16 @@ public static partial class Linalg
             return result;
         }
 
-        GemmJob<T> job = new GemmJob<T>(cd, ad, ao, bd, bo, m, p, n, (m + parts - 1) / parts);
-        Parallel.For(0, parts, job.Run);
+        Int32 rowsPerPart = (m + parts - 1) / parts;
+
+        <%lm for part in 0 .. parts par
+        {
+            Int32 first = part * rowsPerPart;
+            Int32 last = Math.Min(m, first + rowsPerPart);
+
+            if (first < last)
+                Kernels.GemmRows(cd, 0, n, ad, ao, p, bd, bo, n, first, last, p, n);
+        } %>;
 
         return result;
     }
@@ -123,44 +131,6 @@ public static partial class Linalg
     public static T Determinant<T>(NDArray<T> a) where T : INumberBase<T> => new LU<T>(a).Determinant;
 
     public static NDArray<T> Inverse<T>(NDArray<T> a) where T : INumberBase<T> => new LU<T>(a).Inverse();
-}
-
-////////// ////////// ////////// ////////// //////////
-
-// The part of the rows of the product of two matrices that a thread makes.
-internal sealed class GemmJob<T> where T : INumberBase<T>
-{
-    public GemmJob(T[] c, T[] a, Int32 ao, T[] b, Int32 bo, Int32 m, Int32 p, Int32 n, Int32 rowsPerPart)
-    {
-        __c = c;
-        __a = a;
-        __ao = ao;
-        __b = b;
-        __bo = bo;
-        __m = m;
-        __p = p;
-        __n = n;
-        __rowsPerPart = rowsPerPart;
-    }
-
-    public Void Run(Int32 part)
-    {
-        Int32 first = part * __rowsPerPart;
-        Int32 last = Math.Min(__m, first + __rowsPerPart);
-
-        if (first < last)
-            Kernels.GemmRows(__c, 0, __n, __a, __ao, __p, __b, __bo, __n, first, last, __p, __n);
-    }
-
-    private T[] __c;
-    private T[] __a;
-    private Int32 __ao;
-    private T[] __b;
-    private Int32 __bo;
-    private Int32 __m;
-    private Int32 __p;
-    private Int32 __n;
-    private Int32 __rowsPerPart;
 }
 
 ////////// ////////// ////////// ////////// //////////

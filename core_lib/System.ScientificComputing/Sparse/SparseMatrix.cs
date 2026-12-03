@@ -13,6 +13,7 @@ namespace Sparse;
 
 using System;
 using System.Numerics;
+using System.Threading.Loom;
 
 ////////// ////////// ////////// ////////// //////////
 
@@ -265,9 +266,34 @@ public sealed class SparseMatrix<T> where T : IFloatingPointIeee754<T>
         return NDArray<T>.FromArray(output, Rows);
     }
 
+    // The rows of a block that the parallel product shares: the matrices that have fewer items are made by one thread.
+    private const Int32 __ItemsForParts = 131072;
+
     private Void __Multiply(T[] x, T[] y)
     {
-        for (Int32 i = 0; i < Rows; i++)
+        Int32 rows = Rows;
+        Int32 parts = Values.Length >= __ItemsForParts && rows >= 2? Math.Min(rows, Environment.ProcessorCount * 4) : 1;
+
+        if (parts <= 1)
+        {
+            __MultiplyRows(x, y, 0, rows);
+            return;
+        }
+
+        // Each part makes its own rows of the result (a row is the sum of its items, in the order that they are: the result of the
+        // product does not depend on the parts).
+        Int32 size = (rows + parts - 1) / parts;
+
+        <%lm for part in 0 .. parts par
+        {
+            Int32 begin = part * size;
+            __MultiplyRows(x, y, begin, Math.Min(rows, begin + size));
+        } %>;
+    }
+
+    private Void __MultiplyRows(T[] x, T[] y, Int32 begin, Int32 until)
+    {
+        for (Int32 i = begin; i < until; i++)
         {
             T sum = T.Zero;
             for (Int32 p = RowStart[i]; p < RowStart[i + 1]; p++)
