@@ -418,6 +418,7 @@ namespace X_ROOT_NS::modules::native {
             // llvm.sadd.with.overflow.i32 -> i32 .
             std::map<std::string, std::string> __overflow_intrinsics;
             bool                    __uses_trunc = false;       // llvm.trunc.f64
+            bool                    __uses_invoke_free = false; // april_native_invoke_free
 
             // The functions of the numbers that are called without the runtime (see __emit_math_call): the name of the function that
             // the program declares and calls, and the count of its params (all of them are Double).
@@ -590,6 +591,10 @@ namespace X_ROOT_NS::modules::native {
             bool                                       __dllimport_declared = false;
             llb::value_t __emit_libfunc_call(llb::function_t & f, __fn_t & caller,
                                     __fn_t & callee, const std::vector<llb::value_t> & args);
+
+            // Whether a function of the runtime is declared [Internal(ParallelSafe = true)]: the threads call it at the same time, without
+            // the lock of the runtime.
+            bool __is_parallel_safe(rt_method_t * method);
 
             // The functions of the numbers (Math_Sin, Math_Sqrt, Math_DoubleToBits ...) are not calls of the runtime: they are the
             // instructions of the processor, or the functions of the C library. A call of the runtime takes the lock of the runtime
@@ -969,6 +974,39 @@ namespace X_ROOT_NS::modules::native {
 
                 result = f.call("double", symbol, args);
                 return true;
+            }
+
+            return false;
+        }
+
+        bool __generator_t::__is_parallel_safe(rt_method_t * method)
+        {
+            ref_t refs = (*method)->attributes;
+            if (refs == ref_t::null)
+                return false;
+
+            rt_assembly_t * assembly = method->get_assembly();
+            assembly_analyzer_t analyzer(__env, assembly);
+
+            for (ref_t ref : refs)
+            {
+                rt_attribute_t * attribute = assembly->get_attribute(ref);
+                rt_method_base_t * constructor = analyzer.get_method((*attribute)->constructor);
+                if (constructor == nullptr || string_t(constructor->get_host_type()->get_name(__env)) != _T("InternalAttribute"))
+                    continue;
+
+                for (ref_t arg_ref : (*attribute)->arguments)
+                {
+                    rt_attribute_argument_t * argument = assembly->get_attribute_argument(arg_ref);
+                    if ((*argument)->name_type != argument_name_type_t::field
+                            || std::basic_string<rt_char_t>(analyzer.to_cstr((*argument)->name)) != u"ParallelSafe"
+                            || (*argument)->value == ref_t::null)
+                        continue;
+
+                    cvalue_t value = assembly->get_constant((*argument)->value);
+                    if (value.value_type == cvalue_type_t::number)
+                        return value.change_type(vtype_t::bool_).number.get_value<bool>();
+                }
             }
 
             return false;
@@ -1407,7 +1445,13 @@ namespace X_ROOT_NS::modules::native {
             llb::value_t fp = f.load(llb::types::ptr,
                 llb::value_t { llb::types::ptr, "@" + __libfunc_global(name) });
 
-            f.call("void", APRIL_NATIVE_SYM_INVOKE, { fp, block });
+            // The functions that do not use the data of the runtime run without its lock (the threads call them in parallel): they are
+            // declared [Internal(ParallelSafe = true)].
+            bool lock_free = __is_parallel_safe(callee.method);
+            if (lock_free)
+                __uses_invoke_free = true;
+
+            f.call("void", lock_free? APRIL_NATIVE_SYM_INVOKE_FREE : APRIL_NATIVE_SYM_INVOKE, { fp, block });
 
             if (callee.ret_type == "void")
                 return llb::value_t { };
@@ -6331,6 +6375,9 @@ namespace X_ROOT_NS::modules::native {
             __module.declare(APRIL_NATIVE_SYM_SHUTDOWN,     "void", { });
             __module.declare(APRIL_NATIVE_SYM_FIND_LIBFUNC, "ptr",  { "ptr" });
             __module.declare(APRIL_NATIVE_SYM_INVOKE,       "void", { "ptr", "ptr" });
+
+            if (__uses_invoke_free)
+                __module.declare(APRIL_NATIVE_SYM_INVOKE_FREE, "void", { "ptr", "ptr" });
 
             if (__uses_new_object)
                 __module.declare(APRIL_NATIVE_SYM_NEW_OBJECT, "ptr", { "i64", "ptr" });

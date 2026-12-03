@@ -13,6 +13,7 @@
 #define APRIL_NATIVE_SYM_SHUTDOWN       "april_native_shutdown"
 #define APRIL_NATIVE_SYM_FIND_LIBFUNC   "april_native_find_libfunc"
 #define APRIL_NATIVE_SYM_INVOKE         "april_native_invoke"
+#define APRIL_NATIVE_SYM_INVOKE_FREE    "april_native_invoke_free"
 #define APRIL_NATIVE_SYM_NEW_OBJECT     "april_native_new_object"
 #define APRIL_NATIVE_SYM_NEW_FINALIZABLE "april_native_new_finalizable"
 #define APRIL_NATIVE_SYM_FIND_IFACE     "april_native_find_interface_function"
@@ -111,6 +112,10 @@ extern "C" {
     // takes ceil(size / 8) units, in declaration order. The return value, if any,
     // is written to the first unit of the block.
     void april_native_invoke(void * libfunc, uint64_t * args);
+
+    // The same, for the functions that do not use the data of the runtime ([Internal(ParallelSafe = true)]): no lock, so the threads call them
+    // in parallel.
+    void april_native_invoke_free(void * libfunc, uint64_t * args);
 
     #define __APRIL_MATH_DECLARE_1(name)    double april_native_math_##name(double x);
     #define __APRIL_MATH_DECLARE_2(name)    double april_native_math_##name(double x, double y);

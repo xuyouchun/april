@@ -21,41 +21,41 @@ internal static class Internal
 
     // Ptr
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Ptr Ptr_FromInt64(Int64 value);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Int64 Ptr_ToInt64(Ptr ptr);
 
 
     // Memory (the memory of the program, not of the heap that is collected)
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Ptr Memory_Alloc(Int64 bytes);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Void Memory_Free(Ptr ptr);
 
 
     // Time
 
     // The clock of the system, UTC, in ticks of 100 nanoseconds since 0001-01-01 (the ticks of DateTime and TimeSpan).
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Int64 Time_UtcNowTicks();
 
     // A clock that only goes on, in ticks of 100 nanoseconds; its zero is not defined.
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Int64 Time_MonotonicTicks();
 
     // Copies the bytes (the ranges may overlap), fills them.
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Void Memory_Copy(Ptr destination, Ptr source, Int64 bytes);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Void Memory_Fill(Ptr destination, UInt8 value, Int64 bytes);
 
     // Fills the bytes with random ones of the operating system.
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Void System_RandomBytes(Ptr destination, Int32 count);
 
     // The id of the time zone of the system (the key of Windows, or the name of the IANA database); empty when it is not known.
@@ -68,7 +68,7 @@ internal static class Internal
     public static extern Int32 System_RootCertificate(Int32 index, Ptr buffer, Int32 capacity);
 
     // The address of the character of a string, the index is checked by the caller (null for a string that is null).
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Ptr String_AddressOf(String s, Int32 index);
 
 
@@ -110,40 +110,40 @@ internal static class Internal
 
     // String
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern String String_Concat(String a, String b);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern String String_Concat3(String? a, String? b, String? c);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern String String_Concat4(String? a, String? b, String? c, String? d);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern String String_Concat5(String? a, String? b, String? c, String? d, String? e);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern String String_Concat6(String? a, String? b, String? c, String? d, String? e, String? f);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern String String_Concat7(String? a, String? b, String? c, String? d, String? e, String? f, String? g);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern String String_Concat8(String? a, String? b, String? c, String? d, String? e, String? f, String? g, String? h);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Boolean String_Equals(String a, String b);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Int32 String_Compare(String a, String b);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Int32 String_GetLength(String s);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Int32 String_GetHashCode(String s);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern String String_Substring(String s, Int32 start, Int32 length);
 
     [Internal]
@@ -165,62 +165,62 @@ internal static class Internal
     [Internal]
     public static extern Boolean Object_ReferenceEquals(Object? obj1, Object? obj2);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern String Int64_ToString(Int64 value);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern String UInt64_ToString(UInt64 value);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern String Double_ToString(Double value);
 
     // The text of the number with the number of digits after the point: fixed (1234.50), or scientific (1.234e+03).
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern String Double_ToFixed(Double value, Int32 digits);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern String Double_ToScientific(Double value, Int32 digits);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern String Single_ToString(Single value);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern String Char_ToString(Char value);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Char String_GetChar(String s, Int32 index);
 
     // A string of the characters of the array from the start.
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern String String_FromChars(Char[] chars, Int32 start, Int32 count);
 
     // Copies the characters of the string from the source index to the array from the start.
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Void String_CopyTo(String s, Int32 source, Char[] chars, Int32 start, Int32 count);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Int32 String_IndexOf(String s, String value, Int32 start);
 
     // The last position of the value that ends at or before the end.
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Int32 String_LastIndexOf(String s, String value, Int32 end);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Int32 String_IndexOfChar(String s, Char value, Int32 start);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Int32 String_LastIndexOfChar(String s, Char value);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern String String_Trim(String s, Int32 sides);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Boolean String_IsBlank(String s);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Int32 Utf8_GetByteCount(String s);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Int32 Utf8_GetBytes(String s, UInt8[] bytes, Int32 index);
 
     // The number of bytes of the resource of the name (it is -1 when no assembly has it), and the bytes of it.
@@ -234,28 +234,28 @@ internal static class Internal
     [Internal]
     public static extern Void Resource_Read(String name, UInt8[] destination);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern String Utf8_GetString(UInt8[] bytes, Int32 index, Int32 count);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern String String_ToUpper(String s);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern String String_ToLower(String s);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Boolean Char_IsLetter(Char value);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Boolean Char_IsDigit(Char value);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Boolean Char_IsWhiteSpace(Char value);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Char Char_ToUpper(Char value);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Char Char_ToLower(Char value);
 
 
@@ -664,7 +664,7 @@ internal static class Internal
     [Internal]
     public static extern Void Thread_Yield();
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Int64 Thread_CurrentId();
 
     // The object of the running thread, null for the thread that started the program.
@@ -703,7 +703,7 @@ internal static class Internal
     public static extern Boolean Monitor_IsEntered(Object obj);
 
     // The processors of the machine.
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Int32 Environment_ProcessorCount();
 
 
@@ -843,10 +843,10 @@ internal static class Internal
     public static extern String Directory_Current();
 
     // The number of a text that was checked: [-]digits[.digits][e[+-]digits] (a number too big is the infinity).
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Double Double_Parse(String text);
 
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Single Single_Parse(String text);
 
     // The next line of the input (null at the end).
@@ -923,7 +923,7 @@ internal static class Internal
     public static extern String? Net_Resolve(String host);
 
     // Whether the code of the threads runs in parallel (the native programs): the numbers of Interlocked are atomic instructions.
-    [Internal]
+    [Internal(ParallelSafe = true)]
     public static extern Boolean Thread_IsParallel();
 
     // The operations of Interlocked: they work on the place of a number, Add returns the new value, the others the old one.

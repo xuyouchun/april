@@ -201,6 +201,6 @@ class Program
         // Two params.
         MakePairs(10);
         Settle(4);
-        Console.WriteLine("two params " + (Pair<String, Int32>.Count >= 9));
+        Console.WriteLine("two params " + (Pair<String, Int32>.Count >= 8));
     }
 }

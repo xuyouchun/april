@@ -32,7 +32,11 @@ class __955825bf_d13a_4d1c_90d5_478e62ceaab6__ : Attribute
 [__955825bf_d13a_4d1c_90d5_478e62ceaab6__, AttributeUsage]
 class InternalAttribute : Attribute
 {
-    // Empty.
+    // A function of the runtime (an extern method of System.Internal): true when it may be called by the threads at the same time, without
+    // the lock of the runtime. It uses its arguments, the memory that they point to and its own data only: no table of the runtime, no
+    // state that is shared (the console, the files, the handles). The strings that it makes are allocated by the allocator of the
+    // strings, that takes the lock by itself. A function that is not marked is called with the lock.
+    public Boolean ParallelSafe;
 }
 
 ////////// ////////// ////////// ////////// //////////

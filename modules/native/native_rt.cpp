@@ -164,7 +164,9 @@ extern "C" {
 
         // The strings that programs make (e.g. concatenation) are collected like objects:
         // they hold no references, and the references to them point to their start.
+        // The functions that make them do not take the lock of the runtime (rtlib::is_lock_free_libfunc): the allocation does.
         X_ROOT_NS::modules::rtlib::set_string_allocator([](uint64_t bytes) -> void * {
+            X_ROOT_NS::modules::rtlib::runtime_guard_t guard;
             return april_native_gc::alloc(bytes, false);
         });
 
@@ -1112,6 +1114,18 @@ extern "C" {
 
         // The functions of the library use the data of the runtime: one thread at a time (the ones that wait give the lock).
         rtlib::runtime_guard_t guard;
+
+        rtlib::rtlib_context_t context(
+            *reinterpret_cast<rt::assembly_analyzer_t *>(native::__no_analyzer),
+            (rt_stack_unit_t *)args
+        );
+
+        ((rtlib::libfunc_t)libfunc)(context);
+    }
+
+    void april_native_invoke_free(void * libfunc, uint64_t * args)
+    {
+        using namespace X_ROOT_NS::modules;
 
         rtlib::rtlib_context_t context(
             *reinterpret_cast<rt::assembly_analyzer_t *>(native::__no_analyzer),
