@@ -465,6 +465,93 @@ namespace X_ROOT_NS::modules::compile {
     }
 
     ////////// ////////// ////////// ////////// //////////
+    // contextual_keywords_t
+
+    // Adds a keyword.
+    void contextual_keywords_t::add(const char_t * text, token_value_t value)
+    {
+        _A(!al::is_empty(text));
+
+        __items.push_back(__item_t {
+            text, (size_t)string_t(text).length(), { value, __name_value, unknown_token_value }
+        });
+    }
+
+    // Returns the values of the token of a word, or null.
+    const token_value_t * contextual_keywords_t::find(const char_t * s, size_t length) const
+    {
+        for (const __item_t & item : __items)
+        {
+            if (item.length == length && std::equal(item.text, item.text + length, s))
+                return item.values;
+        }
+
+        return nullptr;
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // contextual_keyword_reader_t
+
+    namespace
+    {
+        // Token enumerator of a language that has contextual keywords: the names that are keywords are marked.
+        class __keyword_enumerator_t : public token_enumerator_t, public object_t
+        {
+        public:
+            __keyword_enumerator_t(token_reader_context_t & context, token_enumerator_t * base,
+                                                        const contextual_keywords_t & keywords)
+                : __context(context), __base(base), __keywords(keywords)
+            { }
+
+            // Reads the next token.
+            virtual token_t * next() override
+            {
+                token_t * token = __base->next();
+
+                if (token != nullptr && token->value == __keywords.name_value())
+                    __mark(token);
+
+                return token;
+            }
+
+            X_TO_STRING_IMPL(_T("keyword_enumerator_t"))
+
+        private:
+            token_reader_context_t &        __context;
+            token_enumerator_t *            __base;
+            const contextual_keywords_t &   __keywords;
+
+            // Marks the name that is a keyword: the token is a keyword or a name, the analyzer takes the one that fits.
+            void __mark(token_t * token)
+            {
+                const code_unit_t & cu = token->code_unit;
+
+                const token_value_t * values = __keywords.find(cu.s, (size_t)cu.length);
+                if (values == nullptr)
+                    return;
+
+                token_data_t * data = token->data != nullptr?
+                    __context.new_obj<token_data_t>(*token->data)
+                  : __context.new_obj<token_data_t>();
+
+                data->possible_values = values;
+
+                token->data  = data;
+                token->value = unknown_token_value;
+            }
+        };
+    }
+
+    // Returns token enumerator.
+    token_enumerator_t * contextual_keyword_reader_t::read(const char_t * code, size_t length,
+                                                            const code_file_t * file)
+    {
+        return __context.new_obj<__keyword_enumerator_t>(
+            __context, __base->read(code, length, file), __keywords
+        );
+    }
+
+    ////////// ////////// ////////// ////////// //////////
 
 }   // X_ROOT_NS::modules::compile
 

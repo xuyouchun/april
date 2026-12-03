@@ -193,6 +193,66 @@ namespace X_ROOT_NS::modules::compile {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // The contextual keywords of a language that is embedded in another one (select of lq, par of lm): the words are names in
+    // the code of the language that has the other, and keywords in the code of the embedded one.
+    class contextual_keywords_t : public no_copy_ctor_t
+    {
+    public:
+
+        // `name_value` is the value of the token of a name: a word that is a keyword is a name too, the analyzer takes the one
+        // that fits (a variable can be called sum in a lambda of a query).
+        contextual_keywords_t(token_value_t name_value) : __name_value(name_value) { }
+
+        // Returns the value of the token of a name.
+        token_value_t name_value() const { return __name_value; }
+
+        // Adds a keyword: its word, and the value of its token.
+        void add(const char_t * text, token_value_t value);
+
+        // Returns the values that the token of a word can have (the keyword, the name, and the end of the list), or null when
+        // the word is not a keyword.
+        const token_value_t * find(const char_t * s, size_t length) const;
+
+    private:
+        struct __item_t
+        {
+            const char_t *  text;
+            size_t          length;
+            token_value_t   values[3];
+        };
+
+        token_value_t           __name_value;
+        std::vector<__item_t>   __items;
+    };
+
+    //-------- ---------- ---------- ---------- ----------
+
+    // Token reader of a language that has contextual keywords: the tokens are those of the reader that it wraps, the names that
+    // are keywords have the keyword and the name as the values that they can have.
+    class contextual_keyword_reader_t : public token_reader_t, public object_t
+    {
+    public:
+
+        // Constructor: the keywords must live as long as the reader.
+        contextual_keyword_reader_t(token_reader_context_t & context, token_reader_t * base,
+                                                        const contextual_keywords_t & keywords)
+            : __context(context), __base(base), __keywords(keywords)
+        { }
+
+        // Returns token enumerator.
+        virtual token_enumerator_t * read(const char_t * code, size_t length,
+                                          const code_file_t * file) override;
+
+        X_TO_STRING_IMPL(_T("contextual_keyword_reader_t"))
+
+    private:
+        token_reader_context_t &        __context;
+        token_reader_t *                __base;
+        const contextual_keywords_t &   __keywords;
+    };
+
+    ////////// ////////// ////////// ////////// //////////
+
 }   // namespace X_ROOT_NS::modules::compile
 
 

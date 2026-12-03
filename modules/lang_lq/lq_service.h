@@ -10,14 +10,6 @@ namespace X_ROOT_NS::modules::lang_lq {
 
     ////////// ////////// ////////// ////////// //////////
 
-    // A word of the code of cs that is a keyword of lq: the token is one of the values, or a name.
-    struct lq_keyword_t
-    {
-        const char_t *  text;
-        size_t          length;
-        token_value_t   values[3];
-    };
-
     // The services of lq: the services of cs, but the patterns, the values of the nodes and the
     // building of the ast nodes of the clauses of a query, and the contextual keywords of lq.
     class lq_lang_service_t : public lang_service_extension_t
@@ -57,7 +49,7 @@ namespace X_ROOT_NS::modules::lang_lq {
     private:
         lang_token_range_t          __range;        // The range of the values of the tokens of lq.
         lang_branch_range_t         __branches;     // The range of the values of the branches of lq.
-        std::vector<lq_keyword_t>   __keywords;     // The words that are keywords of lq.
+        contextual_keywords_t       __keywords;     // The words that are keywords of lq.
     };
 
     ////////// ////////// ////////// ////////// //////////

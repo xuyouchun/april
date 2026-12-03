@@ -9,14 +9,6 @@ namespace X_ROOT_NS::modules::lang_lm {
 
     ////////// ////////// ////////// ////////// //////////
 
-    // A word of the code of cs that is a keyword of lm: the token is one of the values, or a name.
-    struct lm_keyword_t
-    {
-        const char_t *  text;
-        size_t          length;
-        token_value_t   values[3];
-    };
-
     // The services of lm: the services of cs, but the patterns, the values of the nodes and the
     // building of the ast nodes of the constructs of Loom, and the contextual keywords of lm.
     class lm_lang_service_t : public lang_service_extension_t
@@ -51,7 +43,7 @@ namespace X_ROOT_NS::modules::lang_lm {
     private:
         lang_token_range_t          __range;        // The range of the values of the tokens of lm.
         lang_branch_range_t         __branches;     // The range of the values of the branches of lm.
-        std::vector<lm_keyword_t>   __keywords;     // The words that are keywords of lm.
+        contextual_keywords_t       __keywords;     // The words that are keywords of lm.
     };
 
     ////////// ////////// ////////// ////////// //////////
