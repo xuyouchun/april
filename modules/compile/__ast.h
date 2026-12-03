@@ -5150,6 +5150,9 @@ namespace X_ROOT_NS::modules::compile {
         std::vector<expression_t *> __used;     // Those of the lambdas in it too.
         std::vector<expression_t *> __own;      // Not those of the lambdas in it.
         general_type_t *            __env_node = nullptr;
+        type_t *                    __host = nullptr;       // The type that has the lambda (the method of a state object is not walked with it).
+        bool                        __has_this = false;     // The environment has the object of the method that has the lambda.
+        field_t *                   __this_field = nullptr;
         method_t *                  __method = nullptr;
         method_t *                  __outer = nullptr;
         ast_walk_context_t::pending_t * __pending = nullptr;

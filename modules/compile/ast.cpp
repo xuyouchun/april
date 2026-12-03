@@ -6482,8 +6482,58 @@ namespace X_ROOT_NS::modules::compile {
                 return;                                                                 \
             } while (false)
 
-        if (method->generic_params != nullptr && method->generic_params->size() > 0)
-            __Fail("a generic method");
+        // A generic method: the state object is a generic class that has the generic params of the method, the methods that do the work are
+        // generic methods of the same class (the state object calls them: a delegate cannot take the generic params, see __lower_iterator).
+        bool generic_method = method->generic_params != nullptr && method->generic_params->size() > 0;
+        string_t generic_text, constraints_text;
+
+        if (generic_method)
+        {
+            if (__is_async_enumerable_text(_str(method->type_name)))
+                __Fail("a generic method that is an async iterator");
+
+            if (method->constraints != nullptr)
+            {
+                for (generic_constraint_t * constraint : *method->constraints)
+                {
+                    if (constraint->value_expression != nullptr)     // A condition on values: not about a type.
+                        continue;
+
+                    string_t items;
+                    auto add = [&](const string_t & item) {
+                        items += (items.empty()? _T("") : _T(", ")) + item;
+                    };
+
+                    if (bit_has_flag(constraint->cttype, generic_constraint_ttype_t::class_))
+                        add(_T("class"));
+
+                    if (bit_has_flag(constraint->cttype, generic_constraint_ttype_t::struct_))
+                        add(_T("struct"));
+
+                    for (type_name_t * type_name : constraint->type_names)
+                        add(_str(type_name));
+
+                    if (bit_has_flag(constraint->cttype, generic_constraint_ttype_t::new_))
+                        add(_T("new()"));
+
+                    if (!items.empty())
+                    {
+                        constraints_text += _T(" where ") + string_t(_str(constraint->param_name)) + _T(" : ") + items;
+                    }
+                }
+            }
+
+            for (generic_param_t * gp : *method->generic_params)
+            {
+                if (gp->param_type != generic_param_type_t::__default__)
+                    __Fail("a generic method that has an out generic param or a params one");
+
+                generic_text += generic_text.empty()? _T("<") : _T(", ");
+                generic_text += _str(gp->name);
+            }
+
+            generic_text += _T(">");
+        }
 
         // The problems of the awaits.
         const char_t * problem = __await_problem(method->child_at(method_ast_node_t::__body__), false);
@@ -6556,32 +6606,58 @@ namespace X_ROOT_NS::modules::compile {
 
         if (!iterator_mode)
         {
-            state_text = G + _T("public class ") + state_name + _T(" {")
+            // A generic method: the state object has the object of the method (not static), and calls the method that does the work itself.
+            string_t host_text = _str(this->name);
+            if (this->params != nullptr && this->params->size() > 0)
+            {
+                host_text += _T("<");
+                for (size_t k = 0; k < this->params->size(); k++)
+                    host_text += (k > 0? _T(", ") : _T("")) + string_t(_str((*this->params)[k]->name));
+
+                host_text += _T(">");
+            }
+
+            bool is_static = method->is_static();
+            string_t owner_field = !generic_method || is_static? string_t() : _T(" public ") + host_text + _T(" @HOST@;");
+            // The params of the constructor of the state object: the delegate of the method that does the work (a method that is not
+            // generic), the object of the method (a generic one that is not static), and the params of the method of the user.
+            string_t owner_param = generic_method? (is_static? string_t() : host_text + _T(" host")) : string_t(_T("Delegate<Void, Object> move"));
+            string_t constructor_params = owner_param + (owner_param.empty() && !ctor_params.empty()? ctor_params.substr(2) : ctor_params);
+            string_t owner_assign = !generic_method || is_static? string_t() : string_t(_T(" this.@HOST@ = host;"));
+            string_t owner_call = is_static? host_text : string_t(_T("@HOST@"));
+
+            string_t run_text = generic_method? owner_call + _T(".") + move_name + generic_text + _T("(this);")
+                                              : string_t(_T("@DELEGATE@(this);"));
+
+            state_text = G + _T("public class ") + state_name + generic_text + constraints_text + _T(" {")
                 + _T(" public Int32 @STATE@; public ") + builder_type + _T(" @BUILDER@;")
                 + _T(" public Delegate<Void, Object> @DELEGATE@;")
-                + _T(" public Delegate<Void> @CONT@; public Delegate<Void> @RUNDEL@;") + fields_text
-                + _T(" public ") + state_name + _T("(Delegate<Void, Object> move") + ctor_params + _T(") {")
-                + _T(" @DELEGATE@ = move; @BUILDER@ = new ") + builder_type + _T("();")
-                + _T(" @RUNDEL@ = @RUN@; @CONT@ = @QUEUE@;") + ctor_assigns + _T(" }")
-                + _T(" public Void @RUN@() { @DELEGATE@(this); }")
+                + _T(" public Delegate<Void> @CONT@; public Delegate<Void> @RUNDEL@;") + owner_field + fields_text
+                + _T(" public ") + state_name + _T("(") + constructor_params + _T(") {")
+                + (generic_method? string_t() : string_t(_T(" @DELEGATE@ = move;"))) + _T(" @BUILDER@ = new ") + builder_type + _T("();")
+                + _T(" @RUNDEL@ = @RUN@; @CONT@ = @QUEUE@;") + owner_assign + ctor_assigns + _T(" }")
+                + _T(" public Void @RUN@() { ") + run_text + _T(" }")
                 + _T(" public Void @QUEUE@() { AsyncTaskBuilder.Schedule(@RUNDEL@); }")
                 + _T(" }");
 
             // The method of the user (it makes the state object and runs it), the method that calls the one that does the
             // work, and the method that does the work (its body is the one of the method of the user).
             methods_text =
-                string_t(_T("public class __Snippet { public ")) + return_type + _T(" ") + name + _T("(") + params_text + _T(") {")
-                + _T(" Delegate<Void, Object> @DELEGATE@ = ") + move_name + _T(";")
-                + _T(" ") + state_name + _T(" @MACHINE@ = new ") + state_name + _T("(@DELEGATE@")
-                + (args_text.empty()? string_t() : _T(", ") + args_text) + _T(");")
+                string_t(_T("public class __Snippet { public ")) + return_type + _T(" ") + name + generic_text + _T("(") + params_text + _T(")")
+                + constraints_text + _T(" {")
+                + (generic_method? string_t() : _T(" Delegate<Void, Object> @DELEGATE@ = ") + move_name + _T(";"))
+                + _T(" ") + state_name + generic_text + _T(" @MACHINE@ = new ") + state_name + generic_text + _T("(")
+                + (generic_method? (is_static? args_text : string_t(_T("this")) + (args_text.empty()? string_t() : _T(", ") + args_text))
+                                 : string_t(_T("@DELEGATE@")) + (args_text.empty()? string_t() : _T(", ") + args_text))
+                + _T(");")
                 + _T(" @MACHINE@.@RUN@();")
                 + (entry_main? _T(" @MACHINE@.@BUILDER@.Task.Wait();") : _T(""))
                 + _T(" return @MACHINE@.@BUILDER@.Task; }")
-                + _T(" private ") + static_text + _T("Void ") + move_name + _T("(Object @SOURCE@) {")
-                + _T(" try { ") + work_name + _T("(@SOURCE@); }")
-                + _T(" catch (Exception @ERROR@) { ((") + state_name + _T(")@SOURCE@).@BUILDER@.SetException(@ERROR@); } }")
-                + _T(" private ") + static_text + _T("Void ") + work_name + _T("(Object @SOURCE@) {")
-                + _T(" ((") + state_name + _T(")@SOURCE@).@BUILDER@.SetResult(")
+                + _T(" private ") + static_text + _T("Void ") + move_name + generic_text + _T("(Object @SOURCE@)") + constraints_text + _T(" {")
+                + _T(" try { ") + work_name + generic_text + _T("(@SOURCE@); }")
+                + _T(" catch (Exception @ERROR@) { ((") + state_name + generic_text + _T(")@SOURCE@).@BUILDER@.SetException(@ERROR@); } }")
+                + _T(" private ") + static_text + _T("Void ") + work_name + generic_text + _T("(Object @SOURCE@)") + constraints_text + _T(" {")
+                + _T(" ((") + state_name + generic_text + _T(")@SOURCE@).@BUILDER@.SetResult(")
                 + (has_result? _T("default(") + result + _T(")") : string_t()) + _T("); } }");
         }
         else
@@ -6635,10 +6711,12 @@ namespace X_ROOT_NS::modules::compile {
         string_t machine_name = __generated_name(_T("machine"), string_t(), state_name);
         string_t error_name = __generated_name(_T("error"), string_t(), state_name);
         string_t source_name = __generated_name(_T("source"), string_t(), state_name);
+        string_t host_field = __generated_name(_T("host"), string_t(), state_name);
 
         for (string_t * text : { &state_text, &methods_text })
         {
             __replace_marks(*text, _T("@STATE@"), state_field);
+            __replace_marks(*text, _T("@HOST@"), host_field);
             __replace_marks(*text, _T("@CURRENT@"), current_field);
             __replace_marks(*text, _T("@FINISH@"), finish_name);
             __replace_marks(*text, _T("@BUILDER@"), builder_field);
@@ -11243,6 +11321,7 @@ namespace X_ROOT_NS::modules::compile {
         param_t *       param;
         general_type_t * cell_type;
         field_t *       value_field;
+        type_t *        cell_instance;      // The type of the cell objects: the class, or the instance of it that a generic method has.
     };
 
     static std::vector<__param_cell_t> __param_cells;
@@ -11312,9 +11391,177 @@ namespace X_ROOT_NS::modules::compile {
         }
     }
 
-    // Makes the method of the lambda, a method of the type that has the current method: it
-    // is static if that one is. It is walked as a method of the type, so it cannot see the
-    // variables of the method that has the lambda. The lambda is then the name of it.
+    // The classes that are made for the lambdas (the environment, the cells of the variables that are modified) when the type that has the
+    // method, or the method, is generic.
+    //
+    // A method that is generic: the class has the params of the method (the same ones: T of a variable is T of a field).
+    // A type that is generic: the class is nested in it, and the runtime does not make the nest types of the instances of a generic type, so
+    // the class has params of its own, those of the type, then those of the method (Env<U, T>), and the types of its fields are those of
+    // the variables with its params in place of theirs.
+    static bool __host_is_generic(type_t * host)
+    {
+        return host != nullptr && is_general(host) && ((general_type_t *)host)->params_count() > 0;
+    }
+
+    // The params of the type that has the method, then those of the method.
+    static std::vector<generic_param_t *> __lambda_params(type_t * host, method_t * method)
+    {
+        std::vector<generic_param_t *> params;
+
+        if (__host_is_generic(host))
+        {
+            for (generic_param_t * gp : *((general_type_t *)host)->params)
+                params.push_back(gp);
+        }
+
+        if (method != nullptr && method->generic_params != nullptr)
+        {
+            for (generic_param_t * gp : *method->generic_params)
+                params.push_back(gp);
+        }
+
+        return params;
+    }
+
+    // The generic params of a class that is made for lambdas as the text of its declaration: "<U, T>", or nothing if it has none. The
+    // class of a generic method (the type is not) has the params of the method after it is made, see __give_generic_params.
+    static string_t __generic_text_of(type_t * host, method_t * method)
+    {
+        string_t text;
+
+        // The names of the params of the type are not those of the class: they would be the same as those of the type that has it.
+        size_t host_count = __host_is_generic(host)? ((general_type_t *)host)->params_count() : 0;
+        size_t index = 0;
+
+        for (generic_param_t * gp : __lambda_params(host, method))
+        {
+            text += (text.empty()? _T("<") : _T(", "))
+                  + string_t(index++ < host_count? _T("__host_") : _T("")) + string_t(_str(gp->name));
+        }
+
+        if (!text.empty())
+            text += _T(">");
+
+        return text;
+    }
+
+    // The class of a lambda of a generic method (of a type that is not) has the params of the method.
+    static void __give_generic_params(general_type_t * type, type_t * host, method_t * method)
+    {
+        if (!__host_is_generic(host) && method != nullptr && method->generic_params != nullptr && method->generic_params->size() > 0)
+            type->params = method->generic_params;
+    }
+
+    // The type with the params of the class that has the lambda changed to those of the class that is made for it.
+    static type_t * __remap_lambda_type(type_t * type, const std::vector<generic_param_t *> & from, generic_params_t * to, type_t * host)
+    {
+        if (type == nullptr || to == nullptr)
+            return type;
+
+        if (is_generic_param(type))
+        {
+            for (size_t k = 0; k < from.size() && k < to->size(); k++)
+            {
+                if (from[k] == (generic_param_t *)type)
+                    return (*to)[k];
+            }
+
+            return type;
+        }
+
+        if (is_generic(type))
+        {
+            generic_type_t * generic_type = (generic_type_t *)type;
+
+            type_collection_t args;
+            for (typex_t arg : generic_type->args)
+                args.push_back(__remap_lambda_type((type_t *)arg, from, to, host));
+
+            return __XPool.new_generic_type(generic_type->template_, args, generic_type->host_type);
+        }
+
+        if (type->this_gtype() == gtype_t::array)
+        {
+            array_type_t * array_type = (array_type_t *)type;
+            type_t * element = __remap_lambda_type(array_type->element_type, from, to, host);
+
+            return element == array_type->element_type? type : __XPool.new_array_type(element, array_type->dimension);
+        }
+
+        // The type that has the lambda, as a type (Box<U>): the template is not the type of a field (the tables of the types that the field
+        // refers to are made for the instances only), the type is the instance that has the params of the class as the arguments.
+        if (type == host && __host_is_generic(host))
+        {
+            type_collection_t args;
+            size_t count = ((general_type_t *)host)->params_count();
+
+            for (size_t k = 0; k < count && k < to->size(); k++)
+                args.push_back((type_t *)(*to)[k]);
+
+            return __XPool.new_generic_type((general_type_t *)host, args, host->host_type);
+        }
+
+        return type;
+    }
+
+    // The name of the type of a field of the class: the one of the variable, or when the class has params of its own, the type with them.
+    static type_name_t * __lambda_type_name(type_name_t * type_name, general_type_t * cls, type_t * host, method_t * method)
+    {
+        if (type_name == nullptr || !__host_is_generic(host) || type_name->type == nullptr)
+            return type_name;
+
+        return __XPool.new_obj<type_name_t>(__remap_lambda_type(type_name->type, __lambda_params(host, method), cls->params, host));
+    }
+
+    // The type of the objects of the class: the class itself, or, when it has params, the instance of it that has the params of the type and
+    // of the method as the arguments (the members of an instance are made when the types are committed).
+    static type_t * __lambda_class_instance(ast_walk_context_t & context, general_type_t * type, type_t * host, method_t * method)
+    {
+        if (type->params_count() == 0)
+            return (type_t *)type;
+
+        type_collection_t args;
+        for (generic_param_t * gp : __lambda_params(host, method))
+            args.push_back((type_t *)gp);
+
+        type_t * instance = (type_t *)__XPool.new_generic_type(type, args, type->host_type);
+
+        // The members of the instance are made when the types are committed.
+        context.commit_types();
+        if (instance->this_gtype() == gtype_t::generic)
+            ((generic_type_t *)instance)->sync_template_fields();
+
+        return instance;
+    }
+
+    // The field of the class that the code uses: of the instance (C<T>) when the class has the params of the method, as the code of a
+    // generic method uses the fields of a generic object, and the layout of the object is that of the arguments that the method runs with.
+    static field_t * __instance_field(type_t * instance, field_t * field)
+    {
+        if (instance == nullptr || field == nullptr || instance->this_gtype() != gtype_t::generic)
+            return field;
+
+        analyze_member_args_t member_args(member_type_t::field, field->name);
+        field_t * found = (field_t *)instance->get_member(member_args, true);
+        return found != nullptr? found : field;
+    }
+
+    // Returns whether the environment of a lambda that is in the method has the object of the method (this of it).
+    static bool __this_is_captured(method_t * outer, type_t * type)
+    {
+        if (outer == nullptr || type == nullptr || outer->is_static())
+            return false;
+
+        if (type->this_gtype() != gtype_t::general || type->this_ttype() != ttype_t::class_)
+            return false;
+
+        // A lambda that has an environment has the object when it was given: the lambda in it gets it from there.
+        if (outer->lambda_env_type != nullptr)
+            return outer->lambda_this_field != nullptr;
+
+        return true;
+    }
+
     void lambda_ast_node_t::__walk_default(ast_walk_context_t & context)
     {
         type_t * type = context.current_type();
@@ -11348,6 +11595,8 @@ namespace X_ROOT_NS::modules::compile {
             this->__log((ast_node_t *)this, __c_t::lambda_outside_method);
             return;
         }
+
+        __host = type;
 
         // The serial of the lambda is the one among those of the method.
         static std::map<method_t *, int> lambda_serials;
@@ -11447,16 +11696,9 @@ namespace X_ROOT_NS::modules::compile {
                 if (__find_param_cell((method_t *)outer, captured_name) != nullptr)
                     continue;
 
-                if (is_general(type) && ((general_type_t *)type)->params_count() > 0)
-                {
-                    this->__log((ast_node_t *)this, __c_t::lambda_capture_not_supported,
-                        _T("a param that is modified is shared with the lambda, and the type that has the method is generic"));
-                    continue;
-                }
-
                 string_t param_cell_name = __generated_name(_T("cell"), lambda_serial, owner_text) + _str(captured_name);
                 ast_node_t * param_cell_root = this->__parse_snippet(
-                    _T("public class ") + param_cell_name + _T(" { public Object value; }")
+                    _T("public class ") + param_cell_name + __generic_text_of(type, outer) + _T(" { public Object value; }")
                 );
 
                 if (param_cell_root == nullptr || param_cell_root->child_count() == 0)
@@ -11465,6 +11707,7 @@ namespace X_ROOT_NS::modules::compile {
                 type_ast_node_t * param_cell_node = (type_ast_node_t *)param_cell_root->child_at(0);
                 this->__mark_generated_type(context, (general_type_t *)param_cell_node);
                 ((general_type_t *)type)->nest_types.push_back((type_t *)param_cell_node);
+                __give_generic_params((general_type_t *)param_cell_node, type, outer);
 
                 auto * param_cell_layer = context.enter_type_level();
                 param_cell_node->on_walk(context, (int)walk_step_t::default_, nullptr);
@@ -11478,11 +11721,17 @@ namespace X_ROOT_NS::modules::compile {
                 if (param_value_field == nullptr)
                     continue;
 
-                param_value_field->type_name = shared_param->type_name;
+                param_value_field->type_name = __lambda_type_name(shared_param->type_name, param_cell_type, type, (method_t *)outer);
                 if (param_value_field->variable == nullptr)
                     param_value_field->variable = __new_obj<field_variable_t>(param_value_field);
 
-                __param_cells.push_back({ (method_t *)outer, captured_name, shared_param, param_cell_type, param_value_field });
+                type_t * param_cell_instance = __lambda_class_instance(context, param_cell_type, type, (method_t *)outer);
+                field_t * param_cell_field = __instance_field(param_cell_instance, param_value_field);
+                if (param_cell_field->variable == nullptr)
+                    param_cell_field->variable = __new_obj<field_variable_t>(param_cell_field);
+
+                __param_cells.push_back({ (method_t *)outer, captured_name, shared_param, param_cell_type, param_cell_field,
+                                          param_cell_instance });
                 continue;
             }
 
@@ -11506,17 +11755,8 @@ namespace X_ROOT_NS::modules::compile {
             if (!__is_name_written(local->owner_method, captured_name))
                 continue;
 
-            // The cell is a class nested in the type that has the method: the runtime does not make the nest types of the instances of a
-            // generic type for it yet (a variable that the lambda or the method modifies).
-            if (is_general(type) && ((general_type_t *)type)->params_count() > 0)
-            {
-                this->__log((ast_node_t *)this, __c_t::lambda_capture_not_supported,
-                    _T("a variable that is modified is shared with the lambda, and the type that has the method is generic"));
-                continue;
-            }
-
             string_t cell_name = __generated_name(_T("cell"), lambda_serial, owner_text) + _str(captured_name);
-            string_t cell_text = _T("public class ") + cell_name + _T(" { public Object value; }");
+            string_t cell_text = _T("public class ") + cell_name + __generic_text_of(type, outer) + _T(" { public Object value; }");
 
             ast_node_t * cell_root = this->__parse_snippet(cell_text);
             if (cell_root == nullptr || cell_root->child_count() == 0)
@@ -11525,6 +11765,7 @@ namespace X_ROOT_NS::modules::compile {
             type_ast_node_t * cell_node = (type_ast_node_t *)cell_root->child_at(0);
             this->__mark_generated_type(context, (general_type_t *)cell_node);
             ((general_type_t *)type)->nest_types.push_back((type_t *)cell_node);
+            __give_generic_params((general_type_t *)cell_node, type, outer);
 
             auto * cell_layer = context.enter_type_level();
             cell_node->on_walk(context, (int)walk_step_t::default_, nullptr);
@@ -11539,14 +11780,17 @@ namespace X_ROOT_NS::modules::compile {
                 continue;
 
             // The type of the field is the one of the variable (it may be known later: the type name is the same object).
-            value_field->type_name = local->type_name;
+            value_field->type_name = __lambda_type_name(local->type_name, cell_type, type, (method_t *)outer);
 
             // The local variable of the cell was made where the variable was defined (it was an object).
-            local->cell_local->type_name->type = (type_t *)cell_type;
-            if (value_field->variable == nullptr)
-                value_field->variable = __new_obj<field_variable_t>(value_field);
+            type_t * cell_instance = __lambda_class_instance(context, cell_type, type, (method_t *)outer);
+            field_t * cell_field = __instance_field(cell_instance, value_field);
 
-            local->cell_value = __new_obj<field_variable_t>(value_field);
+            local->cell_local->type_name->type = cell_instance;
+            if (cell_field->variable == nullptr)
+                cell_field->variable = __new_obj<field_variable_t>(cell_field);
+
+            local->cell_value = __new_obj<field_variable_t>(cell_field);
             local->cell_value->hoist_base = local->cell_local;
         }
 
@@ -11568,7 +11812,22 @@ namespace X_ROOT_NS::modules::compile {
                 assigns_text += _T(" this.") + field + _T(" = p") + i + _T(";");
             }
 
-            string_t env_text = G + _T("public class ") + env_name + _T(" {") + fields_text
+            // The object of the method that has the lambda (this of it): the members of the object that the lambda uses are reached through it.
+            // A struct is not captured (this of it is a value), nor is the object of a generic type (the class of the environment is a nest type
+            // of the type: the runtime does not make those of the instances of a generic type).
+            __has_this = __this_is_captured(outer, type);
+            if (__has_this)
+            {
+                string_t field = __generated_name(_T("captured"), _T("this"), env_name);
+                fields_text += _T(" ") + G + _T("public Object ") + field + _T(";");
+                params_text += string_t(_T(", ")) + _T("Object pthis");
+                assigns_text += _T(" this.") + field + _T(" = pthis;");
+            }
+
+            // A lambda in a generic method, or in a generic type: the class of the environment has generic params (see __host_is_generic).
+            string_t env_generic = __generic_text_of(type, outer);
+
+            string_t env_text = G + _T("public class ") + env_name + env_generic + _T(" {") + fields_text
                 + _T(" ") + G + _T("public ") + env_name + _T("(") + params_text + _T(") {")
                 + assigns_text + _T(" } }");
 
@@ -11576,7 +11835,7 @@ namespace X_ROOT_NS::modules::compile {
             if (root == nullptr || root->child_count() == 0)
             {
                 this->__log((ast_node_t *)this, __c_t::lambda_capture_not_supported,
-                    _T("because its code cannot be made"));
+                    _T("because the class of its environment cannot be made"));
                 __captured_names.clear();
             }
             else
@@ -11588,11 +11847,27 @@ namespace X_ROOT_NS::modules::compile {
                 // The class is a nest type of the type that has the method.
                 ((general_type_t *)type)->nest_types.push_back((type_t *)env_node);
 
+                // The generic params are those of the method, so the types of the variables (T) are the ones of the fields.
+                __give_generic_params((general_type_t *)env_node, type, outer);
+
                 auto * env_layer = context.enter_type_level();
                 env_node->on_walk(context, (int)walk_step_t::default_, nullptr);
                 context.leave_type_level(env_layer);
 
                 __env_node = env_node;
+
+                if (__has_this)
+                {
+                    name_t this_name = __to_name(__generated_name(_T("captured"), _T("this"), env_name));
+                    for (field_t * field : env_node->fields)
+                    {
+                        if (field->name == this_name)
+                            __this_field = field;
+                    }
+
+                    if (__this_field == nullptr)
+                        __has_this = false;
+                }
             }
         }
 
@@ -11606,6 +11881,20 @@ namespace X_ROOT_NS::modules::compile {
             this->child_at(__body__), this->child_at(__expression__),
             __to_eobject<expression_t *>(__expression__), (ast_node_t *)this, untyped_params
         );
+
+        // A lambda in a generic method has the generic params of the method (T of the lambda is T of the method).
+        if (outer->generic_params != nullptr && outer->generic_params->size() > 0)
+        {
+            ((method_t *)method)->generic_params = outer->generic_params;
+            ((method_t *)method)->constraints = outer->constraints;
+        }
+
+        // The environment: the lambdas in this one know whether it has the object of the method (before the end step).
+        if (captures && __env_node != nullptr)
+        {
+            ((method_t *)method)->lambda_env_type = (type_t *)__env_node;
+            ((method_t *)method)->lambda_this_field = __has_this? __this_field : nullptr;
+        }
 
         ((general_type_t *)type)->append_member((method_t *)method);
         this->__mark_generated(context, (method_t *)method, (method_t *)method);
@@ -11688,7 +11977,7 @@ namespace X_ROOT_NS::modules::compile {
                                     && variable->this_type() != variable_type_t::param))
             {
                 this->__log((ast_node_t *)this, __c_t::lambda_capture_not_supported,
-                    _T("because its code cannot be made"));
+                    _T("because the class of its environment is incomplete"));
                 return;
             }
 
@@ -11706,7 +11995,7 @@ namespace X_ROOT_NS::modules::compile {
             if (param_cell == nullptr || param_var->cell_local == nullptr || param_var->cell_value != nullptr)
                 continue;
 
-            param_var->cell_local->type_name->type = (type_t *)param_cell->cell_type;
+            param_var->cell_local->type_name->type = param_cell->cell_instance;
             param_var->cell_value = __new_obj<field_variable_t>(param_cell->value_field);
             param_var->cell_value->hoist_base = param_var->cell_local;
         }
@@ -11736,7 +12025,7 @@ namespace X_ROOT_NS::modules::compile {
         }
 
         bool complete = constructor != nullptr && constructor->params != nullptr
-                    && constructor->params->size() == __captured.size();
+                    && constructor->params->size() == __captured.size() + (__has_this? 1 : 0);
 
         for (field_t * field : fields)
             complete = complete && field != nullptr;
@@ -11757,9 +12046,41 @@ namespace X_ROOT_NS::modules::compile {
             if (__cell_local_of(__captured[index]) != nullptr)
                 type_name = __cell_local_of(__captured[index])->type_name;
 
+            // The class that has params of its own (the type that has the method is generic): the type is the one with them.
+            type_name = __lambda_type_name(type_name, env, __host, (method_t *)__outer);
+
             fields[index]->type_name = type_name;
             (*constructor->params)[index]->type_name = type_name;
         }
+
+        // The object of the method: the type of the field and of the param is the type that has the method.
+        if (__has_this)
+        {
+            type_name_t * this_type_name = __new_obj<type_name_t>(__remap_lambda_type(
+                __host, __lambda_params(__host, (method_t *)__outer), env->params, __host
+            ));
+
+            __this_field->type_name = this_type_name;
+            (*constructor->params)[__captured.size()]->type_name = this_type_name;
+        }
+
+        // The object of the environment: the class, or the instance of it that has the params of the method when the method is generic. The
+        // code uses the fields of the instance (the fields were given their types above).
+        type_t * env_type = __lambda_class_instance(context, env, __host, (method_t *)__outer);
+
+        for (field_t *& field : fields)
+            field = __instance_field(env_type, field);
+
+        if (__has_this)
+        {
+            __this_field = __instance_field(env_type, __this_field);
+
+            if (__this_field->variable == nullptr)
+                __this_field->variable = __new_obj<field_variable_t>(__this_field);
+        }
+
+        __method->lambda_env_type = env_type;
+        __method->lambda_this_field = __has_this? __this_field : nullptr;
 
         // The variables are not modified.
         auto is_written = [&](expression_t * exp) -> bool {
@@ -11852,7 +12173,8 @@ namespace X_ROOT_NS::modules::compile {
                 }
             }
 
-            if (member)
+            // The members are reached through the object that the environment has.
+            if (member && !__has_this)
             {
                 this->__log((ast_node_t *)this, __c_t::lambda_capture_member);
                 break;
@@ -12079,8 +12401,20 @@ namespace X_ROOT_NS::modules::compile {
             arguments->push_back(argument);
         }
 
+        // The object of the method.
+        if (__has_this)
+        {
+            auto * this_exp = __new_obj<system_expression_t<this_expression_t>>();
+            this_exp->set_type(__host);
+
+            argument_t * argument = __new_obj<argument_t>();
+            argument->expression = this_exp;
+            arguments->push_back(argument);
+        }
+
+        // The type of the object: the class of the environment, with the generic params of the method as its arguments.
         auto * new_exp = __new_obj<system_expression_t<new_expression_t>>();
-        new_exp->type_name = __new_obj<type_name_t>((type_t *)env);
+        new_exp->type_name = __new_obj<type_name_t>(env_type);
         new_exp->set_arguments(arguments);
 
         // The object is the value of an expression that is effective: it is not popped.
@@ -12090,11 +12424,11 @@ namespace X_ROOT_NS::modules::compile {
 
         walk_expression(this->__context, context, new_exp);
 
-        new_exp->constructor = find_constructor(this->__context, (type_t *)env, arguments);
+        new_exp->constructor = find_constructor(this->__context, env_type, arguments);
         if (new_exp->constructor == nullptr)
         {
             this->__log((ast_node_t *)this, __c_t::lambda_capture_not_supported,
-                _T("because its code cannot be made"));
+                _T("because the object of its environment cannot be made"));
             return;
         }
 

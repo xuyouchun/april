@@ -139,6 +139,7 @@ namespace X_ROOT_NS::modules::core {
     // instance_t
 
     class type_t;
+    class field_t;
     class generic_param_t;
     class generic_constraint_t;
     class value_constraint_t;
@@ -3953,6 +3954,12 @@ namespace X_ROOT_NS::modules::core {
         // The lambda uses local variables of the method that has it: the object of its delegate
         // is made by this expression, it is an object of a class that has the values of them.
         expression_t * lambda_env_new = nullptr;
+
+        // The class of that environment, and its field that has the object of the method that made the lambda (this of it): the members
+        // of the object are reached through it, as the object of the lambda is the environment. It is null when the lambda does not
+        // have the object.
+        type_t * lambda_env_type = nullptr;
+        field_t * lambda_this_field = nullptr;
 
         // The variable of the method is not defined when the method is walked: the lambda
         // is walked where the variables of the method that has it are seen.

@@ -6710,8 +6710,9 @@ namespace X_ROOT_NS::modules::core {
             if (index > 0)
                 ss << _T(",");
 
+            // An argument that is not known (the type is not defined, an error is being written).
             type_t * arg_type = args[index];
-            ss << arg_type->to_prototype().c_str();
+            ss << (arg_type == nullptr? _T("?") : arg_type->to_prototype().c_str());
         }
 
         ss << _T(">");

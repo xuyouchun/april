@@ -519,6 +519,8 @@ namespace X_ROOT_NS::modules::compile {
     }
 
     // Pre assign to a variable for delegate type.
+    static void __push_member_owner(__cctx_t & ctx, xil_pool_t & pool, variable_t * variable = nullptr);
+
     void __do_delegate_assign(expression_compile_context_t & ctx, xil_pool_t & pool,
         method_variable_t * method_var, expression_t * instance)
     {
@@ -544,7 +546,7 @@ namespace X_ROOT_NS::modules::compile {
             if (method_var->method->lambda_env_new != nullptr)
                 method_var->method->lambda_env_new->compile(ctx, pool);
             else
-                pool.append<x_push_this_ref_xil_t>();
+                __push_member_owner(ctx, pool);
         }
         else
         {
@@ -604,11 +606,32 @@ namespace X_ROOT_NS::modules::compile {
         return true;
     }
 
+    // Pushes the object that has the members that the code uses (this). In a lambda that uses local variables, the object of the method
+    // is the environment: the object of the method that made the lambda is a field of it. The fields of the environment itself (the
+    // variables that the lambda uses) are those of this (the variable is given).
+    static void __push_member_owner(__cctx_t & ctx, xil_pool_t & pool, variable_t * variable)
+    {
+        pool.append<x_push_this_ref_xil_t>();
+
+        method_t * method = ctx.statement_ctx.method;
+        if (method == nullptr || method->lambda_this_field == nullptr)
+            return;
+
+        if (variable != nullptr && variable->this_type() == variable_type_t::field
+                && ((field_variable_t *)variable)->field != nullptr
+                && ((field_variable_t *)variable)->field->host_type == method->lambda_env_type)
+        {
+            return;
+        }
+
+        pool.append<x_push_field_xil_t>(__search_field_ref(ctx, method->lambda_this_field), xil_type_t::object);
+    }
+
     // Push this expression.
     static void __push_this(__cctx_t & ctx, xil_pool_t & pool, expression_t * exp)
     {
         if (exp == nullptr)
-            pool.append<x_push_this_ref_xil_t>();
+            __push_member_owner(ctx, pool);
         else
             exp->compile(ctx, pool);
     }
@@ -678,7 +701,12 @@ namespace X_ROOT_NS::modules::compile {
         if (__is_static_field(variable))
             __push_static_data(ctx, pool, ((field_variable_t *)variable)->field);
         else if (!__push_hoist_base(ctx, pool, variable))
-            __push_this(ctx, pool, exp);
+        {
+            if (exp == nullptr)
+                __push_member_owner(ctx, pool, variable);
+            else
+                exp->compile(ctx, pool);
+        }
     }
 
     // Returns whether need to call constructor of a struct.
@@ -4548,7 +4576,7 @@ namespace X_ROOT_NS::modules::compile {
         if (owner_exp != nullptr && !__is_right_member(owner_exp->parent, owner_exp))
         {
             if (!__push_hoist_base(ctx, pool, variable))
-                pool.append<x_push_this_ref_xil_t>();
+                __push_member_owner(ctx, pool, variable);
         }
     }
 
@@ -4582,7 +4610,7 @@ namespace X_ROOT_NS::modules::compile {
         }
         else if (!is_static)
         {
-            pool.append<x_push_this_ref_xil_t>();
+            __push_member_owner(ctx, pool, variable);
         }
     }
 
@@ -4696,7 +4724,7 @@ namespace X_ROOT_NS::modules::compile {
                     if (method->lambda_env_new != nullptr)
                         method->lambda_env_new->compile(ctx, pool);
                     else
-                        pool.append<x_push_this_ref_xil_t>();
+                        __push_member_owner(ctx, pool);
                 }
 
                 __compile_method_variable(ctx, pool, (method_variable_t *)variable, env,
@@ -6099,7 +6127,7 @@ namespace X_ROOT_NS::modules::compile {
                     if (lambda != nullptr && lambda->lambda_env_new != nullptr)
                         lambda->lambda_env_new->compile(ctx, pool);
                     else
-                        pool.append<x_push_this_ref_xil_t>();
+                        __push_member_owner(ctx, pool);
                 }
             }
             
@@ -7406,7 +7434,7 @@ namespace X_ROOT_NS::modules::compile {
         }
         else if (__is_left_member(this->parent, this))
         {
-            pool.append<x_push_this_ref_xil_t>();
+            __push_member_owner(ctx, pool);
         }
         else
         {
@@ -7445,7 +7473,7 @@ namespace X_ROOT_NS::modules::compile {
             }
             else
             {
-                pool.append<x_push_this_ref_xil_t>();
+                __push_member_owner(ctx, pool);
             }
         }
 
@@ -7466,7 +7494,7 @@ namespace X_ROOT_NS::modules::compile {
                                                             const __environment_t & env)
     {
         if (__is_this_effective(ctx, this))
-            pool.append<x_push_this_ref_xil_t>();
+            __push_member_owner(ctx, pool);
     }
 
     ////////// ////////// ////////// ////////// //////////

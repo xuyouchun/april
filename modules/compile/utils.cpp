@@ -242,6 +242,20 @@ namespace X_ROOT_NS::modules::compile {
         {
             case member_family_t::general: {
                 method_t * m = (method_t *)method;
+
+                // The method of a lambda in a generic method has the params of that method: the lambda that the code makes is that
+                // of the instance that runs, so the arguments are the params themselves.
+                if (m->is_lambda && m->generic_params != nullptr && m->generic_params->size() > 0)
+                {
+                    type_collection_t args;
+                    for (generic_param_t * gp : *m->generic_params)
+                        args.push_back((type_t *)gp);
+
+                    generic_method_t * generic_method = __XPool.new_generic_method(m, args, m->host_type);
+                    ref = __ref_of<__tidx_t::generic_method>(ctx, generic_method);
+                    break;
+                }
+
                 ref = __is_extern(ctx, m)?
                     __ref_of<__tidx_t::method_ref>(ctx, m) :
                     __ref_of<__tidx_t::method>(ctx, m);
