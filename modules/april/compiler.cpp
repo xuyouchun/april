@@ -229,7 +229,7 @@ namespace X_ROOT_NS::modules::april {
 
     // Constructor.
     april_xcompiler_t::april_xcompiler_t(const __compile_options_t & options)
-        : __options(options), __xheap(_T("april_xcompiler")), __controller(__options)
+        : __options(options), __xheap(_T("april_xcompiler")), __controller(__options), __file_controller(__options)
     { }
 
     // Compiles.
@@ -1329,7 +1329,7 @@ namespace X_ROOT_NS::modules::april {
     // Compiles projects.
     bool april_xcompiler_t::__compile_projects()
     {
-        april_compiler_t compiler;
+        april_compiler_t compiler(_T("solution1"), &__file_controller);
         __init_compiler(compiler);
 
         __cassemblies_t cas;
@@ -1397,7 +1397,7 @@ namespace X_ROOT_NS::modules::april {
     // Compiles sources.
     bool april_xcompiler_t::__compile_sources()
     {
-        april_compiler_t compiler;
+        april_compiler_t compiler(_T("solution1"), &__file_controller);
         __init_compiler(compiler);
 
         // The assembly is named after the first file.

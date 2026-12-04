@@ -1000,11 +1000,26 @@ namespace X_ROOT_NS::modules::rt {
         return __super_t::on_caculate_size(env, out_storage_type);
     }
 
+    // Arranges the fields of a struct that has [StructLayout] (struct_layout.cpp).
+    bool rt_arrange_struct_layout(analyzer_env_t & env, rt_general_type_t * type, msize_t base_size, msize_t * out_size);
+
     // When caculate layout.
     msize_t rt_general_type_t::on_caculate_layout(analyzer_env_t & env, msize_t base_size,
                                                 storage_type_t * out_storage_type)
     {
         assembly_analyzer_t analyzer = __analyzer(env);
+
+        // A struct with the layout Sequential or Explicit: the fields are in the places that a compiler of C gives them.
+        if (get_ttype(env) == ttype_t::struct_)
+        {
+            msize_t struct_size;
+            if (rt_arrange_struct_layout(env, this, base_size, &struct_size))
+            {
+                al::assign_value(out_storage_type, storage_type_t::value);
+                return struct_size;
+            }
+        }
+
         type_layout_t<rt_field_base_t *> layout(analyzer, base_size);
         layout.set_inline(false, 0);
 

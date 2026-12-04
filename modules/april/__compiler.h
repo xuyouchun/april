@@ -338,6 +338,25 @@ namespace X_ROOT_NS::modules::april {
             const __compile_options_t & __options;
         };
 
+        // The controller of the files and the projects: the legacy optimizations of -O are not given to them (most of the test
+        // programs fail with them, see docs/xil.md), the passes of the xils are, from -O1.
+        class __file_compile_controller_t : public method_compile_controller_t
+        {
+        public:
+            __file_compile_controller_t(const __compile_options_t & options)
+                : __options(options)
+            { }
+
+            // Returns whether specified code need optimized.
+            virtual bool optimize(int code) override
+            {
+                return code == xil_optimize_code && __options.optimize >= 1;
+            }
+
+        private:
+            const __compile_options_t & __options;
+        };
+
         //-------- ---------- ---------- ---------- ----------
 
         std::vector<__cassembly_t *> __cassemblies;
@@ -350,6 +369,7 @@ namespace X_ROOT_NS::modules::april {
 
         // Method compile controller.
         __method_compile_controller_t __controller;
+        __file_compile_controller_t __file_controller;
     };
 
     ////////// ////////// ////////// ////////// /////////

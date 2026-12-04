@@ -2634,6 +2634,9 @@ namespace X_ROOT_NS::modules::compile {
         // Commits this node.
         virtual void on_commit() override;
 
+        // The argument was read as an assignment (Pack = 1 in an attribute): it is the named argument that has the value.
+        void set_named_value(name_t name, expression_t * value);
+
         // Returns this eobject.
         virtual argument_t * to_eobject() override;
 
@@ -3299,6 +3302,9 @@ namespace X_ROOT_NS::modules::compile {
         // The colon after a name: the name and the expression that follows are an item of a tuple that
         // has a name (Number: 1).
         void begin_named_item();
+
+        // Replaces the expression: it is not walked, the one that takes its place is.
+        void set_expression(expression_t * expression);
 
         // Commits this node.
         virtual void on_commit() override;

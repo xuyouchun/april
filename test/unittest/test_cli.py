@@ -339,6 +339,33 @@ class Shape
 """
 
 
+def test_optimize_level_attached(tmp_path):
+    # -O1 is the same as -O 1 and --optimize=1: the passes of the xils run, and the jump to the next xil is gone.
+    source = tmp_path / "main.cs"
+    source.write_text("""import System;
+using System;
+
+class Program
+{
+    static void F(Int32 x)
+    {
+        if (x > 0) { Console.WriteLine("a"); }
+    }
+
+    [EntryPoint]
+    public static void Main() { F(1); }
+}
+""")
+
+    for flags, jumps in ((["-O1"], 0), (["-O", "1"], 0), (["--optimize=1"], 0), ([], 1)):
+        r = _april_run(["dump", "xil"] + flags + [str(source)], tmp_path / ("cache" + "".join(flags)), tmp_path)
+        assert r.returncode == 0, (flags, r.stdout)
+        assert r.stdout.count("jmp 1  ->") == jumps, (flags, r.stdout)
+
+    r = _april_run(["build", "-O1", "-o", str(tmp_path), str(source)], tmp_path / "cache", tmp_path)
+    assert r.returncode == 0 and "built" in r.stdout, r.stdout
+
+
 def test_dump_meta(tmp_path):
     source = tmp_path / "main.cs"
     cache = tmp_path / "cache"

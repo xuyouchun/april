@@ -390,6 +390,38 @@ namespace X_ROOT_NS::modules::april {
         exit_code = exit_ok;
         __program_args.clear();
 
+        // -O1 is --optimize=1: the parser of the options takes the value of a short option from the next word only (-O 1).
+        {
+            std::vector<std::string> words(argv, argv + argc);
+            bool changed = false;
+
+            for (size_t k = 1; k < words.size() && words[k] != "--"; k++)
+            {
+                const std::string & word = words[k];
+
+                // (std::string::find returns a 32-bit npos in this build: the digits are tested one by one.)
+                bool digits = word.size() > 2 && word.compare(0, 2, "-O") == 0;
+                for (size_t i = 2; digits && i < word.size(); i++)
+                    digits = word[i] >= '0' && word[i] <= '9';
+
+                if (digits)
+                {
+                    words[k] = "--optimize=" + word.substr(2);
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                std::vector<char *> pointers;
+                for (std::string & word : words)
+                    pointers.push_back(&word[0]);
+
+                pointers.push_back(nullptr);
+                return parse((int)words.size(), pointers.data());
+            }
+        }
+
         // The options -X, wherever they are.
         {
             std::vector<std::string> args(argv + (argc > 0? 1 : 0), argv + argc);

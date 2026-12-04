@@ -3336,6 +3336,18 @@ namespace X_ROOT_NS::modules::compile {
                                                             (argument_t *)this);
     }
 
+    // The argument was read as an assignment (Pack = 1 in an attribute): it is the named argument that has the value.
+    void argument_ast_node_t::set_named_value(name_t name, expression_t * value)
+    {
+        this->name = name;
+        this->name_type = argument_name_type_t::field;
+        this->expression = value;
+
+        // The node of the expression walks the value: the name of the field is not a variable.
+        if (expression_ast_node_t * node = dynamic_cast<expression_ast_node_t *>(this->child_at(__expression__)))
+            node->set_expression(value);
+    }
+
     // Returns this eobject.
     argument_t * argument_ast_node_t::to_eobject()
     {
@@ -3831,6 +3843,15 @@ namespace X_ROOT_NS::modules::compile {
                 __expression->parent = nullptr;
             }
         }
+    }
+
+    // Replaces the expression: it is not walked, the one that takes its place is.
+    void expression_ast_node_t::set_expression(expression_t * expression)
+    {
+        __expression = expression;
+
+        if (__expression != nullptr)
+            __expression->parent = nullptr;
     }
 
     // Returns this eobject.
@@ -7715,6 +7736,13 @@ namespace X_ROOT_NS::modules::compile {
 
                 if (assign->op() != operator_t::assign || left == nullptr || left->name == name_t::null)
                     continue;
+
+                // The node of the argument walks the value, not the assignment: the name of the field is not a variable (Pack = 1).
+                if (argument_ast_node_t * node = dynamic_cast<argument_ast_node_t *>(argument))
+                {
+                    node->set_named_value(left->name, assign->exp2());
+                    continue;
+                }
 
                 argument->name = left->name;
                 argument->name_type = argument_name_type_t::field;
