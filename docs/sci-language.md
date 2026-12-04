@@ -23,7 +23,8 @@ Double t = <%sci let a = 2; let b = a * 3; b + 1 %>;        // let: a variable o
 | | |
 |---|---|
 | numbers | `1`, `2.5`, `1e-3` (all are `Double`), `pi` |
-| vector, matrix | `[1, 2, 3]`, `[1, 2; 3, 4]` (the items of a row are separated by `,`, the rows by `;`, the items are numbers) |
+| vector, matrix | `[1, 2, 3]`, `[1, 2; 3, 4]` (the items of a row are separated by `,`, the rows by `;`) |
+| `[A, B]` `[A; B]` | the items can be vectors and matrices: `[A, B]` puts them side by side (the same number of rows; a vector that has as many items as the matrix has rows is a column), `[A; B]` one under the other (the same number of columns; a vector is a row). Numbers and vectors only: `[v, 3, w]` is a vector, `[v; w]` a matrix |
 | range | `0 .. n` the numbers 0, 1, ... n - 1 (the end is not in it); `range(a, b, step)`, `linspace(a, b, n)` (the end is in it) |
 | `+ - ` | the items; a number with an array is broadcast |
 | `.* ./ .^` | the items |
@@ -37,8 +38,10 @@ Double t = <%sci let a = 2; let b = a * 3; b + 1 %>;        // let: a variable o
 | `end` | in an index, the size of its dimension: `v[end - 1]` the last item, `v[1 .. end]` all but the first, `A[end - 1, :]` the last row. The array is written twice, so it has to be a name |
 | functions | `sin cos tan asin acos atan sinh cosh tanh exp log log2 log10 sqrt abs floor ceil round` (for a number and for an array), `atan2 sum mean min max norm dot det inv trace solve transpose rows cols len zeros ones eye linspace range` |
 | `# text` | a comment to the end of the line |
-| `< <= > >= == !=` | the comparisons of numbers (`Boolean`) |
-| `&& \|\| !` | the booleans |
+| `< <= > >= == !=` | the comparisons: of numbers a `Boolean`; of an array and a number, or of two arrays of the same shape, an array of 1 and 0 (`v > 2`, `3 > v`, `A == B`) |
+| `&& \|\| !` | the booleans of numbers (`&&` and `\|\|` stop at the first answer) |
+| `& \| !` | of arrays (the items that are not 0 are true) an array of 1 and 0, of `Boolean`s the booleans. The order, from the lowest: `\|\|`, `&&`, `\|`, `&`, `!`, the comparisons |
+| `any(M) all(M) find(M) isequal(A, B)` | whether an item of the mask is true, whether all are, the places (as a vector) of the true items, whether two arrays are the same: `v[find(v > 2)]`, `if any(A < 0) { }` |
 
 ## The statements
 
@@ -63,7 +66,7 @@ The statements are translated to a function that is called at once, `(() => { ..
 a lambda. A block that is only an expression is the expression, not a function. `print(x)` writes a number or an array to the console, `copy(A)` makes a copy (`B = A`
 is the same array).
 
-The priorities, from the lowest: `||`, `&&`, `!`, the comparisons, `..`, `+ -`, `* / .* ./ \`, the sign (prefix `- +`), `^ .^` (left to right), `'`. So `-2 ^ 2` is -4 and `1 .. 3 + 2` is 1 .. 5.
+The priorities, from the lowest: `||`, `&&`, `|`, `&`, `!`, the comparisons, `..`, `+ -`, `* / .* ./ \`, the sign (prefix `- +`), `^ .^` (left to right), `'`. So `-2 ^ 2` is -4 and `1 .. 3 + 2` is 1 .. 5.
 
 ## How it works
 
@@ -76,8 +79,8 @@ The errors of the code of the block are told at their places: an unknown charact
 
 - The words `let for in while if else break continue return fn` are keywords: a variable of the host cannot have these names. There are no strings
   (a text is a variable of the host), and `num`, `array`, `void` are types only in `fn` (they are names elsewhere). `let` in a loop is a variable of the loop; a variable of the block cannot be seen after its braces.
-- The comparisons are for numbers (an array is an error of C#); the loop of `for` takes the items of a vector, it has no step (`range(a, b, step)` gives one).
-- The items of a matrix literal are numbers (no blocks: `[A, B]`), `end` is not for the values that are not names (`(A + 1)[end - 1]` is an error: use a `let`), and a host variable cannot be called `end`.
+- The comparisons of arrays need the same shape (a number goes with any array); an array of booleans is an array of 1 and 0, and an index that is a mask is not read as a mask (use `find`); the loop of `for` takes the items of a vector, it has no step (`range(a, b, step)` gives one).
+- `end` is not for the values that are not names (`(A + 1)[end - 1]` is an error: use a `let`), and a host variable cannot be called `end`.
 - Only `Double`. Comparisons and boolean operators are not in it yet.
 
 ## Tests

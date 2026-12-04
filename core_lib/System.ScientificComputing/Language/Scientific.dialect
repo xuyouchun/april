@@ -2,7 +2,7 @@
 // have an expression at their end (its value). The host variables are its variables, and its operators are calls of the class Sci (Sci.cs) that C# resolves for the
 // values (Double, NDArray<Double>) that they have.
 //
-//      [1, 2; 3, 4]        the matrix (a row is separated by `,`, the rows by `;`)       A * B     the product of matrices     A .* B   the product of the items
+//      [1, 2; 3, 4]        the matrix (a row is separated by `,`, the rows by `;`; [A, B] [A; B] [A, v; w, 1] have matrices and vectors in them)       A * B     the product of matrices     A .* B   the product of the items
 //      0 .. n              the numbers 0 ... n - 1                                       A \ b     the x of A x = b            A ./ B   A .^ 2
 //      A[i, j]  A[1, :]    the item, a row (`:` is all), A[0 .. 3, 2] a part             A'        the transpose               A ^ 3    the power of a matrix
 //      A[end - 1]  f(x)[0]  (A * B)[1, 2]   end is the size of the dimension; any value can be indexed (`end` needs an array that is a name)
@@ -13,7 +13,8 @@
 //      break;  continue;                                                            in a for or a while
 //      fn f(x, A: array): array { return A * x; }                                    a function (the types are num, the default, and array; the result: `: num`, `: array`, `: void`)
 //      return x;                                                                    in a function: its value; in the block: the value of the block
-//      a < b  a == b  a != b  a && b  a || b  !a                                    the comparisons and the booleans (numbers only)
+//      a < b  a == b  a != b  a && b  a || b  !a                                    the comparisons and the booleans; with arrays they are elementwise (A > 0, A & B,
+//      any(A > 0)  all(A > 0)  find(v > 2)  isequal(A, B)                            A | B, !A: arrays of 1 and 0), and: v[find(v > 2)], if any(...)
 
 import System;
 using System;
@@ -42,8 +43,10 @@ dialect Scientific
     {
         left "||" ;
         left "&&" ;
-        prefix "!" ;
-        left "==" "!=" "<" "<=" ">" ">=" ;
+        left "|" => Sci("Or", a, b) ;
+        left "&" => Sci("And", a, b) ;
+        prefix "!" => Sci("Not", a) ;
+        left "==" "!=" "<" "<=" ">" ">=" => Sci(op == "==" ? "Eq" : op == "!=" ? "Ne" : op == "<" ? "Lt" : op == "<=" ? "Le" : op == ">" ? "Gt" : "Ge", a, b) ;
         left ".." => Sci("Range", a, b) ;
         left "+" "-" => Sci(op == "+" ? "Add" : "Sub", a, b) ;
         left "*" "/" ".*" "./" "\\" => Sci(op == "*" ? "Times" : op == "/" ? "Divide" : op == ".*" ? "EMul" : op == "./" ? "EDiv" : "LDiv", a, b) ;
@@ -79,10 +82,10 @@ dialect Scientific
         e:expr => e ;
     }
 
-    // The items of a row of a matrix, separated by commas.
+    // The items of a row of a matrix, separated by commas: numbers, vectors, matrices (they are put side by side).
     rule row
     {
-        items:expr % "," => String.Join(", ", items) ;
+        items:expr % "," => Row(items) ;
     }
 
     // The statements. `let` makes a variable of the block; an assignment to a name that `let` did not make is one of the host.
@@ -149,7 +152,8 @@ dialect Scientific
         static String[] __Functions = new String[] {
             "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "exp", "log", "log2", "log10", "sqrt", "abs", "floor", "ceil", "round",
             "atan2", "sum", "mean", "min", "max", "norm", "dot", "det", "inv", "trace", "solve", "transpose", "rows", "cols", "len",
-            "zeros", "ones", "eye", "linspace", "range", "print", "copy"
+            "zeros", "ones", "eye", "linspace", "range", "print", "copy",
+            "any", "all", "find", "isequal"
         };
 
         // A call of a method of Sci.
@@ -314,17 +318,23 @@ dialect Scientific
             return text + " })()";
         }
 
-        // [1, 2, 3] is a vector, [1, 2; 3, 4] a matrix.
+        // The items of a row are side by side: HCat of their values (V makes a vector of a number).
+        static String Row(String[] items)
+        {
+            String[] values = new String[items.Length];
+            for (Int32 k = 0; k < items.Length; k++)
+                values[k] = Sci("V", items[k]);
+
+            return Sci("HCat", values);
+        }
+
+        // [1, 2, 3] is a vector, [1, 2; 3, 4] a matrix, [A, B] and [A; B] put the matrices side by side and one under the other.
         static String Matrix(String[] rows)
         {
             if (rows.Length == 1)
-                return Sci("Vector", rows[0]);
+                return rows[0];
 
-            String[] items = new String[rows.Length];
-            for (Int32 k = 0; k < rows.Length; k++)
-                items[k] = Sci("Row", rows[k]);
-
-            return Sci("Matrix", items);
+            return Sci("VCat", rows);
         }
     }
 }

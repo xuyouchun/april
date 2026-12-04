@@ -49,6 +49,161 @@ public static class Sci
         return NDArray<Double>.FromRows(rows);
     }
 
+    // The value of an item of a literal [a, b; c, d]: a number is a vector of one item.
+    public static NDArray<Double> V(Double x) => NDArray<Double>.FromArray(new Double[] { x }, 1);
+
+    public static NDArray<Double> V(NDArray<Double> a) => a;
+
+    // The items of a row of a literal, side by side. Vectors and numbers only: a vector. A matrix in it: a matrix that has the rows of the matrices; a vector that has as
+    // many items is a column of it (and when the row has one row, a vector is a part of it).
+    public static NDArray<Double> HCat(params NDArray<Double>[] items)
+    {
+        Int32 rows = 0;
+        Int32 count = 0;
+
+        for (Int32 k = 0; k < items.Length; k++)
+        {
+            if (items[k].Rank == 2)
+            {
+                if (rows != 0 && items[k].Rows != rows)
+                    throw new ArgumentException("the items of a row have not the same number of rows: " + rows + " and " + items[k].Rows);
+
+                rows = items[k].Rows;
+            }
+            else
+            {
+                count += items[k].Length;
+            }
+        }
+
+        if (rows == 0)
+        {
+            Double[] all = new Double[count];
+            Int32 at = 0;
+
+            for (Int32 k = 0; k < items.Length; k++)
+            {
+                Double[] part = items[k].ToArray();
+                for (Int32 j = 0; j < part.Length; j++)
+                    all[at++] = part[j];
+            }
+
+            return NDArray<Double>.FromArray(all, all.Length);
+        }
+
+        // The width of the result.
+        Int32 columns = 0;
+        for (Int32 k = 0; k < items.Length; k++)
+        {
+            if (items[k].Rank == 2)
+                columns += items[k].Columns;
+            else if (items[k].Length == rows)
+                columns += 1;
+            else if (rows == 1)
+                columns += items[k].Length;
+            else
+                throw new ArgumentException("a vector of " + items[k].Length + " items cannot be put by a matrix of " + rows + " rows");
+        }
+
+        NDArray<Double> result = new NDArray<Double>(rows, columns);
+        Int32 column = 0;
+
+        for (Int32 k = 0; k < items.Length; k++)
+        {
+            NDArray<Double> item = items[k];
+
+            if (item.Rank == 2)
+            {
+                for (Int32 i = 0; i < rows; i++)
+                {
+                    for (Int32 j = 0; j < item.Columns; j++)
+                        result[i, column + j] = item[i, j];
+                }
+
+                column += item.Columns;
+            }
+            else if (item.Length == rows)
+            {
+                for (Int32 i = 0; i < rows; i++)
+                    result[i, column] = item[i];
+
+                column += 1;
+            }
+            else
+            {
+                for (Int32 j = 0; j < item.Length; j++)
+                    result[0, column + j] = item[j];
+
+                column += item.Length;
+            }
+        }
+
+        return result;
+    }
+
+    // The rows of a literal, one under the other: vectors only: a matrix that has them as rows. A matrix in them: its rows, and the vectors with as many items are rows.
+    public static NDArray<Double> VCat(params NDArray<Double>[] rows)
+    {
+        Int32 columns = -1;
+        Int32 total = 0;
+
+        for (Int32 k = 0; k < rows.Length; k++)
+        {
+            Int32 width = rows[k].Rank == 2? rows[k].Columns : -1;
+            if (width >= 0)
+            {
+                if (columns >= 0 && columns != width)
+                    throw new ArgumentException("the rows of the matrix have not the same number of items: " + columns + " and " + width);
+
+                columns = width;
+            }
+        }
+
+        if (columns < 0)
+            columns = rows[0].Length;
+
+        for (Int32 k = 0; k < rows.Length; k++)
+        {
+            if (rows[k].Rank == 2)
+            {
+                total += rows[k].Rows;
+            }
+            else
+            {
+                if (rows[k].Length != columns)
+                    throw new ArgumentException("the rows of the matrix have not the same number of items: " + columns + " and " + rows[k].Length);
+
+                total += 1;
+            }
+        }
+
+        NDArray<Double> result = new NDArray<Double>(total, columns);
+        Int32 row = 0;
+
+        for (Int32 k = 0; k < rows.Length; k++)
+        {
+            if (rows[k].Rank == 2)
+            {
+                for (Int32 i = 0; i < rows[k].Rows; i++)
+                {
+                    for (Int32 j = 0; j < columns; j++)
+                        result[row + i, j] = rows[k][i, j];
+                }
+
+                row += rows[k].Rows;
+            }
+            else
+            {
+                for (Int32 j = 0; j < columns; j++)
+                    result[row, j] = rows[k][j];
+
+                row += 1;
+            }
+        }
+
+        return result;
+    }
+
     // start .. stop : start, start + 1, ... the numbers that are less than stop.
     public static NDArray<Double> Range(Double start, Double stop) => range(start, stop, 1.0);
 
@@ -311,6 +466,142 @@ public static class Sci
         return k == 0.0? a.Rows : a.Columns;
     }
 
+    ////////// The comparisons and the booleans: numbers give a Boolean, arrays give an array of 1 (true) and 0 (false)
+
+    public static Boolean Eq(Double a, Double b) => a == b;
+    public static Boolean Ne(Double a, Double b) => a != b;
+    public static Boolean Lt(Double a, Double b) => a < b;
+    public static Boolean Le(Double a, Double b) => a <= b;
+    public static Boolean Gt(Double a, Double b) => a > b;
+    public static Boolean Ge(Double a, Double b) => a >= b;
+
+    public static NDArray<Double> Eq(NDArray<Double> a, NDArray<Double> b) => __Compare(0, a, b);
+    public static NDArray<Double> Ne(NDArray<Double> a, NDArray<Double> b) => __Compare(1, a, b);
+    public static NDArray<Double> Lt(NDArray<Double> a, NDArray<Double> b) => __Compare(2, a, b);
+    public static NDArray<Double> Le(NDArray<Double> a, NDArray<Double> b) => __Compare(3, a, b);
+    public static NDArray<Double> Gt(NDArray<Double> a, NDArray<Double> b) => __Compare(4, a, b);
+    public static NDArray<Double> Ge(NDArray<Double> a, NDArray<Double> b) => __Compare(5, a, b);
+
+    public static NDArray<Double> Eq(NDArray<Double> a, Double b) => __CompareNumber(0, a, b, false);
+    public static NDArray<Double> Ne(NDArray<Double> a, Double b) => __CompareNumber(1, a, b, false);
+    public static NDArray<Double> Lt(NDArray<Double> a, Double b) => __CompareNumber(2, a, b, false);
+    public static NDArray<Double> Le(NDArray<Double> a, Double b) => __CompareNumber(3, a, b, false);
+    public static NDArray<Double> Gt(NDArray<Double> a, Double b) => __CompareNumber(4, a, b, false);
+    public static NDArray<Double> Ge(NDArray<Double> a, Double b) => __CompareNumber(5, a, b, false);
+
+    public static NDArray<Double> Eq(Double a, NDArray<Double> b) => __CompareNumber(0, b, a, true);
+    public static NDArray<Double> Ne(Double a, NDArray<Double> b) => __CompareNumber(1, b, a, true);
+    public static NDArray<Double> Lt(Double a, NDArray<Double> b) => __CompareNumber(2, b, a, true);
+    public static NDArray<Double> Le(Double a, NDArray<Double> b) => __CompareNumber(3, b, a, true);
+    public static NDArray<Double> Gt(Double a, NDArray<Double> b) => __CompareNumber(4, b, a, true);
+    public static NDArray<Double> Ge(Double a, NDArray<Double> b) => __CompareNumber(5, b, a, true);
+
+    // a & b, a | b, !a: the items that are not 0 are true.
+    public static Boolean And(Boolean a, Boolean b) => a && b;
+    public static Boolean Or(Boolean a, Boolean b) => a || b;
+    public static Boolean Not(Boolean a) => !a;
+
+    public static NDArray<Double> And(NDArray<Double> a, NDArray<Double> b)
+    {
+        Double[] x = __Same(a, b);
+        Double[] y = b.ToArray();
+
+        for (Int32 k = 0; k < x.Length; k++)
+            x[k] = (x[k] != 0.0 && y[k] != 0.0)? 1.0 : 0.0;
+
+        return NDArray<Double>.FromArray(x, a.Shape);
+    }
+
+    public static NDArray<Double> Or(NDArray<Double> a, NDArray<Double> b)
+    {
+        Double[] x = __Same(a, b);
+        Double[] y = b.ToArray();
+
+        for (Int32 k = 0; k < x.Length; k++)
+            x[k] = (x[k] != 0.0 || y[k] != 0.0)? 1.0 : 0.0;
+
+        return NDArray<Double>.FromArray(x, a.Shape);
+    }
+
+    public static NDArray<Double> Not(NDArray<Double> a)
+    {
+        Double[] x = a.ToArray();
+
+        for (Int32 k = 0; k < x.Length; k++)
+            x[k] = x[k] == 0.0? 1.0 : 0.0;
+
+        return NDArray<Double>.FromArray(x, a.Shape);
+    }
+
+    // Whether one item is true, whether all the items are, the numbers of the true items (of a matrix: by rows), whether the arrays are the same.
+    public static Boolean any(NDArray<Double> a)
+    {
+        Double[] x = a.ToArray();
+
+        for (Int32 k = 0; k < x.Length; k++)
+        {
+            if (x[k] != 0.0)
+                return true;
+        }
+
+        return false;
+    }
+
+    public static Boolean all(NDArray<Double> a)
+    {
+        Double[] x = a.ToArray();
+
+        for (Int32 k = 0; k < x.Length; k++)
+        {
+            if (x[k] == 0.0)
+                return false;
+        }
+
+        return true;
+    }
+
+    public static NDArray<Double> find(NDArray<Double> a)
+    {
+        Double[] x = a.ToArray();
+        Int32 count = 0;
+
+        for (Int32 k = 0; k < x.Length; k++)
+        {
+            if (x[k] != 0.0)
+                count++;
+        }
+
+        Double[] places = new Double[count];
+        Int32 at = 0;
+
+        for (Int32 k = 0; k < x.Length; k++)
+        {
+            if (x[k] != 0.0)
+                places[at++] = (Double)k;
+        }
+
+        return NDArray<Double>.FromArray(places, count);
+    }
+
+    public static Boolean isequal(Double a, Double b) => a == b;
+
+    public static Boolean isequal(NDArray<Double> a, NDArray<Double> b)
+    {
+        if (!__SameShape(a, b))
+            return false;
+
+        Double[] x = a.ToArray();
+        Double[] y = b.ToArray();
+
+        for (Int32 k = 0; k < x.Length; k++)
+        {
+            if (x[k] != y[k])
+                return false;
+        }
+
+        return true;
+    }
+
     ////////// The statements: A[i] = x, A[i, j] = x, A[i, :] = v, for x in v { }, print(x)
 
     public static Void SetIndex(NDArray<Double> a, Double i, Double value)
@@ -473,6 +764,67 @@ public static class Sci
     public static Double len(NDArray<Double> a) => a.Length;
 
     ////////// What the methods use
+
+    private static Boolean __SameShape(NDArray<Double> a, NDArray<Double> b)
+    {
+        Int32[] shape = a.Shape;
+        Int32[] other = b.Shape;
+
+        if (shape.Length != other.Length)
+            return false;
+
+        for (Int32 k = 0; k < shape.Length; k++)
+        {
+            if (shape[k] != other[k])
+                return false;
+        }
+
+        return true;
+    }
+
+    // The items of the first array, when the two have the same shape.
+    private static Double[] __Same(NDArray<Double> a, NDArray<Double> b)
+    {
+        if (!__SameShape(a, b))
+            throw new ArgumentException("the arrays have not the same shape");
+
+        return a.ToArray();
+    }
+
+    private static Boolean __Test(Int32 op, Double x, Double y)
+    {
+        switch (op)
+        {
+            case 0:     return x == y;
+            case 1:     return x != y;
+            case 2:     return x < y;
+            case 3:     return x <= y;
+            case 4:     return x > y;
+            default:    return x >= y;
+        }
+    }
+
+    private static NDArray<Double> __Compare(Int32 op, NDArray<Double> a, NDArray<Double> b)
+    {
+        Double[] x = __Same(a, b);
+        Double[] y = b.ToArray();
+
+        for (Int32 k = 0; k < x.Length; k++)
+            x[k] = __Test(op, x[k], y[k])? 1.0 : 0.0;
+
+        return NDArray<Double>.FromArray(x, a.Shape);
+    }
+
+    // The array and a number (the number is the left side of the comparison when number_first).
+    private static NDArray<Double> __CompareNumber(Int32 op, NDArray<Double> a, Double number, Boolean number_first)
+    {
+        Double[] x = a.ToArray();
+
+        for (Int32 k = 0; k < x.Length; k++)
+            x[k] = (number_first? __Test(op, number, x[k]) : __Test(op, x[k], number))? 1.0 : 0.0;
+
+        return NDArray<Double>.FromArray(x, a.Shape);
+    }
 
     private static Int32 __Int(Double value)
     {
