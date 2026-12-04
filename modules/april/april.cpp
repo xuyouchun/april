@@ -2,6 +2,14 @@
 #include <april.h>
 #include <lib.h>
 
+#include <filesystem>
+
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
+
 namespace X_ROOT_NS::modules::april {
 
     typedef april_error_code_t __e_t;
@@ -16,6 +24,18 @@ namespace X_ROOT_NS::modules::april {
 
         // Run command.
         X_C(run,            _T("run"))
+
+        // Check command.
+        X_C(check,          _T("check"))
+
+        // Dump command.
+        X_C(dump,           _T("dump"))
+
+        // Env command.
+        X_C(env,            _T("env"))
+
+        // Cache command.
+        X_C(cache,          _T("cache"))
 
         // Help command.
         X_C(help,           _T("help"))
@@ -157,6 +177,10 @@ namespace X_ROOT_NS::modules::april {
         _T("        build       compile sources, projects and solutions to assemblies; --native: make an\n")
         _T("                    executable\n")
         _T("        run         build the program (cached) and run it; --jit, --native, --interpret\n")
+        _T("        check       compile the files and tell the errors, nothing is written\n")
+        _T("        dump        show the LLVM IR or the xils of a program\n")
+        _T("        env         show what april finds in the system: libraries, JIT, clang, cache\n")
+        _T("        cache       list or clean the builds of the programs that were run\n")
         _T("        version     print April version\n")
         _T("        help        print the help of a command\n")
         _T("\n")
@@ -164,6 +188,11 @@ namespace X_ROOT_NS::modules::april {
         _T("\n")
         _T("        -h, --help      print this message (after a command: the options of it)\n")
         _T("        -V, --version   print April version\n")
+        _T("        -X name[=value] tune the compiler and the runtime (before the files); the names:\n")
+        _T("                        gc=0|1, gc-threshold=<size>, gc-stress, gc-poison, gc-spans, xil-opt, no-xil-opt,\n")
+        _T("                        verify-xil, xil-stats[=1|2], dump-ir=<file>, cache=<dir>, system=<file>\n")
+        _T("\n")
+        _T("april file.cs [-- arguments] is april run file.cs [-- arguments].\n")
         _T("\n")
         _T("Use \"april help <command>\" for more information about a command.\n");
 
@@ -175,6 +204,18 @@ namespace X_ROOT_NS::modules::april {
 
         if (al::equals(cmd, _T("run")))
             return april_command_t::run;
+
+        if (al::equals(cmd, _T("check")))
+            return april_command_t::check;
+
+        if (al::equals(cmd, _T("dump")))
+            return april_command_t::dump;
+
+        if (al::equals(cmd, _T("env")))
+            return april_command_t::env;
+
+        if (al::equals(cmd, _T("cache")))
+            return april_command_t::cache;
 
         if (al::equals(cmd, _T("version")))
             return april_command_t::version;
@@ -223,11 +264,177 @@ namespace X_ROOT_NS::modules::april {
         std::wcerr << _T("ERROR: ") << message << std::endl;
     }
 
+    // Sets a variable of the environment.
+    static void __set_environment(const std::string & name, const std::string & value)
+    {
+    #ifdef _WIN32
+        _putenv_s(name.c_str(), value.c_str());
+    #else
+        setenv(name.c_str(), value.c_str(), 1);
+    #endif
+    }
+
+    // The -X options: the name, the variable of the environment that it sets, the value when there is none (null: a value is needed,
+    // "" : the value is optional and 1 is the default).
+    namespace
+    {
+        struct __x_option_t
+        {
+            const char *    name;
+            const char *    variable;
+            const char *    default_value;      // nullptr: the value is required.
+        };
+
+        const __x_option_t __x_options[] = {
+            { "gc",             "APRIL_GC",             nullptr },
+            { "gc-threshold",   "APRIL_GC_THRESHOLD",   nullptr },
+            { "gc-stress",      "APRIL_GC_STRESS",      "1" },
+            { "gc-poison",      "APRIL_GC_POISON",      "1" },
+            { "gc-spans",       "APRIL_GC_SPANS",       "1" },
+            { "xil-opt",        "APRIL_XIL_OPT",        "1" },
+            { "no-xil-opt",     "APRIL_NO_XIL_OPT",     "1" },
+            { "verify-xil",     "APRIL_VERIFY_XIL",     "1" },
+            { "xil-stats",      "APRIL_XIL_STATS",      "1" },
+            { "dump-ir",        "APRIL_DUMP_IR",        nullptr },
+            { "cache",          "APRIL_CACHE",          nullptr },
+            { "system",         "APRIL_SYSTEM",         nullptr },
+        };
+    }
+
+    // Takes the options -X name[=value] and -Xname[=value] out of the arguments (up to a bare `--`), and sets them.
+    bool april_options_t::__apply_x_options(std::vector<std::string> & args)
+    {
+        std::vector<std::string> rest;
+
+        for (size_t k = 0; k < args.size(); k++)
+        {
+            const std::string & arg = args[k];
+
+            if (arg == "--")
+            {
+                rest.insert(rest.end(), args.begin() + k, args.end());
+                break;
+            }
+
+            if (arg.compare(0, 2, "-X") != 0)
+            {
+                rest.push_back(arg);
+                continue;
+            }
+
+            std::string text = arg.substr(2);
+            if (text.empty() && k + 1 < args.size())
+                text = args[++k];
+
+            // (strchr: the npos of find is a 32-bit number in some builds of the library.)
+            const char * eq = std::strchr(text.c_str(), '=');
+            std::string name = eq == nullptr? text : std::string(text.c_str(), eq);
+            bool has_value = eq != nullptr;
+            std::string value = has_value? std::string(eq + 1) : std::string();
+
+            const __x_option_t * found = nullptr;
+            for (const __x_option_t & option : __x_options)
+            {
+                if (name == option.name)
+                    found = &option;
+            }
+
+            if (found == nullptr)
+            {
+                std::string names;
+                for (const __x_option_t & option : __x_options)
+                    names += (names.empty()? "" : ", ") + std::string(option.name);
+
+                __report_usage_error(_F(_T("unknown option -X %1%; the options: %2%"), string_convert<char, char_t>(name),
+                                        string_convert<char, char_t>(names)));
+                exit_code = exit_usage;
+                return false;
+            }
+
+            if (!has_value)
+            {
+                if (found->default_value == nullptr)
+                {
+                    __report_usage_error(_F(_T("-X %1% needs a value: -X %1%=<value>"), string_convert<char, char_t>(name)));
+                    exit_code = exit_usage;
+                    return false;
+                }
+
+                value = found->default_value;
+            }
+
+            __set_environment(found->variable, value);
+        }
+
+        args = rest;
+        return true;
+    }
+
+    // Returns whether the text is the path of a file that april takes: a source, a project, a solution or an assembly.
+    static bool __is_source_path(const char * text)
+    {
+        std::error_code ec;
+        std::filesystem::path path(text);
+
+        if (!std::filesystem::is_regular_file(path, ec))
+            return false;
+
+        std::string extension = path.extension().string();
+        return extension == ".cs" || extension == ".lq" || extension == ".project" || extension == ".solution"
+            || extension == std::string(".") + string_convert<char_t, char>(april_file_ext);
+    }
+
     // Parses arguments.
     bool april_options_t::parse(int argc, char ** argv)
     {
         exit_code = exit_ok;
         __program_args.clear();
+
+        // The options -X, wherever they are.
+        {
+            std::vector<std::string> args(argv + (argc > 0? 1 : 0), argv + argc);
+
+            bool has_x = false;
+            for (const std::string & arg : args)
+            {
+                if (arg == "--")
+                    break;
+
+                if (arg.compare(0, 2, "-X") == 0)
+                    has_x = true;
+            }
+
+            if (has_x)
+            {
+                if (!__apply_x_options(args))
+                    return false;
+
+                std::vector<std::string> words = { argc > 0? std::string(argv[0]) : std::string("april") };
+                words.insert(words.end(), args.begin(), args.end());
+
+                std::vector<char *> pointers;
+                for (std::string & word : words)
+                    pointers.push_back(&word[0]);
+
+                pointers.push_back(nullptr);
+                return parse((int)words.size(), pointers.data());
+            }
+        }
+
+        // april file.cs: the same as april run file.cs.
+        if (argc >= 2 && __to_april_command(argv[1]) == april_command_t::__unknown__ && __is_source_path(argv[1]))
+        {
+            std::vector<std::string> words = { std::string(argv[0]), "run" };
+            for (int k = 1; k < argc; k++)
+                words.push_back(argv[k]);
+
+            std::vector<char *> pointers;
+            for (std::string & word : words)
+                pointers.push_back(&word[0]);
+
+            pointers.push_back(nullptr);
+            return parse((int)words.size(), pointers.data());
+        }
 
         if (argc == 1)
         {
@@ -262,7 +469,7 @@ namespace X_ROOT_NS::modules::april {
             else if (__maybe_command(s_cmd))
                 std::cerr << "ERROR: unknown command " << s_cmd << std::endl;
             else
-                std::cerr << "ERROR: command missing" << std::endl;
+                std::cerr << "ERROR: unknown command, and no file with the name " << s_cmd << std::endl;
 
             std::wcerr << std::endl << __help_message << std::endl;
             exit_code = exit_usage;
@@ -334,6 +541,18 @@ namespace X_ROOT_NS::modules::april {
 
             case april_command_t::build:
                 return __parse_build(parser, argc, argv);
+
+            case april_command_t::check:
+                return __parse_check(parser, argc, argv);
+
+            case april_command_t::dump:
+                return __parse_dump(parser, argc, argv);
+
+            case april_command_t::env:
+                return __parse_env(parser, argc, argv);
+
+            case april_command_t::cache:
+                return __parse_cache(parser, argc, argv);
 
             case april_command_t::help:
                 return __parse_help(parser, argc, argv);
@@ -418,6 +637,113 @@ namespace X_ROOT_NS::modules::april {
         return __read_compile_options(parser, options);
     }
 
+    // Parses checking command.
+    bool april_options_t::__parse_check(__cmdline_parser_t & parser, int argc, char ** argv)
+    {
+        __init_compile_parser(parser);
+
+        if (argc == 0)
+            return true;
+
+        if (!__check_parse(parser, argc, argv))
+            return false;
+
+        compile_options_t & options = init_options<compile_options_t>();
+        return __read_compile_options(parser, options);
+    }
+
+    // Parses dumping command.
+    bool april_options_t::__parse_dump(__cmdline_parser_t & parser, int argc, char ** argv)
+    {
+        __init_compile_parser(parser);
+        parser.add<std::string>("method", 'm', "xil: only the methods that have this text in their names", false, "");
+        parser.footer("<ir|xil> files ...");
+
+        if (argc == 0)
+            return true;
+
+        if (!__check_parse(parser, argc, argv))
+            return false;
+
+        if (parser.rest().empty())
+        {
+            __report_usage_error(_T("what to dump is missing: ir or xil"));
+            exit_code = exit_usage;
+            return false;
+        }
+
+        std::string kind = parser.rest()[0];
+        if (kind != "ir" && kind != "xil")
+        {
+            __report_usage_error(_F(_T("cannot dump '%1%': ir or xil"), string_convert<char, char_t>(kind)));
+            exit_code = exit_usage;
+            return false;
+        }
+
+        dump_options_t & options = init_options<dump_options_t>();
+        options.kind    = string_convert<char, char_t>(kind);
+        options.filter  = __read_string(parser, "method");
+
+        return __read_compile_options(parser, options, 1);
+    }
+
+    // Parses env command.
+    bool april_options_t::__parse_env(__cmdline_parser_t & parser, int argc, char ** argv)
+    {
+        parser.add("help", 'h', "print this message");
+
+        if (argc == 0)
+            return true;
+
+        if (!__check_parse(parser, argc, argv))
+            return false;
+
+        if (!parser.rest().empty())
+        {
+            __report_usage_error(_T("env has no arguments"));
+            exit_code = exit_usage;
+            return false;
+        }
+
+        return true;
+    }
+
+    // Parses cache command.
+    bool april_options_t::__parse_cache(__cmdline_parser_t & parser, int argc, char ** argv)
+    {
+        parser.add("help", 'h', "print this message");
+        parser.add<int>("older-than", 0, "clean: remove only the builds that are older than this number of days", false, -1);
+        parser.footer("[list | path | clean]");
+
+        if (argc == 0)
+            return true;
+
+        if (!__check_parse(parser, argc, argv))
+            return false;
+
+        std::string action = parser.rest().empty()? std::string("list") : parser.rest()[0];
+
+        if (parser.rest().size() > 1 || (action != "list" && action != "path" && action != "clean"))
+        {
+            __report_usage_error(_T("the action of cache is list, path or clean"));
+            exit_code = exit_usage;
+            return false;
+        }
+
+        if (parser.exist("older-than") && action != "clean")
+        {
+            __report_usage_error(_T("--older-than is for clean"));
+            exit_code = exit_usage;
+            return false;
+        }
+
+        cache_options_t & options = init_options<cache_options_t>();
+        options.action = string_convert<char, char_t>(action);
+        options.older_than_days = parser.get<int>("older-than");
+
+        return true;
+    }
+
     // Parses helping command.
     bool april_options_t::__parse_help(__cmdline_parser_t & parser, int argc, char ** argv)
     {
@@ -474,7 +800,13 @@ namespace X_ROOT_NS::modules::april {
 
             parser.add("native", 'n', "build a native executable");
         }
+        else if (this->command == april_command_t::dump)
+        {
+            parser.add<std::string>("output", 'o', "ir: the file to write (default: the standard output)", false, "");
+        }
 
+        parser.add<std::string>("diagnostics", 0, "how errors are shown: text or json (a JSON object a line)", false, "text");
+        parser.add<std::string>("color", 0, "colors of the errors: auto, always or never", false, "auto");
         parser.add<std::string>("clang", 0, "clang++ driver for native builds", false, "");
         parser.add<std::string>("libs", 0, "directory of april static libraries", false, "");
         parser.add("no-pie", 0, "link native executables with -no-pie");
@@ -484,15 +816,22 @@ namespace X_ROOT_NS::modules::april {
 
     // Reads compile options.
     bool april_options_t::__read_compile_options(__cmdline_parser_t & parser,
-                                                compile_options_t & options)
+                                                compile_options_t & options, size_t skip_words)
     {
-        __copy_strings(parser.rest(), options.files);
+        {
+            std::vector<std::string> words = parser.rest();
+            words.erase(words.begin(), words.begin() + (skip_words < words.size()? skip_words : words.size()));
+
+            __copy_strings(words, options.files);
+        }
         options.optimize    = parser.get<int>("optimize");
 
         // The native code is optimized by default.
         if (parser.exist("optimize"))
             options.native_optimize = options.optimize;
 
+        options.diagnostics      = __read_string(parser, "diagnostics");
+        options.color            = __read_string(parser, "color");
         options.execute_assembly = __read_string(parser, "execute");
         options.native_no_pie    = parser.exist("no-pie");
         options.verbose          = parser.exist("verbose");
@@ -505,6 +844,24 @@ namespace X_ROOT_NS::modules::april {
             options.output_path = __read_string(parser, "output");
             options.native      = parser.exist("native");
         }
+        else if (this->command == april_command_t::dump)
+        {
+            options.output_path = __read_string(parser, "output");
+        }
+
+        if (options.diagnostics != _T("text") && options.diagnostics != _T("json"))
+        {
+            __report_usage_error(_T("--diagnostics is text or json"));
+            exit_code = exit_usage;
+            return false;
+        }
+
+        if (options.color != _T("auto") && options.color != _T("always") && options.color != _T("never"))
+        {
+            __report_usage_error(_T("--color is auto, always or never"));
+            exit_code = exit_usage;
+            return false;
+        }
 
         if (!(options.optimize >= 0 && options.optimize <= 3))
         {
@@ -514,11 +871,48 @@ namespace X_ROOT_NS::modules::april {
             return false;
         }
 
+        // No file: the solution or the project of the current directory.
         if (options.files.empty())
         {
-            __report_usage_error(_T("source files missing"));
-            exit_code = exit_usage;
-            return false;
+            std::vector<std::string> solutions, projects;
+            std::error_code ec;
+
+            for (auto & entry : std::filesystem::directory_iterator(std::filesystem::current_path(ec), ec))
+            {
+                std::string extension = entry.path().extension().string();
+                if (!entry.is_regular_file(ec))
+                    continue;
+
+                if (extension == std::string(".") + string_convert<char_t, char>(solution_file_ext))
+                    solutions.push_back(entry.path().filename().string());
+                else if (extension == std::string(".") + string_convert<char_t, char>(project_file_ext))
+                    projects.push_back(entry.path().filename().string());
+            }
+
+            std::vector<std::string> & found = solutions.empty()? projects : solutions;
+
+            if (found.size() == 1)
+            {
+                options.files.push_back(string_convert<char, char_t>(found[0]));
+            }
+            else if (found.empty())
+            {
+                __report_usage_error(_T("source files missing, and there is no .solution or .project in the current directory"));
+                exit_code = exit_usage;
+                return false;
+            }
+            else
+            {
+                std::string names;
+                for (const std::string & name : found)
+                    names += (names.empty()? "" : ", ") + name;
+
+                __report_usage_error(_F(_T("source files missing, and the current directory has more than one %1%: %2%"),
+                                        string_convert<char, char_t>(std::string(&solutions == &found? "solution" : "project")),
+                                        string_convert<char, char_t>(names)));
+                exit_code = exit_usage;
+                return false;
+            }
         }
 
         return true;
@@ -552,6 +946,18 @@ namespace X_ROOT_NS::modules::april {
             case april_command_t::run:
                 return __execute_run(__options.get<__t::run_options_t>());
 
+            case april_command_t::check:
+                return __execute_check(__options.get<__t::compile_options_t>());
+
+            case april_command_t::dump:
+                return __execute_dump(__options.get<__t::dump_options_t>());
+
+            case april_command_t::env:
+                return __execute_env();
+
+            case april_command_t::cache:
+                return __execute_cache(__options.get<__t::cache_options_t>());
+
             case april_command_t::help:
                 return __execute_help(__options.get<__t::help_options_t>());
 
@@ -566,18 +972,81 @@ namespace X_ROOT_NS::modules::april {
         return true;
     }
 
+    // Sets how the diagnostics are shown: on the standard error stream, with colors when it is a terminal.
+    void april_t::__apply_diagnostics(const __t::compile_options_t & options)
+    {
+        diagnostics_settings_t & settings = diagnostics_settings();
+        settings.to_stderr = true;
+        settings.format = options.diagnostics == _T("json")? diagnostics_format_t::json : diagnostics_format_t::text;
+
+        if (options.color == _T("always"))
+        {
+            settings.color = true;
+        }
+        else if (options.color == _T("never"))
+        {
+            settings.color = false;
+        }
+        else
+        {
+            // auto: a terminal, and NO_COLOR is not set (https://no-color.org).
+            const char * no_color = std::getenv("NO_COLOR");
+
+        #ifdef _WIN32
+            bool terminal = _isatty(_fileno(stderr)) != 0;
+        #else
+            bool terminal = isatty(fileno(stderr)) != 0;
+        #endif
+
+            settings.color = terminal && (no_color == nullptr || *no_color == 0);
+        }
+    }
+
     // Executes build command.
     bool april_t::__execute_build(const __t::compile_options_t & options)
     {
+        __apply_diagnostics(options);
+
         if (options.native)
             return april_xcompiler_t(options).compile_native();
 
         return april_xcompiler_t(options).compile();
     }
 
+    // Executes check command.
+    bool april_t::__execute_check(const __t::compile_options_t & options)
+    {
+        __apply_diagnostics(options);
+
+        return april_xcompiler_t(options).check();
+    }
+
+    // Executes dump command.
+    bool april_t::__execute_dump(const __t::dump_options_t & options)
+    {
+        __apply_diagnostics(options);
+
+        return april_xcompiler_t(options).dump(string_convert<char_t, char>(options.kind),
+                                               string_convert<char_t, char>(options.filter));
+    }
+
+    // Executes env command.
+    bool april_t::__execute_env()
+    {
+        return april_show_environment();
+    }
+
+    // Executes cache command.
+    bool april_t::__execute_cache(const __t::cache_options_t & options)
+    {
+        return april_manage_cache(string_convert<char_t, char>(options.action), options.older_than_days);
+    }
+
     // Executes run command.
     bool april_t::__execute_run(const __t::run_options_t & options)
     {
+        __apply_diagnostics(options);
+
         std::vector<std::string> args;
         for (const string_t & arg : options.program_args)
             args.push_back(string_convert<char_t, char>(arg));

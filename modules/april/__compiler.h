@@ -102,6 +102,13 @@ namespace X_ROOT_NS::modules::april {
         // is run with the JIT, else native, else with the interpreter; the modes jit, native and interpret take their way only.
         bool run(run_mode_t mode = run_mode_t::automatic, const std::vector<std::string> & args = { });
 
+        // Checks the files: they are compiled, into a directory that is removed after. Returns true if there is no error.
+        bool check();
+
+        // Shows the LLVM IR of the program (kind "ir": to the standard output, or to the file of -o), or the xils of the methods that have
+        // the text in their names (kind "xil", an empty text is all of them).
+        bool dump(const std::string & kind, const std::string & filter);
+
         X_TO_STRING_IMPL(_T("april_xcompiler_t"))
 
     private:
@@ -344,6 +351,15 @@ namespace X_ROOT_NS::modules::april {
         // Method compile controller.
         __method_compile_controller_t __controller;
     };
+
+    ////////// ////////// ////////// ////////// /////////
+
+    // What april finds in the system (`april env`).
+    bool april_show_environment();
+
+    // The builds of the programs that were run (`april cache`): action is list, path or clean; clean removes those that are older than the days
+    // (all of them when it is negative).
+    bool april_manage_cache(const std::string & action, int older_than_days);
 
     ////////// ////////// ////////// ////////// /////////
 

@@ -278,6 +278,200 @@ def test_uncaught_exception_exit_code(tmp_path):
         assert r.returncode == 70, (mode, r.returncode, r.stdout)
 
 
+def test_check(tmp_path):
+    source = tmp_path / "main.cs"
+    cache = tmp_path / "cache"
+    _write(source, 1)
+
+    # Nothing is written: no assemblies, no build in the cache.
+    r = _april_run(["check", str(source)], cache, tmp_path)
+    assert r.returncode == 0 and r.stdout.strip() == "", r.stdout
+    assert not list(tmp_path.glob("*.apl"))
+    assert _entries(cache) == []
+
+    # A mistake of the program is reported, and the exit code is 1.
+    bad = tmp_path / "bad.cs"
+    bad.write_text(PROGRAM.replace("Console.WriteLine(%d);", "Int32 x = \"text\";") % ())
+    r = _april_run(["check", str(bad)], cache, tmp_path)
+    assert r.returncode == 1 and "error" in r.stdout, r.stdout
+
+
+def test_dump(tmp_path):
+    source = tmp_path / "main.cs"
+    cache = tmp_path / "cache"
+    _write(source, 1)
+
+    r = _april_run(["dump", "xil", "--method", "Main", str(source)], cache, tmp_path)
+    assert r.returncode == 0 and "Main()" in r.stdout and "ret" in r.stdout, r.stdout
+
+    r = _april_run(["dump", "ir", str(source)], cache, tmp_path)
+    assert r.returncode == 0 and "define" in r.stdout and "@main" in r.stdout, r.stdout[:200]
+
+    out = tmp_path / "program.ll"
+    r = _april_run(["dump", "ir", "-o", str(out), str(source)], cache, tmp_path)
+    assert r.returncode == 0 and "@main" in out.read_text(), r.stdout
+
+    r = _april_run(["dump", str(source)], cache, tmp_path)
+    assert r.returncode == 2
+
+    r = _april_run(["dump", "frob", str(source)], cache, tmp_path)
+    assert r.returncode == 2 and "ir or xil" in r.stdout
+
+
+def test_env(tmp_path):
+    r = _april_run(["env"], tmp_path / "cache", tmp_path, {"APRIL_GC_STRESS": ""})
+    assert r.returncode == 0
+    for name in ("version:", "april:", "System.apl:", "cache:", "jit:", "native libs:", "clang:"):
+        assert name in r.stdout, r.stdout
+
+    assert str(tmp_path / "cache") in r.stdout.replace("\\", "/") or "cache" in r.stdout
+
+
+def test_cache(tmp_path):
+    source = tmp_path / "main.cs"
+    cache = tmp_path / "cache"
+    _write(source, 3)
+
+    r = _april_run(["cache", "path"], cache, tmp_path)
+    assert r.returncode == 0 and r.stdout.strip().replace("\\", "/") == str(cache).replace("\\", "/")
+
+    # No cache yet.
+    r = _april_run(["cache"], cache, tmp_path)
+    assert r.returncode == 0 and "0 builds" in r.stdout
+
+    _april_run(["run", "-i", str(source)], cache, tmp_path)
+    r = _april_run(["cache", "list"], cache, tmp_path)
+    assert r.returncode == 0 and "1 builds" in r.stdout and "main.apl" in r.stdout, r.stdout
+
+    # A directory that is not a build is not touched.
+    other = cache / "mine"
+    other.mkdir()
+    (other / "keep.txt").write_text("x")
+
+    # The build is new: it is not older than a day.
+    r = _april_run(["cache", "clean", "--older-than", "1"], cache, tmp_path)
+    assert r.returncode == 0 and "removed 0 builds" in r.stdout
+    assert len(_entries(cache)) == 2
+
+    r = _april_run(["cache", "clean"], cache, tmp_path)
+    assert r.returncode == 0 and "removed 1 builds" in r.stdout
+    assert _entries(cache) == ["mine"] and (other / "keep.txt").exists()
+
+    assert _april_run(["cache", "frob"], cache, tmp_path).returncode == 2
+    assert _april_run(["cache", "--older-than", "3"], cache, tmp_path).returncode == 2
+
+
+def test_default_input_is_the_project_of_the_directory(tmp_path):
+    cache = tmp_path / "cache"
+    project = tmp_path / "app"
+    project.mkdir()
+    (project / "app.project").write_text(
+        '<?xml version="1.0" encoding="utf-8" ?>\n<project><name>app</name>'
+        "<files><file><path>*.cs</path></file></files></project>\n")
+    _write(project / "main.cs", 12)
+
+    # No file: the only project of the current directory.
+    r = _april_run(["run", "-i"], cache, project)
+    assert r.returncode == 0 and r.stdout.strip() == "12", r.stdout
+
+    r = _april_run(["check"], cache, project)
+    assert r.returncode == 0, r.stdout
+
+    # No project, or two: a mistake of the command line.
+    r = _april_run(["run", "-i"], cache, tmp_path)
+    assert r.returncode == 2 and "source files missing" in r.stdout
+
+    shutil.copy(str(project / "app.project"), str(project / "other.project"))
+    r = _april_run(["run", "-i"], cache, project)
+    assert r.returncode == 2 and "more than one" in r.stdout, r.stdout
+
+
+def _april_split(args, cache, cwd, env_extra=None):
+    """Runs april with the standard output and the standard error stream apart."""
+    env = dict(os.environ)
+    env["APRIL_CACHE"] = str(cache)
+    env.update(env_extra or {})
+
+    return subprocess.run([_april()] + args, cwd=str(cwd), env=env, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, universal_newlines=True, errors="replace")
+
+
+def test_diagnostics_go_to_stderr(tmp_path):
+    bad = tmp_path / "bad.cs"
+    bad.write_text(PROGRAM.replace("Console.WriteLine(%d);", "Int32 x = " + chr(34) + "text" + chr(34) + ";") % ())
+    cache = tmp_path / "cache"
+
+    r = _april_split(["check", str(bad)], cache, tmp_path)
+    assert r.returncode == 1 and r.stdout == "", r.stdout
+    assert "error AP" in r.stderr and "bad.cs" in r.stderr
+
+    # Not a terminal: no colors, unless they are asked.
+    assert "[" not in r.stderr
+
+    r = _april_split(["check", "--color=always", str(bad)], cache, tmp_path)
+    assert "[" in r.stderr
+
+    r = _april_split(["check", "--color=never", str(bad)], cache, tmp_path, {"NO_COLOR": ""})
+    assert "[" not in r.stderr
+
+
+def test_diagnostics_json(tmp_path):
+    import json
+
+    bad = tmp_path / "bad.cs"
+    bad.write_text(PROGRAM.replace("Console.WriteLine(%d);", "Int32 x = " + chr(34) + "text" + chr(34) + ";") % ())
+
+    r = _april_split(["check", "--diagnostics=json", str(bad)], tmp_path / "cache", tmp_path)
+    assert r.returncode == 1 and r.stdout == ""
+
+    items = [json.loads(line) for line in r.stderr.splitlines() if line.strip()]
+    assert items and items[0]["level"] == "error" and items[0]["code"].startswith("AP")
+    assert items[0]["file"].endswith("bad.cs") and items[0]["line"] > 0 and items[0]["column"] > 0
+
+    r = _april_split(["check", "--diagnostics=xml", str(bad)], tmp_path / "cache", tmp_path)
+    assert r.returncode == 2
+
+
+def test_x_options(tmp_path):
+    source = tmp_path / "main.cs"
+    cache = tmp_path / "cache"
+    _write(source, 8)
+
+    # -X name=value and -Xname=value, before or after the command.
+    for args in (["-Xgc-threshold=64K", "run", "-i", str(source)], ["run", "-i", "-X", "gc=1", str(source)],
+                 ["run", "-Xgc-stress", "-i", str(source)]):
+        r = _april_run(args, cache, tmp_path)
+        assert r.returncode == 0 and r.stdout.strip() == "8", (args, r.stdout)
+
+    # The option sets the variable that the program sees.
+    r = _april_run(["env", "-Xdump-ir=somewhere.ll"], cache, tmp_path)
+    assert r.returncode == 0 and "APRIL_DUMP_IR" in r.stdout and "somewhere.ll" in r.stdout, r.stdout
+
+    r = _april_run(["run", "-Xfrob", str(source)], cache, tmp_path)
+    assert r.returncode == 2 and "unknown option -X frob" in r.stdout
+
+    r = _april_run(["run", "-Xgc", str(source)], cache, tmp_path)
+    assert r.returncode == 2 and "needs a value" in r.stdout
+
+    # After `--` it is the program that has it.
+    r = _april_run(["run", "-i", str(source), "--", "-Xfrob"], cache, tmp_path)
+    assert r.returncode == 0
+
+
+def test_file_is_run(tmp_path):
+    source = tmp_path / "main.cs"
+    cache = tmp_path / "cache"
+    source.write_text(ARGS_PROGRAM)
+
+    # april file.cs is april run file.cs.
+    r = _april_run([str(source), "--", "x"], cache, tmp_path)
+    assert r.returncode == 2 and r.stdout.split()[:2] == ["[x]", "words"], (r.returncode, r.stdout)
+
+    # A word that is not a command, and not a file: a mistake.
+    r = _april_run(["nothing.cs"], cache, tmp_path)
+    assert r.returncode == 2 and "no file with the name" in r.stdout
+
+
 @native
 def test_run_jit_or_native_is_strict(tmp_path):
     source = tmp_path / "main.cs"

@@ -26,6 +26,16 @@ bin/april run hello.cs                      # JIT / native 构建（缓存）并
 bin/april run app.cs -- a "b c"            # -- 之后是程序的参数: Main(String[] args)；Main 返回 Int32 即退出码
                                             # 退出码: 0 成功，1 构建/程序失败，2 命令行错误，3 编译器内部错误，70 程序未捕获异常
 bin/april build --native -o hello hello.cs # 生成可执行文件
+bin/april build                             # 不给文件: 用当前目录里唯一的 .solution，否则唯一的 .project
+bin/april check hello.cs                    # 只编译、报错，不写任何文件
+bin/april dump xil -m Main hello.cs         # 看 xil（-m: 方法名包含的文字）；dump ir [-o file.ll] 看 LLVM IR
+bin/april env                               # april、System.apl、JIT、native 库、clang、缓存目录和 APRIL_* 变量
+bin/april cache [list|path|clean [--older-than 天数]]   # 管理 run 的构建缓存
+bin/april hello.cs -- a b                   # april run hello.cs 的简写 (第一个词是源文件/项目/程序集时)
+bin/april check --diagnostics=json x.cs     # 错误写到 stderr；json: 每行一个对象 {level, code, message, file, line, column}
+                                            # --color=auto|always|never (auto: stderr 是终端且没有 NO_COLOR)
+bin/april run -Xgc-threshold=64K x.cs       # -X 名字[=值]: 调整编译器/运行时 (gc, gc-threshold, gc-stress, gc-poison, gc-spans,
+                                            # xil-opt, no-xil-opt, verify-xil, xil-stats, dump-ir, cache, system)，等价于 APRIL_* 环境变量
 bin/april build core_lib/System/System.project -o .   # 编译 System.apl
 
 # 传统 Makefile 方式仍然可用

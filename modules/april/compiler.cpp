@@ -4,6 +4,7 @@
 #include <rtlib.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -721,6 +722,77 @@ namespace X_ROOT_NS::modules::april {
         return true;
     }
 
+    // Checks the files.
+    bool april_xcompiler_t::check()
+    {
+        std::error_code ec;
+
+        // The assemblies are made in a directory of its own, that nothing keeps.
+        fs::path dir = fs::temp_directory_path(ec) / ("april-check-" + std::to_string(
+            (unsigned long long)std::chrono::steady_clock::now().time_since_epoch().count()
+        ));
+
+        fs::create_directories(dir, ec);
+        if (ec)
+            throw _ED(__e_t::cache_directory_failed, dir.wstring());
+
+        __options.output_path = dir.wstring();
+
+        bool ok;
+        try
+        {
+            ok = __compile_type(__prepare());
+        }
+        catch (...)
+        {
+            fs::remove_all(dir, ec);
+            throw;
+        }
+
+        fs::remove_all(dir, ec);
+        return ok;
+    }
+
+    // Shows the LLVM IR, or the xils.
+    bool april_xcompiler_t::dump(const std::string & kind, const std::string & filter)
+    {
+        if (kind == "xil")
+        {
+            // The compiler of the methods writes them (see xil_tools.cpp): the files are compiled, not taken from the builds.
+            std::string value = filter.empty()? std::string("*") : filter;
+
+        #ifdef _WIN32
+            _putenv_s("APRIL_DUMP_XIL", value.c_str());
+        #else
+            setenv("APRIL_DUMP_XIL", value.c_str(), 1);
+        #endif
+
+            return check();
+        }
+
+        string_t output = __options.output_path;
+
+        __build_t build;
+        if (!__prepare_build(build))
+            return false;
+
+        std::string ir = __generate_ir(build);
+
+        if (output.empty())
+        {
+            std::cout << ir;
+            std::cout.flush();
+            return true;
+        }
+
+        std::ofstream out(string_convert<char_t, char>(output), std::ios::binary);
+        if (!out)
+            throw _ED(__e_t::open_file_failed, output);
+
+        out << ir;
+        return true;
+    }
+
     // Compiles, and builds a native executable.
     bool april_xcompiler_t::compile_native()
     {
@@ -823,6 +895,220 @@ namespace X_ROOT_NS::modules::april {
 
         return true;
     }
+
+    ////////// ////////// ////////// ////////// /////////
+    // april env, april cache
+
+    // What april finds in the system.
+    bool april_show_environment()
+    {
+        auto line = [](const char * name, const std::string & value) {
+            std::string label = std::string(name) + ":";
+            label.resize(std::max<size_t>(label.size() + 1, 14), ' ');
+
+            std::cout << label << value << std::endl;
+        };
+
+        line("version", string_convert<char_t, char>(JC_VERSION));
+        line("april", native::executable_path());
+
+        try
+        {
+            line("System.apl", find_system_assembly().string());
+        }
+        catch (const std::exception &)
+        {
+            line("System.apl", "not found");
+        }
+        catch (const error_t &)
+        {
+            line("System.apl", "not found");
+        }
+
+        line("cache", cache_root().string());
+
+        std::string jit = native::jit_library_path();
+        line("jit", jit.empty()? std::string("not available") : jit);
+
+        // The static libraries of the native executables, and clang.
+        try
+        {
+            line("native libs", native::find_libs_dir(native::build_options_t()));
+        }
+        catch (const native::driver_error_t &)
+        {
+            line("native libs", "not found");
+        }
+
+        {
+            const char * env = std::getenv("CLANG");
+            std::string clang = env != nullptr && *env != 0? std::string(env) : std::string("clang++");
+
+            std::string version = "not found";
+            try
+            {
+                std::string output;
+                if (native::run_process_capture({ clang, "--version" }, output) == 0)
+                {
+                    int major = native::parse_clang_major_version(output);
+                    version = major > 0? "version " + std::to_string(major) : std::string("found");
+                }
+            }
+            catch (const native::driver_error_t &)
+            {
+                // Not found.
+            }
+
+            line("clang", clang + " (" + version + ")");
+        }
+
+        // The variables of the environment that april reads.
+        static const char * names[] = {
+            "APRIL_CACHE", "APRIL_SYSTEM", "APRIL_LIBS", "CLANG", "APRIL_GC", "APRIL_GC_THRESHOLD", "APRIL_GC_STRESS", "APRIL_GC_POISON",
+            "APRIL_GC_SPANS", "APRIL_DUMP_IR", "APRIL_DUMP_XIL", "APRIL_XIL_OPT", "APRIL_NO_XIL_OPT", "APRIL_VERIFY_XIL", "APRIL_XIL_STATS",
+        };
+
+        for (const char * name : names)
+        {
+            if (const char * value = std::getenv(name))
+                line(name, value);
+        }
+
+        return true;
+    }
+
+    namespace
+    {
+        // A build of the cache.
+        struct __cache_entry_t
+        {
+            fs::path        path;
+            std::string     key;
+            std::string     main;
+            uint64_t        bytes = 0;
+            double          days = 0;
+        };
+
+        // Returns whether the name is the key of a build: 32 hexadecimal digits.
+        bool __is_build_key(const std::string & name)
+        {
+            if (name.size() != 32)
+                return false;
+
+            for (char c : name)
+            {
+                if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
+                    return false;
+            }
+
+            return true;
+        }
+
+        // The size of a number of bytes as a text.
+        std::string __size_text(uint64_t bytes)
+        {
+            char buffer[32];
+            if (bytes >= 1024ULL * 1024)
+                std::snprintf(buffer, sizeof(buffer), "%.1f MB", bytes / (1024.0 * 1024));
+            else
+                std::snprintf(buffer, sizeof(buffer), "%.1f KB", bytes / 1024.0);
+
+            return buffer;
+        }
+    }
+
+    // The builds of the programs that were run.
+    bool april_manage_cache(const std::string & action, int older_than_days)
+    {
+        fs::path root = cache_root();
+
+        if (action == "path")
+        {
+            std::cout << root.string() << std::endl;
+            return true;
+        }
+
+        std::vector<__cache_entry_t> entries;
+        std::error_code ec;
+
+        for (fs::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec))
+        {
+            std::string name = it->path().filename().string();
+            if (!it->is_directory(ec) || !__is_build_key(name))
+                continue;
+
+            __cache_entry_t entry;
+            entry.path = it->path();
+            entry.key = name;
+
+            for (fs::recursive_directory_iterator file(entry.path, ec), file_end; !ec && file != file_end; file.increment(ec))
+            {
+                if (file->is_regular_file(ec))
+                    entry.bytes += (uint64_t)file->file_size(ec);
+            }
+
+            // The time of the build: the one of its manifest.
+            fs::path manifest = entry.path / "manifest.txt";
+            auto time = fs::last_write_time(fs::is_regular_file(manifest, ec)? manifest : entry.path, ec);
+            entry.days = std::chrono::duration<double, std::ratio<86400>>(fs::file_time_type::clock::now() - time).count();
+
+            std::ifstream in(manifest.string(), std::ios::binary);
+            std::string text;
+            while (std::getline(in, text))
+            {
+                if (text.compare(0, 5, "main=") == 0)
+                {
+                    entry.main = fs::path(text.substr(5)).filename().string();
+                    break;
+                }
+            }
+
+            entries.push_back(entry);
+        }
+
+        std::sort(entries.begin(), entries.end(), [](const __cache_entry_t & a, const __cache_entry_t & b) {
+            return a.days < b.days;
+        });
+
+        if (action == "list")
+        {
+            uint64_t total = 0;
+
+            for (const __cache_entry_t & entry : entries)
+            {
+                char age[32];
+                std::snprintf(age, sizeof(age), "%.1f days", entry.days);
+
+                std::cout << entry.key << "  " << __size_text(entry.bytes) << "  " << age << "  " << entry.main << std::endl;
+                total += entry.bytes;
+            }
+
+            std::cout << entries.size() << " builds, " << __size_text(total) << " in " << root.string() << std::endl;
+            return true;
+        }
+
+        // clean: the builds only (the directories that have the key of a build as their names).
+        size_t count = 0;
+        uint64_t freed = 0;
+
+        for (const __cache_entry_t & entry : entries)
+        {
+            if (older_than_days >= 0 && entry.days < older_than_days)
+                continue;
+
+            fs::remove_all(entry.path, ec);
+            if (!ec)
+            {
+                count++;
+                freed += entry.bytes;
+            }
+        }
+
+        std::cout << "removed " << count << " builds, " << __size_text(freed) << std::endl;
+        return true;
+    }
+
+    ////////// ////////// ////////// ////////// /////////
 
     // Determines the compile type.
     compile_file_type_t april_xcompiler_t::__determine_compile_type()

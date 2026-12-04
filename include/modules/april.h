@@ -41,6 +41,18 @@ namespace X_ROOT_NS::modules::april {
         // Run.
         run,
 
+        // Check: the front end only, nothing is written.
+        check,
+
+        // Dump: the LLVM IR or the xils of a program.
+        dump,
+
+        // Env: what april finds in the system.
+        env,
+
+        // Cache: the builds of the programs that were run.
+        cache,
+
         // Version.
         version,
 
@@ -274,6 +286,10 @@ namespace X_ROOT_NS::modules::april {
             // Tells why a program is not run native, and the commands of the build.
             bool                    verbose = false;
 
+            // The diagnostics: text or json; the colors of the text: auto, always, never.
+            string_t                diagnostics = _T("text");
+            string_t                color = _T("auto");
+
             // The analysis of the null states of the references is enabled for all the files,
             // as #nullable enable at the beginning of them.
             bool                    nullable = false;
@@ -292,6 +308,24 @@ namespace X_ROOT_NS::modules::april {
 
             // What follows `--`: the arguments of the program.
             std::vector<string_t>   program_args;
+        };
+
+        //-------- ---------- ---------- ---------- ----------
+
+        // Dump options: what to show (ir, xil), and for xil the text of the names of the methods.
+        struct dump_options_t : compile_options_t
+        {
+            string_t kind;
+            string_t filter;
+        };
+
+        //-------- ---------- ---------- ---------- ----------
+
+        // Cache options: list, path or clean; clean can keep the builds that are newer than some days.
+        struct cache_options_t : object_t
+        {
+            string_t action;
+            int      older_than_days = -1;
         };
 
         //-------- ---------- ---------- ---------- ----------
@@ -319,13 +353,22 @@ namespace X_ROOT_NS::modules::april {
         X_TO_STRING_IMPL(_T("april_options_t"))
 
     private:
-        unions_t<compile_options_t, run_options_t> __unions;
+        unions_t<compile_options_t, run_options_t, dump_options_t, cache_options_t> __unions;
 
         // Parses running options.
         bool __parse_run(__cmdline_parser_t & parser, int argc, char ** argv);
 
         // Parses building options.
         bool __parse_build(__cmdline_parser_t & parser, int argc, char ** argv);
+
+        // Parses checking, dumping, env and cache options.
+        bool __parse_check(__cmdline_parser_t & parser, int argc, char ** argv);
+        bool __parse_dump(__cmdline_parser_t & parser, int argc, char ** argv);
+        bool __parse_env(__cmdline_parser_t & parser, int argc, char ** argv);
+        bool __parse_cache(__cmdline_parser_t & parser, int argc, char ** argv);
+
+        // Takes the options -X name[=value] out of the arguments, and sets what they say. Returns false for a mistake.
+        bool __apply_x_options(std::vector<std::string> & args);
 
         // The arguments of the program, that follow `--`.
         std::vector<std::string> __program_args;
@@ -343,7 +386,7 @@ namespace X_ROOT_NS::modules::april {
         void __init_compile_parser(__cmdline_parser_t & parser);
 
         // Reads compile options.
-        bool __read_compile_options(__cmdline_parser_t & parser, compile_options_t & options);
+        bool __read_compile_options(__cmdline_parser_t & parser, compile_options_t & options, size_t skip_words = 0);
 
         // Parses command.
         bool __parse(april_command_t commad, __cmdline_parser_t & parser, int argc, char ** argv);
@@ -377,6 +420,15 @@ namespace X_ROOT_NS::modules::april {
 
         // Executes running command.
         bool __execute_run(const __t::run_options_t & options);
+
+        // Sets how the diagnostics are shown.
+        void __apply_diagnostics(const __t::compile_options_t & options);
+
+        // Executes checking, dumping, env and cache commands.
+        bool __execute_check(const __t::compile_options_t & options);
+        bool __execute_dump(const __t::dump_options_t & options);
+        bool __execute_env();
+        bool __execute_cache(const __t::cache_options_t & options);
 
         // Executes helping command.
         bool __execute_help(const __t::help_options_t & options);

@@ -1574,6 +1574,22 @@ namespace X_ROOT_NS::modules::compile {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // How the diagnostics are shown on the console (one setting for the process; april sets it from --diagnostics and --color).
+    enum class diagnostics_format_t
+    {
+        text,       // * error AP0001: message, and the position on the next line.
+        json,       // One JSON object a line: {"level":"error","code":"AP0001","message":"...","file":"...","line":1,"column":1}.
+    };
+
+    struct diagnostics_settings_t
+    {
+        diagnostics_format_t    format = diagnostics_format_t::text;
+        bool                    color = false;          // Colors of the text format (ANSI sequences).
+        bool                    to_stderr = true;       // The standard error stream: the output of a program is the standard output.
+    };
+
+    diagnostics_settings_t & diagnostics_settings();
+
     // A logger for outputing to console.
     class console_logger_t : public logger_t
     {

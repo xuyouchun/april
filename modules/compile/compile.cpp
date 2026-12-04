@@ -653,12 +653,71 @@ namespace X_ROOT_NS::modules::compile {
     ////////// ////////// ////////// ////////// //////////
     // console_logger_t
 
+    // The settings of the diagnostics.
+    diagnostics_settings_t & diagnostics_settings()
+    {
+        static diagnostics_settings_t settings;
+        return settings;
+    }
+
+    namespace
+    {
+        // The ANSI sequence of a color.
+        const char_t * __ansi_of(lib::console_color_t color)
+        {
+            switch (color)
+            {
+                case lib::console_color_t::light_red:       return _T("\033[01;31m");
+                case lib::console_color_t::yellow:          return _T("\033[01;33m");
+                case lib::console_color_t::light_green:     return _T("\033[01;32m");
+                default:                                    return _T("\033[22;37m");
+            }
+        }
+
+        // The text as a JSON string (with the quotes).
+        string_t __json_string(const string_t & text)
+        {
+            string_t result = _T("\"");
+
+            for (char_t c : text)
+            {
+                switch (c)
+                {
+                    case _T('"'):   result += _T("\\\""); break;
+                    case _T('\\'):  result += _T("\\\\"); break;
+                    case _T('\n'):  result += _T("\\n"); break;
+                    case _T('\r'):  result += _T("\\r"); break;
+                    case _T('\t'):  result += _T("\\t"); break;
+
+                    default:
+                        if ((unsigned)c < 0x20)
+                        {
+                            char_t buffer[8];
+                            std::swprintf(buffer, 8, L"\\u%04x", (unsigned)c);
+                            result += buffer;
+                        }
+                        else
+                        {
+                            result += c;
+                        }
+                        break;
+                }
+            }
+
+            return result + _T("\"");
+        }
+    }
+
     void console_logger_t::log(code_element_t * element, log_level_t level,
                             const string_t & name, int code, const string_t & message)
     {
+        diagnostics_settings_t & settings = diagnostics_settings();
+        std::wostream & out = settings.to_stderr? std::wcerr : std::wcout;
+
         __color_t color = __get_console_color(level, name);
 
-        string_t msg;
+        string_t msg, file_path;
+        size_t line = 0, column = 0;
         const code_unit_t * cu;
 
         if (element != nullptr && (cu = element->get_code_unit()) != nullptr)
@@ -685,16 +744,46 @@ namespace X_ROOT_NS::modules::compile {
                     __last_invisibled_line = __empty_line;
                 }
 
-                msg = _F(_T("\r\n%1%:%2%:%3%"), file->get_file_path(), pos.line, pos.col);
+                file_path = file->get_file_path();
+                line = pos.line;
+                column = pos.col;
+
+                msg = _F(_T("\n%1%:%2%:%3%"), file->get_file_path(), pos.line, pos.col);
             }
         }
 
+        // One JSON object a line.
+        if (settings.format == diagnostics_format_t::json)
+        {
+            string_t code_text;
+            if (level >= log_level_t::warning)
+            {
+                stringstream_t cs;
+                cs << _T("AP");
+                cs.fill('0');
+                cs << std::setw(4) << code;
+                code_text = cs.str();
+            }
+
+            out << _T("{\"level\":") << __json_string(sprintf(_T("%1%"), level))
+                << _T(",\"code\":") << __json_string(code_text)
+                << _T(",\"message\":") << __json_string(message);
+
+            if (!file_path.empty())
+                out << _T(",\"file\":") << __json_string(file_path) << _T(",\"line\":") << line << _T(",\"column\":") << column;
+
+            out << _T("}") << std::endl;
+            return;
+        }
+
+        auto set_style = [&]() { if (settings.color) out << __ansi_of(color); };
+        auto reset_style = [&]() { if (settings.color) out << _T("\033[0m"); };
+
         if (level >= log_level_t::warning)
         {
-            {
-                X_SET_CONSOLE_COLOR_(color);
-                print(sprintf(_T("* %1%"), level));
-            }
+            set_style();
+            out << sprintf(_T("* %1%"), level);
+            reset_style();
 
             // The codes of the diagnostics are the same for all the languages: AP0001.
             stringstream_t ss;
@@ -704,12 +793,13 @@ namespace X_ROOT_NS::modules::compile {
             ss << std::setw(4) << code << _T(": ") << message.c_str();
             ss << msg.c_str();
 
-            println(ss.str());
+            out << ss.str() << std::endl;
         }
         else
         {
-            X_SET_CONSOLE_COLOR_(color);
-            println(message);
+            set_style();
+            out << message << std::endl;
+            reset_style();
         }
     }
 
