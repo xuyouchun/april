@@ -9589,6 +9589,9 @@ namespace X_ROOT_NS::modules::core {
     //   APRIL_VERIFY_XIL=1     checks the structure of the xils (the jumps), a mistake is an error of the compiler.
     void xil_debug(method_t * method, xil_pool_t & pool);
 
+    // The text of a xil at the index of its method, with the target of the jump (the xil that APRIL_DUMP_XIL prints).
+    string_t xil_to_text(const xil_t * xil, long long index);
+
     //-------- ---------- ---------- ---------- ----------
 
     // Context for compile statements.

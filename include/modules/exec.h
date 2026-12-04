@@ -1420,6 +1420,9 @@ namespace X_ROOT_NS::modules::exec {
     // caught ended it.
     X_EXEC_API bool execute(rt_context_t & ctx);
 
+    // The lines of the xils of a method body, that the assembly has: the index, a tab, and the text of the xil.
+    X_EXEC_API std::vector<string_t> disassemble_method_body(const byte_t * body, size_t length, memory_t * memory);
+
     ////////// ////////// ////////// ////////// //////////
 
     #undef __AlwaysInline

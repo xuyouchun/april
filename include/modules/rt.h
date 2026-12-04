@@ -2254,6 +2254,9 @@ namespace X_ROOT_NS::modules::rt {
         // Gets package.
         virtual rt_sid_t get_package(rt_assembly_ref_t * assembly_ref) = 0;
 
+        // The number of the types that the assembly defines.
+        virtual int get_type_count() = 0;
+
         // Gets general type.
         virtual rt_general_type_t * get_type(ref_t ref) = 0;
 

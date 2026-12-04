@@ -28,7 +28,8 @@ bin/april run app.cs -- a "b c"            # -- 之后是程序的参数: Main(S
 bin/april build --native -o hello hello.cs # 生成可执行文件
 bin/april build                             # 不给文件: 用当前目录里唯一的 .solution，否则唯一的 .project
 bin/april check hello.cs                    # 只编译、报错，不写任何文件
-bin/april dump xil -m Main hello.cs         # 看 xil（-m: 方法名包含的文字）；dump ir [-o file.ll] 看 LLVM IR
+bin/april dump xil -m Main hello.cs         # 看 xil（-m: 方法名包含的文字；给 .apl 则直接读程序集里的 xil，不编译）；dump ir [-o file.ll] 看 LLVM IR
+bin/april dump meta hello.cs [--filter Foo]  # 看程序集元数据：类型、成员、属性、引用、资源；也可直接给 x.apl（含 System.apl）
 bin/april env                               # april、System.apl、JIT、native 库、clang、缓存目录和 APRIL_* 变量
 bin/april cache [list|path|clean [--older-than 天数]]   # 管理 run 的构建缓存
 bin/april hello.cs -- a b                   # april run hello.cs 的简写 (第一个词是源文件/项目/程序集时)

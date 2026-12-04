@@ -178,7 +178,7 @@ namespace X_ROOT_NS::modules::april {
         _T("                    executable\n")
         _T("        run         build the program (cached) and run it; --jit, --native, --interpret\n")
         _T("        check       compile the files and tell the errors, nothing is written\n")
-        _T("        dump        show the LLVM IR or the xils of a program\n")
+        _T("        dump        show the LLVM IR, the xils or the metadata of a program\n")
         _T("        env         show what april finds in the system: libraries, JIT, clang, cache\n")
         _T("        cache       list or clean the builds of the programs that were run\n")
         _T("        version     print April version\n")
@@ -656,8 +656,9 @@ namespace X_ROOT_NS::modules::april {
     bool april_options_t::__parse_dump(__cmdline_parser_t & parser, int argc, char ** argv)
     {
         __init_compile_parser(parser);
-        parser.add<std::string>("method", 'm', "xil: only the methods that have this text in their names", false, "");
-        parser.footer("<ir|xil> files ...");
+        parser.add<std::string>("method", 'm', "xil: only the methods that have this text in their names; meta: only the types and members", false, "");
+        parser.add<std::string>("filter", 0, "the same as --method (meta: the types and members that have this text in their names)", false, "");
+        parser.footer("<ir|xil|meta> files ...");
 
         if (argc == 0)
             return true;
@@ -667,22 +668,24 @@ namespace X_ROOT_NS::modules::april {
 
         if (parser.rest().empty())
         {
-            __report_usage_error(_T("what to dump is missing: ir or xil"));
+            __report_usage_error(_T("what to dump is missing: ir, xil or meta"));
             exit_code = exit_usage;
             return false;
         }
 
         std::string kind = parser.rest()[0];
-        if (kind != "ir" && kind != "xil")
+        if (kind != "ir" && kind != "xil" && kind != "meta")
         {
-            __report_usage_error(_F(_T("cannot dump '%1%': ir or xil"), string_convert<char, char_t>(kind)));
+            __report_usage_error(_F(_T("cannot dump '%1%': ir, xil or meta"), string_convert<char, char_t>(kind)));
             exit_code = exit_usage;
             return false;
         }
 
         dump_options_t & options = init_options<dump_options_t>();
         options.kind    = string_convert<char, char_t>(kind);
-        options.filter  = __read_string(parser, "method");
+        options.filter  = __read_string(parser, "filter");
+        if (options.filter.empty())
+            options.filter = __read_string(parser, "method");
 
         return __read_compile_options(parser, options, 1);
     }
@@ -802,7 +805,7 @@ namespace X_ROOT_NS::modules::april {
         }
         else if (this->command == april_command_t::dump)
         {
-            parser.add<std::string>("output", 'o', "ir: the file to write (default: the standard output)", false, "");
+            parser.add<std::string>("output", 'o', "ir, meta, xil of an assembly: the file to write (default: the standard output)", false, "");
         }
 
         parser.add<std::string>("diagnostics", 0, "how errors are shown: text or json (a JSON object a line)", false, "text");

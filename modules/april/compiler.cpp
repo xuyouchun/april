@@ -753,10 +753,36 @@ namespace X_ROOT_NS::modules::april {
         return ok;
     }
 
-    // Shows the LLVM IR, or the xils.
+    // Writes the declarations of an assembly (meta_dump.cpp).
+    void dump_assembly_metadata(rt_context_t & ctx, rt_assembly_t * assembly, std::ostream & out,
+                                const std::string & filter);
+
+    // Writes the xils of the methods of an assembly (meta_dump.cpp).
+    void dump_assembly_xils(rt_context_t & ctx, rt_assembly_t * assembly, std::ostream & out,
+                            const std::string & filter, memory_t * memory);
+
+    // Shows the LLVM IR, the xils, or the metadata.
     bool april_xcompiler_t::dump(const std::string & kind, const std::string & filter)
     {
-        if (kind == "xil")
+        // The files are assemblies only: the xils and the metadata are read from them, nothing is compiled.
+        int file_count = 0, assembly_count = 0;
+        lib::path_t system_path;
+
+        __each_files([&](const __path_t & path) {
+            file_count++;
+
+            if (file_type_of(path) == compile_file_type_t::assembly)
+            {
+                assembly_count++;
+
+                if (__get_assembly_name(path) == _T("System"))
+                    system_path = path;
+            }
+        });
+
+        bool from_assemblies = file_count > 0 && file_count == assembly_count;
+
+        if (kind == "xil" && !from_assemblies)
         {
             // The compiler of the methods writes them (see xil_tools.cpp): the files are compiled, not taken from the builds.
             std::string value = filter.empty()? std::string("*") : filter;
@@ -768,6 +794,47 @@ namespace X_ROOT_NS::modules::april {
         #endif
 
             return check();
+        }
+
+        if (kind == "meta" || kind == "xil")
+        {
+            string_t output = __options.output_path;
+
+            // System.apl itself: it is not a program, it has no build.
+            __build_t build;
+            if (!system_path.empty())
+                build.main = system_path;
+            else if (!__prepare_build(build))
+                return false;
+
+            __rt_assembly_provider_t provider(build.main);
+            for (auto & assembly : build.assemblies)
+                provider.append(assembly.first, assembly.second);
+
+            // Only reads metadata: no managed objects are created, any heap will do.
+            rt_context_t rt_ctx(&__xheap, create_heap(&__xheap), &provider);
+            rt_assembly_t * main = rt_ctx.assemblies.load_main_assembly();
+
+            auto write = [&](std::ostream & out) {
+                if (kind == "xil")
+                    dump_assembly_xils(rt_ctx, main, out, filter, &__xheap);
+                else
+                    dump_assembly_metadata(rt_ctx, main, out, filter);
+            };
+
+            if (output.empty())
+            {
+                write(std::cout);
+                std::cout.flush();
+                return true;
+            }
+
+            std::ofstream out(string_convert<char_t, char>(output), std::ios::binary);
+            if (!out)
+                throw _ED(__e_t::open_file_failed, output);
+
+            write(out);
+            return true;
         }
 
         string_t output = __options.output_path;

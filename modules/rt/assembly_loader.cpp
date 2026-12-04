@@ -468,6 +468,12 @@ namespace X_ROOT_NS::modules::rt {
             return __entity_at<__tidx_t::method_ref>(ref);
         }
 
+        // The number of the types that the assembly defines.
+        virtual int get_type_count() override
+        {
+            return (int)__mt_manager<__tidx_t::type>().count();
+        }
+
         // The number of the assemblies that this one refers to.
         virtual int assembly_ref_count() override
         {

@@ -315,7 +315,71 @@ def test_dump(tmp_path):
     assert r.returncode == 2
 
     r = _april_run(["dump", "frob", str(source)], cache, tmp_path)
-    assert r.returncode == 2 and "ir or xil" in r.stdout
+    assert r.returncode == 2 and "ir, xil or meta" in r.stdout
+
+
+META_PROGRAM = """import System;
+using System;
+
+class Box<T>
+{
+    public T value;
+}
+
+class Shape
+{
+    public Int32 sides;
+    public String Name { get; set; }
+
+    public Int32 Area(Int32 scale, ref Int32 extra) { return sides * scale + extra; }
+
+    [EntryPoint]
+    public static Int32 Main(String[] args) { return 0; }
+}
+"""
+
+
+def test_dump_meta(tmp_path):
+    source = tmp_path / "main.cs"
+    cache = tmp_path / "cache"
+    source.write_text(META_PROGRAM)
+
+    # A source: it is built (cached), and the assembly of the program is shown.
+    r = _april_run(["dump", "meta", str(source)], cache, tmp_path)
+    assert r.returncode == 0, r.stdout
+    for text in ("assembly main", "ref      System", "type     Box<T>", "field   T value",
+                 "type     Shape", "field   Int32 sides", "prop    String Name { get set }",
+                 "method  Int32 Area(Int32 scale, ref Int32 extra)", "static"):
+        assert text in r.stdout, (text, r.stdout)
+
+    # The filter: the types and the members that have the text in their names.
+    r = _april_run(["dump", "meta", "--filter", "Area", str(source)], cache, tmp_path)
+    assert r.returncode == 0 and "Area(" in r.stdout and "type     Shape" in r.stdout, r.stdout
+    assert "Box<T>" not in r.stdout and "sides" not in r.stdout, r.stdout
+
+    # An assembly that is built, and the file of -o.
+    out = tmp_path / "out"
+    out.mkdir()
+    r = _april_run(["build", "-o", str(out), str(source)], cache, tmp_path)
+    assert r.returncode == 0, r.stdout
+
+    report = tmp_path / "meta.txt"
+    r = _april_run(["dump", "meta", "-o", str(report), str(out / "main.apl")], cache, tmp_path)
+    assert r.returncode == 0 and "type     Shape" in report.read_text(), r.stdout
+
+    # The xils of an assembly are read from it, nothing is compiled.
+    r = _april_run(["dump", "xil", "-m", "Shape.Area", str(out / "main.apl")], cache, tmp_path)
+    assert r.returncode == 0 and "== Shape.Area(" in r.stdout and "ret" in r.stdout, r.stdout
+    assert "Main(" not in r.stdout, r.stdout
+
+    # The refs are names: the constructor of the base class (a method of System), the field of the class.
+    r = _april_run(["dump", "xil", "-m", "Shape", str(out / "main.apl")], cache, tmp_path)
+    assert "call instance Object.Object()" in r.stdout and "push field int32 Shape.sides" in r.stdout, r.stdout
+    assert "{" not in r.stdout, r.stdout
+
+    # System.apl is not a program, and has the attributes of its libfuncs.
+    r = _april_run(["dump", "meta", "--filter", "Thread_Sleep", common.get_absolute_path("System.apl")], cache, tmp_path)
+    assert r.returncode == 0 and "assembly System" in r.stdout and "attr    [InternalAttribute]" in r.stdout, r.stdout
 
 
 def test_env(tmp_path):

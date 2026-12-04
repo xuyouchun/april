@@ -197,15 +197,22 @@ namespace X_ROOT_NS::modules::core {
             {
                 xil_index_t index = pool.index_of(xil);
 
-                std::wstring line = __to_string(xil);
-                if (command_of(xil) == xil_command_t::jmp && ((jmp_xil_t *)xil)->model() != xil_jmp_model_t::switch_)
-                    line += L"  -> " + std::to_wstring((long long)index + (long long)((jmp_xil_t *)xil)->step());
-
-                std::wcerr << L"  " << index << L"\t" << line << L"\n";
+                std::wcerr << L"  " << index << L"\t" << xil_to_text(xil, index) << L"\n";
             }
 
             std::wcerr.flush();
         }
+    }
+
+    // The text of a xil at the index of its method.
+    string_t xil_to_text(const xil_t * xil, long long index)
+    {
+        string_t line = __to_string(xil);
+
+        if (command_of(xil) == xil_command_t::jmp && ((const jmp_xil_t *)xil)->model() != xil_jmp_model_t::switch_)
+            line += _T("  -> ") + string_t(std::to_wstring(index + (long long)((const jmp_xil_t *)xil)->step()));
+
+        return line;
     }
 
     ////////// ////////// ////////// ////////// //////////
