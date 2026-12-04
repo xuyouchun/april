@@ -149,7 +149,7 @@ namespace X_ROOT_NS::modules::lang_apl {
                 }
             }
 
-            if (s.empty() || dollar || s == _T("code_end"))
+            if (s.empty() || dollar || s == _T("code_end") || s == _T("flag_start"))
                 continue;
 
             if (seen.insert(s).second)

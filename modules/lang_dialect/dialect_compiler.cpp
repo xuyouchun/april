@@ -31,6 +31,9 @@ namespace X_ROOT_NS::modules::lang_dialect {
             size_t      offset = 0;
         };
 
+        // The rule that has the code of a flag.
+        static const char_t * const FLAG_RULE = _T("dialect_flag");
+
         struct alt_t
         {
             std::vector<element_t>  elements;
@@ -247,6 +250,8 @@ namespace X_ROOT_NS::modules::lang_dialect {
             std::vector<operators_t>        __operators;
             alt_t                           __root;
             bool                            __has_root = false;
+            alt_t                           __flag;             // The code that follows a flag (``x code): its own alternative of the root.
+            bool                            __has_flag = false;
             size_t                          __first_offset = 0;
 
             // The result of the checks.
@@ -590,6 +595,19 @@ namespace X_ROOT_NS::modules::lang_dialect {
 
                     __rules.push_back(rule);
                 }
+                else if (node.rule == _T("flag"))
+                {
+                    if (__has_flag)
+                        __error(start, _T("flag is told twice"));
+
+                    __has_flag = true;
+
+                    for (const __el_t & e : els)
+                    {
+                        if (__is_node(e, _T("alt")))
+                            __flag = __read_alt(*e.node);
+                    }
+                }
                 else if (node.rule == _T("root"))
                 {
                     if (__has_root)
@@ -814,7 +832,7 @@ namespace X_ROOT_NS::modules::lang_dialect {
                     }
                 }
 
-                for (const alt_t * a = &__root; a != nullptr; a = nullptr)
+                for (const alt_t * a = &__root; a != nullptr; a = (a == &__root && __has_flag)? &__flag : nullptr)
                 {
                     for (const element_t & e : a->elements)
                     {
@@ -901,6 +919,9 @@ namespace X_ROOT_NS::modules::lang_dialect {
 
                 if (__has_root)
                     __check_alt(__root);
+
+                if (__has_flag)
+                    __check_alt(__flag);
             }
 
             //-------- ---------- ---------- ---------- ----------
@@ -1370,7 +1391,21 @@ namespace X_ROOT_NS::modules::lang_dialect {
 
                 // The root: it has the rule of the empty name.
                 size_t root_id = __alt_method(__root);
-                __pattern.push_back(_T("$: ") + __pattern_of(__root) + _T(" code_end? ;"));
+
+                // The code of a flag (``x code) is an alternative of the root, that starts with the token of the flag: the rule that has it is a branch of its own.
+                if (__has_flag)
+                {
+                    rule_t flag_rule;
+                    flag_rule.name = FLAG_RULE;
+                    flag_rule.alts.push_back(__flag);
+                    __generate_rule(flag_rule);
+
+                    __pattern.push_back(_T("$: flag_start $") + string_t(FLAG_RULE) + _T(" code_end? | ") + __pattern_of(__root) + _T(" code_end? ;"));
+                }
+                else
+                {
+                    __pattern.push_back(_T("$: ") + __pattern_of(__root) + _T(" code_end? ;"));
+                }
 
                 // The class.
                 string_t full = __dialect_name;
@@ -1418,8 +1453,12 @@ namespace X_ROOT_NS::modules::lang_dialect {
                 if (__has_own_lexicon())
                     tail += _T("public override System.String GetLexicon() { return ") + __cs_literal(__lexicon) + _T("; }\n");
 
+                string_t flag_branch;
+                if (__has_flag)
+                    flag_branch = string_t(_T("    if (IsNode(__r, 0, \"")) + FLAG_RULE + _T("\")) return __Eval(__r.Node(0));\n");
+
                 tail += string_t(_T("public override System.String Translate(System.Compiler.Languages.ParseTree tree)\n{\n    "))
-                    + T_NODE + _T(" __r = tree.Root;\n    return __Alt") + __num(root_id) + _T("(__r);\n}\n");
+                    + T_NODE + _T(" __r = tree.Root;\n") + flag_branch + _T("    return __Alt") + __num(root_id) + _T("(__r);\n}\n");
 
                 tail += string_t(_T("private static ")) + T_STRING + _T(" __Eval(") + T_NODE + _T(" __n)\n{\n");
                 for (auto & d : __dispatch)

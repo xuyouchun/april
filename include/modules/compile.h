@@ -229,6 +229,9 @@ namespace X_ROOT_NS::modules::compile {
         // tells, and the code of the language that has it goes on after it.
         bool open_ended = false;
 
+        // The code of a flag, for a language that has flag_start in its grammar: the reader starts it with that token.
+        bool flag_start = false;
+
         code_t * code;                      // Code
 
         // Returns code file.

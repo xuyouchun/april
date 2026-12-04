@@ -25,9 +25,9 @@ $tokens: tokens (base csharp \; | lexblock) ;
 # code { ... } : the members of the class (a token of its own, in C#).
 $code: code codeblock ;
 
-# The elements of an alternative (`name` and `alias` are the words of the header of the file, and they are the names of tokens too): e:expr  ident  "text"  x?  x*  x+  x % ","  x %* ","
-$label: (ident | name | alias) \: ;
-$atom: ident | name | alias | string ;
+# The elements of an alternative (`name`, `alias` and `flag` are words of the file, and they are the names of tokens too): e:expr  ident  "text"  x?  x*  x+  x % ","  x %* ","
+$label: (ident | name | alias | flag) \: ;
+$atom: ident | name | alias | flag | string ;
 $suffix: \? | \* | \+ | \% (\* | \+)? string ;
 $element: $label? $atom $suffix? ;
 
@@ -43,8 +43,11 @@ $operators: operators ident over ident { $level* } ;
 
 $root: root $alt ;
 
+# flag e:expr => e ; : the code that follows a flag (``x code), it has its own alternative: the language tells where it ends.
+$flag: flag $alt ;
+
 # The file.
-$: $header* dialect ident (\. ident)* { ($name_def | $alias_def | $info | $tokens | $code | $operators | $rule | $root)* } code_end? ;
+$: $header* dialect ident (\. ident)* { ($name_def | $alias_def | $info | $tokens | $code | $operators | $rule | $root | $flag)* } code_end? ;
 
 //-------- ---------- ---------- ---------- ----------
 __lexicon

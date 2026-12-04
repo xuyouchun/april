@@ -192,8 +192,8 @@ namespace X_ROOT_NS::modules::lang_apl {
                 {
                     if (element.token != nullptr)
                     {
-                        // The token that ends the code is not a part of it.
-                        if (element.token->value == code_end_token_value)
+                        // The tokens that start and end the code are not a part of it.
+                        if (element.token->value == code_end_token_value || element.token->value == flag_start_token_value)
                             continue;
 
                         children.push_back(__token(element.token));
@@ -266,8 +266,8 @@ namespace X_ROOT_NS::modules::lang_apl {
 
                 if (element.token != nullptr)
                 {
-                    // The token that ends the code is not a part of it.
-                    if (element.token->value == code_end_token_value)
+                    // The tokens that start and end the code are not a part of it.
+                    if (element.token->value == code_end_token_value || element.token->value == flag_start_token_value)
                         continue;
 
                     const code_unit_t & tcu = element.token->code_unit;

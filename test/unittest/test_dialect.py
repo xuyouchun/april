@@ -22,7 +22,7 @@ def libs(tmp_path_factory):
     directory = tmp_path_factory.mktemp('dialects')
 
     result = {}
-    for name in ('calc', 'mini', 'words', 'plain', 'bare', 'parted'):
+    for name in ('calc', 'mini', 'words', 'plain', 'bare', 'parted', 'flagged'):
         out = directory / name
         out.mkdir()
 
@@ -44,6 +44,7 @@ class TestDialect:
         ('run_words',   'words',    ['hello world', 'say hi']),                 # the lexer of C#, the elements that have a label
         ('run_plain',   'plain',    ['7', '8']),                                # no name: the alias, and the full name
         ('run_bare',    'bare',     ['42']),                                    # no name and no alias: the full name only
+        ('run_flagged', 'flagged',  ['7', '7', '14', '16']),                    # flag: its own alternative, an expression: the `;` after it is the host's
         ('run_parted',  'parted',   ['14']),                                    # the class is partial: the helpers of the actions are in another file
     ])
     def test_run(self, libs, program, library, lines):
@@ -67,6 +68,7 @@ class TestDialectErrors:
         ('bad_lexicon',         'a pattern is expected',                                    7, 24),
         ('bad_recursion',       'the rule starts with itself',                              7, 9),
         ('bad_no_root',         'the dialect has no root',                                  1, 1),
+        ('bad_flag_twice',      'flag is told twice',                                       7, 5),
         ('bad_language_name',   'the name must be lowercase letters',                       3, 10),
     ])
     def test_error(self, file, message, line, column, tmp_path):

@@ -513,6 +513,11 @@ namespace X_ROOT_NS::modules::core {
     // The token that ends the code of an embedded language: the analyzer adds it after the last token of the code (it
     // is empty), so the last expression ends as the ones that are followed by a token do. A grammar names it code_end.
     const token_value_t   code_end_token_value = -5;
+
+    // The token that starts the code of an embedded language that is written after a flag (``sci 1 + 2): the analyzer adds it before the first token of the code
+    // (it is empty), for the language that names it in its grammar (flag_start): the code of a flag has its own grammar, so the language itself tells where the
+    // code ends (an expression has no semicolon). The block <%x ... %> has no such token.
+    const token_value_t   flag_start_token_value = -6;
     const element_value_t document_ast_value  = -2;
     const element_value_t module_ast_value    = -3;
 

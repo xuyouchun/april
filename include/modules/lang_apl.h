@@ -78,7 +78,7 @@ namespace X_ROOT_NS::modules::lang_apl {
         std::set<string_t>      branches;       // The branches that the pattern has, and the groups that have a name (branch.group).
     };
 
-    // Reads the names of a pattern (the syntax is that of analyze_tree.cpp): `code_end` is not one of the tokens, it is the end of the code.
+    // Reads the names of a pattern (the syntax is that of analyze_tree.cpp): `code_end` and `flag_start` are not tokens of the lexicon: the end of the code, and the start of the code of a flag (core.h).
     void scan_apl_pattern(const string_t & pattern, apl_pattern_info_t & info);
 
     //-------- ---------- ---------- ---------- ----------

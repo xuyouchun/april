@@ -4046,6 +4046,7 @@ namespace X_ROOT_NS::modules::compile {
         , __p_section(p_section), __section(*__p_section), __depth(__section->depth)
         , __heap(_T("analyzer_element_reader"))
     {
+        __flag_start_pending = __section->flag_start;
         __reader = __context.token_reader_of(__section->lang);
         __enumerator = __reader->read(__section->source_code, __section->length, __section->file());
     }
@@ -4153,6 +4154,17 @@ namespace X_ROOT_NS::modules::compile {
 
             return true;
         };
+
+        // The code of a flag starts with a token of its own (it is empty): the grammar of the language has the code of a flag in an alternative.
+        if (__flag_start_pending)
+        {
+            __flag_start_pending = false;
+            __append_element(__context.compile_context.new_obj<token_t>(
+                flag_start_token_value, __section->source_code, 0, __section->file()
+            ));
+
+            return true;
+        }
 
         token_t * token = __enumerator->next();
         if (token != nullptr)
@@ -4274,11 +4286,14 @@ namespace X_ROOT_NS::modules::compile {
         compile_context_t & compile_context = __context.compile_context;
         global_context_t & global_context = compile_context.global_context;
 
+        analyzer_t * analyzer = __get_analyzer(global_context, lang_id);
+
         // Where the code ends.
         size_t length = 0;
         {
             code_section_t probe(global_context, start, end - start, lang_id, __depth + 1,
                                                                         __section->code);
+            probe.flag_start = analyzer->has_flag_start();
             code_section_t * sections[] = { &probe, nullptr };
             code_section_t ** p_probe = sections;
 
@@ -4288,7 +4303,6 @@ namespace X_ROOT_NS::modules::compile {
             ast_context_t & ast_context = *compile_context.new_obj<ast_context_t>(
                                                                 compile_context, lang);
 
-            analyzer_t * analyzer = __get_analyzer(global_context, lang_id);
             size_t count = analyzer->find_prefix_end(ast_context, &reader);
 
             if (count > 0)
@@ -4319,6 +4333,7 @@ namespace X_ROOT_NS::modules::compile {
         {
             code_section_t section(global_context, start, length, lang_id, __depth + 1,
                                                                         __section->code);
+            section.flag_start = analyzer->has_flag_start();
             code_section_t * sections[] = { &section, nullptr };
             code_section_t ** p_section = sections;
 
@@ -5446,8 +5461,18 @@ namespace X_ROOT_NS::modules::compile {
             if (node_type == __node_type_t::token && name == _T("code_end"))
                 return (__node_value_t)code_end_token_value;
 
+            // The one that starts the code of a flag: the language that names it has a grammar for it.
+            if (node_type == __node_type_t::token && name == _T("flag_start"))
+            {
+                flag_start_used = true;
+                return (__node_value_t)flag_start_token_value;
+            }
+
             return __service->get_node_value(__context, name, node_type);
         }
+
+        // Whether the grammar has named flag_start.
+        bool flag_start_used = false;
 
     private:
         global_context_t & __context;
@@ -5480,7 +5505,7 @@ namespace X_ROOT_NS::modules::compile {
             pattern.c_str(), global_context.get_memory(), provider
         );
 
-        return global_context.new_obj<analyzer_t>(lang, tree);
+        return global_context.new_obj<analyzer_t>(lang, tree, provider->flag_start_used);
     }
 
     // Gets analyzer of language.

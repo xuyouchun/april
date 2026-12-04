@@ -2129,6 +2129,7 @@ namespace X_ROOT_NS::modules::compile {
 
         token_t *            __last_token = nullptr;        // The last token that was read.
         bool                 __code_end_read = false;       // Whether the token that ends the code was added.
+        bool                 __flag_start_pending = false;  // Whether the token that starts the code of a flag is to be added.
 
         // Reads next element.
         bool __read_next_element();
@@ -2459,8 +2460,8 @@ namespace X_ROOT_NS::modules::compile {
     public:
 
         // Constructor.
-        analyzer_t(lang_t * lang, analyze_tree_t * tree)
-            : __lang(lang), __tree(tree)
+        analyzer_t(lang_t * lang, analyze_tree_t * tree, bool flag_start = false)
+            : __tree(tree), __lang(lang), __flag_start(flag_start)
         {
             _A(lang != nullptr);
             _A(tree != nullptr);
@@ -2472,6 +2473,9 @@ namespace X_ROOT_NS::modules::compile {
         // Returns the count of the elements at the start of the code that are a complete code.
         size_t find_prefix_end(ast_context_t & ast_context, analyzer_element_reader_t * reader);
 
+        // Whether the grammar names flag_start: the code of a flag starts with that token.
+        bool has_flag_start() const { return __flag_start; }
+
         static const int32_t __cache_key__ = 1;
 
         X_TO_STRING_IMPL(_T("analyzer_t"))
@@ -2479,6 +2483,7 @@ namespace X_ROOT_NS::modules::compile {
     private:
         analyze_tree_t * __tree;
         lang_t * __lang;
+        bool __flag_start;
     };
 
     ////////// ////////// ////////// ////////// //////////

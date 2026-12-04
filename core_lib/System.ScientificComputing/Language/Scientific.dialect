@@ -149,6 +149,9 @@ dialect System.ScientificComputing.Scientific
     // The code is statements, and an expression at the end that is its value; or only an expression.
     root stmts:stmt* last:expr? => Block(stmts, last) ;
 
+    // The code that follows a flag (``sci 4 / 2): an expression, so a `;` after it is the one of the statement of the host.
+    flag e:expr => Block(new String[0], e) ;
+
 
     // The helpers of the actions (Sci, Chain, Block, ...) are the members of the class that are written in Scientific.cs (the class is partial).
 }

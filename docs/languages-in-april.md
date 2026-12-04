@@ -66,6 +66,9 @@ A block of a language of April is translated to C# text, which replaces the bloc
 - **Splice.** `analyzer_element_reader_t::__append_translation` (analyze_tree.cpp, used by both forms of embedding, the flag ``x and `<%x ... %>`) wraps the text in
   parentheses, reads it with the lexer of C#, gives each token the text it has and the code unit of the whole block (so an error of C# points to the block), and
   appends the tokens to the elements; so a block is one expression of C#.
+- **The code of a flag.** ``x code is read until its language says that it is complete (`find_prefix_end`: the longest prefix that can end). The grammar of the language can have an alternative of its
+  own for it: the reader adds the empty token `flag_start` before the code (the languages that name it in their patterns; `analyzer_t::has_flag_start`), the root is
+  `$: flag_start $code code_end? | ... ;`, and what the alternative does not match (a `;` after an expression) is not the code. In a dialect: `flag alternative`. The tree does not have the token.
 - **Errors.** A `LanguageException(message, line, column)` thrown by `Translate` is the log code AP0034 (`embedded_translate_error`) at that line and column of the
   block (the whole block when there are none); the text is then `0`, so the compile goes on and tells the other errors. A syntax error of the pattern is an
   error of the analyzer, as for the other languages.

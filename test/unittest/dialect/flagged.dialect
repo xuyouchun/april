@@ -1,0 +1,16 @@
+import System;
+using System;
+
+// The code of a flag (``fg 7) has its own alternative: it is an expression, so a `;` after it is the one of the host. The block has a `;` of its own.
+dialect Tools.Flagged
+{
+    alias "fg";
+    tokens
+    {
+        space  skip = [ \t\r\n]+ ;
+        number      = [0-9]+ ;
+    }
+
+    root n:number ";"? => n + "L" ;
+    flag n:number => "(" + n + "L * 2)" ;
+}

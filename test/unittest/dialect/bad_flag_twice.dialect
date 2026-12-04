@@ -1,0 +1,8 @@
+dialect Bad
+{
+    name "bad";
+    tokens { number = [0-9]+ ; }
+    root number ;
+    flag number ;
+    flag number ;
+}

@@ -54,6 +54,10 @@ dialect Calc                                    // Namespace.Class
 - **`operators name over operand { level; ... }`** a level is `left`, `right`, `prefix` or `postfix`, the operators (texts), and an optional `=> action`.
   The levels go from the lowest priority to the highest. The default action puts the result in parentheses: `(a op b)`, `(op a)`, `(a op)`.
 - **`root alternative`** the root: the block is its elements (the end of the code is not one of them).
+- **`flag alternative`** (optional) the code that follows a flag (``` ``x code ```): it has an alternative of its own, so the language itself tells where it ends. Without it the flag
+  takes the root, and the longest code that the root matches: a root that has statements takes the `;` after an expression (`Double d = ``x 4 / 2;` is left without its `;`). With it
+  the code is only what the alternative matches: `flag e:expr => e ;` is an expression, and the `;` is the one of the host. (The pattern is `$: flag_start $dialect_flag code_end? | root code_end? ;`:
+  `flag_start` is a token that the analyzer adds before the code of a flag for the language that names it, as it adds `code_end` after the code.)
 - **`code { ... }`** members of the class, in C#: the methods that the actions call (`static String Number(String text)`). The text is copied where it is written; the braces in texts,
   characters and comments are not counted.
 
@@ -95,8 +99,8 @@ of the file (AP0035) are told with their lines and the text of the file: a name 
 
 ## Limits (v1)
 
-- The words of the language of the dialect are not names: `import using dialect name alias info tokens base csharp code operators over rule root left right prefix postfix`
-  (a rule or a label cannot be `code` or `root`; `name` and `alias` can be the names of tokens and labels, as in `n:name`): the pattern has them as keywords.
+- The words of the language of the dialect are not names: `import using dialect name alias info tokens base csharp code operators over rule root flag left right prefix postfix`
+  (a rule or a label cannot be `code` or `root`; `name`, `alias` and `flag` can be the names of tokens and labels, as in `n:name`): the pattern has them as keywords.
 - The action is the text to the next `;` that is not in a text (`"..."`) or a character (`'...'`): a `;` in brackets (a lambda with a body) ends it. A missing `;`
   makes the action take the next lines, and the error is told at the end of the file (`expected "}"`).
 - The groups of elements `( a b )*` and the alternation inside an alternative are not in the syntax: use a rule.
