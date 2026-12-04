@@ -8,18 +8,40 @@
 import System;
 
 using System;
+using System.Collections;
 
 namespace System.ScientificComputing;
 
 public partial class Scientific
 {
-    static String[] __Functions = new String[] {
+    // The functions of the language, as the code writes them (in lower case); the method of Sci that a name calls is MethodOf(name).
+    static HashSet<String> __functions = new HashSet<String>(new String[] {
         "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "exp", "log", "log2", "log10", "sqrt", "abs", "floor", "ceil", "round",
         "atan2", "sum", "mean", "min", "max", "norm", "dot", "det", "inv", "trace", "solve", "transpose", "rows", "cols", "len",
         "zeros", "ones", "eye", "linspace", "range", "print", "copy",
         "any", "all", "find", "isequal",
         "real", "imag", "conj", "arg", "complex", "fft", "ifft"
-    };
+    });
+
+    // The method of Sci for a function of the language: the name with its first letter in upper case (zeros is Zeros); a few have another one (isequal is IsEqual,
+    // as the words are written apart in C#; complex is MakeComplex, as Complex is the type).
+    static String MethodOf(String name)
+    {
+        switch (name)
+        {
+            case "linspace":
+                return "LinSpace";
+
+            case "isequal":
+                return "IsEqual";
+
+            case "complex":
+                return "MakeComplex";
+
+            default:
+                return name.Substring(0, 1).ToUpper() + name.Substring(1);
+        }
+    }
 
     // The type of a param or of a result: num (Double), array, complex, carray (an array of Complex), and void for a result.
     static String Type(String name, Boolean result)
@@ -133,11 +155,8 @@ public partial class Scientific
     // sin(x): the function of the library; a name that is not one is a call of the host.
     static String Call(String name, String[] args)
     {
-        for (Int32 k = 0; k < __Functions.Length; k++)
-        {
-            if (__Functions[k] == name)
-                return Sci(name, args);
-        }
+        if (__functions.Contains(name))
+            return Sci(MethodOf(name), args);
 
         return name + "(" + String.Join(", ", args) + ")";
     }
@@ -151,13 +170,7 @@ public partial class Scientific
 
     static Boolean Contains(String name)
     {
-        for (Int32 k = 0; k < __Functions.Length; k++)
-        {
-            if (__Functions[k] == name)
-                return true;
-        }
-
-        return false;
+        return __functions.Contains(name);
     }
 
     // A function of the block: a local function of C# (it sees the variables of the block and of the host, and it can call itself). Its `return` is the one of C#; the

@@ -65,7 +65,7 @@ dialect System.ScientificComputing.Scientific
     rule primary
     {
         number => Number(number) ;
-        imaginary => Sci("Imag", Number(imaginary.Substring(0, imaginary.Length - 1))) ;
+        imaginary => Sci("ImaginaryNumber", Number(imaginary.Substring(0, imaginary.Length - 1))) ;
         name "(" args:expr %* "," ")" => Call(name, args) ;
         name => name == "pi" ? "System.Math.PI" : name == "end" ? "@end" : name ;
         "(" e:expr ")" => "(" + e + ")" ;
@@ -80,7 +80,7 @@ dialect System.ScientificComputing.Scientific
 
     rule index
     {
-        ":" => "System.ScientificComputing.Sci.All" ;
+        ":" => "System.ScientificComputing.Sci.Colon" ;
         e:expr => e ;
     }
 

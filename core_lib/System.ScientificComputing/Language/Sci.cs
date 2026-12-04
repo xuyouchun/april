@@ -30,7 +30,7 @@ public static partial class Sci
     ////////// The values
 
     // `:` in an index.
-    public static SciAll All => new SciAll();
+    public static SciAll Colon => new SciAll();
 
     // [1, 2, 3]
     public static NDArray<Double> Vector(params Double[] items) => NDArray<Double>.FromArray(items, items.Length);
@@ -206,9 +206,9 @@ public static partial class Sci
     }
 
     // start .. stop : start, start + 1, ... the numbers that are less than stop.
-    public static NDArray<Double> Range(Double start, Double stop) => range(start, stop, 1.0);
+    public static NDArray<Double> Range(Double start, Double stop) => Range(start, stop, 1.0);
 
-    public static NDArray<Double> range(Double start, Double stop, Double step)
+    public static NDArray<Double> Range(Double start, Double stop, Double step)
     {
         if (step == 0.0)
             throw new ArgumentException("the step of a range is 0");
@@ -224,7 +224,7 @@ public static partial class Sci
     }
 
     // n numbers from a to b (b is the last one).
-    public static NDArray<Double> linspace(Double a, Double b, Double n)
+    public static NDArray<Double> LinSpace(Double a, Double b, Double n)
     {
         Int32 count = __Int(n);
         Double[] items = new Double[count];
@@ -235,15 +235,15 @@ public static partial class Sci
         return NDArray<Double>.FromArray(items, count);
     }
 
-    public static NDArray<Double> zeros(Double rows) => NDArray<Double>.Zeros(__Int(rows));
+    public static NDArray<Double> Zeros(Double rows) => NDArray<Double>.Zeros(__Int(rows));
 
-    public static NDArray<Double> zeros(Double rows, Double columns) => NDArray<Double>.Zeros(__Int(rows), __Int(columns));
+    public static NDArray<Double> Zeros(Double rows, Double columns) => NDArray<Double>.Zeros(__Int(rows), __Int(columns));
 
-    public static NDArray<Double> ones(Double rows) => NDArray<Double>.Ones(__Int(rows));
+    public static NDArray<Double> Ones(Double rows) => NDArray<Double>.Ones(__Int(rows));
 
-    public static NDArray<Double> ones(Double rows, Double columns) => NDArray<Double>.Ones(__Int(rows), __Int(columns));
+    public static NDArray<Double> Ones(Double rows, Double columns) => NDArray<Double>.Ones(__Int(rows), __Int(columns));
 
-    public static NDArray<Double> eye(Double size) => NDArray<Double>.Identity(__Int(size));
+    public static NDArray<Double> Eye(Double size) => NDArray<Double>.Identity(__Int(size));
 
     ////////// The operators: + - .* ./ .^
 
@@ -535,7 +535,7 @@ public static partial class Sci
     }
 
     // Whether one item is true, whether all the items are, the numbers of the true items (of a matrix: by rows), whether the arrays are the same.
-    public static Boolean any(NDArray<Double> a)
+    public static Boolean Any(NDArray<Double> a)
     {
         Double[] x = a.ToArray();
 
@@ -548,7 +548,7 @@ public static partial class Sci
         return false;
     }
 
-    public static Boolean all(NDArray<Double> a)
+    public static Boolean All(NDArray<Double> a)
     {
         Double[] x = a.ToArray();
 
@@ -561,7 +561,7 @@ public static partial class Sci
         return true;
     }
 
-    public static NDArray<Double> find(NDArray<Double> a)
+    public static NDArray<Double> Find(NDArray<Double> a)
     {
         Double[] x = a.ToArray();
         Int32 count = 0;
@@ -584,9 +584,9 @@ public static partial class Sci
         return NDArray<Double>.FromArray(places, count);
     }
 
-    public static Boolean isequal(Double a, Double b) => a == b;
+    public static Boolean IsEqual(Double a, Double b) => a == b;
 
-    public static Boolean isequal(NDArray<Double> a, NDArray<Double> b)
+    public static Boolean IsEqual(NDArray<Double> a, NDArray<Double> b)
     {
         if (!__SameShape(a, b))
             return false;
@@ -670,71 +670,71 @@ public static partial class Sci
 
     public static Double[] Items(Double a) => new Double[] { a };
 
-    public static Void print(Double x) => Console.WriteLine(x);
+    public static Void Print(Double x) => Console.WriteLine(x);
 
-    public static Void print<T>(NDArray<T> a) where T : INumberBase<T> => Console.WriteLine(a);
+    public static Void Print<T>(NDArray<T> a) where T : INumberBase<T> => Console.WriteLine(a);
 
-    public static Void print(String text) => Console.WriteLine(text);
+    public static Void Print(String text) => Console.WriteLine(text);
 
     // A copy: B = copy(A) is not A (the assignment of an array is not a copy).
-    public static NDArray<T> copy<T>(NDArray<T> a) where T : INumberBase<T> => a.Copy();
+    public static NDArray<T> Copy<T>(NDArray<T> a) where T : INumberBase<T> => a.Copy();
 
     ////////// The functions
 
-    public static Double sin(Double x) => Math.Sin(x);
-    public static NDArray<Double> sin(NDArray<Double> a) => __Map(0, a);
-    public static Double cos(Double x) => Math.Cos(x);
-    public static NDArray<Double> cos(NDArray<Double> a) => __Map(1, a);
-    public static Double tan(Double x) => Math.Tan(x);
-    public static NDArray<Double> tan(NDArray<Double> a) => __Map(2, a);
-    public static Double asin(Double x) => Math.Asin(x);
-    public static NDArray<Double> asin(NDArray<Double> a) => __Map(3, a);
-    public static Double acos(Double x) => Math.Acos(x);
-    public static NDArray<Double> acos(NDArray<Double> a) => __Map(4, a);
-    public static Double atan(Double x) => Math.Atan(x);
-    public static NDArray<Double> atan(NDArray<Double> a) => __Map(5, a);
-    public static Double sinh(Double x) => Math.Sinh(x);
-    public static NDArray<Double> sinh(NDArray<Double> a) => __Map(6, a);
-    public static Double cosh(Double x) => Math.Cosh(x);
-    public static NDArray<Double> cosh(NDArray<Double> a) => __Map(7, a);
-    public static Double tanh(Double x) => Math.Tanh(x);
-    public static NDArray<Double> tanh(NDArray<Double> a) => __Map(8, a);
-    public static Double exp(Double x) => Math.Exp(x);
-    public static NDArray<Double> exp(NDArray<Double> a) => __Map(9, a);
-    public static Double log(Double x) => Math.Log(x);
-    public static NDArray<Double> log(NDArray<Double> a) => __Map(10, a);
-    public static Double log2(Double x) => Math.Log2(x);
-    public static NDArray<Double> log2(NDArray<Double> a) => __Map(11, a);
-    public static Double log10(Double x) => Math.Log10(x);
-    public static NDArray<Double> log10(NDArray<Double> a) => __Map(12, a);
-    public static Double sqrt(Double x) => Math.Sqrt(x);
-    public static NDArray<Double> sqrt(NDArray<Double> a) => __Map(13, a);
-    public static Double abs(Double x) => x < 0.0? -x : x;
-    public static NDArray<Double> abs(NDArray<Double> a) => __Map(14, a);
-    public static Double floor(Double x) => Math.Floor(x);
-    public static NDArray<Double> floor(NDArray<Double> a) => __Map(15, a);
-    public static Double ceil(Double x) => Math.Ceiling(x);
-    public static NDArray<Double> ceil(NDArray<Double> a) => __Map(16, a);
-    public static Double round(Double x) => Math.Round(x);
-    public static NDArray<Double> round(NDArray<Double> a) => __Map(17, a);
+    public static Double Sin(Double x) => Math.Sin(x);
+    public static NDArray<Double> Sin(NDArray<Double> a) => __Map(0, a);
+    public static Double Cos(Double x) => Math.Cos(x);
+    public static NDArray<Double> Cos(NDArray<Double> a) => __Map(1, a);
+    public static Double Tan(Double x) => Math.Tan(x);
+    public static NDArray<Double> Tan(NDArray<Double> a) => __Map(2, a);
+    public static Double Asin(Double x) => Math.Asin(x);
+    public static NDArray<Double> Asin(NDArray<Double> a) => __Map(3, a);
+    public static Double Acos(Double x) => Math.Acos(x);
+    public static NDArray<Double> Acos(NDArray<Double> a) => __Map(4, a);
+    public static Double Atan(Double x) => Math.Atan(x);
+    public static NDArray<Double> Atan(NDArray<Double> a) => __Map(5, a);
+    public static Double Sinh(Double x) => Math.Sinh(x);
+    public static NDArray<Double> Sinh(NDArray<Double> a) => __Map(6, a);
+    public static Double Cosh(Double x) => Math.Cosh(x);
+    public static NDArray<Double> Cosh(NDArray<Double> a) => __Map(7, a);
+    public static Double Tanh(Double x) => Math.Tanh(x);
+    public static NDArray<Double> Tanh(NDArray<Double> a) => __Map(8, a);
+    public static Double Exp(Double x) => Math.Exp(x);
+    public static NDArray<Double> Exp(NDArray<Double> a) => __Map(9, a);
+    public static Double Log(Double x) => Math.Log(x);
+    public static NDArray<Double> Log(NDArray<Double> a) => __Map(10, a);
+    public static Double Log2(Double x) => Math.Log2(x);
+    public static NDArray<Double> Log2(NDArray<Double> a) => __Map(11, a);
+    public static Double Log10(Double x) => Math.Log10(x);
+    public static NDArray<Double> Log10(NDArray<Double> a) => __Map(12, a);
+    public static Double Sqrt(Double x) => Math.Sqrt(x);
+    public static NDArray<Double> Sqrt(NDArray<Double> a) => __Map(13, a);
+    public static Double Abs(Double x) => x < 0.0? -x : x;
+    public static NDArray<Double> Abs(NDArray<Double> a) => __Map(14, a);
+    public static Double Floor(Double x) => Math.Floor(x);
+    public static NDArray<Double> Floor(NDArray<Double> a) => __Map(15, a);
+    public static Double Ceil(Double x) => Math.Ceiling(x);
+    public static NDArray<Double> Ceil(NDArray<Double> a) => __Map(16, a);
+    public static Double Round(Double x) => Math.Round(x);
+    public static NDArray<Double> Round(NDArray<Double> a) => __Map(17, a);
 
-    public static Double atan2(Double y, Double x) => Math.Atan2(y, x);
+    public static Double Atan2(Double y, Double x) => Math.Atan2(y, x);
 
     // The sum of all the items.
-    public static Double sum(NDArray<Double> a) => a.Sum();
+    public static Double Sum(NDArray<Double> a) => a.Sum();
 
     // The sum of the items along an axis (0: the rows are added: one number for each column).
-    public static NDArray<Double> sum(NDArray<Double> a, Double axis) => a.Sum(__Int(axis));
+    public static NDArray<Double> Sum(NDArray<Double> a, Double axis) => a.Sum(__Int(axis));
 
-    public static Double mean(NDArray<Double> a) => a.Mean();
+    public static Double Mean(NDArray<Double> a) => a.Mean();
 
-    public static Double min(NDArray<Double> a) => __Extreme(a, true);
-    public static Double max(NDArray<Double> a) => __Extreme(a, false);
-    public static Double min(Double a, Double b) => a < b? a : b;
-    public static Double max(Double a, Double b) => a > b? a : b;
+    public static Double Min(NDArray<Double> a) => __Extreme(a, true);
+    public static Double Max(NDArray<Double> a) => __Extreme(a, false);
+    public static Double Min(Double a, Double b) => a < b? a : b;
+    public static Double Max(Double a, Double b) => a > b? a : b;
 
     // The 2-norm of a vector, the Frobenius norm of a matrix.
-    public static Double norm(NDArray<Double> a)
+    public static Double Norm(NDArray<Double> a)
     {
         Double[] items = a.ToArray();
         Double s = 0.0;
@@ -745,24 +745,24 @@ public static partial class Sci
         return Math.Sqrt(s);
     }
 
-    public static Double dot(NDArray<Double> a, NDArray<Double> b) => Linalg.Dot(a, b);
+    public static Double Dot(NDArray<Double> a, NDArray<Double> b) => Linalg.Dot(a, b);
 
-    public static Double det(NDArray<Double> a) => Linalg.Determinant(a);
+    public static Double Det(NDArray<Double> a) => Linalg.Determinant(a);
 
-    public static NDArray<Double> inv(NDArray<Double> a) => Linalg.Inverse(a);
+    public static NDArray<Double> Inv(NDArray<Double> a) => Linalg.Inverse(a);
 
-    public static Double trace(NDArray<Double> a) => Linalg.Trace(a);
+    public static Double Trace(NDArray<Double> a) => Linalg.Trace(a);
 
-    public static NDArray<Double> solve(NDArray<Double> a, NDArray<Double> b) => Linalg.Solve(a, b);
+    public static NDArray<Double> Solve(NDArray<Double> a, NDArray<Double> b) => Linalg.Solve(a, b);
 
-    public static NDArray<Double> transpose(NDArray<Double> a) => a.Transpose();
+    public static NDArray<Double> Transpose(NDArray<Double> a) => a.Transpose();
 
-    public static Double rows<T>(NDArray<T> a) where T : INumberBase<T> => a.Rows;
+    public static Double Rows<T>(NDArray<T> a) where T : INumberBase<T> => a.Rows;
 
-    public static Double cols<T>(NDArray<T> a) where T : INumberBase<T> => a.Columns;
+    public static Double Cols<T>(NDArray<T> a) where T : INumberBase<T> => a.Columns;
 
     // The number of items.
-    public static Double len<T>(NDArray<T> a) where T : INumberBase<T> => a.Length;
+    public static Double Len<T>(NDArray<T> a) where T : INumberBase<T> => a.Length;
 
     ////////// What the methods use
 

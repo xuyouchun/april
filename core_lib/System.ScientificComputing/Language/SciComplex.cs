@@ -20,7 +20,7 @@ public static partial class Sci
     ////////// The values
 
     // 2i
-    public static Complex Imag(Double x) => new Complex(0.0, x);
+    public static Complex ImaginaryNumber(Double x) => new Complex(0.0, x);
 
     public static NDArray<Complex> V(Complex x) => NDArray<Complex>.FromArray(new Complex[] { x }, 1);
 
@@ -208,9 +208,9 @@ public static partial class Sci
     public static NDArray<Double> Ne(NDArray<Double> a, Complex b) => Ne(__C(a), b);
     public static NDArray<Double> Ne(Complex a, NDArray<Double> b) => Ne(a, __C(b));
 
-    public static Boolean isequal(Complex a, Complex b) => a == b;
+    public static Boolean IsEqual(Complex a, Complex b) => a == b;
 
-    public static Boolean isequal(NDArray<Complex> a, NDArray<Complex> b)
+    public static Boolean IsEqual(NDArray<Complex> a, NDArray<Complex> b)
     {
         if (!__SameShape(a, b))
             return false;
@@ -227,75 +227,75 @@ public static partial class Sci
         return true;
     }
 
-    public static Boolean isequal(NDArray<Complex> a, NDArray<Double> b) => isequal(a, __C(b));
+    public static Boolean IsEqual(NDArray<Complex> a, NDArray<Double> b) => IsEqual(a, __C(b));
 
-    public static Boolean isequal(NDArray<Double> a, NDArray<Complex> b) => isequal(__C(a), b);
+    public static Boolean IsEqual(NDArray<Double> a, NDArray<Complex> b) => IsEqual(__C(a), b);
 
     ////////// The statements and the functions
 
-    public static Void print(Complex x) => Console.WriteLine(x);
+    public static Void Print(Complex x) => Console.WriteLine(x);
 
     public static Complex[] Items(Complex a) => new Complex[] { a };
 
     ////////// The functions of numbers and arrays of Complex
 
-    public static Complex sin(Complex x) => Complex.Sin(x);
-    public static NDArray<Complex> sin(NDArray<Complex> a) => __Map(a, x => Complex.Sin(x));
-    public static Complex cos(Complex x) => Complex.Cos(x);
-    public static NDArray<Complex> cos(NDArray<Complex> a) => __Map(a, x => Complex.Cos(x));
-    public static Complex tan(Complex x) => Complex.Tan(x);
-    public static NDArray<Complex> tan(NDArray<Complex> a) => __Map(a, x => Complex.Tan(x));
-    public static Complex asin(Complex x) => Complex.Asin(x);
-    public static NDArray<Complex> asin(NDArray<Complex> a) => __Map(a, x => Complex.Asin(x));
-    public static Complex acos(Complex x) => Complex.Acos(x);
-    public static NDArray<Complex> acos(NDArray<Complex> a) => __Map(a, x => Complex.Acos(x));
-    public static Complex atan(Complex x) => Complex.Atan(x);
-    public static NDArray<Complex> atan(NDArray<Complex> a) => __Map(a, x => Complex.Atan(x));
-    public static Complex sinh(Complex x) => Complex.Sinh(x);
-    public static NDArray<Complex> sinh(NDArray<Complex> a) => __Map(a, x => Complex.Sinh(x));
-    public static Complex cosh(Complex x) => Complex.Cosh(x);
-    public static NDArray<Complex> cosh(NDArray<Complex> a) => __Map(a, x => Complex.Cosh(x));
-    public static Complex tanh(Complex x) => Complex.Tanh(x);
-    public static NDArray<Complex> tanh(NDArray<Complex> a) => __Map(a, x => Complex.Tanh(x));
-    public static Complex exp(Complex x) => Complex.Exp(x);
-    public static NDArray<Complex> exp(NDArray<Complex> a) => __Map(a, x => Complex.Exp(x));
-    public static Complex log(Complex x) => Complex.Log(x);
-    public static NDArray<Complex> log(NDArray<Complex> a) => __Map(a, x => Complex.Log(x));
-    public static Complex log2(Complex x) => Complex.Log(x) / Math.Log(2.0);
-    public static NDArray<Complex> log2(NDArray<Complex> a) => __Map(a, x => Complex.Log(x) / Math.Log(2.0));
-    public static Complex log10(Complex x) => Complex.Log10(x);
-    public static NDArray<Complex> log10(NDArray<Complex> a) => __Map(a, x => Complex.Log10(x));
-    public static Complex sqrt(Complex x) => Complex.Sqrt(x);
-    public static NDArray<Complex> sqrt(NDArray<Complex> a) => __Map(a, x => Complex.Sqrt(x));
-    public static Complex conj(Complex x) => __Conj(x);
-    public static NDArray<Complex> conj(NDArray<Complex> a) => __Map(a, x => __Conj(x));
+    public static Complex Sin(Complex x) => Complex.Sin(x);
+    public static NDArray<Complex> Sin(NDArray<Complex> a) => __Map(a, x => Complex.Sin(x));
+    public static Complex Cos(Complex x) => Complex.Cos(x);
+    public static NDArray<Complex> Cos(NDArray<Complex> a) => __Map(a, x => Complex.Cos(x));
+    public static Complex Tan(Complex x) => Complex.Tan(x);
+    public static NDArray<Complex> Tan(NDArray<Complex> a) => __Map(a, x => Complex.Tan(x));
+    public static Complex Asin(Complex x) => Complex.Asin(x);
+    public static NDArray<Complex> Asin(NDArray<Complex> a) => __Map(a, x => Complex.Asin(x));
+    public static Complex Acos(Complex x) => Complex.Acos(x);
+    public static NDArray<Complex> Acos(NDArray<Complex> a) => __Map(a, x => Complex.Acos(x));
+    public static Complex Atan(Complex x) => Complex.Atan(x);
+    public static NDArray<Complex> Atan(NDArray<Complex> a) => __Map(a, x => Complex.Atan(x));
+    public static Complex Sinh(Complex x) => Complex.Sinh(x);
+    public static NDArray<Complex> Sinh(NDArray<Complex> a) => __Map(a, x => Complex.Sinh(x));
+    public static Complex Cosh(Complex x) => Complex.Cosh(x);
+    public static NDArray<Complex> Cosh(NDArray<Complex> a) => __Map(a, x => Complex.Cosh(x));
+    public static Complex Tanh(Complex x) => Complex.Tanh(x);
+    public static NDArray<Complex> Tanh(NDArray<Complex> a) => __Map(a, x => Complex.Tanh(x));
+    public static Complex Exp(Complex x) => Complex.Exp(x);
+    public static NDArray<Complex> Exp(NDArray<Complex> a) => __Map(a, x => Complex.Exp(x));
+    public static Complex Log(Complex x) => Complex.Log(x);
+    public static NDArray<Complex> Log(NDArray<Complex> a) => __Map(a, x => Complex.Log(x));
+    public static Complex Log2(Complex x) => Complex.Log(x) / Math.Log(2.0);
+    public static NDArray<Complex> Log2(NDArray<Complex> a) => __Map(a, x => Complex.Log(x) / Math.Log(2.0));
+    public static Complex Log10(Complex x) => Complex.Log10(x);
+    public static NDArray<Complex> Log10(NDArray<Complex> a) => __Map(a, x => Complex.Log10(x));
+    public static Complex Sqrt(Complex x) => Complex.Sqrt(x);
+    public static NDArray<Complex> Sqrt(NDArray<Complex> a) => __Map(a, x => Complex.Sqrt(x));
+    public static Complex Conj(Complex x) => __Conj(x);
+    public static NDArray<Complex> Conj(NDArray<Complex> a) => __Map(a, x => __Conj(x));
 
     // abs, real, imag, arg: Double.
-    public static Double abs(Complex x) => x.Magnitude;
-    public static NDArray<Double> abs(NDArray<Complex> a) => __Part(a, 0);
+    public static Double Abs(Complex x) => x.Magnitude;
+    public static NDArray<Double> Abs(NDArray<Complex> a) => __Part(a, 0);
 
-    public static Double real(Double x) => x;
-    public static Double real(Complex x) => x.Real;
-    public static NDArray<Double> real(NDArray<Double> a) => a;
-    public static NDArray<Double> real(NDArray<Complex> a) => __Part(a, 1);
+    public static Double Real(Double x) => x;
+    public static Double Real(Complex x) => x.Real;
+    public static NDArray<Double> Real(NDArray<Double> a) => a;
+    public static NDArray<Double> Real(NDArray<Complex> a) => __Part(a, 1);
 
-    public static Double imag(Double x) => 0.0;
-    public static Double imag(Complex x) => x.Imaginary;
-    public static NDArray<Double> imag(NDArray<Double> a) => NDArray<Double>.FromArray(new Double[a.Length], a.Shape);
-    public static NDArray<Double> imag(NDArray<Complex> a) => __Part(a, 2);
+    public static Double Imag(Double x) => 0.0;
+    public static Double Imag(Complex x) => x.Imaginary;
+    public static NDArray<Double> Imag(NDArray<Double> a) => NDArray<Double>.FromArray(new Double[a.Length], a.Shape);
+    public static NDArray<Double> Imag(NDArray<Complex> a) => __Part(a, 2);
 
-    public static Double arg(Double x) => Math.Atan2(0.0, x);
-    public static Double arg(Complex x) => x.Phase;
-    public static NDArray<Double> arg(NDArray<Double> a) => __Part(__C(a), 3);
-    public static NDArray<Double> arg(NDArray<Complex> a) => __Part(a, 3);
+    public static Double Arg(Double x) => Math.Atan2(0.0, x);
+    public static Double Arg(Complex x) => x.Phase;
+    public static NDArray<Double> Arg(NDArray<Double> a) => __Part(__C(a), 3);
+    public static NDArray<Double> Arg(NDArray<Complex> a) => __Part(a, 3);
 
-    public static Double conj(Double x) => x;
-    public static NDArray<Double> conj(NDArray<Double> a) => a;
+    public static Double Conj(Double x) => x;
+    public static NDArray<Double> Conj(NDArray<Double> a) => a;
 
     // complex(re, im)
-    public static Complex complex(Double re, Double im) => new Complex(re, im);
+    public static Complex MakeComplex(Double re, Double im) => new Complex(re, im);
 
-    public static NDArray<Complex> complex(NDArray<Double> re, NDArray<Double> im)
+    public static NDArray<Complex> MakeComplex(NDArray<Double> re, NDArray<Double> im)
     {
         Double[] x = __Same(re, im);
         Double[] y = im.ToArray();
@@ -307,18 +307,18 @@ public static partial class Sci
         return NDArray<Complex>.FromArray(items, re.Shape);
     }
 
-    public static NDArray<Complex> complex(NDArray<Double> re, Double im) => complex(re, __Fill(re, im));
+    public static NDArray<Complex> MakeComplex(NDArray<Double> re, Double im) => MakeComplex(re, __Fill(re, im));
 
-    public static NDArray<Complex> complex(Double re, NDArray<Double> im) => complex(__Fill(im, re), im);
+    public static NDArray<Complex> MakeComplex(Double re, NDArray<Double> im) => MakeComplex(__Fill(im, re), im);
 
-    public static Complex sum(NDArray<Complex> a) => a.Sum();
+    public static Complex Sum(NDArray<Complex> a) => a.Sum();
 
-    public static NDArray<Complex> sum(NDArray<Complex> a, Double axis) => a.Sum(__Int(axis));
+    public static NDArray<Complex> Sum(NDArray<Complex> a, Double axis) => a.Sum(__Int(axis));
 
-    public static Complex mean(NDArray<Complex> a) => a.Mean();
+    public static Complex Mean(NDArray<Complex> a) => a.Mean();
 
     // The length of a vector, of a matrix (the square root of the sum of the squares of the magnitudes of the items).
-    public static Double norm(NDArray<Complex> a)
+    public static Double Norm(NDArray<Complex> a)
     {
         Complex[] items = a.ToArray();
         Double total = 0.0;
@@ -333,7 +333,7 @@ public static partial class Sci
     }
 
     // The dot product conjugates its first vector.
-    public static Complex dot(NDArray<Complex> a, NDArray<Complex> b)
+    public static Complex Dot(NDArray<Complex> a, NDArray<Complex> b)
     {
         Complex[] x = __Same(a, b);
         Complex[] y = b.ToArray();
@@ -345,24 +345,24 @@ public static partial class Sci
         return total;
     }
 
-    public static Complex det(NDArray<Complex> a) => Linalg.Determinant(a);
+    public static Complex Det(NDArray<Complex> a) => Linalg.Determinant(a);
 
-    public static NDArray<Complex> inv(NDArray<Complex> a) => Linalg.Inverse(a);
+    public static NDArray<Complex> Inv(NDArray<Complex> a) => Linalg.Inverse(a);
 
-    public static Complex trace(NDArray<Complex> a) => Linalg.Trace(a);
+    public static Complex Trace(NDArray<Complex> a) => Linalg.Trace(a);
 
-    public static NDArray<Complex> solve(NDArray<Complex> a, NDArray<Complex> b) => Linalg.Solve(a, b);
+    public static NDArray<Complex> Solve(NDArray<Complex> a, NDArray<Complex> b) => Linalg.Solve(a, b);
 
-    public static NDArray<Complex> transpose(NDArray<Complex> a) => a.Transpose();
+    public static NDArray<Complex> Transpose(NDArray<Complex> a) => a.Transpose();
 
     // The discrete Fourier transform of a vector, and its inverse.
-    public static NDArray<Complex> fft(NDArray<Complex> a) => Fft.Forward(a);
+    public static NDArray<Complex> Fft(NDArray<Complex> a) => Fft.Forward(a);
 
-    public static NDArray<Complex> fft(NDArray<Double> a) => Fft.Forward(__C(a));
+    public static NDArray<Complex> Fft(NDArray<Double> a) => Fft.Forward(__C(a));
 
-    public static NDArray<Complex> ifft(NDArray<Complex> a) => Fft.Inverse(a);
+    public static NDArray<Complex> Ifft(NDArray<Complex> a) => Fft.Inverse(a);
 
-    public static NDArray<Complex> ifft(NDArray<Double> a) => Fft.Inverse(__C(a));
+    public static NDArray<Complex> Ifft(NDArray<Double> a) => Fft.Inverse(__C(a));
 
     ////////// What the methods use
 

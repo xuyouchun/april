@@ -33,7 +33,7 @@ public static partial class Sci
     ////////// The values
 
     // 2i
-    public static Complex Imag(Double x) => new Complex(0.0, x);
+    public static Complex ImaginaryNumber(Double x) => new Complex(0.0, x);
 
     public static NDArray<Complex> V(Complex x) => NDArray<Complex>.FromArray(new Complex[] { x }, 1);
 
@@ -509,6 +509,25 @@ w('''
 }
 ''')
 
-text = '\n'.join(out)
+# The names of the functions of the language are written in lower case above (as the users write them); the methods of the class are in Pascal case.
+import re
+NAMES = ('sin cos tan asin acos atan sinh cosh tanh exp log log2 log10 sqrt abs floor ceil round atan2 sum mean min max norm dot det inv trace solve '
+         'transpose rows cols len zeros ones eye linspace range print copy any all find isequal real imag conj arg complex fft ifft').split()
+SPECIAL = {'linspace': 'LinSpace', 'isequal': 'IsEqual', 'complex': 'MakeComplex'}
+PATTERN = re.compile(r'(?<![\w.])(%s)(?=(<T>)?\()' % '|'.join(NAMES))
+
+
+def pascal(m):
+    n = m.group(1)
+    return SPECIAL.get(n, n[0].upper() + n[1:])
+
+
+def rename(line):
+    if line.lstrip().startswith('//') or 'throw' in line:
+        return line
+    return PATTERN.sub(pascal, line)
+
+
+text = '\n'.join(rename(line) for line in '\n'.join(out).split('\n'))
 io.open(r'C:\work\dev\april\core_lib\System.ScientificComputing\Language\SciComplex.cs', 'w', encoding='utf-8', newline='').write(text)
 print(len(out))

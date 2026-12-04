@@ -92,6 +92,9 @@ The priorities, from the lowest: `||`, `&&`, `|`, `&`, `!`, the comparisons, `..
 Each operator is a call of `Sci` (`Language/Sci.cs`, and `Language/SciComplex.cs` for the complex numbers: that file is made by `tools/gen_sci_complex.py`): `A * B` is `System.ScientificComputing.Sci.Times(A, B)`, and C# chooses the overload for the types of the
 values (`Double`, `NDArray<Double>`, the index `:` is a `SciAll`). The language does not know the types: a type that does not fit is an error of C# at the block (`no overload
 for Sci.Divide(Double, NDArray)`), a mistake of the values (a size, an index that is out of the array, `A / B` of two arrays) is an `ArgumentException` when the program runs.
+The functions follow the same rule: `zeros(3)` is `Sci.Zeros(3.0)`, `sin(x)` is `Sci.Sin(x)` (the methods of `Sci` are in Pascal case, as in all of C#). `Scientific.cs` has the set of the names
+of the functions (`__functions`, a `HashSet<String>`) and `MethodOf(name)`, which makes the method of a name: the first letter in upper case, with three exceptions: `linspace` is `LinSpace`, `isequal` is `IsEqual`,
+`complex` is `MakeComplex` (`Complex` is the type). A new function is a method of `Sci` and a name in the set.
 The errors of the code of the block are told at their places: an unknown character, a syntax error, more than two indexes.
 
 ## Limits (v1)
