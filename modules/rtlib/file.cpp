@@ -865,7 +865,7 @@ namespace X_ROOT_NS::modules::rtlib {
         {
             fs::path link = fs::read_symlink("/etc/localtime", error);
             std::string text = link.generic_string();
-            size_t at = text.find("zoneinfo/");
+            auto at = text.find("zoneinfo/");
 
             if (!error && at != std::string::npos)
                 name = fs::path(text.substr(at + 9)).wstring();

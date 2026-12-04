@@ -1375,7 +1375,7 @@ namespace X_ROOT_NS::modules::lang_dialect {
                 // The class.
                 string_t full = __dialect_name;
                 string_t ns, cls = full;
-                size_t dot = full.rfind(_T('.'));
+                auto dot = full.rfind(_T('.'));
 
                 if (dot != string_t::npos)
                 {

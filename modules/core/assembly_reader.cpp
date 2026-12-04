@@ -391,7 +391,7 @@ namespace X_ROOT_NS::modules::core {
             type_name_t * type_name = __new_obj<type_name_t>();
             type_name->args_known = true;
 
-            size_t end = text.find_first_of(_T("<|>"), pos);
+            auto end = text.find_first_of(_T("<|>"), pos);
             string_t names = text.substr(pos, end == string_t::npos? string_t::npos : end - pos);
             pos = end == string_t::npos? text.size() : end;
 
@@ -401,7 +401,7 @@ namespace X_ROOT_NS::modules::core {
 
                 while (true)
                 {
-                    size_t comma = names.find(_T(','), begin);
+                    auto comma = names.find(_T(','), begin);
                     string_t item = names.substr(begin, comma == string_t::npos? string_t::npos : comma - begin);
 
                     type_name->item_names.push_back(item.empty()? name_t::null

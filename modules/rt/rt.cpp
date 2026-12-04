@@ -118,7 +118,7 @@ namespace X_ROOT_NS::modules::rt {
         // The lengths at the end of the name of the item: [8], [3][8].
         while (begin > 0 && item_name[begin - 1] == _T(']'))
         {
-            size_t open = item_name.rfind(_T('['), begin - 1);
+            auto open = item_name.rfind(_T('['), begin - 1);
             if (open == string_t::npos || open + 2 > begin - 1)
                 break;
 

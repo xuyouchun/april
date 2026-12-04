@@ -4495,7 +4495,7 @@ namespace X_ROOT_NS::modules::compile {
     // Returns whether the text of a type is Task or Task<T>.
     static bool __is_task_text(const string_t & text)
     {
-        size_t lt = text.find(_T('<'));
+        auto lt = text.find(_T('<'));
         string_t head = lt == string_t::npos? text : text.substr(0, lt);
 
         if (head.size() < 4 || head.compare(head.size() - 4, 4, _T("Task")) != 0)
@@ -4507,7 +4507,7 @@ namespace X_ROOT_NS::modules::compile {
     // Returns whether the text of a type is IAsyncEnumerable<T> or IAsyncEnumerator<T>.
     static bool __is_async_enumerable_text(const string_t & text)
     {
-        size_t lt = text.find(_T('<'));
+        auto lt = text.find(_T('<'));
         if (lt == string_t::npos)
             return false;
 
@@ -6407,7 +6407,7 @@ namespace X_ROOT_NS::modules::compile {
         string_t return_type = method->type_name != nullptr?
                                         string_t(_str(method->type_name)) : string_t();
 
-        size_t lt = return_type.find(_T('<')), gt = return_type.rfind(_T('>'));
+        auto lt = return_type.find(_T('<')), gt = return_type.rfind(_T('>'));
         if (lt == string_t::npos || gt == string_t::npos || gt < lt)
         {
             this->__log((ast_node_t *)method, __c_t::iterator_return_type_invalid,
@@ -6747,7 +6747,7 @@ namespace X_ROOT_NS::modules::compile {
 
         // Task or Task<T>, or IAsyncEnumerable<T> (an iterator: each MoveNextAsync runs the method until the next yield).
         string_t return_type = _str(method->type_name);
-        size_t lt = return_type.find(_T('<')), gt = return_type.rfind(_T('>'));
+        auto lt = return_type.find(_T('<')), gt = return_type.rfind(_T('>'));
 
         bool has_result = lt != string_t::npos && gt != string_t::npos && gt > lt;
         string_t result = has_result? return_type.substr(lt + 1, gt - lt - 1) : string_t();

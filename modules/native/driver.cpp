@@ -227,7 +227,7 @@ namespace X_ROOT_NS::modules::native {
     {
         const std::string key = "clang version ";
 
-        size_t pos = version_output.find(key);
+        auto pos = version_output.find(key);
         if (pos == std::string::npos)
             return -1;
 

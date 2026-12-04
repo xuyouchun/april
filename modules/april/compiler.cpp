@@ -540,7 +540,7 @@ namespace X_ROOT_NS::modules::april {
             }
             else if (line.compare(0, 4, "asm=") == 0)
             {
-                size_t tab = line.find('\t');
+                auto tab = line.find('\t');
                 if (tab != std::string::npos)
                 {
                     build.assemblies.push_back(std::make_pair(

@@ -95,7 +95,7 @@ namespace X_ROOT_NS::modules::rtlib {
 
             std::vector<std::string> names { name };
 
-            size_t slash = name.find_last_of("/\\");
+            auto slash = name.find_last_of("/\\");
             std::string file = slash == std::string::npos? name : name.substr(slash + 1);
             bool has_extension = file.find('.') != std::string::npos;
 
@@ -141,7 +141,7 @@ namespace X_ROOT_NS::modules::rtlib {
                 if (length > 0 && length < sizeof(buffer))
                 {
                     std::string program(buffer, length);
-                    size_t slash = program.find_last_of("\\/");
+                    auto slash = program.find_last_of("\\/");
                     if (slash != std::string::npos)
                         dirs.push_back(program.substr(0, slash));
                 }
@@ -549,7 +549,7 @@ namespace X_ROOT_NS::modules::rtlib {
         target->entry = entry;
         target->utf16 = utf16;
 
-        size_t arrow = signature.find('>');
+        auto arrow = signature.find('>');
         for (size_t k = 0; k < arrow && k < signature.size(); k++)
         {
             kind_t kind = __kind_of_letter(signature[k]);

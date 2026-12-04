@@ -63,10 +63,10 @@ namespace X_ROOT_NS::modules::lang_cs {
     {
         string_t pattern = __cs_pattern;
 
-        size_t begin = pattern.find(_T("\n$:"));
+        auto begin = pattern.find(_T("\n$:"));
         _A(begin != string_t::npos);
 
-        size_t end = pattern.find(_T('\n'), begin + 1);
+        auto end = pattern.find(_T('\n'), begin + 1);
         _A(end != string_t::npos);
 
         pattern.erase(begin + 1, end - begin);

@@ -49,7 +49,7 @@ namespace X_ROOT_NS::modules::rtlib {
                                                     std::chars_format::scientific);
         std::string text(buffer, r.ptr);
 
-        size_t e_pos = text.find('e');
+        auto e_pos = text.find('e');
         std::string mantissa = text.substr(0, e_pos);
         int exponent = std::atoi(text.c_str() + e_pos + 1);
 

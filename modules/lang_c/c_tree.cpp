@@ -16,13 +16,13 @@ namespace X_ROOT_NS::modules::lang_c {
     {
         string_t header = string_t(_T("\n$")) + name + _T(":");
 
-        size_t begin = pattern.find(header);
+        auto begin = pattern.find(header);
         _A(begin != string_t::npos);
 
-        size_t end = pattern.find(_T("\n;"), begin + 1);
+        auto end = pattern.find(_T("\n;"), begin + 1);
         _A(end != string_t::npos);
 
-        size_t at = pattern.find(from, begin);
+        auto at = pattern.find(from, begin);
         _A(at != string_t::npos && at < end);
 
         pattern.replace(at, string_t(from).length(), to);
@@ -34,10 +34,10 @@ namespace X_ROOT_NS::modules::lang_c {
         string_t pattern = lang_cs::get_analyze_tree_pattern();
 
         // The root of cs is not the root of c.
-        size_t begin = pattern.find(_T("\n$:"));
+        auto begin = pattern.find(_T("\n$:"));
         _A(begin != string_t::npos);
 
-        size_t end = pattern.find(_T('\n'), begin + 1);
+        auto end = pattern.find(_T('\n'), begin + 1);
         _A(end != string_t::npos);
 
         pattern.erase(begin + 1, end - begin);

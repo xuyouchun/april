@@ -99,6 +99,7 @@ The errors of the code of the block are told at their places: an unknown charact
 - The words `let for in while if else break continue return fn` are keywords: a variable of the host cannot have these names. There are no strings
   (a text is a variable of the host), and `num`, `array`, `complex`, `carray`, `void` are types only in `fn` (they are names elsewhere). `let` in a loop is a variable of the loop; a variable of the block cannot be seen after its braces.
 - The comparisons of arrays need the same shape (a number goes with any array); an array of booleans is an array of 1 and 0, and an index that is a mask is not read as a mask (use `find`); the loop of `for` takes the items of a vector, it has no step (`range(a, b, step)` gives one).
+- The flag form ``` ``sci 0 .. 5 ``` ends where the expression ends: in `Console.WriteLine(``sci 0 .. 5);` it is the `)`. When a `;` follows the expression directly (`Double d = ``sci 4 / 2;`) the language takes it as the `;` of a statement and the host is left without one (`expected ";"`): put the code in parentheses, `(``sci 4 / 2)`, or use `<%sci 4 / 2 %>`.
 - `end` is not for the values that are not names (`(A + 1)[end - 1]` is an error: use a `let`), and a host variable cannot be called `end`.
 - The numbers are `Double` and `Complex`; there are no integers, no units. `floor ceil round min max` and the comparisons of order are real only.
 
