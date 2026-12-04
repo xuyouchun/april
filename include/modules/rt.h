@@ -2271,6 +2271,9 @@ namespace X_ROOT_NS::modules::rt {
         // Gets name of general type.
         virtual rt_sid_t get_name(rt_general_type_t * type) = 0;
 
+        // Resolves a ref of a range of items (the methods, the fields ... of a type): an indirect ref (X_REF_INDIRECT) has the index and the count in the table `range`.
+        virtual ref_range_t range_of(ref_t ref) = 0;
+
         // Gets array type metadata.
         virtual rt_mt_t<__tidx_t::array_type> * mt_of_array(ref_t ref) = 0;
 

@@ -108,7 +108,7 @@ of the functions (`__functions`, a `HashSet<String>`) and `MethodOf(name)`, whic
 `complex` is `MakeComplex` (`Complex` is the type). A new function is a method of `Sci` and a name in the set. Mind that the names of the functions are not usable as the names of the functions of the host: `sort(x)` in a block is `Sci.Sort`, not the `sort` of the host.
 A lambda is a C# lambda (`(t, y) => [y[1], -y[0]]` is `(t, y) => Sci.HCat(...)`): the function that takes it (`ode`) tells the types of its params, so the code of the lambda is typed as the rest. `[a, b] = f(x);` is a call of the method `F2` of `SciNumerics` (a tuple) that
 the declaration `var (a, b) = ...` or the assignment `(a, b) = ...` takes apart; the names of the functions that have several results are in `__multi` of `Scientific.cs`. The functions of numerical analysis are methods of `SciNumerics` (`SciNumerics.cs`, `SciSparse.cs`), not of `Sci`:
-a class has 511 methods at most in the metadata of an assembly (`ref_t::count` has 9 bits), and `Sci` is near it; `MethodOf(name)` tells the class (`__numerics`).
+`Sci` has too many methods for one class to read well (the metadata can hold more than 510 members of a type now: see the table `range`), so they are in two classes; `MethodOf(name)` tells the class (`__numerics`).
 The errors of the code of the block are told at their places: an unknown character, a syntax error, more than two indexes.
 
 ## Limits (v1)

@@ -475,6 +475,17 @@ namespace X_ROOT_NS::modules::core {
     ////////// ////////// ////////// ////////// //////////
     // struct ref_t
 
+    // The bits of the count of a ref.
+    #define X_REF_COUNT_BITS        9
+
+    // The bits of the index of a ref, and the greatest index.
+    #define X_REF_INDEX_BITS        20
+    #define X_REF_MAX_INDEX         ((1 << X_REF_INDEX_BITS) - 1)
+
+    // The count that marks an indirect range: the ref does not hold the count of a range that has X_REF_INDIRECT or more items; its index is the row of the table `range`
+    // (mt_range_t) that has the index and the count of the range, in 32 bits each. A direct range has X_REF_INDIRECT - 1 items at most.
+    #define X_REF_INDIRECT          ((1 << X_REF_COUNT_BITS) - 1)
+
     // Object reference.
     struct ref_iterator_t;
     struct ref_t : compare_operators_t<ref_t, uint32_t>
@@ -491,9 +502,12 @@ namespace X_ROOT_NS::modules::core {
             : index(index), extra(extra), count(count)
         { }
 
-        uint32_t    index   : 20;
+        uint32_t    index   : X_REF_INDEX_BITS;
         uint32_t    extra   : 3;
-        uint32_t    count   : 9;
+        uint32_t    count   : X_REF_COUNT_BITS;
+
+        // Returns whether the ref is an indirect range: its index is a row of the table `range`, resolve it (mt_manager_base_t::resolve) before the use of the items.
+        bool is_indirect() const { return count == X_REF_INDIRECT; }
 
         // Converts to a string.
         operator string_t() const;
@@ -550,6 +564,43 @@ namespace X_ROOT_NS::modules::core {
         ref_iterator_t end()   const;
 
         static const ref_t null;
+    };
+
+    // A range of refs that is resolved: the count has not the limit of the bits of ref_t (see X_REF_INDIRECT).
+    struct ref_range_t
+    {
+        ref_range_t() = default;
+        ref_range_t(uint32_t index, uint32_t count, uint32_t extra) : index(index), count(count), extra(extra) { }
+
+        // A direct ref is a range of the same items.
+        ref_range_t(ref_t ref) : index(ref.index), count(ref.count), extra(ref.extra) { }
+
+        uint32_t    index   = 0;
+        uint32_t    count   = 0;
+        uint32_t    extra   = 0;
+
+        // The item at specified offset (a ref of one item).
+        ref_t operator [] (size_t offset) const { return ref_t(index + (uint32_t)offset, 1, extra); }
+
+        size_t size()  const { return count; }
+        bool   empty() const { return count == 0; }
+
+        // The iterator over the items (refs of one item).
+        struct iterator
+        {
+            iterator(const ref_range_t * range, uint32_t offset) : range(range), offset(offset) { }
+
+            ref_t operator * () const { return (*range)[offset]; }
+            iterator & operator ++ () { offset++; return *this; }
+            bool operator != (const iterator & it) const { return offset != it.offset; }
+            bool operator == (const iterator & it) const { return offset == it.offset; }
+
+            const ref_range_t * range;
+            uint32_t offset;
+        };
+
+        iterator begin() const { return iterator(this, 0); }
+        iterator end()   const { return iterator(this, count); }
     };
 
     // Returns reference iterator.

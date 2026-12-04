@@ -15,6 +15,9 @@ namespace X_ROOT_NS::modules::core {
         if (*this == ref_t::null)
             return _T("<ref::null>");
 
+        if (is_indirect())
+            return _F(_T("range(%1%)"), index);
+
         if (extra == 0)
         {
             if (count > 1) 
@@ -41,10 +44,10 @@ namespace X_ROOT_NS::modules::core {
     }
 
     // Returns the begin iterator.
-    ref_iterator_t ref_t::begin() const { return ref_iterator_t(ref_t(index, 1, extra)); }
+    ref_iterator_t ref_t::begin() const { _A(!is_indirect()); return ref_iterator_t(ref_t(index, 1, extra)); }
 
     // Returns the end iterator.
-    ref_iterator_t ref_t::end()   const { return ref_iterator_t(ref_t(index + count, 1, extra)); }
+    ref_iterator_t ref_t::end()   const { _A(!is_indirect()); return ref_iterator_t(ref_t(index + count, 1, extra)); }
 
     ////////// ////////// ////////// ////////// //////////
 

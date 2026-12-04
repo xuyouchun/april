@@ -435,7 +435,7 @@ namespace X_ROOT_NS::modules::rt {
         };
 
         // Properties.
-        for (ref_t ref : (*template_)->properties)
+        for (ref_t ref : assembly->range_of((*template_)->properties))
         {
             rt_property_t * property = assembly->get_property(ref);
 
@@ -457,7 +457,7 @@ namespace X_ROOT_NS::modules::rt {
         }
 
         // Events.
-        for (ref_t ref : (*template_)->events)
+        for (ref_t ref : assembly->range_of((*template_)->events))
         {
             rt_event_t * event = assembly->get_event(ref);
 
@@ -489,7 +489,7 @@ namespace X_ROOT_NS::modules::rt {
         std::vector<rt_reflect_member_t *> nested;
         if (owner == nullptr)
         {
-            for (ref_t ref : (*template_)->nest_types)
+            for (ref_t ref : assembly->range_of((*template_)->nest_types))
             {
                 rt_nest_type_t * nest = assembly->get_nest_type(ref);
                 rt_type_t * nested_type = nest != nullptr? analyzer.get_type((*nest)->type) : nullptr;

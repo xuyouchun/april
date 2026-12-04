@@ -1607,8 +1607,8 @@ namespace X_ROOT_NS::modules::core {
             for (int64_t n : lengths)
                 total *= n;
 
-            // The count of a ref has 9 bits: the rank, the lengths and the elements.
-            if (total + 1 + (int64_t)rank > 511)
+            // The count of a ref has X_REF_COUNT_BITS bits (the constants are not a table of ranges): the rank, the lengths and the elements.
+            if (total + 1 + (int64_t)rank >= X_REF_INDIRECT)
                 throw _ED(__e_t::unexpected_const_value, exp);
 
             auto & mgr = __mt_manager<__tidx_t::constant>();

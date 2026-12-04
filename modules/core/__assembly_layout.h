@@ -211,8 +211,11 @@ namespace X_ROOT_NS::modules::core {
         // A constraint of a generic param of a method (where T : INumberBase<T>).
         generic_constraint  =   37,
 
+        // The range of items that is too long for the count of a ref (X_REF_INDIRECT or more items): the index and the count in 32 bits.
+        range               =   38,
+
         // Vesion1 assembly.
-        __V1 = generic_constraint,
+        __V1 = range,
 
     X_ENUM_END
 
@@ -378,7 +381,17 @@ namespace X_ROOT_NS::modules::core {
         // Returns row count.
         virtual size_t row_count() const = 0;
 
+        // Sets the manager of the table `range`: the other managers make and resolve the indirect refs (X_REF_INDIRECT) with it.
+        void set_ranges(mt_manager_object_t * ranges) { __ranges = ranges; }
+
+        // Only the manager of the table `range` has them: reads the range of a row, and appends a range.
+        virtual ref_range_t read_range(uint32_t row, uint32_t extra) { X_UNEXPECTED(); }
+        virtual uint32_t append_range(uint32_t index, uint32_t count) { X_UNEXPECTED(); }
+
         X_TO_STRING_IMPL(_T("mt_manager_object_t"))
+
+    protected:
+        mt_manager_object_t * __ranges = nullptr;
     };
 
     //-------- ---------- ---------- ---------- ----------
@@ -403,6 +416,25 @@ namespace X_ROOT_NS::modules::core {
             return a < b;
         }
     };
+
+    // Returns whether the items of the table can be a range of more than X_REF_INDIRECT - 1 items (the members of a type): they are indirect refs then (the table
+    // `range`). The ranges of the other tables are short (params, generic params, attributes, ...): more items are overlimit.
+    constexpr bool __is_range_table(__tidx_t tidx)
+    {
+        switch (tidx)
+        {
+            case __tidx_t::method:
+            case __tidx_t::field:
+            case __tidx_t::property:
+            case __tidx_t::event:
+            case __tidx_t::nest_type:
+            case __tidx_t::type_def:
+                return true;
+
+            default:
+                return false;
+        }
+    }
 
     // Base class of metadata manager.
     template<__tidx_t tidx, typename _mt_t=mt_t<tidx>>
@@ -472,13 +504,14 @@ namespace X_ROOT_NS::modules::core {
         // Enums metadatas for specified ref.
         template<typename f_t> bool each(ref_t ref, f_t f)
         {
-            if (ref.count == 0)
+            ref_range_t range = resolve(ref);
+            if (range.count == 0)
                 return true;
 
-            if (ref.index + ref.count > __heap.size())
+            if ((size_t)range.index + range.count > __heap.size())
                 throw _EC(overflow, _T("ref overflow"));
 
-            for (size_t index = ref.index, end = index + ref.count; index < end; index++)
+            for (size_t index = range.index, end = index + range.count; index < end; index++)
             {
                 if (!f(index, __heap[index]))
                     return false;
@@ -519,6 +552,39 @@ namespace X_ROOT_NS::modules::core {
             return &get(ref);
         }
 
+        // Resolves a ref: a direct ref is a range of its own index and count; an indirect one (X_REF_INDIRECT) has the index and the count in the table `range`.
+        ref_range_t resolve(ref_t ref)
+        {
+            if (!ref.is_indirect())
+                return ref_range_t(ref);
+
+            _A(__ranges != nullptr);
+            return __ranges->read_range(ref.index, ref.extra);
+        }
+
+        // Makes the ref of the items that follow one another (a range of `count` items from `index`). Only the tables of the members of a type (and the like) can have
+        // more items than a direct ref holds: the others are overlimit.
+        ref_t make_range(size_t index, size_t count)
+        {
+            if (count > 0 && index + count - 1 > X_REF_MAX_INDEX)
+                throw _ED(assembly_error_code_t::overlimit, _F(_T("the table %1% has more than %2% rows"), _str(tidx), (int)X_REF_MAX_INDEX + 1));
+
+            if (count < X_REF_INDIRECT)
+                return ref_t((uint32_t)index, (uint32_t)count, mt_t::extra);
+
+            if (!__is_range_table(tidx) || __ranges == nullptr)
+                throw _ED(assembly_error_code_t::overlimit, _F(_T("%1% items of the table %2%"), count, _str(tidx)));
+
+            return ref_t(__ranges->append_range((uint32_t)index, (uint32_t)count), X_REF_INDIRECT, mt_t::extra);
+        }
+
+        // Appends the rows of the table (the rows of a table that is read from a stream, and so on): they are not a range of a ref.
+        template<typename output_itor_t>
+        void append_rows(size_t count, output_itor_t output_itor)
+        {
+            __heap.new_objs(count, output_itor);
+        }
+
         // Batch acquires metadatas of specified count.
         template<typename output_itor_t>
         ref_t acquire(size_t count, output_itor_t output_itor)
@@ -527,7 +593,7 @@ namespace X_ROOT_NS::modules::core {
                 return current_null();
 
             size_t index = __heap.new_objs(count, output_itor);
-            return ref_t(index, count, mt_t::extra);
+            return make_range(index, count);
         }
 
         // Batch acquires metadatas of specified count.
@@ -540,16 +606,16 @@ namespace X_ROOT_NS::modules::core {
             if (entities.empty())
                 return current_null();
 
+            // The items are walked by the index: the ref can be an indirect one, that has not the count.
             __vector_t<mt_t *> mts;
             ref_t ref = acquire(entities.size(), std::back_inserter(mts));
+            size_t first = __heap.size() - mts.size();
 
-            for (auto && it : al::zip(ref, entities, mts))
+            size_t k = 0;
+            for (auto && entity : entities)
             {
-                ref_t       ref0;
-                mt_t *      mt;
-                entity_t    entity;
-
-                al::tie(ref0, entity, mt) = it;
+                ref_t ref0((uint32_t)(first + k), 1, mt_t::extra);
+                mt_t * mt = mts[k++];
 
                 al::zero_object(*mt);
                 __mt_map[entity] = ref0;
@@ -613,6 +679,37 @@ namespace X_ROOT_NS::modules::core {
 
     public:
         using __super_t::__super_t;
+    };
+
+    // The manager of the table `range`: the ranges that are too long for the count of a ref.
+    template<typename _mt_t>
+    class mt_manager_t<__tidx_t::range, _mt_t> : public mt_manager_base_t<__tidx_t::range, _mt_t>
+    {
+        typedef mt_manager_base_t<__tidx_t::range, _mt_t> __super_t;
+
+    public:
+        using __super_t::__super_t;
+
+        // Reads the range of a row.
+        virtual ref_range_t read_range(uint32_t row, uint32_t extra) override
+        {
+            if (row >= this->count())
+                throw _ED(assembly_error_code_t::invalid_ref, _T("range"));
+
+            _mt_t & mt = this->get((size_t)row);
+            return ref_range_t(mt.index, mt.count, extra);
+        }
+
+        // Appends a range, returns its row.
+        virtual uint32_t append_range(uint32_t index, uint32_t count) override
+        {
+            _mt_t * mt;
+            ref_t ref = this->append(nullptr, &mt);
+            mt->index = index;
+            mt->count = count;
+
+            return ref.index;
+        }
     };
 
     typedef mt_manager_t<__tidx_t::constant> __constant_mgr_t;
@@ -1014,6 +1111,18 @@ namespace X_ROOT_NS::modules::core {
         ref_t           types;              // The types that the argument must be compatible with (the items of the table super_type).
 
     __EndDefineMt(generic_constraint)
+
+    ////////// ////////// ////////// ////////// //////////
+    // mt_range_t
+
+    // Metadata: range (the count of a ref has X_REF_COUNT_BITS bits; a range of X_REF_INDIRECT items or more is a ref that has the count X_REF_INDIRECT and the index of
+    // a row of this table).
+    __DefineMt(range, void *)
+
+        uint32_t        index;              // The index of the first item.
+        uint32_t        count;              // The count of the items.
+
+    __EndDefineMt(range)
 
     ////////// ////////// ////////// ////////// //////////
     // mt_member_extra_t
@@ -1442,6 +1551,11 @@ namespace X_ROOT_NS::modules::core {
         assembly_layout_t(spool_t & spool) : __spool(spool)
         {
             build_mt_manager<mt_template_t>(__this_pool, __mt_objects);
+
+            // The managers make and resolve the indirect refs with the table `range`.
+            mt_manager_object_t * ranges = __mt_objects[(size_t)__tidx_t::range];
+            for (size_t index = 0; index < (size_t)__tidx_t::__end__; index++)
+                __mt_objects[index]->set_ranges(ranges);
         }
 
         // Returns value of specified item.
@@ -1675,7 +1789,7 @@ namespace X_ROOT_NS::modules::core {
                 if (rows > 0)
                 {
                     __mt_t * mts[rows];
-                    mgr.acquire(rows, mts);
+                    mgr.append_rows(rows, mts);
 
                     int field_count = __entity_operation_t<__mt_t>::get_field_count(_lv);
                     for (__mt_t ** p_mt = mts, ** p_mt_end = p_mt + rows; p_mt < p_mt_end; p_mt++)
@@ -1786,7 +1900,7 @@ namespace X_ROOT_NS::modules::core {
         void __read_tables(__mt_tables_t & tables)
         {
             size_t tbl_count = _table_count - __mttbl_count;
-            __mt_manager<__tidx_t::table>().acquire(tbl_count, std::back_inserter(tables));
+            __mt_manager<__tidx_t::table>().append_rows(tbl_count, std::back_inserter(tables));
 
             for (mt_table_t * mt_table : tables)
             {

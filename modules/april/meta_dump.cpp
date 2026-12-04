@@ -517,8 +517,8 @@ namespace X_ROOT_NS::modules::april {
                     if (type == nullptr)
                         continue;
 
-                    ref_t methods = type->mt->methods;
-                    for (uint32_t i = 0; methods != ref_t::null && i < methods.count; i++)
+                    ref_range_t methods = __assembly->range_of(type->mt->methods);
+                    for (uint32_t i = 0; i < methods.count; i++)
                     {
                         rt_method_t * method = __assembly->get_method(methods[i]);
                         if (method == nullptr)
@@ -641,8 +641,8 @@ namespace X_ROOT_NS::modules::april {
                 std::vector<__line_t> lines;
                 mt_type_t * mt = type->mt;
 
-                ref_t fields = mt->fields;
-                for (uint32_t index = 0; fields != ref_t::null && index < fields.count; index++)
+                ref_range_t fields = __assembly->range_of(mt->fields);
+                for (uint32_t index = 0; index < fields.count; index++)
                 {
                     rt_field_t * field = __assembly->get_field(fields[index]);
                     if (field == nullptr)
@@ -657,8 +657,8 @@ namespace X_ROOT_NS::modules::april {
                     });
                 }
 
-                ref_t properties = mt->properties;
-                for (uint32_t index = 0; properties != ref_t::null && index < properties.count; index++)
+                ref_range_t properties = __assembly->range_of(mt->properties);
+                for (uint32_t index = 0; index < properties.count; index++)
                 {
                     rt_property_t * property = __assembly->get_property(properties[index]);
                     if (property == nullptr)
@@ -676,8 +676,8 @@ namespace X_ROOT_NS::modules::april {
                     });
                 }
 
-                ref_t events = mt->events;
-                for (uint32_t index = 0; events != ref_t::null && index < events.count; index++)
+                ref_range_t events = __assembly->range_of(mt->events);
+                for (uint32_t index = 0; index < events.count; index++)
                 {
                     rt_event_t * event = __assembly->get_event(events[index]);
                     if (event == nullptr)
@@ -689,8 +689,8 @@ namespace X_ROOT_NS::modules::april {
                     });
                 }
 
-                ref_t methods = mt->methods;
-                for (uint32_t index = 0; methods != ref_t::null && index < methods.count; index++)
+                ref_range_t methods = __assembly->range_of(mt->methods);
+                for (uint32_t index = 0; index < methods.count; index++)
                 {
                     rt_method_t * method = __assembly->get_method(methods[index]);
                     if (method == nullptr)

@@ -166,6 +166,7 @@ namespace X_ROOT_NS::modules::core {
         X_C(const_value_type,   _T("const_value_type"))
         X_C(generic_constraint_node, _T("generic_constraint_node"))
         X_C(generic_constraint, _T("generic_constraint"))
+        X_C(range,              _T("range"))
 
     X_ENUM_INFO_END
 
@@ -525,6 +526,17 @@ namespace X_ROOT_NS::modules::core {
     // Metadata: a constraint on the types of a generic param.
     __DefineEntityIOFunctions
         __M(param_name), __M(cttype), __M(types), __V(1),
+    __EndDefineEntityIOFunctions
+
+    #undef  __Mt
+
+    //-------- ---------- ---------- ---------- ----------
+
+    #define __Mt mt_range_t
+
+    // Metadata: a range of items that is too long for the count of a ref.
+    __DefineEntityIOFunctions
+        __M(index), __M(count), __V(1),
     __EndDefineEntityIOFunctions
 
     #undef  __Mt

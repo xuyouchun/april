@@ -817,7 +817,7 @@ namespace X_ROOT_NS::modules::rt {
     // Enumerates all fields.
     void rt_general_type_t::each_field(analyzer_env_t & env, each_field_t f)
     {
-        for  (ref_t field_ref : mt->fields)
+        for  (ref_t field_ref : assembly->range_of(mt->fields))
         {
             if (!f(field_ref, assembly->get_field(field_ref)))
                 break;
@@ -827,7 +827,7 @@ namespace X_ROOT_NS::modules::rt {
     // Enumerates all methods.
     void rt_general_type_t::each_method(analyzer_env_t & env, each_method_t f)
     {
-        for (ref_t method_ref : mt->methods)
+        for (ref_t method_ref : assembly->range_of(mt->methods))
         {
             if (!f(method_ref, assembly->get_method(method_ref)))
                 break;
@@ -885,7 +885,8 @@ namespace X_ROOT_NS::modules::rt {
     // Gets method offset.
     int rt_general_type_t::get_method_offset(analyzer_env_t & env, ref_t method_ref)
     {
-        int offset = method_ref - mt->methods;
+        ref_range_t methods = assembly->range_of(mt->methods);
+        int offset = (int)method_ref.index - (int)methods.index;
         _A(offset >= 0);
 
         // The static methods of an interface are not virtual, they have no slot in the virtual
@@ -897,7 +898,7 @@ namespace X_ROOT_NS::modules::rt {
             int index = 0;
             for (int k = 0; k < offset; k++)
             {
-                rt_method_base_t * method = analyzer.get_method(mt->methods[k]);
+                rt_method_base_t * method = analyzer.get_method(methods[k]);
                 if (!method->is_static())
                     index++;
             }
@@ -912,7 +913,7 @@ namespace X_ROOT_NS::modules::rt {
         int index = 0;
         for (int k = 0; k < offset; k++)
         {
-            if (analyzer.get_method(mt->methods[k])->is_virtual())
+            if (analyzer.get_method(methods[k])->is_virtual())
                 index++;
         }
 
@@ -2146,7 +2147,7 @@ namespace X_ROOT_NS::modules::rt {
         _A(template_ != nullptr);
         _A(!__is_tuple());
 
-        int position = ref - (*template_)->fields;
+        int position = (int)ref.index - (int)template_->assembly->range_of((*template_)->fields).index;
         return __field_offsets[position];
     }
 
@@ -2329,8 +2330,7 @@ namespace X_ROOT_NS::modules::rt {
         }
         else
         {
-            ref_t field_refs = (*template_)->fields;
-            field_count = field_refs.count;
+            field_count = template_->assembly->range_of((*template_)->fields).count;
         }
 
         if (field_count == 0)

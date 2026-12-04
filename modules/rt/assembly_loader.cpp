@@ -710,12 +710,18 @@ namespace X_ROOT_NS::modules::rt {
             return __mt_manager<__tidx_t::param>().each(params, f);
         }
 
+        // Resolves a ref of a range of items.
+        virtual ref_range_t range_of(ref_t ref) override
+        {
+            return __mt_manager<__tidx_t::range>().resolve(ref);
+        }
+
         // Gets host type by method ref.
         virtual rt_general_type_t * get_host_by_method_ref(ref_t method_ref) override
         {
-            return __loader.search_host([index=method_ref.index](
+            return __loader.search_host([this, index=method_ref.index](
                                         const rt_mt_t<__tidx_t::type> & mt) {
-                ref_t m = mt.methods;
+                ref_range_t m = range_of(mt.methods);
                 return index < m.index? -1 : index >= m.index + m.count? 1 : 0;
             });
         }
@@ -723,9 +729,9 @@ namespace X_ROOT_NS::modules::rt {
         // Gets host type by field ref.
         virtual rt_general_type_t * get_host_by_field_ref(ref_t field_ref) override
         {
-            return __loader.search_host([index=field_ref.index](
+            return __loader.search_host([this, index=field_ref.index](
                                         const rt_mt_t<__tidx_t::type> & mt) {
-                ref_t f = mt.fields;
+                ref_range_t f = range_of(mt.fields);
                 return index < f.index? -1 : index >= f.index + f.count? 1 : 0;
             });
         }
@@ -737,9 +743,9 @@ namespace X_ROOT_NS::modules::rt {
             if (it == __nest_type_map.end())
                 return nullptr;
 
-            rt_general_type_t * t = __loader.search_host([index=*it](
+            rt_general_type_t * t = __loader.search_host([this, index=*it](
                                         const rt_mt_t<__tidx_t::type> & mt) {
-                ref_t f = mt.nest_types;
+                ref_range_t f = range_of(mt.nest_types);
                 return index < f.index? -1 : index >= f.index + f.count? 1 : 0;
             });
 

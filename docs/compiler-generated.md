@@ -64,7 +64,7 @@ written (`5` is an `Int32`, `2.5` a `Double`, `true` a `Boolean`); one of type `
 An array of numbers or of strings is an argument too, as a parameter or as a named field, of any
 dimension: `new Int32[] { 1, 2 }`, `new Int32[,] { { 1, 2 }, { 3, 4 } }`. An empty one is given by an
 empty initializer (`new Int32[] { }`) or by lengths of which one is 0 (`new Int32[0]`, `new Int32[0, 3]`).
-The elements and the lengths are constants (at most 511 of them with the lengths), the other lengths
+The elements and the lengths are constants (at most 510 of them with the lengths), the other lengths
 of an array that is not empty are not an argument.
 
 ## The params of an iterator

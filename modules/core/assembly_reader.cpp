@@ -8,7 +8,8 @@ namespace X_ROOT_NS::modules::core {
     // Check ref limit.
     #define __CheckRefLimit(ref, limit, name)                                           \
         do {                                                                            \
-            if (ref.count > 0 && ref.index + ref.count - 1 >= limit)                    \
+            ref_range_t __range = this->__resolve(ref);                                 \
+            if (__range.count > 0 && (size_t)__range.index + __range.count - 1 >= (size_t)(limit)) \
                 throw _ED(__e_t::overlimit, name);                                      \
         } while (false)
 
@@ -723,6 +724,12 @@ namespace X_ROOT_NS::modules::core {
             __commit_type_defs();
         }
 
+        // Resolves a ref of a range (an indirect ref has the index and the count in the table `range`).
+        ref_range_t __resolve(ref_t ref)
+        {
+            return __mt_manager<__tidx_t::range>().resolve(ref);
+        }
+
         //-------- ---------- ---------- ---------- ----------
         // __get
 
@@ -783,7 +790,7 @@ namespace X_ROOT_NS::modules::core {
             _entities_t * entities = __new_obj<_entities_t>();
 
             auto & mgr = __mt_manager<tidx>();
-            for (ref_t ref : refs)
+            for (ref_t ref : __resolve(refs))
             {
                 entities->push_back(all_entities[ref.index]);
             }
@@ -1283,7 +1290,7 @@ namespace X_ROOT_NS::modules::core {
                 return;
 
             __CheckRefLimit(refs, all_entities.size(), name);
-            for (ref_t ref : refs)
+            for (ref_t ref : __resolve(refs))
             {
                 entities.push_back(all_entities[ref.index]);
             }
@@ -1312,7 +1319,7 @@ namespace X_ROOT_NS::modules::core {
             __CheckRefLimit(refs, all_types.size(), name);
 
             auto & ref_array = __mt_manager<tidx>();
-            for (ref_t ref : refs)
+            for (ref_t ref : __resolve(refs))
             {
                 type_names.push_back(
                     __to_type_name(all_types[ref.index])
