@@ -239,6 +239,10 @@ namespace X_ROOT_NS::modules::rtlib {
             __append_libfunc(_T("Environment_GetVariable"), environment_get_variable);
             __append_libfunc(_T("Environment_SetVariable"), environment_set_variable);
             __append_libfunc(_T("Environment_Exit"), environment_exit);
+            __append_libfunc(_T("Environment_ArgumentCount"), environment_argument_count);
+            __append_libfunc(_T("Environment_GetArgument"), environment_get_argument);
+            __append_libfunc(_T("Environment_SetExitCode"), environment_set_exit_code);
+            __append_libfunc(_T("Environment_GetExitCode"), environment_get_exit_code);
             __append_libfunc(_T("Environment_MachineName"), environment_machine_name);
             __append_libfunc(_T("Environment_UserName"), environment_user_name);
             __append_libfunc(_T("Process_Execute"), process_execute);

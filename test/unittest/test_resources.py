@@ -169,7 +169,7 @@ def test_resources_executable(tmp_path):
     project = _make_project(tmp_path)
 
     exe = tmp_path / ("app.exe" if sys.platform == "win32" else "app")
-    r = _april_run(["compile", "--native", "-o", str(exe), str(project)], tmp_path / "cache", tmp_path)
+    r = _april_run(["build", "--native", "-o", str(exe), str(project)], tmp_path / "cache", tmp_path)
     assert r.returncode == 0, r.stdout
 
     # The resources are in the executable: the files are not needed.

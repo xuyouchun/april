@@ -755,6 +755,20 @@ internal static class Internal
     [Internal]
     public static extern Void Environment_Exit(Int32 code);
 
+    // The words of the command line: the name of the program, then its arguments.
+    [Internal]
+    public static extern Int32 Environment_ArgumentCount();
+
+    [Internal]
+    public static extern String? Environment_GetArgument(Int32 index);
+
+    // The exit code of the process: the result of Main sets it.
+    [Internal]
+    public static extern Void Environment_SetExitCode(Int32 code);
+
+    [Internal]
+    public static extern Int32 Environment_GetExitCode();
+
     [Internal]
     public static extern String Environment_MachineName();
 

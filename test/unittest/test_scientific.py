@@ -14,7 +14,7 @@ def library(tmp_path_factory):
     out = tmp_path_factory.mktemp("scientific")
     solution = os.path.join(common.get_root_path(), "core_lib", "System.ScientificComputing", "ScientificComputing.solution")
 
-    r = subprocess.run([common.get_april_path(), "compile", solution, "-o", str(out)], stdout=subprocess.PIPE,
+    r = subprocess.run([common.get_april_path(), "build", solution, "-o", str(out)], stdout=subprocess.PIPE,
                        stderr=subprocess.STDOUT, universal_newlines=True, errors="replace")
     assert r.returncode == 0, r.stdout
 

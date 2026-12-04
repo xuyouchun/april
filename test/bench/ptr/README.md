@@ -5,7 +5,7 @@ same loop in C++. The result of each is 419328000000.
 
     april run --interpret array.cs        (use 5000 rounds: the interpreter is slower)
     april run array.cs                    (the JIT)
-    april compile --native -o array.exe array.cs
+    april build --native -o array.exe array.cs
     clang++ -O2 baseline.cpp
 
 The numbers are in docs/pointers.md.

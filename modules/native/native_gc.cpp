@@ -303,9 +303,39 @@ namespace april_native_gc {
         __space->weak_free(handle);
     }
 
-    void * alloc(size_t size, bool has_refs)
+    namespace
     {
-        void * p = __space->allocate(0, size, !has_refs);
+        // The runs of cells of the thread (the thread allocation buffers), by the kind (the objects that hold no references) and the class.
+        thread_local april_gc::span_t __spans[2][april_gc::size_class_count];
+    }
+
+    void * alloc_fast(size_t size, bool has_refs)
+    {
+        size_t size_class;
+        if (!__space->span_class_of(0, size, &size_class))
+            return nullptr;
+
+        return __space->span_allocate(__spans[has_refs? 0 : 1][size_class], 0);
+    }
+
+    void * alloc(size_t size, bool has_refs, bool spans)
+    {
+        void * p = nullptr;
+        size_t size_class;
+
+        if (spans && __space->span_class_of(0, size, &size_class))
+        {
+            april_gc::span_t & span = __spans[has_refs? 0 : 1][size_class];
+
+            // A run can have no free cell (the cells that were used before the collection): a new one then.
+            for (p = __space->span_allocate(span, 0);
+                    p == nullptr && __space->reserve_span(span, 0, size, !has_refs);
+                    p = __space->span_allocate(span, 0))
+                ;
+        }
+
+        if (p == nullptr)
+            p = __space->allocate(0, size, !has_refs);
 
         size_t used = __space->memory_in_use();
         if (used > __peak_bytes)

@@ -50,6 +50,8 @@ namespace X_ROOT_NS::modules::native {
                 { APRIL_NATIVE_SYM_DLLIMPORT,       (void *)&april_native_dllimport },
                 { APRIL_NATIVE_SYM_EXC_MESSAGE,     (void *)&april_native_set_exception_message },
                 { APRIL_NATIVE_SYM_SHUTDOWN,        (void *)&april_native_shutdown },
+                { APRIL_NATIVE_SYM_SET_ARGS,        (void *)&april_native_set_args },
+                { APRIL_NATIVE_SYM_EXIT_CODE,       (void *)&april_native_exit_code },
                 { APRIL_NATIVE_SYM_FIND_LIBFUNC,    (void *)&april_native_find_libfunc },
                 { APRIL_NATIVE_SYM_INVOKE,          (void *)&april_native_invoke },
                 { APRIL_NATIVE_SYM_INVOKE_FREE,     (void *)&april_native_invoke_free },
@@ -227,15 +229,22 @@ namespace X_ROOT_NS::modules::native {
 
     // Runs the program of the object file.
     bool jit_backend_t::run(const std::string & object_path, int & exit_code,
-                            std::string & error)
+                            std::string & error, const std::vector<std::string> & args)
     {
         std::vector<april_jit_symbol_t> symbols = __symbols();
 
-        char program[] = "program";
-        char * argv[] = { program, nullptr };
+        std::string program = "program";
+        std::vector<std::string> words = { program };
+        words.insert(words.end(), args.begin(), args.end());
+
+        std::vector<char *> argv;
+        for (std::string & word : words)
+            argv.push_back(&word[0]);
+
+        argv.push_back(nullptr);
         char message[4096] = "";
 
-        if (__run(object_path.c_str(), symbols.data(), symbols.size(), 1, argv, &exit_code,
+        if (__run(object_path.c_str(), symbols.data(), symbols.size(), (int)words.size(), argv.data(), &exit_code,
                   message, sizeof(message)) != 0)
         {
             error = message;

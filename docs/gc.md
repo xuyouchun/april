@@ -107,6 +107,33 @@ Tests: `basic/gc_strings.cs`, `basic/gc_roots.cs`, `basic/gc_api.cs`; benchmarks
 What is left in the list of 1.5 million nodes is the chain itself: a mark follows one pointer after the other, each one a miss of the
 cache (27 ns an object). The JIT suite runs in 9 minutes, it was 15 with the native collector of a `std::map`.
 
+## The threads of a native program: runs of cells
+
+In a native program (and the JIT) a call of the runtime takes the lock of the runtime (`runtime_guard_t`), one thread at a time. The
+space (`gc_space_t`) has one heap and no lock of its own, so the allocation needs it. To keep the threads from waiting for each other at
+each object, **each thread allocates from its own run of cells** (a thread allocation buffer):
+
+* `reserve_span` (the lock is held) takes from the current block of a class of cells a run of about 8 KB (the cells from the cursor of the
+  block, the cursor goes after them) and gives it to the thread (`span_t`: the block, the next cell, the end, the epoch). The bytes of the
+  run are counted as allocated then; the threshold of the collection is checked then too.
+* `span_allocate` (no lock) takes the next cell of the run that is free: it writes the entry of the byte map and clears the cell (the cells
+  that were never used are 0 already: the run keeps the `zero_from` of the block). The entries of the cells of a run are written by its
+  thread only; the other threads do not read them, the collector does when the threads are stopped.
+* A collection ends all the runs (`epoch()` changes, the sweep gives the cells that were not used back and sets the cursors to the
+  beginning): a thread sees it at its next allocation and asks for a new run. The cells of a run that were not used are free (entry 0),
+  nothing marks them.
+* The objects of the classes of cells over 1 KB, the large ones, and every allocation when `APRIL_GC_STRESS=1` do not use runs.
+* The collection stays as it was: the thread that asks for a run (with the lock) collects, the others stop at their next safepoint (or when
+  they call the runtime). The allocation without the lock has no safepoint, so a thread is never stopped in the middle of it.
+* `april_native_new_object`, `new_array` and the allocator of the strings (`string_allocator`) try `alloc_fast` first and take the lock
+  only when the run is empty. The destructors that a collection queued run in the slow path (every thread has no run after a collection,
+  so the first allocation of each one is a slow one).
+* Single threaded programs do not use runs (the lock does nothing there, and the layout of the memory is the same as before); `APRIL_GC_SPANS=1`
+  makes the programs use them, to test them.
+
+8 threads that make strings (`"item " + k + " of " ...`, `ToUpper`, `Substring`): 5100 ms with the lock for each call, 2150 ms with the
+libfuncs `[Internal(ParallelSafe = true)]` and the lock in the allocator, **25 ms** with the runs (one thread: 120 ms).
+
 ## Not done, and why
 
 * **Generations / moving**: a young generation needs a write barrier in every command that stores a reference (the interpreter has many

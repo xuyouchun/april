@@ -2,7 +2,7 @@
 
 A project can embed files in the assembly that it makes, and the program reads them by a name
 (`System.Runtime.Resource`). The files need not be there when the program runs (the interpreter, the JIT and the
-executables of `april compile --native` all have them).
+executables of `april build --native` all have them).
 
 ## In the project
 

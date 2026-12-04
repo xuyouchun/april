@@ -118,4 +118,4 @@ array (`a[i]`, with the check of the index), with `p[i]` and with `*p++` (`p.Val
 | interpreter (5000 rounds) | 0.88 | 1.05 | 0.91 | |
 
 The pointers are not slower than the arrays, and in the JIT they are faster (no check of the index). The native executables
-are as slow as for the arrays: the optimization level of `april compile --native` does not change the time (to be seen).
+are as slow as for the arrays: the optimization level of `april build --native` does not change the time (to be seen).

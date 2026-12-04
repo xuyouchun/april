@@ -124,6 +124,15 @@ namespace X_ROOT_NS::modules::native {
         rtlib::set_gc_services(&services);
     }
 
+    // Whether the threads allocate from their own runs of cells (no lock for most of the objects): when the program has threads, or always
+    // when the environment says so (APRIL_GC_SPANS=1, to test the runs with the programs that have no thread).
+    static bool __spans_always = false;
+
+    static inline bool __spans_on()
+    {
+        return __spans_always || rtlib::thread_parallel.load(std::memory_order_relaxed);
+    }
+
 }   // namespace X_ROOT_NS::modules::native
 
 extern "C" {
@@ -131,6 +140,11 @@ extern "C" {
     void april_native_init(void * stack_base)
     {
         april_native_gc::init(stack_base);
+
+        {
+            const char * spans = std::getenv("APRIL_GC_SPANS");
+            X_ROOT_NS::modules::native::__spans_always = spans != nullptr && *spans == '1';
+        }
 
         // The arrays that the calls of C read are the ones of the native programs.
         X_ROOT_NS::modules::rtlib::set_native_array_layout(true);
@@ -166,8 +180,15 @@ extern "C" {
         // they hold no references, and the references to them point to their start.
         // The functions that make them do not take the lock of the runtime (rtlib::is_lock_free_libfunc): the allocation does.
         X_ROOT_NS::modules::rtlib::set_string_allocator([](uint64_t bytes) -> void * {
+            bool spans = X_ROOT_NS::modules::native::__spans_on();
+            if (spans)
+            {
+                if (void * p = april_native_gc::alloc_fast(bytes, false))
+                    return p;
+            }
+
             X_ROOT_NS::modules::rtlib::runtime_guard_t guard;
-            return april_native_gc::alloc(bytes, false);
+            return april_native_gc::alloc(bytes, false, spans);
         });
 
         // System.GC and WeakReference.
@@ -177,6 +198,20 @@ extern "C" {
     void * april_native_exception_slot()
     {
         return &X_ROOT_NS::modules::native::__tls_exception;
+    }
+
+    void april_native_set_args(int32_t argc, void * argv)
+    {
+        std::vector<std::string> arguments;
+        for (int32_t k = 0; k < argc; k++)
+            arguments.push_back(((char **)argv)[k]);
+
+        X_ROOT_NS::modules::rtlib::set_program_arguments(arguments);
+    }
+
+    int32_t april_native_exit_code()
+    {
+        return (int32_t)X_ROOT_NS::modules::rtlib::program_exit_code();
     }
 
     void april_native_shutdown()
@@ -328,12 +363,25 @@ extern "C" {
 
     void * april_native_new_object(uint64_t size, void * type)
     {
-        X_ROOT_NS::modules::rtlib::runtime_guard_t guard;
-
         // A header of 16 bytes keeps the objects aligned; the type is its last word.
         // An object without fields still owns a byte: a reference points to its payload, which
         // must not be the end of the block, or the collector takes it for the next block.
-        char * p = (char *)april_native_gc::alloc((size_t)(size > 0? size : 1) + 16, true);
+        size_t bytes = (size_t)(size > 0? size : 1) + 16;
+        bool spans = X_ROOT_NS::modules::native::__spans_on();
+
+        // The next cell of the run of the thread: no lock.
+        if (spans)
+        {
+            if (char * q = (char *)april_native_gc::alloc_fast(bytes, true))
+            {
+                *(void **)(q + 8) = type;
+                return q + 16;
+            }
+        }
+
+        X_ROOT_NS::modules::rtlib::runtime_guard_t guard;
+
+        char * p = (char *)april_native_gc::alloc(bytes, true, spans);
 
         *(void **)(p + 8) = type;
 
@@ -347,7 +395,8 @@ extern "C" {
     {
         X_ROOT_NS::modules::rtlib::runtime_guard_t guard;
 
-        char * p = (char *)april_native_gc::alloc((size_t)(size > 0? size : 1) + 16, true);
+        char * p = (char *)april_native_gc::alloc((size_t)(size > 0? size : 1) + 16, true,
+                                                  X_ROOT_NS::modules::native::__spans_on());
 
         *(void **)(p + 8) = type;
         april_native_gc::register_finalizer(p + 16, (void (*)(void *))finalizer);
@@ -360,8 +409,6 @@ extern "C" {
     void * april_native_new_array(int64_t element_size, int32_t dimension,
                                   const int32_t * lengths, void * type, int32_t has_refs)
     {
-        X_ROOT_NS::modules::rtlib::runtime_guard_t guard;
-
         int64_t total = 1;
         for (int32_t k = 0; k < dimension; k++)
         {
@@ -375,19 +422,33 @@ extern "C" {
         }
 
         size_t header = (16 + 4 * (size_t)dimension + 15) / 16 * 16;
-        char * p = (char *)april_native_gc::alloc(
-            header + (size_t)(total * element_size) + 1, has_refs != 0
-        );
+        size_t bytes = header + (size_t)(total * element_size) + 1;
+        bool spans = X_ROOT_NS::modules::native::__spans_on();
 
-        char * array = p + header;
-        *(void **)(array - 8) = type;
-        *(int32_t *)(array - 12) = dimension;
-        *(int32_t *)(array - 16) = (int32_t)total;
+        // The block that holds the type, the lengths and the elements.
+        auto finish = [&](char * p) -> void * {
+            char * array = p + header;
+            *(void **)(array - 8) = type;
+            *(int32_t *)(array - 12) = dimension;
+            *(int32_t *)(array - 16) = (int32_t)total;
 
-        int32_t * dims = (int32_t *)(array - 16 - 4 * (size_t)dimension);
-        for (int32_t k = 0; k < dimension; k++)
-            dims[k] = lengths[k];
+            int32_t * dims = (int32_t *)(array - 16 - 4 * (size_t)dimension);
+            for (int32_t k = 0; k < dimension; k++)
+                dims[k] = lengths[k];
 
+            return array;
+        };
+
+        // The next cell of the run of the thread: no lock.
+        if (spans)
+        {
+            if (char * q = (char *)april_native_gc::alloc_fast(bytes, has_refs != 0))
+                return finish(q);
+        }
+
+        X_ROOT_NS::modules::rtlib::runtime_guard_t guard;
+
+        void * array = finish((char *)april_native_gc::alloc(bytes, has_refs != 0, spans));
         april_native_gc::run_finalizers();
 
         return array;
@@ -513,7 +574,7 @@ extern "C" {
     void april_native_unhandled_exception(void * exception)
     {
         std::fputs("native: unhandled exception\n", stderr);
-        std::exit(1);
+        std::exit(70);
     }
 
     void * april_native_cast(void * object, void * key)

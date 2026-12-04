@@ -35,8 +35,8 @@ namespace X_ROOT_NS::modules::april {
     // April commands.
     X_ENUM(april_command_t)
 
-        // Compile.
-        compile,
+        // Build: sources, projects and solutions to assemblies (and a native executable).
+        build,
 
         // Run.
         run,
@@ -48,6 +48,24 @@ namespace X_ROOT_NS::modules::april {
         help,
 
     X_ENUM_END
+
+    ////////// ////////// ////////// ////////// /////////
+
+    // The exit codes of april (the one of a program that is run is its own).
+    constexpr int exit_ok       = 0;
+    constexpr int exit_failed   = 1;    // The build or the program failed.
+    constexpr int exit_usage    = 2;    // The command line is wrong.
+    constexpr int exit_internal = 3;    // The compiler failed (a bug).
+    constexpr int exit_uncaught = 70;   // The program ended with an exception that nothing caught (EX_SOFTWARE).
+
+    // How `april run` runs the program.
+    enum class run_mode_t
+    {
+        automatic,      // The JIT, else a native executable, else the interpreter.
+        interpret,      // The interpreter.
+        jit,            // The JIT: no other way when it cannot.
+        native,         // A native executable (clang): no other way when it cannot.
+    };
 
     ////////// ////////// ////////// ////////// /////////
 
@@ -224,8 +242,11 @@ namespace X_ROOT_NS::modules::april {
         // Constructor.
         april_options_t();
 
-        // Parses commands.
+        // Parses commands. Returns whether the command is to be executed; when it is not (the help was asked, or the command line is wrong)
+        // exit_code is what april ends with.
         bool parse(int argc, char ** argv);
+
+        int exit_code = exit_ok;
 
         // Shows help.
         void show_help(april_command_t command);
@@ -247,7 +268,7 @@ namespace X_ROOT_NS::modules::april {
             // The assembly to build or to run, when there is more than one executable.
             string_t                execute_assembly;
 
-            // `april compile --native`: builds a native executable, the output is its path.
+            // `april build --native`: builds a native executable, the output is its path.
             bool                    native = false;
 
             // Tells why a program is not run native, and the commands of the build.
@@ -267,8 +288,10 @@ namespace X_ROOT_NS::modules::april {
         // Running options: the program is built native, in the cache, and run.
         struct run_options_t : compile_options_t
         {
-            // Runs the program with the interpreter, not native.
-            bool interpret = false;
+            run_mode_t  mode = run_mode_t::automatic;
+
+            // What follows `--`: the arguments of the program.
+            std::vector<string_t>   program_args;
         };
 
         //-------- ---------- ---------- ---------- ----------
@@ -301,8 +324,14 @@ namespace X_ROOT_NS::modules::april {
         // Parses running options.
         bool __parse_run(__cmdline_parser_t & parser, int argc, char ** argv);
 
-        // Parses compling options.
-        bool __parse_compile(__cmdline_parser_t & parser, int argc, char ** argv);
+        // Parses building options.
+        bool __parse_build(__cmdline_parser_t & parser, int argc, char ** argv);
+
+        // The arguments of the program, that follow `--`.
+        std::vector<std::string> __program_args;
+
+        // Parses the arguments with the parser. Returns whether to go on; when not, the help was shown (exit_code 0) or the arguments are wrong (exit_usage).
+        bool __check_parse(__cmdline_parser_t & parser, int argc, char ** argv);
 
         // Parses helping options.
         bool __parse_help(__cmdline_parser_t & parser, int argc, char ** argv);
@@ -343,14 +372,14 @@ namespace X_ROOT_NS::modules::april {
 
         typedef april_options_t __t;
 
-        // Executes compiling command.
-        bool __execute_compile(const __t::compile_options_t & options);
+        // Executes building command.
+        bool __execute_build(const __t::compile_options_t & options);
 
         // Executes running command.
         bool __execute_run(const __t::run_options_t & options);
 
         // Executes helping command.
-        void __execute_help(const __t::help_options_t & options);
+        bool __execute_help(const __t::help_options_t & options);
     };
 
     ////////// ////////// ////////// ////////// /////////

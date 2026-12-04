@@ -60,7 +60,7 @@ namespace X_ROOT_NS::modules::core {
 
         // Entry point prototype mistake: should no return type.
         X_D(entry_point_prototype_mistake__should_no_return_type,
-                                    _T("the entry point method cannot have a return type"))
+                                    _T("the entry point method can return void, Int32 (the exit code), Task, but not another type"))
 
         // Entry point prototype mistake: should not a generic method.
         X_D(entry_point_prototype_mistake__should_not_generic,
@@ -68,7 +68,7 @@ namespace X_ROOT_NS::modules::core {
 
         // Entry point prototype mistake: should no param.
         X_D(entry_point_prototype_mistake__should_no_params,
-                                    _T("the entry point method cannot have parameters"))
+                                    _T("the entry point method can have no parameters, or only String[] args"))
 
         // Entry point prototype mistake: should be public and static.
         X_D(entry_point_prototype_mistake__should_be_public_static,

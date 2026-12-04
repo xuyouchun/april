@@ -79,6 +79,39 @@ public static class Environment
         return result;
     }
 
+    // The command line of the program: its name, then its arguments (the ones after `--` in `april run`).
+    public static String[] GetCommandLineArgs()
+    {
+        Int32 count = Internal.Environment_ArgumentCount();
+        String[] words = new String[count];
+
+        for (Int32 k = 0; k < count; k++)
+            words[k] = Internal.Environment_GetArgument(k) ?? "";
+
+        return words;
+    }
+
+    // The arguments of the program, without its name: what Main(String[] args) gets.
+    public static String[] GetProgramArguments()
+    {
+        Int32 count = Internal.Environment_ArgumentCount();
+        if (count < 1)
+            return new String[0];
+
+        String[] words = new String[count - 1];
+        for (Int32 k = 1; k < count; k++)
+            words[k - 1] = Internal.Environment_GetArgument(k) ?? "";
+
+        return words;
+    }
+
+    // The exit code of the process when the program ends (the result of Main sets it).
+    public static Int32 ExitCode
+    {
+        get { return Internal.Environment_GetExitCode(); }
+        set { Internal.Environment_SetExitCode(value); }
+    }
+
     // Ends the process with the code (the files that are open and the output are flushed by the system).
     public static Void Exit(Int32 exitCode)
     {

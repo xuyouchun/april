@@ -201,7 +201,7 @@ else()
 endif()
 
 # The toolchain that is bundled (Windows): ld.lld and a small sysroot next to april, so that
-# `april compile --native` links the object file of the JIT library without a compiler.
+# `april build --native` links the object file of the JIT library without a compiler.
 # <bin>/native/lib is searched by modules/native/driver.cpp.
 if(WIN32 AND LLVM_FOUND)
     get_filename_component(__clang_root "${LLVM_TOOLS_BINARY_DIR}/.." ABSOLUTE)

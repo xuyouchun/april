@@ -1,6 +1,7 @@
 
 #include <april.h>
 #include "util.h"
+#include <rtlib.h>
 
 #include <algorithm>
 #include <cstdlib>
@@ -244,7 +245,7 @@ namespace X_ROOT_NS::modules::april {
 
             std::error_code ec;
             std::filesystem::path path = std::filesystem::absolute(std::filesystem::path(ca->get_assembly_path().string()), ec);
-            std::cout << "compile: built " << path.lexically_normal().string() << std::endl;
+            std::cout << "built " << path.lexically_normal().string() << std::endl;
         }
 
         return true;
@@ -626,17 +627,24 @@ namespace X_ROOT_NS::modules::april {
     }
 
     // Runs the program.
-    bool april_xcompiler_t::run(bool interpret)
+    bool april_xcompiler_t::run(run_mode_t mode, const std::vector<std::string> & args)
     {
         __build_t build;
         if (!__prepare_build(build))
             return false;
 
-        if (!interpret)
-        {
-            std::string exe;
+        if (mode == run_mode_t::interpret)
+            return __run_interpreter(build, args);
 
-            try
+        // --jit and --native name the way: when it cannot be taken the program is not run, the interpreter is not
+        // a replacement of them.
+        bool strict = mode != run_mode_t::automatic;
+        bool interpret = false;
+        std::string exe;
+
+        try
+        {
+            if (mode != run_mode_t::native)
             {
                 // The JIT: the program is run in this process.
                 std::string reason;
@@ -649,7 +657,7 @@ namespace X_ROOT_NS::modules::april {
                     int code = 0;
                     std::string error;
 
-                    if (jit->run(object, code, error))
+                    if (jit->run(object, code, error, args))
                     {
                         if (code != 0)
                             std::exit(code);
@@ -660,44 +668,57 @@ namespace X_ROOT_NS::modules::april {
                     throw native::driver_error_t(error);
                 }
 
+                if (mode == run_mode_t::jit)
+                    throw native::driver_error_t("no JIT: " + reason);
+
                 if (__options.verbose)
                     std::cerr << "native: no JIT: " << reason << std::endl;
-
-                exe = __native_executable(build);
             }
-            catch (const logic_error_t<native::native_error_code_t> & e)
+
+            exe = __native_executable(build);
+        }
+        catch (const logic_error_t<native::native_error_code_t> & e)
+        {
+            if (strict)
             {
-                // The output of the program is its own: tell why only when it is asked.
-                if (__options.verbose)
-                {
-                    std::wcerr << _T("native: ") << e.get_message()
-                               << _T("; the program is run with the interpreter") << std::endl;
-                }
-
-                interpret = true;
+                std::wcerr << _T("native: error: ") << e.get_message() << std::endl;
+                return false;
             }
-            catch (const native::driver_error_t & e)
+
+            // The output of the program is its own: tell why only when it is asked.
+            if (__options.verbose)
             {
-                if (__options.verbose)
-                {
-                    std::cerr << "native: " << e.what()
-                              << "; the program is run with the interpreter" << std::endl;
-                }
-
-                interpret = true;
+                std::wcerr << _T("native: ") << e.get_message()
+                           << _T("; the program is run with the interpreter") << std::endl;
             }
 
-            if (!interpret)
+            interpret = true;
+        }
+        catch (const native::driver_error_t & e)
+        {
+            if (strict)
             {
-                int code = native::run_executable(exe);
-                if (code != 0)
-                    std::exit(code);
-
-                return true;
+                std::cerr << "native: error: " << e.what() << std::endl;
+                return false;
             }
+
+            if (__options.verbose)
+            {
+                std::cerr << "native: " << e.what()
+                          << "; the program is run with the interpreter" << std::endl;
+            }
+
+            interpret = true;
         }
 
-        return __run_interpreter(build);
+        if (interpret)
+            return __run_interpreter(build, args);
+
+        int code = native::run_executable(exe, args);
+        if (code != 0)
+            std::exit(code);
+
+        return true;
     }
 
     // Compiles, and builds a native executable.
@@ -762,8 +783,16 @@ namespace X_ROOT_NS::modules::april {
     }
 
     // Runs the main assembly of the build with the interpreter.
-    bool april_xcompiler_t::__run_interpreter(const __build_t & build)
+    bool april_xcompiler_t::__run_interpreter(const __build_t & build, const std::vector<std::string> & args)
     {
+        // The command line of the program: its name, then its arguments.
+        {
+            std::vector<std::string> words = { "program" };
+            words.insert(words.end(), args.begin(), args.end());
+
+            rtlib::set_program_arguments(words);
+        }
+
         __rt_assembly_provider_t provider(build.main);
 
         for (auto & assembly : build.assemblies)
@@ -777,7 +806,22 @@ namespace X_ROOT_NS::modules::april {
                 : create_gc_heap(&__xheap);
 
         rt_context_t rt_ctx(&__xheap, heap, &provider);
-        return exec::execute(rt_ctx);
+        if (!exec::execute(rt_ctx))
+        {
+            // An exception that nothing caught.
+            std::cout.flush();
+            std::exit(exit_uncaught);
+        }
+
+        // The result of Main (Environment.ExitCode) is the exit code.
+        int code = rtlib::program_exit_code();
+        if (code != 0)
+        {
+            std::cout.flush();
+            std::exit(code);
+        }
+
+        return true;
     }
 
     // Determines the compile type.

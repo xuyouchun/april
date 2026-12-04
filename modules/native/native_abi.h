@@ -11,6 +11,8 @@
 // Symbol names, used by the code generator.
 #define APRIL_NATIVE_SYM_INIT           "april_native_init"
 #define APRIL_NATIVE_SYM_SHUTDOWN       "april_native_shutdown"
+#define APRIL_NATIVE_SYM_SET_ARGS       "april_native_set_args"
+#define APRIL_NATIVE_SYM_EXIT_CODE      "april_native_exit_code"
 #define APRIL_NATIVE_SYM_FIND_LIBFUNC   "april_native_find_libfunc"
 #define APRIL_NATIVE_SYM_INVOKE         "april_native_invoke"
 #define APRIL_NATIVE_SYM_INVOKE_FREE    "april_native_invoke_free"
@@ -102,6 +104,12 @@ extern "C" {
 
     // Releases the native runtime; called after the entry point returned.
     void april_native_shutdown();
+
+    // The command line of the program (the arguments of `main`), called before the entry point.
+    void april_native_set_args(int32_t argc, void * argv);
+
+    // The exit code of the program: `main` returns it.
+    int32_t april_native_exit_code();
 
     // Finds the runtime library function (rtlib) with the specified name, e.g.
     // "Console_WriteStringLine"; returns nullptr if there is none.

@@ -1,7 +1,7 @@
 #! /usr/bin/python
 
 # Tests of the native back end: every test program is built to an executable with
-# `april compile --native`, run, and its output compared with the EXPECT block, like
+# `april build --native`, run, and its output compared with the EXPECT block, like
 # the interpreter tests do.
 #
 # Programs that use something the back end does not support yet are reported as xfail
@@ -131,7 +131,7 @@ def _build(code_file, tmp_path, tools):
     # The executable is written to the directory of the test.
     exe_path = tmp_path / ("program.exe" if sys.platform == "win32" else "program")
     result = subprocess.run(
-        [april, "compile", "--native", "--clang", clang, "--libs", libs, "-o", str(exe_path),
+        [april, "build", "--native", "--clang", clang, "--libs", libs, "-o", str(exe_path),
          source],
         cwd=str(tmp_path), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         universal_newlines=True, errors="replace")
@@ -143,7 +143,7 @@ def _build(code_file, tmp_path, tools):
         first = [l for l in log.splitlines() if l.startswith("native:")][-1]
         pytest.xfail(re.sub(r" \[.*\]$", "", first))
 
-    assert result.returncode == 0, "april compile --native failed:\n" + log
+    assert result.returncode == 0, "april build --native failed:\n" + log
     assert exe_path.is_file(), "no executable was built:\n" + log
 
     return source, exe_path

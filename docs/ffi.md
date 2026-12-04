@@ -58,7 +58,7 @@ the objects are pinned, when a collector that moves them is made). The thread is
 
 ## The programs that are made as native executables
 
-`april compile --native` links the static `libffi.a` (it is next to the other libraries of the programs, `bin/native/lib`); a program that has `[DllImport]`
+`april build --native` links the static `libffi.a` (it is next to the other libraries of the programs, `bin/native/lib`); a program that has `[DllImport]`
 finds its libraries when it runs, as the interpreter does (`APRIL_LIB_PATH`, the directory of the program ...).
 
 ## BLAS and LAPACK

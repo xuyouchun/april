@@ -60,8 +60,14 @@ namespace april_native_gc {
 
     // Allocates a zeroed block of `size` bytes, which lives while an address inside it
     // can be found from the roots. `has_refs` is false for blocks that hold no addresses.
-    // May collect.
-    void * alloc(size_t size, bool has_refs);
+    // May collect. With `spans` the objects of the thread are taken from its own run of cells: the run is made here (the caller holds the
+    // lock of the runtime), the next objects are taken by alloc_fast without it.
+    void * alloc(size_t size, bool has_refs, bool spans = false);
+
+    // Allocates from the run of cells of the thread, with no lock: the same as alloc, but it does not collect and does not make the run;
+    // nullptr when the thread has no cell left (the caller calls alloc, with the lock, `spans` true). The threads call it while they run
+    // the code of the program: a collection waits for them to stop.
+    void * alloc_fast(size_t size, bool has_refs);
 
 }   // namespace april_native_gc
 

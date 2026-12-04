@@ -288,6 +288,120 @@ namespace april_gc {
         }
     }
 
+    bool gc_space_t::span_class_of(size_t extern_size, size_t size, size_t * size_class)
+    {
+        if (size == 0)
+            size = 1;
+
+        size_t cell_size = (extern_size + size + granule_size - 1) & ~(granule_size - 1);
+        if (cell_size > span_max_cell || extern_size > max_small_extern)
+            return false;
+
+        *size_class = __size_class_of(cell_size);
+        return true;
+    }
+
+    bool gc_space_t::reserve_span(span_t & span, size_t extern_size, size_t size, bool atomic)
+    {
+        size_t size_class;
+        if (__params.stress || !span_class_of(extern_size, size, &size_class))
+            return false;
+
+        if (__allocated_since_gc >= __threshold)
+            request_collect();
+
+        block_t *& current = __current[atomic][size_class];
+
+        for (int attempt = 0; ; )
+        {
+            if (current != nullptr)
+            {
+                block_t * block = current;
+
+                if (block->cursor < block->cell_count)
+                {
+                    uint32_t first = block->cursor;
+                    uint32_t want = (uint32_t)std::max<size_t>(1, span_bytes / block->cell_size);
+                    uint32_t last = (uint32_t)std::min<size_t>(block->cell_count, (size_t)first + want);
+
+                    span.block      = block;
+                    span.next       = first;
+                    span.end        = last;
+                    span.zero_from  = block->zero_from;
+                    span.epoch      = __epoch.load(std::memory_order_relaxed);
+
+                    // The cells that were never used are 0: the thread does not clear them. The cells of the run that it does not use
+                    // are 0 too; they are before zero_from from now on, so they are cleared when they are used later (no harm).
+                    block->cursor = last;
+                    if (block->zero_from < last)
+                        block->zero_from = last;
+
+                    size_t counted = (size_t)(last - first) * block->cell_size;
+                    __allocated_since_gc += counted;
+                    __in_use += counted;
+
+                    return true;
+                }
+
+                current = nullptr;
+            }
+
+            block_t *& head = __head[atomic][size_class];
+            if (head != nullptr)
+            {
+                current = head;
+                head = head->next;
+                current->next = nullptr;
+                continue;
+            }
+
+            current = __new_block(size_class, atomic);
+            if (current == nullptr)
+            {
+                // The space is full: a collection may free blocks.
+                if (attempt++ > 0)
+                    out_of_memory();
+
+                request_collect();
+            }
+        }
+    }
+
+    void * gc_space_t::span_allocate(span_t & span, size_t extern_size)
+    {
+        block_t * block = span.block;
+        if (block == nullptr)
+            return nullptr;
+
+        // A collection swept the block (the cells of the run are free again, the cursor is back): the run is not the thread's any more.
+        if (span.epoch != __epoch.load(std::memory_order_relaxed))
+        {
+            span.block = nullptr;
+            return nullptr;
+        }
+
+        const size_t stride = block->cell_size / granule_size;
+        byte_t * e = block->byte_map + block->first_cell_granule + (size_t)span.next * stride;
+
+        for (uint32_t index = span.next; index < span.end; index++, e += stride)
+        {
+            if ((*e & used_mask) != 0)
+                continue;
+
+            *e = (byte_t)(1 + extern_size / 8);
+            span.next = index + 1;
+
+            byte_t * cell = block->cell_at(index);
+            if (index < span.zero_from)
+                std::memset(cell, 0, block->cell_size);
+
+            return cell + extern_size;
+        }
+
+        span.next = span.end;
+        return nullptr;
+    }
+
     block_t * gc_space_t::__new_block(size_t size_class, bool atomic)
     {
         size_t index;
@@ -733,6 +847,8 @@ namespace april_gc {
         __total_collected += collected;
         if (mark_us + sweep_us > __max_pause_us)
             __max_pause_us = mark_us + sweep_us;
+
+        __epoch.fetch_add(1, std::memory_order_relaxed);
 
         __allocated_since_gc = 0;
         __threshold = std::max(

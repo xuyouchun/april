@@ -98,9 +98,9 @@ namespace X_ROOT_NS::modules::april {
         bool compile_native();
 
         // Runs the program: it is built, native, in the directory of the builds, and it is
-        // built again only when the sources (or the compiler) have changed. It is run with
-        // the interpreter if `interpret` is true, or when it cannot be built native.
-        bool run(bool interpret = false);
+        // built again only when the sources (or the compiler) have changed. By default it
+        // is run with the JIT, else native, else with the interpreter; the modes jit, native and interpret take their way only.
+        bool run(run_mode_t mode = run_mode_t::automatic, const std::vector<std::string> & args = { });
 
         X_TO_STRING_IMPL(_T("april_xcompiler_t"))
 
@@ -185,7 +185,7 @@ namespace X_ROOT_NS::modules::april {
         std::string __native_object(const __build_t & build, native::jit_backend_t * jit);
 
         // Runs the main assembly of the build with the interpreter.
-        bool __run_interpreter(const __build_t & build);
+        bool __run_interpreter(const __build_t & build, const std::vector<std::string> & args);
 
         // Memory manager.
         xheap_t __xheap;

@@ -3622,6 +3622,10 @@ namespace X_ROOT_NS::modules::compile {
 
         // Makes the state machine of a method that returns a task and has await expressions.
         void __lower_async(ast_walk_context_t & context, method_ast_node_t * method, int id);
+
+        // Makes the entry point that the runtime calls (no params, no result) for an entry point that has the params String[] args
+        // and/or returns Int32: it calls the method of the user with the arguments of the program and keeps the result as the exit code.
+        void __lower_entry_point(ast_walk_context_t & context, method_ast_node_t * method);
     };
 
     ////////// ////////// ////////// ////////// //////////

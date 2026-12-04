@@ -10,7 +10,7 @@ using System.ScientificComputing;
 using System.ScientificComputing.LinearAlgebra;
 ```
 
-Build it with `april compile core_lib/System.ScientificComputing/ScientificComputing.solution -o <folder>` (the assembly is named by the project), and give the
+Build it with `april build core_lib/System.ScientificComputing/ScientificComputing.solution -o <folder>` (the assembly is named by the project), and give the
 `.apl` to the program: `april run prog.cs <folder>/System.ScientificComputing.apl`. The tests (`test/unittest/core_lib/System.ScientificComputing/`, `test_scientific.py`) do it.
 
 The root namespace is the name of the assembly: `System.ScientificComputing` has `NDArray<T>`, `Vec<T, N>`, `Mat<T, R, C>`; `.LinearAlgebra` has `Linalg` and `LU<T>`.
@@ -144,7 +144,7 @@ are read are one after the other), in blocks of 64 rows so that they stay in the
 (`Kernels.Binary`, `BinaryScalar`: blocks of items, from 131072 items) and the product of a sparse matrix with a vector (blocks of rows, from 131072 items of the matrix); their results
 do not depend on the blocks. The transforms of the rows and of the columns of a 2D transform (`Fft.Forward2D`, `Inverse2D`) are parallel loops too, from 16384 items. The functions of the
 numbers (`Math.Sin`, `Math.Sqrt` ...) are not calls of the runtime in a native program (the instructions of the processor and the functions of the C library: a call of the
-runtime takes the lock of the runtime, one thread at a time), so a parallel loop can call them; the creation of objects and the other functions of the runtime still take it.
+runtime takes the lock of the runtime, one thread at a time), so a parallel loop can call them; the creation of objects and strings is done from a run of cells of the thread, without the lock (see gc.md), and the functions of the runtime that use its tables (the reflection, the console, the files) still take it.
 In the interpreter one thread runs at a time: a parallel loop gives no gain there.
 
 ## Complex

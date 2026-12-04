@@ -1,6 +1,7 @@
 #include <rtlib.h>
 #include <thread_manager.h>
 
+#include <atomic>
 #include <cstdio>
 #include <cerrno>
 #include <chrono>
@@ -710,6 +711,59 @@ namespace X_ROOT_NS::modules::rtlib {
         #endif
 
         ctx.return_<int32_t>(result == 0? 0 : -1);
+    }
+
+    namespace
+    {
+        // The command line of the program, and the exit code that it set.
+        std::vector<std::string>    __program_arguments;
+        std::atomic<int>            __exit_code { 0 };
+
+        struct __int32_args_t
+        {
+            rint32_t    value;
+        };
+    }
+
+    void set_program_arguments(const std::vector<std::string> & arguments)
+    {
+        __program_arguments = arguments;
+    }
+
+    int program_exit_code()
+    {
+        return __exit_code.load();
+    }
+
+    // Environment_ArgumentCount(): the count of the words of the command line (the first is the name of the program).
+    void environment_argument_count(rtlib_context_t & ctx)
+    {
+        ctx.return_<int32_t>((int32_t)__program_arguments.size());
+    }
+
+    // Environment_GetArgument(index): a word of the command line.
+    void environment_get_argument(rtlib_context_t & ctx)
+    {
+        int32_t index = (int32_t)*ctx.args<__int32_args_t>()->value;
+
+        if (index < 0 || (size_t)index >= __program_arguments.size())
+        {
+            ctx.return_<const rt_char_t *>(nullptr);
+            return;
+        }
+
+        ctx.return_<const rt_char_t *>(__string_of(fs::path(__program_arguments[(size_t)index]).wstring()));
+    }
+
+    // Environment_SetExitCode(code), Environment_GetExitCode(): the exit code of the process.
+    void environment_set_exit_code(rtlib_context_t & ctx)
+    {
+        __exit_code.store((int)*ctx.args<__int32_args_t>()->value);
+    }
+
+    void environment_get_exit_code(rtlib_context_t & ctx)
+    {
+        ctx.return_<int32_t>((int32_t)__exit_code.load());
     }
 
     // Environment_Exit(code): ends the process.

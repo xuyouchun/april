@@ -11,8 +11,8 @@ namespace X_ROOT_NS::modules::april {
     // April commands.
     X_ENUM_INFO(april_command_t)
 
-        // Compile command.
-        X_C(compile,        _T("compile"))
+        // Build command.
+        X_C(build,          _T("build"))
 
         // Run command.
         X_C(run,            _T("run"))
@@ -145,29 +145,33 @@ namespace X_ROOT_NS::modules::april {
         // Empty.
     }
 
-    const string_t __help_message = _T("                                    \n\
-April is a tool for managing April source code.                             \n\
-                                                                            \n\
-Usage:                                                                      \n\
-                                                                            \n\
-        april command [arguments]                                           \n\
-                                                                            \n\
-The commands are:                                                           \n\
-                                                                            \n\
-        build       compile packages and dependencies                       \n\
-        compile     compile sources, projects and solutions; --native: make an\n\
-                    executable                                              \n\
-        run         build the program (native, cached) and run it           \n\
-        version     print April version                                     \n\
-                                                                            \n\
-Use \"april help [command] ...\" for more information about a command.      \n\
-");
+    const string_t __help_message =
+        _T("April is a tool for managing April source code.\n")
+        _T("\n")
+        _T("Usage:\n")
+        _T("\n")
+        _T("        april <command> [options] [arguments]\n")
+        _T("\n")
+        _T("The commands are:\n")
+        _T("\n")
+        _T("        build       compile sources, projects and solutions to assemblies; --native: make an\n")
+        _T("                    executable\n")
+        _T("        run         build the program (cached) and run it; --jit, --native, --interpret\n")
+        _T("        version     print April version\n")
+        _T("        help        print the help of a command\n")
+        _T("\n")
+        _T("The options:\n")
+        _T("\n")
+        _T("        -h, --help      print this message (after a command: the options of it)\n")
+        _T("        -V, --version   print April version\n")
+        _T("\n")
+        _T("Use \"april help <command>\" for more information about a command.\n");
 
     // Converts to april command.
     static april_command_t __to_april_command(const char_t * cmd)
     {
-        if (al::equals(cmd, _T("compile")))
-            return april_command_t::compile;
+        if (al::equals(cmd, _T("build")))
+            return april_command_t::build;
 
         if (al::equals(cmd, _T("run")))
             return april_command_t::run;
@@ -213,9 +217,18 @@ Use \"april help [command] ...\" for more information about a command.      \n\
         return true;
     }
 
+    // Reports a mistake of the command line: to the standard error stream.
+    static void __report_usage_error(const string_t & message)
+    {
+        std::wcerr << _T("ERROR: ") << message << std::endl;
+    }
+
     // Parses arguments.
     bool april_options_t::parse(int argc, char ** argv)
     {
+        exit_code = exit_ok;
+        __program_args.clear();
+
         if (argc == 1)
         {
             show_help();
@@ -225,33 +238,65 @@ Use \"april help [command] ...\" for more information about a command.      \n\
         _A(argc >= 2);
 
         char * commandStr = argv[1];
+
+        if (std::strcmp(commandStr, "-h") == 0 || std::strcmp(commandStr, "--help") == 0)
+        {
+            show_help();
+            return false;
+        }
+
+        if (std::strcmp(commandStr, "-V") == 0 || std::strcmp(commandStr, "--version") == 0)
+        {
+            this->command = april_command_t::version;
+            return true;
+        }
+
         this->command = __to_april_command(commandStr);
 
         if (this->command == april_command_t::__unknown__)
         {
             char * s_cmd = argv[1];
 
-            if (__maybe_command(s_cmd))
-                std::cout << "ERROR: unknown command " << s_cmd << std::endl;
+            if (std::strcmp(s_cmd, "compile") == 0)
+                std::cerr << "ERROR: the command compile was renamed to build" << std::endl;
+            else if (__maybe_command(s_cmd))
+                std::cerr << "ERROR: unknown command " << s_cmd << std::endl;
             else
-                std::cout << "ERROR: command missing" << std::endl;
+                std::cerr << "ERROR: command missing" << std::endl;
 
-            show_help();
+            std::wcerr << std::endl << __help_message << std::endl;
+            exit_code = exit_usage;
             return false;
         }
-
-        __cmdline_parser_t parser;
 
         argc -= 1;
         argv += 1;
 
-        if (!__parse(this->command, parser, argc, argv))
+        // What follows `--` is for the program: the parser does not see it.
+        bool separated = false;
+        for (int k = 1; k < argc; k++)
         {
-            std::cout << parser.usage().c_str() << std::endl;
+            if (std::strcmp(argv[k], "--") == 0)
+            {
+                separated = true;
+
+                for (int j = k + 1; j < argc; j++)
+                    __program_args.push_back(argv[j]);
+
+                argc = k;
+                break;
+            }
+        }
+
+        if (separated && this->command != april_command_t::run)
+        {
+            __report_usage_error(_T("the arguments of a program follow \"--\" in \"april run\" only"));
+            exit_code = exit_usage;
             return false;
         }
 
-        return true;
+        __cmdline_parser_t parser;
+        return __parse(this->command, parser, argc, argv);
     }
 
     // Shows help.
@@ -276,7 +321,8 @@ Use \"april help [command] ...\" for more information about a command.      \n\
     bool april_options_t::__parse(april_command_t command, __cmdline_parser_t & parser,
                                                             int argc, char ** argv)
     {
-        _A(argc >= 1);
+        // argc is 0 when only the options are wanted (the help of the command).
+        _A(argc >= 0);
 
         string_t program_name = _F(_T("april %1%"), command);
         parser.set_program_name(string_convert<char_t, char>(program_name));
@@ -286,8 +332,8 @@ Use \"april help [command] ...\" for more information about a command.      \n\
             case april_command_t::run:
                 return __parse_run(parser, argc, argv);
 
-            case april_command_t::compile:
-                return __parse_compile(parser, argc, argv);
+            case april_command_t::build:
+                return __parse_build(parser, argc, argv);
 
             case april_command_t::help:
                 return __parse_help(parser, argc, argv);
@@ -300,32 +346,73 @@ Use \"april help [command] ...\" for more information about a command.      \n\
         }
     }
 
+    // Parses the arguments with the parser.
+    bool april_options_t::__check_parse(__cmdline_parser_t & parser, int argc, char ** argv)
+    {
+        if (!parser.parse(argc, argv))
+        {
+            std::cerr << "ERROR: " << parser.error() << std::endl << std::endl << parser.usage();
+            exit_code = exit_usage;
+            return false;
+        }
+
+        if (parser.exist("help"))
+        {
+            std::cout << parser.usage();
+            exit_code = exit_ok;
+            return false;
+        }
+
+        return true;
+    }
+
     // Parses running command.
     bool april_options_t::__parse_run(__cmdline_parser_t & parser, int argc, char ** argv)
     {
         __init_compile_parser(parser);
-        parser.add("interpret", 'i', "run with the interpreter, not native");
+        parser.add("interpret", 'i', "run with the interpreter");
+        parser.add("jit", 'j', "run with the JIT, in this process; no other way when it cannot");
+        parser.add("native", 'n', "build a native executable (clang) and run it; no other way when it cannot");
+        parser.footer("files ... [-- arguments of the program]");
 
         if (argc == 0)
             return true;
 
-        parser.parse_check(argc, argv);
+        if (!__check_parse(parser, argc, argv))
+            return false;
 
         run_options_t & options = init_options<run_options_t>();
-        options.interpret = parser.exist("interpret");
+
+        int modes = (int)parser.exist("interpret") + (int)parser.exist("jit") + (int)parser.exist("native");
+        if (modes > 1)
+        {
+            __report_usage_error(_T("--interpret, --jit and --native cannot be used together"));
+            exit_code = exit_usage;
+            return false;
+        }
+
+        if (parser.exist("interpret"))
+            options.mode = run_mode_t::interpret;
+        else if (parser.exist("jit"))
+            options.mode = run_mode_t::jit;
+        else if (parser.exist("native"))
+            options.mode = run_mode_t::native;
+
+        __copy_strings(__program_args, options.program_args);
 
         return __read_compile_options(parser, options);
     }
 
-    // Parses compiling command.
-    bool april_options_t::__parse_compile(__cmdline_parser_t & parser, int argc, char ** argv)
+    // Parses building command.
+    bool april_options_t::__parse_build(__cmdline_parser_t & parser, int argc, char ** argv)
     {
         __init_compile_parser(parser);
 
         if (argc == 0)
             return true;
 
-        parser.parse_check(argc, argv);
+        if (!__check_parse(parser, argc, argv))
+            return false;
 
         compile_options_t & options = init_options<compile_options_t>();
         return __read_compile_options(parser, options);
@@ -334,6 +421,7 @@ Use \"april help [command] ...\" for more information about a command.      \n\
     // Parses helping command.
     bool april_options_t::__parse_help(__cmdline_parser_t & parser, int argc, char ** argv)
     {
+        parser.add("help", 'h', "print this message");
         parser.footer(string_convert<char_t, char>(
             _F(_T("<command: %1%>"), __all_commands())
         ));
@@ -341,17 +429,20 @@ Use \"april help [command] ...\" for more information about a command.      \n\
         if (argc == 0)
             return true;
 
-        parser.parse_check(argc, argv);
+        if (!__check_parse(parser, argc, argv))
+            return false;
 
+        // `april help`: the commands.
         if (parser.rest().empty())
         {
-            std::wcout << _T("command missing") << std::endl;
+            show_help();
             return false;
         }
 
         if (parser.rest().size() > 1)
         {
-            std::wcout << _T("multipy commands") << std::endl;
+            __report_usage_error(_T("only one command can be asked about"));
+            exit_code = exit_usage;
             return false;
         }
 
@@ -370,12 +461,13 @@ Use \"april help [command] ...\" for more information about a command.      \n\
     // Initialize compile parser.
     void april_options_t::__init_compile_parser(__cmdline_parser_t & parser)
     {
+        parser.add("help", 'h', "print this message");
         parser.footer("files ...");
-        parser.add<int>("optimize", 'O', "optimize level, <0|1|2|3|4>", false, 0);
+        parser.add<int>("optimize", 'O', "optimize level, <0|1|2|3>", false, 0);
         parser.add<std::string>("execute", 'e', "execute assembly name", false, "");
 
         // The compiler makes the assemblies in a directory, and the native executable.
-        if (this->command == april_command_t::compile)
+        if (this->command == april_command_t::build)
         {
             parser.add<std::string>("output", 'o',
                         "output directory, or the executable with --native", false, "");
@@ -408,18 +500,24 @@ Use \"april help [command] ...\" for more information about a command.      \n\
         options.native_clang     = __read_string(parser, "clang");
         options.native_libs      = __read_string(parser, "libs");
 
-        if (this->command == april_command_t::compile)
+        if (this->command == april_command_t::build)
         {
             options.output_path = __read_string(parser, "output");
             options.native      = parser.exist("native");
         }
 
         if (!(options.optimize >= 0 && options.optimize <= 3))
-            throw _ED(april_error_code_t::optimize_argument_error, options.optimize);
+        {
+            __report_usage_error(_F(_T("--optimize argument error, should in range 0-3, but '%1%' specified"),
+                                    options.optimize));
+            exit_code = exit_usage;
+            return false;
+        }
 
         if (options.files.empty())
         {
-            _P(_T("source files missing"));
+            __report_usage_error(_T("source files missing"));
+            exit_code = exit_usage;
             return false;
         }
 
@@ -448,15 +546,14 @@ Use \"april help [command] ...\" for more information about a command.      \n\
     {
         switch (__options.command)
         {
-            case april_command_t::compile:
-                return __execute_compile(__options.get<__t::compile_options_t>());
+            case april_command_t::build:
+                return __execute_build(__options.get<__t::compile_options_t>());
 
             case april_command_t::run:
                 return __execute_run(__options.get<__t::run_options_t>());
 
             case april_command_t::help:
-                __execute_help(__options.get<__t::help_options_t>());
-                break;
+                return __execute_help(__options.get<__t::help_options_t>());
 
             case april_command_t::version:
                 std::wcout << _T("April version: ") << JC_VERSION << std::endl;
@@ -469,8 +566,8 @@ Use \"april help [command] ...\" for more information about a command.      \n\
         return true;
     }
 
-    // Executes compile command.
-    bool april_t::__execute_compile(const __t::compile_options_t & options)
+    // Executes build command.
+    bool april_t::__execute_build(const __t::compile_options_t & options)
     {
         if (options.native)
             return april_xcompiler_t(options).compile_native();
@@ -481,21 +578,28 @@ Use \"april help [command] ...\" for more information about a command.      \n\
     // Executes run command.
     bool april_t::__execute_run(const __t::run_options_t & options)
     {
-        return april_xcompiler_t(options).run(options.interpret);
+        std::vector<std::string> args;
+        for (const string_t & arg : options.program_args)
+            args.push_back(string_convert<char_t, char>(arg));
+
+        return april_xcompiler_t(options).run(options.mode, args);
     }
 
     // Executes help command.
-    void april_t::__execute_help(const __t::help_options_t & options)
+    bool april_t::__execute_help(const __t::help_options_t & options)
     {
         april_command_t command = __to_april_command(options.sub_command.c_str());
         if (command == april_command_t::__unknown__)
         {
-            _PF(_T("unknown command %1%"), options.sub_command);
-            __options.show_help();
-            return;
+            __report_usage_error(_F(_T("unknown command %1%"), options.sub_command));
+            std::wcerr << std::endl << __help_message << std::endl;
+
+            __options.exit_code = exit_usage;
+            return false;
         }
 
         __options.show_help(command);
+        return true;
     }
 
     ////////// ////////// ////////// ////////// /////////
@@ -508,19 +612,25 @@ Use \"april help [command] ...\" for more information about a command.      \n\
             april_options_t options;
             if (options.parse(argc, argv))
             {
-                return april_t(options).execute()? 0 : 1;
+                if (april_t(options).execute())
+                    return exit_ok;
+
+                return options.exit_code != exit_ok? options.exit_code : exit_failed;
             }
+
+            return options.exit_code;
         }
         catch (const error_t & err)
         {
-            _P(_str(err));
+            // The build or the program failed.
+            std::wcerr << _str(err) << std::endl;
+            return exit_failed;
         }
         catch (const std::exception & e)
         {
             std::cerr << "error: " << e.what() << std::endl;
+            return exit_internal;
         }
-
-        return 1;
     }
 
     ////////// ////////// ////////// ////////// /////////

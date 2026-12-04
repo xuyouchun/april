@@ -149,9 +149,9 @@ the others are errors.
 | AP2508 | error | `conversion_wrong_param_count` | a conversion operator takes one parameter |
 | AP2509 | error | `conversion_wrong_containing_type` | the parameter or the result of a conversion operator must be the containing type |
 | AP2601 | error | `duplicated_entry_point` | duplicate entry point |
-| AP2602 | error | `entry_point_prototype_mistake__should_no_return_type` | the entry point method cannot have a return type |
+| AP2602 | error | `entry_point_prototype_mistake__should_no_return_type` | the entry point method can return void, Int32 (the exit code), Task, but not another type |
 | AP2603 | error | `entry_point_prototype_mistake__should_not_generic` | the entry point method cannot be generic |
-| AP2604 | error | `entry_point_prototype_mistake__should_no_params` | the entry point method cannot have parameters |
+| AP2604 | error | `entry_point_prototype_mistake__should_no_params` | the entry point method can have no parameters, or only String[] args |
 | AP2605 | error | `entry_point_prototype_mistake__should_be_public_static` | the entry point method must be public and static |
 | AP2606 | error | `entry_point_prototype_mistake__decorate_not_allowed` | the entry point method cannot be "%1%" |
 | AP2611 | error | `extern_method_prototype_mistake__should_be_static` | a method implemented by the runtime must be static |

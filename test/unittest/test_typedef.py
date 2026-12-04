@@ -33,7 +33,7 @@ class TestTypedefAssembly:
         return result.returncode, re.sub(r'\x1b\[[0-9;]*m', '', result.stdout)
 
     def test_public_aliases(self, tmp_path):
-        code, output = self._run('compile', 'good.solution', '-o', str(tmp_path))
+        code, output = self._run('build', 'good.solution', '-o', str(tmp_path))
         assert code == 0, output
 
         code, output = self._run('run', '--interpret', os.path.join(str(tmp_path), 'app.apl'))
@@ -41,7 +41,7 @@ class TestTypedefAssembly:
         assert output.split() == ['5', '6', '7x', '3', '7', '8'], output
 
     def test_other_aliases(self, tmp_path):
-        code, output = self._run('compile', 'bad.solution', '-o', str(tmp_path))
+        code, output = self._run('build', 'bad.solution', '-o', str(tmp_path))
         assert code != 0, output
 
         for name in ('Hidden', 'FileOnly', 'Holder.Secret'):

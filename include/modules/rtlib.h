@@ -304,6 +304,12 @@ namespace X_ROOT_NS::modules::rtlib {
     void set_resource_finder(resource_finder_t finder);
     void * allocate_string_memory(size_t bytes);
 
+    // The command line of the program: its name, and its arguments (Environment.GetCommandLineArgs, the arguments of Main).
+    void set_program_arguments(const std::vector<std::string> & arguments);
+
+    // The exit code that the program set (Environment.ExitCode, the result of Main); 0 if it did not.
+    int program_exit_code();
+
     // Formats a floating point number like .NET: the shortest text that reads back exactly.
     std::wstring format_floating(double value);
     std::wstring format_floating(float value);
@@ -417,6 +423,10 @@ namespace X_ROOT_NS::modules::rtlib {
     __DefineFunc(environment_get_variable);
     __DefineFunc(environment_set_variable);
     __DefineFunc(environment_exit);
+    __DefineFunc(environment_argument_count);
+    __DefineFunc(environment_get_argument);
+    __DefineFunc(environment_set_exit_code);
+    __DefineFunc(environment_get_exit_code);
     __DefineFunc(environment_machine_name);
     __DefineFunc(environment_user_name);
     __DefineFunc(process_execute);

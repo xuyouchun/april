@@ -6,7 +6,7 @@ and test a pass.
 
 ## Seeing the xils
 
-The tools are in `modules/core/xil_tools.cpp`, they are asked by the environment of the compiler (`april compile`, `april run`):
+The tools are in `modules/core/xil_tools.cpp`, they are asked by the environment of the compiler (`april build`, `april run`):
 
 | Variable | What it does |
 |---|---|
@@ -16,10 +16,10 @@ The tools are in `modules/core/xil_tools.cpp`, they are asked by the environment
 | `APRIL_VERIFY_XIL=1` | checks the structure of the xils of each method (a jump goes into the method), a mistake is an error of the compiler |
 
 Only the code that is compiled is shown: the library `System.apl` is compiled once, to see its xils compile it again
-(`april compile core_lib/System/System.project -o .`) with the variable set.
+(`april build core_lib/System/System.project -o .`) with the variable set.
 
 ```
-> APRIL_DUMP_XIL=Sign april compile prog.cs -o out
+> APRIL_DUMP_XIL=Sign april build prog.cs -o out
 == System.Int32 Sign(System.Int32 x)  (14 xils)
   0   push argument int32 [0]
   1   push constant (int32)0
@@ -49,7 +49,7 @@ is in the environment; `APRIL_NO_XIL_OPT=1` stops them. The passes (repeated unt
 3. **jump to the next xil**: a jump that always goes, to the xil that follows it, is deleted.
 
 **`-O` and the compile of files.** The legacy optimizations that `-O` names (`compute_constant_values`, `remove_unnecessary_expressions`,
-...) are given to the compiler by the compile of *solutions* only: `april compile file.cs` and `april run file.cs` make the compiler with
+...) are given to the compiler by the compile of *solutions* only: `april build file.cs` and `april run file.cs` make the compiler with
 the default controller, which says no to all of them. Do not "fix" that to see the xil passes: with the legacy ones on, most of the
 test programs fail (they were not run for a long time). That is why the passes of the xils have their own variable.
 
@@ -71,7 +71,7 @@ file was made on: compare the *change* of a run on a machine, not the millisecon
 Run the suites with the passes forced on; the library is compiled with them too:
 
 ```
-APRIL_XIL_OPT=1 APRIL_VERIFY_XIL=1 april compile core_lib/System/System.project -o .
+APRIL_XIL_OPT=1 APRIL_VERIFY_XIL=1 april build core_lib/System/System.project -o .
 cd test/unittest
 APRIL_XIL_OPT=1 APRIL_VERIFY_XIL=1 python -m pytest -q --ignore=test_jit.py --ignore=test_native.py
 APRIL_XIL_OPT=1 python -m pytest -q test_jit.py

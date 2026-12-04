@@ -52,7 +52,7 @@
 ### 4.1 流水线
 
 ```
-april compile --native
+april build --native
   .cs ─► XIL (现有) ─► 闭包+单态化 ─► LLVM IR ─► 优化 ─► .o ─► 链接 (runtime 静态库) ─► 可执行文件
 april run          （默认：编译成 native 后运行，构建结果缓存；`--interpret` 用解释器，保留作开发模式与差分测试基准）
 ```
@@ -120,7 +120,7 @@ AOT 调用点：`alloca [N x i64]` → 按声明顺序存入各参数 → 调用
 | 阶段 | 内容 | 验收 | 估算 |
 |---|---|---|---|
 | M0 调研补完 | **已完成**，见 §8 | — | 已用 |
-| M1 骨架 | CMake 可选 LLVM；`april compile --native` 入口；闭包扫描（不含泛型）；rtlib 适配器；`Main` 里 `Console.WriteLine` 端到端 | hello world 原生可执行文件 | 2 到 3 周 |
+| M1 骨架 | CMake 可选 LLVM；`april build --native` 入口；闭包扫描（不含泛型）；rtlib 适配器；`Main` 里 `Console.WriteLine` 端到端 | hello world 原生可执行文件 | 2 到 3 周 |
 | M2 核心语义 | 局部变量/表达式/控制流（含 switch）、静态/实例方法、struct、数组、字符串、装箱、`cast/is/as` 的运行期类型检查；元数据方案 A | `basic/`（除 `cast.cs` 里 try/catch 部分）、`box/`、`custom_struct/`（除委托）单测原生通过，输出与解释器一致 | 3 到 4 周 |
 | M3 接口与委托 | 接口分派、委托/多播委托内建、泛型接口 | `interface/`、`method/`、`custom_struct/delegate` | 3 到 4 周 |
 | M4 泛型 | 单态化闭包、泛型方法、变参泛型、Tuple 编译期展开与合成的 `get_ItemN`、跨程序集实例 | `Project1` 泛型链、Tuple 相关用例 | **2 到 4 周**（由 3 到 5 周下调：闭包是静态的，合成方法很简单） |
@@ -137,7 +137,7 @@ AOT 调用点：`alloca [N x i64]` → 按声明顺序存入各参数 → 调用
 | IR 生成器（只依赖标准库，带结构校验） | `modules/native/ll_builder.h` | 完成，`test/native_standalone` 35 项断言通过（ASAN/UBSAN） |
 | 原生运行时支撑（C ABI：init / 按名查 rtlib 函数 / 调用） | `modules/native/native_abi.h`、`native_rt.cpp` | 完成，通过编译检查，**未运行** |
 | XIL → IR 降级 + 可达方法闭包 | `modules/native/native.cpp`、`include/modules/native.h` | 完成，通过编译检查，**未运行** |
-| CLI：`april compile --native`：生成 `.ll` 并构建可执行文件（中间产物在缓存目录） | `modules/april/*` | 完成，已运行 |
+| CLI：`april build --native`：生成 `.ll` 并构建可执行文件（中间产物在缓存目录） | `modules/april/*` | 完成，已运行 |
 | 链接脚本（备用） | `tools/april-native-link.sh` | 完成，**未运行** |
 | 构建/运行驱动：clang 版本检查、编译 `.ll`、链接静态库、运行并转发退出码 | `modules/native/driver.{h,cpp}` | 完成，`test/native_standalone/driver_test.cpp`（假 clang++ 脚本）48 项通过；真实 clang **未运行** |
 | CLI：`april run` 默认 native（缓存），不支持的程序回退到解释器 | `modules/april/*` | 完成，已运行 |
@@ -149,8 +149,8 @@ AOT 调用点：`alloca [N x i64]` → 按声明顺序存入各参数 → 调用
 ```sh
 bin/april run test/unittest/basic/simple.cs               # 构建（有缓存则跳过）并运行，转发退出码
 bin/april run --interpret simple.cs                       # 用解释器运行
-bin/april compile --native simple.cs                      # 生成可执行文件 <程序集名>(.exe) 在当前目录
-bin/april compile --native -o prog -O2 simple.cs          # -o 指定可执行文件，-O 为 clang 优化级别
+bin/april build --native simple.cs                      # 生成可执行文件 <程序集名>(.exe) 在当前目录
+bin/april build --native -o prog -O2 simple.cs          # -o 指定可执行文件，-O 为 clang 优化级别
 ```
 
 **JIT（LLVM）**：`bin/april_jit.dll`（Linux 为 `libapril_jit.so`）是链接 LLVM 的共享库，CMake 找到 LLVM（`find_package(LLVM)`，15+）时构建；运行时由 april 加载（先 `$APRIL_JIT`，再 april 同目录、`../lib`）。`april run` 优先用它：IR 文本在内存里交给 `LLVMParseIRInContext`，`default<O2>` 优化，生成宿主机的目标文件（缓存目录里的 `program.o`），再用 ORC JIT 在 april 进程内运行，native 运行时的符号（`april_native_*`）由 april 提供，不需要 clang，也不需要静态库。库缺失、LLVM 的动态库不在 PATH、或者程序用到 native 后端不支持的功能时，依次退到 clang 构建的可执行文件、解释器（`--verbose` 说明原因）。`compile --native` 仍用 clang 做最后的链接。

@@ -35,7 +35,7 @@ def compile_one(args):
         env["APRIL_VERIFY_XIL"] = "1"
 
     with tempfile.TemporaryDirectory() as out:
-        result = subprocess.run([april(), "compile", source, "-o", out], stdout=subprocess.PIPE,
+        result = subprocess.run([april(), "build", source, "-o", out], stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, universal_newlines=True, errors="replace", env=env)
 
     match = re.search(r"==\s*xil stats:\s*(\d+) methods, (\d+) xils", result.stderr)

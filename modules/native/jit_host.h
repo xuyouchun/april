@@ -6,6 +6,7 @@
 // run with the interpreter. Standard library and the system only (no april headers).
 
 #include <string>
+#include <vector>
 
 #ifndef X_ROOT_NS
 #define X_ROOT_NS april
@@ -38,7 +39,8 @@ namespace X_ROOT_NS::modules::native {
         // Runs the program of the object file in this process, with the runtime of the native
         // programs of april. Returns false, with the message, if it could not be run, else the
         // exit code is that of the program.
-        bool run(const std::string & object_path, int & exit_code, std::string & error);
+        bool run(const std::string & object_path, int & exit_code, std::string & error,
+                 const std::vector<std::string> & args = { });
 
     private:
         jit_backend_t() = default;

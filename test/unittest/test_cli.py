@@ -2,7 +2,7 @@
 
 # Tests of the command line: `april run` builds the program native in the directory of the
 # builds (APRIL_CACHE) and builds it again only when something has changed; System.apl is
-# not given; `april compile --native` makes an executable; `april native` is gone.
+# not given; `april build --native` makes an executable; `april native` is gone.
 
 import os
 import shutil
@@ -155,18 +155,152 @@ def test_exit_code(tmp_path):
 def test_native_command_is_gone(tmp_path):
     r = _april_run(["native"], tmp_path / "cache", tmp_path)
 
-    assert r.returncode == 1
+    # A mistake of the command line ends with 2.
+    assert r.returncode == 2
     assert "unknown command" in r.stdout
 
 
+def test_compile_command_was_renamed(tmp_path):
+    r = _april_run(["compile", "x.cs"], tmp_path / "cache", tmp_path)
+
+    assert r.returncode == 2
+    assert "renamed to build" in r.stdout
+
+
+def test_help_and_version(tmp_path):
+    cache = tmp_path / "cache"
+
+    # The help is not a mistake.
+    for args in ([], ["-h"], ["--help"], ["help"]):
+        r = _april_run(args, cache, tmp_path)
+        assert r.returncode == 0 and "The commands are" in r.stdout, (args, r.stdout)
+
+    for args in (["run", "-h"], ["run", "--help"], ["help", "run"]):
+        r = _april_run(args, cache, tmp_path)
+        assert r.returncode == 0 and "--interpret" in r.stdout and "--jit" in r.stdout, (args, r.stdout)
+
+    r = _april_run(["help", "build"], cache, tmp_path)
+    assert r.returncode == 0 and "--output" in r.stdout and "--native" in r.stdout, r.stdout
+
+    r = _april_run(["help", "nothing"], cache, tmp_path)
+    assert r.returncode == 2 and "unknown command" in r.stdout
+
+    r1 = _april_run(["version"], cache, tmp_path)
+    r2 = _april_run(["-V"], cache, tmp_path)
+    r3 = _april_run(["--version"], cache, tmp_path)
+    assert r1.returncode == r2.returncode == r3.returncode == 0
+    assert r1.stdout == r2.stdout == r3.stdout and r1.stdout.strip()
+
+
+def test_usage_errors_end_with_2(tmp_path):
+    source = tmp_path / "main.cs"
+    cache = tmp_path / "cache"
+    _write(source, 1)
+
+    # No source file.
+    r = _april_run(["run"], cache, tmp_path)
+    assert r.returncode == 2 and "source files missing" in r.stdout
+
+    # An option that does not exist.
+    r = _april_run(["run", "--nothing", str(source)], cache, tmp_path)
+    assert r.returncode == 2
+
+    # The ways to run exclude each other.
+    for args in (["-i", "-j"], ["--jit", "--native"], ["-n", "--interpret"]):
+        r = _april_run(["run"] + args + [str(source)], cache, tmp_path)
+        assert r.returncode == 2 and "cannot be used together" in r.stdout, (args, r.stdout)
+
+    # The arguments of the program follow `--` in `run` only.
+    r = _april_run(["build", str(source), "--", "x"], cache, tmp_path)
+    assert r.returncode == 2 and "run" in r.stdout
+
+
+def test_run_interpret_short_option_and_separator(tmp_path):
+    source = tmp_path / "main.cs"
+    cache = tmp_path / "cache"
+    _write(source, 5)
+
+    r = _april_run(["run", "-i", str(source), "--", "--flag", "a b"], cache, tmp_path)
+    assert r.returncode == 0 and r.stdout.strip().endswith("5"), r.stdout
+
+
+ARGS_PROGRAM = """import System;
+
+using System;
+
+class Program
+{
+    [EntryPoint]
+    public static Int32 Main(String[] args)
+    {
+        for (Int32 k = 0; k < args.Length; k++)
+            Console.WriteLine("[" + args[k] + "]");
+
+        Console.WriteLine("words " + Environment.GetCommandLineArgs().Length);
+        return args.Length + 1;
+    }
+}
+"""
+
+
+def _modes():
+    modes = ["--interpret"]
+    if _jit_available():
+        modes.append("--jit")
+    if _native_available():
+        modes.append("--native")
+
+    return modes
+
+
+def test_program_arguments_and_exit_code(tmp_path):
+    source = tmp_path / "args.cs"
+    cache = tmp_path / "cache"
+    source.write_text(ARGS_PROGRAM)
+
+    # What follows `--` is for the program; its result is the exit code, in every way to run it.
+    for mode in _modes():
+        r = _april_run(["run", mode, str(source), "--", "a", "b c", "--flag"], cache, tmp_path)
+        assert r.returncode == 4, (mode, r.returncode, r.stdout)
+        assert r.stdout.split() == ["[a]", "[b", "c]", "[--flag]", "words", "4"], (mode, r.stdout)
+
+        r = _april_run(["run", mode, str(source)], cache, tmp_path)
+        assert r.returncode == 1 and "words 1" in r.stdout, (mode, r.stdout)
+
+
+def test_uncaught_exception_exit_code(tmp_path):
+    source = tmp_path / "boom.cs"
+    cache = tmp_path / "cache"
+    source.write_text(PROGRAM.replace("Console.WriteLine(%d);", "throw new OverflowException();") % ())
+
+    for mode in _modes():
+        r = _april_run(["run", mode, str(source)], cache, tmp_path)
+        assert r.returncode == 70, (mode, r.returncode, r.stdout)
+
+
+@native
+def test_run_jit_or_native_is_strict(tmp_path):
+    source = tmp_path / "main.cs"
+    cache = tmp_path / "cache"
+    _write(source, 9)
+
+    if _jit_available():
+        r = _april_run(["run", "--jit", str(source)], cache, tmp_path)
+        assert r.returncode == 0 and r.stdout.strip() == "9", r.stdout
+
+    if _native_available():
+        r = _april_run(["run", "--native", str(source)], cache, tmp_path)
+        assert r.returncode == 0 and r.stdout.strip().endswith("9"), r.stdout
+
+
 @clang
-def test_compile_native(tmp_path):
+def test_build_native(tmp_path):
     source = tmp_path / "main.cs"
     cache = tmp_path / "cache"
     _write(source, 5)
 
     exe = tmp_path / ("prog.exe" if sys.platform == "win32" else "prog")
-    r = _april_run(["compile", "--native", "-o", str(exe), str(source)], cache, tmp_path)
+    r = _april_run(["build", "--native", "-o", str(exe), str(source)], cache, tmp_path)
     assert r.returncode == 0, r.stdout
     assert exe.is_file()
 
@@ -179,24 +313,24 @@ def test_compile_native(tmp_path):
     other.mkdir()
     exe.unlink()
 
-    r = _april_run(["compile", "--native", str(source)], cache, other)
+    r = _april_run(["build", "--native", str(source)], cache, other)
     assert r.returncode == 0, r.stdout
     assert [p for p in tmp_path.iterdir() if p.stem == source.stem and p.suffix != ".cs"]
     assert not list(other.iterdir())
 
 
-def test_compile_makes_assemblies(tmp_path):
+def test_build_makes_assemblies(tmp_path):
     source = tmp_path / "main.cs"
     out = tmp_path / "out"
     out.mkdir()
     _write(source, 1)
 
-    r = _april_run(["compile", "-o", str(out), str(source)], tmp_path / "cache", tmp_path)
+    r = _april_run(["build", "-o", str(out), str(source)], tmp_path / "cache", tmp_path)
     assert r.returncode == 0, r.stdout
     assert list(out.glob("*.apl"))
 
 
-def test_compile_default_output_is_next_to_the_first_file(tmp_path):
+def test_build_default_output_is_next_to_the_first_file(tmp_path):
     src = tmp_path / "src"
     other = tmp_path / "other"
     src.mkdir()
@@ -206,7 +340,7 @@ def test_compile_default_output_is_next_to_the_first_file(tmp_path):
     _write(source, 1)
 
     # Without -o: the assembly is named after the first file, and written next to it.
-    r = _april_run(["compile", str(source)], tmp_path / "cache", other)
+    r = _april_run(["build", str(source)], tmp_path / "cache", other)
     assert r.returncode == 0, r.stdout
     assert (src / "prog.apl").is_file()
     assert "built " + str(src / "prog.apl").replace("\\", "/") in r.stdout.replace("\\", "/")
@@ -217,7 +351,7 @@ def test_run_an_assembly(tmp_path):
     source = tmp_path / "prog.cs"
     _write(source, 7)
 
-    r = _april_run(["compile", str(source)], tmp_path / "cache", tmp_path)
+    r = _april_run(["build", str(source)], tmp_path / "cache", tmp_path)
     assert r.returncode == 0, r.stdout
 
     # An assembly (.apl) is run as it is, with the interpreter and native.
@@ -232,7 +366,7 @@ def test_paths_with_unicode_characters(tmp_path):
     _write(source, 9)
 
     # The arguments and the paths are UTF-8 (not the code page of the system).
-    r = _april_run(["compile", str(source)], tmp_path / "cache", tmp_path)
+    r = _april_run(["build", str(source)], tmp_path / "cache", tmp_path)
     assert r.returncode == 0, r.stdout
     assert (tmp_path / "\u4f60\u597d.apl").is_file()
 

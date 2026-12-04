@@ -6373,6 +6373,8 @@ namespace X_ROOT_NS::modules::native {
             __module.declare(APRIL_NATIVE_SYM_SET_STRING_TYPE, "void", { "ptr" });
             __module.declare(APRIL_NATIVE_SYM_ADD_ROOT,     "void", { "ptr" });
             __module.declare(APRIL_NATIVE_SYM_SHUTDOWN,     "void", { });
+            __module.declare(APRIL_NATIVE_SYM_SET_ARGS,     "void", { "i32", "ptr" });
+            __module.declare(APRIL_NATIVE_SYM_EXIT_CODE,    "i32",  { });
             __module.declare(APRIL_NATIVE_SYM_FIND_LIBFUNC, "ptr",  { "ptr" });
             __module.declare(APRIL_NATIVE_SYM_INVOKE,       "void", { "ptr", "ptr" });
 
@@ -6503,6 +6505,8 @@ namespace X_ROOT_NS::modules::native {
             // The collector scans the stack up to the frame of `main`.
             llb::value_t stack_base = main_f.alloca_("i8", "stackbase");
             main_f.call("void", APRIL_NATIVE_SYM_INIT, { stack_base });
+            main_f.call("void", APRIL_NATIVE_SYM_SET_ARGS,
+                        { main_f.param(0), main_f.param(1) });
             main_f.call("void", APRIL_NATIVE_SYM_SET_STRING_TYPE, { llb::value_t { llb::types::ptr, __module.string_type_symbol } });
             main_f.call("void", APRIL_NATIVE_SYM_ADD_ROOT,
                         { llb::value_t { llb::types::ptr, "@april.exception" } });
@@ -6567,7 +6571,7 @@ namespace X_ROOT_NS::modules::native {
 
             main_f.set_block(finish);
             main_f.call("void", APRIL_NATIVE_SYM_SHUTDOWN, { });
-            main_f.ret(llb::const_int("i32", 0));
+            main_f.ret(main_f.call("i32", APRIL_NATIVE_SYM_EXIT_CODE, { }));
         }
 
         //-------- ---------- ---------- ---------- ----------

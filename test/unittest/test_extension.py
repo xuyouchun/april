@@ -21,7 +21,7 @@ class TestExtension:
 
             return result.returncode, re.sub(r'\x1b\[[0-9;]*m', '', result.stdout)
 
-        code, output = run('compile', 'extension.solution', '-o', str(tmp_path))
+        code, output = run('build', 'extension.solution', '-o', str(tmp_path))
         assert code == 0, output
 
         code, output = run('run', '--interpret', os.path.join(str(tmp_path), 'app.apl'))

@@ -6066,16 +6066,84 @@ namespace X_ROOT_NS::modules::compile {
         return false;
     }
 
+    // The text of a type without the spaces, in lower case.
+    static string_t __compact_lower(const string_t & text)
+    {
+        string_t result;
+        for (char_t c : text)
+        {
+            if (c != _T(' '))
+                result += (c >= _T('A') && c <= _T('Z'))? (char_t)(c - _T('A') + _T('a')) : c;
+        }
+
+        return result;
+    }
+
+    // Returns whether the method is an entry point that has the param String[] args, or returns Int32 (see __lower_entry_point).
+    static bool __is_entry_to_lower(method_ast_node_t * method, bool & has_args, bool & returns_int)
+    {
+        has_args = returns_int = false;
+
+        if (method->attributes == nullptr || method->type_name == nullptr || !method->is_static())
+            return false;
+
+        if (method->generic_params != nullptr && method->generic_params->size() > 0)
+            return false;
+
+        bool entry = false;
+        for (attribute_t * attribute : *method->attributes)
+        {
+            if (attribute->type_name != nullptr && _str(attribute->type_name).find(_T("EntryPoint")) != string_t::npos)
+                entry = true;
+        }
+
+        if (!entry)
+            return false;
+
+        string_t result = __compact_lower(_str(method->type_name));
+        if (result == _T("int32") || result == _T("int") || result == _T("system.int32"))
+            returns_int = true;
+        else if (result != _T("void") && result != _T("system.void"))
+            return false;
+
+        size_t count = method->params == nullptr? 0 : method->params->size();
+        if (count > 1)
+            return false;
+
+        if (count == 1)
+        {
+            param_t * param = (*method->params)[0];
+            if (param->ptype == param_type_t::ref || param->ptype == param_type_t::out || param->ptype == param_type_t::extends
+                    || param->type_name == nullptr)
+                return false;
+
+            string_t type = __compact_lower(_str(param->type_name));
+            if (type != _T("string[]") && type != _T("system.string[]"))
+                return false;
+
+            has_args = true;
+        }
+
+        return has_args || returns_int;
+    }
+
     // Makes the iterators of the methods that have yield statements.
     void type_ast_node_t::__lower_iterators(ast_walk_context_t & context)
     {
         static int iterator_count = 0;
 
         // The methods are found first: the iterators change the members.
-        std::vector<method_ast_node_t *> methods, async_methods;
+        std::vector<method_ast_node_t *> methods, async_methods, entry_methods;
         this->each_child_node<method_ast_node_t>(__methods__, [&](method_ast_node_t * method) {
             if (method == nullptr)
                 return;
+
+            bool has_args, returns_int;
+            if (__is_entry_to_lower(method, has_args, returns_int))
+            {
+                entry_methods.push_back(method);
+                return;
+            }
 
             ast_node_t * body = method->child_at(method_ast_node_t::__body__);
             if (__has_yield(body))
@@ -6102,6 +6170,81 @@ namespace X_ROOT_NS::modules::compile {
         {
             __lower_async(context, method, ++iterator_count);
         }
+
+        for (method_ast_node_t * method : entry_methods)
+        {
+            __lower_entry_point(context, method);
+        }
+    }
+
+    // Makes the entry point that the runtime calls: it has no params and no result. The method of the user (with the params
+    // String[] args, and/or Int32 as the result) is called by it, with the arguments of the program; the result is the exit code.
+    void type_ast_node_t::__lower_entry_point(ast_walk_context_t & context, method_ast_node_t * method)
+    {
+        bool has_args, returns_int;
+        if (!__is_entry_to_lower(method, has_args, returns_int))
+            return;
+
+        string_t name = _str(method->name);
+        string_t owner_text = __generated_owner(this->to_full_name(), (method_t *)method);
+        string_t work_name = __generated_name(_T("entry"), 0, owner_text);
+
+        string_t return_type = _str(method->type_name);
+        string_t params_text = has_args? string_t(_str((*method->params)[0]->type_name)) + _T(" ") + string_t(_str((*method->params)[0]->name))
+                                       : string_t();
+
+        string_t call = work_name + _T("(") + (has_args? string_t(_T("System.Environment.GetProgramArguments()")) : string_t()) + _T(")");
+        string_t statement = returns_int? _T("System.Environment.ExitCode = ") + call + _T(";") : call + _T(";");
+
+        string_t text = string_t(_T("public class __Snippet { public static void ")) + name + _T("() { ") + statement + _T(" }")
+                        + _T(" private static ") + return_type + _T(" ") + work_name + _T("(") + params_text + _T(") { } }");
+
+        ast_node_t * root = __parse_snippet(text);
+        if (root == nullptr || root->child_count() == 0)
+            return;
+
+        type_ast_node_t * snippet = (type_ast_node_t *)root->child_at(0);
+        ast_node_t * methods_node = snippet == nullptr? nullptr : snippet->child_at(__methods__);
+        if (methods_node == nullptr || methods_node->child_count() < 2)
+            return;
+
+        method_ast_node_t * new_method = (method_ast_node_t *)methods_node->child_at(0);
+        method_ast_node_t * work_method = (method_ast_node_t *)methods_node->child_at(1);
+
+        // The body and the params of the method of the user go to the method that does the work; the method of the user
+        // (it has the attribute EntryPoint) has the body that calls it.
+        ast_node_t * old_body = method->child_at(method_ast_node_t::__body__);
+        method_body_t * old_body_object = method->body;
+
+        method->set_child(method_ast_node_t::__body__, new_method->child_at(method_ast_node_t::__body__));
+        method->body = new_method->body;
+
+        if (has_args)
+        {
+            work_method->set_child(method_ast_node_t::__params__, method->child_at(method_ast_node_t::__params__));
+            work_method->params = method->params;
+
+            // The entry point of the runtime has no params: an empty node.
+            params_ast_node_t * empty = __new_obj<params_ast_node_t>(this->__context);
+            empty->on_commit();
+
+            method->set_child(method_ast_node_t::__params__, empty);
+            method->params = empty;
+        }
+
+        if (returns_int)
+        {
+            method->set_child(method_ast_node_t::__type_name__, new_method->child_at(method_ast_node_t::__type_name__));
+            method->type_name = new_method->type_name;
+        }
+
+        work_method->set_child(method_ast_node_t::__body__, old_body);
+        work_method->body = old_body_object;
+
+        this->append_child(__methods__, work_method);
+        this->methods.push_back((method_t *)work_method);
+
+        this->__mark_generated(context, (method_t *)work_method, (method_t *)work_method);
     }
 
     // The type, with the generic params of a list changed to those that are at the same place of

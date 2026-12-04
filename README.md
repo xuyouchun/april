@@ -22,9 +22,11 @@ cmake --build build -j        # 产物: bin/april，以及同目录的 april_bas
 ctest --test-dir build --output-on-failure
 
 # 命令行：System.apl 默认包含（不要在命令行里写）
-bin/april run hello.cs                      # native 构建（缓存）并运行；--interpret 用解释器
-bin/april compile --native -o hello hello.cs # 生成可执行文件
-bin/april compile core_lib/System/System.project -o .   # 编译 System.apl
+bin/april run hello.cs                      # JIT / native 构建（缓存）并运行；-i 解释器，-j 只用 JIT，-n 只用 native 可执行文件
+bin/april run app.cs -- a "b c"            # -- 之后是程序的参数: Main(String[] args)；Main 返回 Int32 即退出码
+                                            # 退出码: 0 成功，1 构建/程序失败，2 命令行错误，3 编译器内部错误，70 程序未捕获异常
+bin/april build --native -o hello hello.cs # 生成可执行文件
+bin/april build core_lib/System/System.project -o .   # 编译 System.apl
 
 # 传统 Makefile 方式仍然可用
 ./make

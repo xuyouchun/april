@@ -44,7 +44,7 @@ def run(args, env_extra=None, timeout=600):
 def count_xils(source, env):
     """The count of the xils of the program: the compile is made with APRIL_XIL_STATS."""
     with tempfile.TemporaryDirectory() as out:
-        _, result = run(["compile", source, "-o", out], dict(env, APRIL_XIL_STATS="1"))
+        _, result = run(["build", source, "-o", out], dict(env, APRIL_XIL_STATS="1"))
 
     match = re.search(r"==\s*xil stats:\s*(\d+) methods, (\d+) xils", result.stderr)
     return int(match.group(2)) if match else None

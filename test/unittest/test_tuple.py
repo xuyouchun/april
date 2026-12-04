@@ -21,7 +21,7 @@ class TestTupleAssembly:
         return result.returncode, re.sub(r'\x1b\[[0-9;]*m', '', result.stdout)
 
     def test_names_of_a_library(self, tmp_path):
-        code, output = self._run('compile', 'tuple.solution', '-o', str(tmp_path))
+        code, output = self._run('build', 'tuple.solution', '-o', str(tmp_path))
         assert code == 0, output
 
         code, output = self._run('run', '--interpret', os.path.join(str(tmp_path), 'app.apl'))
@@ -40,7 +40,7 @@ class TestConstAssembly:
                                     universal_newlines=True, errors='replace', cwd=directory)
             return result.returncode, re.sub(r'\x1b\[[0-9;]*m', '', result.stdout)
 
-        code, output = run('compile', 'const.solution', '-o', str(tmp_path))
+        code, output = run('build', 'const.solution', '-o', str(tmp_path))
         assert code == 0, output
 
         for mode in (['--interpret'], []):

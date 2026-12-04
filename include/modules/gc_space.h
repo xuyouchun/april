@@ -22,6 +22,7 @@
 // The sweep reads the byte map of a block (an entry per cell), not the cells: the cells that are free are found when they
 // are allocated (a cursor per block).
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -146,6 +147,21 @@ namespace april_gc {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // A run of cells of a block that a thread owns, to allocate from without the lock of the space (the thread allocation buffer): reserve_span
+    // makes it (under the lock), span_allocate takes the cells (no lock). A collection ends the runs (the epoch).
+    struct span_t
+    {
+        block_t *   block       = nullptr;
+        uint32_t    next        = 0;        // The next cell to look at.
+        uint32_t    end         = 0;        // The cells of the run are from `next` to here.
+        uint32_t    zero_from   = 0;        // The cells from here were never used: they are 0 (the others can be dirty).
+        size_t      epoch       = 0;
+    };
+
+    // The bytes of a run, and the largest cell that has one (the larger objects are allocated by the lock).
+    constexpr size_t span_bytes     = 8 * 1024;
+    constexpr size_t span_max_cell  = 1024;
+
     class gc_space_t
     {
     public:
@@ -160,6 +176,20 @@ namespace april_gc {
         // `extern_size` after the beginning of the cell (it is inside the cell, also for an object that has no payload).
         // An atomic object holds no references: it is marked, never scanned.
         void * allocate(size_t extern_size, size_t size, bool atomic);
+
+        // The runs of cells: span_class_of tells whether an object of the size is allocated from one (a small one), and the class of its cell.
+        bool span_class_of(size_t extern_size, size_t size, size_t * size_class);
+
+        // Makes a run of cells for the objects of the size (the caller holds the lock of the space: it can collect). Returns false when the
+        // objects are not allocated by runs (they are large, or the space is a stress one): use allocate.
+        bool reserve_span(span_t & span, size_t extern_size, size_t size, bool atomic);
+
+        // Allocates from a run, with no lock: the address of the object like allocate, nullptr when the run has no cell left or a collection
+        // ended it. The thread of the run only. It does not count the bytes (reserve_span did), nor collects.
+        void * span_allocate(span_t & span, size_t extern_size);
+
+        // The number of the collections that were made, for the runs.
+        size_t epoch() const { return __epoch.load(std::memory_order_relaxed); }
 
         // Collects, the registers are saved first so that the references that are held in them are seen. Returns the bytes
         // that were freed.
@@ -291,6 +321,7 @@ namespace april_gc {
         std::unordered_set<uintptr_t>   __fin_registry;
         std::vector<uintptr_t>          __fin_queue;    // Reachable until the finalizer ran.
 
+        std::atomic<size_t> __epoch { 0 };
         size_t              __allocated_since_gc = 0;
         size_t              __threshold;
         size_t              __live_bytes = 0;
