@@ -1,4 +1,4 @@
-/* EXPECT_ERROR the type is num or array */
+/* EXPECT_ERROR the type is num, array, complex or carray */
 
 import System;
 import System.ScientificComputing;

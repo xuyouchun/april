@@ -11,7 +11,7 @@
 //      let x = A * 2;  x = x + 1;  x += 1;  A[0, 1] = 5;  A[1, :] = [1, 2];       the statements: `let` makes a variable of the block, the others are
 //      for k in 0 .. n { s += k; }   while s < 10 { s *= 2; }   if s > 3 { } else { }    its assignments (a name that is not told by `let` is a variable of the host)
 //      break;  continue;                                                            in a for or a while
-//      fn f(x, A: array): array { return A * x; }                                    a function (the types are num, the default, and array; the result: `: num`, `: array`, `: void`)
+//      fn f(x, A: array): array { return A * x; }                                    a function (the types are num, the default, array, complex and carray; the result: any of them or `: void`)
 //      return x;                                                                    in a function: its value; in the block: the value of the block
 //      a < b  a == b  a != b  a && b  a || b  !a                                    the comparisons and the booleans; with arrays they are elementwise (A > 0, A & B,
 //      any(A > 0)  all(A > 0)  find(v > 2)  isequal(A, B)                            A | B, !A: arrays of 1 and 0), and: v[find(v > 2)], if any(...)
@@ -19,7 +19,7 @@
 import System;
 using System;
 
-dialect Scientific
+dialect System.ScientificComputing.Scientific
 {
     name "science";
     alias "sci";
@@ -35,6 +35,7 @@ dialect Scientific
         space   skip = [ \t\r\n]+ ;
         comment skip = "#" [^\n]* ;
         number       = [0-9]+ ("." [0-9]+)? ([eE] [+\-]? [0-9]+)? ;
+        imaginary    = [0-9]+ ("." [0-9]+)? ([eE] [+\-]? [0-9]+)? "i" ;
         name         = [A-Za-z_] [A-Za-z0-9_]* ;
     }
 
@@ -52,7 +53,7 @@ dialect Scientific
         left "*" "/" ".*" "./" "\\" => Sci(op == "*" ? "Times" : op == "/" ? "Divide" : op == ".*" ? "EMul" : op == "./" ? "EDiv" : "LDiv", a, b) ;
         prefix "-" "+" => op == "-" ? Sci("Neg", a) : a ;
         left "^" ".^" => Sci(op == "^" ? "Power" : "EPow", a, b) ;
-        postfix "'" => Sci("T", a) ;
+        postfix "'" ".'" => op == "'" ? Sci("T", a) : Sci("Tp", a) ;
     }
 
     // An operand: a primary, and the indexes that follow it (A[i, j], f(x)[0], (A * B)[1, :], v[1][0]).
@@ -64,6 +65,7 @@ dialect Scientific
     rule primary
     {
         number => Number(number) ;
+        imaginary => Sci("Imag", Number(imaginary.Substring(0, imaginary.Length - 1))) ;
         name "(" args:expr %* "," ")" => Call(name, args) ;
         name => name == "pi" ? "System.Math.PI" : name == "end" ? "@end" : name ;
         "(" e:expr ")" => "(" + e + ")" ;
@@ -115,13 +117,13 @@ dialect Scientific
 
     rule param_type
     {
-        ":" t:name => t == "num" ? "System.Double" : t == "array" ? "System.ScientificComputing.NDArray<System.Double>" : fail(t, "the type is num or array") ;
+        ":" t:name => Type(t, false) == null ? fail(t, "the type is num, array, complex or carray") : Type(t, false) ;
     }
 
     // The result of a function: a number when it is not told, `: array`, or `: void`.
     rule ret_type
     {
-        ":" t:name => t == "num" ? "System.Double" : t == "array" ? "System.ScientificComputing.NDArray<System.Double>" : t == "void" ? "void" : fail(t, "the type is num, array or void") ;
+        ":" t:name => Type(t, true) == null ? fail(t, "the type is num, array, complex, carray or void") : Type(t, true) ;
     }
 
     rule if_stmt
@@ -147,194 +149,6 @@ dialect Scientific
     // The code is statements, and an expression at the end that is its value; or only an expression.
     root stmts:stmt* last:expr? => Block(stmts, last) ;
 
-    code
-    {
-        static String[] __Functions = new String[] {
-            "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "exp", "log", "log2", "log10", "sqrt", "abs", "floor", "ceil", "round",
-            "atan2", "sum", "mean", "min", "max", "norm", "dot", "det", "inv", "trace", "solve", "transpose", "rows", "cols", "len",
-            "zeros", "ones", "eye", "linspace", "range", "print", "copy",
-            "any", "all", "find", "isequal"
-        };
 
-        // A call of a method of Sci.
-        static String Sci(String method, String a)
-        {
-            return "System.ScientificComputing.Sci." + method + "(" + a + ")";
-        }
-
-        static String Sci(String method, String a, String b)
-        {
-            return "System.ScientificComputing.Sci." + method + "(" + a + ", " + b + ")";
-        }
-
-        static String Sci(String method, String[] args)
-        {
-            return "System.ScientificComputing.Sci." + method + "(" + String.Join(", ", args) + ")";
-        }
-
-        // A[i, j]: `end` in an index is the size of its dimension of the array.
-        static String Indexed(String array, String[] indexes)
-        {
-            return Sci("Index", array + ", " + String.Join(", ", Ends(array, indexes)));
-        }
-
-        static String[] Ends(String array, String[] indexes)
-        {
-            String[] result = new String[indexes.Length];
-
-            for (Int32 k = 0; k < indexes.Length; k++)
-            {
-                String size = "System.ScientificComputing.Sci.Dim(" + array + ", " + k + ".0, " + indexes.Length + ".0)";
-                result[k] = indexes[k].Replace("@end", size);
-            }
-
-            return result;
-        }
-
-        static Boolean IsName(String text)
-        {
-            if (text.Length == 0)
-                return false;
-
-            for (Int32 k = 0; k < text.Length; k++)
-            {
-                Char c = text[k];
-                Boolean letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
-                Boolean digit = c >= '0' && c <= '9';
-
-                if (!letter && !(digit && k > 0))
-                    return false;
-            }
-
-            return true;
-        }
-
-        // `end` is the size of the array that is indexed: the array is written twice, so it has to be a name (`@base` is where the array is).
-        static Boolean NeedsName(String primary, String[] suffixes)
-        {
-            String text = primary;
-
-            for (Int32 k = 0; k < suffixes.Length; k++)
-            {
-                if (suffixes[k].IndexOf("Sci.Dim(@base") >= 0 && !IsName(text))
-                    return true;
-
-                text = suffixes[k].Replace("@base", text);
-            }
-
-            return false;
-        }
-
-        static String Chain(String primary, String[] suffixes)
-        {
-            String text = primary;
-
-            for (Int32 k = 0; k < suffixes.Length; k++)
-                text = suffixes[k].Replace("@base", text);
-
-            return text;
-        }
-
-        // A number is a Double: 1 is 1.0.
-        static String Number(String text)
-        {
-            if (text.IndexOf('.') >= 0 || text.IndexOf('e') >= 0 || text.IndexOf('E') >= 0)
-                return text;
-
-            return text + ".0";
-        }
-
-        // sin(x): the function of the library; a name that is not one is a call of the host.
-        static String Call(String name, String[] args)
-        {
-            for (Int32 k = 0; k < __Functions.Length; k++)
-            {
-                if (__Functions[k] == name)
-                    return Sci(name, args);
-            }
-
-            return name + "(" + String.Join(", ", args) + ")";
-        }
-
-        // `break;` and `continue;` are written as `@break;` and `@continue;` until a loop has them: the body of a loop makes them the statements of C#, and
-        // what a block still has of them at its end is outside of any loop.
-        static String Loop(String[] body)
-        {
-            return String.Join(" ", body).Replace("@break;", "break;").Replace("@continue;", "continue;");
-        }
-
-        static Boolean Contains(String name)
-        {
-            for (Int32 k = 0; k < __Functions.Length; k++)
-            {
-                if (__Functions[k] == name)
-                    return true;
-            }
-
-            return false;
-        }
-
-        // A function of the block: a local function of C# (it sees the variables of the block and of the host, and it can call itself). Its `return` is the one of C#; the
-        // `break` and the `continue` of its body are those of its loops.
-        static String Function(String name, String[] parameters, String result, String[] body, String unused)
-        {
-            String text = String.Join(" ", body);
-            if (text.IndexOf("@break;") >= 0 || text.IndexOf("@continue;") >= 0)
-                return Fail("break and continue are for the statements of a for or a while");
-
-            return (result == null ? "System.Double" : result) + " " + name + "(" + String.Join(", ", parameters) + ") { " + text.Replace("@return", "return") + " }";
-        }
-
-        // The statements run in a function that is called at once: the variables of the host are its variables, and its last expression is the value of the block.
-        static String Block(String[] statements, String last)
-        {
-            if (statements.Length == 0)
-            {
-                if (last == null)
-                    return Fail("the code is empty");
-
-                if (last.IndexOf("@end") >= 0)
-                    return Fail("end is for the indexes: A[end - 1]");
-
-                return last;
-            }
-
-            String text = String.Join(" ", statements);
-            if (text.IndexOf("@end") >= 0 || (last != null && last.IndexOf("@end") >= 0))
-                return Fail("end is for the indexes: A[end - 1]");
-
-            if (text.IndexOf("@break;") >= 0 || text.IndexOf("@continue;") >= 0)
-                return Fail("break and continue are for the statements of a for or a while");
-
-            // `return x;` is the value of the block: the end of the block has to have one too.
-            if (last == null && text.IndexOf("@return ") >= 0)
-                return Fail("a block that returns a value ends with an expression");
-
-            text = "(() => { " + text.Replace("@return", "return");
-
-            if (last != null)
-                text += " return " + last + ";";
-
-            return text + " })()";
-        }
-
-        // The items of a row are side by side: HCat of their values (V makes a vector of a number).
-        static String Row(String[] items)
-        {
-            String[] values = new String[items.Length];
-            for (Int32 k = 0; k < items.Length; k++)
-                values[k] = Sci("V", items[k]);
-
-            return Sci("HCat", values);
-        }
-
-        // [1, 2, 3] is a vector, [1, 2; 3, 4] a matrix, [A, B] and [A; B] put the matrices side by side and one under the other.
-        static String Matrix(String[] rows)
-        {
-            if (rows.Length == 1)
-                return rows[0];
-
-            return Sci("VCat", rows);
-        }
-    }
+    // The helpers of the actions (Sci, Chain, Block, ...) are the members of the class that are written in Scientific.cs (the class is partial).
 }

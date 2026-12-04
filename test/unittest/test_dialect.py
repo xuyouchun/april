@@ -22,11 +22,12 @@ def libs(tmp_path_factory):
     directory = tmp_path_factory.mktemp('dialects')
 
     result = {}
-    for name in ('calc', 'mini', 'words', 'plain', 'bare'):
+    for name in ('calc', 'mini', 'words', 'plain', 'bare', 'parted'):
         out = directory / name
         out.mkdir()
 
-        code, output = _april('build', name + '.dialect', '-o', str(out))
+        extra = [name + '_code.cs'] if os.path.exists(os.path.join(DIRECTORY, name + '_code.cs')) else []
+        code, output = _april('build', name + '.dialect', *extra, '-o', str(out))
         assert code == 0, output
         result[name] = str(out / (name + '.apl'))
 
@@ -43,6 +44,7 @@ class TestDialect:
         ('run_words',   'words',    ['hello world', 'say hi']),                 # the lexer of C#, the elements that have a label
         ('run_plain',   'plain',    ['7', '8']),                                # no name: the alias, and the full name
         ('run_bare',    'bare',     ['42']),                                    # no name and no alias: the full name only
+        ('run_parted',  'parted',   ['14']),                                    # the class is partial: the helpers of the actions are in another file
     ])
     def test_run(self, libs, program, library, lines):
         code, output = _april('run', '--interpret', program + '.cs', libs[library])

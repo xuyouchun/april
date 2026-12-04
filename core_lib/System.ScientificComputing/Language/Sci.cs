@@ -12,6 +12,7 @@
 import System;
 
 using System;
+using System.Numerics;
 using System.ScientificComputing.LinearAlgebra;
 
 ////////// ////////// ////////// ////////// //////////
@@ -24,7 +25,7 @@ public sealed class SciAll
 
 ////////// ////////// ////////// ////////// //////////
 
-public static class Sci
+public static partial class Sci
 {
     ////////// The values
 
@@ -56,7 +57,7 @@ public static class Sci
 
     // The items of a row of a literal, side by side. Vectors and numbers only: a vector. A matrix in it: a matrix that has the rows of the matrices; a vector that has as
     // many items is a column of it (and when the row has one row, a vector is a part of it).
-    public static NDArray<Double> HCat(params NDArray<Double>[] items)
+    private static NDArray<T> __HCat<T>(NDArray<T>[] items) where T : INumberBase<T>
     {
         Int32 rows = 0;
         Int32 count = 0;
@@ -78,17 +79,17 @@ public static class Sci
 
         if (rows == 0)
         {
-            Double[] all = new Double[count];
+            T[] all = new T[count];
             Int32 at = 0;
 
             for (Int32 k = 0; k < items.Length; k++)
             {
-                Double[] part = items[k].ToArray();
+                T[] part = items[k].ToArray();
                 for (Int32 j = 0; j < part.Length; j++)
                     all[at++] = part[j];
             }
 
-            return NDArray<Double>.FromArray(all, all.Length);
+            return NDArray<T>.FromArray(all, all.Length);
         }
 
         // The width of the result.
@@ -105,12 +106,12 @@ public static class Sci
                 throw new ArgumentException("a vector of " + items[k].Length + " items cannot be put by a matrix of " + rows + " rows");
         }
 
-        NDArray<Double> result = new NDArray<Double>(rows, columns);
+        NDArray<T> result = new NDArray<T>(rows, columns);
         Int32 column = 0;
 
         for (Int32 k = 0; k < items.Length; k++)
         {
-            NDArray<Double> item = items[k];
+            NDArray<T> item = items[k];
 
             if (item.Rank == 2)
             {
@@ -142,7 +143,7 @@ public static class Sci
     }
 
     // The rows of a literal, one under the other: vectors only: a matrix that has them as rows. A matrix in them: its rows, and the vectors with as many items are rows.
-    public static NDArray<Double> VCat(params NDArray<Double>[] rows)
+    private static NDArray<T> __VCat<T>(NDArray<T>[] rows) where T : INumberBase<T>
     {
         Int32 columns = -1;
         Int32 total = 0;
@@ -177,7 +178,7 @@ public static class Sci
             }
         }
 
-        NDArray<Double> result = new NDArray<Double>(total, columns);
+        NDArray<T> result = new NDArray<T>(total, columns);
         Int32 row = 0;
 
         for (Int32 k = 0; k < rows.Length; k++)
@@ -380,7 +381,7 @@ public static class Sci
 
     ////////// The indexes: A[i], A[i, j]
 
-    public static Double Index(NDArray<Double> a, Double i)
+    public static T Index<T>(NDArray<T> a, Double i) where T : INumberBase<T>
     {
         if (a.Rank != 1)
             throw new ArgumentException("a matrix needs two indexes: A[i, j], A[i, :]");
@@ -388,76 +389,76 @@ public static class Sci
         return a[__At(i, a.Length)];
     }
 
-    public static NDArray<Double> Index(NDArray<Double> a, NDArray<Double> i)
+    public static NDArray<T> Index<T>(NDArray<T> a, NDArray<Double> i) where T : INumberBase<T>
     {
         if (a.Rank != 1)
             throw new ArgumentException("a matrix needs two indexes: A[i, j], A[i, :]");
 
         Int32[] list = __List(i, a.Length);
-        Double[] items = new Double[list.Length];
+        T[] items = new T[list.Length];
 
         for (Int32 k = 0; k < list.Length; k++)
             items[k] = a[list[k]];
 
-        return NDArray<Double>.FromArray(items, items.Length);
+        return NDArray<T>.FromArray(items, items.Length);
     }
 
-    public static NDArray<Double> Index(NDArray<Double> a, SciAll i) => a.Copy();
+    public static NDArray<T> Index<T>(NDArray<T> a, SciAll i) where T : INumberBase<T> => a.Copy();
 
-    public static Double Index(NDArray<Double> a, Double i, Double j)
+    public static T Index<T>(NDArray<T> a, Double i, Double j) where T : INumberBase<T>
     {
         __Matrix(a);
         return a[__At(i, a.Rows), __At(j, a.Columns)];
     }
 
-    public static NDArray<Double> Index(NDArray<Double> a, Double i, SciAll j)
+    public static NDArray<T> Index<T>(NDArray<T> a, Double i, SciAll j) where T : INumberBase<T>
     {
         __Matrix(a);
         return __Gather(a, new Int32[] { __At(i, a.Rows) }, __Every(a.Columns)).Reshape(a.Columns);
     }
 
-    public static NDArray<Double> Index(NDArray<Double> a, SciAll i, Double j)
+    public static NDArray<T> Index<T>(NDArray<T> a, SciAll i, Double j) where T : INumberBase<T>
     {
         __Matrix(a);
         return __Gather(a, __Every(a.Rows), new Int32[] { __At(j, a.Columns) }).Reshape(a.Rows);
     }
 
-    public static NDArray<Double> Index(NDArray<Double> a, Double i, NDArray<Double> j)
+    public static NDArray<T> Index<T>(NDArray<T> a, Double i, NDArray<Double> j) where T : INumberBase<T>
     {
         __Matrix(a);
         Int32[] columns = __List(j, a.Columns);
         return __Gather(a, new Int32[] { __At(i, a.Rows) }, columns).Reshape(columns.Length);
     }
 
-    public static NDArray<Double> Index(NDArray<Double> a, NDArray<Double> i, Double j)
+    public static NDArray<T> Index<T>(NDArray<T> a, NDArray<Double> i, Double j) where T : INumberBase<T>
     {
         __Matrix(a);
         Int32[] rows = __List(i, a.Rows);
         return __Gather(a, rows, new Int32[] { __At(j, a.Columns) }).Reshape(rows.Length);
     }
 
-    public static NDArray<Double> Index(NDArray<Double> a, NDArray<Double> i, NDArray<Double> j)
+    public static NDArray<T> Index<T>(NDArray<T> a, NDArray<Double> i, NDArray<Double> j) where T : INumberBase<T>
     {
         __Matrix(a);
         return __Gather(a, __List(i, a.Rows), __List(j, a.Columns));
     }
 
-    public static NDArray<Double> Index(NDArray<Double> a, SciAll i, NDArray<Double> j)
+    public static NDArray<T> Index<T>(NDArray<T> a, SciAll i, NDArray<Double> j) where T : INumberBase<T>
     {
         __Matrix(a);
         return __Gather(a, __Every(a.Rows), __List(j, a.Columns));
     }
 
-    public static NDArray<Double> Index(NDArray<Double> a, NDArray<Double> i, SciAll j)
+    public static NDArray<T> Index<T>(NDArray<T> a, NDArray<Double> i, SciAll j) where T : INumberBase<T>
     {
         __Matrix(a);
         return __Gather(a, __List(i, a.Rows), __Every(a.Columns));
     }
 
-    public static NDArray<Double> Index(NDArray<Double> a, SciAll i, SciAll j) => a.Copy();
+    public static NDArray<T> Index<T>(NDArray<T> a, SciAll i, SciAll j) where T : INumberBase<T> => a.Copy();
 
     // `end` in A[end - 1]: the size of the dimension k of the array that has n indexes.
-    public static Double Dim(NDArray<Double> a, Double k, Double n)
+    public static Double Dim<T>(NDArray<T> a, Double k, Double n) where T : INumberBase<T>
     {
         if (n == 1.0)
             return a.Rank == 1? a.Length : throw new ArgumentException("a matrix needs two indexes: A[i, j], A[i, :]");
@@ -604,7 +605,7 @@ public static class Sci
 
     ////////// The statements: A[i] = x, A[i, j] = x, A[i, :] = v, for x in v { }, print(x)
 
-    public static Void SetIndex(NDArray<Double> a, Double i, Double value)
+    public static Void SetIndex<T>(NDArray<T> a, Double i, T value) where T : INumberBase<T>
     {
         if (a.Rank != 1)
             throw new ArgumentException("a matrix needs two indexes: A[i, j], A[i, :]");
@@ -612,14 +613,14 @@ public static class Sci
         a[__At(i, a.Length)] = value;
     }
 
-    public static Void SetIndex(NDArray<Double> a, Double i, Double j, Double value)
+    public static Void SetIndex<T>(NDArray<T> a, Double i, Double j, T value) where T : INumberBase<T>
     {
         __Matrix(a);
         a[__At(i, a.Rows), __At(j, a.Columns)] = value;
     }
 
     // A[i, :] = v (a number is put in all the items of the row).
-    public static Void SetIndex(NDArray<Double> a, Double i, SciAll j, Double value)
+    public static Void SetIndex<T>(NDArray<T> a, Double i, SciAll j, T value) where T : INumberBase<T>
     {
         __Matrix(a);
         Int32 row = __At(i, a.Rows);
@@ -628,11 +629,11 @@ public static class Sci
             a[row, k] = value;
     }
 
-    public static Void SetIndex(NDArray<Double> a, Double i, SciAll j, NDArray<Double> values)
+    public static Void SetIndex<T>(NDArray<T> a, Double i, SciAll j, NDArray<T> values) where T : INumberBase<T>
     {
         __Matrix(a);
         Int32 row = __At(i, a.Rows);
-        Double[] items = values.ToArray();
+        T[] items = values.ToArray();
 
         if (items.Length != a.Columns)
             throw new ArgumentException("the row has " + a.Columns + " items, and " + items.Length + " are given");
@@ -642,7 +643,7 @@ public static class Sci
     }
 
     // A[:, j] = v
-    public static Void SetIndex(NDArray<Double> a, SciAll i, Double j, Double value)
+    public static Void SetIndex<T>(NDArray<T> a, SciAll i, Double j, T value) where T : INumberBase<T>
     {
         __Matrix(a);
         Int32 column = __At(j, a.Columns);
@@ -651,11 +652,11 @@ public static class Sci
             a[k, column] = value;
     }
 
-    public static Void SetIndex(NDArray<Double> a, SciAll i, Double j, NDArray<Double> values)
+    public static Void SetIndex<T>(NDArray<T> a, SciAll i, Double j, NDArray<T> values) where T : INumberBase<T>
     {
         __Matrix(a);
         Int32 column = __At(j, a.Columns);
-        Double[] items = values.ToArray();
+        T[] items = values.ToArray();
 
         if (items.Length != a.Rows)
             throw new ArgumentException("the column has " + a.Rows + " items, and " + items.Length + " are given");
@@ -665,18 +666,18 @@ public static class Sci
     }
 
     // The items of a value, for `for x in v { }` (the matrices go by rows).
-    public static Double[] Items(NDArray<Double> a) => a.ToArray();
+    public static T[] Items<T>(NDArray<T> a) where T : INumberBase<T> => a.ToArray();
 
     public static Double[] Items(Double a) => new Double[] { a };
 
     public static Void print(Double x) => Console.WriteLine(x);
 
-    public static Void print(NDArray<Double> a) => Console.WriteLine(a);
+    public static Void print<T>(NDArray<T> a) where T : INumberBase<T> => Console.WriteLine(a);
 
     public static Void print(String text) => Console.WriteLine(text);
 
     // A copy: B = copy(A) is not A (the assignment of an array is not a copy).
-    public static NDArray<Double> copy(NDArray<Double> a) => a.Copy();
+    public static NDArray<T> copy<T>(NDArray<T> a) where T : INumberBase<T> => a.Copy();
 
     ////////// The functions
 
@@ -756,12 +757,12 @@ public static class Sci
 
     public static NDArray<Double> transpose(NDArray<Double> a) => a.Transpose();
 
-    public static Double rows(NDArray<Double> a) => a.Rows;
+    public static Double rows<T>(NDArray<T> a) where T : INumberBase<T> => a.Rows;
 
-    public static Double cols(NDArray<Double> a) => a.Columns;
+    public static Double cols<T>(NDArray<T> a) where T : INumberBase<T> => a.Columns;
 
     // The number of items.
-    public static Double len(NDArray<Double> a) => a.Length;
+    public static Double len<T>(NDArray<T> a) where T : INumberBase<T> => a.Length;
 
     ////////// What the methods use
 
@@ -865,16 +866,16 @@ public static class Sci
         return list;
     }
 
-    private static Void __Matrix(NDArray<Double> a)
+    private static Void __Matrix<T>(NDArray<T> a) where T : INumberBase<T>
     {
         if (a.Rank != 2)
             throw new ArgumentException("two indexes need a matrix");
     }
 
     // The items of the rows and the columns that are told, as a matrix.
-    private static NDArray<Double> __Gather(NDArray<Double> a, Int32[] rows, Int32[] columns)
+    private static NDArray<T> __Gather<T>(NDArray<T> a, Int32[] rows, Int32[] columns) where T : INumberBase<T>
     {
-        NDArray<Double> result = new NDArray<Double>(rows.Length, columns.Length);
+        NDArray<T> result = new NDArray<T>(rows.Length, columns.Length);
 
         for (Int32 r = 0; r < rows.Length; r++)
         {

@@ -1404,7 +1404,7 @@ namespace X_ROOT_NS::modules::lang_dialect {
                 if (!ns.empty())
                     head += _T("namespace ") + ns + _T(" { ");
 
-                head += attribute + _T(" public class ") + cls + _T(" : System.Compiler.Languages.DialectLanguage {");
+                head += attribute + _T(" public partial class ") + cls + _T(" : System.Compiler.Languages.DialectLanguage {");
                 __segments.push_back({ __dialect_offset, head });
 
                 // The members that are after the lines of the file.

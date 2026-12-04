@@ -1,4 +1,5 @@
 
+#include <deque>
 #include <core.h>
 #include "expression_executor.h"
 
@@ -5068,12 +5069,9 @@ namespace X_ROOT_NS::modules::core {
         __methods_vector_t  __determine_failed_methods;
         __methods_vector_t  __not_matched_methods;
 
-        struct __arg_types_data_t
-        {
-            byte_t data[sizeof(arg_types_t)];
-        };
-
-        al::svector_t<__arg_types_data_t, 8> __arg_types_list;
+        // The types of the generic arguments that each method determined. A deque: the lists have their items inside (svector_t), so they cannot
+        // be moved when the container grows (a method group of more than 8 generic methods crashed with a vector that moved them bytewise).
+        std::deque<arg_types_t> __arg_types_list;
 
         // Returns the number that tells which of two methods takes the arguments better: positive when the first, negative when the
         // second, 0 when it cannot be told. A param that is the type of its argument is better than one that is not; a param that converts
@@ -5244,7 +5242,7 @@ namespace X_ROOT_NS::modules::core {
         // Returns argument types at specified index.
         arg_types_t * __arg_types_at(size_t index)
         {
-            return (arg_types_t *)&__arg_types_list[index];
+            return &__arg_types_list[index];
         }
 
         // Returns last argument types.
@@ -5258,8 +5256,8 @@ namespace X_ROOT_NS::modules::core {
         {
             if (__arg_types_list.empty() || !__last_arg_types()->empty())
             {
-                void * data = &__arg_types_list.push_back(__arg_types_data_t());
-                return new (data) arg_types_t();
+                __arg_types_list.emplace_back();
+                return &__arg_types_list.back();
             }
 
             return __last_arg_types();

@@ -1,7 +1,7 @@
 # The language `sci`
 
 `<%sci ... %>` (also ``sci x and ``science) is a language of System.ScientificComputing: an expression of numbers, vectors and matrices. It is written as a dialect
-(`core_lib/System.ScientificComputing/Language/Scientific.dialect`, docs/dialect.md) and it is in the library: `import System.ScientificComputing;` is all that a program
+(`core_lib/System.ScientificComputing/Language/Scientific.dialect`, docs/dialect.md; its helpers are in `Scientific.cs`, a part of the same class) and it is in the library: `import System.ScientificComputing;` is all that a program
 needs. Its full name is `System.ScientificComputing.Scientific` (`using lang s = System.ScientificComputing.Scientific;`).
 
 The code of a block is **an expression**, or **statements** that may have an expression at their end. The variables of the host (the method that has the block) are
@@ -22,7 +22,7 @@ Double t = <%sci let a = 2; let b = a * 3; b + 1 %>;        // let: a variable o
 
 | | |
 |---|---|
-| numbers | `1`, `2.5`, `1e-3` (all are `Double`), `pi` |
+| numbers | `1`, `2.5`, `1e-3` (all are `Double`), `pi`; `2i`, `1.5i` are imaginary numbers (`Complex`, see below) |
 | vector, matrix | `[1, 2, 3]`, `[1, 2; 3, 4]` (the items of a row are separated by `,`, the rows by `;`) |
 | `[A, B]` `[A; B]` | the items can be vectors and matrices: `[A, B]` puts them side by side (the same number of rows; a vector that has as many items as the matrix has rows is a column), `[A; B]` one under the other (the same number of columns; a vector is a row). Numbers and vectors only: `[v, 3, w]` is a vector, `[v; w]` a matrix |
 | range | `0 .. n` the numbers 0, 1, ... n - 1 (the end is not in it); `range(a, b, step)`, `linspace(a, b, n)` (the end is in it) |
@@ -32,7 +32,7 @@ Double t = <%sci let a = 2; let b = a * 3; b + 1 %>;        // let: a variable o
 | `/` | an array divided by a number |
 | `\` | `A \ b` solves `A x = b` (LU) |
 | `^` | the power of a number, or of a square matrix by a whole number |
-| `'` | the transpose |
+| `'` `.'` | `A'` the transpose (of complex numbers: the conjugate transpose, and of a number its conjugate), `A.'` the transpose |
 | `A[i, j]`, `v[i]` | an item (the first is 0); `A[i, :]` a row, `A[:, j]` a column, `A[0 .. 2, 1]` a part (a range has not its end) |
 | `(A * B)[1, 2]`, `f(x)[0]`, `[1, 2, 3][1]`, `A[1, :][0]` | any value can be indexed (the transpose is after the index: `(A')[0, 1]`) |
 | `end` | in an index, the size of its dimension: `v[end - 1]` the last item, `v[1 .. end]` all but the first, `A[end - 1, :]` the last row. The array is written twice, so it has to be a name |
@@ -42,6 +42,25 @@ Double t = <%sci let a = 2; let b = a * 3; b + 1 %>;        // let: a variable o
 | `&& \|\| !` | the booleans of numbers (`&&` and `\|\|` stop at the first answer) |
 | `& \| !` | of arrays (the items that are not 0 are true) an array of 1 and 0, of `Boolean`s the booleans. The order, from the lowest: `\|\|`, `&&`, `\|`, `&`, `!`, the comparisons |
 | `any(M) all(M) find(M) isequal(A, B)` | whether an item of the mask is true, whether all are, the places (as a vector) of the true items, whether two arrays are the same: `v[find(v > 2)]`, `if any(A < 0) { }` |
+
+## Complex numbers
+
+`2i` is the imaginary number (`Complex` of System.Numerics), `3 + 2i` a complex number, and `[1, 2i; 3, 4]` an `NDArray<Complex>`. There is no name for the unit (`i` is a
+variable as it is in `for i in 0 .. n`): write `1i`. A result is complex only when an operand is: `1 + 2` is a `Double`, `1 + 2i` a `Complex`. Variables of the host
+of the types `Complex` and `NDArray<Complex>` are values of the language, and `Double` and `NDArray<Double>` go with them (`R * Z`, `z * 2`, `[Z, [0; 1]]`).
+
+| | |
+|---|---|
+| `+ - * / .* ./ .^ ^ \ '` | as for the real numbers (`z ^ 2` of a whole number is exact; `Z \ b`, `det`, `inv`, `trace`, `solve` are the ones of the complex matrices) |
+| `== !=` | equal or not (an array of 1 and 0 for arrays); there is no order: `1i < 2` is an error of C# (`no overload of method "Lt"`) |
+| `real(z) imag(z) abs(z) arg(z) conj(z)` | the parts of a number or of every item of an array (`abs` is the magnitude, `arg` the phase); `complex(re, im)` makes a number or an array |
+| `sin cos tan asin acos atan sinh cosh tanh exp log log2 log10 sqrt` | the functions of the complex numbers (`sqrt(-4 + 0i)` is `2i`; the one of a `Double` is the real one) |
+| `sum mean norm dot` | `dot(a, b)` conjugates the first vector; `norm` is the length |
+| `fft(v) ifft(v)` | the discrete Fourier transform of a vector (of any length), and its inverse |
+| `fn f(z: complex, Z: carray): carray` | the types of a function `complex` and `carray` (an array of complex numbers) besides `num` and `array` |
+
+A variable of the block takes the type of its first value: `let s = 0i; for x in Z { s += x; }` is a complex sum (`let s = 0;` is a `Double`, and `s += 1i` is an error
+of C#). `V[0] = 1i` needs `V` to be complex (`let V = [0i, 0i];`).
 
 ## The statements
 
@@ -66,11 +85,11 @@ The statements are translated to a function that is called at once, `(() => { ..
 a lambda. A block that is only an expression is the expression, not a function. `print(x)` writes a number or an array to the console, `copy(A)` makes a copy (`B = A`
 is the same array).
 
-The priorities, from the lowest: `||`, `&&`, `|`, `&`, `!`, the comparisons, `..`, `+ -`, `* / .* ./ \`, the sign (prefix `- +`), `^ .^` (left to right), `'`. So `-2 ^ 2` is -4 and `1 .. 3 + 2` is 1 .. 5.
+The priorities, from the lowest: `||`, `&&`, `|`, `&`, `!`, the comparisons, `..`, `+ -`, `* / .* ./ \`, the sign (prefix `- +`), `^ .^` (left to right), `'` `.'`. So `-2 ^ 2` is -4 and `1 .. 3 + 2` is 1 .. 5.
 
 ## How it works
 
-Each operator is a call of `Sci` (`Language/Sci.cs`): `A * B` is `System.ScientificComputing.Sci.Times(A, B)`, and C# chooses the overload for the types of the
+Each operator is a call of `Sci` (`Language/Sci.cs`, and `Language/SciComplex.cs` for the complex numbers: that file is made by `tools/gen_sci_complex.py`): `A * B` is `System.ScientificComputing.Sci.Times(A, B)`, and C# chooses the overload for the types of the
 values (`Double`, `NDArray<Double>`, the index `:` is a `SciAll`). The language does not know the types: a type that does not fit is an error of C# at the block (`no overload
 for Sci.Divide(Double, NDArray)`), a mistake of the values (a size, an index that is out of the array, `A / B` of two arrays) is an `ArgumentException` when the program runs.
 The errors of the code of the block are told at their places: an unknown character, a syntax error, more than two indexes.
@@ -78,11 +97,11 @@ The errors of the code of the block are told at their places: an unknown charact
 ## Limits (v1)
 
 - The words `let for in while if else break continue return fn` are keywords: a variable of the host cannot have these names. There are no strings
-  (a text is a variable of the host), and `num`, `array`, `void` are types only in `fn` (they are names elsewhere). `let` in a loop is a variable of the loop; a variable of the block cannot be seen after its braces.
+  (a text is a variable of the host), and `num`, `array`, `complex`, `carray`, `void` are types only in `fn` (they are names elsewhere). `let` in a loop is a variable of the loop; a variable of the block cannot be seen after its braces.
 - The comparisons of arrays need the same shape (a number goes with any array); an array of booleans is an array of 1 and 0, and an index that is a mask is not read as a mask (use `find`); the loop of `for` takes the items of a vector, it has no step (`range(a, b, step)` gives one).
 - `end` is not for the values that are not names (`(A + 1)[end - 1]` is an error: use a `let`), and a host variable cannot be called `end`.
-- Only `Double`. Comparisons and boolean operators are not in it yet.
+- The numbers are `Double` and `Complex`; there are no integers, no units. `floor ceil round min max` and the comparisons of order are real only.
 
 ## Tests
 
-`test/unittest/core_lib/System.ScientificComputing/sci_language.cs`, `sci_statements.cs`, `sci_functions.cs`, `sci_indexes.cs` (interpreter and native, run by `test_scientific.py`) and `errors/sci_*.cs`.
+`test/unittest/core_lib/System.ScientificComputing/sci_language.cs`, `sci_statements.cs`, `sci_functions.cs`, `sci_indexes.cs`, `sci_compare.cs`, `sci_concat.cs`, `sci_complex.cs` (interpreter and native, run by `test_scientific.py`) and `errors/sci_*.cs`.

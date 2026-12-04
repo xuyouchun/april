@@ -1,0 +1,15 @@
+import System;
+using System;
+
+// The helpers of the actions are written in another file (parted_code.cs): the class of the language is partial, and the namespace is told on both sides.
+dialect Tools.Parted
+{
+    alias "pd";
+    tokens
+    {
+        space  skip = [ \t\r\n]+ ;
+        number      = [0-9]+ ;
+    }
+
+    root n:number => Twice(n) ;
+}

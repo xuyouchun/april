@@ -57,6 +57,11 @@ dialect Calc                                    // Namespace.Class
 - **`code { ... }`** members of the class, in C#: the methods that the actions call (`static String Number(String text)`). The text is copied where it is written; the braces in texts,
   characters and comments are not counted.
 
+**The helpers in another file.** The class that is made is `partial`, so the members that `code { }` would have can be written in a `.cs` file of the same project:
+`namespace X; public partial class Name { static String Helper(...) { ... } }` (a helper tells a mistake of the code with `Fail("message")`, that the base class has). Give the
+dialect its namespace (`dialect X.Name`) and write the same one in the `.cs` file: a dialect without a namespace is put in a namespace of its own, and the two parts would be
+two classes. The errors of C# are then at the lines of the `.cs` file. `Scientific.dialect` does it (`Scientific.cs`); `code { }` is for a few members.
+
 An *element* is a name (a token of the lexicon, or a rule) or a literal (`"("`, a keyword), with a label before it (`e:expr`; a name is its own label), and a suffix:
 
 | suffix | meaning | the value |
