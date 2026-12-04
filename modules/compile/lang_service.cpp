@@ -57,6 +57,7 @@ namespace X_ROOT_NS::modules::compile {
             case t::ast_build:          return (lang_ast_build_service_t *)__service;
             case t::analyze:            return (lang_analyze_service_t *)__service;
             case t::marker:             return (lang_marker_service_t *)__service;
+            case t::translate:          return dynamic_cast<lang_translate_service_t *>(__service);
             default:                    return nullptr;
         }
     }

@@ -1,0 +1,14 @@
+if 'if' 1:1
+name 'x' 1:4
+<= '<=' 1:6
+name 'y' 1:9
+else 'else' 1:11
+name 'z0' 1:16
+hex '0xff' 1:19
+hex '0xabcd' 1:24
+name 'e' 1:30
+bin '0b101' 1:32
+name 'abcd' 1:38
+name 'ab' 1:43
+= '=' 1:46
+< '<' 1:48

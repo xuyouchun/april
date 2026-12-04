@@ -1,0 +1,7 @@
+x = [1, 2.5e-3; 3 4]'; % transpose
+y = x' * x .* 2 ./ 3 .^ 2;
+/* a /* nested */ comment */
+for i = 1:10
+  s = "a\"b";
+end
+a <= b == c

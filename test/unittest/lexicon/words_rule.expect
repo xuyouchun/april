@@ -1,0 +1,7 @@
+name 'name' 1:1
+ident 'x' 1:6
+; ';' 1:8
+alias 'alias' 1:10
+ident 'y' 1:16
+; ';' 1:18
+ident 'other' 1:20

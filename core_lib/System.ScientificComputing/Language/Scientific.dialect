@@ -1,0 +1,205 @@
+// The language `sci` (<%sci A \ b %>): the numbers, the vectors and the matrices of System.ScientificComputing. The code of a block is an expression, or statements that
+// have an expression at their end (its value). The host variables are its variables, and its operators are calls of the class Sci (Sci.cs) that C# resolves for the
+// values (Double, NDArray<Double>) that they have.
+//
+//      [1, 2; 3, 4]        the matrix (a row is separated by `,`, the rows by `;`)       A * B     the product of matrices     A .* B   the product of the items
+//      0 .. n              the numbers 0 ... n - 1                                       A \ b     the x of A x = b            A ./ B   A .^ 2
+//      A[i, j]  A[1, :]    the item, a row (`:` is all), A[0 .. 3, 2] a part             A'        the transpose               A ^ 3    the power of a matrix
+//      sin(x)  det(A)      the functions of the library; any other name is a call of the host
+//
+//      let x = A * 2;  x = x + 1;  x += 1;  A[0, 1] = 5;  A[1, :] = [1, 2];       the statements: `let` makes a variable of the block, the others are
+//      for k in 0 .. n { s += k; }   while s < 10 { s *= 2; }   if s > 3 { } else { }    its assignments (a name that is not told by `let` is a variable of the host)
+//      break;  continue;                                                            in a for or a while
+//      a < b  a == b  a != b  a && b  a || b  !a                                    the comparisons and the booleans (numbers only)
+
+import System;
+using System;
+
+dialect Scientific
+{
+    name "science";
+    alias "sci";
+    info
+    {
+        description "Scientific computing: numbers, vectors and matrices as expressions.";
+        version "1.0";
+        usage "<%sci A \\ b %>";
+    }
+
+    tokens
+    {
+        space   skip = [ \t\r\n]+ ;
+        comment skip = "#" [^\n]* ;
+        number       = [0-9]+ ("." [0-9]+)? ([eE] [+\-]? [0-9]+)? ;
+        name         = [A-Za-z_] [A-Za-z0-9_]* ;
+    }
+
+    // From the lowest priority: the booleans, the comparisons, a range, a sum, a product, the sign, a power, the transpose.
+    operators expr over atom
+    {
+        left "||" ;
+        left "&&" ;
+        prefix "!" ;
+        left "==" "!=" "<" "<=" ">" ">=" ;
+        left ".." => Sci("Range", a, b) ;
+        left "+" "-" => Sci(op == "+" ? "Add" : "Sub", a, b) ;
+        left "*" "/" ".*" "./" "\\" => Sci(op == "*" ? "Times" : op == "/" ? "Divide" : op == ".*" ? "EMul" : op == "./" ? "EDiv" : "LDiv", a, b) ;
+        prefix "-" "+" => op == "-" ? Sci("Neg", a) : a ;
+        left "^" ".^" => Sci(op == "^" ? "Power" : "EPow", a, b) ;
+        postfix "'" => Sci("T", a) ;
+    }
+
+    rule atom
+    {
+        number => Number(number) ;
+        name "(" args:expr %* "," ")" => Call(name, args) ;
+        name "[" indexes:index % "," "]" => indexes.Length > 2 ? fail(name, "an array has two indexes at most") : Indexed(name, indexes) ;
+        name => name == "pi" ? "System.Math.PI" : name ;
+        "(" e:expr ")" => "(" + e + ")" ;
+        "[" rows:row % ";" "]" => Matrix(rows) ;
+    }
+
+    rule index
+    {
+        ":" => "System.ScientificComputing.Sci.All" ;
+        e:expr => e ;
+    }
+
+    // The items of a row of a matrix, separated by commas.
+    rule row
+    {
+        items:expr % "," => String.Join(", ", items) ;
+    }
+
+    // The statements. `let` makes a variable of the block; an assignment to a name that `let` did not make is one of the host.
+    rule stmt
+    {
+        "let" n:name "=" e:expr ";" => "var " + n + " = " + e + ";" ;
+        n:name "=" e:expr ";" => n + " = " + e + ";" ;
+        n:name f:update e:expr ";" => n + " = " + Sci(f, n, e) + ";" ;
+        n:name "[" indexes:index % "," "]" "=" e:expr ";" => indexes.Length > 2 ? fail(n, "an array has two indexes at most") : Sci("SetIndex", n + ", " + String.Join(", ", indexes) + ", " + e) + ";" ;
+        n:name "[" indexes:index % "," "]" f:update e:expr ";" => indexes.Length > 2 ? fail(n, "an array has two indexes at most") : Sci("SetIndex", n + ", " + String.Join(", ", indexes) + ", " + Sci(f, Indexed(n, indexes), e)) + ";" ;
+        "for" v:name "in" e:expr "{" body:stmt* "}" => "foreach (var " + v + " in " + Sci("Items", e) + ") { " + Loop(body) + " }" ;
+        "while" c:expr "{" body:stmt* "}" => "while (" + c + ") { " + Loop(body) + " }" ;
+        s:if_stmt => s ;
+        "break" ";" => "@break;" ;
+        "continue" ";" => "@continue;" ;
+        e:expr ";" => e + ";" ;
+    }
+
+    rule if_stmt
+    {
+        "if" c:expr "{" body:stmt* "}" r:else_part? => "if (" + c + ") { " + String.Join(" ", body) + " }" + (r == null ? "" : r) ;
+    }
+
+    rule else_part
+    {
+        "else" "{" body:stmt* "}" => " else { " + String.Join(" ", body) + " }" ;
+        "else" s:if_stmt => " else " + s ;
+    }
+
+    // x += 1 is x = Add(x, 1).
+    rule update
+    {
+        op:"+=" => "Add" ;
+        op:"-=" => "Sub" ;
+        op:"*=" => "Times" ;
+        op:"/=" => "Divide" ;
+    }
+
+    // The code is statements, and an expression at the end that is its value; or only an expression.
+    root stmts:stmt* last:expr? => Block(stmts, last) ;
+
+    code
+    {
+        static String[] __Functions = new String[] {
+            "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "exp", "log", "log2", "log10", "sqrt", "abs", "floor", "ceil", "round",
+            "atan2", "sum", "mean", "min", "max", "norm", "dot", "det", "inv", "trace", "solve", "transpose", "rows", "cols", "len",
+            "zeros", "ones", "eye", "linspace", "range", "print", "copy"
+        };
+
+        // A call of a method of Sci.
+        static String Sci(String method, String a)
+        {
+            return "System.ScientificComputing.Sci." + method + "(" + a + ")";
+        }
+
+        static String Sci(String method, String a, String b)
+        {
+            return "System.ScientificComputing.Sci." + method + "(" + a + ", " + b + ")";
+        }
+
+        static String Sci(String method, String[] args)
+        {
+            return "System.ScientificComputing.Sci." + method + "(" + String.Join(", ", args) + ")";
+        }
+
+        // A[i, j]
+        static String Indexed(String name, String[] indexes)
+        {
+            return Sci("Index", name + ", " + String.Join(", ", indexes));
+        }
+
+        // A number is a Double: 1 is 1.0.
+        static String Number(String text)
+        {
+            if (text.IndexOf('.') >= 0 || text.IndexOf('e') >= 0 || text.IndexOf('E') >= 0)
+                return text;
+
+            return text + ".0";
+        }
+
+        // sin(x): the function of the library; a name that is not one is a call of the host.
+        static String Call(String name, String[] args)
+        {
+            for (Int32 k = 0; k < __Functions.Length; k++)
+            {
+                if (__Functions[k] == name)
+                    return Sci(name, args);
+            }
+
+            return name + "(" + String.Join(", ", args) + ")";
+        }
+
+        // `break;` and `continue;` are written as `@break;` and `@continue;` until a loop has them: the body of a loop makes them the statements of C#, and
+        // what a block still has of them at its end is outside of any loop.
+        static String Loop(String[] body)
+        {
+            return String.Join(" ", body).Replace("@break;", "break;").Replace("@continue;", "continue;");
+        }
+
+        // The statements run in a function that is called at once: the variables of the host are its variables, and its last expression is the value of the block.
+        static String Block(String[] statements, String last)
+        {
+            if (statements.Length == 0)
+            {
+                if (last == null)
+                    return Fail("the code is empty");
+
+                return last;
+            }
+
+            String text = "(() => { " + String.Join(" ", statements);
+            if (text.IndexOf('@') >= 0)
+                return Fail("break and continue are for the statements of a for or a while");
+
+            if (last != null)
+                text += " return " + last + ";";
+
+            return text + " })()";
+        }
+
+        // [1, 2, 3] is a vector, [1, 2; 3, 4] a matrix.
+        static String Matrix(String[] rows)
+        {
+            if (rows.Length == 1)
+                return Sci("Vector", rows[0]);
+
+            String[] items = new String[rows.Length];
+            for (Int32 k = 0; k < rows.Length; k++)
+                items[k] = Sci("Row", rows[k]);
+
+            return Sci("Matrix", items);
+        }
+    }
+}

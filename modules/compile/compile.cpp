@@ -456,6 +456,34 @@ namespace X_ROOT_NS::modules::compile {
         return lang_id;
     }
 
+    // Sets the names of the languages that the file chooses.
+    void global_context_t::set_lang_scope(const code_t * code, lang_scope_t && scope)
+    {
+        _L(__lang_scope_lock);
+        __lang_scopes[code] = std::move(scope);
+    }
+
+    // Returns the id of the language that a name has in the code of a file.
+    lang_id_t global_context_t::lang_id_in(const code_t * code, const string_t & lang_name)
+    {
+        {
+            _L(__lang_scope_lock);
+
+            auto it = __lang_scopes.find(code);
+            if (it != __lang_scopes.end())
+            {
+                auto alias = it->second.aliases.find(lang_name);
+                if (alias != it->second.aliases.end())
+                    return alias->second;
+
+                if (it->second.hidden.count(lang_name) > 0)
+                    return unknown_lang_id;
+            }
+        }
+
+        return lang_factory->get_lang_id(lang_name);
+    }
+
     ////////// ////////// ////////// ////////// //////////
 
     enum class __assembly_status_t { init, loading, completed };
@@ -1156,6 +1184,13 @@ namespace X_ROOT_NS::modules::compile {
         // The end flag of an embedded code is missing.
         X_D(embedded_end_missing, _T("end flag \"%%>\" missing, \"<%%%1%\" is not closed"))
 
+        // The directive using lang is wrong.
+        X_D(using_lang_error, _T("using lang: %1%"))
+
+        // The code of an embedded language cannot be translated.
+        X_D(embedded_translate_error, _T("%1%"))
+        X_D(dialect_error, _T("%1%"))
+
         // Writes assembly error.
         X_D(write_assembly_error, _T("failed to write assembly %1%: %2%"))
 
@@ -1212,7 +1247,7 @@ namespace X_ROOT_NS::modules::compile {
     }
 
     // Gives another name to a language.
-    void simple_lang_factory_t::add_lang_alias(lang_id_t lang_id, const char_t * alias)
+    void simple_lang_factory_t::add_lang_alias(lang_id_t lang_id, const char_t * alias, bool full_name)
     {
         _A(lang_id != unknown_lang_id);
         _A(!al::is_empty(alias));
@@ -1225,6 +1260,24 @@ namespace X_ROOT_NS::modules::compile {
             throw _E(compile_error_code_t::unknown_lang, sprintf(_T("language name \"%1%\" is used twice"), alias));
 
         __name_id_map[alias] = lang_id;
+
+        if (full_name)
+            __full_names.insert(alias);
+    }
+
+    // Returns the names of a language that are not full names.
+    std::vector<string_t> simple_lang_factory_t::get_lang_short_names(lang_id_t lang_id)
+    {
+        _L(__lock);
+
+        std::vector<string_t> names;
+        for (auto & it : __name_id_map)
+        {
+            if (it.second == lang_id && __full_names.count(it.first) == 0)
+                names.push_back(it.first);
+        }
+
+        return names;
     }
 
     // Returns language id of name.
@@ -1413,7 +1466,9 @@ namespace X_ROOT_NS::modules::compile {
     // Output code description for compile.
     void output_code_description(logger_t & logger, code_element_t * ce, const code_unit_t * cu)
     {
-        _A(ce != nullptr);
+        // An element that is not in the code (the code of a block that is empty ends before it has an element) has no place to show.
+        if (ce == nullptr)
+            return;
 
         if (cu == nullptr && (cu = ce->get_code_unit()) == nullptr)
             return;

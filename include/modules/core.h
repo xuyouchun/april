@@ -103,6 +103,8 @@ namespace X_ROOT_NS::modules::core {
     #define CoreType_TraceAttribute     _T("Diagnostics.TraceAttribute")
     #define CoreType_ExtensionAttribute _T("Runtime.CompilerServices.ExtensionAttribute")
     #define CoreType_ThreadStaticAttribute _T("ThreadStaticAttribute")
+    #define CoreType_LanguageAttribute  _T("Compiler.Languages.LanguageAttribute")
+    #define CoreType_LanguageClassAttribute _T("Compiler.Languages.LanguageClassAttribute")
     #define CoreType_CompilerGeneratedAttribute                                 _T("Runtime.CompilerServices.CompilerGeneratedAttribute")
 
     // Collections.
@@ -5701,6 +5703,11 @@ namespace X_ROOT_NS::modules::core {
         // It is null when the core assembly has not the type.
         general_type_t * get_extension_attribute_type();
 
+        // Returns System.Compiler.Languages.LanguageAttribute type (a class of a language written in April),
+        // and LanguageClassAttribute (the mark of its assembly). They are null when the core assembly has not them.
+        general_type_t * get_language_attribute_type();
+        general_type_t * get_language_class_attribute_type();
+
         // Returns System.Runtime.CompilerServices.CompilerGeneratedAttribute type, that marks what
         // the compiler makes.
         general_type_t * get_compiler_generated_attribute_type();
@@ -5806,6 +5813,8 @@ namespace X_ROOT_NS::modules::core {
         general_type_t * __trace_attribute_type = nullptr;
         general_type_t * __extension_attribute_type = nullptr;
         general_type_t * __thread_static_attribute_type = nullptr;
+        general_type_t * __language_attribute_type = nullptr;
+        general_type_t * __language_class_attribute_type = nullptr;
         general_type_t * __compiler_generated_attribute_type = nullptr;
 
         general_type_t * __reflection_info_type = nullptr;

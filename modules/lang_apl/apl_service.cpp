@@ -1,0 +1,508 @@
+#include "apl_service.h"
+
+namespace X_ROOT_NS::modules::lang_apl {
+
+    using namespace core;
+    using namespace compile;
+
+    ////////// ////////// ////////// ////////// //////////
+
+    namespace
+    {
+        // The offset of a place in the code (the line and the column from 1).
+        size_t __offset_of(const char_t * code, size_t length, int line, int column)
+        {
+            size_t p = 0;
+            int current = 1;
+
+            while (p < length && current < line)
+            {
+                if (code[p++] == _T('\n'))
+                    current++;
+            }
+
+            return std::min(length, p + (size_t)std::max(column - 1, 0));
+        }
+
+        // The tokens of a code that is read with a lexicon: the lexer reads all of them at once, the errors become tokens at the end.
+        class __token_enumerator_t : public token_enumerator_t, public object_t
+        {
+        public:
+            __token_enumerator_t(token_reader_context_t & context, const lexicon_t & lexicon,
+                    const lang_token_range_t & range, const char_t * code, size_t length,
+                    const code_file_t * file)
+                : __context(context), __range(range), __code(code), __file(file)
+                , __error_value(range.value(lexicon.kinds().size() + 1))
+            {
+                lexicon_error_t error;
+                if (!lexicon.tokenize(code, length, __tokens, error))
+                {
+                    __has_error = true;
+                    __error_begin = __offset_of(code, length, error.line, error.column);
+                    __error_length = error.unclosed? length - __error_begin : (__error_begin < length? 1 : 0);
+                    __error_message = error.message;
+                    __unclosed = error.unclosed;
+                }
+            }
+
+            // Reads the next token.
+            virtual token_t * next() override
+            {
+                compile_context_t & cc = __context.compile_context;
+
+                if (__index < __tokens.size())
+                {
+                    const lexicon_token_t & t = __tokens[__index++];
+                    return cc.new_obj<token_t>(__range.value(t.kind + 1), __code + t.begin,
+                                            (int32_t)t.length, (token_data_t *)nullptr, __file);
+                }
+
+                // What the lexer cannot read: a token that nothing wants, the syntax tells where it is.
+                if (__has_error && !__error_read)
+                {
+                    __error_read = true;
+
+                    char_t * message = __strings.acquire(__error_message.length() + 1);
+                    std::char_traits<char_t>::copy(message, __error_message.c_str(), __error_message.length() + 1);
+
+                    token_data_t * data = __datas.new_obj();
+                    data->error = __errors.new_obj(
+                        __unclosed? token_error_code_t::comment_end_missing : token_error_code_t::unknown_token, message
+                    );
+
+                    return cc.new_obj<token_t>(__error_value, __code + __error_begin,
+                                                        (int32_t)__error_length, data, __file);
+                }
+
+                return nullptr;
+            }
+
+            X_TO_STRING_IMPL(_T("apl_token_enumerator_t"))
+
+        private:
+            token_reader_context_t &    __context;
+            lang_token_range_t          __range;
+            const char_t *              __code;
+            const code_file_t *         __file;
+
+            std::vector<lexicon_token_t>    __tokens;
+            size_t                          __index = 0;
+            token_value_t                   __error_value;      // The value of the token of what cannot be read: no pattern has it.
+
+            bool        __has_error = false, __error_read = false, __unclosed = false;
+            size_t      __error_begin = 0, __error_length = 0;
+            string_t    __error_message;
+
+            al::heap_t<char_t[]>        __strings;
+            al::heap_t<token_error_t>   __errors;
+            al::heap_t<token_data_t>    __datas;
+        };
+
+        // The token reader of a language that has a lexicon.
+        class __token_reader_t : public token_reader_t, public object_t
+        {
+        public:
+            __token_reader_t(token_reader_context_t & context, const lexicon_t & lexicon,
+                                                            const lang_token_range_t & range)
+                : __context(context), __lexicon(lexicon), __range(range)
+            { }
+
+            virtual token_enumerator_t * read(const char_t * code, size_t length,
+                                                        const code_file_t * file) override
+            {
+                return __context.new_obj<__token_enumerator_t>(__context, __lexicon, __range,
+                                                                            code, length, file);
+            }
+
+            X_TO_STRING_IMPL(_T("apl_token_reader_t"))
+
+        private:
+            token_reader_context_t &    __context;
+            const lexicon_t &           __lexicon;
+            lang_token_range_t          __range;
+        };
+
+        // The tokens of the lexicon are seen like the keywords.
+        const token_property_t __token_property = { false, false, false };
+
+        //-------- ---------- ---------- ---------- ----------
+
+        // Builds the node of a branch: it keeps what the branch matched.
+        class __node_builder_t : public tast_builder_t<apl_ast_node_t>
+        {
+            typedef tast_builder_t<apl_ast_node_t> __super_t;
+
+        public:
+            __node_builder_t(ast_context_t & context, lang_ast_build_args_t & args, const string_t & rule)
+                : __super_t(context, args), __rule(rule)
+            { }
+
+            virtual ast_node_t * create() override
+            {
+                return __node = __new_obj<apl_ast_node_t>(__context, (ast_value_t)__args.node_value, __rule);
+            }
+
+            virtual void apply_token(token_t * token, __apply_token_args_t & args) override
+            {
+                apl_ast_node_t::element_t element;
+                element.token = token;
+                __node->elements.push_back(element);
+            }
+
+            virtual void apply_ast(ast_node_t * node, __apply_ast_args_t & args) override
+            {
+                apl_ast_node_t::element_t element;
+                element.node = node;
+                __node->elements.push_back(element);
+            }
+
+            virtual void completed(__completed_args_t & args) override { }
+
+        private:
+            string_t __rule;
+        };
+
+        //-------- ---------- ---------- ---------- ----------
+
+        // Writes the tree (lang_tree.h) of the code of a block from the nodes.
+        class __tree_maker_t
+        {
+        public:
+            __tree_maker_t(lang_tree_builder_t & builder, const code_unit_t & block,
+                           std::function<string_t (token_t *)> kind_of)
+                : __builder(builder), __block(block), __kind_of(kind_of)
+            {
+                __line_starts.push_back(0);
+                for (int32_t k = 0; k < block.length; k++)
+                {
+                    if (block.s[k] == _T('\n'))
+                        __line_starts.push_back((size_t)k + 1);
+                }
+            }
+
+            // The message of what cannot be made, empty when all was.
+            string_t error;
+
+            // Makes the node: its children first.
+            lang_tree_ref_t make(apl_ast_node_t * node)
+            {
+                std::vector<lang_tree_ref_t> children;
+
+                for (const apl_ast_node_t::element_t & element : node->elements)
+                {
+                    if (element.token != nullptr)
+                    {
+                        // The token that ends the code is not a part of it.
+                        if (element.token->value == code_end_token_value)
+                            continue;
+
+                        children.push_back(__token(element.token));
+                    }
+                    else if (auto * child = dynamic_cast<apl_ast_node_t *>(element.node))
+                    {
+                        children.push_back(make(child));
+                    }
+                    else
+                    {
+                        error = _T("a branch of C# cannot be used in the pattern of a language that is written in April yet");
+                    }
+                }
+
+                const code_unit_t * cup = node->code_unit;
+                code_unit_t cu = cup != nullptr? *cup : code_unit_t(nullptr, 0, nullptr);
+                bool has_code = cu.s != nullptr && cu.length > 0 && cu.s >= __block.s && cu.s <= __block.s + __block.length;
+
+                int32_t offset = has_code? (int32_t)(cu.s - __block.s) : 0;
+                int32_t line, column;
+                __place(offset, line, column);
+
+                return __builder.add_node(node->rule, children, has_code? line : 0, has_code? column : 0, offset,
+                                                                        has_code? cu.length : 0);
+            }
+
+        private:
+            lang_tree_builder_t &   __builder;
+            const code_unit_t &     __block;
+            std::function<string_t (token_t *)> __kind_of;
+            std::vector<size_t>     __line_starts;
+
+            // The line and the column (from 1) of the offset in the block.
+            void __place(int32_t offset, int32_t & line, int32_t & column)
+            {
+                size_t k = std::upper_bound(__line_starts.begin(), __line_starts.end(), (size_t)offset) - __line_starts.begin();
+                line = (int32_t)k;
+                column = offset - (int32_t)__line_starts[k - 1] + 1;
+            }
+
+            lang_tree_ref_t __token(token_t * token)
+            {
+                const code_unit_t & cu = token->code_unit;
+                int32_t offset = (int32_t)(cu.s - __block.s);
+
+                int32_t line, column;
+                __place(offset, line, column);
+
+                return __builder.add_token(__kind_of(token), cu.s, (size_t)cu.length, line, column, offset);
+            }
+        };
+
+        // Makes the public tree (lang_apl.h) of a node: the same elements, with the texts and the places.
+        std::shared_ptr<apl_syntax_t> __make_syntax(apl_ast_node_t * node, const code_unit_t & block,
+                    const std::function<string_t (token_t *)> & kind_of, string_t & error)
+        {
+            auto syntax = std::make_shared<apl_syntax_t>();
+            syntax->rule = node->rule;
+
+            const code_unit_t * cu = node->code_unit;
+            if (cu != nullptr && cu->s != nullptr && cu->length > 0 && cu->s >= block.s && cu->s <= block.s + block.length)
+            {
+                syntax->offset = (size_t)(cu->s - block.s);
+                syntax->length = (size_t)cu->length;
+            }
+
+            for (const apl_ast_node_t::element_t & element : node->elements)
+            {
+                apl_syntax_t::element_t out;
+
+                if (element.token != nullptr)
+                {
+                    // The token that ends the code is not a part of it.
+                    if (element.token->value == code_end_token_value)
+                        continue;
+
+                    const code_unit_t & tcu = element.token->code_unit;
+                    out.token = true;
+                    out.kind = kind_of(element.token);
+                    out.text = string_t(tcu.s, (size_t)tcu.length);
+                    out.offset = (size_t)(tcu.s - block.s);
+                    out.length = (size_t)tcu.length;
+                }
+                else if (auto * child = dynamic_cast<apl_ast_node_t *>(element.node))
+                {
+                    out.node = __make_syntax(child, block, kind_of, error);
+                }
+                else
+                {
+                    error = _T("a branch of C# cannot be used in the pattern of a language that is written in April yet");
+                    continue;
+                }
+
+                syntax->elements.push_back(out);
+            }
+
+            return syntax;
+        }
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+
+    // Constructor.
+    apl_lang_service_t::apl_lang_service_t(lang_service_base_t * cs_service, lang_id_t lang_id,
+                                                            const apl_language_data_t * data)
+        : __super_t(cs_service), __data(data), __range(lang_id), __branches(lang_id)
+    { }
+
+    // Returns token reader: the lexer of the lexicon, or the one of cs.
+    token_reader_t * apl_lang_service_t::create_token_reader(token_reader_context_t & context)
+    {
+        if (__data->lexicon->is_base())
+            return __super_t::create_token_reader(context);
+
+        return context.new_obj<__token_reader_t>(context, *__data->lexicon, __range);
+    }
+
+    // Returns token property.
+    const token_property_t * apl_lang_service_t::get_token_property(token_value_t value)
+    {
+        if (!__data->lexicon->is_base() && __range.contains(value))
+            return &__token_property;
+
+        return __super_t::get_token_property(value);
+    }
+
+    // Returns string description of a token.
+    const string_t apl_lang_service_t::get_token_string(token_value_t value)
+    {
+        if (!__data->lexicon->is_base() && __range.contains(value))
+        {
+            const std::vector<string_t> & kinds = __data->lexicon->kinds();
+            size_t kind = (size_t)__range.code(value) - 1;
+
+            if (kind < kinds.size())
+                return kinds[kind];
+
+            if (kind == kinds.size())
+                return _T("unknown");
+        }
+
+        return __super_t::get_token_string(value);
+    }
+
+    // Returns string description of branch.
+    const string_t apl_lang_service_t::get_branch_string(analyze_node_value_t value)
+    {
+        if (__branches.contains(value))
+        {
+            size_t code = (size_t)__branches.code(value) - 1;
+            if (code < __branch_names.size())
+                return __branch_names[code];
+        }
+
+        return __super_t::get_branch_string(value);
+    }
+
+    // Returns the name of the branch of the value.
+    string_t apl_lang_service_t::__branch_name_of(ast_value_t value)
+    {
+        if (__branches.contains(value))
+        {
+            size_t code = (size_t)__branches.code(value) - 1;
+            if (code < __branch_names.size())
+                return __branch_names[code];
+        }
+
+        return string_t();
+    }
+
+    // Returns analyze pattern.
+    const string_t apl_lang_service_t::get_analyze_pattern(global_context_t & context)
+    {
+        return __data->def.pattern;
+    }
+
+    // Gets node value: the tokens of a lexicon and the branches of the pattern are the values of the language.
+    analyze_node_value_t apl_lang_service_t::get_node_value(global_context_t & context,
+                                        const string_t & name, analyze_node_type_t node_type)
+    {
+        if (node_type == analyze_node_type_t::token && !__data->lexicon->is_base())
+        {
+            int kind = __data->lexicon->kind_of(name);
+            if (kind < 0)
+                return (analyze_node_value_t)-1;
+
+            return (analyze_node_value_t)__range.value(kind + 1);
+        }
+
+        // The branches of the pattern, and their groups that have a name (the name has the one of the branch before the dot).
+        if ((node_type == analyze_node_type_t::branch || node_type == analyze_node_type_t::branch_ref)
+                && __data->info.branches.count(name) > 0)
+        {
+            auto it = __branch_codes.find(name);
+            if (it == __branch_codes.end())
+            {
+                if (__branch_names.size() + 1 >= (size_t)lang_value_range_t::size)
+                {
+                    throw _E(compile::compile_error_code_t::unknown_lang,
+                        sprintf(_T("language \"%1%\" has too many branches"), __data->def.name)
+                    );
+                }
+
+                __branch_names.push_back(name);
+                it = __branch_codes.insert({ name, (int)__branch_names.size() }).first;
+            }
+
+            return (analyze_node_value_t)__branches.value(it->second);
+        }
+
+        return __super_t::get_node_value(context, name, node_type);
+    }
+
+    // Builds ast node: a branch of the pattern keeps what it matched.
+    ast_node_t * apl_lang_service_t::build_ast(ast_context_t & context, lang_ast_build_args_t & args)
+    {
+        if (__branches.contains(args.node_value))
+            return __node_builder_t(context, args, __branch_name_of((ast_value_t)args.node_value)).build();
+
+        return __super_t::build_ast(context, args);
+    }
+
+    // Builds the root: the elements of the code of the block.
+    ast_node_t * apl_lang_service_t::build_root(ast_context_t & context, lang_ast_build_args_t & args)
+    {
+        return __node_builder_t(context, args, string_t()).build();
+    }
+
+    // Translates the code of a block: the tree is given to the language, it gives the text of an expression.
+    bool apl_lang_service_t::translate(ast_node_t * root, const code_unit_t & block, string_t & text,
+                                                                    lang_translate_error_t & error)
+    {
+        auto * node = dynamic_cast<apl_ast_node_t *>(root);
+        bool native = (bool)__data->def.native_translate;
+
+        if (node == nullptr || (!native && (__data->host == nullptr || __data->def.host_index < 0)))
+        {
+            error.message = sprintf(_T("the code of language \"%1%\" cannot be translated: the language is not ready"), __data->def.name);
+            return false;
+        }
+
+        // The kind of a token: the rule of the lexicon (the text, for a literal), or what cs says.
+        auto kind_of = [this](token_t * token) -> string_t {
+            if (!__data->lexicon->is_base() && __range.contains(token->value))
+            {
+                const std::vector<string_t> & kinds = __data->lexicon->kinds();
+                size_t kind = (size_t)__range.code(token->value) - 1;
+
+                if (kind < kinds.size())
+                    return __data->lexicon->is_literal((int)kind)? string_t(*token) : kinds[kind];
+            }
+
+            return __super_t::get_token_string(token->value);
+        };
+
+        // A language that is written in C++ reads the tree itself.
+        if (native)
+        {
+            string_t problem;
+            std::shared_ptr<apl_syntax_t> syntax = __make_syntax(node, block, kind_of, problem);
+
+            if (!problem.empty())
+            {
+                error.message = problem;
+                return false;
+            }
+
+            return __data->def.native_translate(*syntax, string_t(block.s, (size_t)block.length), text, error);
+        }
+
+        lang_tree_builder_t builder;
+        __tree_maker_t maker(builder, block, kind_of);
+
+        lang_tree_ref_t ref = maker.make(node);
+        if (!maker.error.empty())
+        {
+            error.message = maker.error;
+            return false;
+        }
+
+        std::vector<uint8_t> tree = builder.build(ref);
+
+        apl_error_t host_error;
+        if (!__data->host->translate(__data->def.host_index, tree.data(), tree.size(), text, host_error))
+        {
+            error.message = host_error.message;
+            error.line = host_error.line;
+            error.column = host_error.column;
+            return false;
+        }
+
+        return true;
+    }
+
+    // Finds the markers: the lexer of the lexicon knows what is a comment or a string.
+    bool apl_lang_service_t::find_marker(const char_t * code, size_t length, size_t start,
+            const char_t * const * markers, size_t marker_count,
+            size_t & position, size_t & marker_index)
+    {
+        if (__data->lexicon->is_base())
+        {
+            return __super_t::find_marker(code, length, start, markers, marker_count,
+                                                                position, marker_index);
+        }
+
+        return __data->lexicon->find_marker(code, length, start, markers, marker_count,
+                                                                position, marker_index);
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+
+}   // X_ROOT_NS::modules::lang_apl

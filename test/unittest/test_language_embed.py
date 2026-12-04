@@ -1,0 +1,123 @@
+#! /usr/bin/python
+
+import os
+import re
+import subprocess
+import pytest
+import common
+
+
+DIRECTORY = os.path.join(common.get_test_path(), 'language_embed')
+
+
+def _april(*args):
+    result = subprocess.run((common.get_april_path(),) + args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            universal_newlines=True, errors='replace', cwd=DIRECTORY)
+    return result.returncode, re.sub(r'\x1b\[[0-9;]*m', '', result.stdout)
+
+
+@pytest.fixture(scope='module')
+def libs(tmp_path_factory):
+    """The libraries of the languages that are written in April, built once."""
+    directory = tmp_path_factory.mktemp('languages')
+
+    result = {}
+    for name in ('lib', 'lib_dup'):
+        out = directory / name
+        out.mkdir()
+
+        code, output = _april('build', name + '.cs', '-o', str(out))
+        assert code == 0, output
+        result[name] = str(out / (name + '.apl'))
+
+    return result
+
+
+def _compile(libs_used, program, tmp_path):
+    return _april('build', program + '.cs', *libs_used, '-o', str(tmp_path))
+
+
+class TestLanguageEmbed:
+    """The code of a language that is written in April is found in the code of C#: its names are those of the class (the name, the
+    aliases, the full name), the code is read with its lexicon, analyzed with its pattern, and translated by the language to C#."""
+
+    @pytest.mark.parametrize('program', ['ok_calc', 'block_calc', 'alias_calc', 'fullname_calc', 'words'])
+    def test_language_is_translated(self, libs, program, tmp_path):
+        # ``calc, <%calc ... %>, the alias ``cc, the full name ``Calc, and ``Words.Words (the lexer of C#).
+        code, output = _compile([libs['lib']], program, tmp_path)
+        assert code == 0, output
+        assert 'error AP' not in output, output
+
+    def test_run(self, libs):
+        code, output = _april('run', '--interpret', 'run_languages.cs', libs['lib'])
+        assert code == 0, output
+        assert output.split() == ['20', '14', '9000000000', 'hello', 'world', '6', '(7)'], output
+
+    def test_error_of_the_translation(self, libs, tmp_path):
+        code, output = _compile([libs['lib']], 'div_zero', tmp_path)
+        assert code == 1, output
+        assert re.search(r'error AP0034: division by zero\s+\S*div_zero\.cs:8:', output), output
+
+    def test_syntax_error_of_the_pattern(self, libs, tmp_path):
+        code, output = _compile([libs['lib']], 'bad_syntax', tmp_path)
+        assert code == 1, output
+        assert re.search(r'error AP0003: expected "number"\s+\S*bad_syntax\.cs:8:37', output), output
+
+    def test_char_that_the_lexicon_cannot_read(self, libs, tmp_path):
+        code, output = _compile([libs['lib']], 'bad_char', tmp_path)
+        assert code == 1, output
+        assert re.search(r'error AP0002: unexpected token "\$"', output), output
+        assert re.search(r'bad_char\.cs:8:36', output), output
+
+    def test_unknown_without_the_library(self, tmp_path):
+        code, output = _compile([], 'no_lib', tmp_path)
+        assert code == 1, output
+        assert 'error AP0030: unknown embedded language "calc"' in output, output
+
+    def test_languages_that_are_built_in_have_a_full_name(self, tmp_path):
+        code, output = _compile([], 'builtin_full', tmp_path)
+        assert code == 0, output
+
+    def test_name_used_twice(self, libs, tmp_path):
+        code, output = _compile([libs['lib'], libs['lib_dup']], 'ok_calc', tmp_path)
+        assert code == 1, output
+        assert 'the name "calc" is used by another language' in output, output
+
+
+class TestUsingLang:
+    """`using lang xx = Full.Name;` at the head of a file: the file calls the language `xx`, and the name and the aliases of the language are not
+    its names in the file any more (the full name is)."""
+
+    @pytest.mark.parametrize('program', ['using_lang_xx', 'using_lang_full'])
+    def test_names_that_are_valid(self, libs, program, tmp_path):
+        code, output = _compile([libs['lib']], program, tmp_path)
+        assert code == 0, output
+        assert 'error AP' not in output, output
+
+    @pytest.mark.parametrize('program, name', [
+        ('using_lang_old_name',     'calc'),
+        ('using_lang_old_alias',    'cc'),
+        ('using_lang_builtin_old',  'lq'),
+    ])
+    def test_names_that_are_not_valid_any_more(self, libs, program, name, tmp_path):
+        code, output = _compile([libs['lib']], program, tmp_path)
+        assert code == 1, output
+        assert 'error AP0030: unknown embedded language "%s"' % name in output, output
+
+    def test_built_in_language(self, tmp_path):
+        code, output = _compile([], 'using_lang_builtin', tmp_path)
+        assert code == 0, output
+
+    @pytest.mark.parametrize('program, message', [
+        ('using_lang_bad_name', 'using lang: the name "Xx" is not right'),
+        ('using_lang_unknown',  'using lang: the language "Nothing.Here" is not known'),
+    ])
+    def test_wrong_directive(self, libs, program, message, tmp_path):
+        code, output = _compile([libs['lib']], program, tmp_path)
+        assert code == 1, output
+        assert message in output, output
+
+    def test_alias_of_a_namespace_that_is_named_lang(self, tmp_path):
+        code, output = _april('run', '--interpret', 'using_lang_namespace_alias.cs')
+        assert code == 0, output
+        assert output.strip() == '7', output

@@ -35,6 +35,10 @@ namespace X_ROOT_NS::modules::april {
         // Adds assembly.
         void add_assembly(file_ref_assembly_t * ref_assembly);
 
+        // Adds a language that is written in April (a class of System.Compiler.Languages): its names are valid in the code that
+        // embeds it (<%name ... %>) from now on. The host translates its code.
+        lang_id_t add_apl_language(const lang_apl::apl_language_def_t & def, core::apl_language_host_t * host);
+
         // Compiles.
         bool compile(const string_t & output_path);
 
@@ -50,6 +54,7 @@ namespace X_ROOT_NS::modules::april {
         xheap_t                 __xheap;            // Memory management.
         compiler_t *            __compiler;         // Compiler.
         simple_lang_factory_t   __lang_factory;     // Language factory.
+        lang_apl::apl_languages_t __apl_languages;  // The languages that are written in April.
         solution_t *            __solution;         // Solution.
         project_t *             __current_project = nullptr;    // Current project.
 
@@ -109,6 +114,9 @@ namespace X_ROOT_NS::modules::april {
         // the text in their names (kind "xil", an empty text is all of them).
         bool dump(const std::string & kind, const std::string & filter);
 
+        // Shows the languages that are written in April: dump languages.
+        bool __dump_languages();
+
         X_TO_STRING_IMPL(_T("april_xcompiler_t"))
 
     private:
@@ -161,6 +169,9 @@ namespace X_ROOT_NS::modules::april {
         // Initialize compiler.
         void __init_compiler(april_compiler_t & compiler);
 
+        // Finds the languages that are written in April in the assemblies of the references, and adds them to the compiler.
+        void __discover_languages(april_compiler_t & compiler);
+
         // Records an assembly.
         __raw_cassembly_t * __record_assembly(const lib::path_t & path);
 
@@ -196,6 +207,10 @@ namespace X_ROOT_NS::modules::april {
 
         // Memory manager.
         xheap_t __xheap;
+
+        // The interpreters that run the languages that were found (the translation of their code needs them): they live as long as the compiler,
+        // and they use its heap: they are after it, so they are destroyed before it.
+        std::vector<std::shared_ptr<void>> __language_sessions;
 
         // Creates a new object.
         template<typename _t, typename ... _args_t>
@@ -380,6 +395,13 @@ namespace X_ROOT_NS::modules::april {
     // The builds of the programs that were run (`april cache`): action is list, path or clean; clean removes those that are older than the days
     // (all of them when it is negative).
     bool april_manage_cache(const std::string & action, int older_than_days);
+
+    // Writes the sample tree of the tests of the languages that are written in April (lang_tree.h) to a file.
+    bool april_write_lang_tree_sample(const string_t & path);
+
+    // Writes the tokens that a lexicon (lang_lexicon.h) reads from a code: the files are the lexicon and the code, the literals are the literals
+    // of the pattern, separated by spaces.
+    bool april_dump_lexicon(const std::vector<string_t> & files, const string_t & literals);
 
     ////////// ////////// ////////// ////////// /////////
 

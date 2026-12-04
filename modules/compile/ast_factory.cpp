@@ -89,7 +89,13 @@ namespace X_ROOT_NS::modules::compile {
     ast_node_t * ast_factory_t::__build_ast(lang_ast_build_args_t & args)
     {
         if ((__node_value_t)args.node_value == __root_node_value)
+        {
+            // A language that translates its code builds its own root: it needs the tokens that the root has.
+            if (auto * translate = dynamic_cast<lang_translate_service_t *>(__build_service))
+                return translate->build_root(__ast_context, args);
+
             return __root_ast_builder_t(__ast_context, args).build();
+        }
 
         return __build_service->build_ast(__ast_context, args);
     }

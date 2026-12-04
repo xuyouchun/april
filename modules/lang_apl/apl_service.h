@@ -1,0 +1,102 @@
+#ifndef __LANG_APL_SERVICE_H__
+#define __LANG_APL_SERVICE_H__
+
+#include <modules/lang_apl.h>
+#include <lang_tree.h>
+#include "../lang_cs/services.h"
+
+namespace X_ROOT_NS::modules::lang_apl {
+
+    ////////// ////////// ////////// ////////// //////////
+
+    // The ast node of a branch of the pattern of a language of April: the elements (tokens and nodes) that the branch matched, in order. The
+    // root has the rule "". The code of the block is not turned to nodes of C#: the node is a tree that is given to the language (lang_tree.h).
+    class apl_ast_node_t : public single_ast_node_t
+    {
+    public:
+        apl_ast_node_t(ast_context_t & context) : __value(0) { }
+
+        apl_ast_node_t(ast_context_t & context, ast_value_t value, const string_t & rule)
+            : rule(rule), __value(value)
+        { }
+
+        struct element_t
+        {
+            token_t *       token = nullptr;    // A token, or
+            ast_node_t *    node = nullptr;     // a node.
+        };
+
+        string_t                rule;           // The name of the branch.
+        std::vector<element_t>  elements;
+
+        virtual ast_value_t value() const override { return __value; }
+
+        virtual const string_t to_string() const override { return _T("[apl ast]"); }
+
+    private:
+        ast_value_t __value;
+    };
+
+    //-------- ---------- ---------- ---------- ----------
+
+    // The services of a language of April: the services of cs, but the tokens (of its lexicon), the branches (of its pattern) and the
+    // pattern are those of the language. A lexicon that is `base csharp` leaves the tokens to cs. The code of a block is translated by the
+    // language (C# text).
+    class apl_lang_service_t : public lang_service_extension_t, public lang_translate_service_t
+    {
+        typedef lang_service_extension_t __super_t;
+
+    public:
+        apl_lang_service_t(lang_service_base_t * cs_service, lang_id_t lang_id,
+                                                        const apl_language_data_t * data);
+
+        // lang_token_read_service_t
+        virtual token_reader_t * create_token_reader(token_reader_context_t & context) override;
+
+        // lang_token_property_service_t
+        virtual const token_property_t * get_token_property(token_value_t value) override;
+
+        virtual const string_t get_token_string(token_value_t value) override;
+
+        virtual const string_t get_branch_string(analyze_node_value_t value) override;
+
+        // lang_statement_analyze_service_t
+        virtual const string_t get_analyze_pattern(global_context_t & context) override;
+
+        virtual analyze_node_value_t get_node_value(global_context_t & context,
+                        const string_t & name, analyze_node_type_t node_type) override;
+
+        // lang_ast_build_service_t
+        virtual ast_node_t * build_ast(ast_context_t & context,
+                                                    lang_ast_build_args_t & args) override;
+
+        // lang_marker_service_t
+        virtual bool find_marker(const char_t * code, size_t length, size_t start,
+                const char_t * const * markers, size_t marker_count,
+                size_t & position, size_t & marker_index) override;
+
+        // lang_translate_service_t
+        virtual ast_node_t * build_root(ast_context_t & context, lang_ast_build_args_t & args) override;
+
+        virtual bool translate(ast_node_t * root, const code_unit_t & block, string_t & text,
+                                                        lang_translate_error_t & error) override;
+
+        X_TO_STRING_IMPL(_T("apl_lang_service_t"))
+
+    private:
+        const apl_language_data_t * __data;
+        lang_token_range_t          __range;        // The range of the values of the tokens.
+        lang_branch_range_t         __branches;     // The range of the values of the branches.
+
+        std::map<string_t, int>     __branch_codes; // The code of a branch (from 1) by its name.
+        std::vector<string_t>       __branch_names; // The name of a branch by its code - 1.
+
+        // The name of the branch of the value.
+        string_t __branch_name_of(ast_value_t value);
+    };
+
+    ////////// ////////// ////////// ////////// //////////
+
+}   // X_ROOT_NS::modules::lang_apl
+
+#endif  // __LANG_APL_SERVICE_H__

@@ -41,6 +41,14 @@
             <path>Sparse/*.cs</path>
         </file>
 
+        <file>
+            <path>Language/*.cs</path>
+        </file>
+
+        <file>
+            <path>Language/*.dialect</path>
+        </file>
+
     </files>
 
 </project>

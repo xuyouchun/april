@@ -1,0 +1,93 @@
+#! /usr/bin/python
+
+import os
+import re
+import subprocess
+import pytest
+import common
+
+
+DIRECTORY = os.path.join(common.get_test_path(), 'dialect')
+
+
+def _april(*args):
+    result = subprocess.run((common.get_april_path(),) + args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            universal_newlines=True, errors='replace', cwd=DIRECTORY)
+    return result.returncode, re.sub(r'\x1b\[[0-9;]*m', '', result.stdout)
+
+
+@pytest.fixture(scope='module')
+def libs(tmp_path_factory):
+    """The libraries of the dialects, built once."""
+    directory = tmp_path_factory.mktemp('dialects')
+
+    result = {}
+    for name in ('calc', 'mini', 'words', 'plain', 'bare'):
+        out = directory / name
+        out.mkdir()
+
+        code, output = _april('build', name + '.dialect', '-o', str(out))
+        assert code == 0, output
+        result[name] = str(out / (name + '.apl'))
+
+    return result
+
+
+class TestDialect:
+    """A .dialect file is the text of a language that is written in April: it is turned to the class of the language, that is built with the
+    other sources (docs/dialect.md)."""
+
+    @pytest.mark.parametrize('program, library, lines', [
+        ('run_calc',    'calc',     ['20', '14', '9000000000', '6', '5']),      # operators of the left, a lexicon of its own, an action with fail
+        ('run_mini',    'mini',     ['512', '121', '7', '10', '5', '7', '1']),  # right, prefix, postfix, list %*, list *, optional ?, full name
+        ('run_words',   'words',    ['hello world', 'say hi']),                 # the lexer of C#, the elements that have a label
+        ('run_plain',   'plain',    ['7', '8']),                                # no name: the alias, and the full name
+        ('run_bare',    'bare',     ['42']),                                    # no name and no alias: the full name only
+    ])
+    def test_run(self, libs, program, library, lines):
+        code, output = _april('run', '--interpret', program + '.cs', libs[library])
+        assert code == 0, output
+        assert output.split('\n')[:len(lines)] == lines, output
+
+    def test_error_of_the_action(self, libs, tmp_path):
+        # fail(op, "...") in the action of the dialect: the error is at the operator, in the code of the block.
+        code, output = _april('build', 'div_zero.cs', libs['calc'], '-o', str(tmp_path))
+        assert code == 1, output
+        assert re.search(r'error AP0034: division by zero\s+\S*div_zero\.cs:9:36', output), output
+
+
+class TestDialectErrors:
+    """The errors of a .dialect file are told with their places in the file."""
+
+    @pytest.mark.parametrize('file, message, line, column', [
+        ('bad_name',            'the name "missing" is not a rule or a token',              7, 16),
+        ('bad_labels',          'the label "number" is used twice',                         7, 16),
+        ('bad_lexicon',         'a pattern is expected',                                    7, 24),
+        ('bad_recursion',       'the rule starts with itself',                              7, 9),
+        ('bad_no_root',         'the dialect has no root',                                  1, 1),
+        ('bad_language_name',   'the name must be lowercase letters',                       3, 10),
+    ])
+    def test_error(self, file, message, line, column, tmp_path):
+        code, output = _april('build', file + '.dialect', '-o', str(tmp_path))
+        assert code == 1, output
+        assert re.search(r'error AP0035: ' + re.escape(message) + r'[^\n]*\n\S*%s\.dialect:%d:' % (file, line), output), output
+
+    @pytest.mark.parametrize('file, code, message, line, column', [
+        # An action is the text to the next `;`: without it the action takes the next lines, and the braces are missing at the end.
+        ('bad_syntax',          'AP0003', 'expected "}"',                   9, 2),
+        ('bad_syntax_root',     'AP0003', 'expected ";"',                   8, 11),
+        ('bad_char',            'AP0002', 'unexpected token "@"',           6, 16),
+        # The words of the language of the dialect (rule, code, root...) are not names.
+        ('bad_reserved',        'AP0002', 'unexpected token "rule"',        8, 5),
+    ])
+    def test_syntax_error(self, file, code, message, line, column, tmp_path):
+        """The syntax of the file is checked by the pattern of the language (modules/lang_dialect/text.src): the errors are those of the analyzer."""
+        result, output = _april('build', file + '.dialect', '-o', str(tmp_path))
+        assert result == 1, output
+        assert re.search(r'error %s: %s\s+\S*%s\.dialect:%d:%d' % (code, re.escape(message), file, line, column), output), output
+
+    def test_error_of_csharp_in_an_action(self, tmp_path):
+        # The code of an action is C#: its errors are at its line of the dialect file.
+        code, output = _april('build', 'bad_action.dialect', '-o', str(tmp_path))
+        assert code == 1, output
+        assert re.search(r'error AP3200: variable "nothing" is not defined\s+\S*bad_action\.dialect:9:', output), output

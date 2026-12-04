@@ -1,0 +1,2 @@
+# literals:
+name = [a-z]* ;

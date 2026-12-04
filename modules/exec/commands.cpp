@@ -10466,6 +10466,101 @@ namespace X_ROOT_NS::modules::exec {
         return __new_command<__push_ref_command_t>(&__command_heap, ref);
     }
 
+    // Pushes an Int32: the argument of a call that the compiler (C++) makes into the code of April (exec_language_host.cpp).
+    #define __PushInt32Cmd  __Cmd(push, int32_value)
+    __DefineCmdValue_(__PushInt32Cmd)
+
+    class __push_int32_command_t : public __command_base_t<__PushInt32Cmd>
+    {
+        typedef __push_int32_command_t  __self_t;
+
+    public:
+        __push_int32_command_t(int32_t value) : __value(value) { }
+
+        __BeginExecute(ctx)
+
+            ctx.stack.push(__This->__value);
+
+        __EndExecute()
+
+        #if EXEC_TRACE
+
+        __ToString(_T("push int32"))
+
+        #endif  // EXEC_TRACE
+
+    private:
+        int32_t __value;
+    };
+
+    command_t * new_push_int32_command(int32_t value)
+    {
+        return __new_command<__push_int32_command_t>(&__command_heap, value);
+    }
+
+    // Pops the result of a call (a reference, or an Int32) into the memory of C++, after it.
+    #define __PopRefCmd     __Cmd(pop, ref_result)
+    __DefineCmdValue_(__PopRefCmd)
+
+    class __pop_ref_command_t : public __command_base_t<__PopRefCmd>
+    {
+        typedef __pop_ref_command_t     __self_t;
+
+    public:
+        __pop_ref_command_t(void ** out) : __out(out) { }
+
+        __BeginExecute(ctx)
+
+            *__This->__out = ctx.stack.pop<void *>();
+
+        __EndExecute()
+
+        #if EXEC_TRACE
+
+        __ToString(_T("pop ref result"))
+
+        #endif  // EXEC_TRACE
+
+    private:
+        void ** __out;
+    };
+
+    #define __PopInt32Cmd   __Cmd(pop, int32_result)
+    __DefineCmdValue_(__PopInt32Cmd)
+
+    class __pop_int32_command_t : public __command_base_t<__PopInt32Cmd>
+    {
+        typedef __pop_int32_command_t   __self_t;
+
+    public:
+        __pop_int32_command_t(int32_t * out) : __out(out) { }
+
+        __BeginExecute(ctx)
+
+            *__This->__out = ctx.stack.pop<int32_t>();
+
+        __EndExecute()
+
+        #if EXEC_TRACE
+
+        __ToString(_T("pop int32 result"))
+
+        #endif  // EXEC_TRACE
+
+    private:
+        int32_t * __out;
+    };
+
+    command_t * new_pop_ref_command(void ** out)
+    {
+        return __new_command<__pop_ref_command_t>(&__command_heap, out);
+    }
+
+    command_t * new_pop_int32_command(int32_t * out)
+    {
+        return __new_command<__pop_int32_command_t>(&__command_heap, out);
+    }
+
     ////////// ////////// ////////// ////////// //////////
 
     #if EXEC_TRACE >= 2
@@ -11040,7 +11135,7 @@ namespace X_ROOT_NS::modules::exec {
             __CaseC( __push_params_address_command_t )                                   \
             __CaseC( __push_params_values_command_t )                                    \
             __CaseC( __push_tuple_values_command_t )                                     \
-            __Case( __push_ref_command_t )                                              \
+            __Case( __push_ref_command_t )                                                          __Case( __push_int32_command_t )                                                        __Case( __pop_ref_command_t )                                                           __Case( __pop_int32_command_t )                                             \
             __Case( __pop_struct_element_command_t )                                    \
             __CaseC( __generic_box_command_t )                                           \
             __CaseC( __generic_unbox_command_t )                                         \

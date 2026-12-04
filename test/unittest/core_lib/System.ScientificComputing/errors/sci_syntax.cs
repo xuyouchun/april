@@ -1,0 +1,17 @@
+/* EXPECT_ERROR expected "number" */
+
+import System;
+import System.ScientificComputing;
+
+using System;
+using System.ScientificComputing;
+
+class Program
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        NDArray<Double> A = <%sci [1, 2; 3, 4] %>;
+        Console.WriteLine(<%sci A * %>);
+    }
+}

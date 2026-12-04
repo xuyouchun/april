@@ -1,0 +1,14 @@
+import System;
+using System;
+
+// A language that has no name and no alias: only its full name tells it.
+dialect Tools.Bare
+{
+    tokens
+    {
+        space  skip = [ \t\r\n]+ ;
+        number      = [0-9]+ ;
+    }
+
+    root n:number => "(" + n + "L * 2L)" ;
+}

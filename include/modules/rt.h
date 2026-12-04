@@ -3047,6 +3047,9 @@ namespace X_ROOT_NS::modules::rt {
         // Returns whether a handle is the table of a member (and not a Type).
         bool is_member(void * handle) { return __member_set.count(handle) > 0; }
 
+        // Returns the object that is the Assembly of the reflection (made the first time).
+        rt_reflect_member_t * get_assembly_object(rt_assembly_t * assembly) { return __assembly_of(assembly); }
+
     private:
         std::set<void *>    __member_set;
         std::map<void *, rt_reflect_attributes_t>   __attributes;

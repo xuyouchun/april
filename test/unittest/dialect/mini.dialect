@@ -1,0 +1,36 @@
+import System;
+using System;
+
+// Every kind of element and of level: right and postfix operators, a list with a separator, a list without one, an optional element.
+dialect Mini.Languages.MiniLang
+{
+    name "mini";
+    alias "m";
+    tokens
+    {
+        space skip = [ \t\r\n]+ ;
+        number = [0-9]+ ;
+        name = [A-Za-z_] [A-Za-z0-9_]* ;
+    }
+
+    operators expr over atom
+    {
+        left "+" "-" ;
+        left "*" ;
+        right "^" => "Pow(" + a + ", " + b + ")" ;
+        prefix "-" ;
+        postfix "!" => "Fact(" + a + ")" ;
+    }
+
+    rule atom
+    {
+        number => number + "L" ;
+        "sum" "[" items:number* "]" => "Sum(new Int64[] { " + String.Join(", ", items) + " })" ;
+        "opt" x:number? => x == null ? "0L" : x + "L" ;
+        name "(" args:expr %* "," ")" => name + "(" + String.Join(", ", args) + ")" ;
+        name => fail(name, "variables are not known yet") ;
+        "(" e:expr ")" => e ;
+    }
+
+    root expr ;
+}

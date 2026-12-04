@@ -49,6 +49,9 @@ the others are errors.
 | AP0030 | error | `unknown_embedded_language` | unknown embedded language "%1%" |
 | AP0031 | error | `embedded_code_missing` | the code of "%1%" is expected |
 | AP0032 | error | `embedded_end_missing` | end flag "%%>" missing, "<%%%1%" is not closed |
+| AP0033 | error | `using_lang_error` | using lang: %1% |
+| AP0034 | error | `embedded_translate_error` | %1% |
+| AP0035 | error | `dialect_error` | %1% |
 | AP0100 | error | `name_empty` | %1% name is missing |
 | AP0101 | error | `assembly_name_missing` | package name is missing |
 | AP0102 | error | `namespace_name_missing` | namespace name is missing |

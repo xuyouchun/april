@@ -11,6 +11,8 @@
 #include <modules/mm.h>
 #include <modules/lang_cs.h>
 #include <modules/lang_lq.h>
+#include <modules/lang_apl.h>
+#include <modules/lang_dialect.h>
 #include <modules/lang_lm.h>
 #include <modules/lang_c.h>
 #include <modules/exec.h>

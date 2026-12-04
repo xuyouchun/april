@@ -1,0 +1,30 @@
+// The language calc as a dialect: arithmetic with Int64, a division by the literal 0 is a mistake of the code.
+import System;
+using System;
+
+dialect Calc
+{
+    name "calc";
+    alias "cc";
+    info { description "Arithmetic with Int64."; }
+
+    tokens
+    {
+        space skip = [ \t\r\n]+ ;
+        number = [0-9]+ ;
+    }
+
+    operators expr over factor
+    {
+        left "+" "-" ;
+        left "*" "/" => op == "/" && b == "0L" ? fail(op, "division by zero") : "(" + a + " " + op + " " + b + ")" ;
+    }
+
+    rule factor
+    {
+        number => number + "L" ;
+        "(" e:expr ")" => e ;
+    }
+
+    root expr ;
+}

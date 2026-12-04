@@ -1,0 +1,11 @@
+dialect Bad
+{
+    name "bad";
+    tokens { number = [0-9]+ ; }
+    rule a
+    {
+        a "+" number => number ;
+        number ;
+    }
+    root a ;
+}

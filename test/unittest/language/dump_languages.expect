@@ -1,0 +1,23 @@
+language 0: Echo
+  name: echo
+  aliases: ec e1
+  info: <info><author>ann</author></info>
+  pattern: root = expr ;
+expr = name | number ;
+  lexicon: base csharp
+  translate: (x = [ 1 , 2 + y ] ; \ud83d\ude00\u00e9)
+language 1: Failing
+  name: fail
+  aliases: fl
+  info: 
+  pattern: x
+  lexicon: base calc
+number = [0-9]+;
+  translate error: 1:5 bad matrix
+language 2: Boom
+  name: boom
+  aliases: 
+  info: 
+  pattern: y
+  lexicon: base csharp
+  translate error: 0:0 boom

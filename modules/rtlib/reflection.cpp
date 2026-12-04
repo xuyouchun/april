@@ -69,19 +69,30 @@ namespace X_ROOT_NS::modules::rtlib {
     // (the native back end writes the same tables into its programs). A Type is rt_type_t *, a
     // member, a parameter and an assembly are rt_reflect_member_t *.
 
-    // The tables of the runtime.
-    static rt_reflection_t & __reflection_of(rtlib_context_t & ctx)
+    // The tables of the runtime of an environment.
+    static rt_reflection_t & __reflection_for(analyzer_env_t & env)
     {
         static std::map<void *, std::unique_ptr<rt_reflection_t>> reflections;
 
-        // The environment of the execution: the one of the analyzer of the context cannot load
-        // the assemblies that the types refer to.
-        analyzer_env_t & env = ctx.exec_env != nullptr? *ctx.exec_env : ctx.analyzer.env;
         std::unique_ptr<rt_reflection_t> & reflection = reflections[&env.rpool];
         if (reflection == nullptr)
             reflection.reset(new rt_reflection_t(env));
 
         return *reflection;
+    }
+
+    // The tables of the runtime.
+    static rt_reflection_t & __reflection_of(rtlib_context_t & ctx)
+    {
+        // The environment of the execution: the one of the analyzer of the context cannot load
+        // the assemblies that the types refer to.
+        return __reflection_for(ctx.exec_env != nullptr? *ctx.exec_env : ctx.analyzer.env);
+    }
+
+    // The object that is the System.Reflection.Assembly of an assembly (the compiler gives it to the code of April that finds the languages).
+    void * reflection_assembly_object(analyzer_env_t & env, rt_assembly_t * assembly)
+    {
+        return __reflection_for(env).get_assembly_object(assembly);
     }
 
     struct __type_args_t

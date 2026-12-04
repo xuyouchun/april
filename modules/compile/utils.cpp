@@ -23,9 +23,156 @@ namespace X_ROOT_NS::modules::compile {
         _A(code != nullptr);
     }
 
+    // Reads the directives `using lang xx = Full.Name;` of the head of the code (the head is the comments, the imports and the usings
+    // before the first thing that is not one): the file gives `xx` to the language that has the full name, and the name and the aliases
+    // of the language are not names of it in the file any more. The grammar of C# reads the directive too (using_ast_node_t), the
+    // names are known here because the flags of the code of the languages (<%xx ... %>) are found before it.
+    void code_section_builder_t::__apply_using_lang()
+    {
+        const char_t * code = __source_code;
+        const size_t n = __length;
+        size_t p = 0;
+
+        lang_scope_t scope;
+
+        auto skip_space = [&]() {
+            while (p < n)
+            {
+                if (al::is_whitespace(code[p]))
+                {
+                    p++;
+                }
+                else if (code[p] == _T('/') && p + 1 < n && code[p + 1] == _T('/'))
+                {
+                    while (p < n && code[p] != _T('\n'))
+                        p++;
+                }
+                else if (code[p] == _T('/') && p + 1 < n && code[p + 1] == _T('*'))
+                {
+                    p += 2;
+                    while (p + 1 < n && !(code[p] == _T('*') && code[p + 1] == _T('/')))
+                        p++;
+
+                    p = std::min(n, p + 2);
+                }
+                else
+                {
+                    break;
+                }
+            }
+        };
+
+        auto read_word = [&](size_t & q) {
+            size_t begin = q;
+            while (q < n && al::is_word(code[q]))
+                q++;
+
+            return string_t(code + begin, q - begin);
+        };
+
+        auto skip_blank = [&](size_t & q) {
+            while (q < n && al::is_whitespace(code[q]))
+                q++;
+        };
+
+        auto error = [&](size_t begin, size_t end, const string_t & message) {
+            __errors.push_back(code_section_error_t {
+                code + begin, end - begin, (int)compile_log_code_t::using_lang_error, message
+            });
+        };
+
+        while (true)
+        {
+            skip_space();
+            if (p >= n)
+                break;
+
+            size_t begin = p, q = p;
+            string_t word = read_word(q);
+
+            if (word != _T("using") && word != _T("import") && word != _T("from"))
+                break;
+
+            // The end of the statement.
+            size_t end = q;
+            while (end < n && code[end] != _T(';'))
+                end++;
+
+            if (end >= n)
+                break;
+
+            end++;
+
+            if (word == _T("using"))
+            {
+                size_t r = q;
+                skip_blank(r);
+
+                string_t second = read_word(r);
+                size_t after = r;
+                skip_blank(after);
+
+                // using lang = A.B; is the alias of a namespace that is named lang.
+                if (second == _T("lang") && after < n && code[after] != _T('='))
+                {
+                    r = after;
+                    string_t alias = read_word(r);
+                    skip_blank(r);
+
+                    if (alias.empty() || r >= n || code[r] != _T('='))
+                    {
+                        error(begin, end, _T("the directive is using lang <name> = <full name of the language>;"));
+                    }
+                    else
+                    {
+                        r++;
+                        skip_blank(r);
+
+                        size_t full_begin = r;
+                        while (r < n && (al::is_word(code[r]) || code[r] == _T('.')))
+                            r++;
+
+                        string_t full_name(code + full_begin, r - full_begin);
+                        skip_blank(r);
+
+                        bool alias_ok = alias.length() <= 8 && alias[0] >= _T('a') && alias[0] <= _T('z');
+                        for (char_t c : alias)
+                            alias_ok = alias_ok && ((c >= _T('a') && c <= _T('z')) || (c >= _T('0') && c <= _T('9')));
+
+                        lang_id_t lang_id = full_name.empty()? unknown_lang_id
+                                                : __global_context.lang_factory->get_lang_id(full_name);
+
+                        if (full_name.empty() || r >= n || code[r] != _T(';'))
+                            error(begin, end, _T("the directive is using lang <name> = <full name of the language>;"));
+                        else if (!alias_ok)
+                            error(begin, end, _F(_T("the name \"%1%\" is not right: it has 1 to 8 lowercase letters or digits, and starts with a letter"), alias));
+                        else if (lang_id == unknown_lang_id)
+                            error(begin, end, _F(_T("the language \"%1%\" is not known"), full_name));
+                        else if (scope.aliases.count(alias) > 0)
+                            error(begin, end, _F(_T("the name \"%1%\" is used twice"), alias));
+                        else
+                        {
+                            scope.aliases[alias] = lang_id;
+
+                            for (const string_t & name : __global_context.lang_factory->get_lang_short_names(lang_id))
+                                scope.hidden.insert(name);
+                        }
+                    }
+                }
+            }
+
+            p = end;
+        }
+
+        if (!scope.aliases.empty())
+            __global_context.set_lang_scope(__code, std::move(scope));
+    }
+
     // Builds code sections.
     void code_section_builder_t::build()
     {
+        __apply_using_lang();
+
         __build([this](const char_t * start, const char_t * end, lang_id_t lang, int depth,
                                                                 bool open_ended = false) {
 
@@ -116,7 +263,7 @@ namespace X_ROOT_NS::modules::compile {
                                                                         __lang_stack.front(), 0);
 
                     callback(__source_code + begin + 2 + name.length(), __source_code + __length,
-                        __global_context.lang_factory->get_lang_id(name), 1, true);
+                        __global_context.lang_id_in(__code, name), 1, true);
 
                     return;
                 }
@@ -133,7 +280,7 @@ namespace X_ROOT_NS::modules::compile {
 
                 string_t name(__source_code + name_begin, name_end - name_begin);
                 lang_id_t embedded_lang = name.empty()? unknown_lang_id
-                                            : __global_context.lang_factory->get_lang_id(name);
+                                            : __global_context.lang_id_in(__code, name);
 
                 // The language is not known: the flag is code of the language that has it.
                 if (embedded_lang == unknown_lang_id)

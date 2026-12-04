@@ -4183,8 +4183,13 @@ namespace X_ROOT_NS::modules::compile {
                     __section->source_code + __section->length, string_t(), nullptr, true);
             }
 
+            lang_id_t embedded_lang = __section->lang;
+            const char_t * embedded_start = __section->source_code;
+            size_t embedded_length = __section->length;
+
             ast_node_t * node = __analyze_ast(__context, __p_section);
-            expand_ast_node(node, [this](ast_node_t * node0) { __append_element(node0); });
+            if (!__append_translation(embedded_lang, node, embedded_start, embedded_length))
+                expand_ast_node(node, [this](ast_node_t * node0) { __append_element(node0); });
 
             return true;
         }
@@ -4234,7 +4239,7 @@ namespace X_ROOT_NS::modules::compile {
         const code_unit_t & cu = token->code_unit;
         string_t name(cu.s + 2, cu.length - 2);
 
-        lang_id_t lang_id = global_context.lang_factory->get_lang_id(name);
+        lang_id_t lang_id = global_context.lang_id_in(__section->code, name);
         if (lang_id == unknown_lang_id)
         {
             __log_embedded_error(compile_context, __section->lang,
@@ -4318,11 +4323,98 @@ namespace X_ROOT_NS::modules::compile {
             code_section_t ** p_section = sections;
 
             ast_node_t * node = __analyze_ast(__context, p_section);
-            expand_ast_node(node, [this](ast_node_t * node0) { __append_element(node0); });
+            if (!__append_translation(lang_id, node, start, length))
+                expand_ast_node(node, [this](ast_node_t * node0) { __append_element(node0); });
         }
 
         // The code of the language that has it goes on after it.
         __enumerator = __reader->read(start + length, end - start - length, __section->file());
+        return true;
+    }
+
+    namespace
+    {
+        // A text that lives as long as the compile (the text of a token that the translation of a language made).
+        class __generated_text_t : public object_t
+        {
+        public:
+            __generated_text_t(const string_t & text) : text(text) { }
+
+            string_t text;
+
+            X_TO_STRING_IMPL(_T("generated_text_t"))
+        };
+    }
+
+    // Translates the code of an embedded language that gives text, and appends the tokens of the text in the place of the code. The text
+    // is an expression of the language that has the code: it is read with the reader of that language, between brackets; the tokens have
+    // the place of the code (what is wrong in the text is told there), and the characters of their own.
+    bool analyzer_element_reader_t::__append_translation(lang_id_t lang_id, ast_node_t * node,
+                                                        const char_t * start, size_t length)
+    {
+        compile_context_t & compile_context = __context.compile_context;
+        global_context_t & global_context = compile_context.global_context;
+
+        lang_t * lang = global_context.lang_of(lang_id);
+        auto * service = lang == nullptr? nullptr
+                        : (lang_translate_service_t *)lang->get_service(lang_service_type_t::translate);
+
+        if (service == nullptr)
+            return false;
+
+        const code_file_t * file = __section->file();
+        code_unit_t block(start, (int32_t)length, file);
+
+        string_t text;
+        lang_translate_error_t error;
+
+        if (node == nullptr || !service->translate(node, block, text, error))
+        {
+            // Where the language says it is: the line and the column of the code.
+            size_t offset = 0;
+            if (error.line > 0)
+            {
+                int line = 1;
+                while (offset < length && line < error.line)
+                {
+                    if (start[offset++] == _T('\n'))
+                        line++;
+                }
+
+                offset = std::min(length, offset + (size_t)std::max(error.column - 1, 0));
+            }
+
+            size_t error_length = error.line > 0? std::min<size_t>(1, length - offset) : length;
+
+            __log_embedded_error(compile_context, lang_id, compile_log_code_t::embedded_translate_error,
+                error.message, start + offset, error_length, file);
+
+            text = _T("0");
+        }
+
+        // The expression is in brackets: it is an operand of the code that has it.
+        auto * generated = compile_context.new_obj<__generated_text_t>(_T("(") + text + _T(")"));
+
+        token_enumerator_t * enumerator = __reader->read(generated->text.c_str(),
+                                                    generated->text.length(), file);
+
+        while (token_t * token = enumerator->next())
+        {
+            auto * own = compile_context.new_obj<__generated_text_t>(string_t(*token));
+
+            token_data_t * data = token->data != nullptr?
+                compile_context.new_obj<token_data_t>(*(token_data_t *)token->data)
+              : compile_context.new_obj<token_data_t>();
+
+            data->text = own->text.c_str();
+
+            token->data = data;
+            token->code_unit = code_unit_t(start, (int32_t)length, file);
+
+            __last_token = token;
+            __append_element(token);
+        }
+
         return true;
     }
 
@@ -4448,7 +4540,38 @@ namespace X_ROOT_NS::modules::compile {
             // Try delete previous element.
             __Action(-2, __try_delete_unexpected_elements(32))
 
-            X_UNEXPECTED();
+            // No repair goes far enough: the tokens end before the code can (after a character that the lexer of a language cannot read the rest
+            // of the text is not read). The error is told, and the code is taken as it is.
+            {
+                __restore_state(last_state);
+                // The element that failed was read: it is the one before the position.
+                size_t failed = position > 0? position - 1 : 0;
+                __reader->set_position(failed);
+
+                analyze_element_t * unexpected = __reader->next();
+
+                // The error of a token that nothing reads (an unknown character) is told by the syntax, here.
+                bool unknown = false;
+                if (unexpected != nullptr && unexpected->type == analyze_element_type_t::token && unexpected->token->data != nullptr)
+                {
+                    token_error_t * token_error = ((token_data_t *)unexpected->token->data)->error;
+                    unknown = token_error != nullptr && token_error->code == token_error_code_t::unknown_token;
+                }
+
+                if (unexpected != nullptr && (unknown || __reported_token_errors.empty()))
+                {
+                    __log_format_error(compile_log_code_t::unexpected_token,
+                        _F(_desc(compile_log_code_t::unexpected_token), _str(unexpected)), *unexpected);
+                }
+
+                if (unexpected != nullptr)
+                    __reader->delete_(failed);
+
+                __context.allow_incomplete_end = true;
+                __restore_state(last_state);
+                __analyze();
+                break;
+            }
 
             #undef __Action
             #undef __EndAction
@@ -5400,6 +5523,81 @@ namespace X_ROOT_NS::modules::compile {
         return __analyze_ast(reader_context, p_section);
     }
 
+    // Logs the errors of the translation of the code of a file, at their places in the code (the line and the column from 1).
+    static void __log_file_errors(compile_context_t & context, code_t * code, const lang_translate_error_t & error)
+    {
+        const char_t * start = code->code.c_str();
+        size_t length = code->code.length();
+
+        size_t offset = 0;
+        if (error.line > 0)
+        {
+            int line = 1;
+            while (offset < length && line < error.line)
+            {
+                if (start[offset++] == _T('\n'))
+                    line++;
+            }
+
+            offset = std::min(length > 0? length - 1 : 0, offset + (size_t)std::max(error.column - 1, 0));
+        }
+
+        __log_embedded_error(context, code->lang, compile_log_code_t::dialect_error, error.message,
+                                                    start + offset, length > 0? 1 : 0, code->file);
+
+        for (const lang_translate_error_t & other : error.others)
+            __log_file_errors(context, code, other);
+    }
+
+    // A language that translates the code of a whole file (a .dialect file) has the translation as the code of the file: the C# text
+    // is analyzed as the code of cs, and its ast node is the one of the file. The errors that the translation finds are told at their
+    // places of the file; the code that is made then is a class that has nothing, so the build goes on with the errors that are told.
+    static ast_node_t * __translate_file(compile_context_t & context, code_t * code, ast_node_t * root,
+                                                                            size_t errors_before)
+    {
+        global_context_t & global_context = context.global_context;
+
+        lang_t * lang = global_context.lang_of(code->lang);
+        auto * service = lang == nullptr? nullptr
+                        : (lang_translate_service_t *)lang->get_service(lang_service_type_t::translate);
+
+        // The errors of the syntax are told: there is no tree to translate.
+        if (service == nullptr || root == nullptr || context.error_count() != errors_before)
+            return root;
+
+        const char_t * start = code->code.c_str();
+        code_unit_t block(start, (int32_t)code->code.length(), code->file);
+
+        string_t text;
+        lang_translate_error_t error;
+
+        bool translated = true;
+
+        if (!service->translate(root, block, text, error))
+        {
+            translated = false;
+            __log_file_errors(context, code, error);
+
+            static int placeholders = 0;
+            text = _F(_T("class __TranslationError%1% { }"), ++placeholders);
+        }
+
+        lang_id_t cs_id = global_context.lang_id_of(_T("cs"));
+        code_t * generated = memory_t::new_obj<code_t>(global_context.get_memory(),
+                                                global_context, std::move(text), cs_id, code->file);
+
+        // The C# text has the lines of the file (the actions are at their lines): it is the source of the file from now on, so the errors of C# are told with
+        // their lines, and with the C# text that has them.
+        if (translated)
+        {
+            auto * file = const_cast<file_t *>(dynamic_cast<const file_t *>(code->file));
+            if (file != nullptr)
+                file->code = generated;
+        }
+
+        return analyze_ast(context, generated);
+    }
+
     // Analyzes ast node.
     ast_node_t * analyze_ast(compile_context_t & context, code_t * code)
     {
@@ -5419,7 +5617,10 @@ namespace X_ROOT_NS::modules::compile {
         std::copy(sections.begin(), sections.end(), section_array);
         section_array[section_count] = nullptr;
 
-        return __analyze_ast(context, (code_section_t **)section_array);
+        size_t errors_before = context.error_count();
+        ast_node_t * root = __analyze_ast(context, (code_section_t **)section_array);
+
+        return __translate_file(context, code, root, errors_before);
     }
 
     ////////// ////////// ////////// ////////// //////////

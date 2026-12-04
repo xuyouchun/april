@@ -8201,6 +8201,32 @@ namespace X_ROOT_NS::modules::core {
         return __extension_attribute_type;
     }
 
+    // Returns System.Compiler.Languages.LanguageAttribute type.
+    general_type_t * xpool_t::get_language_attribute_type()
+    {
+        if (__language_attribute_type == nullptr)
+        {
+            auto it = __new_system_type_dict.find(spool.to_sid(__CoreTypeName(CoreType_LanguageAttribute)));
+            if (it != __new_system_type_dict.end())
+                __language_attribute_type = it->second;
+        }
+
+        return __language_attribute_type;
+    }
+
+    // Returns System.Compiler.Languages.LanguageClassAttribute type.
+    general_type_t * xpool_t::get_language_class_attribute_type()
+    {
+        if (__language_class_attribute_type == nullptr)
+        {
+            auto it = __new_system_type_dict.find(spool.to_sid(__CoreTypeName(CoreType_LanguageClassAttribute)));
+            if (it != __new_system_type_dict.end())
+                __language_class_attribute_type = it->second;
+        }
+
+        return __language_class_attribute_type;
+    }
+
     // Returns System.Runtime.CompilerServices.CompilerGeneratedAttribute type.
     general_type_t * xpool_t::get_compiler_generated_attribute_type()
     {

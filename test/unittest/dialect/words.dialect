@@ -1,0 +1,19 @@
+import System;
+using System;
+
+// A language that has the lexer of C#: two names, the text with them. `code` has the members of the class (C#) that the actions use.
+dialect Words.WordsLang
+{
+    name "words";
+    alias "w";
+    root first:name second:name => Quote(first + " " + second) ;
+
+    code
+    {
+        // The text of C# of a text: braces } in a comment or in a "text } like this" are not the end of the block.
+        static String Quote(String text)
+        {
+            return "\"" + text + "\"";
+        }
+    }
+}

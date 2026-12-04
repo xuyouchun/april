@@ -77,6 +77,9 @@ namespace X_ROOT_NS::modules::rtlib {
     // Creates a string of the runtime from a text.
     const rt_char_t * new_rt_string(const std::wstring & text);
 
+    // Returns the object that is the System.Reflection.Assembly of an assembly (it is made the first time).
+    void * reflection_assembly_object(analyzer_env_t & env, rt_assembly_t * assembly);
+
     ////////// ////////// ////////// ////////// //////////
     // The functions of the dynamic libraries of C: System.Runtime.InteropServices.DllImportAttribute (native_call.cpp).
 

@@ -158,6 +158,12 @@ namespace X_ROOT_NS::modules::exec {
     // Creates the command that pushes a reference.
     command_t * new_push_ref_command(void * ref);
 
+    // Creates the command that pushes an Int32, and the ones that pop the result of a call (a reference, an Int32) into memory of C++: the
+    // calls of the compiler to the code of April (language_host.cpp).
+    command_t * new_push_int32_command(int32_t value);
+    command_t * new_pop_ref_command(void ** out);
+    command_t * new_pop_int32_command(int32_t * out);
+
     // Returns whether it's a ret command.
     bool is_ret_command(command_t * command);
 

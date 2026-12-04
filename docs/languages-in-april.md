@@ -1,0 +1,96 @@
+# Languages written in April
+
+A language of the blocks (`<%name ... %>`) can be written in April: a class that derives from `System.Compiler.Languages.Language`. The compiler (C++)
+asks its names, its pattern and its lexicon once, and gives the tree of every block to it as a block of memory (`lang-tree.md`); the language returns the C#
+text that takes the place of the block. No process is started: the compiler runs the code of April in its own process, with the interpreter.
+
+This file is about the classes, the marks and the host (phase C of the plan). The registry of the names, the lexicon, `using lang` and the caches come next.
+
+## The classes (`core_lib/System/Compiler/Languages`)
+
+```csharp
+[Language("calc", Aliases = "cc", Info = "<info><author>ann</author><version>1.0</version></info>")]
+public class Calc : Language
+{
+    public override String GetPattern() => "...";
+    public override String Translate(ParseTree tree) => "...";     // C# text
+}
+```
+
+- `LanguageAttribute(name)`: `Name`, `Aliases` (separated by a comma or a space), `Info` (XML: author, copyright, url, version, description, usage).
+- `Language`: `GetPattern()` (abstract), `GetLexicon()` (virtual, the default is `"base csharp"`), `Translate(ParseTree)` (abstract). The class needs a constructor without
+  parameters.
+- `LanguageException(message[, line, column | node | token])`: an error of the code of a block, shown at its place.
+- `LanguageNames.Check(name, aliases)`: the rules of the names. Name: one word of lowercase letters, 1 to 16 characters. Alias: lowercase letters and digits that
+  starts with a letter, 1 to 8 characters. A name or an alias that is longer is an error (the host reports it when it finds the language).
+- `LanguageClassAttribute(typeof(Class))`: the mark of the assembly. **The compiler writes it**: a class that has `LanguageAttribute` adds the mark to its assembly
+  (`attribute_ast_node_t::__mark_language_class`, ast.cpp), so it is quick to know that an assembly has languages and which classes are (a program cannot list the
+  types of an assembly).
+- `LanguageHost`: static methods that the compiler calls: `Discover(Assembly)` (finds the marks, checks the names, makes the languages), `Count`,
+  `ClassNameOf/NameOf/AliasesOf/InfoOf(index)`, `PatternOf/LexiconOf(index)`, `TranslateWith(index, address, size)`. A call that fails returns null (or -1), and the
+  error is asked by `ErrorLine()`, `ErrorColumn()`, `TakeError()`: an exception is not thrown through the compiler.
+
+## The host (C++)
+
+- `include/modules/lang_host.h`: `apl_language_host_t` (`discover`, `get_pattern`, `get_lexicon`, `translate`), `apl_language_t`, `apl_error_t`. The compiler module
+  knows only this interface.
+- `exec::create_language_host(rt_context_t&)` (exec.cpp) implements it: it prepares the interpreter as `execute` does (the static constructors of the libraries, the
+  collector, the threads), and then runs a call at a time in the same context, so what the languages keep lives as long as the host. The arguments are pushed by
+  commands (`new_push_ref_command`, `new_push_int32_command`: a `Type`/`Assembly` of the reflection is the `rt_type_t *` / `rtlib::reflection_assembly_object`, a
+  `String` is `rt_string_object_of(rtlib::new_rt_string(text))`), the result is popped by `new_pop_ref_command` / `new_pop_int32_command`.
+
+## The languages in the compiler (`modules/lang_apl`)
+
+- `april_xcompiler_t::__discover_languages` (called by `__init_compiler`): a reference assembly (not System) that has the bytes `LanguageClassAttribute` (the mark that
+  the compiler writes) is loaded in one interpreter session (`__language_sessions`, destroyed at the end of the compile: two live hosts crash, and a live host
+  breaks the run of the program). The host tells the languages, their patterns and their lexicons, and `april_compiler_t::add_apl_language` registers them.
+- `apl_languages_t::add` (include/modules/lang_apl.h): the factory has the name, the aliases and the full name (and the full name without `System.`) of the language; a
+  name that another language has is an error (`the name "calc" is used by another language`). A language is `apl_lang_t`: the services of cs, with the tokens of
+  the lexicon (`apl_lang_service_t`), the values of the branches that the pattern defines, the pattern, and the markers (`<%` `%>`) that the lexer finds (not
+  in a string or a comment). A lexicon `base csharp` leaves the tokens to cs: its pattern can use only the tokens and the branches of cs.
+- The built-in languages have full names too: `System.Compiler.Languages.Linq`, `.Loom`, `.C` (the old names stay).
+- The root of the pattern (`$:`) is built by the language itself (see the translation below).
+- The numbers of the values: 29 languages together (all of them: cs, c, lq, lm, and these), 1023 tokens for each (the rules and the literals of its pattern).
+
+### The translation
+
+A block of a language of April is translated to C# text, which replaces the block in the code (`Twice(<%calc 9 / 3 %>)` is read as `Twice((9L / 3L))`).
+
+- **Services.** `lang_translate_service_t` (compile.h, `lang_service_type_t::translate`): `build_root` builds the root node (the other languages use the hard-wired
+  `__root_ast_builder_t`; `ast_factory.cpp` asks the translate service first) and `translate(root, block, text, error)` gives the C# text. `apl_lang_service_t`
+  implements it: the named branches of the pattern become `apl_ast_node_t` (the rule name and the elements that were matched, tokens and nodes); the root has
+  the rule `""`.
+- **The tree.** `translate` writes the nodes with `lang_tree_builder_t` (docs/lang-tree.md; the token kind is the rule of the lexicon, or the text for a literal;
+  the lines and columns are relative to the block, the token that ends the code is dropped) and calls `host->translate(index, bytes)`, so the April method
+  `Language.Translate(ParseTree)` reads the tree through `ParseTree` / `ParseNode` / `ParseToken`.
+- **Splice.** `analyzer_element_reader_t::__append_translation` (analyze_tree.cpp, used by both forms of embedding, the flag ``x and `<%x ... %>`) wraps the text in
+  parentheses, reads it with the lexer of C#, gives each token the text it has and the code unit of the whole block (so an error of C# points to the block), and
+  appends the tokens to the elements; so a block is one expression of C#.
+- **Errors.** A `LanguageException(message, line, column)` thrown by `Translate` is the log code AP0034 (`embedded_translate_error`) at that line and column of the
+  block (the whole block when there are none); the text is then `0`, so the compile goes on and tells the other errors. A syntax error of the pattern is an
+  error of the analyzer, as for the other languages.
+- **Not done:** a cache of the translations by the hash of the tree; the branches of C# (`$expression`) in the pattern of a language of April (error `a branch of C#
+  cannot be used in the pattern ... yet`); contextual keywords for a `base csharp` language.
+- **Dialect (phase E2).** A language can be written as a `.dialect` file instead of a C# class: see docs/dialect.md. The files are the code of a language of the framework, `dialect` (module `modules/lang_dialect`: a pattern and a lexicon in `text.src`, as lq and lm have), and the compiler of the dialect reads the tree that the analyzer matched.
+- **Gotchas.** The interpreter crashes ("unexpected command: push local object ptr") on a chain of calls that return structs and on expression-bodied members that
+  return structs: write block bodies with locals (this is why `ParseNode.IsToken` has no struct returns).
+
+### `using lang`
+
+`using lang xx = Full.Name;` at the head of a file (before any code that is not a comment, an import or a using): in the file the language has the name `xx`
+only: its name and its aliases are not names of it any more (`unknown embedded language`), the full name is (it is the one that names the class, it can not be
+ambiguous). `xx` has 1 to 8 lowercase letters or digits, and starts with a letter. The directive is read twice: `code_section_builder_t::__apply_using_lang`
+(utils.cpp) before the code is cut in sections (the flags `<%xx` are found with the names of the file: `global_context_t::lang_id_in`), and the grammar of cs
+(`$using`, `using_ast_node_t::is_language`), that does nothing with it. `using lang = System;` is still the alias of a namespace that is named `lang`.
+
+## Tests
+
+- `april dump languages <file>` (not in the help): builds the file, finds the languages of it and of its libraries, and writes for each one the names, the pattern,
+  the lexicon and the result of translating the sample tree (non-ASCII characters as `\uXXXX`).
+- `test/unittest/test_language.py`: `language/*.cs` run as programs (the methods of `LanguageHost`, the marks, the rules of the names), and the dump of
+  `dump_languages.cs` is compared with `dump_languages.expect`; `bad_name.cs` must be refused with the message of the length.
+- `test/unittest/test_language_embed.py`: `language_embed/lib.cs` (the languages `calc`, that has a lexicon of its own, and `words`, that has `base csharp`) is built
+  to a library, and the programs of the directory are compiled with it: the names (name, alias, full name, `<%x ... %>`), the errors of the syntax and of the
+  lexicon, an unknown language, a name used twice, `using lang` (valid names, names that are not valid any more, wrong directives), and the translation: the
+  programs are built, `run_languages.cs` is run with the library (`calc` and `words`), and `div_zero.cs` has the error of the translation at its place.
+- `test/unittest/test_lexicon.py`: the lexer of the lexicons alone (`april dump lexicon`).

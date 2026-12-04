@@ -6,6 +6,7 @@
 #include <jc.h>
 #include <core.h>
 #include <rt.h>
+#include <lang_host.h>
 #include <thread_manager.h>
 #include <functional>
 #include <atomic>
@@ -1419,6 +1420,10 @@ namespace X_ROOT_NS::modules::exec {
     // Executes with specified context, returns false when an exception that nothing
     // caught ended it.
     X_EXEC_API bool execute(rt_context_t & ctx);
+
+    // Makes the host that the compiler uses to call the languages that are written in April (the assemblies of the context are loaded; its
+    // memory and its heap live as long as the host). The caller deletes it.
+    X_EXEC_API apl_language_host_t * create_language_host(rt_context_t & ctx);
 
     // The lines of the xils of a method body, that the assembly has: the index, a tab, and the text of the xil.
     X_EXEC_API std::vector<string_t> disassemble_method_body(const byte_t * body, size_t length, memory_t * memory);

@@ -1,0 +1,15 @@
+import System;
+using System;
+
+// A language that has no name: it is told by its alias, and by its full name.
+dialect Tools.Plain
+{
+    alias "pl";
+    tokens
+    {
+        space  skip = [ \t\r\n]+ ;
+        number      = [0-9]+ ;
+    }
+
+    root n:number => n + "L" ;
+}

@@ -1,0 +1,13 @@
+dialect Bad
+{
+    name "bad";
+    rule a
+    {
+        number => number ;
+    }
+    rule code
+    {
+        a ;
+    }
+    root a ;
+}

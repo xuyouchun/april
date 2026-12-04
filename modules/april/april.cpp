@@ -380,7 +380,7 @@ namespace X_ROOT_NS::modules::april {
             return false;
 
         std::string extension = path.extension().string();
-        return extension == ".cs" || extension == ".lq" || extension == ".project" || extension == ".solution"
+        return extension == ".cs" || extension == ".lq" || extension == ".dialect" || extension == ".project" || extension == ".solution"
             || extension == std::string(".") + string_convert<char_t, char>(april_file_ext);
     }
 
@@ -706,7 +706,8 @@ namespace X_ROOT_NS::modules::april {
         }
 
         std::string kind = parser.rest()[0];
-        if (kind != "ir" && kind != "xil" && kind != "meta")
+        // lang-tree-sample and languages are for the tests of the languages that are written in April: they are not told in the help.
+        if (kind != "ir" && kind != "xil" && kind != "meta" && kind != "lang-tree-sample" && kind != "languages" && kind != "lexicon")
         {
             __report_usage_error(_F(_T("cannot dump '%1%': ir, xil or meta"), string_convert<char, char_t>(kind)));
             exit_code = exit_usage;
@@ -1060,6 +1061,15 @@ namespace X_ROOT_NS::modules::april {
     bool april_t::__execute_dump(const __t::dump_options_t & options)
     {
         __apply_diagnostics(options);
+
+        // The sample tree that the tests of the languages that are written in April read (lang_tree.h): written to the output file.
+        if (options.kind == _T("lang-tree-sample"))
+            return april_write_lang_tree_sample(options.output_path);
+
+        // lexicon: the tokens that a lexicon reads from a code (a test of lang_lexicon.h): the files are the lexicon and the code, the filter
+        // has the literals of the pattern.
+        if (options.kind == _T("lexicon"))
+            return april_dump_lexicon(options.files, options.filter);
 
         return april_xcompiler_t(options).dump(string_convert<char_t, char>(options.kind),
                                                string_convert<char_t, char>(options.filter));

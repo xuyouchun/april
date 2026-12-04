@@ -134,8 +134,8 @@ $namespace:
 ;
 
 # Using statement: using System; , or the alias of a namespace: using Text = System.Text; . (The alias of a type is a
-# typedef.)
-$using: using (name =)? $mname \; ;
+# typedef.) Or the name that the file gives to a language that is embedded: using lang lq = System.Compiler.Languages.Linq; .
+$using: using ((name name | name) =)? $mname \; ;
 
 # Multipy name: System.Text.StringBuilder .
 $mname: name ( . name ) * ;

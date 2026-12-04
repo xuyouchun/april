@@ -1,0 +1,4 @@
+tokens 'tokens' 1:1
+body '{ a = "}" ; b = [}] ; # }
+  c = [a-z]+ ; }' 1:8
+name 'end' 3:1

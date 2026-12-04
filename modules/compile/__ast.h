@@ -3054,6 +3054,9 @@ namespace X_ROOT_NS::modules::compile {
 
         // Analyze attribute constructor.
         bool __analyze_attribute_constructor();
+
+        // A class that has LanguageAttribute marks its assembly with LanguageClassAttribute(full name of the class).
+        void __mark_language_class(ast_walk_context_t & context);
     };
 
     ////////// ////////// ////////// ////////// //////////
@@ -3419,6 +3422,10 @@ namespace X_ROOT_NS::modules::compile {
 
         // Set alias.
         void set_alias(name_t name, __el_t * el);
+
+        // It is `using lang xx = Full.Name;`: the name of a language that the file chooses (code_section_builder_t reads it before), it
+        // is not a namespace.
+        bool is_language = false;
 
         // Commits this node.
         virtual void on_commit() override;

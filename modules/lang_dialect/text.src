@@ -1,0 +1,70 @@
+#! tools/text2cpp.py
+
+//-------- ---------- ---------- ---------- ----------
+__pattern
+
+#----------------------------------------
+
+# The language `dialect`: the text of a .dialect file (docs/dialect.md). The file is the code of the language: the framework reads it with the lexicon
+# below and matches it with this pattern, as it does for lq or lm; the compiler of the dialect (dialect_compiler.cpp) reads the tree.
+
+# import System.Text; , using System; (the lines of the class that is made).
+$header: (import | using) ident (\. ident)* \; ;
+
+# name "science"; alias "sci", "s"; : the name of the language and its aliases (none of them is needed).
+$name_def: name string \; ;
+$alias_def: alias string (, string)* \; ;
+
+# info { description "..."; }
+$info_item: ident string \; ;
+$info: info { $info_item* } ;
+
+# tokens { ... } : the text of the lexicon (a token of its own), or: tokens base csharp;
+$tokens: tokens (base csharp \; | lexblock) ;
+
+# code { ... } : the members of the class (a token of its own, in C#).
+$code: code codeblock ;
+
+# The elements of an alternative (`name` and `alias` are the words of the header of the file, and they are the names of tokens too): e:expr  ident  "text"  x?  x*  x+  x % ","  x %* ","
+$label: (ident | name | alias) \: ;
+$atom: ident | name | alias | string ;
+$suffix: \? | \* | \+ | \% (\* | \+)? string ;
+$element: $label? $atom $suffix? ;
+
+# => action ; the action is the text of C# to the `;` (a token of its own).
+$arrow: => action ;
+$alt: $element* $arrow? \; ;
+
+$rule: rule ident { $alt* } ;
+
+# left "+" "-" => action ;
+$level: (left | right | prefix | postfix) string+ $arrow? \; ;
+$operators: operators ident over ident { $level* } ;
+
+$root: root $alt ;
+
+# The file.
+$: $header* dialect ident (\. ident)* { ($name_def | $alias_def | $info | $tokens | $code | $operators | $rule | $root)* } code_end? ;
+
+//-------- ---------- ---------- ---------- ----------
+__lexicon
+
+# The lexicon of the language `dialect`.
+
+space    skip = [ \t\r\n]+ ;
+comment  skip = "//" [^\n]* ;
+block    skip = nested("/*", "*/") ;
+
+ident words = [A-Za-z_] [A-Za-z0-9_]* ;
+
+# A text with escapes, and a character: they are inside the actions too, where a `;` or a quote must not end the action.
+str      fragment = "\"" ([^"\\\n] | "\\" .)* "\"" ;
+chr      fragment = "'" ([^'\\\n] | "\\" .)* "'" ;
+string   = str ;
+
+# The text of an action: everything to the `;` that is not in a text or a character.
+action   = ([^;"'] | str | chr)+ when prev in ("=>") ;
+
+# The blocks of the file that are not read by the pattern: the lexicon of the language, and the members of its class.
+lexblock  = nested("{", "}", lexicon) when prev in ("tokens") ;
+codeblock = nested("{", "}", csharp) when prev in ("code") ;

@@ -1,0 +1,77 @@
+# The language `sci`
+
+`<%sci ... %>` (also ``sci x and ``science) is a language of System.ScientificComputing: an expression of numbers, vectors and matrices. It is written as a dialect
+(`core_lib/System.ScientificComputing/Language/Scientific.dialect`, docs/dialect.md) and it is in the library: `import System.ScientificComputing;` is all that a program
+needs. Its full name is `System.ScientificComputing.Scientific` (`using lang s = System.ScientificComputing.Scientific;`).
+
+The code of a block is **an expression**, or **statements** that may have an expression at their end. The variables of the host (the method that has the block) are
+its variables, and a name that is not a function of the language is a call of a method of the host. The value of the block has the type of the expression: `Double`, or
+`NDArray<Double>` (a block of statements without a last expression has no value: it is a statement of the host, `<%sci ... %>;`).
+
+```
+NDArray<Double> A = <%sci [4, 1; 1, 3] %>;
+NDArray<Double> x = <%sci A \ [1, 2] %>;                   // the solution of A x = b
+Double d = <%sci det(A) + norm(x) # a comment %>;
+
+Double s = 0.0;
+<%sci for k in 0 .. 5 { s += k; } %>;                       // s is a variable of the host
+Double t = <%sci let a = 2; let b = a * 3; b + 1 %>;        // let: a variable of the block; the last expression is the value
+```
+
+## What there is
+
+| | |
+|---|---|
+| numbers | `1`, `2.5`, `1e-3` (all are `Double`), `pi` |
+| vector, matrix | `[1, 2, 3]`, `[1, 2; 3, 4]` (the items of a row are separated by `,`, the rows by `;`, the items are numbers) |
+| range | `0 .. n` the numbers 0, 1, ... n - 1 (the end is not in it); `range(a, b, step)`, `linspace(a, b, n)` (the end is in it) |
+| `+ - ` | the items; a number with an array is broadcast |
+| `.* ./ .^` | the items |
+| `*` | the product of matrices (a vector is a column), or the scale by a number |
+| `/` | an array divided by a number |
+| `\` | `A \ b` solves `A x = b` (LU) |
+| `^` | the power of a number, or of a square matrix by a whole number |
+| `'` | the transpose |
+| `A[i, j]`, `v[i]` | an item (the first is 0); `A[i, :]` a row, `A[:, j]` a column, `A[0 .. 2, 1]` a part (a range has not its end) |
+| functions | `sin cos tan asin acos atan sinh cosh tanh exp log log2 log10 sqrt abs floor ceil round` (for a number and for an array), `atan2 sum mean min max norm dot det inv trace solve transpose rows cols len zeros ones eye linspace range` |
+| `# text` | a comment to the end of the line |
+| `< <= > >= == !=` | the comparisons of numbers (`Boolean`) |
+| `&& \|\| !` | the booleans |
+
+## The statements
+
+| | |
+|---|---|
+| `let x = e;` | a variable of the block (its type is the one of `e`) |
+| `x = e;` `x += e;` `-=` `*=` `/=` | the assignment of a variable of the block, or of the host (a name that `let` did not make) |
+| `A[i] = e;` `A[i, j] = e;` | an item; `A[i, :] = v;` a row, `A[:, j] = v;` a column (`v` is a vector or a number) |
+| `for x in v { ... }` | `x` takes the items of `v` (a range `0 .. n`, a vector; a matrix goes by rows) |
+| `while c { ... }` | |
+| `if c { ... } else if c { ... } else { ... }` | |
+| `break;` `continue;` | leave the loop, or go to its next item; for the nearest `for` or `while` (outside of a loop it is an error of the block) |
+| `e;` | an expression (a call of the host, `print(x);`) |
+
+The statements are translated to a function that is called at once, `(() => { ... return last; })()`, so the variables of the host are changed from it as they are in
+a lambda. A block that is only an expression is the expression, not a function. `print(x)` writes a number or an array to the console, `copy(A)` makes a copy (`B = A`
+is the same array).
+
+The priorities, from the lowest: `||`, `&&`, `!`, the comparisons, `..`, `+ -`, `* / .* ./ \`, the sign (prefix `- +`), `^ .^` (left to right), `'`. So `-2 ^ 2` is -4 and `1 .. 3 + 2` is 1 .. 5.
+
+## How it works
+
+Each operator is a call of `Sci` (`Language/Sci.cs`): `A * B` is `System.ScientificComputing.Sci.Times(A, B)`, and C# chooses the overload for the types of the
+values (`Double`, `NDArray<Double>`, the index `:` is a `SciAll`). The language does not know the types: a type that does not fit is an error of C# at the block (`no overload
+for Sci.Divide(Double, NDArray)`), a mistake of the values (a size, an index that is out of the array, `A / B` of two arrays) is an `ArgumentException` when the program runs.
+The errors of the code of the block are told at their places: an unknown character, a syntax error, more than two indexes.
+
+## Limits (v1)
+
+- The words `let for in while if else break continue` are keywords: a variable of the host cannot have these names. There are no `return`, functions, or strings
+  (a text is a variable of the host). `let` in a loop is a variable of the loop; a variable of the block cannot be seen after its braces.
+- The comparisons are for numbers (an array is an error of C#); the loop of `for` takes the items of a vector, it has no step (`range(a, b, step)` gives one).
+- The items of a matrix literal are numbers (no blocks: `[A, B]`), an index is applied to a name (`A[1, 2]`, not `(A * B)[1, 2]`), and `end` does not exist (use `len(v) - 1`).
+- Only `Double`. Comparisons and boolean operators are not in it yet.
+
+## Tests
+
+`test/unittest/core_lib/System.ScientificComputing/sci_language.cs`, `sci_statements.cs` (interpreter and native, run by `test_scientific.py`) and `errors/sci_*.cs`.

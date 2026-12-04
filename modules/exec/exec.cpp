@@ -652,6 +652,296 @@ namespace X_ROOT_NS::modules::exec {
     }
 
     ////////// ////////// ////////// ////////// //////////
+    // The host of the languages that are written in April: the compiler (C++) calls the methods of System.Compiler.Languages.LanguageHost
+    // (core_lib/System/Compiler/Languages/LanguageHost.cs) while it runs. The host prepares the interpreter as execute() does (the static
+    // constructors of the libraries run, the collector and the threads are ready), and then runs a call at a time in the same context, so
+    // what the languages keep (the objects of the languages, the static fields) lives as long as the host.
+
+    namespace
+    {
+        class __language_host_t : public apl_language_host_t
+        {
+        public:
+            __language_host_t(rt_context_t & ctx) : __ctx(ctx), __executor(ctx), __env(__executor.env)
+            {
+                __start();
+            }
+
+            ~__language_host_t() override
+            {
+                __stop();
+            }
+
+            // Finds the languages of the assemblies that were not looked at.
+            virtual bool discover(std::vector<apl_language_t> & languages, apl_error_t & error) override
+            {
+                for (; __seen < __env.assemblies.count(); __seen++)
+                {
+                    rt_assembly_t * assembly = __env.assemblies.at(__seen);
+
+                    int32_t found = 0;
+                    if (!__call(_T("Discover"), { new_push_ref_command(rtlib::reflection_assembly_object(__env, assembly)) }, &found))
+                        return __fail(error, _T("the languages cannot be found: an exception ended the call"));
+
+                    if (found < 0)
+                        return __take_error(error);
+                }
+
+                int32_t count = 0;
+                if (!__call(_T("Count"), { }, &count))
+                    return __fail(error, _T("the languages cannot be counted: an exception ended the call"));
+
+                for (; __known < count; __known++)
+                {
+                    apl_language_t language;
+                    language.index = __known;
+
+                    if (!__call_string(_T("ClassNameOf"), __known, language.class_name) || !__call_string(_T("NameOf"), __known, language.name)
+                            || !__call_string(_T("AliasesOf"), __known, language.aliases) || !__call_string(_T("InfoOf"), __known, language.info))
+                    {
+                        return __fail(error, _T("the language cannot be read: an exception ended the call"));
+                    }
+
+                    languages.push_back(language);
+                }
+
+                return true;
+            }
+
+            virtual bool get_pattern(int index, string_t & text, apl_error_t & error) override
+            {
+                return __get_text(_T("PatternOf"), index, text, error);
+            }
+
+            virtual bool get_lexicon(int index, string_t & text, apl_error_t & error) override
+            {
+                return __get_text(_T("LexiconOf"), index, text, error);
+            }
+
+            virtual bool translate(int index, const uint8_t * tree, size_t size, string_t & text, apl_error_t & error) override
+            {
+                // The memory of the tree: the code of April reads it while the call runs.
+                void * result = nullptr;
+                if (!__call(_T("TranslateWith"), { new_push_int32_command(index), new_push_ref_command((void *)tree),
+                                                   new_push_int32_command((int32_t)size) }, &result))
+                {
+                    return __fail(error, _T("the translation cannot run: an exception ended the call"));
+                }
+
+                if (result == nullptr)
+                    return __take_error(error);
+
+                text = __to_string(result);
+                return true;
+            }
+
+        private:
+            rt_context_t &      __ctx;
+            executor_t          __executor;
+            executor_env_t &    __env;
+            int                 __seen = 0;
+            int                 __known = 0;
+
+            std::unique_ptr<gc_type_resolver_scope_t>   __gc_resolver_scope;
+            std::unique_ptr<__gc_services_scope_t>      __gc_services_scope;
+            std::unique_ptr<__thread_host_t>            __thread_host;
+            std::unique_ptr<command_execute_context_t>  __exec_ctx;
+
+            rt_general_type_t *                         __type = nullptr;
+            std::map<string_t, std::pair<ref_t, rt_method_base_t *>> __methods;
+
+            // Prepares the interpreter: what executor_t::execute does before the entry point of the program.
+            void __start()
+            {
+                __env.assemblies.load_main_assembly();
+                load_referenced_assemblies(__env);
+
+                // The static constructors of the libraries, the core library first.
+                std::vector<command_t *> commands;
+
+                auto add_static_constructors = [&](rt_assembly_t * assembly) {
+                    assembly->each_static_constructor([&](ref_t ref) {
+                        rt_general_type_t * host = assembly->get_host_by_method_ref(ref);
+                        rt_method_t * method = assembly->get_method(ref);
+
+                        command_creating_context_t ctor_ctx(__env, assembly, host, method);
+                        commands.push_back(new_static_call_command(ctor_ctx, ref));
+                    });
+                };
+
+                add_static_constructors(__env.get_core_assembly());
+
+                for (int k = 0; k < __env.assemblies.count(); k++)
+                {
+                    if (__env.assemblies.at(k) != __env.get_core_assembly())
+                        add_static_constructors(__env.assemblies.at(k));
+                }
+
+                commands.push_back(new_end_command());
+
+                __gc_resolver_scope.reset(new gc_type_resolver_scope_t(__ctx.heap, __env));
+
+                rt_general_type_t * string_type = __env.get_core_type(_T(""), _T("String"), 0);
+                string_type->pre_new(__env);
+                rt_set_string_type(string_type);
+                __ctx.spool.set_string_type(string_type);
+
+                __gc_services_scope.reset(new __gc_services_scope_t(__ctx.heap, __env));
+
+                __env.static_heap = __ctx.heap;
+                __env.static_data_getter = [this](rt_type_t * type) { return __env.static_data_of(type); };
+                __ctx.heap->add_root_source(&__env);
+
+                rtlib::thread_manager_t::instance().attach_main();
+
+                __thread_host.reset(new __thread_host_t(__env, __ctx.heap));
+                rtlib::thread_manager_t::instance().set_host(__thread_host.get());
+
+                __exec_ctx.reset(new command_execute_context_t(__ctx.heap, __env));
+                execute_commands(*__exec_ctx, commands.data());
+            }
+
+            void __stop()
+            {
+                rtlib::thread_manager_t::instance().set_host(nullptr);
+                __ctx.heap->remove_root_source(&__env);
+                __env.static_heap = nullptr;
+
+                __exec_ctx.reset();
+                __thread_host.reset();
+                __gc_services_scope.reset();
+                __gc_resolver_scope.reset();
+            }
+
+            // Finds a method of LanguageHost.
+            std::pair<ref_t, rt_method_base_t *> __method(const string_t & name)
+            {
+                auto it = __methods.find(name);
+                if (it != __methods.end())
+                    return it->second;
+
+                if (__type == nullptr)
+                    __type = __env.get_core_type(_T("Compiler.Languages"), _T("LanguageHost"), 0);
+
+                std::pair<ref_t, rt_method_base_t *> found(ref_t::null, nullptr);
+
+                __type->each_method(__env, [&](ref_t ref, rt_method_base_t * method) {
+                    if (string_t(method->get_name()) == name)
+                    {
+                        found = std::make_pair(ref, method);
+                        return false;
+                    }
+
+                    return true;
+                });
+
+                if (found.second == nullptr)
+                    throw _ED(exec_error_code_t::method_no_body, string_t(_T("System.Compiler.Languages.LanguageHost.")) + name);
+
+                return __methods[name] = found;
+            }
+
+            // Calls a static method of LanguageHost: the commands push the arguments, the result (an Int32 or a reference) is kept.
+            // False when an exception that nothing caught ended the call.
+            bool __run(const string_t & name, std::vector<command_t *> commands, command_t * pop)
+            {
+                std::pair<ref_t, rt_method_base_t *> method = __method(name);
+                command_creating_context_t creating_ctx(__env, __env.get_core_assembly(), __type, method.second);
+
+                commands.push_back(new_static_call_command(creating_ctx, method.first));
+                if (pop != nullptr)
+                    commands.push_back(pop);
+
+                commands.push_back(new_end_command());
+
+                execute_commands(*__exec_ctx, commands.data());
+                return !__exec_ctx->unhandled;
+            }
+
+            bool __call(const string_t & name, std::vector<command_t *> args, int32_t * result)
+            {
+                return __run(name, args, new_pop_int32_command(result));
+            }
+
+            bool __call(const string_t & name, std::vector<command_t *> args, void ** result)
+            {
+                return __run(name, args, new_pop_ref_command(result));
+            }
+
+            // Calls a method that has the number of a language, and returns a string.
+            bool __call_string(const string_t & name, int index, string_t & text)
+            {
+                void * result = nullptr;
+                if (!__call(name, { new_push_int32_command(index) }, &result))
+                    return false;
+
+                text = __to_string(result);
+                return true;
+            }
+
+            bool __get_text(const string_t & name, int index, string_t & text, apl_error_t & error)
+            {
+                void * result = nullptr;
+                if (!__call(name, { new_push_int32_command(index) }, &result))
+                    return __fail(error, string_t(_T("the call of ")) + name + _T(" cannot run: an exception ended the call"));
+
+                if (result == nullptr)
+                    return __take_error(error);
+
+                text = __to_string(result);
+                return true;
+            }
+
+            // The text of a String of April.
+            static string_t __to_string(void * object)
+            {
+                const rt_char_t * chars = rt_string_chars_of(object);
+                int32_t length = rt_string_length(chars);
+
+                string_t text;
+                text.reserve(length);
+
+                for (int32_t k = 0; k < length; k++)
+                    text.push_back((char_t)chars[k]);
+
+                return text;
+            }
+
+            // The error of the last call that failed (it is asked before it is taken: it is forgotten then).
+            bool __take_error(apl_error_t & error)
+            {
+                int32_t line = 0, column = 0;
+                void * message = nullptr;
+
+                if (!__call(_T("ErrorLine"), { }, &line) || !__call(_T("ErrorColumn"), { }, &column)
+                        || !__call(_T("TakeError"), { }, &message))
+                {
+                    return __fail(error, _T("the error of a language cannot be read: an exception ended the call"));
+                }
+
+                error.message = __to_string(message);
+                error.line = line;
+                error.column = column;
+
+                return false;
+            }
+
+            static bool __fail(apl_error_t & error, const string_t & message)
+            {
+                error.message = message;
+                error.line = error.column = 0;
+                return false;
+            }
+        };
+    }
+
+    // Makes the host of the languages that are written in April.
+    apl_language_host_t * create_language_host(rt_context_t & ctx)
+    {
+        return new __language_host_t(ctx);
+    }
+
+    ////////// ////////// ////////// ////////// //////////
 
     // Executes with specified context.
     bool execute(rt_context_t & ctx)

@@ -4005,6 +4005,18 @@ namespace X_ROOT_NS::modules::compile {
     // Sets alias.
     void using_ast_node_t::set_alias(name_t name, __el_t * el)
     {
+        // using lang xx = Full.Name; has two names before the =.
+        if (!this->alias.empty())
+        {
+            if (this->alias != _T("lang") || this->is_language)
+            {
+                this->__log(el, __c_t::unexpected_using_namespace, string_t(this->alias) + _T(" ") + string_t(name));
+                return;
+            }
+
+            this->is_language = true;
+        }
+
         this->__validate_name(name, el);
         this->alias = name;
     }
@@ -4030,6 +4042,10 @@ namespace X_ROOT_NS::modules::compile {
             __check_alias_is_namespace(context);
             return true;
         }
+
+        // The name of a language: the file chose it at the head of its code, there is nothing to do here.
+        if (this->is_language)
+            return __super_t::on_walk(context, step, tag);
 
         if (!this->ns)
         {
@@ -7777,11 +7793,63 @@ namespace X_ROOT_NS::modules::compile {
                 this->__delay(context, walk_step_t::analysis);
                 return true;
 
-            case walk_step_t::analysis:
-                return __analyze_attribute_constructor();
+            case walk_step_t::analysis: {
+                bool analyzed = __analyze_attribute_constructor();
+                __mark_language_class(context);
+                return analyzed;
+            }
 
             default: return true;
         }
+    }
+
+    // A class that has LanguageAttribute marks its assembly with LanguageClassAttribute(typeof(the class)): it is quick to know that
+    // an assembly has languages, and which classes, without looking at all its types (the compiler of the blocks of the languages does so).
+    void attribute_ast_node_t::__mark_language_class(ast_walk_context_t & context)
+    {
+        attribute_t * attribute = this->to_eobject();
+        general_type_t * language_type = __get_xpool().get_language_attribute_type();
+
+        if (language_type == nullptr || attribute->constructor == nullptr || attribute->type_name == nullptr
+                || attribute->type_name->type != (type_t *)language_type)
+        {
+            return;
+        }
+
+        general_type_t * owner = dynamic_cast<general_type_t *>(attribute->bind_object);
+        general_type_t * mark_type = __get_xpool().get_language_class_attribute_type();
+        if (owner == nullptr || mark_type == nullptr)
+            return;
+
+        method_t * constructor = nullptr;
+        for (method_t * method : mark_type->methods)
+        {
+            if (method->trait == method_trait_t::constructor && method->param_count() == 1)
+                constructor = method;
+        }
+
+        if (constructor == nullptr)
+            return;
+
+        // The argument is typeof(the class): the code that finds the languages of an assembly gets the Type.
+        type_of_expression_t * type_of = __new_obj<type_of_expression_t>();
+        type_of->type_name = __new_obj<type_name_t>((type_t *)owner);
+
+        argument_t * argument = __new_obj<argument_t>();
+        argument->expression = type_of;
+
+        arguments_t * arguments = __new_obj<arguments_t>();
+        arguments->push_back(argument);
+
+        attribute_t * mark = __new_obj<attribute_t>();
+        mark->type_name    = __new_obj<type_name_t>((type_t *)mark_type);
+        mark->constructor  = constructor;
+        mark->arguments    = arguments;
+
+        if (context.assembly.attributes == nullptr)
+            context.assembly.attributes = __new_obj<attributes_t>();
+
+        context.assembly.attributes->push_back(mark);
     }
 
     // Returns compile time attribute.

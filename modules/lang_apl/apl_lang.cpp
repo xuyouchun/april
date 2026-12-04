@@ -1,0 +1,146 @@
+#include "apl_service.h"
+
+namespace X_ROOT_NS::modules::lang_apl {
+
+    using namespace core;
+    using namespace compile;
+
+    ////////// ////////// ////////// ////////// //////////
+
+    // Constructor: the services of cs, with the tokens, the branches and the pattern of the language.
+    apl_lang_t::apl_lang_t(const lang_create_args_t & args, const apl_language_data_t * data)
+        : lang_base_t(args.lang_id, data->def.full_name.c_str(), (data->def.name.empty()? data->def.full_name : data->def.name).c_str()), __data(data)
+    {
+        auto * cs_lang = new_obj<lang_cs::cs_lang_t>(args);
+        set_service(new_obj<apl_lang_service_t>(
+            new_obj<lang_cs::cs_lang_service_t>(cs_lang), args.lang_id, data
+        ));
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+
+    // A language that was added: the data, and the object that makes the language for the factory.
+    struct apl_languages_t::__item_t : public object_t, public lang_creator_t
+    {
+        apl_language_data_t     data;
+        lang_id_t               lang_id = unknown_lang_id;
+
+        // Creates a language with specified arguments.
+        virtual lang_t * create(memory_t * memory, const lang_create_args_t & args) override
+        {
+            _A(memory != nullptr);
+            return memory_t::new_obj<apl_lang_t>(memory, args, &data);
+        }
+
+        // Destories a language.
+        virtual void destory(memory_t * memory, lang_t * obj) override { }
+
+        X_TO_STRING_IMPL(_T("apl_languages_t::__item_t"))
+    };
+
+    apl_languages_t::~apl_languages_t()
+    {
+        for (__item_t * item : __items)
+            delete item;
+    }
+
+    namespace
+    {
+        // Throws the error of a language.
+        [[noreturn]] void __throw(const apl_language_def_t & def, const string_t & message)
+        {
+            throw _E(compile::compile_error_code_t::unknown_lang,
+                sprintf(_T("language \"%1%\": %2%"), def.full_name, message)
+            );
+        }
+
+        // Adds a name of the language: it is not used by another one.
+        void __add_name(simple_lang_factory_t & factory, lang_id_t lang_id, const string_t & name, bool full_name = false)
+        {
+            if (name.empty())
+                return;
+
+            lang_id_t found = factory.get_lang_id(name);
+            if (found == lang_id && !full_name)
+                return;
+
+            factory.add_lang_alias(lang_id, name.c_str(), full_name);
+        }
+    }
+
+    // Adds a language.
+    lang_id_t apl_languages_t::add(simple_lang_factory_t & factory, const apl_language_def_t & def,
+                                                                    apl_language_host_t * host)
+    {
+        // A language that has no name is the one of its full name (and of its aliases, if it has them).
+        if (def.name.empty() && def.full_name.empty())
+            __throw(def, _T("it has no name"));
+
+        // A name is used by one language.
+        auto check_name = [&](const string_t & name) {
+            if (!name.empty() && factory.get_lang_id(name) != unknown_lang_id)
+                __throw(def, sprintf(_T("the name \"%1%\" is used by another language"), name));
+        };
+
+        static const string_t system_prefix = _T("System.");
+        bool has_system_prefix = def.full_name.compare(0, system_prefix.length(), system_prefix) == 0;
+
+        check_name(def.name);
+        for (const string_t & alias : def.aliases)
+            check_name(alias);
+
+        check_name(def.full_name);
+        if (has_system_prefix)
+            check_name(def.full_name.substr(system_prefix.length()));
+
+        std::unique_ptr<__item_t> item(new __item_t());
+        item->data.def = def;
+        item->data.host = host;
+
+        scan_apl_pattern(def.pattern, item->data.info);
+
+        lexicon_error_t error;
+        item->data.lexicon = lexicon_t::parse(def.lexicon, item->data.info.literals, error);
+        if (item->data.lexicon == nullptr)
+        {
+            __throw(def, sprintf(_T("the lexicon is wrong at %1%:%2%: %3%"),
+                                                    error.line, error.column, error.message));
+        }
+
+        // The values of the tokens of the language are a range of the ids of the languages: 1023 of them.
+        if (item->data.lexicon->kinds().size() >= (size_t)lang_value_range_t::size)
+            __throw(def, _T("it has too many tokens (1023 at most)"));
+
+        const string_t & primary_name = def.name.empty()? def.full_name : def.name;
+        lang_id_t lang_id = factory.register_lang(primary_name.c_str(), item.get());
+        item->lang_id = lang_id;
+
+        for (const string_t & alias : def.aliases)
+            __add_name(factory, lang_id, alias);
+
+        // The full name, and the full name without System. : the code of April does not write it.
+        if (def.full_name != primary_name)
+            __add_name(factory, lang_id, def.full_name, true);
+
+        if (has_system_prefix)
+            __add_name(factory, lang_id, def.full_name.substr(system_prefix.length()), true);
+
+        __items.push_back(item.release());
+        return lang_id;
+    }
+
+    // Returns the data of a language.
+    const apl_language_data_t * apl_languages_t::find(lang_id_t lang_id) const
+    {
+        for (const __item_t * item : __items)
+        {
+            if (item->lang_id == lang_id)
+                return &item->data;
+        }
+
+        return nullptr;
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+
+}   // X_ROOT_NS::modules::lang_apl

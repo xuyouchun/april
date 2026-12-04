@@ -39,6 +39,10 @@ namespace X_ROOT_NS::modules::compile {
         void build();
 
     private:
+
+        // Reads the directives `using lang xx = Full.Name;` at the head of the code: the names of the languages that the file chooses.
+        void __apply_using_lang();
+
         global_context_t &      __global_context;
         code_t *                __code;
         const char_t * const    __source_code;

@@ -706,6 +706,10 @@ namespace X_ROOT_NS::modules::compile {
         // code of the language: <%lq from x in xs select x %> .
         marker,
 
+        // A service for translating the code of the language to the tokens of the language that has it (a language that is written
+        // in April gives C# text).
+        translate,
+
     X_ENUM_END
 
     ////////// ////////// ////////// ////////// //////////
@@ -970,6 +974,34 @@ namespace X_ROOT_NS::modules::compile {
         virtual ast_node_t * build_ast(ast_context_t & context, lang_ast_build_args_t & args) = 0;
     };
 
+    //-------- ---------- ---------- ---------- ----------
+
+    // The error of a translation: the message, and the place in the code of the block (the line and the column from 1, 0 when it is not known).
+    struct lang_translate_error_t
+    {
+        string_t    message;
+        int         line = 0;
+        int         column = 0;
+
+        // The other errors that were found with it (a translation of a whole file tells all its errors).
+        std::vector<lang_translate_error_t> others;
+    };
+
+    // Interface for the service of a language that does not make ast nodes of the language that has its code, it gives text (the
+    // language that is written in April: its code is translated to C# text). The text is read with the lexer of the language of the code that
+    // has the block, and its tokens take the place of the block.
+    X_INTERFACE lang_translate_service_t
+        : public tlang_service_t<lang_service_type_t::translate>
+    {
+        // Builds the ast node of the root of the code of the block (all that the pattern has is its elements).
+        virtual ast_node_t * build_root(ast_context_t & context, lang_ast_build_args_t & args) = 0;
+
+        // Translates the ast node that the analyzer built from the code of the block to the text of an expression: false when it cannot (the
+        // error tells).
+        virtual bool translate(ast_node_t * root, const code_unit_t & block, string_t & text,
+                                                        lang_translate_error_t & error) = 0;
+    };
+
     ////////// ////////// ////////// ////////// //////////
 
     // The base of the services of a language: all the service interfaces, and the parts that do not depend on
@@ -1175,6 +1207,10 @@ namespace X_ROOT_NS::modules::compile {
         // Returns language name of specified id.
         virtual const string_t get_lang_name(lang_id_t lang_id) = 0;
 
+        // Returns the names of a language that are not its full name (the name, the aliases): `using lang xx = Full.Name;` takes them
+        // from the file.
+        virtual std::vector<string_t> get_lang_short_names(lang_id_t lang_id) { return std::vector<string_t>(); }
+
         // Creates a language with specified arguments.
         virtual lang_t * create_lang(memory_t * memory, const lang_create_args_t & args) = 0;
     };
@@ -1260,6 +1296,14 @@ namespace X_ROOT_NS::modules::compile {
 
     class analyzer_t;
 
+    // The names of the languages that a file chooses with `using lang xx = Full.Name;`: the names of the language that the directive gives are
+    // `xx` only (the full name stays), and the other names of it (its name, its aliases) are not names of it in the file.
+    struct lang_scope_t
+    {
+        std::map<string_t, lang_id_t>   aliases;        // The names that the directives give.
+        std::set<string_t>              hidden;         // The names that the file does not use any more.
+    };
+
     // Global context.
     class global_context_t : public object_t, public no_copy_ctor_t
     {
@@ -1273,6 +1317,12 @@ namespace X_ROOT_NS::modules::compile {
 
         // Returns language id of specified name.
         lang_id_t lang_id_of(const string_t & lang_name);
+
+        // Sets the names of the languages that the file chooses (using lang).
+        void set_lang_scope(const code_t * code, lang_scope_t && scope);
+
+        // Returns the id of the language that a name has in the code of a file: the names that the file chose, then the names of all.
+        lang_id_t lang_id_in(const code_t * code, const string_t & lang_name);
 
         // Returns memory management.
         memory_t * get_memory() { return &__heap; }
@@ -1326,6 +1376,9 @@ namespace X_ROOT_NS::modules::compile {
 
     private:
         std::map<lang_id_t, lang_t *> __lang_map;
+
+        std::map<const code_t *, lang_scope_t> __lang_scopes;
+        std::mutex __lang_scope_lock;
 
         typedef std::tuple<lang_id_t, int32_t> __cache_key_t;
         std::map<__cache_key_t, void *> __cache;
@@ -1388,6 +1441,13 @@ namespace X_ROOT_NS::modules::compile {
 
         // The end flag of an embedded code is missing.
         embedded_end_missing        = 32,
+
+        // A directive `using lang xx = Full.Name;` is wrong.
+        using_lang_error            = 33,
+
+        // The code of an embedded language cannot be translated: the language tells why.
+        embedded_translate_error    = 34,
+        dialect_error               = 35,
 
         // ---- AP0900 - AP0999: the compiler.
 
@@ -1875,8 +1935,12 @@ namespace X_ROOT_NS::modules::compile {
 
         // Gives another name to a language that is registered: the code of another language names it in
         // the flag that embeds its code, <%linq ... %> and <%lq ... %> are the same language. The name that the
-        // language was registered with stays the one that get_lang_name tells.
-        void add_lang_alias(lang_id_t lang_id, const char_t * alias);
+        // language was registered with stays the one that get_lang_name tells. A full name (the namespace and the name of the class)
+        // is not hidden by `using lang`.
+        void add_lang_alias(lang_id_t lang_id, const char_t * alias, bool full_name = false);
+
+        // Returns the names of a language that are not full names.
+        virtual std::vector<string_t> get_lang_short_names(lang_id_t lang_id) override;
 
         // Registers a language creator.
         template<typename _lang_t>
@@ -1897,6 +1961,7 @@ namespace X_ROOT_NS::modules::compile {
         std::map<lang_id_t, lang_creator_t *> __creators;
         std::map<lang_id_t, string_t> __id_name_map;
         std::map<string_t, lang_id_t> __name_id_map;
+        std::set<string_t> __full_names;
 
         std::mutex  __lock;
         pool_t      __pool;

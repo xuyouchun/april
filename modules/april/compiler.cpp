@@ -2,6 +2,9 @@
 #include <april.h>
 #include "util.h"
 #include <rtlib.h>
+#include <lang_tree.h>
+#include <lang_host.h>
+#include <lang_lexicon.h>
 
 #include <algorithm>
 #include <chrono>
@@ -28,12 +31,27 @@ namespace X_ROOT_NS::modules::april {
         : __xheap(_T("april_compiler")), __controller(controller)
     {
         __lang_factory.register_lang_t<lang_cs::cs_lang_t>();
-        __lang_factory.register_lang_t<lang_c::c_lang_t>();
 
-        // The languages that are embedded in the code of another one have their short name (<%lq ... %>) and
-        // their full name (<%linq ... %>) both.
-        __lang_factory.add_lang_alias(__lang_factory.register_lang_t<lang_lq::lq_lang_t>(), _T("linq"));
-        __lang_factory.add_lang_alias(__lang_factory.register_lang_t<lang_lm::lm_lang_t>(), _T("loom"));
+        // The languages that are embedded in the code of another one have their short name (<%lq ... %>), their name (<%linq ... %>), and
+        // their full name, that is the one of the languages that are written in April: the namespace and the name of the class
+        // (<%System.Compiler.Languages.Linq ... %>, without System. too).
+        auto add_full_name = [this](lang_id_t lang_id, const char_t * name) {
+            __lang_factory.add_lang_alias(lang_id, (string_t(_T("System.Compiler.Languages.")) + name).c_str(), true);
+            __lang_factory.add_lang_alias(lang_id, (string_t(_T("Compiler.Languages.")) + name).c_str(), true);
+        };
+
+        add_full_name(__lang_factory.register_lang_t<lang_c::c_lang_t>(), _T("C"));
+
+        lang_id_t lq_id = __lang_factory.register_lang_t<lang_lq::lq_lang_t>();
+        __lang_factory.add_lang_alias(lq_id, _T("linq"));
+        add_full_name(lq_id, _T("Linq"));
+
+        lang_id_t lm_id = __lang_factory.register_lang_t<lang_lm::lm_lang_t>();
+        __lang_factory.add_lang_alias(lm_id, _T("loom"));
+        add_full_name(lm_id, _T("Loom"));
+
+        // The language of the .dialect files: the text of a language that is written in April (docs/dialect.md).
+        __apl_languages.add(__lang_factory, lang_dialect::dialect_language_def(), nullptr);
 
         __compiler = __new_obj<compiler_t>(&__lang_factory, __controller);
         __solution = __new_obj<solution_t>(__global_context(), solution_name);
@@ -70,9 +88,7 @@ namespace X_ROOT_NS::modules::april {
 
             if (!__current_project->exists(lib::to_str(file_path)))
             {
-                file_t * file = file_t::load(__global_context(), __get_memory(),
-                    file_path, name.c_str()
-                );
+                file_t * file = file_t::load(__global_context(), __get_memory(), file_path, name.c_str());
 
                 __current_project->append_file(file);
             }
@@ -93,6 +109,13 @@ namespace X_ROOT_NS::modules::april {
 
         __solution->append_project(__current_project);
         __current_project = nullptr;
+    }
+
+    // Adds a language that is written in April.
+    lang_id_t april_compiler_t::add_apl_language(const lang_apl::apl_language_def_t & def,
+                                                        core::apl_language_host_t * host)
+    {
+        return __apl_languages.add(__lang_factory, def, host);
     }
 
     // Adds assembly.
@@ -255,6 +278,19 @@ namespace X_ROOT_NS::modules::april {
     // Compiles the files of the type.
     bool april_xcompiler_t::__compile_type(compile_file_type_t type)
     {
+        // The interpreters of the languages of April are for the compile only: the program that is run (it has an interpreter of its
+        // own) does not start with them.
+        struct __sessions_guard_t
+        {
+            // The last interpreter is destroyed first: they are a stack (the scopes of the garbage collector and of the threads).
+            ~__sessions_guard_t()
+            {
+                while (!sessions.empty())
+                    sessions.pop_back();
+            }
+            std::vector<std::shared_ptr<void>> & sessions;
+        } guard { __language_sessions };
+
         switch (type)
         {
             case compile_file_type_t::solution:
@@ -416,7 +452,7 @@ namespace X_ROOT_NS::modules::april {
                         !ec && it != end; it.increment(ec))
             {
                 std::string ext = it->path().extension().string();
-                if (it->is_regular_file(ec) && (ext == ".cs" || ext == ".lq"))
+                if (it->is_regular_file(ec) && (ext == ".cs" || ext == ".lq" || ext == ".dialect"))
                     sources.push_back(it->path().string());
             }
 
@@ -761,6 +797,80 @@ namespace X_ROOT_NS::modules::april {
     void dump_assembly_xils(rt_context_t & ctx, rt_assembly_t * assembly, std::ostream & out,
                             const std::string & filter, memory_t * memory);
 
+    // Shows the languages that are written in April that the build and its libraries have: each one with its names, its pattern and its lexicon,
+    // and the text that it gives for the sample tree (lang_tree.h). It uses the host of the languages (exec), as the compiler does.
+    bool april_xcompiler_t::__dump_languages()
+    {
+        __build_t build;
+        if (!__prepare_build(build))
+            return false;
+
+        __rt_assembly_provider_t provider(build.main);
+        for (auto & assembly : build.assemblies)
+            provider.append(assembly.first, assembly.second);
+
+        rt_context_t rt_ctx(&__xheap, create_gc_heap(&__xheap), &provider);
+        std::unique_ptr<core::apl_language_host_t> host(exec::create_language_host(rt_ctx));
+
+        std::vector<core::apl_language_t> languages;
+        core::apl_error_t error;
+
+        if (!host->discover(languages, error))
+        {
+            std::cerr << "error: " << string_convert<char_t, char>(error.message) << std::endl;
+            return false;
+        }
+
+        std::vector<uint8_t> sample = compile::make_lang_tree_sample();
+
+        for (core::apl_language_t & language : languages)
+        {
+            // The text as ASCII: a character that is not ASCII is written as \uXXXX (the output does not depend on a code page).
+            auto text = [](const string_t & s) {
+                std::string result;
+                for (char_t c : s)
+                {
+                    if (c < 127 && (c >= 32 || c == 10 || c == 9))
+                    {
+                        result.push_back((char)c);
+                    }
+                    else
+                    {
+                        char buffer[16];
+                        std::snprintf(buffer, sizeof(buffer), "\\u%04x", (unsigned)c);
+                        result += buffer;
+                    }
+                }
+
+                return result;
+            };
+
+            std::cout << "language " << language.index << ": " << text(language.class_name) << "\n";
+            std::cout << "  name: " << text(language.name) << "\n";
+            std::cout << "  aliases: " << text(language.aliases) << "\n";
+            std::cout << "  info: " << text(language.info) << "\n";
+
+            string_t value;
+            if (host->get_pattern(language.index, value, error))
+                std::cout << "  pattern: " << text(value) << "\n";
+            else
+                std::cout << "  pattern error: " << text(error.message) << "\n";
+
+            if (host->get_lexicon(language.index, value, error))
+                std::cout << "  lexicon: " << text(value) << "\n";
+            else
+                std::cout << "  lexicon error: " << text(error.message) << "\n";
+
+            if (host->translate(language.index, sample.data(), sample.size(), value, error))
+                std::cout << "  translate: " << text(value) << "\n";
+            else
+                std::cout << "  translate error: " << error.line << ":" << error.column << " " << text(error.message) << "\n";
+        }
+
+        std::cout.flush();
+        return true;
+    }
+
     // Shows the LLVM IR, the xils, or the metadata.
     bool april_xcompiler_t::dump(const std::string & kind, const std::string & filter)
     {
@@ -795,6 +905,10 @@ namespace X_ROOT_NS::modules::april {
 
             return check();
         }
+
+        // The languages that the build has (and its libraries): the names, the pattern, the lexicon, and the translation of the sample tree.
+        if (kind == "languages")
+            return __dump_languages();
 
         if (kind == "meta" || kind == "xil")
         {
@@ -967,6 +1081,120 @@ namespace X_ROOT_NS::modules::april {
     // april env, april cache
 
     // What april finds in the system.
+    // Writes the sample tree of the tests of the languages that are written in April.
+    bool april_write_lang_tree_sample(const string_t & path)
+    {
+        if (path.empty())
+        {
+            std::cerr << "ERROR: the sample tree needs an output file: -o <file>" << std::endl;
+            return false;
+        }
+
+        std::vector<uint8_t> block = compile::make_lang_tree_sample();
+        std::ofstream out(std::filesystem::path(path), std::ios::binary);
+        out.write((const char *)block.data(), (std::streamsize)block.size());
+
+        return (bool)out;
+    }
+
+    // The text as ASCII: a character that is not ASCII is written as \uXXXX (the output does not depend on a code page).
+    static std::string __ascii(const string_t & s)
+    {
+        std::string result;
+        for (char_t c : s)
+        {
+            if (c < 127 && (c >= 32 || c == 10 || c == 9))
+            {
+                result.push_back((char)c);
+            }
+            else
+            {
+                char buffer[16];
+                std::snprintf(buffer, sizeof(buffer), "\\u%04x", (unsigned)c);
+                result += buffer;
+            }
+        }
+
+        return result;
+    }
+
+    // Writes the tokens that a lexicon reads from a code.
+    bool april_dump_lexicon(const std::vector<string_t> & files, const string_t & literals)
+    {
+        if (files.size() != 2)
+        {
+            std::cerr << "ERROR: dump lexicon needs the file of the lexicon and the file of the code" << std::endl;
+            return false;
+        }
+
+        auto read = [](const string_t & path, string_t & text) {
+            std::ifstream in(std::filesystem::path(path), std::ios::binary);
+            if (!in)
+                return false;
+
+            std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            text = string_convert<char, char_t>(bytes);
+            return true;
+        };
+
+        string_t lexicon_text, code;
+        if (!read(files[0], lexicon_text) || !read(files[1], code))
+        {
+            std::cerr << "ERROR: cannot read the files" << std::endl;
+            return false;
+        }
+
+        // The literals of the pattern, separated by spaces.
+        std::vector<string_t> words;
+        {
+            string_t word;
+            for (char_t c : literals)
+            {
+                if (c == _T(' '))
+                {
+                    if (!word.empty())
+                        words.push_back(word);
+
+                    word.clear();
+                }
+                else
+                    word.push_back(c);
+            }
+
+            if (!word.empty())
+                words.push_back(word);
+        }
+
+        compile::lexicon_error_t error;
+        auto lexicon = compile::lexicon_t::parse(lexicon_text, words, error);
+        if (lexicon == nullptr)
+        {
+            std::cout << "lexicon error " << error.line << ":" << error.column << " " << __ascii(error.message) << std::endl;
+            return false;
+        }
+
+        if (lexicon->is_base())
+        {
+            std::cout << "base " << __ascii(lexicon->base_name()) << std::endl;
+            return true;
+        }
+
+        std::vector<compile::lexicon_token_t> tokens;
+        bool ok = lexicon->tokenize(code.c_str(), code.length(), tokens, error);
+
+        for (const compile::lexicon_token_t & token : tokens)
+        {
+            std::cout << __ascii(lexicon->kinds()[token.kind]) << " '" << __ascii(string_t(code, token.begin, token.length)) << "' "
+                      << token.line << ":" << token.column << "\n";
+        }
+
+        if (!ok)
+            std::cout << "error " << error.line << ":" << error.column << " " << __ascii(error.message) << std::endl;
+
+        std::cout.flush();
+        return ok;
+    }
+
     bool april_show_environment()
     {
         auto line = [](const char * name, const std::string & value) {
@@ -1440,6 +1668,132 @@ namespace X_ROOT_NS::modules::april {
             );
 
             compiler.add_assembly(ref_assembly);
+        }
+
+        __discover_languages(compiler);
+    }
+
+    namespace
+    {
+        // The interpreter of a library that has languages: the provider of the assemblies, the context, and the host of the languages.
+        struct __language_session_t
+        {
+            __language_session_t(xheap_t * heap, const lib::path_t & main) : provider(main) { this->heap = heap; }
+
+            xheap_t *                                   heap;
+            __rt_assembly_provider_t                    provider;
+            std::unique_ptr<rt_context_t>               rt_ctx;
+            std::unique_ptr<core::apl_language_host_t>  host;
+        };
+
+        // Returns whether the file of an assembly may have a class of a language: the attribute that the compiler writes for it is in the
+        // names of the file (as ASCII, or as UTF-16). The interpreter is started only for the assemblies that have it.
+        bool __may_have_languages(const lib::path_t & path)
+        {
+            std::ifstream in(path.string(), std::ios::binary);
+            if (!in)
+                return false;
+
+            std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+
+            static const char name[] = "LanguageClassAttribute";
+            if (content.find(name) != std::string::npos)
+                return true;
+
+            std::string wide;
+            for (const char * p = name; *p != 0; p++)
+            {
+                wide.push_back(*p);
+                wide.push_back('\0');
+            }
+
+            return content.find(wide) != std::string::npos;
+        }
+
+        // Splits the aliases of a language (they are written with commas or spaces).
+        std::vector<string_t> __split_aliases(const string_t & text)
+        {
+            std::vector<string_t> aliases;
+            string_t current;
+
+            for (char_t c : text)
+            {
+                if (c == _T(',') || c == _T(' ') || c == _T('\t') || c == _T('\r') || c == _T('\n'))
+                {
+                    if (!current.empty())
+                        aliases.push_back(std::move(current));
+
+                    current.clear();
+                }
+                else
+                {
+                    current.push_back(c);
+                }
+            }
+
+            if (!current.empty())
+                aliases.push_back(std::move(current));
+
+            return aliases;
+        }
+    }
+
+    // Finds the languages that are written in April in the assemblies of the references (the libraries that were given): one interpreter
+    // runs the libraries that have a class of a language (the others are not loaded), and tells the languages that they have with their
+    // patterns and lexicons.
+    void april_xcompiler_t::__discover_languages(april_compiler_t & compiler)
+    {
+        std::vector<lib::path_t> libraries;
+        for (const lib::path_t & path : __assemblies)
+        {
+            if (__get_assembly_name(path) != _T("System") && __may_have_languages(path))
+                libraries.push_back(path);
+        }
+
+        if (libraries.empty())
+            return;
+
+        // The first library is the main assembly, and the others are loaded with it: the host finds the languages of all the assemblies
+        // that are loaded, when it starts.
+        auto session = std::make_shared<__language_session_t>(&__xheap, libraries[0]);
+        for (const lib::path_t & other : __assemblies)
+            session->provider.append(__get_assembly_name(other), other);
+
+        session->rt_ctx.reset(new rt_context_t(&__xheap, create_gc_heap(&__xheap), &session->provider));
+        session->rt_ctx->assemblies.load_main_assembly();
+
+        for (size_t k = 1; k < libraries.size(); k++)
+            session->rt_ctx->assemblies.load_assembly(_T(""), __get_assembly_name(libraries[k]));
+
+        session->host.reset(exec::create_language_host(*session->rt_ctx));
+        __language_sessions.push_back(session);
+
+        std::vector<core::apl_language_t> languages;
+        core::apl_error_t error;
+
+        auto fail = [&](const string_t & what) {
+            throw _E(compile::compile_error_code_t::unknown_lang, sprintf(_T("languages of the libraries: %1%"), what));
+        };
+
+        if (!session->host->discover(languages, error))
+            fail(error.message);
+
+        for (core::apl_language_t & language : languages)
+        {
+            lang_apl::apl_language_def_t def;
+            def.full_name = language.class_name;
+            def.name = language.name;
+            def.aliases = __split_aliases(language.aliases);
+            def.info = language.info;
+            def.host_index = language.index;
+
+            if (!session->host->get_pattern(language.index, def.pattern, error))
+                fail(error.message);
+
+            if (!session->host->get_lexicon(language.index, def.lexicon, error))
+                fail(error.message);
+
+            compiler.add_apl_language(def, session->host.get());
         }
     }
 

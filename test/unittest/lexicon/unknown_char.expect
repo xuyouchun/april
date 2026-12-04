@@ -1,0 +1,4 @@
+name 'abc' 1:1
++ '+' 1:5
+name 'def' 1:7
+error 1:11 the character '$' cannot be read

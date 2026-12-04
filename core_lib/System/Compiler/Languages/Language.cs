@@ -1,0 +1,168 @@
+/*
+ *  System.dll
+ *
+ *  Languages that are written in April: the base class of a language, the attributes that mark it, and the exception of its errors.
+ *
+ *      [Language("calc", Aliases = "cc", Info = "<info><author>ann</author><version>1.0</version></info>")]
+ *      public class Calc : Language
+ *      {
+ *          public override String GetPattern() => "...";
+ *          public override String Translate(ParseTree tree) => "...";       // C# text
+ *      }
+ *
+ *  The compiler finds the class by its attribute, asks the pattern (and the lexicon) once, and gives the tree of every block of the language
+ *  (ParseTree: the memory that the compiler wrote) to Translate, that returns the C# text that takes the place of the block.
+ *
+ *  The names: Name is one word of lowercase letters (1 to 16), each alias is a short word of lowercase letters and digits that starts with a letter (1 to 8).
+ *  The full name of a language is the namespace and the class (case sensitive): System.ScientificComputing.Scientific; a block can use it too.
+ */
+
+using Reflection;
+
+namespace Compiler.Languages;
+
+////////// ////////// ////////// ////////// //////////
+
+// Marks a class that is a language: <%name ... %> blocks are given to it.
+[AttributeUsage]
+public class LanguageAttribute : Attribute
+{
+    // The name: one word of lowercase letters (it can be empty: the language has its full name, and its aliases).
+    public String Name;
+
+    // The abbreviations, separated by a comma or a space: "lq", "lq, l".
+    public String Aliases;
+
+    // The details, as XML: <info><author/><copyright/><url/><version/><description/><usage/></info>.
+    public String Info;
+
+    public LanguageAttribute(String name) { Name = name; }
+}
+
+////////// ////////// ////////// ////////// //////////
+
+// Marks an assembly that has a language, with its class. The compiler writes it for every class that has LanguageAttribute: it is quick to know
+// that an assembly has languages, and which ones, without looking at all its types (a program cannot list them).
+[AttributeUsage]
+public class LanguageClassAttribute : Attribute
+{
+    // The class.
+    public Type Class;
+
+    public LanguageClassAttribute(Type type) { Class = type; }
+}
+
+////////// ////////// ////////// ////////// //////////
+
+// An error of the code of a block: the compiler shows it at the place of the code.
+public class LanguageException : Exception
+{
+    // The place in the code of the block: the line and the column from 1 (0: not known).
+    public Int32 Line;
+    public Int32 Column;
+
+    public LanguageException(String message) : base(message) { }
+
+    public LanguageException(String message, Int32 line, Int32 column) : base(message)
+    {
+        Line = line;
+        Column = column;
+    }
+
+    // An error at a node of the tree.
+    public LanguageException(String message, ParseNode node) : base(message)
+    {
+        Line = node.Line;
+        Column = node.Column;
+    }
+
+    // An error at a token of the tree.
+    public LanguageException(String message, ParseToken token) : base(message)
+    {
+        Line = token.Line;
+        Column = token.Column;
+    }
+}
+
+////////// ////////// ////////// ////////// //////////
+
+// The base class of a language that is written in April. The classes that derive from it have a constructor without parameters.
+public abstract class Language
+{
+    // The patterns of the language (the text that the compiler reads like the text of the patterns of its own languages).
+    public abstract String GetPattern();
+
+    // The lexicon of the language: how its code is split in tokens. The default is the lexer of C#.
+    public virtual String GetLexicon() => "base csharp";
+
+    // Translates the tree of a block to the C# text that takes its place (an expression or statements, as the pattern says). An error of the
+    // code is a LanguageException.
+    public abstract String Translate(ParseTree tree);
+}
+
+////////// ////////// ////////// ////////// //////////
+
+// The rules of the names of a language: the name is one word of lowercase letters (1 to 16), an alias is lowercase letters and digits that
+// starts with a letter (1 to 8). A name or an alias that is longer is an error: the names are typed in the code, short ones are for it.
+public static class LanguageNames
+{
+    public const Int32 MaxNameLength = 16;
+    public const Int32 MaxAliasLength = 8;
+
+    // The problem of the name and the aliases (separated by a comma or a space), or null when they are right.
+    public static String? Check(String? name, String? aliases)
+    {
+        // The name is not needed: a language that has not it is told by its full name (and by its aliases).
+        if (name != null && name.Length > MaxNameLength)
+            return "the name '" + name + "' is longer than " + MaxNameLength + " characters";
+
+        if (name != null)
+        {
+            for (Int32 k = 0; k < name.Length; k++)
+            {
+                if (name[k] < 'a' || name[k] > 'z')
+                    return "the name '" + name + "' has a character that is not a lowercase letter";
+            }
+        }
+
+        if (aliases == null)
+            return null;
+
+        Int32 start = 0;
+        for (Int32 k = 0; k <= aliases.Length; k++)
+        {
+            if (k < aliases.Length && aliases[k] != ',' && aliases[k] != ' ')
+                continue;
+
+            if (k > start)
+            {
+                String alias = aliases.Substring(start, k - start);
+                String? problem = __CheckAlias(alias);
+                if (problem != null)
+                    return problem;
+            }
+
+            start = k + 1;
+        }
+
+        return null;
+    }
+
+    private static String? __CheckAlias(String alias)
+    {
+        if (alias.Length > MaxAliasLength)
+            return "the alias '" + alias + "' is longer than " + MaxAliasLength + " characters";
+
+        for (Int32 k = 0; k < alias.Length; k++)
+        {
+            Char c = alias[k];
+            Boolean letter = c >= 'a' && c <= 'z';
+            Boolean digit = c >= '0' && c <= '9';
+
+            if (!letter && !(digit && k > 0))
+                return "the alias '" + alias + "' must be lowercase letters and digits, and start with a letter";
+        }
+
+        return null;
+    }
+}

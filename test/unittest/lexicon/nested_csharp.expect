@@ -1,0 +1,4 @@
+code 'code' 1:1
+body '{ String s = "}"; Char c = '}'; /* } */ // }
+  if (a) { b(); } }' 1:6
+name 'end' 3:1

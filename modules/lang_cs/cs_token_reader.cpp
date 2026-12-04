@@ -729,7 +729,8 @@ namespace X_ROOT_NS::modules::lang_cs {
                 if (*__p == _T('`') && is_name_prefix(__p[1]))
                 {
                     const char_t * q = __p + 1;
-                    while (al::is_word(*q))
+                    // The full name of a language has the namespace: ``System.Compiler.Languages.Linq .
+                    while (al::is_word(*q) || (*q == _T('.') && is_name_prefix(q[1])))
                         q++;
 
                     if (al::is_whitespace(*q))
