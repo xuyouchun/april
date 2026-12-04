@@ -33,6 +33,8 @@ Double t = <%sci let a = 2; let b = a * 3; b + 1 %>;        // let: a variable o
 | `^` | the power of a number, or of a square matrix by a whole number |
 | `'` | the transpose |
 | `A[i, j]`, `v[i]` | an item (the first is 0); `A[i, :]` a row, `A[:, j]` a column, `A[0 .. 2, 1]` a part (a range has not its end) |
+| `(A * B)[1, 2]`, `f(x)[0]`, `[1, 2, 3][1]`, `A[1, :][0]` | any value can be indexed (the transpose is after the index: `(A')[0, 1]`) |
+| `end` | in an index, the size of its dimension: `v[end - 1]` the last item, `v[1 .. end]` all but the first, `A[end - 1, :]` the last row. The array is written twice, so it has to be a name |
 | functions | `sin cos tan asin acos atan sinh cosh tanh exp log log2 log10 sqrt abs floor ceil round` (for a number and for an array), `atan2 sum mean min max norm dot det inv trace solve transpose rows cols len zeros ones eye linspace range` |
 | `# text` | a comment to the end of the line |
 | `< <= > >= == !=` | the comparisons of numbers (`Boolean`) |
@@ -50,6 +52,12 @@ Double t = <%sci let a = 2; let b = a * 3; b + 1 %>;        // let: a variable o
 | `if c { ... } else if c { ... } else { ... }` | |
 | `break;` `continue;` | leave the loop, or go to its next item; for the nearest `for` or `while` (outside of a loop it is an error of the block) |
 | `e;` | an expression (a call of the host, `print(x);`) |
+| `return e;` `return;` | in a function: its value; in the block: the value of the block (the rest is not run; the block has to end with an expression too) |
+| `fn f(x, A: array, k: num): array { ... }` | a function: the params are numbers (`Double`) or `array` (`NDArray<Double>`); the result is a number, or `: array`, or `: void` |
+
+A function is a local function of C#: it sees the variables of the block and of the host (and changes them), it calls itself and the functions that were declared
+before it, it can be declared in a loop. Its name is not one of the functions of the library. `f(2)` gives the number 2 as a Double; there are no overloads, no default
+values and no closures that leave the block.
 
 The statements are translated to a function that is called at once, `(() => { ... return last; })()`, so the variables of the host are changed from it as they are in
 a lambda. A block that is only an expression is the expression, not a function. `print(x)` writes a number or an array to the console, `copy(A)` makes a copy (`B = A`
@@ -66,12 +74,12 @@ The errors of the code of the block are told at their places: an unknown charact
 
 ## Limits (v1)
 
-- The words `let for in while if else break continue` are keywords: a variable of the host cannot have these names. There are no `return`, functions, or strings
-  (a text is a variable of the host). `let` in a loop is a variable of the loop; a variable of the block cannot be seen after its braces.
+- The words `let for in while if else break continue return fn` are keywords: a variable of the host cannot have these names. There are no strings
+  (a text is a variable of the host), and `num`, `array`, `void` are types only in `fn` (they are names elsewhere). `let` in a loop is a variable of the loop; a variable of the block cannot be seen after its braces.
 - The comparisons are for numbers (an array is an error of C#); the loop of `for` takes the items of a vector, it has no step (`range(a, b, step)` gives one).
-- The items of a matrix literal are numbers (no blocks: `[A, B]`), an index is applied to a name (`A[1, 2]`, not `(A * B)[1, 2]`), and `end` does not exist (use `len(v) - 1`).
+- The items of a matrix literal are numbers (no blocks: `[A, B]`), `end` is not for the values that are not names (`(A + 1)[end - 1]` is an error: use a `let`), and a host variable cannot be called `end`.
 - Only `Double`. Comparisons and boolean operators are not in it yet.
 
 ## Tests
 
-`test/unittest/core_lib/System.ScientificComputing/sci_language.cs`, `sci_statements.cs` (interpreter and native, run by `test_scientific.py`) and `errors/sci_*.cs`.
+`test/unittest/core_lib/System.ScientificComputing/sci_language.cs`, `sci_statements.cs`, `sci_functions.cs`, `sci_indexes.cs` (interpreter and native, run by `test_scientific.py`) and `errors/sci_*.cs`.

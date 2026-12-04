@@ -6306,8 +6306,26 @@ namespace X_ROOT_NS::modules::compile {
                                 replacement = item.second;
                         }
 
+                        // A call that is in the arguments of another call of the function (f(f(x))) finds the variables that the outer call
+                        // replaced: they are the ones of this function already.
+                        bool replaced = false;
+                        if (replacement == nullptr && arg_name != nullptr)
+                        {
+                            for (auto & item : current->lambda_variable_map)
+                            {
+                                if (item.second == arg_name->variable)
+                                {
+                                    replacement = arg_name->variable;
+                                    replaced = true;
+                                }
+                            }
+                        }
+
                         if (replacement == nullptr)
                             __Failed("the local function '%1%' uses variables that are declared after the function that calls it", local->name);
+
+                        if (replaced)
+                            continue;
 
                         swapped.push_back({ arg_name, arg_name->variable });
                         arg_name->variable = replacement;

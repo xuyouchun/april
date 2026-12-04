@@ -301,6 +301,16 @@ public static class Sci
 
     public static NDArray<Double> Index(NDArray<Double> a, SciAll i, SciAll j) => a.Copy();
 
+    // `end` in A[end - 1]: the size of the dimension k of the array that has n indexes.
+    public static Double Dim(NDArray<Double> a, Double k, Double n)
+    {
+        if (n == 1.0)
+            return a.Rank == 1? a.Length : throw new ArgumentException("a matrix needs two indexes: A[i, j], A[i, :]");
+
+        __Matrix(a);
+        return k == 0.0? a.Rows : a.Columns;
+    }
+
     ////////// The statements: A[i] = x, A[i, j] = x, A[i, :] = v, for x in v { }, print(x)
 
     public static Void SetIndex(NDArray<Double> a, Double i, Double value)
