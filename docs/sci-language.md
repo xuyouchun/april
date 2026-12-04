@@ -37,6 +37,17 @@ Double t = <%sci let a = 2; let b = a * 3; b + 1 %>;        // let: a variable o
 | `(A * B)[1, 2]`, `f(x)[0]`, `[1, 2, 3][1]`, `A[1, :][0]` | any value can be indexed (the transpose is after the index: `(A')[0, 1]`) |
 | `end` | in an index, the size of its dimension: `v[end - 1]` the last item, `v[1 .. end]` all but the first, `A[end - 1, :]` the last row. The array is written twice, so it has to be a name |
 | functions | `sin cos tan asin acos atan sinh cosh tanh exp log log2 log10 sqrt abs floor ceil round` (for a number and for an array), `atan2 sum mean min max norm dot det inv trace solve transpose rows cols len zeros ones eye linspace range` |
+| more functions | statistics: `prod cumsum cumprod diff sort argmax argmin var std median cov corr` (an array is read as a list of its items; `var` and `std` divide by n - 1; `argmax` is an index of the list); numbers: `sign mod` (`mod(-1, 3)` is 2); shapes: `reshape(A, r, c) diag kron outer cross` |
+| matrices | `eig(A)` (complex numbers: `real(eig(A))`), `eigsym(A)` (symmetric: real, ascending), `svd(A)` (the singular values), `rank cond pinv`, `lstsq(A, b)` (the least squares), `chol(A)` (the lower L), `expm sqrtm`; `eig svd rank cond pinv` also take complex matrices |
+| polynomials, tables | the coefficients are from the lowest degree (`[1, 2, 3]` is 1 + 2 x + 3 x^2): `polyfit(x, y, degree)`, `polyval(c, x)` (a number or an array), `roots(c)` (complex); `interp(x, y, xi)` (the line through the points), `trapz(y, x)` or `trapz(y)` (the integral, the trapezoid rule) |
+| random | `rand(n)` and `randn(n)` (uniform [0, 1) and normal): a vector of n numbers, `rand(r, c)` a matrix; `seed(k);` makes the numbers the same again |
+| numbers of a function | the argument is a lambda (`x => x ^ 2`, `(a, b) => a * b`) or a `fn` of the block: `quad(f, a, b)` (the integral; `[v, err] = quad(...)`), `simpson(f, a, b, n)`, `romberg`, `fzero(f, a, b)`, `bisect`, `newton(f, x0)` or `newton(f, df, x0)`, `secant(f, x0, x1)`, `fmin(f, a, b)` (the least in an interval), `deriv(f, x)`, `deriv2` |
+| functions of a vector | `f` has a vector `x`: `grad(f, x)`, `jacobian(f, x)` (`f` gives a vector), `fminsearch(f, x0)` (Nelder and Mead), `fminunc(f, x0)` or `fminunc(f, g, x0)` (BFGS), `lsqnonlin(r, x0)` (`r` gives the residuals); they give `x`, and `[x, value] = fminsearch(...)` the value too |
+| equations | `ode(f, t0, t1, y0)` with `f = (t, y) => [y[1], -y[0]]` (the vector y' of the number t and the vector y): the rows of the result are the steps; `[t, y] = ode(...)` the times too; `ode(f, times, y0)` for the times that are told; `odestiff` for a stiff equation |
+| several results | `[Q, R] = qr(A);` `[L, U, P] = lu(A);` (P A = L U) `[V, D] = eig(A);` `[V, D] = eigsym(S);` `[U, S, V] = svd(A);` `[s, k] = sort(v);` `[m, k] = max(v);` (min) `[X, Y] = meshgrid(x, y);` `[x, n] = cg(S, b);` and the ones of the table above; `let [a, b] = f(x);` makes variables of the block. The count of the names tells the function: an error if the function has not so many results |
+| special functions | `gamma gammaln digamma erf erfc erfinv expm1` (for a number and an array), `factorial nchoosek beta gammainc betainc`, `besselj(n, x) bessely besseli besselk` (n is an integer) |
+| signals | `fft2 ifft2` (a matrix, complex), `conv(a, b)`, `fftfreq(n, d)`, `dct idct`, the windows `hann(n) hamming(n) blackman(n)` |
+| sparse matrices | `sparse(A)`, `sparse(i, j, v, rows, columns)` (triplets), `speye(n)`, `full(S)`, `nnz(S)`; `S * x`, `S * 2`, `S + T`, `S - T`, `-S`, `S'`, `S[i, j]`, `S \ b` (the decomposition LU), `diag(S)`, `rows(S)`, `cols(S)`, `cg(S, b)`, `bicgstab(S, b)` (iterative) |
 | `# text` | a comment to the end of the line |
 | `< <= > >= == !=` | the comparisons: of numbers a `Boolean`; of an array and a number, or of two arrays of the same shape, an array of 1 and 0 (`v > 2`, `3 > v`, `A == B`) |
 | `&& \|\| !` | the booleans of numbers (`&&` and `\|\|` stop at the first answer) |
@@ -93,8 +104,11 @@ Each operator is a call of `Sci` (`Language/Sci.cs`, and `Language/SciComplex.cs
 values (`Double`, `NDArray<Double>`, the index `:` is a `SciAll`). The language does not know the types: a type that does not fit is an error of C# at the block (`no overload
 for Sci.Divide(Double, NDArray)`), a mistake of the values (a size, an index that is out of the array, `A / B` of two arrays) is an `ArgumentException` when the program runs.
 The functions follow the same rule: `zeros(3)` is `Sci.Zeros(3.0)`, `sin(x)` is `Sci.Sin(x)` (the methods of `Sci` are in Pascal case, as in all of C#). `Scientific.cs` has the set of the names
-of the functions (`__functions`, a `HashSet<String>`) and `MethodOf(name)`, which makes the method of a name: the first letter in upper case, with three exceptions: `linspace` is `LinSpace`, `isequal` is `IsEqual`,
-`complex` is `MakeComplex` (`Complex` is the type). A new function is a method of `Sci` and a name in the set.
+of the functions (`__functions`, a `HashSet<String>`) and `MethodOf(name)`, which makes the method of a name: the first letter in upper case, with some exceptions that are words written apart (`linspace` is `LinSpace`, `isequal` is `IsEqual`, `cumsum` is `CumSum`, `argmax` is `ArgMax`, `polyfit` is `PolyFit`, ...), `trapz` is `Trapezoid`, `lstsq` is `LeastSquares`,
+`complex` is `MakeComplex` (`Complex` is the type). A new function is a method of `Sci` and a name in the set. Mind that the names of the functions are not usable as the names of the functions of the host: `sort(x)` in a block is `Sci.Sort`, not the `sort` of the host.
+A lambda is a C# lambda (`(t, y) => [y[1], -y[0]]` is `(t, y) => Sci.HCat(...)`): the function that takes it (`ode`) tells the types of its params, so the code of the lambda is typed as the rest. `[a, b] = f(x);` is a call of the method `F2` of `SciNumerics` (a tuple) that
+the declaration `var (a, b) = ...` or the assignment `(a, b) = ...` takes apart; the names of the functions that have several results are in `__multi` of `Scientific.cs`. The functions of numerical analysis are methods of `SciNumerics` (`SciNumerics.cs`, `SciSparse.cs`), not of `Sci`:
+a class has 511 methods at most in the metadata of an assembly (`ref_t::count` has 9 bits), and `Sci` is near it; `MethodOf(name)` tells the class (`__numerics`).
 The errors of the code of the block are told at their places: an unknown character, a syntax error, more than two indexes.
 
 ## Limits (v1)
@@ -104,8 +118,11 @@ The errors of the code of the block are told at their places: an unknown charact
 - The comparisons of arrays need the same shape (a number goes with any array); an array of booleans is an array of 1 and 0, and an index that is a mask is not read as a mask (use `find`); the loop of `for` takes the items of a vector, it has no step (`range(a, b, step)` gives one).
 - The flag form ``` ``sci code ``` is an expression, and only an expression (`flag` of the dialect): it ends where the expression ends, and a `;` after it is the one of the host (`Double d = ``sci 4 / 2;`). Statements are for `<%sci ... %>`.
 - `end` is not for the values that are not names (`(A + 1)[end - 1]` is an error: use a `let`), and a host variable cannot be called `end`.
+- A lambda has an expression for its body (no statements: use a `fn`), and it is an argument of a function that takes one (it has the types of the params of that function); a function that has a name is a `fn` (`fn f(x) { return x; }`, then `quad(f, 0, 1)`).
+- `[a, b] = f(x);` has a call of a function as its right side (a function of the language that has so many results, or a function of the host that gives a tuple), and the names are variables (`let [a, b] = ...` makes them).
+- A sparse matrix is real (`SparseMatrix<Double>`): the complex one (`ComplexSparseMatrix`) is not a value of the language; its functions are the ones of the library. A matrix has no `S[i, :]` index.
 - The numbers are `Double` and `Complex`; there are no integers, no units. `floor ceil round min max` and the comparisons of order are real only.
 
 ## Tests
 
-`test/unittest/core_lib/System.ScientificComputing/sci_language.cs`, `sci_statements.cs`, `sci_functions.cs`, `sci_indexes.cs`, `sci_compare.cs`, `sci_concat.cs`, `sci_complex.cs` (interpreter and native, run by `test_scientific.py`) and `errors/sci_*.cs`.
+`test/unittest/core_lib/System.ScientificComputing/sci_language.cs`, `sci_statements.cs`, `sci_functions.cs`, `sci_indexes.cs`, `sci_compare.cs`, `sci_concat.cs`, `sci_complex.cs`, `sci_library.cs`, `sci_numerics.cs`, `sci_sparse.cs` (interpreter and native, run by `test_scientific.py`) and `errors/sci_*.cs`.

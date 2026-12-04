@@ -827,7 +827,7 @@ public static partial class Sci
         return NDArray<Double>.FromArray(x, a.Shape);
     }
 
-    private static Int32 __Int(Double value)
+    internal static Int32 __Int(Double value)
     {
         Int32 n = (Int32)value;
         if ((Double)n != value)

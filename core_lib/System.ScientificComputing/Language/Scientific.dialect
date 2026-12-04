@@ -69,6 +69,8 @@ dialect System.ScientificComputing.Scientific
         name "(" args:expr %* "," ")" => Call(name, args) ;
         name => name == "pi" ? "System.Math.PI" : name == "end" ? "@end" : name ;
         "(" e:expr ")" => "(" + e + ")" ;
+        n:name "=>" e:expr => n + " => " + e ;
+        "(" ps:name % "," ")" "=>" e:expr => "(" + String.Join(", ", ps) + ") => " + e ;
         "[" rows:row % ";" "]" => Matrix(rows) ;
     }
 
@@ -98,6 +100,8 @@ dialect System.ScientificComputing.Scientific
         n:name f:update e:expr ";" => n + " = " + Sci(f, n, e) + ";" ;
         n:name "[" indexes:index % "," "]" "=" e:expr ";" => indexes.Length > 2 ? fail(n, "an array has two indexes at most") : Sci("SetIndex", n + ", " + String.Join(", ", Ends(n, indexes)) + ", " + e) + ";" ;
         n:name "[" indexes:index % "," "]" f:update e:expr ";" => indexes.Length > 2 ? fail(n, "an array has two indexes at most") : Sci("SetIndex", n + ", " + String.Join(", ", Ends(n, indexes)) + ", " + Sci(f, Indexed(n, indexes), e)) + ";" ;
+        "let" "[" ns:name % "," "]" "=" n:name "(" args:expr %* "," ")" ";" => Multi(n, ns, args, true) ;
+        "[" ns:name % "," "]" "=" n:name "(" args:expr %* "," ")" ";" => Multi(n, ns, args, false) ;
         "for" v:name "in" e:expr "{" body:stmt* "}" => "foreach (var " + v + " in " + Sci("Items", e) + ") { " + Loop(body) + " }" ;
         "while" c:expr "{" body:stmt* "}" => "while (" + c + ") { " + Loop(body) + " }" ;
         s:if_stmt => s ;

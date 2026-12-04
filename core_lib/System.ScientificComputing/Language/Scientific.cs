@@ -20,12 +20,24 @@ public partial class Scientific
         "atan2", "sum", "mean", "min", "max", "norm", "dot", "det", "inv", "trace", "solve", "transpose", "rows", "cols", "len",
         "zeros", "ones", "eye", "linspace", "range", "print", "copy",
         "any", "all", "find", "isequal",
-        "real", "imag", "conj", "arg", "complex", "fft", "ifft"
+        "real", "imag", "conj", "arg", "complex", "fft", "ifft",
+        "prod", "cumsum", "cumprod", "diff", "sort", "argmax", "argmin", "var", "std", "median", "cov", "corr", "sign", "mod",
+        "reshape", "diag", "kron", "outer", "cross", "eig", "eigsym", "svd", "rank", "cond", "pinv", "lstsq", "chol", "expm", "sqrtm",
+        "polyfit", "polyval", "roots", "interp", "trapz", "seed", "rand", "randn",
+        "quad", "simpson", "romberg", "fzero", "bisect", "newton", "secant", "fmin", "deriv", "deriv2", "grad", "jacobian", "fminsearch", "fminunc", "lsqnonlin",
+        "ode", "odestiff", "qr", "lu", "meshgrid", "gamma", "gammaln", "digamma", "erf", "erfc", "erfinv", "expm1", "factorial", "nchoosek", "beta", "gammainc", "betainc",
+        "besselj", "bessely", "besseli", "besselk", "fft2", "ifft2", "conv", "fftfreq", "dct", "idct", "hann", "hamming", "blackman",
+        "sparse", "speye", "full", "nnz", "cg", "bicgstab"
     });
 
     // The method of Sci for a function of the language: the name with its first letter in upper case (zeros is Zeros); a few have another one (isequal is IsEqual,
-    // as the words are written apart in C#; complex is MakeComplex, as Complex is the type).
+    // as the words are written apart in C#; complex is MakeComplex, as Complex is the type; cumsum is CumSum, trapz is Trapezoid, ...).
     static String MethodOf(String name)
+    {
+        return (__numerics.Contains(name) ? "SciNumerics." : "") + __Pascal(name);
+    }
+
+    static String __Pascal(String name)
     {
         switch (name)
         {
@@ -38,10 +50,116 @@ public partial class Scientific
             case "complex":
                 return "MakeComplex";
 
+            case "cumsum":
+                return "CumSum";
+
+            case "cumprod":
+                return "CumProd";
+
+            case "argmax":
+                return "ArgMax";
+
+            case "argmin":
+                return "ArgMin";
+
+            case "eigsym":
+                return "EigSym";
+
+            case "lstsq":
+                return "LeastSquares";
+
+            case "polyfit":
+                return "PolyFit";
+
+            case "polyval":
+                return "PolyVal";
+
+            case "trapz":
+                return "Trapezoid";
+
+            case "randn":
+                return "RandN";
+
+            case "speye":
+                return "SpEye";
+
+            case "bicgstab":
+                return "BiCgStab";
+
+            case "fzero":
+                return "FZero";
+
+            case "fmin":
+                return "FMin";
+
+            case "fminsearch":
+                return "FMinSearch";
+
+            case "fminunc":
+                return "FMinUnc";
+
+            case "lsqnonlin":
+                return "LsqNonlin";
+
+            case "odestiff":
+                return "OdeStiff";
+
+            case "meshgrid":
+                return "MeshGrid";
+
+            case "gammaln":
+                return "GammaLn";
+
+            case "erfinv":
+                return "ErfInv";
+
+            case "gammainc":
+                return "GammaInc";
+
+            case "betainc":
+                return "BetaInc";
+
+            case "besselj":
+                return "BesselJ";
+
+            case "bessely":
+                return "BesselY";
+
+            case "besseli":
+                return "BesselI";
+
+            case "besselk":
+                return "BesselK";
+
+            case "ifft2":
+                return "IFft2";
+
+            case "fftfreq":
+                return "FftFreq";
+
+            case "idct":
+                return "IDct";
+
+            case "deriv2":
+                return "Deriv2";
+
             default:
                 return name.Substring(0, 1).ToUpper() + name.Substring(1);
         }
     }
+
+    // The functions that are methods of the class SciNumerics (a class has 511 methods at most): the others are methods of Sci.
+    static HashSet<String> __numerics = new HashSet<String>(new String[] {
+        "quad", "simpson", "romberg", "fzero", "bisect", "newton", "secant", "fmin", "deriv", "deriv2", "grad", "jacobian", "fminsearch", "fminunc", "lsqnonlin",
+        "ode", "odestiff", "gamma", "gammaln", "digamma", "erf", "erfc", "erfinv", "expm1", "factorial", "nchoosek", "beta", "gammainc", "betainc",
+        "besselj", "bessely", "besseli", "besselk", "fft2", "ifft2", "conv", "fftfreq", "dct", "idct", "hann", "hamming", "blackman",
+        "sparse", "speye", "full", "nnz", "cg", "bicgstab"
+    });
+
+    // The functions that give several results ([Q, R] = qr(A);): the name and the count of the results. [a, b] = f(x); is a call of the method F2 of Sci.
+    static HashSet<String> __multi = new HashSet<String>(new String[] {
+        "qr/2", "lu/3", "eig/2", "eigsym/2", "svd/3", "sort/2", "min/2", "max/2", "quad/2", "ode/2", "odestiff/2", "fminsearch/2", "fminunc/2", "lsqnonlin/2", "meshgrid/2", "cg/2", "bicgstab/2"
+    });
 
     // The type of a param or of a result: num (Double), array, complex, carray (an array of Complex), and void for a result.
     static String Type(String name, Boolean result)
@@ -67,17 +185,23 @@ public partial class Scientific
     // A call of a method of Sci.
     static String Sci(String method, String a)
     {
-        return "System.ScientificComputing.Sci." + method + "(" + a + ")";
+        return Target(method) + "(" + a + ")";
     }
 
     static String Sci(String method, String a, String b)
     {
-        return "System.ScientificComputing.Sci." + method + "(" + a + ", " + b + ")";
+        return Target(method) + "(" + a + ", " + b + ")";
     }
 
     static String Sci(String method, String[] args)
     {
-        return "System.ScientificComputing.Sci." + method + "(" + String.Join(", ", args) + ")";
+        return Target(method) + "(" + String.Join(", ", args) + ")";
+    }
+
+    // The method of Sci, or of SciNumerics (MethodOf gives "SciNumerics.Quad" for the functions that are in that class).
+    static String Target(String method)
+    {
+        return method.IndexOf("SciNumerics.") == 0 ? "System.ScientificComputing." + method : "System.ScientificComputing.Sci." + method;
     }
 
     // A[i, j]: `end` in an index is the size of its dimension of the array.
@@ -159,6 +283,22 @@ public partial class Scientific
             return Sci(MethodOf(name), args);
 
         return name + "(" + String.Join(", ", args) + ")";
+    }
+
+    // [a, b] = f(x); and let [a, b] = f(x);: the results of a function that has several (a tuple); the function of the host gives the tuple itself.
+    static String Multi(String name, String[] names, String[] args, Boolean declare)
+    {
+        String call = name + "(" + String.Join(", ", args) + ")";
+
+        if (__functions.Contains(name))
+        {
+            if (!__multi.Contains(name + "/" + names.Length))
+                return Fail("the function " + name + " has not " + names.Length + " results");
+
+            call = Sci("SciNumerics." + __Pascal(name) + names.Length, args);
+        }
+
+        return (declare ? "var (" : "(") + String.Join(", ", names) + ") = " + call + ";";
     }
 
     // `break;` and `continue;` are written as `@break;` and `@continue;` until a loop has them: the body of a loop makes them the statements of C#, and

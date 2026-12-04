@@ -372,7 +372,7 @@ w('''
     }
 
     // The array of Complex that has the items of an array of Double.
-    private static NDArray<Complex> __C(NDArray<Double> a)
+    internal static NDArray<Complex> __C(NDArray<Double> a)
     {
         Double[] x = a.ToArray();
         Complex[] items = new Complex[x.Length];
