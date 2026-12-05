@@ -678,9 +678,6 @@ namespace X_ROOT_NS::modules::core {
             __import_assembly_refs();
             __import_type_refs();
             __import_field_refs();
-            __import_method_refs();
-            __import_property_refs();
-            __import_event_refs();
 
             __build<__tidx_t::type>(__general_types, __Bind(__build_general_type));
             __build<__tidx_t::generic_param>(__generic_params, __Bind(__build_generic_param));
@@ -691,6 +688,11 @@ namespace X_ROOT_NS::modules::core {
             {
                 __XPool.append_new_type(type);
             }
+
+            // The methods of other assemblies: their params can be generic types of this assembly (NDArray<Complex>), whose params are known now.
+            __import_method_refs();
+            __import_property_refs();
+            __import_event_refs();
 
             __load_constants();
             __load_super_types();

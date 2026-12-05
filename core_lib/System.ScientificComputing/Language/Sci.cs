@@ -689,6 +689,92 @@ public static partial class Sci
             a[k, column] = items[k];
     }
 
+    // A[rows, columns] = x where an index is a list, a range or a mask (A[A[:, 0] > 0, :] = 0, A[[0, 2], 1] = v): a number goes to all the items of the block, and the values
+    // (a vector or a matrix of as many items) go row by row.
+    public static Void SetIndex<T>(NDArray<T> a, NDArray<Double> i, SciAll j, T value) where T : INumberBase<T>
+    {
+        __Matrix(a);
+        __SetBlock(a, __List(i, a.Rows), __Every(a.Columns), value);
+    }
+
+    public static Void SetIndex<T>(NDArray<T> a, NDArray<Double> i, SciAll j, NDArray<T> values) where T : INumberBase<T>
+    {
+        __Matrix(a);
+        __SetBlock(a, __List(i, a.Rows), __Every(a.Columns), values);
+    }
+
+    public static Void SetIndex<T>(NDArray<T> a, SciAll i, NDArray<Double> j, T value) where T : INumberBase<T>
+    {
+        __Matrix(a);
+        __SetBlock(a, __Every(a.Rows), __List(j, a.Columns), value);
+    }
+
+    public static Void SetIndex<T>(NDArray<T> a, SciAll i, NDArray<Double> j, NDArray<T> values) where T : INumberBase<T>
+    {
+        __Matrix(a);
+        __SetBlock(a, __Every(a.Rows), __List(j, a.Columns), values);
+    }
+
+    public static Void SetIndex<T>(NDArray<T> a, NDArray<Double> i, NDArray<Double> j, T value) where T : INumberBase<T>
+    {
+        __Matrix(a);
+        __SetBlock(a, __List(i, a.Rows), __List(j, a.Columns), value);
+    }
+
+    public static Void SetIndex<T>(NDArray<T> a, NDArray<Double> i, NDArray<Double> j, NDArray<T> values) where T : INumberBase<T>
+    {
+        __Matrix(a);
+        __SetBlock(a, __List(i, a.Rows), __List(j, a.Columns), values);
+    }
+
+    public static Void SetIndex<T>(NDArray<T> a, NDArray<Double> i, Double j, T value) where T : INumberBase<T>
+    {
+        __Matrix(a);
+        __SetBlock(a, __List(i, a.Rows), new Int32[] { __At(j, a.Columns) }, value);
+    }
+
+    public static Void SetIndex<T>(NDArray<T> a, NDArray<Double> i, Double j, NDArray<T> values) where T : INumberBase<T>
+    {
+        __Matrix(a);
+        __SetBlock(a, __List(i, a.Rows), new Int32[] { __At(j, a.Columns) }, values);
+    }
+
+    public static Void SetIndex<T>(NDArray<T> a, Double i, NDArray<Double> j, T value) where T : INumberBase<T>
+    {
+        __Matrix(a);
+        __SetBlock(a, new Int32[] { __At(i, a.Rows) }, __List(j, a.Columns), value);
+    }
+
+    public static Void SetIndex<T>(NDArray<T> a, Double i, NDArray<Double> j, NDArray<T> values) where T : INumberBase<T>
+    {
+        __Matrix(a);
+        __SetBlock(a, new Int32[] { __At(i, a.Rows) }, __List(j, a.Columns), values);
+    }
+
+    private static Void __SetBlock<T>(NDArray<T> a, Int32[] rows, Int32[] columns, T value) where T : INumberBase<T>
+    {
+        for (Int32 r = 0; r < rows.Length; r++)
+        {
+            for (Int32 c = 0; c < columns.Length; c++)
+                a[rows[r], columns[c]] = value;
+        }
+    }
+
+    private static Void __SetBlock<T>(NDArray<T> a, Int32[] rows, Int32[] columns, NDArray<T> values) where T : INumberBase<T>
+    {
+        T[] items = values.ToArray();
+
+        if (items.Length != rows.Length * columns.Length)
+            throw new ArgumentException("the index tells " + (rows.Length * columns.Length) + " items, and " + items.Length + " are given");
+
+        Int32 at = 0;
+        for (Int32 r = 0; r < rows.Length; r++)
+        {
+            for (Int32 c = 0; c < columns.Length; c++)
+                a[rows[r], columns[c]] = items[at++];
+        }
+    }
+
     // The items of a value, for `for x in v { }` (the matrices go by rows).
     public static T[] Items<T>(NDArray<T> a) where T : INumberBase<T> => a.ToArray();
 

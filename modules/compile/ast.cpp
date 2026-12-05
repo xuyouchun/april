@@ -902,6 +902,9 @@ namespace X_ROOT_NS::modules::compile {
         // An anonymous type is not supported where it is written.
         X_D(anonymous_type_not_supported, _T("an anonymous type (new { Name = value }) is not supported here"))
 
+        // A value of a generic param is cast to a number, and the param has no conversion to it.
+        X_D(invalid_generic_cast, _T("cannot convert the generic type \"%1%\" to \"%2%\": it has no conversion to it"))
+
         // A throw expression is where the type of its value is not known.
         X_D(throw_expression_untyped,
             _T("a throw expression is the right operand of ??, or a branch of ?: whose other branch has a type"))

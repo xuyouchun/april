@@ -295,6 +295,60 @@ class TestLangDocument:
         assert re.search(r'documents:\s+-', out)
 
 
+class TestLangCheck:
+    def test_the_documents_are_there(self, lib):
+        code, out, err = _run('lang', 'check', lib)
+        assert code == 0, err
+        assert re.search(r'^docs\s+ok\s+en, zh-cn$', out, re.M), out
+        assert re.search(r'^linq\s+ok\s+en, zh$', out, re.M), out
+        assert out.rstrip().endswith('0 errors, 0 warnings')
+
+    def test_without_files_the_languages_of_the_compiler_and_the_libraries_are_checked(self):
+        code, out, err = _run('lang', 'check')
+        assert code == 0, out + err
+        assert 'errors' in out and ' 0 errors' in out
+
+    def test_a_resource_that_is_not_there_is_an_error(self, tmp_path):
+        code, output, path = _make(tmp_path, 'doc "Missing.md";')
+        assert code == 0, output
+
+        code, out, err = _run('lang', 'check', path)
+        assert code == 1
+        assert re.search(r'^docs\s+ERROR', out, re.M), out
+        assert "error: the document 'Missing.md' (no language) cannot be read" in out
+        assert '1 errors' in out
+        assert 'the check found 1 errors' in err
+
+    def test_a_language_without_a_document_is_a_warning(self, tmp_path):
+        code, output, path = _make(tmp_path, '')
+        assert code == 0, output
+
+        code, out, err = _run('lang', 'check', path)
+        assert code == 0, err
+        assert re.search(r'^docs\s+warning', out, re.M), out
+        assert 'warning: declares no document' in out
+
+    def test_a_document_without_a_summary_is_a_warning(self, tmp_path):
+        code, output, path = _make(tmp_path, 'doc "Docs.en.md";', en='# Title\n\n## Section\n')
+        assert code == 0, output
+
+        code, out, err = _run('lang', 'check', path)
+        assert code == 0, err
+        assert 'has no summary' in out
+
+    def test_json(self, tmp_path):
+        code, output, path = _make(tmp_path, 'doc { en "Docs.en.md"; zh "Missing.md"; }')
+        assert code == 0, output
+
+        code, out, err = _run('lang', 'check', path, '--format', 'json')
+        assert code == 1
+        data = json.loads(out)
+        assert data['errors'] == 1
+        docs = [language for language in data['languages'] if language['name'] == 'docs'][0]
+        assert docs['problems'][0]['level'] == 'error'
+        assert 'Missing.md' in docs['problems'][0]['message']
+
+
 class TestLangUsage:
     @pytest.mark.parametrize('args', [
         ['lang', 'nothing'],
@@ -595,3 +649,71 @@ class TestLangNew:
         code, out, err = _run(*args)
         assert code == 2, (out, err)
         assert err.startswith('ERROR:')
+
+
+class TestLangNewCsharp:
+    """`april lang new --kind csharp`: the language is a class of April that derives from Language."""
+
+    @pytest.fixture(scope='class')
+    @classmethod
+    def made(cls, tmp_path_factory):
+        directory = tmp_path_factory.mktemp('langnewcs')
+        code, out, err = _run('lang', 'new', 'Tools.Calc', '--kind', 'csharp', '--dir', str(directory))
+        assert code == 0, err
+
+        project = directory / 'Tools'
+        build = directory / 'build'
+        code, out, err = _run('build', str(project / 'Tools.project'), '-o', str(build))
+        assert code == 0, out + err
+
+        return directory, project, str(build / 'Tools.apl')
+
+    def test_files(self, made):
+        directory, project, _ = made
+        names = sorted(path.relative_to(project).as_posix() for path in project.rglob('*') if path.is_file() and 'build' not in path.parts)
+        assert names == ['Calc.cs', 'Tools.project', 'doc/Calc.en.md', 'doc/Calc.zh.md', 'test/CalcTest.cs']
+
+    def test_the_test_program_runs(self, made):
+        directory, project, library = made
+        code, out, err = _run('run', '--interpret', str(project / 'test' / 'CalcTest.cs'), library)
+        assert code == 0, out + err
+        assert out.split() == ['7', '2', '42']
+
+    def test_the_language_has_its_documents_and_is_checked(self, made):
+        directory, project, library = made
+
+        code, out, err = _run('lang', 'check', library)
+        assert code == 0, out + err
+        assert re.search(r'^calc\s+ok\s+en, zh$', out, re.M), out
+
+        code, out, err = _run('lang', 'document', 'calc', library, '--lang', 'zh', '--section', 'operators')
+        assert code == 0, err
+        assert out.startswith('## 运算符')
+
+    def test_the_language_works(self, made):
+        directory, project, library = made
+        code, out, err = _run('lang', 'eval', 'calc', '(1 + 2) * 7', library)
+        assert code == 0, out + err
+        assert out.strip() == '21'
+
+        code, out, err = _run('lang', 'translate', 'calc', '7 / 0', library)
+        assert code == 1
+        assert 'division by zero' in out + err
+
+    def test_the_documents_examples_are_right(self, made):
+        import lang_docs
+
+        directory, project, library = made
+        for name in ('Calc.en.md', 'Calc.zh.md'):
+            examples, outputs, error = lang_docs.run(str(project / 'doc' / name), library, common.get_april_path(), dict(os.environ))
+            assert outputs is not None, error
+            assert [lang_docs.expected_of(e) for e in examples] == outputs
+
+    def test_the_kind_that_is_wrong(self, tmp_path):
+        code, out, err = _run('lang', 'new', 'Tools.Calc', '--kind', 'python', '--dir', str(tmp_path))
+        assert code == 1
+        assert 'dialect or csharp' in err
+
+    def test_kind_is_only_for_new(self):
+        code, out, err = _run('lang', 'list', '--kind', 'csharp')
+        assert code == 2

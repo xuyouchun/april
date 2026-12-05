@@ -282,6 +282,24 @@ Console.WriteLine(v);
 [10, 0, 20, 0, 0]
 ```
 
+The two indexes of a matrix can be lists, ranges or masks, and then the assignment changes a block: a number goes to every item of it, and a vector or a matrix of as many items goes row by row.
+
+```csharp
+NDArray<Double> B = <%sci [1, -2, 3; -4, 5, -6; 7, 8, -9] %>;
+<%sci B[B[:, 0] < 0, :] = 0; %>;                    // the rows whose first item is negative
+Console.WriteLine(B);
+<%sci B[[0, 2], [0, 2]] = [10, 20; 30, 40]; %>;     // the four items of the corners
+Console.WriteLine(B);
+```
+```output
+[[1, -2, 3],
+[0, 0, 0],
+[7, 8, -9]]
+[[10, -2, 20],
+[0, 0, 0],
+[30, 8, 40]]
+```
+
 ## Statements {#statements}
 
 | statement | meaning |

@@ -49,6 +49,63 @@ dialect @FULL@
 }
 )~";
 
+        const char * const csharp_text = R"~(// The language @WORD@ (<%@WORD@ 1 + 2 * 3 %>): arithmetic with Int64. It is a class of April that derives from Language (the pattern, the lexicon and the translation are
+// written by hand; a dialect, `april lang new --kind dialect`, is shorter when the language is a grammar and the text that each rule gives).
+// Build it with `april build @PROJECT@.project -o out`; read its document with `april lang document @WORD@ out/@PROJECT@.apl`.
+import System;
+
+using System;
+using System.Compiler.Languages;
+
+@NAMESPACE_LINE@
+[Language("@WORD@", Doc = "en=@FULL@.en.md;zh=@FULL@.zh.md", Info = "<info><description>Arithmetic with Int64.</description><version>1.0</version></info>")]
+public class @CLASS@ : Language
+{
+    // The grammar: the rules are $name, the tokens are the names of the lexicon (number) and the literals; `$:` is the whole code.
+    public override String GetPattern() =>
+        "$expr: $term ((\\+ | -) $term)* ;\n"
+        + "$term: $factor ((\\* | /) $factor)* ;\n"
+        + "$factor: number | \\( $expr \\) ;\n"
+        + "$: $expr code_end? ;";
+
+    // The lexicon: a rule for each kind of token.
+    public override String GetLexicon() => "space skip = [ \\t\\r\\n]+ ;\nnumber = [0-9]+ ;";
+
+    // The C# text of an expression, term or factor.
+    static String Emit(ParseNode node)
+    {
+        if (node.Is("factor"))
+        {
+            ParseToken first = node.Token(0);
+            if (first.Is("number"))
+                return first.Text + "L";
+
+            return "(" + Emit(node.Node(1)) + ")";
+        }
+
+        String result = Emit(node.Node(0));
+        for (Int32 k = 1; k < node.ChildCount; k += 2)
+        {
+            ParseToken op = node.Token(k);
+            ParseNode right = node.Node(k + 1);
+
+            if (op.Text == "/" && right.Text == "0")
+                throw new LanguageException("division by zero", op.Line, op.Column);
+
+            result += " " + op.Text + " " + Emit(right);
+        }
+
+        return result;
+    }
+
+    // The text that takes the place of the block: the value is an expression of C#.
+    public override String Translate(ParseTree tree)
+    {
+        return Emit(tree.Root.Node(0));
+    }
+}
+)~";
+
         const char * const project_text = R"~(<?xml version="1.0" encoding="utf-8" ?>
 
 <project>
@@ -57,7 +114,7 @@ dialect @FULL@
 
     <files>
         <file>
-            <path>*.dialect</path>
+            <path>@SOURCE@</path>
         </file>
     </files>
 
@@ -83,7 +140,7 @@ dialect @FULL@
 
 */
 
-// Run it: april run test/@CLASS@.cs out/@PROJECT@.apl   (out is where the project was built)
+// Run it: april run test/@TESTFILE@ out/@PROJECT@.apl   (out is where the project was built)
 import System;
 import @PROJECT@;
 
@@ -399,15 +456,27 @@ error: division by zero
 
         project = space.empty()? name : space;
 
+        if (!request.kind.empty() && request.kind != "dialect" && request.kind != "csharp")
+        {
+            error = "the kind of the language '" + request.kind + "' is dialect or csharp";
+            return false;
+        }
+
+        bool csharp = request.kind == "csharp";
+
         std::map<std::string, std::string> values = {
             { "@FULL@", request.full_name }, { "@CLASS@", name }, { "@NS@", space }, { "@WORD@", word }, { "@PROJECT@", project },
+            { "@SOURCE@", csharp? "*.cs" : "*.dialect" }, { "@TESTFILE@", name + (csharp? "Test.cs" : ".cs") }, { "@NAMESPACE_LINE@", space.empty()? std::string() : "namespace " + space + ";" },
         };
 
-        files[name + ".dialect"]            = __fill(dialect_text, values);
+        if (csharp)
+            files[name + ".cs"]             = __fill(csharp_text, values);
+        else
+            files[name + ".dialect"]        = __fill(dialect_text, values);
         files[project + ".project"]         = __fill(project_text, values);
         files["doc/" + name + ".en.md"]     = __fill(doc_en, values);
         files["doc/" + name + ".zh.md"]     = __fill(doc_zh, values);
-        files["test/" + name + ".cs"]       = __fill(test_text, values);
+        files["test/" + name + (csharp? "Test.cs" : ".cs")] = __fill(test_text, values);
         return true;
     }
 
@@ -461,10 +530,11 @@ error: division by zero
 
         std::string word = request.word.empty()? april_lang_default_word(name) : request.word;
         std::string out_dir = (root / "out").generic_string();
+        std::string test_file = name + (request.kind == "csharp"? "Test.cs" : ".cs");
 
         std::cout << "next:\n"
                   << "  april build " << (root / (project + ".project")).generic_string() << " -o " << out_dir << "\n"
-                  << "  april run " << (root / "test" / (name + ".cs")).generic_string() << " " << out_dir << "/" << project << ".apl\n"
+                  << "  april run " << (root / "test" / test_file).generic_string() << " " << out_dir << "/" << project << ".apl\n"
                   << "  april lang document " << word << " " << out_dir << "/" << project << ".apl\n";
 
         std::cout.flush();

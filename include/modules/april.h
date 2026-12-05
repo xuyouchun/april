@@ -344,6 +344,7 @@ namespace X_ROOT_NS::modules::april {
             // new: the directory where the project is made, the name of the language (empty: the one of the class), and whether files that are there are written again.
             string_t directory;
             string_t word;
+            string_t kind;                  // new: dialect (the default) or csharp.
             bool     force = false;
         };
 

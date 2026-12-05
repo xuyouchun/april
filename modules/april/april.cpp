@@ -804,8 +804,9 @@ namespace X_ROOT_NS::modules::april {
         parser.add<std::string>("with", 0, "translate, eval: C# statements before the block (the variables that it uses), e.g. \"Double x = 2;\"", false, "");
         parser.add<std::string>("dir", 0, "new: the directory where the project is made (default: the current one)", false, "");
         parser.add<std::string>("name", 0, "new: the name of the language, 1-16 lowercase letters (default: the class in lowercase)", false, "");
+        parser.add<std::string>("kind", 0, "new: dialect (default; a .dialect file) or csharp (a class of Language written in April)", false, "");
         parser.add("force", 0, "new: write the files that are there again");
-        parser.footer("new <Namespace.Class> [--dir d] | list [files ...] | info <language> [files ...] | document <language> [files ...] | translate|eval|tokens <language> <code> [files ...]");
+        parser.footer("new <Namespace.Class> [--dir d] | list [files ...] | check [files ...] | info <language> [files ...] | document <language> [files ...] | translate|eval|tokens <language> <code> [files ...]");
 
         if (argc == 0)
             return true;
@@ -814,9 +815,9 @@ namespace X_ROOT_NS::modules::april {
             return false;
 
         std::string action = parser.rest().empty()? std::string("list") : parser.rest()[0];
-        if (action != "list" && action != "info" && action != "document" && action != "translate" && action != "eval" && action != "tokens" && action != "new")
+        if (action != "list" && action != "check" && action != "info" && action != "document" && action != "translate" && action != "eval" && action != "tokens" && action != "new")
         {
-            __report_usage_error(_T("the action of lang is list, info, document, translate, eval, tokens or new"));
+            __report_usage_error(_T("the action of lang is list, check, info, document, translate, eval, tokens or new"));
             exit_code = exit_usage;
             return false;
         }
@@ -824,7 +825,7 @@ namespace X_ROOT_NS::modules::april {
         size_t skip = 1;
         std::string name;
 
-        if (action != "list")
+        if (action != "list" && action != "check")
         {
             if (parser.rest().size() < 2)
             {
@@ -901,9 +902,9 @@ namespace X_ROOT_NS::modules::april {
                 return false;
             }
         }
-        else if (parser.exist("dir") || parser.exist("name") || parser.exist("force"))
+        else if (parser.exist("dir") || parser.exist("name") || parser.exist("force") || parser.exist("kind"))
         {
-            __report_usage_error(_T("--dir, --name and --force are for new"));
+            __report_usage_error(_T("--dir, --name, --kind and --force are for new"));
             exit_code = exit_usage;
             return false;
         }
@@ -945,6 +946,7 @@ namespace X_ROOT_NS::modules::april {
         options.prelude = string_convert<char, char_t>(parser.get<std::string>("with"));
         options.directory = string_convert<char, char_t>(parser.get<std::string>("dir"));
         options.word    = string_convert<char, char_t>(parser.get<std::string>("name"));
+        options.kind    = string_convert<char, char_t>(parser.get<std::string>("kind"));
         options.force   = parser.exist("force");
 
         // No file: the libraries that are next to System.apl.
@@ -1262,6 +1264,7 @@ namespace X_ROOT_NS::modules::april {
             request.word = string_convert<char_t, char>(options.word);
             request.directory = string_convert<char_t, char>(options.directory);
             request.force = options.force;
+            request.kind = string_convert<char_t, char>(options.kind);
 
             return april_lang_new(request);
         }

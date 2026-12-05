@@ -1129,6 +1129,9 @@ namespace X_ROOT_NS::modules::compile {
         // An anonymous type is not supported where it is written.
         anonymous_type_not_supported = 5322,
 
+        // A value of a generic param is cast to a number, and the param has no conversion to it: (Int32)x of T x.
+        invalid_generic_cast = 5339,
+
         // ---- AP6100 - AP6199: generics and constraints.
 
         // Class1<T>' does not define type parameter 'K'

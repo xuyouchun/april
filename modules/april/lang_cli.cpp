@@ -7,6 +7,7 @@
 #include <cstring>
 #include <iostream>
 #include <map>
+#include <set>
 
 #ifdef _WIN32
 extern "C" __declspec(dllimport) int __stdcall GetUserDefaultLocaleName(wchar_t * name, int size);
@@ -635,6 +636,110 @@ namespace X_ROOT_NS::modules::april {
             return true;
         }
 
+        // check: the documents that each language declares can be read, are not empty and have a summary. A document that cannot be read is an error (the
+        // command fails); a language without document, or a document without a summary, is a warning.
+        bool __do_check(const std::vector<lang_entry_t> & languages, const lang_request_t & request, const lang_document_reader_t & reader)
+        {
+            struct problem_t { bool error; std::string text; };
+            struct result_t { std::string name, cultures; std::vector<problem_t> problems; };
+
+            std::vector<result_t> results;
+            size_t errors = 0, warnings = 0;
+
+            for (const lang_entry_t & language : languages)
+            {
+                result_t result;
+                result.name = __display_name(language);
+
+                auto entries = april_doc_entries(language.doc);
+                std::vector<std::string> cultures;
+                std::set<std::string> seen;
+
+                if (entries.empty())
+                    result.problems.push_back({ false, "declares no document" });
+
+                for (size_t k = 0; k < entries.size(); k++)
+                {
+                    const std::string & culture = entries[k].first;
+                    const std::string & resource = entries[k].second;
+                    std::string label = "the document '" + resource + "' (" + (culture.empty()? std::string("no language") : culture) + ")";
+
+                    cultures.push_back(culture.empty()? std::string("-") : culture);
+
+                    if (!seen.insert(culture).second)
+                        result.problems.push_back({ true, label + ": the language is declared twice" });
+
+                    std::string text, error;
+                    if (!reader(language.host_index, (int)k, resource, text, error))
+                    {
+                        result.problems.push_back({ true, label + " cannot be read" + (error.empty()? std::string() : ": " + error) });
+                        continue;
+                    }
+
+                    if (__trim(text).empty())
+                        result.problems.push_back({ true, label + " is empty" });
+                    else if (april_doc_summary(text).empty())
+                        result.problems.push_back({ false, label + " has no summary (a first paragraph after the title)" });
+                }
+
+                result.cultures = __join(cultures, ", ");
+
+                for (const problem_t & problem : result.problems)
+                    (problem.error? errors : warnings)++;
+
+                results.push_back(result);
+            }
+
+            if (request.format == "json")
+            {
+                std::cout << "{\"languages\": [";
+                for (size_t k = 0; k < results.size(); k++)
+                {
+                    std::cout << (k == 0? "\n" : ",\n") << "  {\"name\": " << __json(results[k].name) << ", \"documents\": " << __json(results[k].cultures) << ", \"problems\": [";
+
+                    for (size_t j = 0; j < results[k].problems.size(); j++)
+                    {
+                        std::cout << (j == 0? "" : ", ") << "{\"level\": " << __json(results[k].problems[j].error? "error" : "warning")
+                                  << ", \"message\": " << __json(results[k].problems[j].text) << "}";
+                    }
+
+                    std::cout << "]}";
+                }
+
+                std::cout << "\n], \"errors\": " << errors << ", \"warnings\": " << warnings << "}" << std::endl;
+            }
+            else
+            {
+                size_t width = 4;
+                for (const result_t & result : results)
+                    width = std::max(width, __length_of(result.name));
+
+                for (const result_t & result : results)
+                {
+                    bool has_error = false;
+                    for (const problem_t & problem : result.problems)
+                        has_error = has_error || problem.error;
+
+                    std::cout << __pad(result.name, width) << "  " << (has_error? "ERROR  " : (result.problems.empty()? "ok     " : "warning")) << "  "
+                              << (result.cultures.empty()? std::string("-") : result.cultures) << "\n";
+
+                    for (const problem_t & problem : result.problems)
+                        std::cout << "    " << (problem.error? "error: " : "warning: ") << problem.text << "\n";
+                }
+
+                std::cout << results.size() << " languages, " << errors << " errors, " << warnings << " warnings" << std::endl;
+            }
+
+            if (errors > 0)
+            {
+                std::cout.flush();
+                __error("the check found " + std::to_string(errors) + " errors");
+                return false;
+            }
+
+            return true;
+        }
+
         bool __do_info(const lang_entry_t & language, const lang_request_t & request)
         {
             auto items = __info_items(language.info);
@@ -1005,6 +1110,9 @@ namespace X_ROOT_NS::modules::april {
 
         if (request.action == "list")
             return __do_list(languages, request, reader);
+
+        if (request.action == "check")
+            return __do_check(languages, request, reader);
 
         const lang_entry_t * language = __find(languages, request.name);
         if (language == nullptr)

@@ -1,68 +1,10 @@
-# 语言 lm（Loom）
+# 语言 lm（Loom）：实现说明
 
-> 语言的说明文档是 `april lang document loom`（`core_lib/System/Compiler/Languages/doc/Loom.zh.md` 和 `.en.md`，示例会被运行）；本文保留它和实现说明。名字是 `loom`，别名（也是文件扩展名）是 `lm`。
+> 语言本身（语法、各种构造、示例）见它的说明文档：`april lang document loom`（`core_lib/System/Compiler/Languages/doc/Loom.zh.md` 和 `.en.md`，示例会被运行）。名字是 `loom`，别名（也是文件扩展名）是 `lm`。本文只记实现。
 
-Loom 是嵌入宿主语言（C#）的并行语言，做法和 lq 一样：代码写在宿主代码的 `<%lm ... %>` 或 ``` ``lm ``` 里，由 `modules/lang_lm` 的语法（`text.src`）分析，翻译成 `System.Threading.Loom.Par` 的调用，再走现有的编译、JIT、native 流程。设计见 [loom-design.md](loom-design.md)，库见 `core_lib/System/Threading/Loom/`。
+Loom 是嵌入宿主语言（C#）的并行语言，做法和 lq 一样：分析 `modules/lang_lm` 的语法（`text.src`），翻译成 `System.Threading.Loom.Par` 的调用，再走现有的编译、JIT、native 流程。设计见 [loom-design.md](loom-design.md)，库见 `core_lib/System/Threading/Loom/`。
 
-## 名字和别名
-
-嵌入的语言有短名和全名，写哪个都一样：
-
-| 语言 | 短名 | 全名 |
-|---|---|---|
-| Loom | `lm` | `loom` |
-| Linq | `lq` | `linq` |
-
-`<%lm ... %>`、`<%loom ... %>`、``` ``lm ```、``` ``loom ``` 是同一种语言。别名由语言工厂登记（`simple_lang_factory_t::add_lang_alias`，`modules/april/compiler.cpp`），语言可以任意嵌套：lm 里写 lq，lq 里写 lm，lm 里写 lm。
-
-## 用法
-
-代码里要有 `using System.Threading.Loom;`：翻译出来的是 `Par.xxx(...)` 的调用，`sum`、`avg`、`group by` 是这个命名空间里的扩展方法，也靠它。
-
-一个 `<%lm ... %>` 是一个构造，值是一个表达式（有值的构造给值，其余是 void 调用，后面加 `;` 当语句）。
-
-### 数据并行查询
-
-```csharp
-Int32 total = <%lm par xs | map (x => x * x) | filter (x => x % 2 == 1) | sum %>;
-Int32[] top = <%lm par xs | sort by (x => x) desc | take (3) | collect %>;
-```
-
-`par 源` 之后是用 `|` 连接的阶段。源是一个简单表达式（名字、成员、调用、下标），阶段里的表达式写在括号里，括号里的 `|` 是宿主的按位或。
-
-| 阶段 | 翻译 |
-|---|---|
-| `map (f)` `filter (p)` `flat (f)` | `.Map(f)` `.Filter(p)` `.Flat(f)` |
-| `take (n)` `skip (n)` | `.Take(n)` `.Skip(n)` |
-| `sort` `sort by (k)` `sort by (k) desc` | `.SortBy(x => x)` `.SortBy(k)` `.SortByDescending(k)` |
-| `group by (k)` `distinct` | `.GroupBy(k)` `.Distinct()` |
-| `scan (op, id)` `reduce (op, id)` | `.Scan(op, id)` `.Reduce(op, id)` |
-| `sum` `min` `max` `avg` `count` | `.Sum()` `.Min()` `.Max()` `.Average()` `.Count` |
-| `any (p)` `all (p)` `foreach (f)` `collect` | `.Any(p)` `.All(p)` `.ForEach(f)` `.Collect()` |
-
-`par xs` 本身翻译成 `Par.From(xs)`。
-
-### 并行 for
-
-```csharp
-<%lm for i in 0 .. n par { c[i] = a[i] + b[i]; } %>;          // [0, n)
-<%lm for i in 0 .. n step 4 par { ... } %>;
-<%lm for x in items par { Process(x); } %>;
-<%lm for (i, j) in 0 .. rows by 0 .. cols par { m[i, j] = F(i, j); } %>;
-```
-
-分别翻译成 `Par.For(a, b, i => {...})`、`Par.For(a, b, step, i => {...})`、`Par.ForEach(xs, x => {...})`、`Par.For2D(a, b, c, d, (i, j) => {...})`。二维的范围不带 `step`。
-
-### 并行分支、任务
-
-```csharp
-<%lm par { a = Load("a"); b = Load("b"); { c = Parse(); d = Check(c); } } %>;   // 2 到 4 个分支
-Task<Int32> t = <%lm spawn Heavy(x) %>;       // Par.Spawn(() => Heavy(x))
-Task w = <%lm spawn { Work(); } %>;           // Par.Start(() => { Work(); })
-Int32 r = <%lm join t %>;                     // Par.Join(t)
-```
-
-`par { }` 里每一条语句是一个分支（块是一个分支），翻译成 `Par.Do(() => {...}, ...)`。`spawn 表达式` 有值，是 `Task<T>`；`spawn { 语句 }` 没有值，是 `Task`，用 `Par.Wait(w)` 等待。库里把无值的版本叫 `Start`、`Wait`，不叫 `Spawn`、`Join`：编译器的重载选择会让 `Spawn(() => F())` 和 `Join(task)` 取到无值的那一个。
+别名由语言工厂登记（`simple_lang_factory_t::add_lang_alias`，`modules/april/compiler.cpp`），语言可以任意嵌套。
 
 ## 实现
 

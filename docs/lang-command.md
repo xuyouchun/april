@@ -6,12 +6,13 @@ from the resources of the assemblies.
 
 ```
 april lang list [files ...]                    the languages: name, aliases, source, a summary
+april lang check [files ...]                   the documents of the languages: are they there, are they read, have they a summary
 april lang info <language> [files ...]         the details of one language (not its document)
 april lang document <language> [files ...]     the document of one language
 april lang translate <language> <code> [files ...]   the C# text that the language makes of a block
 april lang eval <language> <code> [files ...]        the value of a block (it is run)
 april lang tokens <language> <code> [files ...]      the tokens that the language reads from the code
-april lang new <Namespace.Class> [--dir d]           the files of a new language (a dialect project)
+april lang new <Namespace.Class> [--dir d] [--kind csharp]   the files of a new language (a dialect project, or a class of Language)
 ```
 
 `files` are libraries (`.apl`), or sources and projects (they are built as `april run` does, and the languages of their libraries are found). Without files the libraries next to
@@ -33,6 +34,14 @@ science  sci      System.ScientificComputing  Numbers, vectors and matrices as e
 The summary is the first paragraph of the document (its first text that is not a title, a comment, a table or a block of code, in one line, cut to 90 characters), in the
 language that `document` would choose; a language that has no document shows its `description`. `--format json` gives an array of objects (`name`, `aliases`, `class`,
 `source`, `summary`, `documents`).
+
+## check
+
+`april lang check [files ...]` looks at the documents that every language says that it has (`Doc = "en=...;zh=..."`, `doc { }` of a dialect) and tells what is wrong, as a build would
+need it: the resource is not there or cannot be read (an **error**), it is empty (error), a culture is told twice (error), the language says no document at all (**warning**), the document
+has no summary, a first paragraph after the title (warning). Each language is a line, `name  ok|warning|ERROR  cultures`, with its problems under it, and the end tells the numbers
+(`4 languages, 0 errors, 1 warnings`). `--format json` gives `{"languages": [{"name", "documents", "problems": [{"level", "message"}]}], "errors", "warnings"}`.
+The exit code is 1 when there is an error (`error: the check found N errors`), so it can be a step of a build; warnings do not change it.
 
 ## info
 
@@ -99,7 +108,8 @@ The languages of the compiler (`dialect`, `linq`, `loom`, `c`) can be run with `
 ## new
 
 `april lang new Tools.Calc` makes the project of a language that works, to be changed: the dialect `Tools.Calc` (arithmetic with `Int64`), the project, the documents with the standard sections
-in English and Chinese, and a program that tests it.
+in English and Chinese, and a program that tests it. With **--kind csharp** the language is a class of April that derives from `Language` (the pattern, the lexicon and `Translate` are written by hand:
+the way for a language that a dialect cannot say), with the files `Calc.cs`, `Tools.project`, `doc/Calc.{en,zh}.md` and `test/CalcTest.cs`. **--kind dialect** is the default.
 
 ```
 Tools/Calc.dialect          the language (name "calc"; docs/dialect.md)
@@ -111,7 +121,7 @@ Tools/test/Calc.cs          a program with EXPECT: april run Tools/test/Calc.cs 
 
 - The full name is `Namespace.Class` (or `Class`). The directory and the assembly are named as the namespace (`Tools`; as the class when there is none).
 - **--name word** is the name of the language (1-16 lowercase letters); the default is the class in lowercase. **--dir** is where the directory of the project is made (default: the current one).
-  A file that is there is not written over: the command fails, unless **--force** is told.
+  A file that is there is not written over: the command fails, unless **--force** is told. **--kind** is `dialect` or `csharp` (another one is an error).
 - The end of the output tells what to do next: `april build Tools/Tools.project -o Tools/out`, `april run Tools/test/Calc.cs Tools/out/Tools.apl`, `april lang document calc Tools/out/Tools.apl`.
 - The comments `<!-- ... -->` in the documents are what is left to write (a comment of one line is not shown by `document`). The examples of the documents are tested as the others (`lang_docs.py check`).
 

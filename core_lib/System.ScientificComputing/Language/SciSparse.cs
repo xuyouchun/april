@@ -420,12 +420,7 @@ public static partial class SciNumerics
     }
 
     // cg of a complex matrix: Hermitian and positive definite.
-    public static NDArray<Complex> Cg(ComplexSparseMatrix s, NDArray<Complex> b)
-    {
-        NDArray<Complex> x;
-        s.ConjugateGradient(b, 1e-12, s.Rows * 10 + 100, out x);
-        return x;
-    }
+    public static NDArray<Complex> Cg(ComplexSparseMatrix s, NDArray<Complex> b) => Cg2(s, b).X;
 
     public static (NDArray<Complex> X, Double Iterations) Cg2(ComplexSparseMatrix s, NDArray<Complex> b)
     {
@@ -457,7 +452,6 @@ public static partial class SciNumerics
 
     public static Double Nnz(ComplexSparseMatrix s) => s.Count;
 
-    // (A field of the tuple that a call gives is not read here: the compiler cannot import such a field of a generic type from a library.)
     public static NDArray<Complex> BiCgStab(ComplexSparseMatrix s, NDArray<Complex> b)
     {
         NDArray<Complex> x;

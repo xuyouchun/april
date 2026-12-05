@@ -271,6 +271,7 @@ the others are errors.
 | AP5336 | error | `generic_value_constraint_violated` | "%1%" does not satisfy the condition on the values of its generic params: where %2% |
 | AP5337 | error | `generic_value_constraint_unproven` | cannot prove that "%1%" satisfies the condition on the values of its generic params (where %2%): "%3%" is not told by the conditions of the declaration that has them; write it in its where clause |
 | AP5338 | error | `generic_value_constraint_invalid` | the condition on the values of the generic params must be made of the params that are constants and of constants: %1% |
+| AP5339 | error | `invalid_generic_cast` | cannot convert the generic type "%1%" to "%2%": it has no conversion to it |
 | AP6100 | error | `generic_parameter_not_defined` | "%1%" does not define type parameter "%2%" |
 | AP6101 | error | `constraint_no_implicit_conversion` | type "%1%" cannot be used as type parameter "%2%" in "%3%": there is no implicit reference conversion from "%1%" to "%4%" |
 | AP6102 | error | `constraint_expect_value_type` | type "%1%" must be a non-nullable value type to be used as parameter "%2%" in "%3%" |

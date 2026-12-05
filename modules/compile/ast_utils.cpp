@@ -1364,10 +1364,38 @@ namespace X_ROOT_NS::modules::compile {
 
                     break;
 
+                case expression_family_t::type_cast:
+                    __each(exp);
+                    __check_generic_cast((type_cast_expression_t *)exp);
+                    break;
+
                 default:
                     __each(exp);
                     break;
             }
+        }
+
+        // (Int32)x where x is of a generic param: C# does not allow it (the param is not known to be a number), and the code that is made reads
+        // the value of the param as an Int32 (a wrong number). A conversion of the constraints of the param is what makes it right.
+        void __check_generic_cast(type_cast_expression_t * cast)
+        {
+            if (cast->is_implicit || cast->expression() == nullptr)
+                return;
+
+            type_t * from = cast->expression()->get_type();
+            type_t * to = cast->get_type();
+
+            if (from == nullptr || to == nullptr || !is_generic_param(from) || is_generic_param(to))
+                return;
+
+            vtype_t vt = to->this_vtype();
+            if (!is_numberic_vtype(vt) && vt != vtype_t::char_)
+                return;
+
+            if (find_user_conversion(from, to, true, false) != nullptr)
+                return;
+
+            ast_log(__cctx, cast, __c_t::invalid_generic_cast, from->to_prototype(), to->to_prototype());
         }
 
         // Walks an anonymous type: new { A = 1, B = "x" } is the tuple (A: 1, B: "x"): its members are read by their names, and

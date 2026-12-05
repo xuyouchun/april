@@ -32,8 +32,8 @@ bin/april dump xil -m Main hello.cs         # 看 xil（-m: 方法名包含的�
 bin/april dump meta hello.cs [--filter Foo]  # 看程序集元数据：类型、成员、属性、引用、资源；也可直接给 x.apl（含 System.apl）
 bin/april env                               # april、System.apl、JIT、native 库、clang、缓存目录和 APRIL_* 变量
 bin/april cache [list|path|clean [--older-than 天数]]   # 管理 run 的构建缓存
-bin/april lang [list|info <语言>|document <语言>] [库.apl ...]   # 可嵌入的语言(<%名字 ... %>)：名字、详情、说明文档(--lang zh, --section id)
-bin/april lang new <命名空间.类名> [--dir 目录] [--name 名字]          # 生成一个可用的 dialect 语言项目：.dialect、.project、中英文档(标准章节)、带 EXPECT 的测试
+bin/april lang [list|check|info <语言>|document <语言>] [库.apl ...]   # 可嵌入的语言(<%名字 ... %>)：名字、详情、说明文档(--lang zh, --section id)；check 检查各语言声明的文档资源是否齐全
+bin/april lang new <命名空间.类名> [--dir 目录] [--name 名字] [--kind dialect|csharp]   # 生成一个可用的语言项目(dialect，或 C# 写的 Language 类)：.dialect、.project、中英文档(标准章节)、带 EXPECT 的测试
 bin/april lang translate|eval|tokens <语言> "<代码>" [库.apl ...] # 一个块的译文、运行结果、词法单元(--file 文件 或 -，--with "C# 语句"，--statement)
 bin/april hello.cs -- a b                   # april run hello.cs 的简写 (第一个词是源文件/项目/程序集时)
 bin/april check --diagnostics=json x.cs     # 错误写到 stderr；json: 每行一个对象 {level, code, message, file, line, column}
