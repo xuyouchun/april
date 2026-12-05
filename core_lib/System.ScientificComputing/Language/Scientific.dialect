@@ -23,6 +23,7 @@ dialect System.ScientificComputing.Scientific
 {
     name "science";
     alias "sci";
+    doc { en "System.ScientificComputing.Scientific.en.md"; zh "System.ScientificComputing.Scientific.zh.md"; }
     info
     {
         description "Scientific computing: numbers, vectors and matrices as expressions.";

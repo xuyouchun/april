@@ -1,0 +1,1024 @@
+#include <april.h>
+#include "lang_cli.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <iostream>
+#include <map>
+
+#ifdef _WIN32
+extern "C" __declspec(dllimport) int __stdcall GetUserDefaultLocaleName(wchar_t * name, int size);
+extern "C" __declspec(dllimport) int __stdcall SetConsoleOutputCP(unsigned int code_page);
+#endif
+
+namespace X_ROOT_NS::modules::april {
+
+    ////////// ////////// ////////// ////////// //////////
+    // Text.
+
+    // The text of the compiler as UTF-8 (a pair of surrogates is one character).
+    std::string april_to_utf8(const string_t & text)
+    {
+        std::string result;
+
+        for (size_t k = 0; k < text.size(); k++)
+        {
+            uint32_t c = (uint32_t)text[k];
+
+            if (sizeof(char_t) == 2 && c >= 0xD800 && c < 0xDC00 && k + 1 < text.size())
+            {
+                uint32_t d = (uint32_t)text[k + 1];
+                if (d >= 0xDC00 && d < 0xE000)
+                {
+                    c = 0x10000 + ((c - 0xD800) << 10) + (d - 0xDC00);
+                    k++;
+                }
+            }
+
+            if (c < 0x80)
+            {
+                result.push_back((char)c);
+            }
+            else if (c < 0x800)
+            {
+                result.push_back((char)(0xC0 | (c >> 6)));
+                result.push_back((char)(0x80 | (c & 0x3F)));
+            }
+            else if (c < 0x10000)
+            {
+                result.push_back((char)(0xE0 | (c >> 12)));
+                result.push_back((char)(0x80 | ((c >> 6) & 0x3F)));
+                result.push_back((char)(0x80 | (c & 0x3F)));
+            }
+            else
+            {
+                result.push_back((char)(0xF0 | (c >> 18)));
+                result.push_back((char)(0x80 | ((c >> 12) & 0x3F)));
+                result.push_back((char)(0x80 | ((c >> 6) & 0x3F)));
+                result.push_back((char)(0x80 | (c & 0x3F)));
+            }
+        }
+
+        return result;
+    }
+
+    namespace
+    {
+        // The result of a search that finds nothing (npos is a 32-bit number in some builds of the library: it is not compared).
+        const size_t __none = 0x7FFFFFFF;
+
+        // The number of characters of UTF-8 text.
+        size_t __length_of(const std::string & text)
+        {
+            size_t count = 0;
+            for (char c : text)
+            {
+                if (((unsigned char)c & 0xC0) != 0x80)
+                    count++;
+            }
+
+            return count;
+        }
+
+        // The first `count` characters of UTF-8 text.
+        std::string __left_of(const std::string & text, size_t count)
+        {
+            size_t at = 0, seen = 0;
+            for (; at < text.size(); at++)
+            {
+                if (((unsigned char)text[at] & 0xC0) != 0x80)
+                {
+                    if (seen == count)
+                        break;
+
+                    seen++;
+                }
+            }
+
+            return text.substr(0, at);
+        }
+
+        std::string __pad(const std::string & text, size_t width)
+        {
+            size_t length = __length_of(text);
+            return length >= width? text : text + std::string(width - length, ' ');
+        }
+
+        std::string __lower(std::string text)
+        {
+            for (char & c : text)
+            {
+                if (c >= 'A' && c <= 'Z')
+                    c = (char)(c - 'A' + 'a');
+            }
+
+            return text;
+        }
+
+        std::string __trim(const std::string & text)
+        {
+            size_t a = 0, b = text.size();
+            while (a < b && (text[a] == ' ' || text[a] == '\t' || text[a] == '\r' || text[a] == '\n'))
+                a++;
+
+            while (b > a && (text[b - 1] == ' ' || text[b - 1] == '\t' || text[b - 1] == '\r' || text[b - 1] == '\n'))
+                b--;
+
+            return text.substr(a, b - a);
+        }
+
+        bool __starts_with(const std::string & text, const char * prefix)
+        {
+            return text.compare(0, std::strlen(prefix), prefix) == 0;
+        }
+
+        // The lines of a text (without the end of the line).
+        std::vector<std::string> __lines_of(const std::string & text)
+        {
+            std::vector<std::string> lines;
+            size_t start = 0;
+
+            while (start <= text.size())
+            {
+                size_t end = text.find('\n', start);
+                if (end >= __none)
+                    end = text.size();
+
+                std::string line = text.substr(start, end - start);
+                if (!line.empty() && line.back() == '\r')
+                    line.pop_back();
+
+                lines.push_back(line);
+                start = end + 1;
+            }
+
+            if (!lines.empty() && lines.back().empty())
+                lines.pop_back();
+
+            return lines;
+        }
+
+        // The text as a string of JSON (UTF-8 stays as it is).
+        std::string __json(const std::string & text)
+        {
+            std::string result = "\"";
+            for (char c : text)
+            {
+                switch (c)
+                {
+                    case '"':   result += "\\\""; break;
+                    case '\\':  result += "\\\\"; break;
+                    case '\n':  result += "\\n"; break;
+                    case '\r':  result += "\\r"; break;
+                    case '\t':  result += "\\t"; break;
+
+                    default:
+                        if ((unsigned char)c < 0x20)
+                        {
+                            char buffer[8];
+                            std::snprintf(buffer, sizeof(buffer), "\\u%04x", (unsigned)(unsigned char)c);
+                            result += buffer;
+                        }
+                        else
+                        {
+                            result.push_back(c);
+                        }
+                        break;
+                }
+            }
+
+            return result + "\"";
+        }
+
+        std::string __json_array(const std::vector<std::string> & items)
+        {
+            std::string result = "[";
+            for (size_t k = 0; k < items.size(); k++)
+                result += (k == 0? "" : ", ") + __json(items[k]);
+
+            return result + "]";
+        }
+
+        // The standard output as UTF-8 (the console of Windows has its code page).
+        void __prepare_output()
+        {
+        #ifdef _WIN32
+            SetConsoleOutputCP(65001);
+        #endif
+        }
+
+        void __error(const std::string & message)
+        {
+            std::cerr << "error: " << message << std::endl;
+        }
+
+        ////////// ////////// ////////// ////////// //////////
+        // The details: <info><key>text</key>...</info>.
+
+        std::string __unescape(const std::string & text)
+        {
+            static const std::pair<const char *, char> entities[] = { { "&lt;", '<' }, { "&gt;", '>' }, { "&quot;", '"' }, { "&apos;", '\'' }, { "&amp;", '&' } };
+
+            std::string result;
+            for (size_t k = 0; k < text.size(); k++)
+            {
+                bool done = false;
+                if (text[k] == '&')
+                {
+                    for (auto & entity : entities)
+                    {
+                        if (text.compare(k, std::strlen(entity.first), entity.first) == 0)
+                        {
+                            result.push_back(entity.second);
+                            k += std::strlen(entity.first) - 1;
+                            done = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (!done)
+                    result.push_back(text[k]);
+            }
+
+            return result;
+        }
+
+        // The keys of the details and their texts, in the order they were written.
+        std::vector<std::pair<std::string, std::string>> __info_items(const std::string & xml)
+        {
+            std::vector<std::pair<std::string, std::string>> items;
+            size_t at = xml.find("<info>");
+            at = at >= __none? 0 : at + 6;
+
+            while (true)
+            {
+                size_t open = xml.find('<', at);
+                if (open >= __none || open + 1 >= xml.size() || xml[open + 1] == '/')
+                    break;
+
+                size_t close = xml.find('>', open);
+                if (close >= __none)
+                    break;
+
+                std::string key = xml.substr(open + 1, close - open - 1);
+                if (!key.empty() && key.back() == '/')
+                {
+                    key.pop_back();
+                    items.push_back({ key, std::string() });
+                    at = close + 1;
+                    continue;
+                }
+
+                std::string end = "</" + key + ">";
+                size_t stop = xml.find(end, close);
+                if (stop >= __none)
+                    break;
+
+                items.push_back({ key, __unescape(xml.substr(close + 1, stop - close - 1)) });
+                at = stop + end.size();
+            }
+
+            return items;
+        }
+
+        std::string __info_value(const lang_entry_t & language, const char * key)
+        {
+            for (auto & item : __info_items(language.info))
+            {
+                if (item.first == key)
+                    return item.second;
+            }
+
+            return std::string();
+        }
+
+        ////////// ////////// ////////// ////////// //////////
+        // The headings of a document.
+
+        struct __heading_t
+        {
+            int             level = 0;
+            std::string     id;         // From {#id}, or empty.
+            std::string     title;      // Without the id.
+            size_t          line = 0;   // The line of the heading.
+            size_t          end = 0;    // The line after the section (its sub sections are in it).
+        };
+
+        // Whether a line opens or closes a block of code (``` or ~~~).
+        bool __is_fence(const std::string & line)
+        {
+            std::string t = __trim(line);
+            return __starts_with(t, "```") || __starts_with(t, "~~~");
+        }
+
+        // The text of a heading line (without the #s): the title and the id.
+        bool __parse_heading(const std::string & line, __heading_t & heading)
+        {
+            size_t level = 0;
+            while (level < line.size() && line[level] == '#')
+                level++;
+
+            if (level == 0 || level > 6 || level >= line.size() || line[level] != ' ')
+                return false;
+
+            std::string text = __trim(line.substr(level));
+            std::string id;
+
+            size_t open = text.rfind("{#");
+            if (open < __none && text.back() == '}')
+            {
+                id = text.substr(open + 2, text.size() - open - 3);
+                text = __trim(text.substr(0, open));
+            }
+
+            heading.level = (int)level;
+            heading.title = text;
+            heading.id = id;
+            return true;
+        }
+
+        std::vector<__heading_t> __headings_of(const std::vector<std::string> & lines)
+        {
+            std::vector<__heading_t> headings;
+            bool fenced = false;
+
+            for (size_t k = 0; k < lines.size(); k++)
+            {
+                if (__is_fence(lines[k]))
+                {
+                    fenced = !fenced;
+                    continue;
+                }
+
+                __heading_t heading;
+                if (!fenced && __parse_heading(lines[k], heading))
+                {
+                    heading.line = k;
+                    headings.push_back(heading);
+                }
+            }
+
+            for (size_t k = 0; k < headings.size(); k++)
+            {
+                headings[k].end = lines.size();
+                for (size_t j = k + 1; j < headings.size(); j++)
+                {
+                    if (headings[j].level <= headings[k].level)
+                    {
+                        headings[k].end = headings[j].line;
+                        break;
+                    }
+                }
+            }
+
+            return headings;
+        }
+
+        // The text of the lines, the ids of the headings are not shown ({#id} is for `--section`).
+        std::string __show_lines(const std::vector<std::string> & lines, size_t from, size_t to)
+        {
+            std::string text;
+            bool fenced = false;
+
+            for (size_t k = from; k < to && k < lines.size(); k++)
+            {
+                __heading_t heading;
+
+                // A comment of one line (<!-- ... -->) is for the tools (the header of the tests of the examples): it is not shown.
+                std::string trimmed = __trim(lines[k]);
+                if (!fenced && __starts_with(trimmed, "<!--") && trimmed.size() >= 7 && trimmed.compare(trimmed.size() - 3, 3, "-->") == 0)
+                    continue;
+
+                if (__is_fence(lines[k]))
+                {
+                    fenced = !fenced;
+                    text += lines[k];
+                }
+                else if (!fenced && __parse_heading(lines[k], heading) && !heading.id.empty())
+                {
+                    text += std::string((size_t)heading.level, '#') + " " + heading.title;
+                }
+                else
+                {
+                    text += lines[k];
+                }
+
+                text += "\n";
+            }
+
+            return text;
+        }
+
+        ////////// ////////// ////////// ////////// //////////
+        // The languages that are wanted.
+
+        // A culture as it is compared: lowercase, - between its words ("zh_CN.UTF-8" is "zh-cn").
+        std::string __culture_of(std::string text)
+        {
+            size_t cut = text.find_first_of(".@");
+            if (cut < __none)
+                text = text.substr(0, cut);
+
+            for (char & c : text)
+            {
+                if (c == '_')
+                    c = '-';
+            }
+
+            return __lower(__trim(text));
+        }
+
+        // The languages of the system, in the order of the wish: APRIL_LANG, the variables of the locale, the language of the user (Windows).
+        std::vector<std::string> __system_cultures()
+        {
+            std::vector<std::string> wanted;
+
+            auto add = [&](const std::string & text) {
+                std::string culture = __culture_of(text);
+                if (!culture.empty() && culture != "c" && culture != "posix")
+                    wanted.push_back(culture);
+            };
+
+            if (const char * value = std::getenv("APRIL_LANG"))
+                add(value);
+
+            for (const char * name : { "LC_ALL", "LC_MESSAGES", "LANG" })
+            {
+                if (const char * value = std::getenv(name))
+                    add(value);
+            }
+
+            if (const char * value = std::getenv("LANGUAGE"))
+            {
+                std::string list = value;
+                size_t start = 0;
+                while (start <= list.size())
+                {
+                    size_t end = list.find(':', start);
+                    if (end >= __none)
+                        end = list.size();
+
+                    add(list.substr(start, end - start));
+                    start = end + 1;
+                }
+            }
+
+        #ifdef _WIN32
+            wchar_t buffer[96];
+            if (GetUserDefaultLocaleName(buffer, 96) > 0)
+            {
+                string_t name;
+                for (const wchar_t * p = buffer; *p != 0; p++)
+                    name.push_back((char_t)*p);
+
+                add(april_to_utf8(name));
+            }
+        #endif
+
+            return wanted;
+        }
+
+        std::string __join(const std::vector<std::string> & items, const char * separator)
+        {
+            std::string result;
+            for (size_t k = 0; k < items.size(); k++)
+                result += (k == 0? "" : separator) + items[k];
+
+            return result;
+        }
+
+        ////////// ////////// ////////// ////////// //////////
+        // The languages: the names.
+
+        std::string __display_name(const lang_entry_t & language)
+        {
+            if (!language.name.empty())
+                return language.name;
+
+            size_t dot = language.class_name.rfind('.');
+            return dot >= __none? language.class_name : language.class_name.substr(dot + 1);
+        }
+
+        // A name, an alias or the full name.
+        const lang_entry_t * __find(const std::vector<lang_entry_t> & languages, const std::string & name)
+        {
+            for (const lang_entry_t & language : languages)
+            {
+                if (name == language.class_name || (!language.name.empty() && name == language.name))
+                    return &language;
+
+                for (const std::string & alias : language.aliases)
+                {
+                    if (name == alias)
+                        return &language;
+                }
+            }
+
+            return nullptr;
+        }
+
+        // The text of the document of a language for the languages that are wanted, and how it was chosen. False: there is none (the message).
+        struct __document_t
+        {
+            std::string culture;        // The language of the document (empty: it has none).
+            std::string resource;
+            std::string text;
+            bool        exact = false;  // One of the wished languages.
+            std::vector<std::string> available;     // The cultures of its documents.
+        };
+
+        bool __read_document(const lang_entry_t & language, const std::vector<std::string> & wanted, const lang_document_reader_t & reader,
+                             __document_t & document, std::string & error)
+        {
+            auto entries = april_doc_entries(language.doc);
+
+            for (auto & entry : entries)
+                document.available.push_back(entry.first.empty()? std::string("-") : entry.first);
+
+            if (entries.empty())
+            {
+                error = "the language '" + __display_name(language) + "' has no document";
+                return false;
+            }
+
+            int chosen = april_doc_choose(entries, wanted, document.exact);
+            document.culture = entries[chosen].first;
+            document.resource = entries[chosen].second;
+
+            if (language.host_index < 0 || !reader(language.host_index, chosen, document.text, error))
+            {
+                if (error.empty())
+                    error = "the document '" + document.resource + "' of the language '" + __display_name(language) + "' cannot be read";
+                else
+                    error = "the document '" + document.resource + "' of the language '" + __display_name(language) + "': " + error;
+
+                return false;
+            }
+
+            return true;
+        }
+
+        ////////// ////////// ////////// ////////// //////////
+        // The actions.
+
+        bool __do_list(const std::vector<lang_entry_t> & languages, const lang_request_t & request, const lang_document_reader_t & reader)
+        {
+            std::vector<std::string> wanted = __system_cultures();
+            if (!request.culture.empty())
+                wanted.insert(wanted.begin(), __culture_of(request.culture));
+
+            struct row_t { std::string name, aliases, source, summary, docs; };
+            std::vector<row_t> rows;
+
+            for (const lang_entry_t & language : languages)
+            {
+                row_t row;
+                row.name = __display_name(language);
+                row.aliases = __join(language.aliases, ", ");
+                row.source = language.source;
+
+                __document_t document;
+                std::string error;
+                if (__read_document(language, wanted, reader, document, error))
+                    row.summary = april_doc_summary(document.text);
+
+                if (row.summary.empty())
+                    row.summary = __info_value(language, "description");
+
+                row.docs = __join(document.available, ",");
+                rows.push_back(row);
+            }
+
+            if (request.format == "json")
+            {
+                std::cout << "[";
+                for (size_t k = 0; k < rows.size(); k++)
+                {
+                    const lang_entry_t & language = languages[k];
+
+                    std::vector<std::string> cultures;
+                    for (auto & entry : april_doc_entries(language.doc))
+                        cultures.push_back(entry.first);
+
+                    std::cout << (k == 0? "\n" : ",\n") << "  {\"name\": " << __json(language.name) << ", \"aliases\": " << __json_array(language.aliases)
+                              << ", \"class\": " << __json(language.class_name) << ", \"source\": " << __json(rows[k].source)
+                              << ", \"summary\": " << __json(rows[k].summary) << ", \"documents\": " << __json_array(cultures) << "}";
+                }
+
+                std::cout << (rows.empty()? "]" : "\n]") << std::endl;
+                return true;
+            }
+
+            size_t w_name = 4, w_aliases = 7, w_source = 6;
+            for (const row_t & row : rows)
+            {
+                w_name = std::max(w_name, __length_of(row.name));
+                w_aliases = std::max(w_aliases, __length_of(row.aliases));
+                w_source = std::max(w_source, __length_of(row.source));
+            }
+
+            std::cout << __pad("NAME", w_name) << "  " << __pad("ALIASES", w_aliases) << "  " << __pad("SOURCE", w_source) << "  SUMMARY" << "\n";
+
+            for (const row_t & row : rows)
+            {
+                std::string summary = row.summary;
+                if (__length_of(summary) > 90)
+                    summary = __left_of(summary, 87) + "...";
+
+                std::cout << __pad(row.name, w_name) << "  " << __pad(row.aliases, w_aliases) << "  " << __pad(row.source, w_source) << "  " << summary << "\n";
+            }
+
+            std::cout.flush();
+            return true;
+        }
+
+        bool __do_info(const lang_entry_t & language, const lang_request_t & request)
+        {
+            auto items = __info_items(language.info);
+            auto entries = april_doc_entries(language.doc);
+
+            if (request.format == "json")
+            {
+                std::cout << "{\"name\": " << __json(language.name) << ", \"aliases\": " << __json_array(language.aliases) << ", \"class\": " << __json(language.class_name)
+                          << ", \"source\": " << __json(language.source) << ", \"info\": {";
+
+                for (size_t k = 0; k < items.size(); k++)
+                    std::cout << (k == 0? "" : ", ") << __json(items[k].first) << ": " << __json(items[k].second);
+
+                std::vector<std::string> cultures;
+                for (auto & entry : entries)
+                    cultures.push_back(entry.first);
+
+                std::cout << "}, \"documents\": " << __json_array(cultures) << "}" << std::endl;
+                return true;
+            }
+
+            auto line = [](const std::string & label, const std::string & value) {
+                std::cout << "  " << __pad(label + ":", 14) << value << "\n";
+            };
+
+            std::cout << __display_name(language) << "\n";
+            line("full name", language.class_name);
+
+            if (!language.aliases.empty())
+                line("aliases", __join(language.aliases, ", "));
+
+            line("source", language.source);
+
+            // The known keys first, in their order; then the others.
+            static const char * known[] = { "author", "copyright", "url", "version", "description", "usage" };
+            std::vector<bool> shown(items.size(), false);
+
+            for (const char * key : known)
+            {
+                for (size_t k = 0; k < items.size(); k++)
+                {
+                    if (items[k].first == key)
+                    {
+                        line(items[k].first, items[k].second);
+                        shown[k] = true;
+                    }
+                }
+            }
+
+            for (size_t k = 0; k < items.size(); k++)
+            {
+                if (!shown[k])
+                    line(items[k].first, items[k].second);
+            }
+
+            if (!entries.empty())
+            {
+                std::vector<std::string> cultures;
+                for (auto & entry : entries)
+                    cultures.push_back(entry.first.empty()? std::string("-") : entry.first);
+
+                line("documents", __join(cultures, ", ") + "   (april lang document " + __display_name(language) + ")");
+            }
+
+            std::cout.flush();
+            return true;
+        }
+
+        bool __do_document(const lang_entry_t & language, const lang_request_t & request, const lang_document_reader_t & reader)
+        {
+            std::vector<std::string> wanted;
+            if (!request.culture.empty())
+                wanted.push_back(__culture_of(request.culture));
+            else
+                wanted = __system_cultures();
+
+            __document_t document;
+            std::string error;
+            if (!__read_document(language, wanted, reader, document, error))
+            {
+                __error(error);
+                return false;
+            }
+
+            if (!request.culture.empty() && !document.exact)
+                std::cerr << "note: no document in '" << request.culture << "' (it has: " << __join(document.available, ", ") << "), the document '"
+                          << (document.culture.empty()? std::string("-") : document.culture) << "' is shown" << std::endl;
+
+            std::vector<std::string> lines = __lines_of(document.text);
+            std::vector<__heading_t> headings = __headings_of(lines);
+
+            if (request.list)
+            {
+                if (request.format == "json")
+                {
+                    std::cout << "{\"language\": " << __json(__display_name(language)) << ", \"culture\": " << __json(document.culture) << ", \"documents\": "
+                              << __json_array(document.available) << ", \"sections\": [";
+
+                    for (size_t k = 0; k < headings.size(); k++)
+                        std::cout << (k == 0? "" : ", ") << "{\"id\": " << __json(headings[k].id) << ", \"title\": " << __json(headings[k].title)
+                                  << ", \"level\": " << headings[k].level << "}";
+
+                    std::cout << "]}" << std::endl;
+                    return true;
+                }
+
+                std::cout << "documents: " << __join(document.available, ", ") << "   (shown: " << (document.culture.empty()? std::string("-") : document.culture) << ")\n";
+                std::cout << "sections:\n";
+
+                for (const __heading_t & heading : headings)
+                    std::cout << "  " << std::string((size_t)(heading.level - 1) * 2, ' ') << __pad(heading.id.empty()? std::string("-") : heading.id, 14) << heading.title << "\n";
+
+                std::cout.flush();
+                return true;
+            }
+
+            size_t from = 0, to = lines.size();
+
+            if (!request.section.empty())
+            {
+                const __heading_t * found = nullptr;
+                std::string wanted_section = __lower(request.section);
+
+                for (const __heading_t & heading : headings)
+                {
+                    if (!heading.id.empty() && __lower(heading.id) == wanted_section)
+                    {
+                        found = &heading;
+                        break;
+                    }
+                }
+
+                // Else the title: the same, or the start of it.
+                for (int pass = 0; found == nullptr && pass < 2; pass++)
+                {
+                    for (const __heading_t & heading : headings)
+                    {
+                        std::string title = __lower(heading.title);
+                        if (pass == 0? title == wanted_section : __starts_with(title, wanted_section.c_str()))
+                        {
+                            found = &heading;
+                            break;
+                        }
+                    }
+                }
+
+                if (found == nullptr)
+                {
+                    std::string ids;
+                    for (const __heading_t & heading : headings)
+                    {
+                        if (!heading.id.empty())
+                            ids += (ids.empty()? "" : ", ") + heading.id;
+                    }
+
+                    __error("the document has no section '" + request.section + "'" + (ids.empty()? std::string() : "; the sections: " + ids));
+                    return false;
+                }
+
+                from = found->line;
+                to = found->end;
+            }
+
+            std::string text = __show_lines(lines, from, to);
+
+            if (request.format == "json")
+            {
+                std::cout << "{\"language\": " << __json(__display_name(language)) << ", \"culture\": " << __json(document.culture) << ", \"resource\": "
+                          << __json(document.resource) << ", \"text\": " << __json(text) << "}" << std::endl;
+            }
+            else
+            {
+                std::cout << text;
+            }
+
+            std::cout.flush();
+            return true;
+        }
+
+    }   // namespace
+
+    ////////// ////////// ////////// ////////// //////////
+    // The parts that are open.
+
+    std::vector<std::pair<std::string, std::string>> april_doc_entries(const std::string & doc)
+    {
+        std::vector<std::pair<std::string, std::string>> entries;
+        size_t start = 0;
+
+        while (start <= doc.size())
+        {
+            size_t end = doc.find(';', start);
+            if (end >= __none)
+                end = doc.size();
+
+            std::string item = __trim(doc.substr(start, end - start));
+            if (!item.empty())
+            {
+                size_t eq = item.find('=');
+                if (eq >= __none)
+                    entries.push_back({ std::string(), item });
+                else
+                    entries.push_back({ __culture_of(item.substr(0, eq)), __trim(item.substr(eq + 1)) });
+            }
+
+            start = end + 1;
+        }
+
+        return entries;
+    }
+
+    int april_doc_choose(const std::vector<std::pair<std::string, std::string>> & entries, const std::vector<std::string> & wanted, bool & exact)
+    {
+        exact = false;
+        if (entries.empty())
+            return -1;
+
+        for (const std::string & wish : wanted)
+        {
+            std::string language = wish.substr(0, wish.find('-'));
+
+            // The same; the language of a culture (zh-cn: zh); a culture of the language (zh: zh-cn).
+            for (int rank = 0; rank < 3; rank++)
+            {
+                for (size_t k = 0; k < entries.size(); k++)
+                {
+                    const std::string & culture = entries[k].first;
+                    if (culture.empty())
+                        continue;
+
+                    bool match = rank == 0? culture == wish
+                               : rank == 1? culture == language && wish != language
+                               : wish.find('-') >= __none && __starts_with(culture, (wish + "-").c_str());
+
+                    if (match)
+                    {
+                        exact = true;
+                        return (int)k;
+                    }
+                }
+            }
+        }
+
+        // The document that has no language, else English, else the first.
+        for (size_t k = 0; k < entries.size(); k++)
+        {
+            if (entries[k].first.empty())
+                return (int)k;
+        }
+
+        for (size_t k = 0; k < entries.size(); k++)
+        {
+            if (entries[k].first == "en")
+                return (int)k;
+        }
+
+        return 0;
+    }
+
+    std::string april_doc_summary(const std::string & text)
+    {
+        std::string summary;
+        bool comment = false, fenced = false;
+
+        for (const std::string & raw : __lines_of(text))
+        {
+            std::string line = __trim(raw);
+
+            if (comment)
+            {
+                comment = line.find("-->") >= __none;
+                continue;
+            }
+
+            if (__starts_with(line, "<!--"))
+            {
+                comment = line.find("-->") >= __none;
+                continue;
+            }
+
+            if (__is_fence(line))
+            {
+                fenced = !fenced;
+                if (!summary.empty())
+                    break;
+
+                continue;
+            }
+
+            if (fenced)
+                continue;
+
+            if (line.empty() || line[0] == '#' || __starts_with(line, "---") || __starts_with(line, "===") || line[0] == '|' || line[0] == '>')
+            {
+                if (!summary.empty())
+                    break;
+
+                continue;
+            }
+
+            summary += (summary.empty()? "" : " ") + line;
+        }
+
+        return summary;
+    }
+
+    const lang_entry_t * april_lang_find(const std::vector<lang_entry_t> & languages, const std::string & name)
+    {
+        return __find(languages, name);
+    }
+
+    const lang_entry_t * april_lang_pick(const std::vector<lang_entry_t> & languages, const std::string & name)
+    {
+        __prepare_output();
+
+        const lang_entry_t * language = __find(languages, name);
+        if (language == nullptr)
+        {
+            std::string names;
+            for (const lang_entry_t & entry : languages)
+                names += (names.empty()? "" : ", ") + __display_name(entry);
+
+            __error("there is no language '" + name + "'; the languages: " + names);
+        }
+
+        return language;
+    }
+
+    std::string april_lang_word(const lang_entry_t & language)
+    {
+        if (!language.name.empty())
+            return language.name;
+
+        return language.aliases.empty()? language.class_name : language.aliases[0];
+    }
+
+    std::vector<lang_entry_t> april_builtin_languages()
+    {
+        auto make = [](const char * name, std::vector<std::string> aliases, const char * class_name, const char * description) {
+            lang_entry_t language;
+            language.name = name;
+            language.aliases = aliases;
+            language.class_name = class_name;
+            language.source = "built-in";
+            language.info = std::string("<info><description>") + description + "</description></info>";
+            return language;
+        };
+
+        std::vector<lang_entry_t> languages;
+        languages.push_back(make("dialect", { }, "System.Compiler.Languages.Dialect", "The text of a language that is written in a few lines (a .dialect file)."));
+        languages.push_back(make("lq", { "linq" }, "System.Compiler.Languages.Linq", "Queries over collections (from ... where ... select ...)."));
+        languages.push_back(make("lm", { "loom" }, "System.Compiler.Languages.Loom", "Parallel computing: pipelines, groups and reductions over collections."));
+        languages.push_back(make("c", { }, "System.Compiler.Languages.C", "C code in a block of C#."));
+        return languages;
+    }
+
+    bool april_lang_run(const lang_request_t & request, const std::vector<lang_entry_t> & languages, const lang_document_reader_t & reader)
+    {
+        __prepare_output();
+
+        if (request.format != "md" && request.format != "json")
+        {
+            __error("--format is md or json");
+            return false;
+        }
+
+        if (request.action == "list")
+            return __do_list(languages, request, reader);
+
+        const lang_entry_t * language = __find(languages, request.name);
+        if (language == nullptr)
+        {
+            std::string names;
+            for (const lang_entry_t & entry : languages)
+                names += (names.empty()? "" : ", ") + __display_name(entry);
+
+            __error("there is no language '" + request.name + "'; the languages: " + names);
+            return false;
+        }
+
+        if (request.action == "info")
+            return __do_info(*language, request);
+
+        return __do_document(*language, request, reader);
+    }
+
+}   // namespace X_ROOT_NS::modules::april

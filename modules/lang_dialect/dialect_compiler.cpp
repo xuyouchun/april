@@ -243,6 +243,8 @@ namespace X_ROOT_NS::modules::lang_dialect {
             std::vector<string_t>           __aliases;
             std::vector<size_t>             __alias_offsets;
             std::vector<std::pair<string_t, string_t>> __info;
+            std::vector<std::pair<string_t, string_t>> __docs;      // The documents: the language (empty: none) and the name of the resource.
+            bool                            __has_doc = false;
             bool                            __has_tokens = false;
             string_t                        __lexicon;
             size_t                          __lexicon_offset = 0;
@@ -497,6 +499,43 @@ namespace X_ROOT_NS::modules::lang_dialect {
                 return block.length() >= 2? block.substr(1, block.length() - 2) : string_t();
             }
 
+            // A document of the language: the language (an identifier or a string) and the string of the name of its resource.
+            void __add_doc(const string_t & key, const __el_t & key_element, const __el_t & name_element)
+            {
+                string_t language = key;
+                if (!language.empty() && language[0] == _T('"'))
+                    language = __unquote(language);
+
+                string_t name = __unquote(name_element.text);
+
+                // The language is a culture: en, zh, zh-CN (letters, and digits after the first word, separated by -).
+                bool right = true;
+                for (size_t k = 0; k < language.length(); k++)
+                {
+                    char_t c = language[k];
+                    bool letter = (c >= _T('a') && c <= _T('z')) || (c >= _T('A') && c <= _T('Z'));
+                    bool digit = c >= _T('0') && c <= _T('9');
+
+                    if (!(letter || (k > 0 && (digit || (c == _T('-') && k + 1 < language.length() && language[k - 1] != _T('-'))))))
+                        right = false;
+                }
+
+                if (!right)
+                    __error(key_element.offset, _T("the language of a document is a culture: en, zh, zh-CN"));
+
+                if (name.empty() || name.find(_T(';')) < (size_t)0x7FFFFFFF || name.find(_T('=')) < (size_t)0x7FFFFFFF)
+                    __error(name_element.offset, _T("the name of the resource of a document is not empty, and it has no ; or ="));
+
+                for (auto & item : __docs)
+                {
+                    if (item.first == language)
+                        __error(key_element.offset, language.empty()? string_t(_T("the document is told twice"))
+                                                                    : string_t(_T("the document of the language '")) + language + _T("' is told twice"));
+                }
+
+                __docs.push_back({ language, name });
+            }
+
             void __read_member(const apl_syntax_t & node)
             {
                 const std::vector<__el_t> & els = node.elements;
@@ -533,6 +572,26 @@ namespace X_ROOT_NS::modules::lang_dialect {
                             continue;
 
                         __info.push_back({ e.node->elements[0].text, __unquote(e.node->elements[1].text) });
+                    }
+                }
+                else if (node.rule == _T("doc"))
+                {
+                    if (__has_doc)
+                        __error(start, _T("doc is told twice"));
+
+                    __has_doc = true;
+
+                    if (els.size() >= 2 && __is_token(els[1], _T("string")))
+                    {
+                        __add_doc(string_t(), els[1], els[1]);
+                    }
+                    else
+                    {
+                        for (const __el_t & e : els)
+                        {
+                            if (__is_node(e, _T("doc_item")) && e.node->elements.size() >= 2)
+                                __add_doc(e.node->elements[0].text, e.node->elements[0], e.node->elements[1]);
+                        }
                     }
                 }
                 else if (node.rule == _T("tokens"))
@@ -1431,6 +1490,15 @@ namespace X_ROOT_NS::modules::lang_dialect {
 
                     info += _T("</info>");
                     attribute += _T(", Info = ") + __cs_literal(info);
+                }
+
+                if (!__docs.empty())
+                {
+                    string_t doc;
+                    for (auto & item : __docs)
+                        doc += (doc.empty()? string_t() : string_t(_T(";"))) + (item.first.empty()? string_t() : item.first + _T("=")) + item.second;
+
+                    attribute += _T(", Doc = ") + __cs_literal(doc);
                 }
 
                 attribute += _T(")]");

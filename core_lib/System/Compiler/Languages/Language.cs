@@ -36,6 +36,10 @@ public class LanguageAttribute : Attribute
     // The details, as XML: <info><author/><copyright/><url/><version/><description/><usage/></info>.
     public String Info;
 
+    // The documents of the language (text of Markdown, embedded in the assembly as resources): the language of each (a culture: en, zh, zh-CN) and the name of its
+    // resource, as "en=Sci.en.md;zh=Sci.zh.md". The first is the default; "Sci.md" (no culture) is a document that has no language. See docs/language-docs.md.
+    public String Doc;
+
     public LanguageAttribute(String name) { Name = name; }
 }
 

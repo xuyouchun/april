@@ -5,6 +5,7 @@
 #include <lang_tree.h>
 #include <lang_host.h>
 #include <lang_lexicon.h>
+#include "lang_cli.h"
 
 #include <algorithm>
 #include <chrono>
@@ -258,6 +259,13 @@ namespace X_ROOT_NS::modules::april {
     // Compiles.
     bool april_xcompiler_t::compile()
     {
+        // The directory of the output (-o) is made when it is not there.
+        if (!__options.output_path.empty())
+        {
+            std::error_code ec;
+            std::filesystem::create_directories(std::filesystem::path(__options.output_path), ec);
+        }
+
         if (!__compile_type(__prepare()))
             return false;
 
@@ -869,6 +877,365 @@ namespace X_ROOT_NS::modules::april {
 
         std::cout.flush();
         return true;
+    }
+
+    // Sets (or, with a null value, removes) a variable of the environment.
+    static void __set_environment(const char * name, const char * value)
+    {
+    #ifdef _WIN32
+        _putenv_s(name, value == nullptr? "" : value);
+    #else
+        if (value == nullptr)
+            unsetenv(name);
+        else
+            setenv(name, value, 1);
+    #endif
+    }
+
+    // The directory of a probe that is removed when the process ends (the program that eval runs can exit it).
+    static std::filesystem::path __probe_directory;
+
+    static void __remove_probe_directory()
+    {
+        std::error_code ec;
+        if (!__probe_directory.empty())
+            std::filesystem::remove_all(__probe_directory, ec);
+    }
+
+    // The text of a token for one line: the characters that are not shown are written as escapes.
+    static std::string __token_text(const std::string & text)
+    {
+        std::string result;
+        for (char c : text)
+        {
+            switch (c)
+            {
+                case '\n': result += "\\n"; break;
+                case '\r': result += "\\r"; break;
+                case '\t': result += "\\t"; break;
+                default:   result.push_back(c); break;
+            }
+        }
+
+        return result;
+    }
+
+    // april lang tokens: the tokens that the lexicon of a language reads from a code, as `kind 'text' line:column`. `handled` is false when the language has no lexicon of its own
+    // (it reads the tokens of C#): then the tokens are those that the compiler gives to its pattern.
+    static bool __lang_tokens(core::apl_language_host_t & host, int index, const string_t & code, bool & handled)
+    {
+        handled = false;
+
+        string_t pattern, lexicon_text;
+        core::apl_error_t error;
+
+        if (!host.get_pattern(index, pattern, error) || !host.get_lexicon(index, lexicon_text, error) || lexicon_text.empty())
+            return true;
+
+        lang_apl::apl_pattern_info_t info;
+        lang_apl::scan_apl_pattern(pattern, info);
+
+        compile::lexicon_error_t lexicon_error;
+        auto lexicon = compile::lexicon_t::parse(lexicon_text, info.literals, lexicon_error);
+
+        if (lexicon == nullptr)
+        {
+            handled = true;
+            std::cerr << "error: the lexicon of the language: " << lexicon_error.line << ":" << lexicon_error.column << " " << april_to_utf8(lexicon_error.message) << std::endl;
+            return false;
+        }
+
+        if (lexicon->is_base())
+            return true;
+
+        handled = true;
+
+        std::vector<compile::lexicon_token_t> tokens;
+        bool ok = lexicon->tokenize(code.c_str(), code.length(), tokens, lexicon_error);
+
+        for (const compile::lexicon_token_t & token : tokens)
+        {
+            std::cout << april_to_utf8(lexicon->kinds()[token.kind]) << " '" << __token_text(april_to_utf8(string_t(code, token.begin, token.length))) << "' "
+                      << token.line << ":" << token.column << "\n";
+        }
+
+        std::cout.flush();
+
+        if (!ok)
+            std::cerr << "error: " << lexicon_error.line << ":" << lexicon_error.column << " " << april_to_utf8(lexicon_error.message) << std::endl;
+
+        return ok;
+    }
+
+    // april lang: the languages that the files have (the sources and the projects are built, the libraries are loaded), or those of the libraries that are next to System.apl.
+    bool april_xcompiler_t::lang(const std::string & action, const std::string & name, const std::string & culture, const std::string & section,
+                                 const std::string & format, bool list, const std::string & code, bool statement,
+                                 const std::string & prelude)
+    {
+        // The files: when all of them are assemblies, they are loaded as they are (there is nothing to build); no file: the libraries next to System.apl (System.*.apl).
+        int file_count = 0, assembly_count = 0;
+        std::vector<__path_t> assemblies;
+
+        __each_files([&](const __path_t & path) {
+            file_count++;
+
+            if (file_type_of(path) == compile_file_type_t::assembly)
+            {
+                assembly_count++;
+                assemblies.push_back(path);
+            }
+        });
+
+        __build_t build;
+
+        if (file_count == 0 || file_count == assembly_count)
+        {
+            build.main = lib::path_t(find_system_assembly().string());
+
+            if (file_count == 0)
+            {
+                std::error_code ec;
+                for (const auto & entry : std::filesystem::directory_iterator(find_system_assembly().parent_path(), ec))
+                {
+                    std::string file = entry.path().filename().string();
+                    std::string extension = std::string(".") + string_convert<char_t, char>(april_file_ext);
+
+                    if (entry.is_regular_file(ec) && file.compare(0, 7, "System.") == 0 && file != "System.apl"
+                            && file.size() > extension.size() && file.compare(file.size() - extension.size(), extension.size(), extension) == 0)
+                    {
+                        assemblies.push_back(lib::path_t(entry.path().string()));
+                    }
+                }
+
+                std::sort(assemblies.begin(), assemblies.end());
+            }
+
+            for (const __path_t & path : assemblies)
+            {
+                if (__get_assembly_name(path) != _T("System"))
+                    build.assemblies.push_back(std::make_pair(__get_assembly_name(path), path));
+            }
+
+            // A library is the main assembly of the host (System has no language, and the host needs one that is not the core library); System is its reference.
+            if (!build.assemblies.empty())
+            {
+                build.assemblies.push_back(std::make_pair(string_t(_T("System")), build.main));
+                build.main = build.assemblies.front().second;
+            }
+        }
+        else if (!__prepare_build(build))
+        {
+            return false;
+        }
+
+        // Without a library there is nothing to run: only the languages of the compiler.
+        bool has_host = !build.assemblies.empty();
+
+        std::unique_ptr<__rt_assembly_provider_t> provider;
+        std::unique_ptr<rt_context_t> rt_ctx_holder;
+        std::unique_ptr<core::apl_language_host_t> host;
+
+        std::vector<core::apl_language_t> found;
+        core::apl_error_t error;
+
+        if (has_host)
+        {
+            provider.reset(new __rt_assembly_provider_t(build.main));
+            for (auto & assembly : build.assemblies)
+                provider->append(assembly.first, assembly.second);
+
+            rt_ctx_holder.reset(new rt_context_t(&__xheap, create_gc_heap(&__xheap), provider.get()));
+            rt_context_t & rt_ctx = *rt_ctx_holder;
+
+            // The libraries are loaded, the ones that the program does not use too: their languages are found.
+            rt_ctx.assemblies.load_main_assembly();
+            for (auto & assembly : build.assemblies)
+            {
+                // (The main assembly is loaded: it is a second copy, if it is loaded by its name too.)
+                if (assembly.second != build.main)
+                    rt_ctx.assemblies.load_assembly(_T(""), assembly.first);
+            }
+
+            host.reset(exec::create_language_host(rt_ctx));
+
+            if (!host->discover(found, error))
+            {
+                std::cerr << "error: " << string_convert<char_t, char>(error.message) << std::endl;
+                return false;
+            }
+        }
+
+        std::vector<lang_entry_t> languages = april_builtin_languages();
+
+        for (core::apl_language_t & language : found)
+        {
+            lang_entry_t entry;
+            entry.name = april_to_utf8(language.name);
+            entry.class_name = april_to_utf8(language.class_name);
+            entry.source = april_to_utf8(language.assembly);
+            entry.info = april_to_utf8(language.info);
+            entry.doc = april_to_utf8(language.doc);
+            entry.host_index = language.index;
+
+            // The aliases: separated by a comma or a space.
+            std::string aliases = april_to_utf8(language.aliases), word;
+            for (char c : aliases + ",")
+            {
+                if (c == ',' || c == ' ')
+                {
+                    if (!word.empty())
+                        entry.aliases.push_back(word);
+
+                    word.clear();
+                }
+                else
+                {
+                    word.push_back(c);
+                }
+            }
+
+            languages.push_back(entry);
+        }
+
+        // translate, eval, tokens: a program that has the block is compiled by the compiler, which says what it makes of the block (APRIL_DUMP_LANG, the hooks in
+        // analyze_tree.cpp and apl_service.cpp), or runs it.
+        if (action == "translate" || action == "eval" || action == "tokens")
+        {
+            const lang_entry_t * entry = april_lang_pick(languages, name);
+            if (entry == nullptr)
+                return false;
+
+            if (action == "tokens" && host != nullptr && entry->host_index >= 0)
+            {
+                bool handled = false;
+                bool ok = __lang_tokens(*host, entry->host_index, string_convert<char, char_t>(code), handled);
+
+                if (handled)
+                    return ok;
+            }
+
+            // The languages of the compiler do not give their text or their tokens (only their value is run).
+            if (action != "eval" && entry->host_index < 0)
+            {
+                std::cerr << "error: the " << (action == "tokens"? "tokens" : "translation") << " of the language '" << name
+                          << "' cannot be shown: it is a language of the compiler, only eval can be used" << std::endl;
+                return false;
+            }
+
+            // The host and its libraries are not needed any more (there is one session of the interpreter at a time).
+            host.reset();
+            rt_ctx_holder.reset();
+            provider.reset();
+
+            // The program: a method that has the block.
+            std::string text = "import System;\n";
+            std::string ns;
+
+            if (entry->host_index >= 0)
+            {
+                if (!entry->source.empty())
+                    text += "import " + entry->source + ";\n";
+
+                size_t dot = entry->class_name.rfind('.');
+                if (dot < 0x7FFFFFFF && dot > 0)
+                    ns = entry->class_name.substr(0, dot);
+            }
+
+            text += "using System;\n";
+            if (!ns.empty())
+                text += "using " + ns + ";\n";
+
+            std::string block = "<%" + april_lang_word(*entry) + " " + code + " %>";
+            text += "class LangProbe\n{\n    [EntryPoint]\n    public static void Main()\n    {\n";
+
+            if (!prelude.empty())
+                text += "        " + prelude + "\n";
+
+            text += "        ";
+
+            if (action == "eval")
+                text += statement? block + ";\n" : "Console.WriteLine(" + block + ");\n";
+            else
+                text += "var value = " + block + ";\n";
+
+            text += "    }\n}\n";
+
+            std::error_code ec;
+            fs::path directory = fs::temp_directory_path(ec) / ("april-lang-" + std::to_string(
+                (unsigned long long)std::chrono::steady_clock::now().time_since_epoch().count()
+            ));
+
+            fs::create_directories(directory, ec);
+            if (ec)
+                throw _ED(__e_t::cache_directory_failed, directory.wstring());
+
+            __probe_directory = directory;
+            std::atexit(__remove_probe_directory);
+
+            fs::path probe = directory / "probe.cs";
+            {
+                std::ofstream out(probe.string(), std::ios::binary);
+                out << text;
+            }
+
+            // The program is made by a process of its own (there is one session of the interpreter in a process: a second one after the host of the
+            // languages was not stable).
+            std::vector<std::string> command = { native::executable_path(), action == "eval"? "run" : "check" };
+
+            if (action == "eval")
+                command.push_back("--interpret");
+
+            command.push_back(probe.string());
+
+            for (auto & assembly : build.assemblies)
+            {
+                if (assembly.first != _T("System"))
+                    command.push_back(assembly.second.string());
+            }
+
+            if (action == "eval")
+            {
+                // The builds are made in the directory of the probe: the cache of the user is not used.
+                __set_environment("APRIL_CACHE", (directory / "cache").string().c_str());
+            }
+            else
+            {
+                __set_environment("APRIL_DUMP_LANG", action.c_str());
+            }
+
+            int exit_code = native::run_process(command);
+
+            // The exit code of the program is the one of the command.
+            if (exit_code != 0)
+                std::exit(exit_code);
+
+            return true;
+        }
+
+        lang_request_t request;
+        request.action = action;
+        request.name = name;
+        request.culture = culture;
+        request.section = section;
+        request.format = format;
+        request.list = list;
+
+        core::apl_language_host_t * host_pointer = host.get();
+        lang_document_reader_t reader = [host_pointer](int index, int entry, std::string & text, std::string & message) {
+            string_t value;
+            core::apl_error_t read_error;
+
+            if (!host_pointer->get_document(index, entry, value, read_error))
+            {
+                message = april_to_utf8(read_error.message);
+                return false;
+            }
+
+            text = april_to_utf8(value);
+            return true;
+        };
+
+        return april_lang_run(request, languages, reader);
     }
 
     // Shows the LLVM IR, the xils, or the metadata.

@@ -1,5 +1,9 @@
 # The language `sci`
 
+> The documentation of the language for its users (the syntax, the values, the operators, the indexes, the statements, the functions, with examples that are run by the tests) is
+> in the resources of the library, in English and Chinese: `april lang document sci` (`--lang zh`, `--section indexing`; docs/lang-command.md). The files are
+> `core_lib/System.ScientificComputing/Language/doc/Scientific.en.md` and `Scientific.zh.md`. This file is the reference of what the language has and of how it is made.
+
 `<%sci ... %>` (also ``sci x and ``science) is a language of System.ScientificComputing: an expression of numbers, vectors and matrices. It is written as a dialect
 (`core_lib/System.ScientificComputing/Language/Scientific.dialect`, docs/dialect.md; its helpers are in `Scientific.cs`, a part of the same class) and it is in the library: `import System.ScientificComputing;` is all that a program
 needs. Its full name is `System.ScientificComputing.Scientific` (`using lang s = System.ScientificComputing.Scientific;`).
@@ -126,4 +130,4 @@ The errors of the code of the block are told at their places: an unknown charact
 
 ## Tests
 
-`test/unittest/core_lib/System.ScientificComputing/sci_language.cs`, `sci_statements.cs`, `sci_functions.cs`, `sci_indexes.cs`, `sci_logical_index.cs`, `sci_lambda_body.cs`, `sci_compare.cs`, `sci_concat.cs`, `sci_complex.cs`, `sci_library.cs`, `sci_numerics.cs`, `sci_sparse.cs` (interpreter and native, run by `test_scientific.py`) and `errors/sci_*.cs`.
+`test/unittest/core_lib/System.ScientificComputing/sci_language.cs`, `sci_statements.cs`, `sci_functions.cs`, `sci_indexes.cs`, `sci_logical_index.cs`, `sci_lambda_body.cs`, `sci_compare.cs`, `sci_concat.cs`, `sci_complex.cs`, `sci_library.cs`, `sci_numerics.cs`, `sci_sparse.cs` (interpreter and native, run by `test_scientific.py`) and `errors/sci_*.cs`; the examples of the documents: `test/unittest/test_lang_docs.py`.

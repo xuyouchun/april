@@ -18,6 +18,7 @@ dialect Calc                                    // Namespace.Class
     name "calc";                                            // the name of the language, and its aliases (none of them is needed)
     alias "cc";
     info { description "Arithmetic with Int64."; }          // optional: <info><description>...</description></info>
+    doc { en "Calc.en.md"; zh "Calc.zh.md"; }               // optional: the documents (resources of the project), one for each language
 
     tokens                                                  // optional, the lexicon (include/modules/lang_lexicon.h); `tokens base csharp;` is the default
     {
@@ -48,6 +49,10 @@ dialect Calc                                    // Namespace.Class
   be told more than once). Neither is needed: a language that has no name is told by its aliases and by its full name (`<%Tools.Plain ... %>`), and one that has
   nothing of them only by its full name. The name and the aliases are used by one language only.
 - **`info { key "text"; ... }`** the details: `<info><key>text</key>...</info>` (author, copyright, url, version, description, usage).
+- **`doc "Name.md";`** or **`doc { en "Name.en.md"; zh "Name.zh.md"; "zh-CN" "Name.zhcn.md"; }`** the documents of the language: the name of the resource that has the
+  text (Markdown) of each language (a culture: `en`, `zh`, `zh-CN`; a word, or a string when it has a `-`). The first is the default; `doc "Name.md";` is a document that has no language.
+  The resources are the files of the `<resources>` of the project (docs/resources.md), with the names that are told here. It makes `Doc = "en=Calc.en.md;zh=Calc.zh.md"` in `LanguageAttribute`;
+  `april lang document calc` shows the text, `april lang list` the first paragraph of it (docs/lang-command.md). A language is told once; a name has no `;` and no `=`.
 - **`tokens { ... }`** the lexicon text as it is (the rules of `lang_lexicon.h`; its errors are told at their lines of the file). Without it the lexer of C# reads the
   code and the names that are not rules are its tokens (`name`, `number`...).
 - **`rule name { alternative; alternative; ... }`** an alternative is a sequence of elements, then `=> action`, then `;`.
@@ -99,7 +104,7 @@ of the file (AP0035) are told with their lines and the text of the file: a name 
 
 ## Limits (v1)
 
-- The words of the language of the dialect are not names: `import using dialect name alias info tokens base csharp code operators over rule root flag left right prefix postfix`
+- The words of the language of the dialect are not names: `import using dialect name alias info doc tokens base csharp code operators over rule root flag left right prefix postfix`
   (a rule or a label cannot be `code` or `root`; `name`, `alias` and `flag` can be the names of tokens and labels, as in `n:name`): the pattern has them as keywords.
 - The action is the text to the next `;` that is not in a text (`"..."`) or a character (`'...'`): a `;` in brackets (a lambda with a body) ends it. A missing `;`
   makes the action take the next lines, and the error is told at the end of the file (`expected "}"`).

@@ -6,7 +6,7 @@
 2707161783 2068313097 3122475824
 True True
 True True True True
-5 4 2 9 4 2 9 5.5
+5 4 2 4.5 4 2 9 4
 True True True [1, 3, 3, 3, 5.5, 5.5, 7, 8]
 True True True True True True
 True True True True True True

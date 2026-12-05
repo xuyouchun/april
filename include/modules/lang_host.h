@@ -23,6 +23,8 @@ namespace X_ROOT_NS::modules::core {
         string_t    name;           // The name: one word of lowercase letters.
         string_t    aliases;        // The abbreviations, as they were written (separated by a comma or a space).
         string_t    info;           // The details, as XML.
+        string_t    assembly;       // The name of the assembly that has it.
+        string_t    doc;            // The documents: "en=Name.en.md;zh=Name.zh.md" (the resources that have the text), or empty.
     };
 
     // The error of a call: the message, and the place in the code of the block (0 when it is not known).
@@ -42,6 +44,9 @@ namespace X_ROOT_NS::modules::core {
         // Finds the languages of the assemblies that are loaded and that were not looked at yet; appends them to the list. False: a language is wrong
         // (its names are not right, it cannot be made ...), see the error.
         virtual bool discover(std::vector<apl_language_t> & languages, apl_error_t & error) = 0;
+
+        // The text of a document of a language: the entry of its `doc` (from 0), read from the resource of the assembly. False: no such entry or resource.
+        virtual bool get_document(int index, int entry, string_t & text, apl_error_t & error) = 0;
 
         // The pattern and the lexicon of a language.
         virtual bool get_pattern(int index, string_t & text, apl_error_t & error) = 0;

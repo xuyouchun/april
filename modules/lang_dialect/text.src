@@ -19,6 +19,10 @@ $alias_def: alias string (, string)* \; ;
 $info_item: ident string \; ;
 $info: info { $info_item* } ;
 
+# doc "Name.md"; or doc { en "Name.en.md"; zh "Name.zh.md"; "zh-CN" "Name.zhcn.md"; } : the documents of the language (resources of the assembly): the language of each, and the name.
+$doc_item: (ident | string) string \; ;
+$doc: doc (string \; | { $doc_item* }) ;
+
 # tokens { ... } : the text of the lexicon (a token of its own), or: tokens base csharp;
 $tokens: tokens (base csharp \; | lexblock) ;
 
@@ -47,7 +51,7 @@ $root: root $alt ;
 $flag: flag $alt ;
 
 # The file.
-$: $header* dialect ident (\. ident)* { ($name_def | $alias_def | $info | $tokens | $code | $operators | $rule | $root | $flag)* } code_end? ;
+$: $header* dialect ident (\. ident)* { ($name_def | $alias_def | $info | $doc | $tokens | $code | $operators | $rule | $root | $flag)* } code_end? ;
 
 //-------- ---------- ---------- ---------- ----------
 __lexicon

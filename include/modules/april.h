@@ -55,6 +55,9 @@ namespace X_ROOT_NS::modules::april {
         // Cache: the builds of the programs that were run.
         cache,
 
+        // Lang: the languages that can be embedded.
+        lang,
+
         // Version.
         version,
 
@@ -323,6 +326,29 @@ namespace X_ROOT_NS::modules::april {
 
         //-------- ---------- ---------- ---------- ----------
 
+        // Lang options: the action (list, info, document), the language, and what the document is asked for.
+        struct lang_options_t : compile_options_t
+        {
+            string_t action;
+            string_t name;
+            string_t culture;               // document: the language of the document (en, zh); empty: the one of the system.
+            string_t section;               // document: only this section.
+            string_t format = _T("md");     // md or json.
+            bool     list = false;          // document: the languages and the sections of the document, not its text.
+
+            // translate, eval, tokens: the code of the block (read from the file of --file, or from the standard input when it is -), and whether it is a statement.
+            string_t code;
+            bool     statement = false;
+            string_t prelude;               // translate, eval: C# statements that come before the block (the variables that it uses).
+
+            // new: the directory where the project is made, the name of the language (empty: the one of the class), and whether files that are there are written again.
+            string_t directory;
+            string_t word;
+            bool     force = false;
+        };
+
+        //-------- ---------- ---------- ---------- ----------
+
         // Cache options: list, path or clean; clean can keep the builds that are newer than some days.
         struct cache_options_t : object_t
         {
@@ -355,7 +381,7 @@ namespace X_ROOT_NS::modules::april {
         X_TO_STRING_IMPL(_T("april_options_t"))
 
     private:
-        unions_t<compile_options_t, run_options_t, dump_options_t, cache_options_t> __unions;
+        unions_t<compile_options_t, run_options_t, dump_options_t, cache_options_t, lang_options_t> __unions;
 
         // Parses running options.
         bool __parse_run(__cmdline_parser_t & parser, int argc, char ** argv);
@@ -367,6 +393,7 @@ namespace X_ROOT_NS::modules::april {
         bool __parse_check(__cmdline_parser_t & parser, int argc, char ** argv);
         bool __parse_dump(__cmdline_parser_t & parser, int argc, char ** argv);
         bool __parse_env(__cmdline_parser_t & parser, int argc, char ** argv);
+        bool __parse_lang(__cmdline_parser_t & parser, int argc, char ** argv);
         bool __parse_cache(__cmdline_parser_t & parser, int argc, char ** argv);
 
         // Takes the options -X name[=value] out of the arguments, and sets what they say. Returns false for a mistake.
@@ -388,7 +415,7 @@ namespace X_ROOT_NS::modules::april {
         void __init_compile_parser(__cmdline_parser_t & parser);
 
         // Reads compile options.
-        bool __read_compile_options(__cmdline_parser_t & parser, compile_options_t & options, size_t skip_words = 0);
+        bool __read_compile_options(__cmdline_parser_t & parser, compile_options_t & options, size_t skip_words = 0, bool no_files_is_ok = false);
 
         // Parses command.
         bool __parse(april_command_t commad, __cmdline_parser_t & parser, int argc, char ** argv);
@@ -430,6 +457,7 @@ namespace X_ROOT_NS::modules::april {
         bool __execute_check(const __t::compile_options_t & options);
         bool __execute_dump(const __t::dump_options_t & options);
         bool __execute_env();
+        bool __execute_lang(const __t::lang_options_t & options);
         bool __execute_cache(const __t::cache_options_t & options);
 
         // Executes helping command.

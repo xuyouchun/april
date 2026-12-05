@@ -4407,6 +4407,16 @@ namespace X_ROOT_NS::modules::compile {
             text = _T("0");
         }
 
+        // APRIL_DUMP_LANG=translate (`april lang translate`): the text is written, and the block is the number 0 (the rest of the program is not a test of it).
+        if (const char * dump = std::getenv("APRIL_DUMP_LANG"))
+        {
+            if (std::string(dump) == "translate" && error.message.empty())
+            {
+                std::cout << string_convert<char_t, char>(text) << std::endl;
+                text = _T("0");
+            }
+        }
+
         // The expression is in brackets: it is an operand of the code that has it.
         auto * generated = compile_context.new_obj<__generated_text_t>(_T("(") + text + _T(")"));
 

@@ -237,12 +237,15 @@ namespace X_ROOT_NS::modules::lang_apl {
             lang_tree_ref_t __token(token_t * token)
             {
                 const code_unit_t & cu = token->code_unit;
-                int32_t offset = (int32_t)(cu.s - __block.s);
+
+                // A token that the compiler inserted to go on after an error (a missing number) is not in the code: it has no text, and its place is the end of the code.
+                bool inside = cu.s != nullptr && cu.length >= 0 && cu.s >= __block.s && cu.s + cu.length <= __block.s + __block.length;
+                int32_t offset = inside? (int32_t)(cu.s - __block.s) : (int32_t)__block.length;
 
                 int32_t line, column;
                 __place(offset, line, column);
 
-                return __builder.add_token(__kind_of(token), cu.s, (size_t)cu.length, line, column, offset);
+                return __builder.add_token(__kind_of(token), inside? cu.s : _T(""), inside? (size_t)cu.length : 0, line, column, offset);
             }
         };
 
@@ -273,9 +276,13 @@ namespace X_ROOT_NS::modules::lang_apl {
                     const code_unit_t & tcu = element.token->code_unit;
                     out.token = true;
                     out.kind = kind_of(element.token);
-                    out.text = string_t(tcu.s, (size_t)tcu.length);
-                    out.offset = (size_t)(tcu.s - block.s);
-                    out.length = (size_t)tcu.length;
+
+                    // A token that the compiler inserted to go on after an error (a missing number) is not in the code: it has no text and no place of its own.
+                    bool inside = tcu.s != nullptr && tcu.length >= 0 && tcu.s >= block.s && tcu.s + tcu.length <= block.s + block.length;
+
+                    out.text = inside? string_t(tcu.s, (size_t)tcu.length) : string_t();
+                    out.offset = inside? (size_t)(tcu.s - block.s) : (size_t)block.length;
+                    out.length = inside? (size_t)tcu.length : 0;
                 }
                 else if (auto * child = dynamic_cast<apl_ast_node_t *>(element.node))
                 {
@@ -444,10 +451,64 @@ namespace X_ROOT_NS::modules::lang_apl {
 
                 if (kind < kinds.size())
                     return __data->lexicon->is_literal((int)kind)? string_t(*token) : kinds[kind];
+
+                // What the lexicon cannot read (the code that follows an error): the kind that is after the last one.
+                if (kind == kinds.size())
+                    return _T("unknown");
             }
 
             return __super_t::get_token_string(token->value);
         };
+
+        // APRIL_DUMP_LANG=tokens (`april lang tokens`): the tokens that the pattern took are written, and the block is the number 0.
+        if (const char * dump = std::getenv("APRIL_DUMP_LANG"))
+        {
+            if (std::string(dump) == "tokens")
+            {
+                string_t problem;
+                std::shared_ptr<apl_syntax_t> syntax = __make_syntax(node, block, kind_of, problem);
+
+                if (!problem.empty())
+                {
+                    error.message = problem;
+                    return false;
+                }
+
+                std::function<void (const apl_syntax_t &)> write = [&](const apl_syntax_t & item) {
+                    for (const apl_syntax_t::element_t & element : item.elements)
+                    {
+                        if (element.node != nullptr)
+                        {
+                            write(*element.node);
+                        }
+                        else if (element.token)
+                        {
+                            // The positions are in the code: the space that tells the language from its code is not part of it.
+                            size_t origin = (block.length > 0 && block.s[0] == _T(' '))? 1 : 0;
+                            int line = 1;
+                            size_t column_start = origin;
+                            for (size_t k = origin; k < element.offset && k < (size_t)block.length; k++)
+                            {
+                                if (block.s[k] == _T('\n'))
+                                {
+                                    line++;
+                                    column_start = k + 1;
+                                }
+                            }
+
+                            std::cout << string_convert<char_t, char>(element.kind) << " '" << string_convert<char_t, char>(element.text) << "' "
+                                      << line << ":" << (element.offset - column_start + 1) << "\n";
+                        }
+                    }
+                };
+
+                write(*syntax);
+                std::cout.flush();
+
+                text = _T("0");
+                return true;
+            }
+        }
 
         // A language that is written in C++ reads the tree itself.
         if (native)

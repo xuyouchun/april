@@ -51,4 +51,18 @@
 
     </files>
 
+    <resources>
+
+        <resource>
+            <path>Language/doc/Scientific.en.md</path>
+            <name>System.ScientificComputing.Scientific.en.md</name>
+        </resource>
+
+        <resource>
+            <path>Language/doc/Scientific.zh.md</path>
+            <name>System.ScientificComputing.Scientific.zh.md</name>
+        </resource>
+
+    </resources>
+
 </project>

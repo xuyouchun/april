@@ -117,6 +117,12 @@ namespace X_ROOT_NS::modules::april {
         // Shows the languages that are written in April: dump languages.
         bool __dump_languages();
 
+        // `april lang`: the action (list, info, document), the name of the language, the language of the document, the section, the format (md, json), and
+        // whether the languages and the sections are wanted, not the text.
+        bool lang(const std::string & action, const std::string & name, const std::string & culture, const std::string & section,
+                  const std::string & format, bool list, const std::string & code = std::string(), bool statement = false,
+                  const std::string & prelude = std::string());
+
         X_TO_STRING_IMPL(_T("april_xcompiler_t"))
 
     private:

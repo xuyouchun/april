@@ -17,7 +17,9 @@ public class Calc : Language
 }
 ```
 
-- `LanguageAttribute(name)`: `Name`, `Aliases` (separated by a comma or a space), `Info` (XML: author, copyright, url, version, description, usage).
+- `LanguageAttribute(name)`: `Name`, `Aliases` (separated by a comma or a space), `Info` (XML: author, copyright, url, version, description, usage), `Doc` (the documents: the
+  language and the resource of each, `"en=Sci.en.md;zh=Sci.zh.md"`, the first is the default; a name with no `=` is a document that has no language. The resources are Markdown
+  texts of the project; `april lang document` shows them, see docs/lang-command.md).
 - `Language`: `GetPattern()` (abstract), `GetLexicon()` (virtual, the default is `"base csharp"`), `Translate(ParseTree)` (abstract). The class needs a constructor without
   parameters.
 - `LanguageException(message[, line, column | node | token])`: an error of the code of a block, shown at its place.
@@ -27,7 +29,7 @@ public class Calc : Language
   (`attribute_ast_node_t::__mark_language_class`, ast.cpp), so it is quick to know that an assembly has languages and which classes are (a program cannot list the
   types of an assembly).
 - `LanguageHost`: static methods that the compiler calls: `Discover(Assembly)` (finds the marks, checks the names, makes the languages), `Count`,
-  `ClassNameOf/NameOf/AliasesOf/InfoOf(index)`, `PatternOf/LexiconOf(index)`, `TranslateWith(index, address, size)`. A call that fails returns null (or -1), and the
+  `ClassNameOf/NameOf/AliasesOf/InfoOf/DocOf(index)`, `DocumentOf(index, entry)` (the text of the resource of an entry of `Doc`, or null), `PatternOf/LexiconOf(index)`, `TranslateWith(index, address, size)`. A call that fails returns null (or -1), and the
   error is asked by `ErrorLine()`, `ErrorColumn()`, `TakeError()`: an exception is not thrown through the compiler.
 
 ## The host (C++)

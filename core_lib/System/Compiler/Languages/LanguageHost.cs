@@ -10,7 +10,9 @@
 
 using Collections;
 using Reflection;
+using Runtime;
 using Runtime.InteropServices;
+using Text;
 
 namespace Compiler.Languages;
 
@@ -28,6 +30,7 @@ public static class LanguageHost
         public String Name;
         public String Aliases;
         public String Info;
+        public String Doc;
     }
 
     private static String __error = "";
@@ -159,6 +162,7 @@ public static class LanguageHost
                 entry.Name = attribute.Name;
                 entry.Aliases = attribute.Aliases == null? "" : attribute.Aliases;
                 entry.Info = attribute.Info == null? "" : attribute.Info;
+                entry.Doc = attribute.Doc == null? "" : attribute.Doc;
 
                 __entries.Add(entry);
                 found++;
@@ -186,6 +190,47 @@ public static class LanguageHost
     public static String AliasesOf(Int32 index) => __entries[index].Aliases;
 
     public static String InfoOf(Int32 index) => __entries[index].Info;
+
+    // The documents of a language (see LanguageAttribute.Doc), and the text of one of them: the resource of the entry (the entries of Doc are
+    // separated by `;`, from 0). Null when the language has no such entry, or the assembly has no such resource.
+    public static String DocOf(Int32 index) => __entries[index].Doc;
+
+    public static String? DocumentOf(Int32 index, Int32 entry)
+    {
+        try
+        {
+            String doc = __entries[index].Doc;
+            Int32 start = 0;
+
+            for (Int32 k = 0; start <= doc.Length; k++)
+            {
+                Int32 end = doc.IndexOf(';', start);
+                if (end < 0)
+                    end = doc.Length;
+
+                if (k == entry)
+                {
+                    String item = doc.Substring(start, end - start).Trim();
+                    Int32 eq = item.IndexOf('=');
+                    String name = eq < 0? item : item.Substring(eq + 1).Trim();
+
+                    if (name.Length == 0 || !Resource.Exists(name))
+                        return null;
+
+                    return Encoding.UTF8.GetString(Resource.GetBytes(name));
+                }
+
+                start = end + 1;
+            }
+
+            return null;
+        }
+        catch (Exception e)
+        {
+            __Fail(e);
+            return null;
+        }
+    }
 
     // The pattern and the lexicon of a language that was found, and the translation of a tree: like the ones of its class (null: see TakeError).
     public static String? PatternOf(Int32 index) => GetPattern(__entries[index].Language);

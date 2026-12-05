@@ -1,6 +1,7 @@
 
 #include <april.h>
 #include <lib.h>
+#include "lang_new.h"
 
 #include <filesystem>
 
@@ -36,6 +37,9 @@ namespace X_ROOT_NS::modules::april {
 
         // Cache command.
         X_C(cache,          _T("cache"))
+
+        // Lang command.
+        X_C(lang,           _T("lang"))
 
         // Help command.
         X_C(help,           _T("help"))
@@ -181,6 +185,7 @@ namespace X_ROOT_NS::modules::april {
         _T("        dump        show the LLVM IR, the xils or the metadata of a program\n")
         _T("        env         show what april finds in the system: libraries, JIT, clang, cache\n")
         _T("        cache       list or clean the builds of the programs that were run\n")
+        _T("        lang        the languages that can be embedded (<%name ... %>): list, info, document, translate, eval, tokens, new\n")
         _T("        version     print April version\n")
         _T("        help        print the help of a command\n")
         _T("\n")
@@ -216,6 +221,9 @@ namespace X_ROOT_NS::modules::april {
 
         if (al::equals(cmd, _T("cache")))
             return april_command_t::cache;
+
+        if (al::equals(cmd, _T("lang")))
+            return april_command_t::lang;
 
         if (al::equals(cmd, _T("version")))
             return april_command_t::version;
@@ -586,6 +594,9 @@ namespace X_ROOT_NS::modules::april {
             case april_command_t::cache:
                 return __parse_cache(parser, argc, argv);
 
+            case april_command_t::lang:
+                return __parse_lang(parser, argc, argv);
+
             case april_command_t::help:
                 return __parse_help(parser, argc, argv);
 
@@ -780,6 +791,166 @@ namespace X_ROOT_NS::modules::april {
         return true;
     }
 
+    // Parses lang command.
+    bool april_options_t::__parse_lang(__cmdline_parser_t & parser, int argc, char ** argv)
+    {
+        __init_compile_parser(parser);
+        parser.add<std::string>("lang", 0, "document: the language of the document (en, zh, zh-CN); default: the one of the system (APRIL_LANG, LANG)", false, "");
+        parser.add<std::string>("section", 0, "document: only this section (its id, or its title; --list tells them)", false, "");
+        parser.add<std::string>("format", 0, "md (default) or json", false, "md");
+        parser.add("list", 0, "document: the languages and the sections of the document, not its text");
+        parser.add<std::string>("file", 0, "translate, eval, tokens: the code is in this file (- is the standard input)", false, "");
+        parser.add("statement", 0, "translate, eval: the block is a statement (<%name code %>;), not an expression");
+        parser.add<std::string>("with", 0, "translate, eval: C# statements before the block (the variables that it uses), e.g. \"Double x = 2;\"", false, "");
+        parser.add<std::string>("dir", 0, "new: the directory where the project is made (default: the current one)", false, "");
+        parser.add<std::string>("name", 0, "new: the name of the language, 1-16 lowercase letters (default: the class in lowercase)", false, "");
+        parser.add("force", 0, "new: write the files that are there again");
+        parser.footer("new <Namespace.Class> [--dir d] | list [files ...] | info <language> [files ...] | document <language> [files ...] | translate|eval|tokens <language> <code> [files ...]");
+
+        if (argc == 0)
+            return true;
+
+        if (!__check_parse(parser, argc, argv))
+            return false;
+
+        std::string action = parser.rest().empty()? std::string("list") : parser.rest()[0];
+        if (action != "list" && action != "info" && action != "document" && action != "translate" && action != "eval" && action != "tokens" && action != "new")
+        {
+            __report_usage_error(_T("the action of lang is list, info, document, translate, eval, tokens or new"));
+            exit_code = exit_usage;
+            return false;
+        }
+
+        size_t skip = 1;
+        std::string name;
+
+        if (action != "list")
+        {
+            if (parser.rest().size() < 2)
+            {
+                __report_usage_error(_F(_T("the language is missing: april lang %1% <language>"), string_convert<char, char_t>(action)));
+                exit_code = exit_usage;
+                return false;
+            }
+
+            name = parser.rest()[1];
+            skip = 2;
+        }
+
+        // The code of a block: the next word, or a file.
+        bool is_code = action == "translate" || action == "eval" || action == "tokens";
+        std::string code;
+
+        if (is_code)
+        {
+            std::string file = parser.get<std::string>("file");
+
+            if (!file.empty())
+            {
+                std::ifstream in;
+                std::istream * source = &std::cin;
+
+                if (file != "-")
+                {
+                    in.open(std::filesystem::path(file), std::ios::binary);
+                    if (!in)
+                    {
+                        __report_usage_error(_F(_T("cannot read the file '%1%'"), string_convert<char, char_t>(file)));
+                        exit_code = exit_usage;
+                        return false;
+                    }
+
+                    source = &in;
+                }
+
+                code.assign(std::istreambuf_iterator<char>(*source), std::istreambuf_iterator<char>());
+            }
+            else
+            {
+                if (parser.rest().size() < 3)
+                {
+                    __report_usage_error(_F(_T("the code is missing: april lang %1% <language> <code>, or --file <file>"), string_convert<char, char_t>(action)));
+                    exit_code = exit_usage;
+                    return false;
+                }
+
+                code = parser.rest()[2];
+                skip = 3;
+            }
+        }
+        else if (parser.exist("file") || parser.exist("statement") || parser.exist("with"))
+        {
+            __report_usage_error(_T("--file, --statement and --with are for translate, eval and tokens"));
+            exit_code = exit_usage;
+            return false;
+        }
+
+        if ((parser.exist("statement") || parser.exist("with")) && action == "tokens")
+        {
+            __report_usage_error(_T("--statement and --with are for translate and eval"));
+            exit_code = exit_usage;
+            return false;
+        }
+
+        if (action == "new")
+        {
+            if (parser.rest().size() > 2)
+            {
+                __report_usage_error(_T("lang new makes one language: april lang new <Namespace.Class>"));
+                exit_code = exit_usage;
+                return false;
+            }
+        }
+        else if (parser.exist("dir") || parser.exist("name") || parser.exist("force"))
+        {
+            __report_usage_error(_T("--dir, --name and --force are for new"));
+            exit_code = exit_usage;
+            return false;
+        }
+
+        std::string format = parser.get<std::string>("format");
+        if (format != "md" && format != "json")
+        {
+            __report_usage_error(_T("--format is md or json"));
+            exit_code = exit_usage;
+            return false;
+        }
+
+        if (action != "document" && (parser.exist("lang") || parser.exist("section") || parser.exist("list")))
+        {
+            if (!(action == "list" && parser.exist("lang") && !parser.exist("section") && !parser.exist("list")))
+            {
+                __report_usage_error(_T("--lang, --section and --list are for document (list takes --lang, for the summaries)"));
+                exit_code = exit_usage;
+                return false;
+            }
+        }
+
+        if (parser.exist("list") && parser.exist("section"))
+        {
+            __report_usage_error(_T("--list and --section cannot be used together"));
+            exit_code = exit_usage;
+            return false;
+        }
+
+        lang_options_t & options = init_options<lang_options_t>();
+        options.action  = string_convert<char, char_t>(action);
+        options.name    = string_convert<char, char_t>(name);
+        options.culture = string_convert<char, char_t>(parser.get<std::string>("lang"));
+        options.section = string_convert<char, char_t>(parser.get<std::string>("section"));
+        options.format  = string_convert<char, char_t>(format);
+        options.list    = parser.exist("list");
+        options.code    = string_convert<char, char_t>(code);
+        options.statement = parser.exist("statement");
+        options.prelude = string_convert<char, char_t>(parser.get<std::string>("with"));
+        options.directory = string_convert<char, char_t>(parser.get<std::string>("dir"));
+        options.word    = string_convert<char, char_t>(parser.get<std::string>("name"));
+        options.force   = parser.exist("force");
+
+        // No file: the libraries that are next to System.apl.
+        return __read_compile_options(parser, options, skip, true);
+    }
+
     // Parses helping command.
     bool april_options_t::__parse_help(__cmdline_parser_t & parser, int argc, char ** argv)
     {
@@ -852,7 +1023,7 @@ namespace X_ROOT_NS::modules::april {
 
     // Reads compile options.
     bool april_options_t::__read_compile_options(__cmdline_parser_t & parser,
-                                                compile_options_t & options, size_t skip_words)
+                                                compile_options_t & options, size_t skip_words, bool no_files_is_ok)
     {
         {
             std::vector<std::string> words = parser.rest();
@@ -908,7 +1079,7 @@ namespace X_ROOT_NS::modules::april {
         }
 
         // No file: the solution or the project of the current directory.
-        if (options.files.empty())
+        if (options.files.empty() && !no_files_is_ok)
         {
             std::vector<std::string> solutions, projects;
             std::error_code ec;
@@ -994,6 +1165,9 @@ namespace X_ROOT_NS::modules::april {
             case april_command_t::cache:
                 return __execute_cache(__options.get<__t::cache_options_t>());
 
+            case april_command_t::lang:
+                return __execute_lang(__options.get<__t::lang_options_t>());
+
             case april_command_t::help:
                 return __execute_help(__options.get<__t::help_options_t>());
 
@@ -1073,6 +1247,29 @@ namespace X_ROOT_NS::modules::april {
 
         return april_xcompiler_t(options).dump(string_convert<char_t, char>(options.kind),
                                                string_convert<char_t, char>(options.filter));
+    }
+
+    // Executes lang command.
+    bool april_t::__execute_lang(const __t::lang_options_t & options)
+    {
+        __apply_diagnostics(options);
+
+        // new: the files of a language are made, nothing is loaded.
+        if (options.action == _T("new"))
+        {
+            lang_new_request_t request;
+            request.full_name = string_convert<char_t, char>(options.name);
+            request.word = string_convert<char_t, char>(options.word);
+            request.directory = string_convert<char_t, char>(options.directory);
+            request.force = options.force;
+
+            return april_lang_new(request);
+        }
+
+        return april_xcompiler_t(options).lang(string_convert<char_t, char>(options.action), string_convert<char_t, char>(options.name),
+                                               string_convert<char_t, char>(options.culture), string_convert<char_t, char>(options.section),
+                                               string_convert<char_t, char>(options.format), options.list, string_convert<char_t, char>(options.code),
+                                               options.statement, string_convert<char_t, char>(options.prelude));
     }
 
     // Executes env command.

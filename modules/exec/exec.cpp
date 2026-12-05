@@ -685,6 +685,17 @@ namespace X_ROOT_NS::modules::exec {
 
                     if (found < 0)
                         return __take_error(error);
+
+                    // The languages that were found now are the ones of this assembly.
+                    if (found > 0)
+                    {
+                        int32_t total = 0;
+                        if (!__call(_T("Count"), { }, &total))
+                            return __fail(error, _T("the languages cannot be counted: an exception ended the call"));
+
+                        while ((int32_t)__owners.size() < total)
+                            __owners.push_back((string_t)assembly->get_name());
+                    }
                 }
 
                 int32_t count = 0;
@@ -697,14 +708,29 @@ namespace X_ROOT_NS::modules::exec {
                     language.index = __known;
 
                     if (!__call_string(_T("ClassNameOf"), __known, language.class_name) || !__call_string(_T("NameOf"), __known, language.name)
-                            || !__call_string(_T("AliasesOf"), __known, language.aliases) || !__call_string(_T("InfoOf"), __known, language.info))
+                            || !__call_string(_T("AliasesOf"), __known, language.aliases) || !__call_string(_T("InfoOf"), __known, language.info)
+                            || !__call_string(_T("DocOf"), __known, language.doc))
                     {
                         return __fail(error, _T("the language cannot be read: an exception ended the call"));
                     }
 
+                    language.assembly = __known < (int)__owners.size()? __owners[__known] : string_t();
                     languages.push_back(language);
                 }
 
+                return true;
+            }
+
+            virtual bool get_document(int index, int entry, string_t & text, apl_error_t & error) override
+            {
+                void * result = nullptr;
+                if (!__call(_T("DocumentOf"), { new_push_int32_command(index), new_push_int32_command(entry) }, &result))
+                    return __fail(error, _T("the document cannot be read: an exception ended the call"));
+
+                if (result == nullptr)
+                    return __fail(error, _T("the document is not found: the assembly has no such resource"));
+
+                text = __to_string(result);
                 return true;
             }
 
@@ -741,6 +767,7 @@ namespace X_ROOT_NS::modules::exec {
             executor_env_t &    __env;
             int                 __seen = 0;
             int                 __known = 0;
+            std::vector<string_t> __owners;     // The name of the assembly of each language that was found.
 
             std::unique_ptr<gc_type_resolver_scope_t>   __gc_resolver_scope;
             std::unique_ptr<__gc_services_scope_t>      __gc_services_scope;

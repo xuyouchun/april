@@ -44,6 +44,23 @@ public static class Describe
         return a.ToArray();
     }
 
+    // The whole part of a number that is not negative, from 0 to max: the largest k with k <= value. (A cast of T to Int32, (Int32)T.Floor(x), has no meaning for a
+    // generic T: it takes the first bytes of the value, and gives 0 for 7.0.)
+    private static Int32 __Floor<T>(T value, Int32 max) where T : IFloatingPointIeee754<T>
+    {
+        Int32 low = 0, high = max;
+        while (low < high)
+        {
+            Int32 middle = low + (high - low + 1) / 2;
+            if (T.CreateChecked(middle) <= value)
+                low = middle;
+            else
+                high = middle - 1;
+        }
+
+        return low;
+    }
+
     public static T Sum<T>(NDArray<T> a) where T : IFloatingPointIeee754<T> => a.Sum();
 
     public static T Mean<T>(NDArray<T> a) where T : IFloatingPointIeee754<T>
@@ -125,7 +142,7 @@ public static class Describe
         Array.Sort<T>(v);
 
         T position = q * T.CreateChecked(v.Length - 1);
-        Int32 low = (Int32)T.Floor(position);
+        Int32 low = __Floor(position, v.Length - 1);
         Int32 high = Math.Min(low + 1, v.Length - 1);
         T fraction = position - T.CreateChecked(low);
 
@@ -332,7 +349,7 @@ public static class Describe
             if (v[k] < low || v[k] > high)
                 continue;
 
-            Int32 bin = (Int32)T.Floor((v[k] - low) / width);
+            Int32 bin = __Floor((v[k] - low) / width, bins - 1);
             counts[bin >= bins? bins - 1 : bin]++;
         }
 
