@@ -109,7 +109,7 @@ class TestLangList:
         assert lines[0].split() == ['NAME', 'ALIASES', 'SOURCE', 'SUMMARY']
 
         names = [line.split()[0] for line in lines[1:] if line]
-        assert names == ['dialect', 'lq', 'lm', 'c', 'docs']
+        assert names == ['dialect', 'linq', 'loom', 'c', 'docs']
 
         # The summary is the first paragraph of the document, in a line (the comment and the title are not in it).
         row = [line for line in lines if line.startswith('docs')][0]
@@ -144,7 +144,7 @@ class TestLangList:
     def test_list_without_files_has_the_languages_of_the_compiler(self):
         code, out, err = _run('lang', 'list')
         assert code == 0, err
-        assert [line.split()[0] for line in out.split('\n')[1:5]] == ['dialect', 'lq', 'lm', 'c']
+        assert [line.split()[0] for line in out.split('\n')[1:5]] == ['dialect', 'linq', 'loom', 'c']
 
 
 class TestLangInfo:
@@ -178,10 +178,14 @@ class TestLangInfo:
         assert info['documents'] == ['en', 'zh-cn']
 
     def test_builtin(self):
-        code, out, err = _run('lang', 'info', 'linq')
-        assert code == 0, err
-        assert out.startswith('lq\n')
-        assert 'built-in' in out
+        # The name is `linq`, its alias `lq` is the short one (and the extension of its files); both tell it.
+        for word in ('linq', 'lq'):
+            code, out, err = _run('lang', 'info', word)
+            assert code == 0, err
+            assert out.startswith('linq\n')
+            assert re.search(r'aliases:\s+lq', out)
+            assert 'built-in' in out
+            assert re.search(r'documents:\s+en, zh', out)
 
     def test_unknown(self, lib):
         code, out, err = _run('lang', 'info', 'nothing', lib)
@@ -262,8 +266,11 @@ class TestLangDocument:
         assert data['resource'] == 'Docs.zhcn.md'
         assert data['text'] == '## 语法\n\n数是一串数字。\n'
 
-    def test_language_without_a_document(self):
-        code, out, err = _run('lang', 'document', 'lq')
+    def test_language_without_a_document(self, tmp_path):
+        code, output, path = _make(tmp_path, '')
+        assert code == 0, output
+
+        code, out, err = _run('lang', 'document', 'docs', path)
         assert code == 1
         assert "has no document" in err
 

@@ -548,7 +548,7 @@ namespace X_ROOT_NS::modules::april {
             document.culture = entries[chosen].first;
             document.resource = entries[chosen].second;
 
-            if (language.host_index < 0 || !reader(language.host_index, chosen, document.text, error))
+            if (!reader(language.host_index, chosen, document.resource, document.text, error))
             {
                 if (error.empty())
                     error = "the document '" + document.resource + "' of the language '" + __display_name(language) + "' cannot be read";
@@ -973,20 +973,22 @@ namespace X_ROOT_NS::modules::april {
 
     std::vector<lang_entry_t> april_builtin_languages()
     {
+        // The name, the alias that is its short form (and the extension of its files, as the name is too), and the documents: resources of System.apl.
         auto make = [](const char * name, std::vector<std::string> aliases, const char * class_name, const char * description) {
             lang_entry_t language;
             language.name = name;
             language.aliases = aliases;
             language.class_name = class_name;
             language.source = "built-in";
+            language.doc = std::string("en=") + class_name + ".en.md;zh=" + class_name + ".zh.md";
             language.info = std::string("<info><description>") + description + "</description></info>";
             return language;
         };
 
         std::vector<lang_entry_t> languages;
         languages.push_back(make("dialect", { }, "System.Compiler.Languages.Dialect", "The text of a language that is written in a few lines (a .dialect file)."));
-        languages.push_back(make("lq", { "linq" }, "System.Compiler.Languages.Linq", "Queries over collections (from ... where ... select ...)."));
-        languages.push_back(make("lm", { "loom" }, "System.Compiler.Languages.Loom", "Parallel computing: pipelines, groups and reductions over collections."));
+        languages.push_back(make("linq", { "lq" }, "System.Compiler.Languages.Linq", "Queries over collections (from ... where ... select ...)."));
+        languages.push_back(make("loom", { "lm" }, "System.Compiler.Languages.Loom", "Parallel computing: pipelines, groups and reductions over collections."));
         languages.push_back(make("c", { }, "System.Compiler.Languages.C", "C code in a block of C#."));
         return languages;
     }

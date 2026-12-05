@@ -34,8 +34,9 @@ namespace X_ROOT_NS::modules::april {
         bool        list = false;   // document: the languages and the sections that it has, not the text.
     };
 
-    // Reads the text of the document `entry` (from 0) of a language of the host: false (and the error) when it cannot.
-    typedef std::function<bool (int host_index, int entry, std::string & text, std::string & error)> lang_document_reader_t;
+    // Reads the text of the document `entry` (from 0) of a language of the host, or (a language of the compiler: the host index is -1) the resource of that name
+    // of System.apl: false (and the error) when it cannot.
+    typedef std::function<bool (int host_index, int entry, const std::string & resource, std::string & text, std::string & error)> lang_document_reader_t;
 
     // The language of a name, an alias or the full name (null: there is none).
     const lang_entry_t * april_lang_find(const std::vector<lang_entry_t> & languages, const std::string & name);

@@ -1220,8 +1220,41 @@ namespace X_ROOT_NS::modules::april {
         request.format = format;
         request.list = list;
 
+        // The documents of the languages of the compiler are resources of System.apl: the libraries that are loaded have it, else it is loaded for the reading.
         core::apl_language_host_t * host_pointer = host.get();
-        lang_document_reader_t reader = [host_pointer](int index, int entry, std::string & text, std::string & message) {
+        std::unique_ptr<__rt_assembly_provider_t> system_provider;
+        std::unique_ptr<rt_context_t> system_context;
+
+        lang_document_reader_t reader = [&](int index, int entry, const std::string & resource, std::string & text, std::string & message) {
+            if (index < 0)
+            {
+                rt_context_t * context = rt_ctx_holder.get();
+
+                if (context == nullptr)
+                {
+                    if (system_context == nullptr)
+                    {
+                        system_provider.reset(new __rt_assembly_provider_t(lib::path_t(find_system_assembly().string())));
+                        system_context.reset(new rt_context_t(&__xheap, create_heap(&__xheap), system_provider.get()));
+                        system_context->assemblies.load_main_assembly();
+                    }
+
+                    context = system_context.get();
+                }
+
+                const byte_t * bytes = nullptr;
+                size_t length = 0;
+
+                if (!context->assemblies.find_resource(string_convert<char, char_t>(resource), &bytes, &length))
+                {
+                    message = "the resource is not found in System.apl";
+                    return false;
+                }
+
+                text.assign((const char *)bytes, length);
+                return true;
+            }
+
             string_t value;
             core::apl_error_t read_error;
 

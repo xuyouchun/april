@@ -1,5 +1,7 @@
 # 语言 lm（Loom）
 
+> 语言的说明文档是 `april lang document loom`（`core_lib/System/Compiler/Languages/doc/Loom.zh.md` 和 `.en.md`，示例会被运行）；本文保留它和实现说明。名字是 `loom`，别名（也是文件扩展名）是 `lm`。
+
 Loom 是嵌入宿主语言（C#）的并行语言，做法和 lq 一样：代码写在宿主代码的 `<%lm ... %>` 或 ``` ``lm ``` 里，由 `modules/lang_lm` 的语法（`text.src`）分析，翻译成 `System.Threading.Loom.Par` 的调用，再走现有的编译、JIT、native 流程。设计见 [loom-design.md](loom-design.md)，库见 `core_lib/System/Threading/Loom/`。
 
 ## 名字和别名

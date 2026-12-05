@@ -1,5 +1,7 @@
 # The language c
 
+> The document of the language is `april lang document c` (`core_lib/System/Compiler/Languages/doc/C.en.md` and `.zh.md`, with examples that are run); this file keeps it and the notes of the implementation.
+
 `c` is a language that is embedded in the code of another language (`cs`, like `lq`): a statement with the pointers of C.
 It has no keyword `unsafe`: the pointers are the types `System.Ptr<T>` and `System.Ptr` (see `pointers.md`), and the syntax of
 `c` is only a way to write them.

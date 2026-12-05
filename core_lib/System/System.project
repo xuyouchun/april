@@ -128,6 +128,14 @@
         <resource><path>Globalization/unicode_category.bin</path></resource>
         <resource><path>Globalization/tzdata.bin</path></resource>
         <resource><path>Globalization/cultures.bin</path></resource>
+        <resource><path>Compiler/Languages/doc/Linq.en.md</path><name>System.Compiler.Languages.Linq.en.md</name></resource>
+        <resource><path>Compiler/Languages/doc/Linq.zh.md</path><name>System.Compiler.Languages.Linq.zh.md</name></resource>
+        <resource><path>Compiler/Languages/doc/Loom.en.md</path><name>System.Compiler.Languages.Loom.en.md</name></resource>
+        <resource><path>Compiler/Languages/doc/Loom.zh.md</path><name>System.Compiler.Languages.Loom.zh.md</name></resource>
+        <resource><path>Compiler/Languages/doc/C.en.md</path><name>System.Compiler.Languages.C.en.md</name></resource>
+        <resource><path>Compiler/Languages/doc/C.zh.md</path><name>System.Compiler.Languages.C.zh.md</name></resource>
+        <resource><path>Compiler/Languages/doc/Dialect.en.md</path><name>System.Compiler.Languages.Dialect.en.md</name></resource>
+        <resource><path>Compiler/Languages/doc/Dialect.zh.md</path><name>System.Compiler.Languages.Dialect.zh.md</name></resource>
     </resources>
 
 </project>

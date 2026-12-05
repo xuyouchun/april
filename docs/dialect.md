@@ -1,5 +1,7 @@
 # Dialect: a language in a few lines
 
+> The document of the language, with the syntax and the examples, is `april lang document dialect` (`core_lib/System/Compiler/Languages/doc/Dialect.en.md` and `.zh.md`); this file keeps it and the notes of the implementation.
+
 A `.dialect` file is the text of a language that is written in April (docs/languages-in-april.md) without the C# class: the compiler reads it and makes
 the class (it derives from `System.Compiler.Languages.DialectLanguage`: the pattern, the lexicon and the code that reads the tree). The file is a source like
 a `.cs` one: it is in the files of a project (`<path>*.dialect</path>`) or on the command line (`april build calc.dialect -o dir`), and the library that is

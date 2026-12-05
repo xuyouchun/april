@@ -17,13 +17,16 @@ april lang new <Namespace.Class> [--dir d]           the files of a new language
 `files` are libraries (`.apl`), or sources and projects (they are built as `april run` does, and the languages of their libraries are found). Without files the libraries next to
 `System.apl` are used. `<language>` is its name (`sci`'s `science`), an alias, or its full name (`System.ScientificComputing.Scientific`).
 
-The languages of the compiler (`dialect`, `lq`/`linq`, `lm`/`loom`, `c`) are always in the list, with the source `built-in`; they have a description, and no document yet.
+The languages of the compiler (`dialect`, `linq`, `loom`, `c`) are always in the list, with the source `built-in`, and they have documents (below). A language has a **name** (`linq`) and,
+when it has one, an **alias** that is its short form (`lq`); the alias is the usual extension of its files (`.lq`), and the name can be one too. Both tell the language in a block
+(`<%lq ... %>`, `<%linq ... %>`) and in the command (`april lang info lq`).
 
 ## list
 
 ```
 NAME     ALIASES  SOURCE                      SUMMARY
-dialect           built-in                    The text of a language that is written in a few lines (a .dialect file).
+dialect           built-in                    `dialect` is the language that makes languages: a `.dialect` file is the text of a lang...
+linq     lq       built-in                    `linq` (the alias is `lq`) is the language of queries: a block `<%lq ... %>` in C# code...
 science  sci      System.ScientificComputing  Numbers, vectors and matrices as expressions in a block of C#: ...
 ```
 
@@ -91,7 +94,7 @@ number '4' 1:5
 
 The program is made in a temporary directory, with `import <assembly>; using <namespace of the language>;`, and removed at the end. It is the compiler that does the work: the hooks are the variable `APRIL_DUMP_LANG`
 (`translate` or `tokens`; the text of the block is written to the standard output, and the block is the number 0 in the rest of the program), which is read by `analyze_tree.cpp` and `apl_service.cpp`, as `APRIL_DUMP_XIL` is for `dump xil`.
-The languages of the compiler (`dialect`, `lq`, `lm`, `c`) can be run with `eval` only: they have no text or tokens to show.
+The languages of the compiler (`dialect`, `linq`, `loom`, `c`) can be run with `eval` only: they have no text or tokens to show.
 
 ## new
 
@@ -133,6 +136,11 @@ dialect System.ScientificComputing.Scientific
 
 The names of resources are looked up in all the loaded assemblies (docs/resources.md): begin them with the name of the project. A name that is not a resource is an error of `document`
 (`the document 'X' of the language 'y': the document is not found`). A language written in C# has `[Language("x", Doc = "...")]`.
+
+**The documents of the languages of the compiler** are resources of `System.apl` (the project `core_lib/System/System.project` lists them), named
+`System.Compiler.Languages.<Class>.<culture>.md` (`Linq`, `Loom`, `C`, `Dialect`; `en` and `zh`), and their files are in `core_lib/System/Compiler/Languages/doc/`. The table of the built-in languages
+(`april_builtin_languages` in `modules/april/lang_cli.cpp`) tells the names, and `april lang` reads the resources of `System.apl` (the libraries that are loaded have it, else it is loaded for the reading).
+After a change of them rebuild the library: `bin/april build core_lib/System/System.project -o .`. The document of `dialect` has no examples to run: its blocks ```` ```dialect ```` are whole files, and the test builds each of them.
 
 The usual sections of a document (the ids are the same in all the languages, so `--section` does not depend on the language): `summary` (the title and the first paragraph),
 `quickstart`, `syntax`, `values`, `literals`, `operators`, `indexing`, `statements`, `functions`, `host`, `examples`, `errors`, `limits` (and the ones that the language needs, `complex`, `sparse`...).
