@@ -3527,6 +3527,65 @@ namespace X_ROOT_NS::modules::core {
         return is_vtype_compatible(from->this_vtype(), to->this_vtype());
     }
 
+    // The order of the arguments that have names (see core.h).
+    bool arrange_named_arguments(const std::vector<name_t> & names, const std::vector<param_t *> & params,
+                                                                            std::vector<size_t> & order)
+    {
+        const size_t none = (size_t)-1;
+        size_t count = params.size();
+        order.assign(count, none);
+
+        bool named = false;
+        for (size_t k = 0; k < names.size(); k++)
+        {
+            if (names[k] == name_t::null)
+            {
+                if (named || k >= count)
+                    return false;
+
+                order[k] = k;
+                continue;
+            }
+
+            named = true;
+
+            size_t index = 0;
+            while (index < count && params[index]->name != names[k])
+                index++;
+
+            if (index == count || order[index] != none)
+                return false;
+
+            order[index] = k;
+        }
+
+        // A param that has no argument takes its default value; the params array is empty.
+        for (size_t index = 0; index < count; index++)
+        {
+            param_t * param = params[index];
+            if (order[index] == none && param->default_value == nullptr
+                    && param->ptype != param_type_t::params && param->ptype != param_type_t::extends)
+                return false;
+        }
+
+        return true;
+    }
+
+    // Whether some of the arguments have names (F(b: 1)).
+    static bool __has_names(atypes_t * atypes)
+    {
+        if (atypes != nullptr)
+        {
+            for (atype_t & atype : *atypes)
+            {
+                if (atype.name != name_t::null)
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
     // Argument type analyzer.
     class __argument_type_analyzer_t
     {
@@ -3597,8 +3656,65 @@ namespace X_ROOT_NS::modules::core {
             return get_type(gp->name);
         }
 
+        // The arguments in the order of the params, when some of them have names (F(b: 1, a: 5)); a param that is skipped has a
+        // value of its own type (its default value is used). Returns false when they do not fit the params.
+        bool __arrange(atypes_t * atypes, atypes_t & ordered)
+        {
+            std::vector<name_t> names;
+            for (atype_t & atype : *atypes)
+                names.push_back(atype.name);
+
+            std::vector<param_t *> params;
+            for (size_t index = 0, count = al::size_of(__params); index < count; index++)
+                params.push_back(__params->at(index));
+
+            std::vector<size_t> order;
+            if (!arrange_named_arguments(names, params, order))
+                return false;
+
+            size_t used = 0;
+            for (size_t index = 0; index < order.size(); index++)
+            {
+                if (order[index] != (size_t)-1)
+                    used = index + 1;
+            }
+
+            for (size_t index = 0; index < used; index++)
+            {
+                if (order[index] != (size_t)-1)
+                {
+                    atype_t atype = atypes->at(order[index]);
+                    atype.name = name_t::null;
+                    ordered.push_back(atype);
+                    continue;
+                }
+
+                type_t * type = params[index]->get_type();
+                if (type == nullptr || is_generic_param(type) || has_generic_params(type))
+                    return false;
+
+                ordered.push_back(atype_t(type));
+            }
+
+            return true;
+        }
+
         // Compare to specified arguments.
         __member_compare_t compare(atypes_t * atypes)
+        {
+            if (__has_names(atypes))
+            {
+                atypes_t ordered;
+                if (!__arrange(atypes, ordered))
+                    return __member_compare_t::not_match;
+
+                return __compare_in_order(&ordered);
+            }
+
+            return __compare_in_order(atypes);
+        }
+
+        __member_compare_t __compare_in_order(atypes_t * atypes)
         {
             size_t atype_count = al::size_of(atypes);
             size_t param_count = al::size_of(__params);
@@ -3792,6 +3908,15 @@ namespace X_ROOT_NS::modules::core {
         // an array). Called after compare().
         bool is_exact(atypes_t * atypes)
         {
+            atypes_t ordered;
+            if (__has_names(atypes))
+            {
+                if (!__arrange(atypes, ordered))
+                    return false;
+
+                atypes = &ordered;
+            }
+
             size_t count = al::size_of(atypes);
             if (count != al::size_of(__params))
                 return false;
@@ -5081,6 +5206,10 @@ namespace X_ROOT_NS::modules::core {
         {
             atypes_t * atypes = __args.atypes;
             size_t count = al::size_of(atypes);
+
+            // The arguments that have names are not in the order of the params: no method is better by them.
+            if (__has_names(atypes))
+                return 0;
 
             // A method that has params takes more arguments than it has params, as its items (the expanded form): each item is compared by the type
             // of the items. F(D, params Object[]) is better than F(params Object[]) for (D, E).

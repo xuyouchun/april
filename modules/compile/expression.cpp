@@ -2253,6 +2253,21 @@ namespace X_ROOT_NS::modules::compile {
         return true;
     }
 
+    // Compiles the default value of a param that has no argument.
+    static void __compile_default_value(__cctx_t & ctx, xil_pool_t & pool, param_t * param)
+    {
+        type_t * type = param->get_type();
+        if (__is_custom_struct_like(type))
+            __Failed("the default value of a struct param is not supported");
+
+        // The default value is a constant.
+        cvalue_t cvalue = __execute_expression(param->default_value);
+        if (is_nan(cvalue))
+            __Failed("the default value of the param '%1%' is not a constant", param->name);
+
+        __compile_cvalue(ctx, pool, cvalue, __environment_t(type));
+    }
+
     // Compile arguments.
     static void __compile_arguments(__cctx_t & ctx, xil_pool_t & pool, arguments_t * arguments,
                                                         param_types_t * param_types)
@@ -2271,6 +2286,14 @@ namespace X_ROOT_NS::modules::compile {
             for (int index = 0; index < count; index++)
             {
                 argument_t * argument = (*arguments)[index];
+
+                // The argument that a named argument skipped: the default value of the param.
+                if (argument->is_default && param_types != nullptr)
+                {
+                    __compile_default_value(ctx, pool, param_types->param_object_at(index));
+                    continue;
+                }
+
                 __compile_argument(ctx, pool, argument->expression, param_types, index,
                                    argument->atype == param_type_t::extends);
             }
@@ -2280,7 +2303,12 @@ namespace X_ROOT_NS::modules::compile {
 
         // The arguments that are written, for the params before the params array.
         for (int index = 0; index < count && index < fixed_count; index++)
-            __compile_argument(ctx, pool, (*arguments)[index]->expression, param_types, index);
+        {
+            if ((*arguments)[index]->is_default)
+                __compile_default_value(ctx, pool, param_types->param_object_at(index));
+            else
+                __compile_argument(ctx, pool, (*arguments)[index]->expression, param_types, index);
+        }
 
         // The default values of the others.
         for (int index = count; index < fixed_count; index++)
@@ -2291,16 +2319,7 @@ namespace X_ROOT_NS::modules::compile {
             if (param == nullptr || param->default_value == nullptr)
                 return;
 
-            type_t * type = param->get_type();
-            if (__is_custom_struct_like(type))
-                __Failed("the default value of a struct param is not supported");
-
-            // The default value is a constant.
-            cvalue_t cvalue = __execute_expression(param->default_value);
-            if (is_nan(cvalue))
-                __Failed("the default value of the param '%1%' is not a constant", param->name);
-
-            __compile_cvalue(ctx, pool, cvalue, __environment_t(type));
+            __compile_default_value(ctx, pool, param);
         }
 
         if (!variadic)

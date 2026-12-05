@@ -100,6 +100,10 @@ namespace X_ROOT_NS::modules::compile {
     // types declare (the cast calls the method of the operator); the same expression if it is not.
     expression_t * insert_user_conversion(expression_t * expression, type_t * to);
 
+    // The arguments that have names (F(b: 1, a: 5)) are put in the order of the params of the method (the skipped params take their
+    // default values). It does nothing when no argument has a name, or the names do not fit.
+    void arrange_arguments(arguments_t * arguments, method_base_t * method);
+
     // The same for the arguments of a call: each one that is converted to the type of its param.
     void convert_arguments(arguments_t * arguments, method_base_t * method);
 

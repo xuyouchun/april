@@ -2082,6 +2082,9 @@ namespace X_ROOT_NS::modules::core {
         argument_name_type_t name_type  = argument_name_type_t::param;  // Name type.
         expression_t *       expression = nullptr;                      // Value.
 
+        // The argument was made for a param that a named argument skipped: its value is the default value of the param (expression).
+        bool                 is_default = false;
+
         // Returns argument type.
         type_t * get_type() const;
 
@@ -2138,6 +2141,13 @@ namespace X_ROOT_NS::modules::core {
     typedef eobject_ast_t<param_t *> param_ast_t;
     typedef indexed_eobjects_t<param_t *> params_t;
     typedef eobject_ast_t<params_t *> params_ast_t;
+
+    // The order of the arguments that have names: F(b: 1, a: 5) of F(a, b). `names` has the name of each argument (name_t::null when it has none:
+    // those go first, in the order of the params), `params` the params of the method. order[p] is the index of the argument for the param p, or
+    // (size_t)-1 when it has none: its default value is used. Returns false when a name is not a param, a param has two arguments, a param that
+    // has no default value has none, or an argument without name follows one with a name.
+    bool arrange_named_arguments(const std::vector<name_t> & names, const std::vector<param_t *> & params,
+                                                                            std::vector<size_t> & order);
 
     // Converts value_type (defines in common module) to vtype.
     vtype_t to_vtype(value_type_t value_type) _NE;
@@ -2403,6 +2413,9 @@ namespace X_ROOT_NS::modules::core {
 
         type_t * type = nullptr;
         param_type_t ptype = param_type_t::__default__;
+
+        // The name of a named argument (F(b: 1)), name_t::null for the others.
+        name_t name = name_t::null;
 
         // The method of the argument that is a lambda, nullptr for the others: the types of its
         // params and its return type are given by the type of the param that takes it.

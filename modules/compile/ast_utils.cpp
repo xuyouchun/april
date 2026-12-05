@@ -150,6 +150,9 @@ namespace X_ROOT_NS::modules::compile {
             atype_t atype(type, argument->atype);
             atype.lambda = get_lambda_method(argument->expression);
 
+            if (argument->name_type == argument_name_type_t::param)
+                atype.name = argument->name;
+
             if (argument->atype == param_type_t::__default__ && type != nullptr && is_integer_vtype(type->this_vtype()))
                 atype.constant = argument->expression;
 
@@ -4322,6 +4325,9 @@ namespace X_ROOT_NS::modules::compile {
                 return;
             }
 
+            // The arguments that have names are put in the order of the params.
+            arrange_arguments(arguments, method);
+
             type_collection_t tc;
 
             // The generic arguments that are inferred: the types that the lambdas tell (the return
@@ -4555,6 +4561,8 @@ namespace X_ROOT_NS::modules::compile {
         if (arguments == nullptr || method == nullptr)
             return;
 
+        arrange_arguments(arguments, method);
+
         for (size_t index = 0, count = std::min((size_t)arguments->size(), (size_t)method->param_count());
                                                                                     index < count; index++)
         {
@@ -4714,11 +4722,83 @@ namespace X_ROOT_NS::modules::compile {
         return nullptr;
     }
 
+    // The arguments that have names (F(b: 1, a: 5)) are put in the order of the params of the method, and the params that are skipped take
+    // their default values: the code that follows reads the arguments by their positions. The names are cleared, so it is done once.
+    // (The arguments are evaluated in the order of the params, not in the order that they are written.)
+    void arrange_arguments(arguments_t * arguments, method_base_t * method)
+    {
+        if (arguments == nullptr || method == nullptr)
+            return;
+
+        auto name_of = [](argument_t * argument) {
+            return argument->name_type == argument_name_type_t::param? argument->name : name_t::null;
+        };
+
+        bool named = false;
+        for (argument_t * argument : *arguments)
+        {
+            if (name_of(argument) != name_t::null)
+                named = true;
+        }
+
+        if (!named)
+            return;
+
+        std::vector<name_t> names;
+        for (argument_t * argument : *arguments)
+            names.push_back(name_of(argument));
+
+        std::vector<param_t *> params;
+        for (size_t index = 0, count = method->param_count(); index < count; index++)
+        {
+            param_t * param = method->param_object_at(index);
+            if (param == nullptr)
+                return;
+
+            params.push_back(param);
+        }
+
+        std::vector<size_t> order;
+        if (!arrange_named_arguments(names, params, order))
+            return;
+
+        size_t used = 0;
+        for (size_t index = 0; index < order.size(); index++)
+        {
+            if (order[index] != (size_t)-1)
+                used = index + 1;
+        }
+
+        std::vector<argument_t *> items(arguments->begin(), arguments->end());
+        arguments->eobjects.clear();
+
+        for (size_t index = 0; index < used; index++)
+        {
+            argument_t * argument;
+            if (order[index] != (size_t)-1)
+            {
+                argument = items[order[index]];
+            }
+            else
+            {
+                // The value of the argument is the default value of the param: the compile of the call writes it.
+                argument = __XPool.new_obj<argument_t>();
+                argument->expression = params[index]->default_value;
+                argument->is_default = true;
+            }
+
+            argument->name = name_t::null;
+            arguments->push_back(argument);
+        }
+    }
+
     // Converts the arguments of a call to the types of the params.
     void convert_arguments(arguments_t * arguments, method_base_t * method)
     {
         if (arguments == nullptr || method == nullptr)
             return;
+
+        arrange_arguments(arguments, method);
 
         for (size_t index = 0, count = std::min((size_t)arguments->size(), (size_t)method->param_count());
                                                                                     index < count; index++)
