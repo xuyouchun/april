@@ -130,3 +130,27 @@ def test_params_overlimit(tmp_path):
     r = _april_run(["run", "--interpret", str(source)], tmp_path / "cache", tmp_path)
     assert r.returncode != 0
     assert "overlimit" in r.stdout
+
+
+# A library (the reader of the compiler loads it, not the interpreter): a class of N methods, fields and properties, used by a program that imports it.
+@pytest.mark.parametrize("n", [510, 600])
+def test_member_ranges_in_a_library(tmp_path, n):
+    lines = ["import System;", "using System;", "", "namespace Wide", "{", "public static class Big", "{"]
+    lines += ["    public static Int32 F%d = %d;" % (k, k) for k in range(n)]
+    lines += ["    public static Int32 P%d { get { return %d; } }" % (k, k * 3) for k in range(n)]
+    lines += ["    public static Int32 M%d(Int32 x) { return x + %d; }" % (k, k) for k in range(n)]
+    lines += ["}", "}", ""]
+
+    library = tmp_path / "wide.cs"
+    library.write_text("\n".join(lines))
+
+    r = _april_run(["build", str(library), "-o", str(tmp_path)], tmp_path / "cache", tmp_path)
+    assert r.returncode == 0, r.stdout[-3000:]
+
+    program = tmp_path / "use.cs"
+    program.write_text("import System;\nimport wide;\n\nusing System;\nusing wide.Wide;\n\nclass Program\n{\n    [EntryPoint]\n    public static void Main()\n    {\n"
+                       "        Console.WriteLine(Big.M0(1) + \" \" + Big.M%d(1) + \" \" + Big.F%d + \" \" + Big.P%d);\n    }\n}\n" % (n - 1, n - 1, n - 1))
+
+    r = _april_run(["run", "--interpret", str(program), str(tmp_path / "wide.apl")], tmp_path / "cache", tmp_path)
+    assert r.returncode == 0, r.stdout[-3000:]
+    assert r.stdout.replace("\r", "").strip() == "1 %d %d %d" % (n, n - 1, (n - 1) * 3)

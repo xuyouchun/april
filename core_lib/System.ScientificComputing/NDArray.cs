@@ -120,6 +120,16 @@ public sealed class NDArray<T> : IStringable where T : INumberBase<T>
 
     public Int32[] Shape => ShapeHelper.Copy(__shape);
 
+    // A logical array is the result of a comparison (or of & | !) of the language `sci`: as an index it tells the items that are taken (a mask), and not their places. The
+    // arrays that are made from it (a sum, a copy) are not logical.
+    public Boolean IsLogical => __logical;
+
+    public NDArray<T> AsLogical()
+    {
+        __logical = true;
+        return this;
+    }
+
     public Int32 Rows => __shape.Length >= 1? __shape[0] : 1;
 
     public Int32 Columns => __shape.Length >= 2? __shape[1] : 1;
@@ -641,6 +651,7 @@ public sealed class NDArray<T> : IStringable where T : INumberBase<T>
         sb.Append(']');
     }
 
+    private Boolean __logical;
     private T[] __data;
     private Int32 __offset;
     private Int32[] __shape;

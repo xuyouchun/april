@@ -389,16 +389,15 @@ public static partial class Sci
         return a[__At(i, a.Length)];
     }
 
+    // A[list] takes the items of the places of the list; A[mask] (the result of a comparison: v[v > 2]) takes the items where the mask is true. A matrix has a mask of its
+    // shape (A[A > 0]), the items are taken by rows; the result is a vector.
     public static NDArray<T> Index<T>(NDArray<T> a, NDArray<Double> i) where T : INumberBase<T>
     {
-        if (a.Rank != 1)
-            throw new ArgumentException("a matrix needs two indexes: A[i, j], A[i, :]");
-
-        Int32[] list = __List(i, a.Length);
+        Int32[] list = __Places(a, i);
         T[] items = new T[list.Length];
 
         for (Int32 k = 0; k < list.Length; k++)
-            items[k] = a[list[k]];
+            items[k] = __Get(a, list[k]);
 
         return NDArray<T>.FromArray(items, items.Length);
     }
@@ -510,7 +509,7 @@ public static partial class Sci
         for (Int32 k = 0; k < x.Length; k++)
             x[k] = (x[k] != 0.0 && y[k] != 0.0)? 1.0 : 0.0;
 
-        return NDArray<Double>.FromArray(x, a.Shape);
+        return NDArray<Double>.FromArray(x, a.Shape).AsLogical();
     }
 
     public static NDArray<Double> Or(NDArray<Double> a, NDArray<Double> b)
@@ -521,7 +520,7 @@ public static partial class Sci
         for (Int32 k = 0; k < x.Length; k++)
             x[k] = (x[k] != 0.0 || y[k] != 0.0)? 1.0 : 0.0;
 
-        return NDArray<Double>.FromArray(x, a.Shape);
+        return NDArray<Double>.FromArray(x, a.Shape).AsLogical();
     }
 
     public static NDArray<Double> Not(NDArray<Double> a)
@@ -531,7 +530,7 @@ public static partial class Sci
         for (Int32 k = 0; k < x.Length; k++)
             x[k] = x[k] == 0.0? 1.0 : 0.0;
 
-        return NDArray<Double>.FromArray(x, a.Shape);
+        return NDArray<Double>.FromArray(x, a.Shape).AsLogical();
     }
 
     // Whether one item is true, whether all the items are, the numbers of the true items (of a matrix: by rows), whether the arrays are the same.
@@ -611,6 +610,27 @@ public static partial class Sci
             throw new ArgumentException("a matrix needs two indexes: A[i, j], A[i, :]");
 
         a[__At(i, a.Length)] = value;
+    }
+
+    // A[list] = x, A[mask] = x (v[v < 0] = 0): the items of the places, or where the mask is true; a vector of values gives one item to each place.
+    public static Void SetIndex<T>(NDArray<T> a, NDArray<Double> i, T value) where T : INumberBase<T>
+    {
+        Int32[] places = __Places(a, i);
+
+        for (Int32 k = 0; k < places.Length; k++)
+            __Put(a, places[k], value);
+    }
+
+    public static Void SetIndex<T>(NDArray<T> a, NDArray<Double> i, NDArray<T> values) where T : INumberBase<T>
+    {
+        Int32[] places = __Places(a, i);
+        T[] items = values.ToArray();
+
+        if (items.Length != places.Length)
+            throw new ArgumentException("the index tells " + places.Length + " items, and " + items.Length + " are given");
+
+        for (Int32 k = 0; k < places.Length; k++)
+            __Put(a, places[k], items[k]);
     }
 
     public static Void SetIndex<T>(NDArray<T> a, Double i, Double j, T value) where T : INumberBase<T>
@@ -813,7 +833,7 @@ public static partial class Sci
         for (Int32 k = 0; k < x.Length; k++)
             x[k] = __Test(op, x[k], y[k])? 1.0 : 0.0;
 
-        return NDArray<Double>.FromArray(x, a.Shape);
+        return NDArray<Double>.FromArray(x, a.Shape).AsLogical();
     }
 
     // The array and a number (the number is the left side of the comparison when number_first).
@@ -824,7 +844,7 @@ public static partial class Sci
         for (Int32 k = 0; k < x.Length; k++)
             x[k] = (number_first? __Test(op, number, x[k]) : __Test(op, x[k], number))? 1.0 : 0.0;
 
-        return NDArray<Double>.FromArray(x, a.Shape);
+        return NDArray<Double>.FromArray(x, a.Shape).AsLogical();
     }
 
     internal static Int32 __Int(Double value)
@@ -849,12 +869,85 @@ public static partial class Sci
     private static Int32[] __List(NDArray<Double> indexes, Int32 size)
     {
         Double[] values = indexes.ToArray();
+
+        // A mask (the result of a comparison) tells the items that are taken: it has an item for each one.
+        if (indexes.IsLogical)
+            return __True(values, size);
+
         Int32[] list = new Int32[values.Length];
 
         for (Int32 k = 0; k < values.Length; k++)
             list[k] = __At(values[k], size);
 
         return list;
+    }
+
+    // The places of the true items of a mask that has an item for each one of the `size` items.
+    private static Int32[] __True(Double[] mask, Int32 size)
+    {
+        if (mask.Length != size)
+            throw new ArgumentException("the mask has " + mask.Length + " items, and " + size + " are needed");
+
+        Int32 count = 0;
+        for (Int32 k = 0; k < mask.Length; k++)
+        {
+            if (mask[k] != 0.0)
+                count++;
+        }
+
+        Int32[] list = new Int32[count];
+        Int32 at = 0;
+
+        for (Int32 k = 0; k < mask.Length; k++)
+        {
+            if (mask[k] != 0.0)
+                list[at++] = k;
+        }
+
+        return list;
+    }
+
+    // The places (in the list of the items, by rows) that one index of an array tells: a list of places or a mask of a vector, the mask of a matrix has its shape.
+    private static Int32[] __Places<T>(NDArray<T> a, NDArray<Double> index) where T : INumberBase<T>
+    {
+        if (a.Rank == 1)
+            return __List(index, a.Length);
+
+        if (a.Rank == 2 && index.IsLogical && __SameDims(a.Shape, index.Shape))
+            return __True(index.ToArray(), a.Length);
+
+        throw new ArgumentException("a matrix needs two indexes: A[i, j], A[i, :] (or a mask of its shape)");
+    }
+
+    private static Boolean __SameDims(Int32[] a, Int32[] b)
+    {
+        if (a.Length != b.Length)
+            return false;
+
+        for (Int32 k = 0; k < a.Length; k++)
+        {
+            if (a[k] != b[k])
+                return false;
+        }
+
+        return true;
+    }
+
+    // An item by its place in the list of the items (by rows).
+    private static T __Get<T>(NDArray<T> a, Int32 place) where T : INumberBase<T>
+    {
+        if (a.Rank == 1)
+            return a[place];
+
+        return a[place / a.Columns, place % a.Columns];
+    }
+
+    private static Void __Put<T>(NDArray<T> a, Int32 place, T value) where T : INumberBase<T>
+    {
+        if (a.Rank == 1)
+            a[place] = value;
+        else
+            a[place / a.Columns, place % a.Columns] = value;
     }
 
     private static Int32[] __Every(Int32 size)

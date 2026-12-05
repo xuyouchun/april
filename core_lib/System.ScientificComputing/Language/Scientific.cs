@@ -357,6 +357,27 @@ public partial class Scientific
         return text + " })()";
     }
 
+    // The body of a lambda that has statements: `x => { let y = x * 2; y + 1 }` or with `return y + 1;`. Like a block, its last expression (or a `return`) is its value; it sees
+    // the variables around it.
+    static String LambdaBody(String[] statements, String last)
+    {
+        String text = String.Join(" ", statements);
+        if (text.IndexOf("@end") >= 0 || (last != null && last.IndexOf("@end") >= 0))
+            return Fail("end is for the indexes: A[end - 1]");
+
+        if (text.IndexOf("@break;") >= 0 || text.IndexOf("@continue;") >= 0)
+            return Fail("break and continue are for the statements of a for or a while");
+
+        if (statements.Length == 0 && last == null)
+            return Fail("the body of the lambda is empty");
+
+        text = text.Replace("@return", "return");
+        if (last != null)
+            text += " return " + last + ";";
+
+        return "{ " + text + " }";
+    }
+
     // The items of a row are side by side: HCat of their values (V makes a vector of a number).
     static String Row(String[] items)
     {

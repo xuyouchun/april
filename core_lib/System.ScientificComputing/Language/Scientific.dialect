@@ -71,6 +71,8 @@ dialect System.ScientificComputing.Scientific
         "(" e:expr ")" => "(" + e + ")" ;
         n:name "=>" e:expr => n + " => " + e ;
         "(" ps:name % "," ")" "=>" e:expr => "(" + String.Join(", ", ps) + ") => " + e ;
+        n:name "=>" "{" body:stmt* last:expr? "}" => n + " => " + LambdaBody(body, last) ;
+        "(" ps:name % "," ")" "=>" "{" body:stmt* last:expr? "}" => "(" + String.Join(", ", ps) + ") => " + LambdaBody(body, last) ;
         "[" rows:row % ";" "]" => Matrix(rows) ;
     }
 
