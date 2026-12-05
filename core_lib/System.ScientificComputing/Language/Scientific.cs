@@ -243,28 +243,24 @@ public partial class Scientific
         return true;
     }
 
-    // `end` is the size of the array that is indexed: the array is written twice, so it has to be a name (`$base` is where the array is).
-    static Boolean NeedsName(String primary, String[] suffixes)
+    static Int32 __temps = 0;
+
+    // `$base` is where the indexed value is. `end` is the size of its dimension, so the value is written twice: a name is, and any other value (a call,
+    // a bracket, another index) is kept once in a variable of a function that is called at once (a name that the code cannot write): `(A + 1)[end - 1]`.
+    static String Chain(String primary, String[] suffixes)
     {
         String text = primary;
 
         for (Int32 k = 0; k < suffixes.Length; k++)
         {
             if (suffixes[k].IndexOf("Sci.Dim($base") >= 0 && !IsName(text))
-                return true;
-
-            text = suffixes[k].Replace("$base", text);
+            {
+                String temp = "__t" + (__temps++);
+                text = "(() => { var " + temp + " = " + text + "; return " + suffixes[k].Replace("$base", temp) + "; })()";
+            }
+            else
+                text = suffixes[k].Replace("$base", text);
         }
-
-        return false;
-    }
-
-    static String Chain(String primary, String[] suffixes)
-    {
-        String text = primary;
-
-        for (Int32 k = 0; k < suffixes.Length; k++)
-            text = suffixes[k].Replace("$base", text);
 
         return text;
     }

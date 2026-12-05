@@ -50,8 +50,8 @@ block      = { statement } [ expression ]
 statement  = "let" name "=" expression ";"                       块的变量
            | "let" "[" name { "," name } "]" "=" call ";"          函数的多个结果
            | "[" name { "," name } "]" "=" call ";"                同上，用于已有的变量
-           | name ( "=" | "+=" | "-=" | "*=" | "/=" ) expression ";"
-           | name "[" index [ "," index ] "]" ( "=" | "+=" | "-=" | "*=" | "/=" ) expression ";"
+           | name ( "=" | "+=" | "-=" | "*=" | "/=" | ".*=" | "./=" | "^=" | ".^=" ) expression ";"
+           | name "[" index [ "," index ] "]" ( "=" | "+=" | "-=" | "*=" | "/=" | ".*=" | "./=" | "^=" | ".^=" ) expression ";"
            | "for" name "in" expression "{" { statement } "}"
            | "while" expression "{" { statement } "}"
            | "if" expression "{" { statement } "}" { "else" "if" expression "{" ... "}" } [ "else" "{" ... "}" ]
@@ -232,7 +232,7 @@ Console.WriteLine(<%sci (A * A)[1, 2] %>);         // 任何值都可以取下�
 96
 ```
 
-翻译时 `end` 会被写两次，所以数组必须是一个名字（`(A + 1)[end - 1]` 是错误：先用 `let`）。
+`end` 是被索引的值这一维的大小，值可以是任何东西：名字、调用、括号、另一个下标（`(A + 1)[end - 1]`、`A[end - 1, :][end - 1]`）。不是名字的值只计算一次。
 
 ### 逻辑下标 {#logical-index}
 
@@ -287,7 +287,7 @@ Console.WriteLine(v);
 | 语句 | 含义 |
 |---|---|
 | `let x = e;` | 块的变量；类型是 `e` 的类型（`let s = 0;` 是 `Double`，`let s = 0i;` 是 `Complex`） |
-| `x = e;` `x += e;` `-=` `*=` `/=` | 给块的变量或宿主的变量赋值（`let` 没有创建过的名字） |
+| `x = e;` `x += e;` `-=` `*=` `/=` `.*=` `./=` `^=` `.^=` | 给块的变量或宿主的变量赋值（`let` 没有创建过的名字） |
 | `A[i] = e;` `A[i, j] = e;` | 给一项、一行、一列或掩码选中的项赋值 |
 | `for x in v { ... }` | `x` 依次取向量或区间的项（矩阵按行）；没有步长：`range(a, b, step)` 就是带步长的 |
 | `while c { ... }` | |
@@ -674,7 +674,7 @@ the mask has 2 items, and 3 are needed
 ## 限制 {#limits}
 
 - 数是 `Double` 和 `Complex`；没有整数、没有单位、没有字符串（文本是宿主的变量）。`floor ceil round min max` 和顺序比较只用于实数。
-- `end` 用于名字（`A[end - 1]`），不能用于其他的值；宿主的变量如果叫 `end`，写成 `@end`。
+- `end` 只用于下标（`A[end - 1]`），不能用在别处；宿主的变量如果叫 `end`，写成 `@end`。
 - 稀疏矩阵是不可变的（没有 `S[i, j] = x;`）；`cg` 和两个稀疏矩阵的乘积只用于实矩阵。
 - `fn` 没有重载和默认值；lambda 是接受它的函数的参数。
 - 数组的比较需要相同的形状（数可以和任何数组比）；`for` 循环没有步长。

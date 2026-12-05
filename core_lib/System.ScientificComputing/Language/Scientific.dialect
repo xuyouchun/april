@@ -60,7 +60,7 @@ dialect System.ScientificComputing.Scientific
     // An operand: a primary, and the indexes that follow it (A[i, j], f(x)[0], (A * B)[1, :], v[1][0]).
     rule atom
     {
-        p:primary suffixes:suffix* => NeedsName(p, suffixes) ? fail(p, "end needs an array that is a name: A[end - 1]") : Chain(p, suffixes) ;
+        p:primary suffixes:suffix* => Chain(p, suffixes) ;
     }
 
     rule primary
@@ -151,6 +151,10 @@ dialect System.ScientificComputing.Scientific
         op:"-=" => "Sub" ;
         op:"*=" => "Times" ;
         op:"/=" => "Divide" ;
+        op:".*=" => "EMul" ;
+        op:"./=" => "EDiv" ;
+        op:"^=" => "Power" ;
+        op:".^=" => "EPow" ;
     }
 
     // The code is statements, and an expression at the end that is its value; or only an expression.

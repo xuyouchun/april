@@ -50,8 +50,8 @@ block      = { statement } [ expression ]
 statement  = "let" name "=" expression ";"                       a variable of the block
            | "let" "[" name { "," name } "]" "=" call ";"          the several results of a function
            | "[" name { "," name } "]" "=" call ";"                the same, for variables that exist
-           | name ( "=" | "+=" | "-=" | "*=" | "/=" ) expression ";"
-           | name "[" index [ "," index ] "]" ( "=" | "+=" | "-=" | "*=" | "/=" ) expression ";"
+           | name ( "=" | "+=" | "-=" | "*=" | "/=" | ".*=" | "./=" | "^=" | ".^=" ) expression ";"
+           | name "[" index [ "," index ] "]" ( "=" | "+=" | "-=" | "*=" | "/=" | ".*=" | "./=" | "^=" | ".^=" ) expression ";"
            | "for" name "in" expression "{" { statement } "}"
            | "while" expression "{" { statement } "}"
            | "if" expression "{" { statement } "}" { "else" "if" expression "{" ... "}" } [ "else" "{" ... "}" ]
@@ -232,7 +232,7 @@ Console.WriteLine(<%sci (A * A)[1, 2] %>);         // any value can be indexed
 96
 ```
 
-`end` is written twice by the translation, so the array has to be a name (`(A + 1)[end - 1]` is an error: use `let`).
+`end` is the size of the dimension of the value that is indexed, whatever the value is: a name, a call, a bracket, another index (`(A + 1)[end - 1]`, `A[end - 1, :][end - 1]`). The value that is not a name is computed once.
 
 ### Logical indexes {#logical-index}
 
@@ -287,7 +287,7 @@ Console.WriteLine(v);
 | statement | meaning |
 |---|---|
 | `let x = e;` | a variable of the block; its type is the one of `e` (`let s = 0;` is a `Double`, `let s = 0i;` a `Complex`) |
-| `x = e;` `x += e;` `-=` `*=` `/=` | assignment of a variable of the block, or of the host (a name that `let` did not make) |
+| `x = e;` `x += e;` `-=` `*=` `/=` `.*=` `./=` `^=` `.^=` | assignment of a variable of the block, or of the host (a name that `let` did not make) |
 | `A[i] = e;` `A[i, j] = e;` | assignment to an item, a row, a column, or the items of a mask |
 | `for x in v { ... }` | `x` takes the items of a vector or a range (a matrix goes by rows); there is no step: `range(a, b, step)` is one |
 | `while c { ... }` | |
@@ -674,7 +674,7 @@ the mask has 2 items, and 3 are needed
 ## Limits {#limits}
 
 - The numbers are `Double` and `Complex`; there are no integers, no units, no strings (a text is a variable of the host). `floor ceil round min max` and the comparisons of order are real only.
-- `end` is for names (`A[end - 1]`), not for other values, and a variable of the host that is called `end` is written `@end`.
+- `end` is for the indexes (`A[end - 1]`), not for other places; a variable of the host that is called `end` is written `@end`.
 - A sparse matrix is immutable (no `S[i, j] = x;`); `cg` and the product of two sparse matrices are for the real matrix.
 - `fn` has no overloads and no default values; a lambda is an argument of a function that takes one.
 - The comparisons of arrays need the same shape (a number goes with any array); the loop of `for` has no step.
