@@ -37,7 +37,7 @@ dialect System.ScientificComputing.Scientific
         comment skip = "#" [^\n]* ;
         number       = [0-9]+ ("." [0-9]+)? ([eE] [+\-]? [0-9]+)? ;
         imaginary    = [0-9]+ ("." [0-9]+)? ([eE] [+\-]? [0-9]+)? "i" ;
-        name         = [A-Za-z_] [A-Za-z0-9_]* ;
+        name         = "@"? [A-Za-z_] [A-Za-z0-9_]* ;
     }
 
     // From the lowest priority: the booleans, the comparisons, a range, a sum, a product, the sign, a power, the transpose.
@@ -68,7 +68,7 @@ dialect System.ScientificComputing.Scientific
         number => Number(number) ;
         imaginary => Sci("ImaginaryNumber", Number(imaginary.Substring(0, imaginary.Length - 1))) ;
         name "(" args:expr %* "," ")" => Call(name, args) ;
-        name => name == "pi" ? "System.Math.PI" : name == "end" ? "@end" : name ;
+        name => name == "pi" ? "System.Math.PI" : name == "end" ? "$end" : name ;
         "(" e:expr ")" => "(" + e + ")" ;
         n:name "=>" e:expr => n + " => " + e ;
         "(" ps:name % "," ")" "=>" e:expr => "(" + String.Join(", ", ps) + ") => " + e ;
@@ -77,10 +77,10 @@ dialect System.ScientificComputing.Scientific
         "[" rows:row % ";" "]" => Matrix(rows) ;
     }
 
-    // [i, j]: the text has `@base` where the indexed value is; `end` is the size of the dimension.
+    // [i, j]: the text has `$base` where the indexed value is; `end` is the size of the dimension.
     rule suffix
     {
-        "[" indexes:index % "," "]" => indexes.Length > 2 ? fail(indexes, "an array has two indexes at most") : Indexed("@base", indexes) ;
+        "[" indexes:index % "," "]" => indexes.Length > 2 ? fail(indexes, "an array has two indexes at most") : Indexed("$base", indexes) ;
     }
 
     rule index
@@ -108,11 +108,11 @@ dialect System.ScientificComputing.Scientific
         "for" v:name "in" e:expr "{" body:stmt* "}" => "foreach (var " + v + " in " + Sci("Items", e) + ") { " + Loop(body) + " }" ;
         "while" c:expr "{" body:stmt* "}" => "while (" + c + ") { " + Loop(body) + " }" ;
         s:if_stmt => s ;
-        "return" e:expr ";" => "@return " + e + ";" ;
-        "return" ";" => "@return;" ;
+        "return" e:expr ";" => "$return " + e + ";" ;
+        "return" ";" => "$return;" ;
         "fn" n:name "(" ps:param %* "," ")" r:ret_type? "{" body:stmt* "}" => Function(n, ps, r, body, Contains(n) ? fail(n, "the name is a function of the language") : "") ;
-        "break" ";" => "@break;" ;
-        "continue" ";" => "@continue;" ;
+        "break" ";" => "$break;" ;
+        "continue" ";" => "$continue;" ;
         e:expr ";" => e + ";" ;
     }
 

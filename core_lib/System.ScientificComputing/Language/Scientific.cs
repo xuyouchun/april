@@ -217,7 +217,7 @@ public partial class Scientific
         for (Int32 k = 0; k < indexes.Length; k++)
         {
             String size = "System.ScientificComputing.Sci.Dim(" + array + ", " + k + ".0, " + indexes.Length + ".0)";
-            result[k] = indexes[k].Replace("@end", size);
+            result[k] = indexes[k].Replace("$end", size);
         }
 
         return result;
@@ -228,30 +228,32 @@ public partial class Scientific
         if (text.Length == 0)
             return false;
 
-        for (Int32 k = 0; k < text.Length; k++)
+        Int32 first = text.Length > 1 && text[0] == '@' ? 1 : 0;       // @name is a name
+
+        for (Int32 k = first; k < text.Length; k++)
         {
             Char c = text[k];
             Boolean letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
             Boolean digit = c >= '0' && c <= '9';
 
-            if (!letter && !(digit && k > 0))
+            if (!letter && !(digit && k > first))
                 return false;
         }
 
         return true;
     }
 
-    // `end` is the size of the array that is indexed: the array is written twice, so it has to be a name (`@base` is where the array is).
+    // `end` is the size of the array that is indexed: the array is written twice, so it has to be a name (`$base` is where the array is).
     static Boolean NeedsName(String primary, String[] suffixes)
     {
         String text = primary;
 
         for (Int32 k = 0; k < suffixes.Length; k++)
         {
-            if (suffixes[k].IndexOf("Sci.Dim(@base") >= 0 && !IsName(text))
+            if (suffixes[k].IndexOf("Sci.Dim($base") >= 0 && !IsName(text))
                 return true;
 
-            text = suffixes[k].Replace("@base", text);
+            text = suffixes[k].Replace("$base", text);
         }
 
         return false;
@@ -262,7 +264,7 @@ public partial class Scientific
         String text = primary;
 
         for (Int32 k = 0; k < suffixes.Length; k++)
-            text = suffixes[k].Replace("@base", text);
+            text = suffixes[k].Replace("$base", text);
 
         return text;
     }
@@ -301,11 +303,11 @@ public partial class Scientific
         return (declare ? "var (" : "(") + String.Join(", ", names) + ") = " + call + ";";
     }
 
-    // `break;` and `continue;` are written as `@break;` and `@continue;` until a loop has them: the body of a loop makes them the statements of C#, and
+    // `break;` and `continue;` are written as `$break;` and `$continue;` until a loop has them: the body of a loop makes them the statements of C#, and
     // what a block still has of them at its end is outside of any loop.
     static String Loop(String[] body)
     {
-        return String.Join(" ", body).Replace("@break;", "break;").Replace("@continue;", "continue;");
+        return String.Join(" ", body).Replace("$break;", "break;").Replace("$continue;", "continue;");
     }
 
     static Boolean Contains(String name)
@@ -318,10 +320,10 @@ public partial class Scientific
     static String Function(String name, String[] parameters, String result, String[] body, String unused)
     {
         String text = String.Join(" ", body);
-        if (text.IndexOf("@break;") >= 0 || text.IndexOf("@continue;") >= 0)
+        if (text.IndexOf("$break;") >= 0 || text.IndexOf("$continue;") >= 0)
             return Fail("break and continue are for the statements of a for or a while");
 
-        return (result == null ? "System.Double" : result) + " " + name + "(" + String.Join(", ", parameters) + ") { " + text.Replace("@return", "return") + " }";
+        return (result == null ? "System.Double" : result) + " " + name + "(" + String.Join(", ", parameters) + ") { " + text.Replace("$return", "return") + " }";
     }
 
     // The statements run in a function that is called at once: the variables of the host are its variables, and its last expression is the value of the block.
@@ -332,24 +334,24 @@ public partial class Scientific
             if (last == null)
                 return Fail("the code is empty");
 
-            if (last.IndexOf("@end") >= 0)
+            if (last.IndexOf("$end") >= 0)
                 return Fail("end is for the indexes: A[end - 1]");
 
             return last;
         }
 
         String text = String.Join(" ", statements);
-        if (text.IndexOf("@end") >= 0 || (last != null && last.IndexOf("@end") >= 0))
+        if (text.IndexOf("$end") >= 0 || (last != null && last.IndexOf("$end") >= 0))
             return Fail("end is for the indexes: A[end - 1]");
 
-        if (text.IndexOf("@break;") >= 0 || text.IndexOf("@continue;") >= 0)
+        if (text.IndexOf("$break;") >= 0 || text.IndexOf("$continue;") >= 0)
             return Fail("break and continue are for the statements of a for or a while");
 
         // `return x;` is the value of the block: the end of the block has to have one too.
-        if (last == null && text.IndexOf("@return ") >= 0)
+        if (last == null && text.IndexOf("$return ") >= 0)
             return Fail("a block that returns a value ends with an expression");
 
-        text = "(() => { " + text.Replace("@return", "return");
+        text = "(() => { " + text.Replace("$return", "return");
 
         if (last != null)
             text += " return " + last + ";";
@@ -362,16 +364,16 @@ public partial class Scientific
     static String LambdaBody(String[] statements, String last)
     {
         String text = String.Join(" ", statements);
-        if (text.IndexOf("@end") >= 0 || (last != null && last.IndexOf("@end") >= 0))
+        if (text.IndexOf("$end") >= 0 || (last != null && last.IndexOf("$end") >= 0))
             return Fail("end is for the indexes: A[end - 1]");
 
-        if (text.IndexOf("@break;") >= 0 || text.IndexOf("@continue;") >= 0)
+        if (text.IndexOf("$break;") >= 0 || text.IndexOf("$continue;") >= 0)
             return Fail("break and continue are for the statements of a for or a while");
 
         if (statements.Length == 0 && last == null)
             return Fail("the body of the lambda is empty");
 
-        text = text.Replace("@return", "return");
+        text = text.Replace("$return", "return");
         if (last != null)
             text += " return " + last + ";";
 

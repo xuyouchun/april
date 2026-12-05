@@ -297,7 +297,7 @@ Console.WriteLine(v);
 | `return e;` | 在函数里是它的值，在块里是块的值 |
 | `fn f(x, A: array): array { ... }` | 函数 |
 
-循环里的 `let` 是循环的变量；块的变量在它的花括号之后看不到。`let for in while if else break continue return fn` 是关键字：宿主的变量不能叫这些名字。
+循环里的 `let` 是循环的变量；块的变量在它的花括号之后看不到。`let for in while if else break continue return fn` 是关键字。宿主的变量如果叫这些名字（或 `end`），像 C# 一样写成 `@`开头：`@if`、`@for`、`@end`（见"宿主的名字"）。
 
 ```csharp
 Double a = 0;
@@ -314,6 +314,20 @@ Console.WriteLine(a);
 ```
 ```output
 27
+```
+
+### 宿主的名字 {#host-names}
+
+以 `@` 开头的名字一定是宿主的名字：它不是 sci 的关键字、不是库的函数、也不是 `pi`。宿主里它没有 `@`（`@if` 就是 C# 的变量 `if`）。名字能出现的地方都可以用它：变量、`let`、赋值、`fn` 和 lambda 的参数、调用（`@sin(x)` 是宿主的方法 `sin`，不是库的函数）、下标。单独的 `end` 仍然是这一维的大小，`@end` 是宿主的变量 `end`。
+
+```csharp
+Double @if = 3;
+Double @end = 7;
+Double r = <%sci let @while = 2; @if = @while + 1; @if * @end %>;
+Console.WriteLine(r);
+```
+```output
+21
 ```
 
 ### 函数 {#fn}
@@ -660,8 +674,8 @@ the mask has 2 items, and 3 are needed
 ## 限制 {#limits}
 
 - 数是 `Double` 和 `Complex`；没有整数、没有单位、没有字符串（文本是宿主的变量）。`floor ceil round min max` 和顺序比较只用于实数。
-- `end` 用于名字（`A[end - 1]`），不能用于其他的值；宿主的变量不能叫 `end`。
+- `end` 用于名字（`A[end - 1]`），不能用于其他的值；宿主的变量如果叫 `end`，写成 `@end`。
 - 稀疏矩阵是不可变的（没有 `S[i, j] = x;`）；`cg` 和两个稀疏矩阵的乘积只用于实矩阵。
 - `fn` 没有重载和默认值；lambda 是接受它的函数的参数。
 - 数组的比较需要相同的形状（数可以和任何数组比）；`for` 循环没有步长。
-- `let for in while if else break continue return fn` 是语言的关键字。
+- `let for in while if else break continue return fn` 是语言的关键字：宿主的变量如果叫这些名字，写成 `@` 开头（`@if`）。

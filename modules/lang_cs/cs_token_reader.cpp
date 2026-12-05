@@ -643,7 +643,10 @@ namespace X_ROOT_NS::modules::lang_cs {
                 }
                 else if (is_name_prefix(*__p))
                 {
-                    return __Nw_(name, __read_name());
+                    // @name: a verbatim identifier. It is a name, never a keyword, and its text has no @ (its place has it).
+                    __read_name();
+                    return __new_token_with_text(__Wt(name), p0, (int32_t)(__p - p0),
+                                                    __new_string(string_t(p0 + 1, __p - p0 - 1)));
                 }
                 break;
 

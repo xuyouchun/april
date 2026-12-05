@@ -297,7 +297,7 @@ Console.WriteLine(v);
 | `return e;` | in a function its value, in the block the value of the block |
 | `fn f(x, A: array): array { ... }` | a function |
 
-A `let` in a loop is a variable of the loop; a variable of the block cannot be seen after its braces. The words `let for in while if else break continue return fn` are keywords: a variable of the host cannot have these names.
+A `let` in a loop is a variable of the loop; a variable of the block cannot be seen after its braces. The words `let for in while if else break continue return fn` are keywords. A variable of the host that has one of these names (or `end`) is written with a `@`, as in C#: `@if`, `@for`, `@end` (see *Names of the host*).
 
 ```csharp
 Double a = 0;
@@ -314,6 +314,20 @@ Console.WriteLine(a);
 ```
 ```output
 27
+```
+
+### Names of the host {#host-names}
+
+A name that starts with `@` is always a name of the host: it is never a keyword of sci, a function of the library or `pi`. The host has it without the `@` (`@if` is the variable `if` of C#). It can be used where a name can: a variable, `let`, an assignment, the params of `fn` and of lambdas, a call (`@sin(x)` is the method `sin` of the host, not the function of the library), an index. A bare `end` is still the size of the dimension, and `@end` is the variable `end` of the host.
+
+```csharp
+Double @if = 3;
+Double @end = 7;
+Double r = <%sci let @while = 2; @if = @while + 1; @if * @end %>;
+Console.WriteLine(r);
+```
+```output
+21
 ```
 
 ### Functions {#fn}
@@ -660,8 +674,8 @@ the mask has 2 items, and 3 are needed
 ## Limits {#limits}
 
 - The numbers are `Double` and `Complex`; there are no integers, no units, no strings (a text is a variable of the host). `floor ceil round min max` and the comparisons of order are real only.
-- `end` is for names (`A[end - 1]`), not for other values, and a variable of the host cannot be called `end`.
+- `end` is for names (`A[end - 1]`), not for other values, and a variable of the host that is called `end` is written `@end`.
 - A sparse matrix is immutable (no `S[i, j] = x;`); `cg` and the product of two sparse matrices are for the real matrix.
 - `fn` has no overloads and no default values; a lambda is an argument of a function that takes one.
 - The comparisons of arrays need the same shape (a number goes with any array); the loop of `for` has no step.
-- The words `let for in while if else break continue return fn` are keywords of the language.
+- The words `let for in while if else break continue return fn` are keywords of the language: a variable of the host that has such a name is written with `@` (`@if`).
