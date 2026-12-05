@@ -86,7 +86,7 @@ number     = 12  2.5  1e-3        imaginary = 2i  1.5i  1e3i
 
 语言本身不认识这些类型：每个运算符、每个函数都是对类 `Sci` 的一个方法的调用，由 C# 根据值的类型选择重载。类型对不上是块处的 C# 错误（`no overload for Sci.Divide(Double, NDArray)`）；值本身的错误（尺寸不对、下标越界）是程序运行时的 `ArgumentException`。
 
-数和数组可以一起运算：数作用在每一项上（`v + 1`、`2 * A`）。同一个运算符的两个数组需要相同的形状，矩阵乘积除外。
+数和数组可以一起运算：数作用在每一项上（`v + 1`、`2 * A`）。同一个运算符的两个数组形状相同，或者形状可以广播（长度为 1 的维会被重复：一行和一列得到一个矩阵），矩阵乘积除外。
 
 ## 字面量 {#literals}
 
@@ -186,7 +186,7 @@ Console.WriteLine(<%sci -2 ^ 2 %>);
 
 ### 比较与逻辑 {#logic}
 
-数组的比较得到由 1 和 0 组成的数组（*逻辑*数组，`IsLogical`）。`&`、`|`、`!` 组合它们，`any`、`all`、`find`、`isequal` 查看它们。
+数组的比较得到由 1 和 0 组成的数组（*逻辑*数组，`IsLogical`；形状像运算符一样广播：`A > [2, 4, 9]` 把 `A` 的每一行和这一行比较）。`&`、`|`、`!` 组合它们，`any`、`all`、`find`、`isequal` 查看它们。
 
 ```csharp
 NDArray<Double> v = <%sci [5, -1, 3, -4, 0] %>;
@@ -289,7 +289,7 @@ Console.WriteLine(v);
 | `let x = e;` | 块的变量；类型是 `e` 的类型（`let s = 0;` 是 `Double`，`let s = 0i;` 是 `Complex`） |
 | `x = e;` `x += e;` `-=` `*=` `/=` `.*=` `./=` `^=` `.^=` | 给块的变量或宿主的变量赋值（`let` 没有创建过的名字） |
 | `A[i] = e;` `A[i, j] = e;` | 给一项、一行、一列或掩码选中的项赋值 |
-| `for x in v { ... }` | `x` 依次取向量或区间的项（矩阵按行）；没有步长：`range(a, b, step)` 就是带步长的 |
+| `for x in v { ... }` | `x` 依次取向量或区间的项（矩阵按行）；`for x in a .. b step s { ... }` 有步长（`10 .. 0 step -2` 递减；`step` 只在这个位置是特殊的词，不是关键字） |
 | `while c { ... }` | |
 | `if c { ... } else if c { ... } else { ... }` | |
 | `break;` `continue;` | 作用于最近的 `for` 或 `while`（循环之外是错误） |
@@ -350,17 +350,21 @@ Console.WriteLine(r);
 
 ### Lambda {#lambda}
 
-lambda 是接受它的函数（`quad`、`fzero`、`ode` ...）的参数：`x => x ^ 2`、`(a, b) => a * b`。函数体是一个表达式，或花括号里的语句；值是最后一个表达式或 `return`。
+lambda 是接受它的函数（`quad`、`fzero`、`ode` ...）的参数：`x => x ^ 2`、`(a, b) => a * b`。函数体是一个表达式，或花括号里的语句；值是最后一个表达式或 `return`。lambda 可以放进变量：`let f = x => x * 3;` 或 `let g = (a, b) => a - b;`：它的参数和结果是数（`Func<Double, Double>`、`Func<Double, Double, Double>`）；有其他类型的函数用 `fn`。
 
 ```csharp
 Console.WriteLine(<%sci quad(x => x ^ 2, 0, 3) %>);
 Console.WriteLine(<%sci round(fzero(x => cos(x) - x, 0, 1) * 1e6) / 1e6 %>);
 Console.WriteLine(<%sci round(quad(x => { let y = x * x; y + 1 }, 0, 1) * 1e6) / 1e6 %>);
+Console.WriteLine(<%sci let f = x => x * 3; quad(f, 0, 1) + f(2) %>);          // a lambda in a variable
+Console.WriteLine(<%sci let s = 0; for i in 10 .. 0 step -3 { s = s * 10 + i; } s %>);   // 10, 7, 4, 1
 ```
 ```output
 9
 0.739085
 1.333333
+7.5
+10741
 ```
 
 ### 多个结果 {#multi}
@@ -526,7 +530,10 @@ True
 | | |
 |---|---|
 | `+ - * / .* ./ .^ ^ \ '` | 和实数一样；`Z \ b`、`det`、`inv`、`trace`、`solve` 是复矩阵的版本 |
-| `== !=` | 相等或不等；没有顺序：`1i < 2` 是 C# 的错误 |
+| `== !=` | 相等或不等 |
+| `< <= > >=` | 比较实部（和 MATLAB 一样） |
+| `min max` | 模最小或最大的数（模相同时看辐角） |
+| `floor ceil round` | 分别作用于实部和虚部 |
 | `real imag abs arg conj`、`complex(re, im)` | 数或每一项的各部分；`abs` 是模，`arg` 是辐角 |
 | `sin cos tan exp log sqrt ...` | 复数函数：`sqrt(-4 + 0i)` 是 `2i` |
 | `sum mean norm dot` | `dot(a, b)` 对第一个向量取共轭 |
@@ -576,7 +583,7 @@ True
 True
 ```
 
-稀疏矩阵的运算符：`S * x`、`S * 2`、`S + T`、`S - T`、`-S`、`S'`、`S[i, j]`、`S[i, :]`、`S[:, j]`、`S[rows, columns]`（列表、区间和掩码得到稀疏的一部分）、`S \ b`（分解），以及函数 `sparse speye full nnz diag rows cols cg bicgstab`。稀疏矩阵可以是复的（`sparse(Z)`），也可以和实的混合运算。
+稀疏矩阵的运算符：`S * x`、`S * 2`、`S * T`（稀疏矩阵）、`S + T`、`S - T`、`-S`、`S'`、`S[i, j]`、`S[i, :]`、`S[:, j]`、`S[rows, columns]`（列表、区间和掩码得到稀疏的一部分）、`S \ b`（分解），以及函数 `sparse speye full nnz diag rows cols cg bicgstab`。稀疏矩阵可以是复的（`sparse(Z)`），也可以和实的混合运算；复矩阵的 `cg` 需要 Hermitian 正定矩阵。`S[i, j] = x;`（以及 `+=` 等）修改一项：值被存入、替换，为 0 时被删除；它会重新生成数组，代价是矩阵的值的个数（要生成大矩阵请用 `sparse(i, j, v, rows, columns)`）。
 
 ## 宿主 {#host}
 
@@ -597,7 +604,7 @@ Console.WriteLine(v + " " + scale);
 ```
 
 - 只有一个表达式的块就是这个表达式；语句被翻译成立即调用的函数：`(() => { ... return last; })()`。
-- 标记形式 ``` ``sci 4 / 2 ``` 是一个表达式，也只能是表达式（它后面的 `;` 是 C# 的）。
+- 标记形式 ``` ``sci 4 / 2 ``` 是一个表达式（它后面的 `;` 是 C# 的）；``` ``sci { x += 1; y = x * 2; } ``` 是花括号里的一块语句，和 `<%sci ... %>` 一样（最后一个表达式是它的值；`}` 后面的 `;` 是 C# 的）。
 - `print(x)` 把数或数组写到控制台。
 - 嵌入的块用名字 `<%sci ... %>`，或全名 `<%System.ScientificComputing.Scientific ... %>`。
 
@@ -673,9 +680,8 @@ the mask has 2 items, and 3 are needed
 
 ## 限制 {#limits}
 
-- 数是 `Double` 和 `Complex`；没有整数、没有单位、没有字符串（文本是宿主的变量）。`floor ceil round min max` 和顺序比较只用于实数。
+- 数是 `Double` 和 `Complex`；没有整数、没有单位、没有字符串（文本是宿主的变量）。复数有自己的顺序：`< <= > >=` 比较实部，`min max` 比较模。
 - `end` 只用于下标（`A[end - 1]`），不能用在别处；宿主的变量如果叫 `end`，写成 `@end`。
-- 稀疏矩阵是不可变的（没有 `S[i, j] = x;`）；`cg` 和两个稀疏矩阵的乘积只用于实矩阵。
-- `fn` 没有重载和默认值；lambda 是接受它的函数的参数。
-- 数组的比较需要相同的形状（数可以和任何数组比）；`for` 循环没有步长。
+- 稀疏矩阵的 `S[i, j] = x;` 的代价是它的值的个数（会重新生成数组）。
+- `fn` 没有重载和默认值；放进变量的 lambda，参数和结果都是数。
 - `let for in while if else break continue return fn` 是语言的关键字：宿主的变量如果叫这些名字，写成 `@` 开头（`@if`）。

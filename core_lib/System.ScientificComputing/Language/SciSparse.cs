@@ -22,6 +22,15 @@ public static partial class Sci
 
     public static SparseMatrix<Double> Times(Double factor, SparseMatrix<Double> s) => s.Scale(factor);
 
+    // The product of two sparse matrices (a sparse matrix: the rows of the second are added).
+    public static SparseMatrix<Double> Times(SparseMatrix<Double> a, SparseMatrix<Double> b) => a * b;
+
+    public static ComplexSparseMatrix Times(ComplexSparseMatrix a, ComplexSparseMatrix b) => a * b;
+
+    public static ComplexSparseMatrix Times(SparseMatrix<Double> a, ComplexSparseMatrix b) => __Complex(a) * b;
+
+    public static ComplexSparseMatrix Times(ComplexSparseMatrix a, SparseMatrix<Double> b) => a * __Complex(b);
+
     public static SparseMatrix<Double> Divide(SparseMatrix<Double> s, Double divisor) => s.Scale(1.0 / divisor);
 
     public static SparseMatrix<Double> Add(SparseMatrix<Double> a, SparseMatrix<Double> b) => a + b;
@@ -144,6 +153,9 @@ public static partial class Sci
 
     public static Double Dim(SparseMatrix<Double> s, Double k, Double count) => k == 0.0? s.Rows : s.Columns;
 
+    // S[i, j] = x; the matrix is changed (it costs O(the number of its values)).
+    public static Void SetIndex(SparseMatrix<Double> s, Double i, Double j, Double value) => s.Set(__Int(i), __Int(j), value);
+
     public static Double Rows(SparseMatrix<Double> s) => s.Rows;
 
     public static Double Cols(SparseMatrix<Double> s) => s.Columns;
@@ -263,6 +275,8 @@ public static partial class Sci
     public static ComplexSparseMatrix Index(ComplexSparseMatrix s, NDArray<Double> i, NDArray<Double> j) => __Part(s, __List(i, s.Rows), __List(j, s.Columns));
 
     public static Double Dim(ComplexSparseMatrix s, Double k, Double count) => k == 0.0? s.Rows : s.Columns;
+
+    public static Void SetIndex(ComplexSparseMatrix s, Double i, Double j, Complex value) => s.Set(__At(i, s.Rows), __At(j, s.Columns), value);
 
     public static Double Rows(ComplexSparseMatrix s) => s.Rows;
 
@@ -403,6 +417,21 @@ public static partial class SciNumerics
     {
         SolveResult<Double> r = s.ConjugateGradient(b);
         return (r.X, r.Iterations);
+    }
+
+    // cg of a complex matrix: Hermitian and positive definite.
+    public static NDArray<Complex> Cg(ComplexSparseMatrix s, NDArray<Complex> b)
+    {
+        NDArray<Complex> x;
+        s.ConjugateGradient(b, 1e-12, s.Rows * 10 + 100, out x);
+        return x;
+    }
+
+    public static (NDArray<Complex> X, Double Iterations) Cg2(ComplexSparseMatrix s, NDArray<Complex> b)
+    {
+        NDArray<Complex> x;
+        SolveResult<Double> r = s.ConjugateGradient(b, 1e-12, s.Rows * 10 + 100, out x);
+        return (x, r.Iterations);
     }
 
     // The complex sparse matrices: sparse(C), sparse(i, j, v, rows, columns) of complex values, full, nnz and bicgstab.

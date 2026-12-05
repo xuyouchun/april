@@ -86,7 +86,7 @@ number     = 12  2.5  1e-3        imaginary = 2i  1.5i  1e3i
 
 The language does not know these types: each operator and each function is a call of a method of the class `Sci`, and C# chooses the overload from the types of the values. A type that does not fit is an error of C# at the block (`no overload for Sci.Divide(Double, NDArray)`). A mistake of the values (a size that is not right, an index out of the array) is an `ArgumentException` when the program runs.
 
-A number and an array go together: the number is applied to every item (`v + 1`, `2 * A`). Two arrays of one operator need the same shape, except in the product of matrices.
+A number and an array go together: the number is applied to every item (`v + 1`, `2 * A`). Two arrays of one operator have the same shape, or shapes that can be broadcast (a dimension of 1 is repeated: a row and a column give a matrix), except in the product of matrices.
 
 ## Literals {#literals}
 
@@ -186,7 +186,7 @@ Console.WriteLine(<%sci -2 ^ 2 %>);
 
 ### Comparisons and logic {#logic}
 
-A comparison of arrays gives an array of 1 and 0 (a *logical* array, `IsLogical`). `&`, `|` and `!` combine them, and `any`, `all`, `find` and `isequal` look at them.
+A comparison of arrays gives an array of 1 and 0 (the shapes are broadcast as for the operators: `A > [2, 4, 9]` compares each row of `A` with the row) (a *logical* array, `IsLogical`). `&`, `|` and `!` combine them, and `any`, `all`, `find` and `isequal` look at them.
 
 ```csharp
 NDArray<Double> v = <%sci [5, -1, 3, -4, 0] %>;
@@ -289,7 +289,7 @@ Console.WriteLine(v);
 | `let x = e;` | a variable of the block; its type is the one of `e` (`let s = 0;` is a `Double`, `let s = 0i;` a `Complex`) |
 | `x = e;` `x += e;` `-=` `*=` `/=` `.*=` `./=` `^=` `.^=` | assignment of a variable of the block, or of the host (a name that `let` did not make) |
 | `A[i] = e;` `A[i, j] = e;` | assignment to an item, a row, a column, or the items of a mask |
-| `for x in v { ... }` | `x` takes the items of a vector or a range (a matrix goes by rows); there is no step: `range(a, b, step)` is one |
+| `for x in v { ... }` | `x` takes the items of a vector or a range (a matrix goes by rows); `for x in a .. b step s { ... }` has a step (`10 .. 0 step -2` goes down; `step` is a word of this place only, not a keyword) |
 | `while c { ... }` | |
 | `if c { ... } else if c { ... } else { ... }` | |
 | `break;` `continue;` | for the nearest `for` or `while` (outside of a loop: an error) |
@@ -350,17 +350,21 @@ Console.WriteLine(r);
 
 ### Lambdas {#lambda}
 
-A lambda is an argument of a function that takes one (`quad`, `fzero`, `ode` ...): `x => x ^ 2`, `(a, b) => a * b`. Its body is an expression, or statements between braces; the value is the last expression or a `return`.
+A lambda is an argument of a function that takes one (`quad`, `fzero`, `ode` ...): `x => x ^ 2`, `(a, b) => a * b`. Its body is an expression, or statements between braces; the value is the last expression or a `return`. A lambda can be kept in a variable, `let f = x => x * 3;` or `let g = (a, b) => a - b;`: its params and its result are numbers (`Func<Double, Double>`, `Func<Double, Double, Double>`); a function that has other types is a `fn`.
 
 ```csharp
 Console.WriteLine(<%sci quad(x => x ^ 2, 0, 3) %>);
 Console.WriteLine(<%sci round(fzero(x => cos(x) - x, 0, 1) * 1e6) / 1e6 %>);
 Console.WriteLine(<%sci round(quad(x => { let y = x * x; y + 1 }, 0, 1) * 1e6) / 1e6 %>);
+Console.WriteLine(<%sci let f = x => x * 3; quad(f, 0, 1) + f(2) %>);          // a lambda in a variable
+Console.WriteLine(<%sci let s = 0; for i in 10 .. 0 step -3 { s = s * 10 + i; } s %>);   // 10, 7, 4, 1
 ```
 ```output
 9
 0.739085
 1.333333
+7.5
+10741
 ```
 
 ### Several results {#multi}
@@ -526,7 +530,10 @@ True
 | | |
 |---|---|
 | `+ - * / .* ./ .^ ^ \ '` | as for the real numbers; `Z \ b`, `det`, `inv`, `trace`, `solve` are the ones of the complex matrices |
-| `== !=` | equal or not; there is no order: `1i < 2` is an error of C# |
+| `== !=` | equal or not |
+| `< <= > >=` | compare the real parts (as MATLAB does) |
+| `min max` | the number that has the least or the greatest magnitude (the argument decides when they are the same) |
+| `floor ceil round` | of the real part and of the imaginary part |
 | `real imag abs arg conj`, `complex(re, im)` | the parts of a number or of every item; `abs` is the magnitude, `arg` the phase |
 | `sin cos tan exp log sqrt ...` | the complex functions: `sqrt(-4 + 0i)` is `2i` |
 | `sum mean norm dot` | `dot(a, b)` conjugates the first vector |
@@ -576,7 +583,7 @@ True
 True
 ```
 
-The operators of the sparse matrices: `S * x`, `S * 2`, `S + T`, `S - T`, `-S`, `S'`, `S[i, j]`, `S[i, :]`, `S[:, j]`, `S[rows, columns]` (lists, ranges and masks give a sparse part), `S \ b` (a decomposition), and the functions `sparse speye full nnz diag rows cols cg bicgstab`. A sparse matrix can be complex (`sparse(Z)`); it mixes with the real ones.
+The operators of the sparse matrices: `S * x`, `S * 2`, `S * T` (a sparse matrix), `S + T`, `S - T`, `-S`, `S'`, `S[i, j]`, `S[i, :]`, `S[:, j]`, `S[rows, columns]` (lists, ranges and masks give a sparse part), `S \ b` (a decomposition), and the functions `sparse speye full nnz diag rows cols cg bicgstab`. A sparse matrix can be complex (`sparse(Z)`); it mixes with the real ones, and `cg` of a complex one needs a Hermitian positive definite matrix. `S[i, j] = x;` (and `+=` ...) changes an item: a value is stored, replaced, or removed when it is 0; it makes the arrays again, so it costs the number of the values of the matrix (to make a big matrix use `sparse(i, j, v, rows, columns)`).
 
 ## The host {#host}
 
@@ -597,7 +604,7 @@ Console.WriteLine(v + " " + scale);
 ```
 
 - A block that is only an expression is that expression; statements are translated to a function that is called at once, `(() => { ... return last; })()`.
-- The flag form ``` ``sci 4 / 2 ``` is an expression, and only that (a `;` after it is the one of C#).
+- The flag form ``` ``sci 4 / 2 ``` is an expression (a `;` after it is the one of C#); ``` ``sci { x += 1; y = x * 2; } ``` is a block of statements between braces, as `<%sci ... %>` is (the last expression is its value; the `;` after the `}` is the one of C#).
 - `print(x)` writes a number or an array to the console.
 - A block of an other kind of language is told by its name, `<%sci ... %>`, or by its full name, `<%System.ScientificComputing.Scientific ... %>`.
 
@@ -673,9 +680,8 @@ the mask has 2 items, and 3 are needed
 
 ## Limits {#limits}
 
-- The numbers are `Double` and `Complex`; there are no integers, no units, no strings (a text is a variable of the host). `floor ceil round min max` and the comparisons of order are real only.
+- The numbers are `Double` and `Complex`; there are no integers, no units, no strings (a text is a variable of the host). Complex numbers have an order of their own: `< <= > >=` tell the real parts, `min max` the magnitudes.
 - `end` is for the indexes (`A[end - 1]`), not for other places; a variable of the host that is called `end` is written `@end`.
-- A sparse matrix is immutable (no `S[i, j] = x;`); `cg` and the product of two sparse matrices are for the real matrix.
-- `fn` has no overloads and no default values; a lambda is an argument of a function that takes one.
-- The comparisons of arrays need the same shape (a number goes with any array); the loop of `for` has no step.
+- `S[i, j] = x;` of a sparse matrix costs the number of its values (it makes the arrays again).
+- `fn` has no overloads and no default values; a lambda that is kept in a variable has numbers as params and as its result.
 - The words `let for in while if else break continue return fn` are keywords of the language: a variable of the host that has such a name is written with `@` (`@if`).

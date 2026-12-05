@@ -299,6 +299,78 @@ public partial class Scientific
         return (declare ? "var (" : "(") + String.Join(", ", names) + ") = " + call + ";";
     }
 
+    // `let f = x => x * 2;`: a lambda that is kept in a variable has numbers (Double) as params and as its result: Func<Double, Double>, (a, b) => ... is
+    // Func<Double, Double, Double>. A lambda that has other types is a `fn`.
+    static String LetLambda(String name, Int32 count, String lambda)
+    {
+        String types = "System.Double";
+        for (Int32 k = 0; k < count; k++)
+            types += ", System.Double";
+
+        return "System.Func<" + types + "> " + name + " = " + lambda + ";";
+    }
+
+    // `let n = e;`: a variable, or a lambda (the text of a lambda starts with its params: `x => ...`, `(a, b) => ...`).
+    static String LetValue(String name, String value)
+    {
+        Int32 count = LambdaParams(value);
+
+        return count > 0? LetLambda(name, count, value) : "var " + name + " = " + value + ";";
+    }
+
+    // The number of the params when the text is a lambda, else 0.
+    static Int32 LambdaParams(String text)
+    {
+        Int32 k = 0;
+
+        if (text.Length > 0 && text[0] == '(')
+        {
+            Int32 close = text.IndexOf(')');
+            if (close < 0 || text.IndexOf(" => ", close) != close + 1)
+                return 0;
+
+            String[] names = text.Substring(1, close - 1).Split(',');
+            for (Int32 n = 0; n < names.Length; n++)
+            {
+                if (!IsName(names[n].Trim()))
+                    return 0;
+            }
+
+            return names.Length;
+        }
+
+        while (k < text.Length && text[k] != ' ')
+            k++;
+
+        return k > 0 && IsName(text.Substring(0, k)) && text.IndexOf(" => ", k) == k? 1 : 0;
+    }
+
+    // The range a .. b of `for i in a .. b step s`: the call of Range gets the step (the range of a negative step goes down: 10 .. 0 step -2).
+    static String Stepped(String range, String step)
+    {
+        String start = Target("Range") + "(";
+        Int32 depth = 0;
+        Int32 last = range.Length - 1;
+
+        if (range.IndexOf(start) != 0 || range[last] != ')')
+            return Fail("step is for a range: for i in a .. b step s { }");
+
+        // The first bracket has to be closed by the last one: it is one call.
+        for (Int32 k = start.Length - 1; k < range.Length; k++)
+        {
+            if (range[k] == '(')
+                depth++;
+            else if (range[k] == ')')
+            {
+                depth--;
+                if (depth == 0 && k != last)
+                    return Fail("step is for a range: for i in a .. b step s { }");
+            }
+        }
+
+        return range.Substring(0, last) + ", " + step + ")";
+    }
+
     // `break;` and `continue;` are written as `$break;` and `$continue;` until a loop has them: the body of a loop makes them the statements of C#, and
     // what a block still has of them at its end is outside of any loop.
     static String Loop(String[] body)

@@ -503,6 +503,8 @@ public static partial class Sci
 
     public static NDArray<Double> And(NDArray<Double> a, NDArray<Double> b)
     {
+        a = __Align(a, b);
+        b = __Align(b, a);
         Double[] x = __Same(a, b);
         Double[] y = b.ToArray();
 
@@ -514,6 +516,8 @@ public static partial class Sci
 
     public static NDArray<Double> Or(NDArray<Double> a, NDArray<Double> b)
     {
+        a = __Align(a, b);
+        b = __Align(b, a);
         Double[] x = __Same(a, b);
         Double[] y = b.ToArray();
 
@@ -812,6 +816,15 @@ public static partial class Sci
         return a.ToArray();
     }
 
+    // The array that has the shape that it and `other` give together (as the operators of the arrays do: a dimension of 1 is repeated); itself when it has it.
+    private static NDArray<Double> __Align(NDArray<Double> a, NDArray<Double> other)
+    {
+        if (__SameShape(a, other))
+            return a;
+
+        return a + new NDArray<Double>(ShapeHelper.Broadcast(a.Shape, other.Shape));
+    }
+
     private static Boolean __Test(Int32 op, Double x, Double y)
     {
         switch (op)
@@ -827,6 +840,8 @@ public static partial class Sci
 
     private static NDArray<Double> __Compare(Int32 op, NDArray<Double> a, NDArray<Double> b)
     {
+        a = __Align(a, b);
+        b = __Align(b, a);
         Double[] x = __Same(a, b);
         Double[] y = b.ToArray();
 

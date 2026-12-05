@@ -208,6 +208,82 @@ public static partial class Sci
     public static NDArray<Double> Ne(NDArray<Double> a, Complex b) => Ne(__C(a), b);
     public static NDArray<Double> Ne(Complex a, NDArray<Double> b) => Ne(a, __C(b));
 
+    ////////// The order of complex numbers: the comparisons < <= > >= tell the real parts (as MATLAB does); min and max tell the magnitudes, then the arguments
+
+    public static Boolean Lt(Complex a, Complex b) => Lt(a.Real, b.Real);
+    public static NDArray<Double> Lt(NDArray<Complex> a, NDArray<Complex> b) => Lt(Real(a), Real(b));
+    public static NDArray<Double> Lt(NDArray<Complex> a, Complex b) => Lt(Real(a), b.Real);
+    public static NDArray<Double> Lt(Complex a, NDArray<Complex> b) => Lt(a.Real, Real(b));
+    public static NDArray<Double> Lt(NDArray<Complex> a, NDArray<Double> b) => Lt(Real(a), b);
+    public static NDArray<Double> Lt(NDArray<Double> a, NDArray<Complex> b) => Lt(a, Real(b));
+    public static NDArray<Double> Lt(NDArray<Complex> a, Double b) => Lt(Real(a), b);
+    public static NDArray<Double> Lt(Double a, NDArray<Complex> b) => Lt(a, Real(b));
+
+    public static Boolean Le(Complex a, Complex b) => Le(a.Real, b.Real);
+    public static NDArray<Double> Le(NDArray<Complex> a, NDArray<Complex> b) => Le(Real(a), Real(b));
+    public static NDArray<Double> Le(NDArray<Complex> a, Complex b) => Le(Real(a), b.Real);
+    public static NDArray<Double> Le(Complex a, NDArray<Complex> b) => Le(a.Real, Real(b));
+    public static NDArray<Double> Le(NDArray<Complex> a, NDArray<Double> b) => Le(Real(a), b);
+    public static NDArray<Double> Le(NDArray<Double> a, NDArray<Complex> b) => Le(a, Real(b));
+    public static NDArray<Double> Le(NDArray<Complex> a, Double b) => Le(Real(a), b);
+    public static NDArray<Double> Le(Double a, NDArray<Complex> b) => Le(a, Real(b));
+
+    public static Boolean Gt(Complex a, Complex b) => Gt(a.Real, b.Real);
+    public static NDArray<Double> Gt(NDArray<Complex> a, NDArray<Complex> b) => Gt(Real(a), Real(b));
+    public static NDArray<Double> Gt(NDArray<Complex> a, Complex b) => Gt(Real(a), b.Real);
+    public static NDArray<Double> Gt(Complex a, NDArray<Complex> b) => Gt(a.Real, Real(b));
+    public static NDArray<Double> Gt(NDArray<Complex> a, NDArray<Double> b) => Gt(Real(a), b);
+    public static NDArray<Double> Gt(NDArray<Double> a, NDArray<Complex> b) => Gt(a, Real(b));
+    public static NDArray<Double> Gt(NDArray<Complex> a, Double b) => Gt(Real(a), b);
+    public static NDArray<Double> Gt(Double a, NDArray<Complex> b) => Gt(a, Real(b));
+
+    public static Boolean Ge(Complex a, Complex b) => Ge(a.Real, b.Real);
+    public static NDArray<Double> Ge(NDArray<Complex> a, NDArray<Complex> b) => Ge(Real(a), Real(b));
+    public static NDArray<Double> Ge(NDArray<Complex> a, Complex b) => Ge(Real(a), b.Real);
+    public static NDArray<Double> Ge(Complex a, NDArray<Complex> b) => Ge(a.Real, Real(b));
+    public static NDArray<Double> Ge(NDArray<Complex> a, NDArray<Double> b) => Ge(Real(a), b);
+    public static NDArray<Double> Ge(NDArray<Double> a, NDArray<Complex> b) => Ge(a, Real(b));
+    public static NDArray<Double> Ge(NDArray<Complex> a, Double b) => Ge(Real(a), b);
+    public static NDArray<Double> Ge(Double a, NDArray<Complex> b) => Ge(a, Real(b));
+
+    public static Complex Min(Complex a, Complex b) => __Before(b, a)? b : a;
+    public static Complex Max(Complex a, Complex b) => __Before(a, b)? b : a;
+    public static Complex Min(NDArray<Complex> a) => __Extreme(a, true);
+    public static Complex Max(NDArray<Complex> a) => __Extreme(a, false);
+
+    // floor, ceil, round of a complex number: its real part and its imaginary part.
+    public static Complex Floor(Complex x) => new Complex(Math.Floor(x.Real), Math.Floor(x.Imaginary));
+    public static NDArray<Complex> Floor(NDArray<Complex> a) => __Map(a, x => new Complex(Math.Floor(x.Real), Math.Floor(x.Imaginary)));
+    public static Complex Ceil(Complex x) => new Complex(Math.Ceiling(x.Real), Math.Ceiling(x.Imaginary));
+    public static NDArray<Complex> Ceil(NDArray<Complex> a) => __Map(a, x => new Complex(Math.Ceiling(x.Real), Math.Ceiling(x.Imaginary)));
+    public static Complex Round(Complex x) => new Complex(Math.Round(x.Real), Math.Round(x.Imaginary));
+    public static NDArray<Complex> Round(NDArray<Complex> a) => __Map(a, x => new Complex(Math.Round(x.Real), Math.Round(x.Imaginary)));
+
+    // Whether a is before b in the order of min: the smaller magnitude, and for the same magnitude the smaller argument.
+    private static Boolean __Before(Complex a, Complex b)
+    {
+        Double ma = a.Magnitude;
+        Double mb = b.Magnitude;
+
+        return ma < mb || (ma == mb && a.Phase < b.Phase);
+    }
+
+    private static Complex __Extreme(NDArray<Complex> a, Boolean least)
+    {
+        Complex[] items = a.ToArray();
+        if (items.Length == 0)
+            throw new ArgumentException("an empty array has no minimum or maximum");
+
+        Complex best = items[0];
+        for (Int32 k = 1; k < items.Length; k++)
+        {
+            if (least? __Before(items[k], best) : __Before(best, items[k]))
+                best = items[k];
+        }
+
+        return best;
+    }
+
     public static Boolean IsEqual(Complex a, Complex b) => a == b;
 
     public static Boolean IsEqual(NDArray<Complex> a, NDArray<Complex> b)
@@ -498,6 +574,15 @@ public static partial class Sci
         return true;
     }
 
+    // The array that has the shape that it and `other` give together (see the one of Double).
+    private static NDArray<Complex> __Align(NDArray<Complex> a, NDArray<Complex> other)
+    {
+        if (__SameShape(a, other))
+            return a;
+
+        return a + new NDArray<Complex>(ShapeHelper.Broadcast(a.Shape, other.Shape));
+    }
+
     private static Complex[] __Same(NDArray<Complex> a, NDArray<Complex> b)
     {
         if (!__SameShape(a, b))
@@ -509,6 +594,8 @@ public static partial class Sci
     // The mask (1 and 0) of the items that are equal (or are not).
     private static NDArray<Double> __Same(Boolean not_equal, NDArray<Complex> a, NDArray<Complex> b)
     {
+        a = __Align(a, b);
+        b = __Align(b, a);
         Complex[] x = __Same(a, b);
         Complex[] y = b.ToArray();
         Double[] result = new Double[x.Length];

@@ -943,6 +943,73 @@ public sealed class ComplexSparseMatrix
         }
     }
 
+    // Sets the value at (i, j): a value is stored, replaced or (a zero) removed. The arrays are made again (they may be the ones of another matrix), so it costs
+    // O(Count): to make a matrix of many values use FromTriplets.
+    public void Set(Int32 i, Int32 j, Complex value)
+    {
+        if ((UInt32)i >= (UInt32)Rows || (UInt32)j >= (UInt32)Columns)
+            throw new OutOfRangeException();
+
+        Int32 end = RowStart[i + 1];
+        Int32 p = RowStart[i];
+        while (p < end && ColumnIndex[p] < j)
+            p++;
+
+        Boolean found = p < end && ColumnIndex[p] == j;
+        Boolean zero = value == Complex.Zero;
+
+        if (found && !zero)
+        {
+            Complex[] same = new Complex[Values.Length];
+            for (Int32 k = 0; k < same.Length; k++)
+                same[k] = Values[k];
+
+            same[p] = value;
+            Values = same;
+            return;
+        }
+
+        if (!found && zero)
+            return;
+
+        Int32 delta = found? -1 : 1;
+        Int32 count = Values.Length + delta;
+        Int32[] columns = new Int32[count];
+        Complex[] values = new Complex[count];
+        Int32 at = 0;
+
+        for (Int32 k = 0; k < Values.Length; k++)
+        {
+            if (k == p && !found)
+            {
+                columns[at] = j;
+                values[at] = value;
+                at++;
+            }
+
+            if (k == p && found)
+                continue;
+
+            columns[at] = ColumnIndex[k];
+            values[at] = Values[k];
+            at++;
+        }
+
+        if (p == Values.Length && !found)
+        {
+            columns[at] = j;
+            values[at] = value;
+        }
+
+        Int32[] start = new Int32[RowStart.Length];
+        for (Int32 r = 0; r < start.Length; r++)
+            start[r] = r > i? RowStart[r] + delta : RowStart[r];
+
+        RowStart = start;
+        ColumnIndex = columns;
+        Values = values;
+    }
+
     public NDArray<Complex> MatVec(NDArray<Complex> x)
     {
         if (x.Length != Columns)
@@ -960,6 +1027,43 @@ public sealed class ComplexSparseMatrix
 
         return result;
     }
+
+    // The product of two sparse matrices: the row i of the result is the sum of the rows of `other` that the values of the row i of this one pick (the triplets that have the
+    // same place are added by FromTriplets).
+    public ComplexSparseMatrix Multiply(ComplexSparseMatrix other)
+    {
+        if (Columns != other.Rows)
+            throw new ArgumentException("the matrices have not the sizes of a product");
+
+        Int32 count = 0;
+        for (Int32 p = 0; p < Values.Length; p++)
+            count += other.RowStart[ColumnIndex[p] + 1] - other.RowStart[ColumnIndex[p]];
+
+        Int32[] rowIndex = new Int32[count];
+        Int32[] columnIndex = new Int32[count];
+        Complex[] items = new Complex[count];
+        Int32 at = 0;
+
+        for (Int32 i = 0; i < Rows; i++)
+        {
+            for (Int32 p = RowStart[i]; p < RowStart[i + 1]; p++)
+            {
+                Int32 k = ColumnIndex[p];
+
+                for (Int32 q = other.RowStart[k]; q < other.RowStart[k + 1]; q++)
+                {
+                    rowIndex[at] = i;
+                    columnIndex[at] = other.ColumnIndex[q];
+                    items[at] = Values[p] * other.Values[q];
+                    at++;
+                }
+            }
+        }
+
+        return FromTriplets(Rows, other.Columns, rowIndex, columnIndex, items);
+    }
+
+    public static ComplexSparseMatrix operator *(ComplexSparseMatrix a, ComplexSparseMatrix b) => a.Multiply(b);
 
     public static NDArray<Complex> operator *(ComplexSparseMatrix a, NDArray<Complex> x) => a.MatVec(x);
 
@@ -1024,6 +1128,18 @@ public sealed class ComplexSparseMatrix
 
         SparseMatrix<Double> real = __Real();
         SolveResult<Double> result = real.BiCgStab(__RealRight(b), tolerance, maxIterations);
+        x = __Combine(result.X);
+
+        return result;
+    }
+
+    // The solution by the conjugate gradients (the matrix is Hermitian and positive definite: then the real system of 2n x 2n is symmetric and positive definite).
+    public SolveResult<Double> ConjugateGradient(NDArray<Complex> b, Double tolerance, Int32 maxIterations, out NDArray<Complex> x)
+    {
+        __CheckSquare(b);
+
+        SparseMatrix<Double> real = __Real();
+        SolveResult<Double> result = real.ConjugateGradient(__RealRight(b), tolerance, maxIterations);
         x = __Combine(result.X);
 
         return result;

@@ -254,6 +254,73 @@ public sealed class SparseMatrix<T> where T : IFloatingPointIeee754<T>
         }
     }
 
+    // Sets the value at (i, j): a value is stored, replaced or (a zero) removed. The arrays are made again (they may be the ones of another matrix), so it costs
+    // O(Count): to make a matrix of many values use FromTriplets.
+    public void Set(Int32 i, Int32 j, T value)
+    {
+        if ((UInt32)i >= (UInt32)Rows || (UInt32)j >= (UInt32)Columns)
+            throw new OutOfRangeException();
+
+        Int32 end = RowStart[i + 1];
+        Int32 p = RowStart[i];
+        while (p < end && ColumnIndex[p] < j)
+            p++;
+
+        Boolean found = p < end && ColumnIndex[p] == j;
+        Boolean zero = value == T.Zero;
+
+        if (found && !zero)
+        {
+            T[] same = new T[Values.Length];
+            for (Int32 k = 0; k < same.Length; k++)
+                same[k] = Values[k];
+
+            same[p] = value;
+            Values = same;
+            return;
+        }
+
+        if (!found && zero)
+            return;
+
+        Int32 delta = found? -1 : 1;
+        Int32 count = Values.Length + delta;
+        Int32[] columns = new Int32[count];
+        T[] values = new T[count];
+        Int32 at = 0;
+
+        for (Int32 k = 0; k < Values.Length; k++)
+        {
+            if (k == p && !found)
+            {
+                columns[at] = j;
+                values[at] = value;
+                at++;
+            }
+
+            if (k == p && found)
+                continue;
+
+            columns[at] = ColumnIndex[k];
+            values[at] = Values[k];
+            at++;
+        }
+
+        if (p == Values.Length && !found)
+        {
+            columns[at] = j;
+            values[at] = value;
+        }
+
+        Int32[] start = new Int32[RowStart.Length];
+        for (Int32 r = 0; r < start.Length; r++)
+            start[r] = r > i? RowStart[r] + delta : RowStart[r];
+
+        RowStart = start;
+        ColumnIndex = columns;
+        Values = values;
+    }
+
     // The product with a vector: y = A x.
     public NDArray<T> MatVec(NDArray<T> x)
     {
@@ -368,6 +435,43 @@ public sealed class SparseMatrix<T> where T : IFloatingPointIeee754<T>
     public static SparseMatrix<T> operator +(SparseMatrix<T> a, SparseMatrix<T> b) => __Combine(a, b, T.One);
 
     public static SparseMatrix<T> operator -(SparseMatrix<T> a, SparseMatrix<T> b) => __Combine(a, b, -T.One);
+
+    // The product of two sparse matrices: the row i of the result is the sum of the rows of `other` that the values of the row i of this one pick (the triplets that have the
+    // same place are added by FromTriplets).
+    public SparseMatrix<T> Multiply(SparseMatrix<T> other)
+    {
+        if (Columns != other.Rows)
+            throw new ArgumentException("the matrices have not the sizes of a product");
+
+        Int32 count = 0;
+        for (Int32 p = 0; p < Values.Length; p++)
+            count += other.RowStart[ColumnIndex[p] + 1] - other.RowStart[ColumnIndex[p]];
+
+        Int32[] rowIndex = new Int32[count];
+        Int32[] columnIndex = new Int32[count];
+        T[] items = new T[count];
+        Int32 at = 0;
+
+        for (Int32 i = 0; i < Rows; i++)
+        {
+            for (Int32 p = RowStart[i]; p < RowStart[i + 1]; p++)
+            {
+                Int32 k = ColumnIndex[p];
+
+                for (Int32 q = other.RowStart[k]; q < other.RowStart[k + 1]; q++)
+                {
+                    rowIndex[at] = i;
+                    columnIndex[at] = other.ColumnIndex[q];
+                    items[at] = Values[p] * other.Values[q];
+                    at++;
+                }
+            }
+        }
+
+        return FromTriplets(Rows, other.Columns, rowIndex, columnIndex, items);
+    }
+
+    public static SparseMatrix<T> operator *(SparseMatrix<T> a, SparseMatrix<T> b) => a.Multiply(b);
 
     public static SparseMatrix<T> operator *(SparseMatrix<T> a, T factor) => a.Scale(factor);
 
