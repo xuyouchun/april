@@ -22,7 +22,7 @@ def libs(tmp_path_factory):
     directory = tmp_path_factory.mktemp('dialects')
 
     result = {}
-    for name in ('calc', 'mini', 'words', 'plain', 'bare', 'parted', 'flagged'):
+    for name in ('calc', 'mini', 'words', 'plain', 'bare', 'parted', 'flagged', 'ctx'):
         out = directory / name
         out.mkdir()
 
@@ -46,6 +46,7 @@ class TestDialect:
         ('run_bare',    'bare',     ['42']),                                    # no name and no alias: the full name only
         ('run_flagged', 'flagged',  ['7', '7', '14', '16']),                    # flag: its own alternative, an expression: the `;` after it is the host's
         ('run_parted',  'parted',   ['14']),                                    # the class is partial: the helpers of the actions are in another file
+        ('run_ctx',     'ctx',      ['short in run_ctx.cs']),                   # `context` in an action: the file of the block
     ])
     def test_run(self, libs, program, library, lines):
         code, output = _april('run', '--interpret', program + '.cs', libs[library])
@@ -57,6 +58,13 @@ class TestDialect:
         code, output = _april('build', 'div_zero.cs', libs['calc'], '-o', str(tmp_path))
         assert code == 1, output
         assert re.search(r'error AP0034: division by zero\s+\S*div_zero\.cs:9:36', output), output
+
+
+    def test_warning_of_the_action(self, libs, tmp_path):
+        # warn(word, "...") in the action: a warning at the word, the translation goes on and the program is built.
+        code, output = _april('build', 'warn_ctx.cs', libs['ctx'], '-o', str(tmp_path))
+        assert code == 0, output
+        assert re.search(r'warning AP4030: the word is long\s+\S*warn_ctx\.cs:9:', output), output
 
 
 class TestDialectErrors:

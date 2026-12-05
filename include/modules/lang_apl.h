@@ -54,7 +54,7 @@ namespace X_ROOT_NS::modules::lang_apl {
     };
 
     // The translation of a language that is written in C++: the code of the block and its tree give the C# text; false when there are errors.
-    typedef std::function<bool (const apl_syntax_t & root, const string_t & code, string_t & text, lang_translate_error_t & error)> apl_native_translate_t;
+    typedef std::function<bool (const apl_syntax_t & root, const string_t & code, const apl_translate_info_t & info, string_t & text, lang_translate_error_t & error)> apl_native_translate_t;
 
     // A language that was found: its names, and the texts that it gives.
     struct apl_language_def_t

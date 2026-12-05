@@ -7,7 +7,7 @@
  *      public class Calc : Language
  *      {
  *          public override String GetPattern() => "...";
- *          public override String Translate(ParseTree tree) => "...";       // C# text
+ *          public override String Translate(ParseTree tree, LanguageContext context) => "...";       // C# text
  *      }
  *
  *  The compiler finds the class by its attribute, asks the pattern (and the lexicon) once, and gives the tree of every block of the language
@@ -17,6 +17,7 @@
  *  The full name of a language is the namespace and the class (case sensitive): System.ScientificComputing.Scientific; a block can use it too.
  */
 
+using Collections;
 using Reflection;
 
 namespace Compiler.Languages;
@@ -93,6 +94,12 @@ public class LanguageException : Exception
 // The base class of a language that is written in April. The classes that derive from it have a constructor without parameters.
 public abstract class Language
 {
+    // What the language keeps between its blocks (LanguageContext.Shared) and the numbers of the names that it made (LanguageContext.NewName).
+    internal Dictionary<String, Object> SharedState = new Dictionary<String, Object>();
+    internal Dictionary<String, Int32> NameCounters = new Dictionary<String, Int32>();
+
+    private static LanguageContext? __context;
+
     // The patterns of the language (the text that the compiler reads like the text of the patterns of its own languages).
     public abstract String GetPattern();
 
@@ -100,8 +107,94 @@ public abstract class Language
     public virtual String GetLexicon() => "base csharp";
 
     // Translates the tree of a block to the C# text that takes its place (an expression or statements, as the pattern says). An error of the
-    // code is a LanguageException.
-    public abstract String Translate(ParseTree tree);
+    // code is a LanguageException, or Error() of the context.
+    public abstract String Translate(ParseTree tree, LanguageContext context);
+
+    ////////// ////////// ////////// ////////// //////////
+
+    // The context of the block that is translated now: for the helpers that are static (the methods that the actions of a dialect call). It is only valid
+    // while Translate runs.
+    protected static LanguageContext Context
+    {
+        get
+        {
+            if (__context == null)
+                throw new InvalidOperationException("no block is translated now: the context is only valid while Translate runs");
+
+            return __context;
+        }
+    }
+
+    internal static Void SetContext(LanguageContext? context)
+    {
+        __context = context;
+    }
+
+    // Whether the child i of the node is a node of the rule.
+    protected static Boolean IsNode(ParseNode node, Int32 index, String rule)
+    {
+        if (index >= node.ChildCount)
+            return false;
+
+        if (node.IsToken(index))
+            return false;
+
+        ParseNode child = node.Node(index);
+        return child.Is(rule);
+    }
+
+    // Whether the child i of the node is a token of the kind (the name of a rule of the lexicon, or the text of a literal).
+    protected static Boolean IsToken(ParseNode node, Int32 index, String kind)
+    {
+        if (index >= node.ChildCount)
+            return false;
+
+        if (!node.IsToken(index))
+            return false;
+
+        ParseToken child = node.Token(index);
+        return child.Is(kind);
+    }
+
+    // An error of the code of the block: it ends the translation, at the place (the element, or the line and the column of the code).
+    protected static String Fail(String message)
+    {
+        throw new LanguageException(message);
+    }
+
+    protected static String Fail(ParseElement at, String message)
+    {
+        Int32 line = 0;
+        Int32 column = 0;
+
+        if (at.IsToken)
+        {
+            ParseToken token = at.Token;
+            line = token.Line;
+            column = token.Column;
+        }
+        else
+        {
+            ParseNode node = at.Node;
+            line = node.Line;
+            column = node.Column;
+        }
+
+        throw new LanguageException(message, line, column);
+    }
+
+    // A warning of the code of the block: the translation goes on. It gives "" so it can be a part of an expression of text.
+    protected static String Warn(String message)
+    {
+        Context.Warning(message);
+        return "";
+    }
+
+    protected static String Warn(ParseElement at, String message)
+    {
+        Context.Warning(message, at);
+        return "";
+    }
 }
 
 ////////// ////////// ////////// ////////// //////////

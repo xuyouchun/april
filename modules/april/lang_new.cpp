@@ -99,7 +99,7 @@ public class @CLASS@ : Language
     }
 
     // The text that takes the place of the block: the value is an expression of C#.
-    public override String Translate(ParseTree tree)
+    public override String Translate(ParseTree tree, LanguageContext context)
     {
         return Emit(tree.Root.Node(0));
     }

@@ -2139,7 +2139,8 @@ namespace X_ROOT_NS::modules::compile {
 
         // Translates the code of an embedded language that gives text (a language that is written in April), and appends the tokens
         // of the text in the place of the code: false when the language does not translate.
-        bool __append_translation(lang_id_t lang_id, ast_node_t * node, const char_t * start, size_t length);
+        bool __append_translation(lang_id_t lang_id, ast_node_t * node, const char_t * start, size_t length,
+                                  int form, const string_t & name);
 
         // Reads the code of an embedded language that starts at the position.
         bool __read_embedded_code(lang_id_t lang_id, const char_t * start, const char_t * end,

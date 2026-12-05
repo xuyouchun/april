@@ -429,8 +429,69 @@ namespace X_ROOT_NS::modules::lang_apl {
         return __node_builder_t(context, args, string_t()).build();
     }
 
+    // What the language is told about the block: the file, the place of the code in it, and how it is written.
+    static apl_translate_info_t __make_info(const code_unit_t & block, const lang_translate_info_t & info)
+    {
+        apl_translate_info_t result;
+        result.form = info.form;
+        result.name = info.name;
+        result.assembly = info.assembly;
+        result.text = string_t(block.s, (size_t)block.length);
+
+        // The place of the first character of the code in its file: it is found by counting the lines from the start of the source.
+        result.begin_line = result.begin_column = 1;
+        if (block.file != nullptr)
+        {
+            result.file_path = block.file->get_file_path();
+            result.file_name = block.file->get_file_name();
+
+            const char_t * source = block.file->get_source_code();
+            if (source != nullptr && block.s >= source)
+            {
+                const char_t * end = source;
+                while (*end != 0 && end < block.s)
+                    end++;
+
+                // The block must be in the source (a block that was made by a translation is not).
+                if (end == block.s)
+                {
+                    for (const char_t * p = source; p < block.s; p++)
+                    {
+                        if (*p == _T('\n'))
+                        {
+                            result.begin_line++;
+                            result.begin_column = 1;
+                        }
+                        else
+                        {
+                            result.begin_column++;
+                        }
+                    }
+                }
+            }
+        }
+
+        // The place that follows the code.
+        result.end_line = result.begin_line;
+        result.end_column = result.begin_column;
+        for (int32_t k = 0; k < block.length; k++)
+        {
+            if (block.s[k] == _T('\n'))
+            {
+                result.end_line++;
+                result.end_column = 1;
+            }
+            else
+            {
+                result.end_column++;
+            }
+        }
+
+        return result;
+    }
+
     // Translates the code of a block: the tree is given to the language, it gives the text of an expression.
-    bool apl_lang_service_t::translate(ast_node_t * root, const code_unit_t & block, string_t & text,
+    bool apl_lang_service_t::translate(ast_node_t * root, const code_unit_t & block, const lang_translate_info_t & info, string_t & text,
                                                                     lang_translate_error_t & error)
     {
         auto * node = dynamic_cast<apl_ast_node_t *>(root);
@@ -522,7 +583,7 @@ namespace X_ROOT_NS::modules::lang_apl {
                 return false;
             }
 
-            return __data->def.native_translate(*syntax, string_t(block.s, (size_t)block.length), text, error);
+            return __data->def.native_translate(*syntax, string_t(block.s, (size_t)block.length), __make_info(block, info), text, error);
         }
 
         lang_tree_builder_t builder;
@@ -538,7 +599,20 @@ namespace X_ROOT_NS::modules::lang_apl {
         std::vector<uint8_t> tree = builder.build(ref);
 
         apl_error_t host_error;
-        if (!__data->host->translate(__data->def.host_index, tree.data(), tree.size(), text, host_error))
+        bool done = __data->host->translate(__data->def.host_index, tree.data(), tree.size(), __make_info(block, info), text, host_error);
+
+        // The messages that are not the error: the warnings, the informations and the other errors.
+        for (const apl_message_t & message : host_error.others)
+        {
+            lang_translate_error_t item;
+            item.message = message.message;
+            item.line = message.line;
+            item.column = message.column;
+            item.level = message.level;
+            error.others.push_back(item);
+        }
+
+        if (!done)
         {
             error.message = host_error.message;
             error.line = host_error.line;

@@ -87,6 +87,7 @@ the others are errors.
 | AP0901 | error | `no_assembly_name` | failed to write assembly: the assembly has no name |
 | AP0902 | error | `method_compile_failed` | the method "%1%" cannot be compiled: %2% |
 | AP0903 | error | `resource_file_unreadable` | the resource file "%1%" cannot be read |
+| AP1030 | info | `embedded_translate_info` | %1% |
 | AP2100 | error | `modifier_not_valid` | the modifier "%1%" is not valid for this item |
 | AP2101 | error | `modifier_not_valid_for_interface_members` | the modifier "%1%" is not valid for interface members |
 | AP2102 | error | `virtual_member_cannot_be_private` | "%1%": virtual or abstract members cannot be private |
@@ -215,6 +216,7 @@ the others are errors.
 | AP4010 | warning | `nullable_constraint` | the nullable type "%1%" cannot be used as type parameter "%2%" of "%3%", which cannot be null |
 | AP4011 | warning | `type_def_param_unused` | the param "%1%" of the typedef "%2%" is not used by the type that it names |
 | AP4012 | warning | `generic_value_constraint_unsatisfiable` | no values satisfy the condition on the values of the generic params (where %1%): nothing can be instantiated from the declaration |
+| AP4030 | warning | `embedded_translate_warning` | %1% |
 | AP5100 | error | `method_no_return` | method "%1%": not all code paths return a value |
 | AP5101 | error | `method_unexpected_return_value` | method "%1%": "return" cannot be followed by an expression in a void method |
 | AP5102 | error | `method_return_value_missing` | method "%1%": "return" must be followed by an expression in a non-void method |

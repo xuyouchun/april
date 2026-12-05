@@ -16,7 +16,7 @@ class Long : Language
 {
     public override String GetPattern() => "x";
 
-    public override String Translate(ParseTree tree) => "";
+    public override String Translate(ParseTree tree, LanguageContext context) => "";
 }
 
 class Program

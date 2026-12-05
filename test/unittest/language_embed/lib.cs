@@ -46,7 +46,7 @@ class Calc : Language
         return result;
     }
 
-    public override String Translate(ParseTree tree)
+    public override String Translate(ParseTree tree, LanguageContext context)
     {
         ParseNode root = tree.Root;
         ParseNode first = root.Node(0);
@@ -62,7 +62,7 @@ namespace Words
     {
         public override String GetPattern() => "$pair: name name ;\n$: $pair code_end? ;";
 
-        public override String Translate(ParseTree tree)
+        public override String Translate(ParseTree tree, LanguageContext context)
         {
             ParseNode root = tree.Root;
             ParseNode pair = root.Node(0);

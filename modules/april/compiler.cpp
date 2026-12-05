@@ -869,7 +869,7 @@ namespace X_ROOT_NS::modules::april {
             else
                 std::cout << "  lexicon error: " << text(error.message) << "\n";
 
-            if (host->translate(language.index, sample.data(), sample.size(), value, error))
+            if (host->translate(language.index, sample.data(), sample.size(), apl_translate_info_t(), value, error))
                 std::cout << "  translate: " << text(value) << "\n";
             else
                 std::cout << "  translate error: " << error.line << ":" << error.column << " " << text(error.message) << "\n";

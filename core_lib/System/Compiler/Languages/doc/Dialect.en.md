@@ -112,7 +112,7 @@ dialect Lists.Languages.Sums
 
 ### Actions {#actions}
 
-An action is an expression of April that gives the C# text. The labels are variables (`String`, `String[]` for the lists). The action ends at the first `;` that is not in a text or a character. Two calls are added: `fail("message")` and `fail(label, "message")`, an error of the code of the block (AP0034) at the place of the label (the first one of a list); `fail` is an expression of type `String`, so it can be used in a conditional. The usings of the file are the ones that the action sees; the methods of `code { }` are called by their names.
+An action is an expression of April that gives the C# text. The labels are variables (`String`, `String[]` for the lists). The action ends at the first `;` that is not in a text or a character. Two calls are added: `fail("message")` and `fail(label, "message")`, an error of the code of the block (AP0034) at the place of the label (the first one of a list); `fail` is an expression of type `String`, so it can be used in a conditional. `warn("message")` and `warn(label, "message")` tell a warning (AP4030) at the same places, and the translation goes on (it gives `""`, so it can be a part of the text). `context` is the `LanguageContext` of the block: the file (`context.FileName`), the place of the code, how it is written (`context.Form`), `context.NewName("t")`, `context.Position(...)` (see the document of the class). The usings of the file are the ones that the action sees; the methods of `code { }` are called by their names.
 
 ## Operators {#operators}
 

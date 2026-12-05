@@ -32,7 +32,7 @@ class Calc : Language
 {
     public override String GetPattern() => "root = expr ;";
 
-    public override String Translate(ParseTree tree) => "1";
+    public override String Translate(ParseTree tree, LanguageContext context) => "1";
 }
 
 class Other : Language
@@ -41,7 +41,7 @@ class Other : Language
 
     public override String GetLexicon() => "base calc";
 
-    public override String Translate(ParseTree tree) => throw new LanguageException("boom");
+    public override String Translate(ParseTree tree, LanguageContext context) => throw new LanguageException("boom");
 }
 
 class Bad : Language
@@ -50,7 +50,7 @@ class Bad : Language
 
     public override String GetPattern() => "x";
 
-    public override String Translate(ParseTree tree) => "";
+    public override String Translate(ParseTree tree, LanguageContext context) => "";
 }
 
 class Program

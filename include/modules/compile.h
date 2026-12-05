@@ -986,8 +986,21 @@ namespace X_ROOT_NS::modules::compile {
         int         line = 0;
         int         column = 0;
 
-        // The other errors that were found with it (a translation of a whole file tells all its errors).
+        // 0 an error, 1 a warning, 2 an information (only the items of `others` have the other levels).
+        int         level = 0;
+
+        // The other messages that were told with it: the other errors (a translation of a whole file tells all its errors), the warnings and the
+        // informations. They are there also when the translation is done.
         std::vector<lang_translate_error_t> others;
+    };
+
+    // What the analyzer tells about the block that is translated: how it is written in the host code (0: <%name code %>, 1: ``name code,
+    // 2: the code of a whole file), the word that tells the language there, and the name of the assembly (empty when it is not known).
+    struct lang_translate_info_t
+    {
+        int         form = 0;
+        string_t    name;
+        string_t    assembly;
     };
 
     // Interface for the service of a language that does not make ast nodes of the language that has its code, it gives text (the
@@ -1001,7 +1014,7 @@ namespace X_ROOT_NS::modules::compile {
 
         // Translates the ast node that the analyzer built from the code of the block to the text of an expression: false when it cannot (the
         // error tells).
-        virtual bool translate(ast_node_t * root, const code_unit_t & block, string_t & text,
+        virtual bool translate(ast_node_t * root, const code_unit_t & block, const lang_translate_info_t & info, string_t & text,
                                                         lang_translate_error_t & error) = 0;
     };
 
@@ -1451,6 +1464,10 @@ namespace X_ROOT_NS::modules::compile {
         // The code of an embedded language cannot be translated: the language tells why.
         embedded_translate_error    = 34,
         dialect_error               = 35,
+
+        // A language that translates the code of a block tells a warning or an information about it (the translation goes on).
+        embedded_translate_info     = 1030,
+        embedded_translate_warning  = 4030,
 
         // ---- AP0900 - AP0999: the compiler.
 

@@ -12,5 +12,5 @@ class OtherCalc : Language
 
     public override String GetLexicon() => "number = [0-9]+ ;";
 
-    public override String Translate(ParseTree tree) => "0";
+    public override String Translate(ParseTree tree, LanguageContext context) => "0";
 }

@@ -112,7 +112,7 @@ dialect Lists.Languages.Sums
 
 ### 动作 {#actions}
 
-动作是一个给出 C# 文本的 April 表达式。标签是变量（`String`，列表是 `String[]`）。动作在第一个不在文本或字符里的 `;` 处结束。另外有两个调用：`fail("消息")` 和 `fail(标签, "消息")`，是块的代码的错误（AP0034），位置在标签处（列表取第一个）；`fail` 是 `String` 类型的表达式，所以可以用在条件表达式里。动作能看到文件的 using；`code { }` 里的方法直接用名字调用。
+动作是一个给出 C# 文本的 April 表达式。标签是变量（`String`，列表是 `String[]`）。动作在第一个不在文本或字符里的 `;` 处结束。另外有两个调用：`fail("消息")` 和 `fail(标签, "消息")`，是块的代码的错误（AP0034），位置在标签处（列表取第一个）；`fail` 是 `String` 类型的表达式，所以可以用在条件表达式里。`warn("消息")` 和 `warn(标签, "消息")` 在同样的位置报告警告（AP4030），翻译继续进行（它给出 `""`，所以可以作为文本的一部分）。`context` 是这个块的 `LanguageContext`：文件（`context.FileName`）、代码的位置、书写形式（`context.Form`）、`context.NewName("t")`、`context.Position(...)`（见类的文档）。动作能看到文件的 using；`code { }` 里的方法直接用名字调用。
 
 ## 运算符 {#operators}
 

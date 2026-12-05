@@ -1190,6 +1190,8 @@ namespace X_ROOT_NS::modules::compile {
         // The code of an embedded language cannot be translated.
         X_D(embedded_translate_error, _T("%1%"))
         X_D(dialect_error, _T("%1%"))
+        X_D(embedded_translate_info, _T("%1%"))
+        X_D(embedded_translate_warning, _T("%1%"))
 
         // Writes assembly error.
         X_D(write_assembly_error, _T("failed to write assembly %1%: %2%"))

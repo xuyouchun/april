@@ -17,7 +17,7 @@ class Echo : Language
 {
     public override String GetPattern() => "root = expr ;\nexpr = name | number ;";
 
-    public override String Translate(ParseTree tree) => "(" + tree.Root.Text + ")";
+    public override String Translate(ParseTree tree, LanguageContext context) => "(" + tree.Root.Text + ")";
 }
 
 [Language("fail", Aliases = "fl")]
@@ -27,7 +27,7 @@ class Failing : Language
 
     public override String GetLexicon() => "base calc\nnumber = [0-9]+;";
 
-    public override String Translate(ParseTree tree) => throw new LanguageException("bad matrix", tree.Root.Node(0).Node(2));
+    public override String Translate(ParseTree tree, LanguageContext context) => throw new LanguageException("bad matrix", tree.Root.Node(0).Node(2));
 }
 
 [Language("boom")]
@@ -35,7 +35,7 @@ class Boom : Language
 {
     public override String GetPattern() => "y";
 
-    public override String Translate(ParseTree tree) => throw new InvalidOperationException("boom");
+    public override String Translate(ParseTree tree, LanguageContext context) => throw new InvalidOperationException("boom");
 }
 
 class Program

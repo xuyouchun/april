@@ -27,12 +27,38 @@ namespace X_ROOT_NS::modules::core {
         string_t    doc;            // The documents: "en=Name.en.md;zh=Name.zh.md" (the resources that have the text), or empty.
     };
 
-    // The error of a call: the message, and the place in the code of the block (0 when it is not known).
+    // A message of the language about a block: an error of a call, or a message that comes with it (a warning, an information).
+    struct apl_message_t
+    {
+        int         level = 0;      // 0 an error, 1 a warning, 2 an information.
+        string_t    message;
+        int         line = 0;       // The place in the code of the block (0 when it is not known).
+        int         column = 0;
+    };
+
+    // The error of a call: the message, and the place in the code of the block (0 when it is not known). `others` are the messages of a translation that
+    // are not the error: the warnings and informations that the language told, and its errors after the first (also when the call is done).
     struct apl_error_t
     {
-        string_t    message;
-        int         line = 0;
-        int         column = 0;
+        string_t                    message;
+        int                         line = 0;
+        int                         column = 0;
+        std::vector<apl_message_t>  others;
+    };
+
+    // What the compiler tells to the language about the block that it translates (LanguageContext in April).
+    struct apl_translate_info_t
+    {
+        string_t    file_path;
+        string_t    file_name;
+        string_t    assembly;
+        int         form = 0;           // 0: <%name code %>, 1: ``name code, 2: the code of a whole file.
+        string_t    name;               // The word that tells the language in the host code.
+        int         begin_line = 1;     // The place of the code of the block in the file (from 1): the first character, and the one after the last.
+        int         begin_column = 1;
+        int         end_line = 1;
+        int         end_column = 1;
+        string_t    text;               // The code of the block.
     };
 
     // The host of the languages of April.
@@ -52,8 +78,8 @@ namespace X_ROOT_NS::modules::core {
         virtual bool get_pattern(int index, string_t & text, apl_error_t & error) = 0;
         virtual bool get_lexicon(int index, string_t & text, apl_error_t & error) = 0;
 
-        // Translates a tree (lang_tree.h) to the C# text that takes the place of the block.
-        virtual bool translate(int index, const uint8_t * tree, size_t size, string_t & text, apl_error_t & error) = 0;
+        // Translates a tree (lang_tree.h) to the C# text that takes the place of the block. The messages that are not its error are in error.others.
+        virtual bool translate(int index, const uint8_t * tree, size_t size, const apl_translate_info_t & info, string_t & text, apl_error_t & error) = 0;
     };
 
 }   // namespace X_ROOT_NS::modules::core

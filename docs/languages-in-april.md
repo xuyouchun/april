@@ -13,16 +13,29 @@ This file is about the classes, the marks and the host (phase C of the plan). Th
 public class Calc : Language
 {
     public override String GetPattern() => "...";
-    public override String Translate(ParseTree tree) => "...";     // C# text
+    public override String Translate(ParseTree tree, LanguageContext context) => "...";     // C# text
 }
 ```
 
 - `LanguageAttribute(name)`: `Name`, `Aliases` (separated by a comma or a space), `Info` (XML: author, copyright, url, version, description, usage), `Doc` (the documents: the
   language and the resource of each, `"en=Sci.en.md;zh=Sci.zh.md"`, the first is the default; a name with no `=` is a document that has no language. The resources are Markdown
   texts of the project; `april lang document` shows them, see docs/lang-command.md).
-- `Language`: `GetPattern()` (abstract), `GetLexicon()` (virtual, the default is `"base csharp"`), `Translate(ParseTree)` (abstract). The class needs a constructor without
+- `Language`: `GetPattern()` (abstract), `GetLexicon()` (virtual, the default is `"base csharp"`), `Translate(ParseTree, LanguageContext)` (abstract). The class needs a constructor without
   parameters.
 - `LanguageException(message[, line, column | node | token])`: an error of the code of a block, shown at its place.
+- `Translate(ParseTree tree, LanguageContext context)`: **the context** of the block
+  (`LanguageContext.cs`). It tells the file (`FilePath`, `FileName`; `AssemblyName` is empty for now), how the code is written (`Form`: `Block` `<%x ... %>`, `Flag` ``` ``x ```, `File`),
+  the word that tells the language (`Name`), the text of the block (`Text`) and its place in the file (`BeginLine`, `BeginColumn`, `EndLine`, `EndColumn`). The lines and columns of the tree are
+  in the code of the block, `Position(node | token | line, column)` tells the ones of the file (`SourcePosition`). **Messages:** `Error`, `Warning` (AP4030), `Info` (AP1030) at a node, a token or a
+  place: they do not stop the translation; when there is an error the block is the number 0 and all the errors are told (the first one first). A `LanguageException` is one more error.
+  `NewName("t")` is a name that the file has not got from it yet (`__t1`, `__t2`); `Shared` is a table that lives as long as the compile. `Mark(node | token)` / `At(node, text)` write a mark
+  `/*@line:column*/` in the text: the tokens that follow have that place in the code of the block (until the next mark), so an error of C# in the text is told there. `LanguageContext.ForTest(language, text)` makes
+  a context for a test.
+- `Language` has the helpers of a language that is written by hand: `IsNode`, `IsToken`, `Fail(message)`, `Fail(element, message)`, `Warn(message)`, `Warn(element, message)` (static; they are the ones that the
+  actions of a dialect call), and `Context` (static: the context of the block that is translated now; it is only valid while `Translate` runs).
+- `CSharp` (`CSharp.cs`): the text of C# that a language writes: `Literal` (text, char, Boolean, Int32, Int64, Double: with the escapes), `Identifier` (a keyword gets `@`), `IsKeyword`, `IsIdentifier`, `Paren`, `Member`,
+  `Call`, `Generic`, `Index`, `Cast`, `Binary`, `Unary`, `Conditional`, `Tuple`, `NewArray`, `New`, `Lambda`, `LambdaBlock`. `CodeWriter` writes the statements of many lines with their indentation
+  (`Line`, `Open(head)`, `Close()`). Tests: `test/unittest/core_lib/System/Compiler/csharp_text.cs`, `test/unittest/language_context/`.
 - `LanguageNames.Check(name, aliases)`: the rules of the names. Name: one word of lowercase letters, 1 to 16 characters. Alias: lowercase letters and digits that
   starts with a letter, 1 to 8 characters. A name or an alias that is longer is an error (the host reports it when it finds the language).
 - `LanguageClassAttribute(typeof(Class))`: the mark of the assembly. **The compiler writes it**: a class that has `LanguageAttribute` adds the mark to its assembly
@@ -64,16 +77,24 @@ A block of a language of April is translated to C# text, which replaces the bloc
   the rule `""`.
 - **The tree.** `translate` writes the nodes with `lang_tree_builder_t` (docs/lang-tree.md; the token kind is the rule of the lexicon, or the text for a literal;
   the lines and columns are relative to the block, the token that ends the code is dropped) and calls `host->translate(index, bytes)`, so the April method
-  `Language.Translate(ParseTree)` reads the tree through `ParseTree` / `ParseNode` / `ParseToken`.
+  `Language.Translate(ParseTree, LanguageContext)` reads the tree through `ParseTree` / `ParseNode` / `ParseToken`.
 - **Splice.** `analyzer_element_reader_t::__append_translation` (analyze_tree.cpp, used by both forms of embedding, the flag ``x and `<%x ... %>`) wraps the text in
   parentheses, reads it with the lexer of C#, gives each token the text it has and the code unit of the whole block (so an error of C# points to the block), and
   appends the tokens to the elements; so a block is one expression of C#.
 - **The code of a flag.** ``x code is read until its language says that it is complete (`find_prefix_end`: the longest prefix that can end). The grammar of the language can have an alternative of its
   own for it: the reader adds the empty token `flag_start` before the code (the languages that name it in their patterns; `analyzer_t::has_flag_start`), the root is
   `$: flag_start $code code_end? | ... ;`, and what the alternative does not match (a `;` after an expression) is not the code. In a dialect: `flag alternative`. The tree does not have the token.
+- **The context and the messages (C++).** `apl_language_host_t::translate(index, tree, size, info, text, error)`: `info` (`apl_translate_info_t`, lang_host.h) is written as a text of fields separated by the character 1 and
+  read by `LanguageContext.Parse`; the messages come back through `LanguageHost.TakeMessages` (level, line, column and text), as `error.others` (`lang_translate_error_t::level`: 0, 1, 2), also when the translation is done.
+  `__append_translation` (analyze_tree.cpp) logs them (AP0034, AP4030 `embedded_translate_warning`, AP1030 `embedded_translate_info`) and reads the marks. The word that tells the language in `<%word` is read back from the source.
 - **Errors.** A `LanguageException(message, line, column)` thrown by `Translate` is the log code AP0034 (`embedded_translate_error`) at that line and column of the
   block (the whole block when there are none); the text is then `0`, so the compile goes on and tells the other errors. A syntax error of the pattern is an
   error of the analyzer, as for the other languages.
+- **Types of the host variables (not done, assessed).** A block is translated while the host code is being read, before any scope exists, so a language cannot ask the type of `x`. The information is
+  there later: `expression_compile_context_t::variable_region->get(name)` (core.h) gives the variable and its type when the method is compiled. A way is an expression of the block that is expanded at that
+  point (translate, read the text with the analyzer of cs, make the expression, compile it). The pieces that are not there: the expression classes are in core and the analyzer in compile (a callback
+  that the compile module registers is needed); the passes that look at the expressions before the compile (the check of the generic casts, the flow of the nullables) cannot see into a block that
+  is not expanded yet; the language host must be alive in that phase. It is a design of its own, not a change of `Translate`: the context has no `Host` for now.
 - **Not done:** a cache of the translations by the hash of the tree; the branches of C# (`$expression`) in the pattern of a language of April (error `a branch of C#
   cannot be used in the pattern ... yet`); contextual keywords for a `base csharp` language.
 - **Dialect (phase E2).** A language can be written as a `.dialect` file instead of a C# class: see docs/dialect.md. The files are the code of a language of the framework, `dialect` (module `modules/lang_dialect`: a pattern and a lexicon in `text.src`, as lq and lm have), and the compiler of the dialect reads the tree that the analyzer matched.

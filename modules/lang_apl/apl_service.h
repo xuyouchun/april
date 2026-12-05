@@ -78,7 +78,7 @@ namespace X_ROOT_NS::modules::lang_apl {
         // lang_translate_service_t
         virtual ast_node_t * build_root(ast_context_t & context, lang_ast_build_args_t & args) override;
 
-        virtual bool translate(ast_node_t * root, const code_unit_t & block, string_t & text,
+        virtual bool translate(ast_node_t * root, const code_unit_t & block, const lang_translate_info_t & info, string_t & text,
                                                         lang_translate_error_t & error) override;
 
         X_TO_STRING_IMPL(_T("apl_lang_service_t"))

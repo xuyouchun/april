@@ -15,7 +15,7 @@ namespace X_ROOT_NS::modules::lang_dialect {
     ////////// ////////// ////////// ////////// //////////
 
     // The translation of a file: the C# text of the class, or the errors that the compiler of the dialect found (the first one, and the others in it).
-    static bool __translate(const apl_syntax_t & root, const string_t & code, string_t & text, lang_translate_error_t & error)
+    static bool __translate(const apl_syntax_t & root, const string_t & code, const apl_translate_info_t & info, string_t & text, lang_translate_error_t & error)
     {
         std::vector<dialect_error_t> errors;
         if (compile_dialect(root, code, text, errors))

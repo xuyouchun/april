@@ -34,6 +34,7 @@ public static class LanguageHost
     }
 
     private static String __error = "";
+    private static String __messages = "";
     private static Int32 __errorLine;
     private static Int32 __errorColumn;
 
@@ -105,22 +106,97 @@ public static class LanguageHost
         }
     }
 
-    // Translates the tree that is in the memory (the address and the size in bytes): the C# text of the block. Null when the language fails.
-    public static String? Translate(Language language, Ptr tree, Int32 size)
+    // Translates the tree that is in the memory (the address and the size in bytes): the C# text of the block. The context is the text that the compiler
+    // writes (LanguageContext.Parse), in the memory too. Null when the language fails (the error is asked by TakeError); the messages that are not the
+    // error (warnings, informations, the errors after the first) are asked by TakeMessages.
+    public static String? Translate(Language language, Ptr tree, Int32 size, Ptr context, Int32 contextLength)
     {
+        LanguageContext? info = null;
         try
         {
-            String? text = language.Translate(new ParseTree(tree, size));
-            if (text == null)
-                throw new InvalidOperationException("Translate of " + __NameOf(language) + " returned null");
-
-            return text;
+            info = LanguageContext.Parse(language, Marshal.PtrToStringUni(context, contextLength));
         }
         catch (Exception e)
         {
             __Fail(e);
             return null;
         }
+
+        return Translate(language, tree, size, info);
+    }
+
+    // The same, with a context that was made (the tests make one: LanguageContext.ForTest).
+    public static String? Translate(Language language, Ptr tree, Int32 size) => Translate(language, tree, size, LanguageContext.ForTest(language, ""));
+
+    public static String? Translate(Language language, Ptr tree, Int32 size, LanguageContext info)
+    {
+        try
+        {
+            Language.SetContext(info);
+
+            String? text = language.Translate(new ParseTree(tree, size), info);
+            if (text == null)
+                throw new InvalidOperationException("Translate of " + __NameOf(language) + " returned null");
+
+            return __Finish(info, text);
+        }
+        catch (Exception e)
+        {
+            // What was told before the exception stays; the exception is one more error.
+            LanguageException? error = e as LanguageException;
+            info.Add(LanguageLevel.Error, e.Message, error != null? error.Line : 0, error != null? error.Column : 0);
+            return __Finish(info, null);
+        }
+        finally
+        {
+            Language.SetContext(null);
+        }
+    }
+
+    // The end of a translation: the first error is the error of the call, the others are messages.
+    private static String? __Finish(LanguageContext info, String? text)
+    {
+        __messages = "";
+
+        Int32 first = -1;
+        for (Int32 k = 0; k < info.MessageCount; k++)
+        {
+            if (info.MessageAt(k).Level == LanguageLevel.Error)
+            {
+                first = k;
+                break;
+            }
+        }
+
+        StringBuilder builder = new StringBuilder();
+        for (Int32 k = 0; k < info.MessageCount; k++)
+        {
+            if (k == first)
+                continue;
+
+            LanguageMessage message = info.MessageAt(k);
+            if (builder.Length > 0)
+                builder.Append((Char)1);
+
+            builder.Append(message.Level == LanguageLevel.Error? 'E' : (message.Level == LanguageLevel.Warning? 'W' : 'I'));
+            builder.Append((Char)2);
+            builder.Append(message.Line);
+            builder.Append((Char)2);
+            builder.Append(message.Column);
+            builder.Append((Char)2);
+            builder.Append(message.Text);
+        }
+
+        __messages = builder.ToString();
+
+        if (first < 0)
+            return text;
+
+        LanguageMessage primary = info.MessageAt(first);
+        __error = primary.Text;
+        __errorLine = primary.Line;
+        __errorColumn = primary.Column;
+        return null;
     }
 
     // Finds the languages of an assembly (the marks LanguageClassAttribute that the compiler wrote), makes them and keeps them: the
@@ -237,7 +313,17 @@ public static class LanguageHost
 
     public static String? LexiconOf(Int32 index) => GetLexicon(__entries[index].Language);
 
-    public static String? TranslateWith(Int32 index, Ptr tree, Int32 size) => Translate(__entries[index].Language, tree, size);
+    public static String? TranslateWith(Int32 index, Ptr tree, Int32 size, Ptr context, Int32 contextLength)
+        => Translate(__entries[index].Language, tree, size, context, contextLength);
+
+    // The messages of the last translation that are not its error (they are asked after the call, then forgotten): each one is `level`, the line, the column
+    // and the text, separated by the character 2 (level: E, W or I); the messages are separated by the character 1.
+    public static String TakeMessages()
+    {
+        String messages = __messages;
+        __messages = "";
+        return messages;
+    }
 
     // The error of the last call that failed, then it is forgotten: the message.
     public static String TakeError()

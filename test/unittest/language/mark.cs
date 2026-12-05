@@ -30,7 +30,7 @@ class Calc : Language
 {
     public override String GetPattern() => "";
 
-    public override String Translate(ParseTree tree) => "";
+    public override String Translate(ParseTree tree, LanguageContext context) => "";
 }
 
 namespace Words
@@ -40,7 +40,7 @@ namespace Words
     {
         public override String GetPattern() => "";
 
-        public override String Translate(ParseTree tree) => "";
+        public override String Translate(ParseTree tree, LanguageContext context) => "";
     }
 }
 

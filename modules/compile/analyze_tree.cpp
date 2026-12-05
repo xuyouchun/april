@@ -4200,7 +4200,7 @@ namespace X_ROOT_NS::modules::compile {
             size_t embedded_length = __section->length;
 
             ast_node_t * node = __analyze_ast(__context, __p_section);
-            if (!__append_translation(embedded_lang, node, embedded_start, embedded_length))
+            if (!__append_translation(embedded_lang, node, embedded_start, embedded_length, 0, string_t()))
                 expand_ast_node(node, [this](ast_node_t * node0) { __append_element(node0); });
 
             return true;
@@ -4236,7 +4236,13 @@ namespace X_ROOT_NS::modules::compile {
         );
 
         xlogger_t logger(ast_context.logger);
-        logger.log_error(token, code, _F(_desc(code), argument));
+        int value = (int)code;
+        if (value >= 4000 && value < 5000)
+            logger.logger.log(token, log_level_t::warning, _title(code), value, _F(_desc(code), argument));
+        else if (value >= 1000 && value < 2000)
+            logger.log_info(token, code, _F(_desc(code), argument));
+        else
+            logger.log_error(token, code, _F(_desc(code), argument));
         output_code_description(ast_context.logger, token, &token->code_unit);
     }
 
@@ -4338,7 +4344,10 @@ namespace X_ROOT_NS::modules::compile {
             code_section_t ** p_section = sections;
 
             ast_node_t * node = __analyze_ast(__context, p_section);
-            if (!__append_translation(lang_id, node, start, length))
+            // How the code is written: after the flag ``x, or between <%x and %>.
+            int form = (flag != nullptr && flag->length >= 2 && flag->s[0] == _T('`'))? 1 : 0;
+
+            if (!__append_translation(lang_id, node, start, length, form, name))
                 expand_ast_node(node, [this](ast_node_t * node0) { __append_element(node0); });
         }
 
@@ -4365,7 +4374,7 @@ namespace X_ROOT_NS::modules::compile {
     // is an expression of the language that has the code: it is read with the reader of that language, between brackets; the tokens have
     // the place of the code (what is wrong in the text is told there), and the characters of their own.
     bool analyzer_element_reader_t::__append_translation(lang_id_t lang_id, ast_node_t * node,
-                                                        const char_t * start, size_t length)
+                                                        const char_t * start, size_t length, int form, const string_t & name)
     {
         compile_context_t & compile_context = __context.compile_context;
         global_context_t & global_context = compile_context.global_context;
@@ -4383,7 +4392,46 @@ namespace X_ROOT_NS::modules::compile {
         string_t text;
         lang_translate_error_t error;
 
-        if (node == nullptr || !service->translate(node, block, text, error))
+        lang_translate_info_t info;
+        info.form = form;
+        info.name = name;
+
+        // The word that tells the language in `<%word code %>` is before the code: it is read back from the source.
+        if (info.name.empty() && file != nullptr && file->get_source_code() != nullptr)
+        {
+            const char_t * source = file->get_source_code();
+            const char_t * word_end = start;
+            const char_t * word_start = word_end;
+
+            while (word_start > source && (std::iswalnum((wint_t)word_start[-1]) || word_start[-1] == _T('.') || word_start[-1] == _T('_')))
+                word_start--;
+
+            if (word_start > source + 1 && word_start[-1] == _T('%') && word_start[-2] == _T('<'))
+                info.name = string_t(word_start, word_end - word_start);
+        }
+
+        bool translated = node != nullptr && service->translate(node, block, info, text, error);
+
+        // The messages that come with the translation: the warnings and the informations, and the errors after the first one. A place is the line
+        // and the column of the code of the block.
+        auto place_of = [&](int line, int column, size_t & offset, size_t & item_length) {
+            offset = 0;
+            if (line > 0)
+            {
+                int current = 1;
+                while (offset < length && current < line)
+                {
+                    if (start[offset++] == _T('\n'))
+                        current++;
+                }
+
+                offset = std::min(length, offset + (size_t)std::max(column - 1, 0));
+            }
+
+            item_length = line > 0? std::min<size_t>(1, length - offset) : length;
+        };
+
+        if (!translated)
         {
             // Where the language says it is: the line and the column of the code.
             size_t offset = 0;
@@ -4407,6 +4455,18 @@ namespace X_ROOT_NS::modules::compile {
             text = _T("0");
         }
 
+        for (const lang_translate_error_t & other : error.others)
+        {
+            size_t offset, item_length;
+            place_of(other.line, other.column, offset, item_length);
+
+            compile_log_code_t code = other.level == 1? compile_log_code_t::embedded_translate_warning
+                                    : other.level == 2? compile_log_code_t::embedded_translate_info
+                                    : compile_log_code_t::embedded_translate_error;
+
+            __log_embedded_error(compile_context, lang_id, code, other.message, start + offset, item_length, file);
+        }
+
         // APRIL_DUMP_LANG=translate (`april lang translate`): the text is written, and the block is the number 0 (the rest of the program is not a test of it).
         if (const char * dump = std::getenv("APRIL_DUMP_LANG"))
         {
@@ -4419,6 +4479,39 @@ namespace X_ROOT_NS::modules::compile {
 
         // The expression is in brackets: it is an operand of the code that has it.
         auto * generated = compile_context.new_obj<__generated_text_t>(_T("(") + text + _T(")"));
+
+        // The marks that the language wrote (LanguageContext.Mark: /*@line:column*/, the line and the column in the code of the block): the tokens after a mark
+        // have its place in the block, so an error of C# is told there and not at the whole block.
+        struct __mark_t { size_t at; size_t offset; };
+        std::vector<__mark_t> marks;
+
+        for (size_t p = generated->text.find(_T("/*@")); p != string_t::npos && p < generated->text.length();
+                                                                        p = generated->text.find(_T("/*@"), p + 3))
+        {
+            size_t q = p + 3;
+            int numbers[2] = { 0, 0 };
+            bool good = true;
+
+            for (int k = 0; k < 2 && good; k++)
+            {
+                size_t digits = 0;
+                while (q < generated->text.length() && generated->text[q] >= _T('0') && generated->text[q] <= _T('9') && digits < 9)
+                {
+                    numbers[k] = numbers[k] * 10 + (generated->text[q] - _T('0'));
+                    q++;
+                    digits++;
+                }
+
+                good = digits > 0 && (k == 1 || (q < generated->text.length() && generated->text[q++] == _T(':')));
+            }
+
+            if (!good || q + 2 > generated->text.length() || generated->text[q] != _T('*') || generated->text[q + 1] != _T('/') || numbers[0] <= 0)
+                continue;
+
+            size_t offset = 0, mark_length = 0;
+            place_of(numbers[0], numbers[1], offset, mark_length);
+            marks.push_back({ q + 2, offset });
+        }
 
         token_enumerator_t * enumerator = __reader->read(generated->text.c_str(),
                                                     generated->text.length(), file);
@@ -4434,7 +4527,20 @@ namespace X_ROOT_NS::modules::compile {
             data->text = own->text.c_str();
 
             token->data = data;
-            token->code_unit = code_unit_t(start, (int32_t)length, file);
+
+            // The place of the token: the last mark before it, or the whole block.
+            size_t token_at = (size_t)(token->code_unit.s - generated->text.c_str());
+            const __mark_t * mark = nullptr;
+            for (const __mark_t & item : marks)
+            {
+                if (item.at <= token_at)
+                    mark = &item;
+            }
+
+            if (mark != nullptr && mark->offset < length)
+                token->code_unit = code_unit_t(start + mark->offset, (int32_t)std::min<size_t>(own->text.length(), length - mark->offset), file);
+            else
+                token->code_unit = code_unit_t(start, (int32_t)length, file);
 
             __last_token = token;
             __append_element(token);
@@ -5608,7 +5714,10 @@ namespace X_ROOT_NS::modules::compile {
 
         bool translated = true;
 
-        if (!service->translate(root, block, text, error))
+        lang_translate_info_t info;
+        info.form = 2;
+
+        if (!service->translate(root, block, info, text, error))
         {
             translated = false;
             __log_file_errors(context, code, error);

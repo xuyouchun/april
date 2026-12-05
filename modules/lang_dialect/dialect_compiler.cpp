@@ -1026,9 +1026,17 @@ namespace X_ROOT_NS::modules::lang_dialect {
                         while (k < n && __is_space(text[k]))
                             k++;
 
-                        if (word == _T("fail") && k < n && text[k] == _T('('))
+                        // `context` is the context of the block (LanguageContext), unless a label has the name.
+                        if (word == _T("context") && labels.count(word) == 0 && !(k < n && text[k] == _T('(')))
                         {
-                            out += _T("Fail(");
+                            out += _T("Context");
+                            i = j;
+                            continue;
+                        }
+
+                        if ((word == _T("fail") || word == _T("warn")) && k < n && text[k] == _T('('))
+                        {
+                            out += word == _T("fail")? _T("Fail(") : _T("Warn(");
                             i = k + 1;
 
                             size_t a = i;
@@ -1525,7 +1533,7 @@ namespace X_ROOT_NS::modules::lang_dialect {
                 if (__has_flag)
                     flag_branch = string_t(_T("    if (IsNode(__r, 0, \"")) + FLAG_RULE + _T("\")) return __Eval(__r.Node(0));\n");
 
-                tail += string_t(_T("public override System.String Translate(System.Compiler.Languages.ParseTree tree)\n{\n    "))
+                tail += string_t(_T("public override System.String Translate(System.Compiler.Languages.ParseTree tree, System.Compiler.Languages.LanguageContext context)\n{\n    "))
                     + T_NODE + _T(" __r = tree.Root;\n") + flag_branch + _T("    return __Alt") + __num(root_id) + _T("(__r);\n}\n");
 
                 tail += string_t(_T("private static ")) + T_STRING + _T(" __Eval(") + T_NODE + _T(" __n)\n{\n");

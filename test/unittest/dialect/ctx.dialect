@@ -1,0 +1,21 @@
+// A dialect that uses the context of the block: the warnings (warn) and the file of the block (context).
+import System;
+using System;
+
+dialect Ctx
+{
+    name "ctx";
+
+    tokens
+    {
+        space skip = [ \t\r\n]+ ;
+        word = [a-z]+ ;
+    }
+
+    rule item
+    {
+        word => word.Length > 5 ? warn(word, "the word is long") + "\"" + word + "\"" : "\"" + word + " in " + context.FileName + "\"" ;
+    }
+
+    root item ;
+}

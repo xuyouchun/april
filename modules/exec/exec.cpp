@@ -744,21 +744,42 @@ namespace X_ROOT_NS::modules::exec {
                 return __get_text(_T("LexiconOf"), index, text, error);
             }
 
-            virtual bool translate(int index, const uint8_t * tree, size_t size, string_t & text, apl_error_t & error) override
+            virtual bool translate(int index, const uint8_t * tree, size_t size, const apl_translate_info_t & info,
+                                                                            string_t & text, apl_error_t & error) override
             {
-                // The memory of the tree: the code of April reads it while the call runs.
+                static_assert(sizeof(char_t) == 2, "the context is read by April as UTF-16");
+
+                // The context: the fields, separated by the character 1 (LanguageContext.Parse), the code of the block is the last one.
+                const char_t separator = (char_t)1;
+                string_t context = info.file_path + separator + info.file_name + separator + info.assembly + separator
+                    + string_convert<char, char_t>(std::to_string(info.form)) + separator + info.name + separator
+                    + string_convert<char, char_t>(std::to_string(info.begin_line)) + separator
+                    + string_convert<char, char_t>(std::to_string(info.begin_column)) + separator
+                    + string_convert<char, char_t>(std::to_string(info.end_line)) + separator
+                    + string_convert<char, char_t>(std::to_string(info.end_column)) + separator + info.text;
+
+                // The memory of the tree and of the context: the code of April reads it while the call runs.
                 void * result = nullptr;
                 if (!__call(_T("TranslateWith"), { new_push_int32_command(index), new_push_ref_command((void *)tree),
-                                                   new_push_int32_command((int32_t)size) }, &result))
+                                                   new_push_int32_command((int32_t)size),
+                                                   new_push_ref_command((void *)context.c_str()),
+                                                   new_push_int32_command((int32_t)context.length()) }, &result))
                 {
                     return __fail(error, _T("the translation cannot run: an exception ended the call"));
                 }
 
-                if (result == nullptr)
-                    return __take_error(error);
+                bool done = result != nullptr;
+                if (done)
+                    text = __to_string(result);
+                else
+                    __take_error(error);
 
-                text = __to_string(result);
-                return true;
+                // The messages that come with it.
+                void * messages = nullptr;
+                if (__call(_T("TakeMessages"), { }, &messages) && messages != nullptr)
+                    __read_messages(__to_string(messages), error.others);
+
+                return done;
             }
 
         private:
@@ -932,6 +953,44 @@ namespace X_ROOT_NS::modules::exec {
                     text.push_back((char_t)chars[k]);
 
                 return text;
+            }
+
+            // The messages that LanguageHost.TakeMessages wrote: level, line, column and text separated by the character 2; the messages by the character 1.
+            static void __read_messages(const string_t & text, std::vector<apl_message_t> & messages)
+            {
+                size_t start = 0;
+                while (start <= text.length() && !text.empty())
+                {
+                    size_t end = text.find((char_t)1, start);
+                    if (end == string_t::npos || end > text.length())
+                        end = text.length();
+
+                    string_t item = text.substr(start, end - start);
+                    start = end + 1;
+
+                    // level, line, column, text: the text may have the character 2 (it is the rest).
+                    std::vector<string_t> fields;
+                    size_t from = 0;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        size_t at = item.find((char_t)2, from);
+                        if (at == string_t::npos || at > item.length())
+                            break;
+
+                        fields.push_back(item.substr(from, at - from));
+                        from = at + 1;
+                    }
+
+                    if (fields.size() < 3)
+                        continue;
+
+                    apl_message_t message;
+                    message.level = fields[0] == _T("E")? 0 : fields[0] == _T("W")? 1 : 2;
+                    message.line = std::atoi(string_convert<char_t, char>(fields[1]).c_str());
+                    message.column = std::atoi(string_convert<char_t, char>(fields[2]).c_str());
+                    message.message = item.substr(from);
+                    messages.push_back(message);
+                }
             }
 
             // The error of the last call that failed (it is asked before it is taken: it is forgotten then).
