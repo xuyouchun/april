@@ -675,16 +675,45 @@ namespace X_ROOT_NS::modules::compile {
 
         __read_branch_context_t ctx;
 
+        // The public rules: the rules that are read before %public_end (the common patterns), their names do not begin with _. Only they can be extended.
+        std::set<__node_value_t> public_values;
+        bool public_end = false;
+
         while (true)
         {
             if (!skip_whitespace(__p))
                 break;
 
-            if (*__p == _T('$'))
+            if (*__p == _T('%'))
             {
                 __p++;
+                string_t directive = __read_name();
+
+                if (directive != _T("public_end"))
+                    throw __FF(_T("format error: unknown directive \"%1%\" (the directive that is known is public_end)"), directive);
+
+                if (public_end)
+                    throw __F(_T("format error: duplicate directive %public_end"));
+
+                public_end = true;
+                for (auto it : __build_context->all_branches())
+                {
+                    analyze_branch_node_t * branch = it.second;
+                    if (branch->level == 0 && !branch->name.empty() && branch->name[0] != _T('_'))
+                        public_values.insert(it.first);
+                }
+            }
+            else if (*__p == _T('$'))
+            {
+                __p++;
+
+                // $+name: ... ; adds the alternatives to a public rule (a rule of the common patterns, read before %public_end); $+: ... ; adds them to the root.
+                bool extend = (*__p == _T('+'));
+                if (extend)
+                    __p++;
+
                 string_t branch_name = __read_name();
-                
+
                 char_t next_char = __next_char();
                 switch (next_char)
                 {
@@ -692,6 +721,30 @@ namespace X_ROOT_NS::modules::compile {
                         throw __F(_T("format error: branch name empty"));
 
                     case _T(':'): {
+
+                        if (extend)
+                        {
+                            analyze_branch_node_t * target = root;
+
+                            if (!al::is_empty(branch_name))
+                            {
+                                if (branch_name[0] == _T('_'))
+                                    throw __FF(_T("format error: $+%1% extends a private rule: a name that begins with _ is not public"), branch_name);
+
+                                __node_value_t value = __branch_value(branch_name, false);
+                                target = __build_context->get_branch(value);
+
+                                if (target == nullptr || !public_values.count(value))
+                                    throw __FF(_T("format error: $+%1% extends a rule that is not public: only the rules of the common patterns can be extended"), branch_name);
+                            }
+                            else if (target == nullptr)
+                            {
+                                throw __F(_T("format error: $+: has no root branch before it"));
+                            }
+
+                            __read_branch(ctx, branch_name, branch_name, 0, false, target);
+                            break;
+                        }
 
                         analyze_branch_node_t * branch = __read_branch(ctx, branch_name, 0);
 
@@ -878,13 +931,19 @@ namespace X_ROOT_NS::modules::compile {
     // Reads branch.
     analyze_branch_node_t * analyze_tree_builder_t::__read_branch(
             __read_branch_context_t & ctx, const string_t & branch_name,
-            const string_t & current_name, int level, bool inner)
+            const string_t & current_name, int level, bool inner, analyze_branch_node_t * existing)
     {
         __skip_whitespace_with_expect();
 
         analyze_branch_node_t * current;
         bool is_root = al::is_empty(branch_name);
-        if (is_root)
+        if (existing != nullptr)
+        {
+            // The alternatives are added to the branch that has been read ($+name: ... ;): they are after its alternatives, so those that were first have the
+            // priority when two of them match the same code (see __leaf_less).
+            current = existing;
+        }
+        else if (is_root)
         {
             current = __new_node<analyze_root_node_t>();
         }

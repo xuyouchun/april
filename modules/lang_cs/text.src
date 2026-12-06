@@ -78,40 +78,48 @@ $declaration_exp: $type_name name ;
 # would be the one of the cast).
 $type_cast_exp: \( $type_name \) ($_single_expression | $type_cast_exp) ;
 
-# Simple expression.
-$_single_expression: ($__item:
+# Simple expression: the elements are the public rule $primary (the alternatives of it are below, other languages add theirs).
+$_single_expression: $primary !!? ( (. | \?.) $primary !!? )* ;
+
+$+primary:
       name | $cvalue | base | this
     | $index | $function | $new_array | $new | $type_of
     | $default_value | $checked_exp | $name_unit | $lambda
     | \( (name `\: )? $_expression (, (name `\: )? $_expression)* \)    # a tuple, its items can have names
-  ) !!? ( (. | \?.) $__item !!? )*
-#|
-#  $type_name_exp (. $__item )+
 ;
 
 # Expression, such as a + b * c.
-$_expression: 
-    ($_single_expression | $type_cast_exp | $await_exp | $with_exp)
+$_expression:
+    $operand
     (
-        (
-             \+  | -   | \*  | /   | %
-          | \+=  | -=  | \*= | /=  | %=
-          | =    | ==  | !=  | `>  | >= | `< | <=
-          | <<   | <<= | >>  | >>=
-          | &&   | \|\|   | and  | or
-          | \|   | ^   | &   | \|= | &= | ^=
-          | \?\? | \?\?=
-        ) $_expression                                  # binary operator
+        $binary_operator $_expression                   # binary operator
       | \?\? $throw_exp                                 # x ?? throw e
       | \? $throw_exp `\: $_expression                  # c ? throw e : x
       | \? $_expression `\: $throw_exp                  # c ? x : throw e
       | as $type_name_exp                               # as type
       | is not? ( $declaration_exp | $type_name_exp | $cvalue ) # is type, is null, is T v
       | \? $_expression `\: $_expression                # xxx? xxx : xxx   ? :
-      | (\+\+ | --)                                     # right unary operator
+      | $postfix_operator                               # right unary operator
     )*
-    | (`\+ | `- | `\+\+ | `-- | ! | ~ | not) $_expression    # left unary operator
+    | $prefix_operator $_expression                     # left unary operator
 ;
+
+# The public rules of an expression (see the common patterns).
+$+operand: $_single_expression | $type_cast_exp | $await_exp | $with_exp ;
+
+$+binary_operator:
+       \+  | -   | \*  | /   | %
+    | \+=  | -=  | \*= | /=  | %=
+    | =    | ==  | !=  | `>  | >= | `< | <=
+    | <<   | <<= | >>  | >>=
+    | &&   | \|\|   | and  | or
+    | \|   | ^   | &   | \|= | &= | ^=
+    | \?\? | \?\?=
+;
+
+$+prefix_operator: `\+ | `- | `\+\+ | `-- | ! | ~ | not ;
+
+$+postfix_operator: \+\+ | -- ;
 
 # Expression, such as a + b * c.
 $expression:  $_expression ;

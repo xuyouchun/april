@@ -978,9 +978,10 @@ namespace X_ROOT_NS::modules::compile {
         };
 
         // Reads branch.
+        // When `existing` is not null, the alternatives that are read are added to that branch (`$+name: ... ;`), no branch is made.
         analyze_branch_node_t * __read_branch(__read_branch_context_t & ctx,
             const string_t & branch_name, const string_t & current_name,
-            int level, bool inner = false);
+            int level, bool inner = false, analyze_branch_node_t * existing = nullptr);
 
         // Reads branch.
         analyze_branch_node_t * __read_branch(__read_branch_context_t & ctx,

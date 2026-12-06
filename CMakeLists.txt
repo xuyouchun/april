@@ -439,6 +439,26 @@ target_sources(lang_c_objects PRIVATE "${__c_csec_file}")
 set_source_files_properties("${__c_csec_file}" PROPERTIES HEADER_FILE_ONLY TRUE)
 target_include_directories(lang_c_objects PRIVATE "${__c_csec_dir}")
 
+# compile: common.src -> common.csec (the common patterns: the public rules that the languages share)
+
+set(__common_csec_dir  "${CMAKE_BINARY_DIR}/generated/compile")
+set(__common_csec_file "${__common_csec_dir}/common.csec")
+
+add_custom_command(
+    OUTPUT "${__common_csec_file}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${__common_csec_dir}"
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/tools/text2cpp.py"
+            "${CMAKE_SOURCE_DIR}/modules/compile/common.src" "${__common_csec_file}"
+    DEPENDS "${CMAKE_SOURCE_DIR}/modules/compile/common.src"
+            "${CMAKE_SOURCE_DIR}/tools/text2cpp.py"
+    COMMENT "Generating compile/common.csec"
+    VERBATIM
+)
+
+target_sources(compile_objects PRIVATE "${__common_csec_file}")
+set_source_files_properties("${__common_csec_file}" PROPERTIES HEADER_FILE_ONLY TRUE)
+target_include_directories(compile_objects PRIVATE "${__common_csec_dir}")
+
 #---------- ---------- ---------- ---------- ----------
 # Executables
 

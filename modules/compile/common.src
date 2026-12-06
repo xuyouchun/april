@@ -1,0 +1,30 @@
+#! tools/text2cpp.py
+
+//-------- ---------- ---------- ---------- ----------
+__pattern
+
+#----------------------------------------
+
+# The common patterns: the rules that the languages share. They are read before the patterns of the languages (the patterns of cs, and the patterns of
+# a language that is embedded in cs), the line %public_end is the end of them.
+#
+# A rule here is public: the languages refer to it by its name ($primary), and add alternatives to it with `$+primary: ... ;`. The name of a public rule
+# does not begin with _ (a rule that begins with _ is private to the language that has it, __ is a group inside a rule). The rules here have no
+# alternatives: the languages that are read after them have those.
+
+# The elements of an expression that have no operator: a name, a constant, a call, a new, a lambda, a tuple, ... (x of x.y.z, and y, and z).
+$primary: ;
+
+# The operand of an operator (the left side of a chain of operators): a simple expression, a cast, an await, a with.
+$operand: ;
+
+# The binary operators: + - * / == && ...
+$binary_operator: ;
+
+# The operators that are before an operand: - ! ~ ++x --x ...
+$prefix_operator: ;
+
+# The operators that are after an operand: x++ x-- ...
+$postfix_operator: ;
+
+%public_end

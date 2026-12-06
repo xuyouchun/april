@@ -11,8 +11,8 @@ __pattern
 # The statement of the code of c: a statement, or a block { ... } of them.
 $c_stmt: $statement ;
 
-# The simple expression of cs has the pointers (the rule is changed where it is, see c_tree.cpp): *p, &x, and p->x (the
-# token -> is made by the token reader of c).
+# The simple expression of cs has the pointers: *p, &x, sizeof, stackalloc are alternatives of the public rule $primary (below), and
+# p->x is a change of the rule of cs (see c_tree.cpp; the token -> is made by the token reader of c).
 
 # Pointer type name: int*, Point**, void* (the type name of cs has it, see c_tree.cpp). It is System.Ptr<T>, System.Ptr for void*,
 # one for each *.
@@ -30,6 +30,9 @@ $c_deref: \* ($_single_expression | $type_cast_exp) ;
 
 # The address of a variable, a field, an element: &x .
 $c_address: & $_single_expression ;
+
+# The elements of an expression that c has.
+$+primary: $c_deref | $c_address | $c_sizeof | $c_stackalloc ;
 
 # Root, entrypoint of code analyzer: the code of an embedded statement, <%c { ... } %> , ``c p = &x; .
 # The analyzer adds the token code_end after the code (see the root of lq).

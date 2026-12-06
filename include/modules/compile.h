@@ -2103,6 +2103,12 @@ namespace X_ROOT_NS::modules::compile {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // Returns the common patterns (modules/compile/common.src): the public rules that the languages share, to the line
+    // %public_end. The patterns of a language that has the grammar of cs begin with them.
+    const char_t * get_common_analyze_pattern();
+
+    ////////// ////////// ////////// ////////// //////////
+
     // Property cache.
     template<typename key_t, typename property_t>
     class property_cache_t : public object_t

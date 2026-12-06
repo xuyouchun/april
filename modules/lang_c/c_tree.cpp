@@ -42,15 +42,13 @@ namespace X_ROOT_NS::modules::lang_c {
 
         pattern.erase(begin + 1, end - begin);
 
-        // The simple expression of cs, with the pointers: *p, &x, and p->x.
-        __patch_rule(pattern, _T("_single_expression"), _T("| $lambda"),
-                                                        _T("| $lambda | $c_deref | $c_address | $c_sizeof | $c_stackalloc"));
-        __patch_rule(pattern, _T("_single_expression"), _T("( (. | \\?.) $__item !!? )*"),
-                                                        _T("( (. | \\?. | ->) $__item !!? )* (\\+\\+ | --)?"));
+        // The simple expression of cs, with the pointers: *p, &x are alternatives of $primary (see text.src), and p->x.
+        __patch_rule(pattern, _T("_single_expression"), _T("( (. | \\?.) $primary !!? )*"),
+                                                        _T("( (. | \\?. | ->) $primary !!? )* (\\+\\+ | --)?"));
 
         // The ++ and -- that follow a value are the end of the simple expression (*p++ is *(p++), as in C): the end of an
         // expression has not them.
-        __patch_rule(pattern, _T("_expression"), _T("| (\\+\\+ | --)"), _T(""));
+        __patch_rule(pattern, _T("_expression"), _T("| $postfix_operator"), _T(""));
 
         // The pointer types (int*, Point*, void*) where a type is the type of a variable or of a cast. (They are not an
         // alternative of the type name: the rule of the type name cannot go on with the * after a type.) Point* p; is the

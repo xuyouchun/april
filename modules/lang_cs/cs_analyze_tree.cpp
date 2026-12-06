@@ -51,17 +51,24 @@ namespace X_ROOT_NS::modules::lang_cs {
         }
     }
 
+    // The patterns of cs: the common patterns (the public rules, to the line %public_end), and those of cs.
+    static const string_t & __get_cs_pattern()
+    {
+        static const string_t pattern = string_t(get_common_analyze_pattern()) + _T("\n") + __cs_pattern;
+        return pattern;
+    }
+
     // Returns pattern.
     const char_t * get_analyze_tree_pattern()
     {
-        return __cs_pattern;
+        return __get_cs_pattern().c_str();
     }
 
     // Returns the patterns of a language that is embedded in cs: those of cs, with the patterns of the language. The root of cs is
     // not the root of the language, its patterns have the root.
     const string_t get_embedded_analyze_pattern(const char_t * patterns)
     {
-        string_t pattern = __cs_pattern;
+        string_t pattern = __get_cs_pattern();
 
         auto begin = pattern.find(_T("\n$:"));
         _A(begin != string_t::npos);
