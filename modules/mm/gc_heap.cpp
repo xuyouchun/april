@@ -81,12 +81,14 @@ namespace X_ROOT_NS::modules::mm {
         dimension_t dimension = type->dimension;
 
         array_length_t length = *lengths;
-        // A struct is as large as its fields: the elements are that far from each other.
-        size_t element_size = al::max<size_t>(
+        const gc_scan_info_t & info = __scan_info_of(type);
+
+        // A struct is as large as its fields: the elements are that far from each other. The element of a class is a reference: its size is not the size
+        // of the instance (the size of a class that has an Int32 only is 4: an array of 3 of them was 16 bytes, and the third element was in the next object).
+        size_t element_size = info.element_is_ref? sizeof(rt_ref_t) : al::max<size_t>(
             unit_align(1, type->element_type->get_size()), type->element_type->get_size()
         );
 
-        const gc_scan_info_t & info = __scan_info_of(type);
         bool atomic = info.kind == gc_scan_info_t::kind_t::none && !__params.verify;
 
         void * obj;

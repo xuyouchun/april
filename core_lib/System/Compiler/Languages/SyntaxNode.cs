@@ -121,16 +121,12 @@ internal static class SyntaxPrecedence
 // A node of the code.
 public abstract class SyntaxNode
 {
-    // Stored as 8 bytes: a base class whose only field is 4 bytes, followed by a derived reference field, crashes the runtime
-    // (to be fixed in the layout; see the notes of the Phase 4 work).
-    private readonly Int64 __kind;
-
     // The kind of the node.
-    public SyntaxKind Kind => (SyntaxKind)__kind;
+    public readonly SyntaxKind Kind;
 
     protected SyntaxNode(SyntaxKind kind)
     {
-        __kind = (Int64)kind;
+        Kind = kind;
     }
 
     // The nodes that this node has (its operands, its statements): none for a leaf.

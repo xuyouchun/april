@@ -1,0 +1,129 @@
+# Phase 5: languages written in April, in the files that have more languages (design)
+
+Status: design, nothing of it is written. The phases before it are in `docs/merged-languages.md` (3: `using language`, c merges) and `docs/languages-in-april.md` (4: the nodes `SyntaxNode` / `Ast`, `TranslateNode`, the printer).
+
+## 1. The goal
+
+A file `.ap` (or `.cs`, or a project) says `using language pw;` where `pw` is a language written in April (a class of `Language`, or a `.dialect`), and the code of `pw` is written in the code of C#, without a block `<%pw ... %>`:
+
+```
+using language pw;
+...
+Double r = a ^ b ^ c;          // `a ^ b ^ c` is pw, the rest is cs
+```
+
+The parts that are pw are translated by `TranslateNode` / `Translate` of the language (the nodes of phase 4, written as C# by the printer), and the result takes the place of the code in the file. `<%x ... %>` stays as it is (the language of the block only, never merged).
+
+Not in this phase: languages that have a lexicon of their own (see 4.1), the split of C# out of the compiler (phase 6), conflict warnings.
+
+## 2. What the code is now (facts that decide the design)
+
+1. **A language of April does not build ast nodes of cs.** The service of a language of April (`modules/lang_apl/apl_service.cpp`) builds one generic node, `apl_ast_node_t` (rule name + the tokens and nodes that it matched), for each branch of its pattern. The `build_ast` of the merged service goes through the services of the members first, so a branch of a member is built by it; but a cs builder that gets such a node as a child does not know it (`c` makes real cs nodes in C++, `c_ast.cpp`, that is why it can merge).
+2. **The embedded blocks already do "translate, then read the text as tokens".** `analyzer_element_reader_t::__append_translation` (`analyze_tree.cpp`): the code of a block is analyzed with the language of the block, `translate` gives a text, the text is read with the reader of the host, the tokens get the place of the block (and the `/*@line:column*/` marks of `LanguageContext.Mark` give them the place inside the block), and they are the tokens of the host in that place. This is the way that reaches cs with all its checks (ambiguity, types, errors with places).
+3. **The merge of patterns is done by text** (`merge_analyze_pattern`, `$+name`, `%language owner`, the public rules of `common.src`), and the leaf that wins is chosen by weight, then by the place of the node in the text (the order of `using language`).
+4. **One lexer for a file.** The tokens of a file are made by the lexer of cs. A language of April has the lexicon `base csharp` (the same tokens) or a lexicon of its own (`calc`, `scientific`, every dialect that says `tokens { ... }`). The second kind cannot be in the same file as cs yet: two lexers cannot read the same characters (`1.5i`, `A \ b`, `#` comments of sci are not tokens of cs).
+5. **The pattern of a language of April cannot name a rule of C#** (`a branch of C# cannot be used in the pattern ... yet`, `apl_service.cpp`). The public rules of the common patterns (`primary`, `operand`, `statement`, `member`, ...) are not visible to it, and `expression` is private to cs today.
+6. A language of April lives in the process of the compiler through the host (`LanguageHost.cs`, run by the interpreter): `translate(node, block, info, text, error)` gives text. The node tree of phase 4 is printed by `ToCode()`.
+
+## 3. Two decisions (to confirm)
+
+### 3.1 The back end: from the nodes to *tokens*, not to hand-made C++ ast nodes
+
+The plan said "later direct C++ AST conversion". After the facts above I propose to **drop** it as the way to get the code into the compiler, and to keep the printer as the back end, with positions:
+
+- Making the cs nodes by hand needs, for each kind of node of `SyntaxNode`, the same code that the builders of cs have (`on_commit`, wrappers like `expression_ast_node_t` > `_single_expression`, `name_unit`, `general_type_name`, positions: see how long `__pointer_type_builder_t` of `c_ast.cpp` is for one type). It would duplicate `lang_cs/ast_builder.cpp` and every change of C# would have to be made twice.
+- The tokens go through the analyzer of cs, so the result is the same as if the user had written the code: all checks, all errors, and the future changes of cs (phase 6) come free.
+- What the direct conversion would give, we get another way: **the positions** (`Ast.At(node, parseNode)`, the printer writes the marks `/*@l:c*/` through the context, so an error of C# is told at the code of the language), and **nesting** (`RawCode(language, text)` of another language is printed as the block `<%language text %>`, that the reader already handles).
+
+The direct conversion stays possible later for one case: a reader of the nodes that works on the tokens (not text), when the cost of printing and reading text shows in a profile (it is 2-5 ms for a tree today). That is phase 5c, not needed now.
+
+### 3.2 Where the translation is done: two passes over the file
+
+Options:
+
+| | how | problem |
+|---|---|---|
+| A. late expansion | the member node stays in the ast of cs as an `embedded` expression node; it is translated when the method is compiled (the types of the host variables are then known: the item "Types of the host variables" of `languages-in-april.md`) | needs the cs text of a fragment to be read as a node of the *right kind* (expression, statement, member) with no outer token stream: an entry rule for each kind (the `flag_start` roots can be used); every pass that looks at the ast before the compile (flow of nullables, generic casts) cannot see inside |
+| **B. two passes (proposed)** | pass 1 reads the file with the merged pattern, the members' nodes are *recorded* (span, language, node) and replaced by a placeholder; the languages translate the records; pass 2 reads the file again with the tokens of the spans replaced by the tokens of the translations, with cs alone | the file is read twice (2-5 ms each); the errors of pass 1 are the syntax errors and pass 2 is not run when there are any |
+
+B uses what exists (point 2 above) and the translations are all done before cs sees the code, which is what the blocks do. A is a better design for the types of the host variables, and it is not closed by B: the record of pass 1 is the same data.
+
+## 4. The design of B
+
+### 4.1 Which languages can be members (the check)
+
+At the merge (`merged_lang_id_of`): a member that is a language of April is accepted when its lexicon is `base csharp`. A language that has a lexicon of its own is an error: `language "sci" has a lexicon of its own: it cannot be one of the languages of a file yet` (the common lexer is phase 6; until then the languages that have their own tokens are used in blocks).
+
+Contextual keywords: a word of a pattern that is not a keyword of cs (`from`, `par`, `where`) has to match a `name` token whose text is the word, in the file that has the language only, or every identifier called `from` of the file breaks. The first step of the work is to look at how `get_node_value` of the apl service and the cs lexer treat such a word now. The first version may refuse them (the pattern may use `name`, `cvalue`, the keywords and the punctuators of cs), and the contextual words are step 7.
+
+### 4.2 The pattern: what a member can say, how the parts are put together
+
+The pattern of a member is the text that exists (phase 2): its own rules, `%public_end`, then `$+name: ...;` for the public rules that it extends. What is new:
+
+- **The member can name the public rules** (`$expression`, `$statement`, `$block`, `$name_list` ...): the check of `apl_service.cpp` accepts the names that the common patterns declare as public, nothing else of cs. The common patterns get what is missing as public rules: `expression` (an alias of the private root of the expressions: `$+expression: $_expression ;`, the place matters for the left cycle, see the note in `project-merged-patterns`), `block`, `argument_list`. Public rules are the only door between the languages.
+- **For a block `<%x ... %>`** the pattern of a language that names public rules is the common patterns + its own (the same text that the merge makes for the file, with the language alone). So the same pattern works in a block and in a file.
+- **The merger writes the text**: cs common + cs, then for each member in the order of `using language`: `%language <owner>` and its rules (its root `$:` is dropped, as c does). `owner_of(value)` already decodes the values to the languages.
+
+### 4.3 The entries: where a member starts
+
+An *entry rule* is a rule of a member that a `$+public` alternative names (`$+primary: $pw_power ;` → `pw_power`). The scan of the pattern (`scan_apl_pattern`) records them, with the public rule that each one is in (`primary`, `operand`, `statement`, `member`, `declaration`, `type_name`: the kind of the code).
+
+The service of the member builds the entry with a special builder (`__entry_builder_t`, in `apl_service.cpp`), that:
+
+1. builds the `apl_ast_node_t` as now (the whole subtree of the member, with the places of the tokens);
+2. appends a record to the list of the file: `{ offset, length, lang_id, kind, node }` (the offset and the length are of the first and the last token of the subtree; the list is in the merged service of the file: `merged_embedded_t`);
+3. returns a *placeholder* of the kind: a literal `0` for `primary` and `operand`, an empty statement group for `statement`, nothing for `member` and `declaration`, `System.Object` for `type_name`. The placeholder is only there so that the cs builders around it do not fail; the ast of pass 1 is thrown away.
+
+A rule that is not an entry (a rule inside of a member) is built as now: it is part of the subtree.
+
+### 4.4 The translation
+
+Between the passes (in `analyzer_element_reader_t`, where the file is read, for a file whose language is a merged one): for each record in the order of the offsets,
+
+```
+lang_translate_service_t::translate(node, block, info, text, error)     // as __append_translation does it
+```
+
+with `info.form = 2` (written in the code of the file: `LanguageContext` has `Form`), `block` the span of the record, and the text taken as the kind says: an expression is put in brackets (`(text)`), a statement and a member are as they are, a type name in no brackets. The messages (errors, warnings, informations) go to the log with the place of the span; the marks `/*@l:c*/` are the places in the file now (not in a block): the `begin_line`/`begin_column` of the info are the place of the first character of the span, as for a block.
+
+Nested records (an entry inside the code of another entry, e.g. `pw` in an argument of `pm`) are not possible: the entry builder is called on the inner one first and its record is inside the outer span. The outer wins, the inner one is dropped, and the language of the outer one reads it (it is part of its subtree, in its own rules). The list is made of the records that are not inside another one.
+
+### 4.5 Pass 2: the tokens
+
+The reader of the file gives the tokens of the file as now, except that the tokens that are in a span of a record are *not* given: the tokens of its translation (read with the reader of cs, with the places and the marks) are given in their place, as `__append_translation` does for a block. Nothing else of the pipeline changes (the tokens go to the analyzer with the merged-less pattern of cs: the pattern of cs + `c` when `c` is also a member, the `pw` rules are not in it).
+
+Pass 2 needs the pattern of the file without the April members: the merged language has two patterns now, the **pass-1 pattern** (cs + all members) and the **pass-2 pattern** (cs + the members that are built into the compiler, c). Both are made by the same merge (`merge_analyze_pattern` with a flag).
+
+Errors: if pass 1 has errors they are the errors of the file (the syntax errors of the code of cs and of the members are told once) and pass 2 is not run. Else the errors of pass 2 are the ones of the code that the translations made, told at the place of the mark.
+
+### 4.6 The side of April
+
+- `Ast.At(SyntaxNode node, ParseNode source)` / `Ast.At(node, line, column)`: the place that the node comes from; `ToCode()` writes `/*@line:column*/` before the code of a node that has one (through `LanguageContext.Mark`, now the language does it by hand).
+- `Language.Translate` of a language of a file gets `context.Form == 2` and the whole file name; the languages that wrote text for a block keep working (their text is put in brackets as an expression).
+- A language says what it is a language of with the public rule that it extends: no new attribute.
+- `RawCode(language, text)` with a language that is not `csharp` is printed as `<%language text %>`: the reader of pass 2 reads it as a block (the ordinary embedding).
+- Dialect: `target csharp;` is checked now; the entries of a dialect are made from the `root` rule: `root` in a file that merges a dialect is read as `$+primary: $root` by default, and the dialect can say `entry primary expr;`, `entry statement stmt;` (a new line of the file, step 6).
+
+### 4.7 Priorities and conflicts
+
+The order of `using language` (cs is first): the pattern of the member is after the one of cs, so on the same code the leaf of cs wins (the same weight, the node that is first in the text), a member can win by `!` weights as c does. Two members that match the same code: the earlier one. A conflict that is not decided (the same weight and the same place) stays "ambiguous syntax", as now. The warning "this code is read by cs, not by pw" is not in this phase.
+
+## 5. The steps (each one has a test and is useful alone)
+
+1. **Public rules for the members.** `expression`, `block`, `argument_list` in `common.src` and cs `text.src`; the pattern of a language of April may name the public rules; the pattern of a block is common + own for them. Test: a language with `base csharp` that uses `$expression` in a block (`<%pe ( 1 + 2 ) %>`).
+2. **Check of the members** (lexicon of its own = error, with the message above). Test: `sci`, `calc` in a file.
+3. **Entries and records** (4.3): the builder, the list, the placeholders; no translation yet. A test that prints the records (a debug mode like `APRIL_DUMP_LANG=records`).
+4. **Translation and pass 2** (4.4, 4.5) for the kinds `primary` and `operand` (expressions). Test: `pw`, `pm`, `pt` of `test/unittest/syntax_node` in a file with `using language pw;` without blocks: the same outputs as the blocks.
+5. **Statements, members, type names.** Test for each kind, and a language that extends two.
+6. **Positions:** `Ast.At`, the marks in a file, an error of C# in the translation told at the code of the language; the dialect `entry`. 
+7. **Contextual keywords** (4.1), then `lq` and `lm` (they are written in C++ and have no `$+`, but their words are the same case); at the end the common lexer (phase 6) opens the languages with a lexicon of their own.
+
+## 6. Risks and questions
+
+- **The placeholders of pass 1** are the weak point: a cs builder that checks something of the node (a `return` that needs a value, a `member` that needs a name) can fail on the placeholder. The check of pass 1 is the pattern and the build; if a builder fails on a placeholder, the placeholder of that kind changes. The test of step 5 covers every kind.
+- **Pass 2 reads the file again**: the cost is a second read; a cache of the first tokens (not the ast) is possible if it shows. Files without April members do not do two passes.
+- **Spans in the middle of a line of cs** (`Double r = a ^ b ^ c;`): the tokens of the span are the tokens of `a ^ b ^ c`; the translation's tokens take them with one mark, so the column of an error of C# in the text is the one of the span's start unless the language marks inside.
+- **Entries in the middle of a left-recursive public rule** (`$+operand`, `$+binary_operator`): a member that adds an operator makes records of one operator token, not of an expression (`a ^ b` is `operand ^ operand`; the translation needs the operands). Proposal: a language that adds operators declares them with a *level* (`operators` of the dialect), and the entry is the whole expression `operand op operand` of the operator (the engine knows the priorities: `level << 8`); the node API of phase 4 is the same. This case is the hardest one and is left to the end of step 5.
+- **Question 1:** do you accept 3.1 (the printer with marks as the back end, direct C++ nodes only as a later optimization, 5c)?
+- **Question 2:** is the first version with `base csharp` members only (4.1) good, with the common lexer (phase 6) opening `sci`/`calc`/dialects, or do you want the lexer first?
+- **Question 3:** is B (two passes) the right base, with A (late expansion, for the types of the host variables) as the later idea?

@@ -102,7 +102,6 @@ A block of a language of April is translated to C# text, which replaces the bloc
   and the templates `Ast.Expr("Math.Pow($0, $1)", a, b)` / `Ast.Stmt(...)` (`$0`... are the holes, `$$` is a `$`). The printer writes C# and puts the brackets that the operators need
   (`(a + b) * c`; a hole that is a whole argument has none; a `RawCode` that is not a name or a call or a group is an operand in brackets); the statements are written with `CodeWriter`. The
   printer is the first backend: later the compiler reads the nodes without the text (phase 5; the leaves `RawCode` are read by the analyzer of their language). Test: `test/unittest/test_syntax_node.py`.
-  Note: a base class whose only field is 4 bytes and a derived class with a reference field crashed the runtime at the 3rd instance (not found yet), so `SyntaxNode` keeps its kind in 8 bytes.
 - **Not done:** a cache of the translations by the hash of the tree; the branches of C# (`$expression`) in the pattern of a language of April (error `a branch of C#
   cannot be used in the pattern ... yet`); contextual keywords for a `base csharp` language.
 - **Dialect (phase E2).** A language can be written as a `.dialect` file instead of a C# class: see docs/dialect.md. The files are the code of a language of the framework, `dialect` (module `modules/lang_dialect`: a pattern and a lexicon in `text.src`, as lq and lm have), and the compiler of the dialect reads the tree that the analyzer matched.

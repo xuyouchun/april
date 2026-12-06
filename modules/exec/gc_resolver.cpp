@@ -105,6 +105,8 @@ namespace X_ROOT_NS::modules::exec {
 
                 case storage_type_t::ref:
                     info.kind = __kind_t::conservative; // All elements are references.
+                    // (A struct that has references only is `ref` too, its elements are as large as it is.)
+                    info.element_is_ref = is_ref_type(type->element_type->get_ttype(env));
                     return true;
 
                 case storage_type_t::mixture:

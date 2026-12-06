@@ -370,6 +370,10 @@ namespace X_ROOT_NS::modules::rt {
         // second element is not aligned. The collector reads the payload by steps of 4 then.
         bool unaligned = false;
 
+        // An array: its elements are references (8 bytes each), whatever the size of the instances of their class is. The size of the type of the elements
+        // is the size of an instance (4 bytes for a class that has an Int32 only), it is not the size of the element.
+        bool element_is_ref = false;
+
         // The objects of the type have a destructor (a finalizer): when one is not reachable, it is queued before it is freed.
         bool finalizable = false;
 
