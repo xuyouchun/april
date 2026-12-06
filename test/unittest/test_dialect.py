@@ -78,6 +78,8 @@ class TestDialectErrors:
         ('bad_no_root',         'the dialect has no root',                                  1, 1),
         ('bad_flag_twice',      'flag is told twice',                                       7, 5),
         ('bad_language_name',   'the name must be lowercase letters',                       3, 10),
+        ('bad_target',          'target "java" is not supported yet: only csharp',          4, 12),
+        ('bad_target_twice',    'target is told twice',                                     5, 5),
     ])
     def test_error(self, file, message, line, column, tmp_path):
         code, output = _april('build', file + '.dialect', '-o', str(tmp_path))

@@ -1,0 +1,8 @@
+dialect Bad
+{
+    name "bad";
+    target csharp;
+    target csharp;
+    tokens { number = [0-9]+ ; }
+    root number ;
+}

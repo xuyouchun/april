@@ -95,6 +95,14 @@ A block of a language of April is translated to C# text, which replaces the bloc
   point (translate, read the text with the analyzer of cs, make the expression, compile it). The pieces that are not there: the expression classes are in core and the analyzer in compile (a callback
   that the compile module registers is needed); the passes that look at the expressions before the compile (the check of the generic casts, the flow of the nullables) cannot see into a block that
   is not expanded yet; the language host must be alive in that phase. It is a design of its own, not a change of `Translate`: the context has no `Host` for now.
+- **Nodes (phase 4 of docs/merged-languages.md).** A language can make a tree of nodes instead of text: it overrides `SyntaxNode TranslateNode(ParseTree, LanguageContext)`
+  (`Translate` then is `TranslateNode(...).ToCode()`; the default of `TranslateNode` is `Ast.Raw(Translate(...))`, a language overrides one of the two). The nodes are in
+  `core_lib/System/Compiler/Languages/SyntaxNode.cs`: `SyntaxNode` (`Kind`, `Children`, `IsStatement`, `Language`, `ToCode()`) and the factory `Ast`: names, literals, `Member`, `Call`,
+  `Index`, `Unary`, `Binary`, `Assign`, `Conditional`, `Lambda`, `Cast`, `New`, the statements (`Local`, `If`, `While`, `Foreach`, blocks...), `RawCode(language, text)` (`Ast.Raw`, `Ast.Code(node)`)
+  and the templates `Ast.Expr("Math.Pow($0, $1)", a, b)` / `Ast.Stmt(...)` (`$0`... are the holes, `$$` is a `$`). The printer writes C# and puts the brackets that the operators need
+  (`(a + b) * c`; a hole that is a whole argument has none; a `RawCode` that is not a name or a call or a group is an operand in brackets); the statements are written with `CodeWriter`. The
+  printer is the first backend: later the compiler reads the nodes without the text (phase 5; the leaves `RawCode` are read by the analyzer of their language). Test: `test/unittest/test_syntax_node.py`.
+  Note: a base class whose only field is 4 bytes and a derived class with a reference field crashed the runtime at the 3rd instance (not found yet), so `SyntaxNode` keeps its kind in 8 bytes.
 - **Not done:** a cache of the translations by the hash of the tree; the branches of C# (`$expression`) in the pattern of a language of April (error `a branch of C#
   cannot be used in the pattern ... yet`); contextual keywords for a `base csharp` language.
 - **Dialect (phase E2).** A language can be written as a `.dialect` file instead of a C# class: see docs/dialect.md. The files are the code of a language of the framework, `dialect` (module `modules/lang_dialect`: a pattern and a lexicon in `text.src`, as lq and lm have), and the compiler of the dialect reads the tree that the analyzer matched.

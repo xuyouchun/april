@@ -6,6 +6,7 @@ dialect Mini.Languages.MiniLang
 {
     name "mini";
     alias "m";
+    target csharp;
     tokens
     {
         space skip = [ \t\r\n]+ ;

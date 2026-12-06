@@ -53,6 +53,7 @@ The file is a few lines of `import` and `using`, then one `dialect` block. Its p
 
 - **`dialect Full.Name { ... }`** the class (the namespace is the part before the last dot; it is the full name of the language, `<%Full.Name ...%>`).
 - **`name "name";`** the name of the language (1-16 lowercase letters), **`alias "a", "b";`** its aliases (1-8 lowercase letters and digits, the first is a letter; `alias` can be told more than once). Neither is needed: a language that has no name is told by its aliases and by its full name (`<%Tools.Plain ... %>`), and one that has nothing of them only by its full name. The name and the aliases are used by one language only.
+- **`target csharp;`** the language of the code that the actions make. `csharp` is the only one now (and the default); another is the error "target ... is not supported yet". It is the place where the actions will make nodes of other languages (docs/merged-languages.md), told once.
 - **`info { key "text"; ... }`** the details: `<info><key>text</key>...</info>` (author, copyright, url, version, description, usage).
 - **`doc "Name.md";`** or **`doc { en "Name.en.md"; zh "Name.zh.md"; "zh-CN" "Name.zhcn.md"; }`** the documents of the language: the name of the resource that has the text (Markdown) of each language (a culture: `en`, `zh`, `zh-CN`; a word, or a string when it has a `-`). The first is the default; `doc "Name.md";` is a document that has no language. The resources are the files of the `<resources>` of the project, with the names that are told here. `april lang document calc` shows the text, `april lang list` the first paragraph of it.
 - **`tokens { ... }`** the lexicon (see below). **`tokens base csharp;`** is the default: the lexer of C# reads the code, and the names that are not rules are its tokens (`name`, `number`...).
@@ -166,7 +167,7 @@ The syntax of the file is checked by the pattern, so its errors are those of the
 
 ## Limits {#limits}
 
-- The words of the language of the dialect are not names: `import using dialect name alias info doc tokens base csharp code operators over rule root flag left right prefix postfix` (a rule or a label cannot be `code` or `root`; `name`, `alias` and `flag` can be the names of tokens and labels, as in `n:name`): the pattern has them as keywords.
+- The words of the language of the dialect are not names: `import using dialect name alias target info doc tokens base csharp code operators over rule root flag left right prefix postfix` (a rule or a label cannot be `code` or `root`; `name`, `alias` and `flag` can be the names of tokens and labels, as in `n:name`): the pattern has them as keywords.
 - The action is the text to the next `;` that is not in a text (`"..."`) or a character (`'...'`): a `;` in brackets (a lambda with a body) ends it. A missing `;` makes the action take the next lines, and the error is told at the end of the file (`expected "}"`). In `$"..."` the holes (`{...}`) must not have a quote in them.
 - The groups of elements `( a b )*` and the alternation inside an alternative are not in the syntax: use a rule.
 - The root gives C# text of an expression (the way of `calc`); the languages that give statements come later.

@@ -1,0 +1,41 @@
+a + b * c
+(a + b) * c
+a - (b - c)
+a - b - c
+-(a + b)
+- -a
+System.Math.Max(1, 2)
+(a + b).ToString()
+a.Items[3]
+"a\n\"q\""
+(-5)
+2.5
+true
+x.@class.y
+System.Math.Pow(a + b, c)
+(a + b) * 2
+(x + y) + $
+(x + y) * f(1)
+(x + y) * c
+a += b * c
+a < b ? a : b
+x => x + 1
+(x, y) => x + y
+(Int64)(a + b)
+new List<Int32>()
+{
+    Int32 total = 0;
+    foreach (Int32 item in items)
+    {
+        total += item;
+    }
+    if (total > 10)
+    {
+        return total;
+    }
+    else
+    {
+        throw new Exception("small");
+    }
+    total = 1;
+}

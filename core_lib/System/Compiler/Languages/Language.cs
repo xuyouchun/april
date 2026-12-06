@@ -108,7 +108,43 @@ public abstract class Language
 
     // Translates the tree of a block to the C# text that takes its place (an expression or statements, as the pattern says). An error of the
     // code is a LanguageException, or Error() of the context.
-    public abstract String Translate(ParseTree tree, LanguageContext context);
+    //
+    // A language gives its code as a text (Translate) or as a tree of nodes (TranslateNode: Ast.Call(...), Ast.Expr("f($0)", a), see SyntaxNode.cs):
+    // it overrides one of them. The one that it does not override is made from the other.
+    public virtual String Translate(ParseTree tree, LanguageContext context)
+    {
+        if (__translating)
+            throw new InvalidOperationException("a language must override Translate or TranslateNode");
+
+        __translating = true;
+        try
+        {
+            return TranslateNode(tree, context).ToCode();
+        }
+        finally
+        {
+            __translating = false;
+        }
+    }
+
+    // Translates the tree of a block to the nodes that take its place.
+    public virtual SyntaxNode TranslateNode(ParseTree tree, LanguageContext context)
+    {
+        if (__translating)
+            throw new InvalidOperationException("a language must override Translate or TranslateNode");
+
+        __translating = true;
+        try
+        {
+            return Ast.Raw(Translate(tree, context));
+        }
+        finally
+        {
+            __translating = false;
+        }
+    }
+
+    private Boolean __translating;
 
     ////////// ////////// ////////// ////////// //////////
 

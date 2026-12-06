@@ -240,6 +240,7 @@ namespace X_ROOT_NS::modules::lang_dialect {
             string_t                        __name;             // The name of the language (it can be told by its aliases and its full name only).
             size_t                          __name_offset = 0;
             bool                            __has_name = false;
+            bool                            __has_target = false;   // target csharp; : the language of the code that the actions make.
             std::vector<string_t>           __aliases;
             std::vector<size_t>             __alias_offsets;
             std::vector<std::pair<string_t, string_t>> __info;
@@ -552,6 +553,17 @@ namespace X_ROOT_NS::modules::lang_dialect {
                         __name_offset = els[1].offset;
                         __name = __unquote(els[1].text);
                     }
+                }
+                else if (node.rule == _T("target_def"))
+                {
+                    if (__has_target)
+                        __error(start, _T("target is told twice"));
+
+                    __has_target = true;
+
+                    // The actions make C# now; the other languages are for the nodes that the compiler will read (docs/merged-languages.md).
+                    if (els.size() >= 2 && els[1].text != _T("csharp"))
+                        __error(els[1].offset, _T("target \"") + els[1].text + _T("\" is not supported yet: only csharp"));
                 }
                 else if (node.rule == _T("alias_def"))
                 {
