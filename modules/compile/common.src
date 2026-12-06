@@ -6,7 +6,7 @@ __pattern
 #----------------------------------------
 
 # The common patterns: the rules that the languages share. They are read before the patterns of the languages (the patterns of cs, and the patterns of
-# a language that is embedded in cs), the line %public_end is the end of them.
+# a language that is embedded in cs), the end of them is the directive that has the word public_end after a percent sign.
 #
 # A rule here is public: the languages refer to it by its name ($primary), and add alternatives to it with `$+primary: ... ;`. The name of a public rule
 # does not begin with _ (a rule that begins with _ is private to the language that has it, __ is a group inside a rule). The rules here have no
@@ -26,5 +26,17 @@ $prefix_operator: ;
 
 # The operators that are after an operand: x++ x-- ...
 $postfix_operator: ;
+
+# The name of a type: int, List<String>, Point, int[], var, ... (the type of a variable, of a parameter, of a cast, of a new).
+$type_name: ;
+
+# A statement of the body of a method: if, while, a call, a definition of a variable, ...
+$statement: ;
+
+# A member of a type: a method, a field, a property, an event, a type that is in the type, ...
+$member: ;
+
+# An item of a file, after its imports: a using, a namespace, a type, a typedef, ...
+$declaration: ;
 
 %public_end

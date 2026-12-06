@@ -78,9 +78,9 @@ $declaration_exp: $type_name name ;
 # would be the one of the cast).
 $type_cast_exp: \( $type_name \) ($_single_expression | $type_cast_exp) ;
 
-# Simple expression: the elements are the public rule $primary (the alternatives of it are below, other languages add theirs).
-$_single_expression: $primary !!? ( (. | \?.) $primary !!? )* ;
-
+# The elements of a simple expression: the alternatives of the public rule $primary (other languages add theirs). The place of the first
+# $+ of a rule is the place of the rule: it is before $_single_expression, because $primary, $index and $_single_expression are a left cycle,
+# and a reference goes on with a rule that is before it, not with one that is after it (see __left_cycle_t).
 $+primary:
       name | $cvalue | base | this
     | $index | $function | $new_array | $new | $type_of
@@ -88,17 +88,20 @@ $+primary:
     | \( (name `\: )? $_expression (, (name `\: )? $_expression)* \)    # a tuple, its items can have names
 ;
 
+# Simple expression: the elements are the public rule $primary.
+$_single_expression: $primary !!? ( (. | \?.) $primary !!? )* ;
+
 # Expression, such as a + b * c.
 $_expression:
     $operand
     (
         $binary_operator $_expression                   # binary operator
-      | \?\? $throw_exp                                 # x ?? throw e
-      | \? $throw_exp `\: $_expression                  # c ? throw e : x
-      | \? $_expression `\: $throw_exp                  # c ? x : throw e
-      | as $type_name_exp                               # as type
-      | is not? ( $declaration_exp | $type_name_exp | $cvalue ) # is type, is null, is T v
-      | \? $_expression `\: $_expression                # xxx? xxx : xxx   ? :
+      | \?\? $throw_exp
+      | \? $throw_exp `\: $_expression
+      | \? $_expression `\: $throw_exp
+      | as $type_name_exp
+      | is not? ( $declaration_exp | $type_name_exp | $cvalue )
+      | \? $_expression `\: $_expression
       | $postfix_operator                               # right unary operator
     )*
     | $prefix_operator $_expression                     # left unary operator
@@ -163,6 +166,9 @@ $_enum_fields:
     ( ($__item: $attributes name (= $expression)?) (, $__item)* ,? )?
 ;
 
+# The members of a type: the alternatives of the public rule $member (other languages add theirs).
+$+member: $method | $field | $property | $event | $type | $_fields | $type_def ;
+
 # Type.
 $type:
     $attributes
@@ -171,16 +177,17 @@ $type:
         (class | struct | interface) name $generic_params? (\: base:$type_name (, base:$type_name)*)?
             $generic_constraints
         {
-            ($method | $field | $property | $event | $type | $_fields | $type_def) * 
+            $member *
         }
     |
         enum name (\: underlying:$type_name (, base:$type_name)*)?
         {
             $_enum_fields
-            (\; ($method | $field | $property | $event | $type | $_fields | $type_def) *)?
+            (\; $member *)?
         }
     ) \;?
 ;
+
 
 # Type name units, such as: MyStruct, MyClass<int, long> .
 $name_unit: name $generic_args? ;
@@ -204,7 +211,7 @@ $array_type_name: $type_name ( [ ,* ] | [ $expression ] ) \?? ;    # Array, int[
 $uncertain_type_name: var ;
 
 # Type name.
-$type_name: $general_type_name | $array_type_name | $uncertain_type_name ;
+$+type_name: $general_type_name | $array_type_name | $uncertain_type_name ;
 
 # Typedef generic param.
 $type_def_param: name ...?;
@@ -477,8 +484,8 @@ $empty_st:      \; ;
 # raises OverflowException when the result does not fit its type, or not.
 $statement_group_st: (checked | unchecked)? { $statement * } ;
 
-# Statement.
-$statement:
+# Statement: the alternatives of the public rule $statement (other languages add theirs).
+$+statement:
     $do_while_st | $while_st | $for_st | $for_each_st | $using_st
   | $if_st | $switch_st | $try_st | $empty_st
   | $break_st | $continue_st | $throw_st | $return_st | $goto_st | $label_st | $yield_st
@@ -486,7 +493,10 @@ $statement:
   | $statement_group_st
 ;
 
+# The items of a file: the alternatives of the public rule $declaration (other languages add theirs).
+$+declaration: $using | $namespace | $type | $type_def | $_assembly_group ;
+
 # Root, entrypoint of code analyzer.
-$: $import* ($using | $namespace | $type | $type_def | $_assembly_group)* ;
+$: $import* $declaration* ;
 
 

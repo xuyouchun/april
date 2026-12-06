@@ -957,6 +957,16 @@ namespace X_ROOT_NS::modules::compile {
         std::map<__node_value_t, string_t> __branch_node_name_map;
         std::map<__node_value_t, string_t> __token_node_name_map;
 
+        // The owner of the rules that are read: the language of the segment that the directive %language began ("" before it). The rules of
+        // a segment are private to its owner, but the public rules (those that are read before %public_end): the same name of two owners
+        // is two rules.
+        string_t __owner;
+        std::set<string_t> __public_names;                  // The names of the public rules.
+
+        // Returns the name that a rule has in the maps of the values: the name of a public rule, and every name when there is no owner, are
+        // as they are, the others have the owner before them.
+        string_t __scope(const string_t & name) const;
+
         // Creates a new object.
         template<typename obj_t, typename ... args_t>
         obj_t * __new(args_t && ... args)

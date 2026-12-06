@@ -689,18 +689,34 @@ namespace X_ROOT_NS::modules::compile {
                 __p++;
                 string_t directive = __read_name();
 
-                if (directive != _T("public_end"))
-                    throw __FF(_T("format error: unknown directive \"%1%\" (the directive that is known is public_end)"), directive);
-
-                if (public_end)
-                    throw __F(_T("format error: duplicate directive %public_end"));
-
-                public_end = true;
-                for (auto it : __build_context->all_branches())
+                if (directive == _T("public_end"))
                 {
-                    analyze_branch_node_t * branch = it.second;
-                    if (branch->level == 0 && !branch->name.empty() && branch->name[0] != _T('_'))
-                        public_values.insert(it.first);
+                    if (public_end)
+                        throw __F(_T("format error: duplicate directive %public_end"));
+
+                    public_end = true;
+                    for (auto it : __build_context->all_branches())
+                    {
+                        analyze_branch_node_t * branch = it.second;
+                        if (branch->level == 0 && !branch->name.empty() && branch->name[0] != _T('_'))
+                        {
+                            public_values.insert(it.first);
+                            __public_names.insert(branch->name);
+                        }
+                    }
+                }
+                else if (directive == _T("language"))
+                {
+                    // %language name: the rules that follow are those of the language, up to the next %language. They are private to it.
+                    if (!public_end)
+                        throw __F(_T("format error: %language is before %public_end: the common patterns are not of a language"));
+
+                    skip_whitespace(__p);
+                    __owner = __read_name();
+                }
+                else
+                {
+                    throw __FF(_T("format error: unknown directive \"%1%\" (the directives that are known are public_end and language)"), directive);
                 }
             }
             else if (*__p == _T('$'))
@@ -742,11 +758,29 @@ namespace X_ROOT_NS::modules::compile {
                                 throw __F(_T("format error: $+: has no root branch before it"));
                             }
 
-                            __read_branch(ctx, branch_name, branch_name, 0, false, target);
+                            // A rule that is empty (made in the common patterns) is made again where its first alternatives are, as if it was written there:
+                            // the place of a rule in the text decides the left cycles (the references that are after the rule go on with it, those before it
+                            // do not: see __left_cycle_t) and the order of the matches. The references find the rule by its value, they do not hold it.
+                            if (target != root && target->subnodes.size() == 0)
+                            {
+                                target = __read_branch(ctx, branch_name, branch_name, 0, false, nullptr);
+                                __build_context->add_branch(target);
+                            }
+                            else
+                            {
+                                __read_branch(ctx, branch_name, branch_name, 0, false, target);
+                            }
                             break;
                         }
 
+                        // A public rule is made by the common patterns: the others add their alternatives to it.
+                        if (public_end && __public_names.count(branch_name))
+                            throw __FF(_T("format error: $%1% is a public rule, it is not defined again: add the alternatives with $+%1%"), branch_name);
+
                         analyze_branch_node_t * branch = __read_branch(ctx, branch_name, 0);
+
+                        if (!al::is_empty(branch_name) && __build_context->get_branch(branch->key.value) != nullptr)
+                            throw __FF(_T("format error: duplicate rule $%1%"), branch_name);
 
                         if (al::is_empty(branch_name))
                         {
@@ -1219,23 +1253,40 @@ namespace X_ROOT_NS::modules::compile {
     // Returns branch value.
     __node_value_t analyze_tree_builder_t::__branch_value(const string_t & name, bool auto_create)
     {
-        return al::map_get(__branch_node_value_map, name, [&] () {
+        // A rule that is private to its owner has the name with the owner (owner::name): the provider gets it, the languages that give the
+        // values of their rules look for the name after the owner. The names of the public rules, and all the names when the patterns have no owner, are as they are.
+        const string_t scoped = __scope(name);
+        return al::map_get(__branch_node_value_map, scoped, [&] () {
 
             if (name.empty())
                 return __root_node_value;
 
-            __node_value_t value = __provider->get_node_value(name, __node_type_t::branch);
+            __node_value_t value = __provider->get_node_value(scoped, __node_type_t::branch);
             if (value < __unknown_node_value)
                 throw _E(__e_t::unknown_branch, sprintf(_T("custom branch value must >= 0")));
 
             if (__is_unknown(value) && auto_create)
                 value =  --__next_custome_branch_value;
 
-            __branch_node_name_map[value] = name;
+            __branch_node_name_map[value] = scoped;
 
             return value;
 
         });
+    }
+
+    // Returns the name that a rule has in the maps of the values.
+    string_t analyze_tree_builder_t::__scope(const string_t & name) const
+    {
+        // The root, and the rules when there is no owner.
+        if (__owner.empty() || name.empty())
+            return name;
+
+        // A public rule has its own name (the names of its inner branches, `atom.__item`, are private).
+        if (__public_names.count(name))
+            return name;
+
+        return __owner + _T("::") + name;
     }
 
     // Print branches.
