@@ -1,0 +1,9 @@
+import System;
+
+using language lq;
+
+class Program
+{
+    [EntryPoint]
+    public static void Main() { }
+}

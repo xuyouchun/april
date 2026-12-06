@@ -1,0 +1,14 @@
+import System;
+
+using System;
+
+class More
+{
+    public static Int32 One()
+    {
+        Int32 y = 0;
+        Int32* q = &y;
+        *q += 1;
+        return y;
+    }
+}

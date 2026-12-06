@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<project>
+
+    <name>merged_project</name>
+
+    <languages>
+        <language>c</language>
+    </languages>
+
+    <files>
+        <file>
+            <path>main.cs</path>
+        </file>
+        <file>
+            <path>more.ap</path>
+        </file>
+    </files>
+
+</project>

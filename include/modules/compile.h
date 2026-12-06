@@ -321,9 +321,12 @@ namespace X_ROOT_NS::modules::compile {
         string_t path;      // Path
 
         // Loads file from specified path.
+        // `languages` are the names of the languages that the project of the file says (`using language` of the project): the languages of the file
+        // are those, and the ones that the head of the file says. A file that has more than cs has the language that is merged of them.
         static file_t * load(global_context_t & global_context,
                 memory_t * memory, const lib::path_t & path,
-                const char_t * lang = nullptr, const char_t * name = nullptr);
+                const char_t * lang = nullptr, const char_t * name = nullptr,
+                const std::vector<string_t> & languages = std::vector<string_t>());
 
         // Returns source code.
         const char_t * source_code() const;
@@ -1049,6 +1052,17 @@ namespace X_ROOT_NS::modules::compile {
                 const char_t * const * markers, size_t marker_count,
                 size_t & position, size_t & marker_index) override;
 
+        // Merging: a file can say `using language x;` for many languages, their patterns are the patterns of the file and the code has the
+        // syntax of all of them. Makes the service of the language over `base` (the service of the languages that are before it in the file,
+        // the first is cs), `lang_id` is the id of the language: nullptr when the language cannot be merged.
+        virtual lang_service_base_t * create_merged_service(global_context_t & context, lang_service_base_t * base, lang_id_t lang_id)
+        {
+            return nullptr;
+        }
+
+        // Merging: adds the patterns of the language to the patterns of the file (those of the languages that are before it).
+        virtual void merge_analyze_pattern(global_context_t & context, string_t & pattern) { }
+
     protected:
 
         // Returns the position after the comment, the string, ... that starts at the position of the
@@ -1191,6 +1205,9 @@ namespace X_ROOT_NS::modules::compile {
         // Returns language information.
         virtual const lang_info_t * get_info() override { return &__lang_info; }
 
+        // Returns the service of the language (the one object that has all the services).
+        lang_service_base_t * get_base_service() const { return __service; }
+
     protected:
 
         // Sets the service of the language.
@@ -1229,6 +1246,10 @@ namespace X_ROOT_NS::modules::compile {
 
         // Creates a language with specified arguments.
         virtual lang_t * create_lang(memory_t * memory, const lang_create_args_t & args) = 0;
+
+        // Gives an id and a name to the language of a file that has many languages (`using language`): it is made by the global context
+        // (merged_lang_t), the factory does not create it. unknown_lang_id when the factory has no such languages.
+        virtual lang_id_t register_merged_lang(const string_t & name) { return unknown_lang_id; }
     };
 
     ////////// ////////// ////////// ////////// //////////
@@ -1334,6 +1355,11 @@ namespace X_ROOT_NS::modules::compile {
         // Returns language id of specified name.
         lang_id_t lang_id_of(const string_t & lang_name);
 
+        // Returns the id of the language of a file that has the languages (the first is cs, and the others are the ids of the languages
+        // that the file says with `using language`, in the order of their priority: the one that is first wins when two of them match the same
+        // code). The language is made of them the first time that it is asked for.
+        lang_id_t merged_lang_id_of(const std::vector<lang_id_t> & members);
+
         // Sets the names of the languages that the file chooses (using lang).
         void set_lang_scope(const code_t * code, lang_scope_t && scope);
 
@@ -1392,6 +1418,10 @@ namespace X_ROOT_NS::modules::compile {
 
     private:
         std::map<lang_id_t, lang_t *> __lang_map;
+
+        std::map<std::vector<lang_id_t>, lang_id_t> __merged_ids;       // The languages that are merged of languages.
+        std::map<lang_id_t, std::vector<lang_id_t>> __merged_members;
+        std::recursive_mutex __merged_lock;
 
         std::map<const code_t *, lang_scope_t> __lang_scopes;
         std::mutex __lang_scope_lock;
@@ -1901,6 +1931,13 @@ namespace X_ROOT_NS::modules::compile {
             _A(contains(value));
             return value - base;
         }
+
+        // Returns the id of the language that the value is of (the ranges are made of the ids of the languages): the language of a file that has
+        // many languages is not the one that has the values of a node.
+        static lang_id_t owner_of(int first, element_value_t value)
+        {
+            return (lang_id_t)(((int)value - first) / size);
+        }
     };
 
     // The range of the values of the tokens of a language. The tokens of cs are the values below the first range (cs numbers
@@ -1908,6 +1945,9 @@ namespace X_ROOT_NS::modules::compile {
     struct lang_token_range_t : lang_value_range_t
     {
         explicit lang_token_range_t(lang_id_t lang_id) : lang_value_range_t(lang_id, 0) { }
+
+        // Returns the id of the language that the token value is of.
+        static lang_id_t owner_of(element_value_t value) { return lang_value_range_t::owner_of(0, value); }
     };
 
     //-------- ---------- ---------- ---------- ----------
@@ -1952,6 +1992,9 @@ namespace X_ROOT_NS::modules::compile {
 
         // Registers a language creator.
         lang_id_t register_lang(const char_t * name, lang_creator_t * creator);
+
+        // Gives an id and a name to the language of a file that has many languages.
+        virtual lang_id_t register_merged_lang(const string_t & name) override;
 
         // Gives another name to a language that is registered: the code of another language names it in
         // the flag that embeds its code, <%linq ... %> and <%lq ... %> are the same language. The name that the

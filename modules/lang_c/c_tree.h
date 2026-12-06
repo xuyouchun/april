@@ -17,6 +17,10 @@ namespace X_ROOT_NS::modules::lang_c {
     // Returns the patterns of the language: those of cs, with the patterns of c.
     const string_t get_c_analyze_pattern();
 
+    // Adds the patterns of c to the patterns of a file that has more languages: the rules of cs that c changes are changed, and the rules of c are
+    // added (not its root).
+    void merge_c_analyze_pattern(string_t & pattern);
+
     // The token -> of c: p->x is p.Value.x. Its code is 1: the value of the token is its code in the range of the language
     // (lang_token_range_t), it is not one of the tokens of cs.
     const int c_ptr_member_token_code = 1;

@@ -205,6 +205,12 @@ namespace X_ROOT_NS::modules::compile {
         explicit lang_branch_range_t(lang_id_t lang_id)
             : lang_value_range_t(lang_id, (int)xbranch_value_t::__user_defined__)
         { }
+
+        // Returns the id of the language that the branch value is of.
+        static lang_id_t owner_of(element_value_t value)
+        {
+            return lang_value_range_t::owner_of((int)xbranch_value_t::__user_defined__, value);
+        }
     };
 
     ////////// ////////// ////////// ////////// //////////

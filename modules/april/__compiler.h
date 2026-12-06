@@ -29,6 +29,10 @@ namespace X_ROOT_NS::modules::april {
         // Adds file to current project.
         void add_file(const lib::path_t & file, const string_t & name = _T(""));
 
+        // Sets the languages of the files that are added to the current project (`using language` of the project): they are the languages of
+        // each file of cs, after them are those that the file says.
+        void set_project_languages(const std::vector<string_t> & languages) { __project_languages = languages; }
+
         // Commits project.
         void commit_project();
 
@@ -57,6 +61,7 @@ namespace X_ROOT_NS::modules::april {
         lang_apl::apl_languages_t __apl_languages;  // The languages that are written in April.
         solution_t *            __solution;         // Solution.
         project_t *             __current_project = nullptr;    // Current project.
+        std::vector<string_t>   __project_languages;            // The languages that the project says.
 
         method_compile_controller_t * __controller; // Method compile controller.
 

@@ -193,9 +193,101 @@ namespace X_ROOT_NS::modules::compile {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // Reads the `using language x;` statements that are at the head of the code of a file (after its imports and usings, the comments): the names
+    // of the languages. The statements are made blank in the code (the cs grammar does not have them, the places of the rest are the same).
+    static std::vector<string_t> __take_using_languages(string_t & code)
+    {
+        std::vector<string_t> names;
+        size_t p = 0, n = code.length();
+
+        auto is_space = [](char_t c) { return c == _T(' ') || c == _T('\t') || c == _T('\r') || c == _T('\n') || c == 0xFEFF; };
+        auto is_word  = [](char_t c) { return c == _T('_') || c == _T('.') || (c >= _T('0') && c <= _T('9'))
+                                           || (c >= _T('a') && c <= _T('z')) || (c >= _T('A') && c <= _T('Z')) || c > 127; };
+
+        // Skips the spaces and the comments.
+        auto skip = [&]() {
+            while (p < n)
+            {
+                if (is_space(code[p]))
+                    p++;
+                else if (code[p] == _T('/') && p + 1 < n && code[p + 1] == _T('/'))
+                    while (p < n && code[p] != _T('\n')) p++;
+                else if (code[p] == _T('/') && p + 1 < n && code[p + 1] == _T('*'))
+                {
+                    size_t end = code.find(_T("*/"), p + 2);
+                    p = end == string_t::npos? n : end + 2;
+                }
+                else
+                    break;
+            }
+        };
+
+        auto read_word = [&]() {
+            size_t begin = p;
+            while (p < n && is_word(code[p])) p++;
+            return code.substr(begin, p - begin);
+        };
+
+        while (true)
+        {
+            skip();
+            size_t begin = p;
+            string_t word = read_word();
+
+            if (word != _T("import") && word != _T("using"))
+                break;
+
+            size_t end = code.find(_T(';'), p);
+            if (end == string_t::npos)
+                break;
+
+            // using language x;
+            if (word == _T("using"))
+            {
+                skip();
+                if (read_word() == _T("language"))
+                {
+                    skip();
+                    string_t name = read_word();
+                    skip();
+
+                    if (!name.empty() && p == end)
+                    {
+                        names.push_back(name);
+                        for (size_t k = begin; k <= end; k++)
+                        {
+                            if (code[k] != _T('\n'))
+                                code[k] = _T(' ');
+                        }
+                    }
+                }
+            }
+
+            p = end + 1;
+        }
+
+        return names;
+    }
+
+    // Returns the id of the language of a file of cs that has other languages: the first language is cs, the others are in the order
+    // that they are said (those of the project, then those of the file), without the repeated ones.
+    static lang_id_t __merged_lang_id(global_context_t & global_context, lang_id_t cs_id, const std::vector<string_t> & names)
+    {
+        std::vector<lang_id_t> members({ cs_id });
+        for (const string_t & name : names)
+        {
+            lang_id_t id = global_context.lang_id_of(name);
+            if (std::find(members.begin(), members.end(), id) == members.end())
+                members.push_back(id);
+        }
+
+        return global_context.merged_lang_id_of(members);
+    }
+
     // Load source file by path and name.
     file_t * file_t::load(global_context_t & global_context,
-            memory_t * memory, const lib::path_t & path, const char_t * lang, const char_t * name)
+            memory_t * memory, const lib::path_t & path, const char_t * lang, const char_t * name,
+            const std::vector<string_t> & languages)
     {
         _A(memory != nullptr);
 
@@ -204,7 +296,22 @@ namespace X_ROOT_NS::modules::compile {
         string_t s_lang = !al::is_empty(lang)? string_t(lang) : lib::fileext(path);
 
         file_t * file = memory_t::new_obj<file_t>(memory, global_context, lib::to_str(path), s_name);
-        lang_id_t lang_id = global_context.lang_id_of(s_lang);
+
+        // The file of cs has the languages that the project says, and those of its head; a file .ap has no language but them (it is cs: the
+        // language of the first one is the syntax of the file, the others add theirs to it).
+        lang_id_t lang_id;
+        if (s_lang == _T("ap") || s_lang == _T("cs"))
+        {
+            std::vector<string_t> names = languages;
+            std::vector<string_t> own = __take_using_languages(code);
+            names.insert(names.end(), own.begin(), own.end());
+
+            lang_id = __merged_lang_id(global_context, global_context.lang_id_of(_T("cs")), names);
+        }
+        else
+        {
+            lang_id = global_context.lang_id_of(s_lang);
+        }
         file->code = memory_t::new_obj<code_t>(memory, global_context, std::move(code),
                                                                         lang_id, file);
 
@@ -434,10 +541,127 @@ namespace X_ROOT_NS::modules::compile {
         xpool.initialize();
     }
 
+    ////////// ////////// ////////// ////////// //////////
+    // merged_lang_t
+
+    namespace
+    {
+        // The service of a file that has many languages: the services of the languages are one over the other (the first is cs, each
+        // language is made over the ones before it, and says what it has: the others are what the ones before it do). The patterns are the
+        // patterns of cs, with those of each language that is merged into them.
+        class __merged_service_t : public lang_service_extension_t
+        {
+            typedef lang_service_extension_t __super_t;
+
+        public:
+            __merged_service_t(lang_service_base_t * top, std::vector<lang_service_base_t *> members)
+                : __super_t(top), __members(std::move(members))
+            { }
+
+            // lang_statement_analyze_service_t
+            virtual const string_t get_analyze_pattern(global_context_t & context) override
+            {
+                // The patterns of cs (the first language), then those of the others by their order.
+                string_t pattern = __members[0]->get_analyze_pattern(context);
+                for (size_t k = 1; k < __members.size(); k++)
+                    __members[k]->merge_analyze_pattern(context, pattern);
+
+                return pattern;
+            }
+
+            X_TO_STRING_IMPL(_T("__merged_service_t"))
+
+        private:
+            std::vector<lang_service_base_t *> __members;
+        };
+
+        // The language of a file that has many languages.
+        class __merged_lang_t : public lang_base_t
+        {
+        public:
+            __merged_lang_t(global_context_t & context, lang_id_t lang_id, const string_t & name,
+                                                    const std::vector<lang_id_t> & members)
+                : lang_base_t(lang_id, name.c_str(), name.c_str())
+            {
+                _A(members.size() >= 2);
+
+                // The services that are made over each other.
+                std::vector<lang_service_base_t *> services;
+                lang_service_base_t * top = nullptr;
+
+                for (lang_id_t member_id : members)
+                {
+                    auto * member = dynamic_cast<lang_base_t *>(context.lang_of(member_id));
+                    lang_service_base_t * service = member == nullptr? nullptr : member->get_base_service();
+                    _A(service != nullptr);
+
+                    if (top == nullptr)
+                    {
+                        top = service;
+                    }
+                    else
+                    {
+                        top = service->create_merged_service(context, top, member_id);
+                        if (top == nullptr)
+                        {
+                            throw _E(compile_error_code_t::unknown_lang, sprintf(
+                                _T("language \"%1%\" cannot be one of the languages of a file (`using language`): its code is written in a block, <%%%1% ... %%>"),
+                                context.lang_factory->get_lang_name(member_id)
+                            ));
+                        }
+                    }
+
+                    services.push_back(service);
+                }
+
+                set_service(new_obj<__merged_service_t>(top, std::move(services)));
+            }
+        };
+    }
+
+    // Returns the id of the language of a file that has the languages.
+    lang_id_t global_context_t::merged_lang_id_of(const std::vector<lang_id_t> & members)
+    {
+        _A(!members.empty());
+
+        // One language: its own.
+        if (members.size() == 1)
+            return members[0];
+
+        _L(__merged_lock);
+
+        auto it = __merged_ids.find(members);
+        if (it != __merged_ids.end())
+            return it->second;
+
+        string_t name = _T("ap(");
+        for (size_t k = 0; k < members.size(); k++)
+            name += (k > 0? _T("+") : _T("")) + lang_factory->get_lang_name(members[k]);
+
+        lang_id_t lang_id = lang_factory->register_merged_lang(name + _T(")"));
+        if (lang_id == unknown_lang_id)
+            throw _E(compile_error_code_t::unknown_lang, _T("the languages of the file cannot be merged"));
+
+        __merged_ids[members] = lang_id;
+        __merged_members[lang_id] = members;
+
+        return lang_id;
+    }
+
     // Returns language of specified id.
     lang_t * global_context_t::lang_of(lang_id_t lang_id)
     {
-        return al::map_get(__lang_map, lang_id, [lang_id, this] {  // TODO: thread safe
+        return al::map_get(__lang_map, lang_id, [lang_id, this]() -> lang_t * {  // TODO: thread safe
+            {
+                _L(__merged_lock);
+
+                auto it = __merged_members.find(lang_id);
+                if (it != __merged_members.end())
+                {
+                    return new_obj<__merged_lang_t>(*this, lang_id, lang_factory->get_lang_name(lang_id), it->second);
+                }
+            }
+
             return lang_factory->create_lang(&__heap, lang_create_args_t { lang_id });
         });
     }
@@ -1244,6 +1468,18 @@ namespace X_ROOT_NS::modules::compile {
         __creators[lang_id] = creator;
         __id_name_map[lang_id] = name;
         __name_id_map[name] = lang_id;
+
+        return lang_id;
+    }
+
+    // Gives an id and a name to the language of a file that has many languages: the name is not one that a code can use (it is not found by
+    // get_lang_id), the language is made by the global context.
+    lang_id_t simple_lang_factory_t::register_merged_lang(const string_t & name)
+    {
+        _L(__lock);
+
+        lang_id_t lang_id = __next_lang_id();
+        __id_name_map[lang_id] = name;
 
         return lang_id;
     }

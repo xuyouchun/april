@@ -110,6 +110,10 @@ namespace X_ROOT_NS::modules::april {
         // <resources><resource><path>data/*.bin</path><name>MyApp.data</name></resource></resources>
         std::vector<resource_config_t> resources;
 
+        // <languages><language>c</language></languages>: the languages that all the files of the project have, besides cs (`using language`
+        // of the project); a file adds its own with `using language x;` at its head.
+        std::vector<string_t> languages;
+
         // <nullable>enable</nullable>: the null states of the references are analyzed.
         bool nullable = false;
 

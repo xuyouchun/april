@@ -138,6 +138,17 @@ namespace X_ROOT_NS::modules::april {
             this->nullable = value == _T("enable") || value == _T("true");
         }
 
+        // <languages><language>c</language></languages>
+        if (auto nodes = root.get_child_optional(_T("languages")))
+        {
+            for (auto && it : *nodes)
+            {
+                string_t language = it.second.get_value<string_t>();
+                if (!language.empty())
+                    this->languages.push_back(language);
+            }
+        }
+
         // <resources><resource><path>..</path><name>..</name></resource></resources>
         if (auto nodes = root.get_child_optional(_T("resources")))
         {

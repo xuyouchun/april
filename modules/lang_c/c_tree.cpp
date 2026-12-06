@@ -28,20 +28,9 @@ namespace X_ROOT_NS::modules::lang_c {
         pattern.replace(at, string_t(from).length(), to);
     }
 
-    // Returns the patterns of the language: those of cs, with the patterns of c.
-    const string_t get_c_analyze_pattern()
+    // Changes the rules of cs that c changes.
+    static void __patch_cs_rules(string_t & pattern)
     {
-        string_t pattern = lang_cs::get_analyze_tree_pattern();
-
-        // The root of cs is not the root of c.
-        auto begin = pattern.find(_T("\n$:"));
-        _A(begin != string_t::npos);
-
-        auto end = pattern.find(_T('\n'), begin + 1);
-        _A(end != string_t::npos);
-
-        pattern.erase(begin + 1, end - begin);
-
         // The simple expression of cs, with the pointers: *p, &x are alternatives of $primary (see text.src), and p->x.
         __patch_rule(pattern, _T("_single_expression"), _T("( (. | \\?.) $primary !!? )*"),
                                                         _T("( (. | \\?. | ->) $primary !!? )* (\\+\\+ | --)?"));
@@ -57,8 +46,38 @@ namespace X_ROOT_NS::modules::lang_c {
                                                    _T("(const | ref)? ($type_name | !:$c_pointer_type_name)"));
         __patch_rule(pattern, _T("type_cast_exp"), _T("\\( $type_name \\)"),
                                                    _T("\\( ($type_name | $c_pointer_type_name) \\)"));
+    }
 
+    // Returns the patterns of the language: those of cs, with the patterns of c.
+    const string_t get_c_analyze_pattern()
+    {
+        string_t pattern = lang_cs::get_analyze_tree_pattern();
+
+        // The root of cs is not the root of c.
+        auto begin = pattern.find(_T("\n$:"));
+        _A(begin != string_t::npos);
+
+        auto end = pattern.find(_T('\n'), begin + 1);
+        _A(end != string_t::npos);
+
+        pattern.erase(begin + 1, end - begin);
+
+        __patch_cs_rules(pattern);
         return pattern + _T("\n") + __c_pattern;
+    }
+
+    // Adds the patterns of c to the patterns of a file that has more languages (the root is the one of the file: the rule of the root of c is
+    // the one of its blocks).
+    void merge_c_analyze_pattern(string_t & pattern)
+    {
+        __patch_cs_rules(pattern);
+
+        string_t rules = __c_pattern;
+        auto root = rules.find(_T("\n$:"));
+        _A(root != string_t::npos);
+
+        rules.erase(root);
+        pattern += _T("\n") + rules;
     }
 
     // Returns the branch of c of the name, or c_branch_t::__unknown__ when the name is not one of c.

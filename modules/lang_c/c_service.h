@@ -40,6 +40,12 @@ namespace X_ROOT_NS::modules::lang_c {
         virtual ast_node_t * build_ast(ast_context_t & context,
                                                     lang_ast_build_args_t & args) override;
 
+        // The service of c over the services of the languages before it, and its patterns in the patterns of the file.
+        virtual lang_service_base_t * create_merged_service(global_context_t & context, lang_service_base_t * base,
+                                                                            lang_id_t lang_id) override;
+
+        virtual void merge_analyze_pattern(global_context_t & context, string_t & pattern) override;
+
         X_TO_STRING_IMPL(_T("c_lang_service_t"))
 
     private:

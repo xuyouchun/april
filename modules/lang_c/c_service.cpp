@@ -164,6 +164,20 @@ namespace X_ROOT_NS::modules::lang_c {
         return __super_t::build_ast(context, args);
     }
 
+    // Makes the service of c over the services of the languages before it in a file.
+    lang_service_base_t * c_lang_service_t::create_merged_service(global_context_t & context, lang_service_base_t * base,
+                                                                                            lang_id_t lang_id)
+    {
+        return context.new_obj<c_lang_service_t>(base, lang_id);
+    }
+
+    // Adds the patterns of c to the patterns of a file: the rules of cs that c changes, and the rules of c (not its root: the root of the
+    // file is the one of cs).
+    void c_lang_service_t::merge_analyze_pattern(global_context_t & context, string_t & pattern)
+    {
+        merge_c_analyze_pattern(pattern);
+    }
+
     ////////// ////////// ////////// ////////// //////////
 
 }   // X_ROOT_NS::modules::lang_c

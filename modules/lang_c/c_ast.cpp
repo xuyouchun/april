@@ -260,7 +260,7 @@ namespace X_ROOT_NS::modules::lang_c {
 
         public:
             __call_builder_t(ast_context_t & context, lang_ast_build_args_t & args)
-                : __super_t(context, args), __branch((c_branch_t)lang_branch_range_t(context.lang->get_id()).code(args.node_value))
+                : __super_t(context, args), __branch((c_branch_t)lang_branch_range_t(lang_branch_range_t::owner_of(args.node_value)).code(args.node_value))
             { }
 
             virtual void apply_token(token_t * token, __apply_token_args_t & args) override { }
@@ -313,7 +313,7 @@ namespace X_ROOT_NS::modules::lang_c {
 
         public:
             __unary_builder_t(ast_context_t & context, lang_ast_build_args_t & args)
-                : __super_t(context, args), __branch((c_branch_t)lang_branch_range_t(context.lang->get_id()).code(args.node_value))
+                : __super_t(context, args), __branch((c_branch_t)lang_branch_range_t(lang_branch_range_t::owner_of(args.node_value)).code(args.node_value))
             { }
 
             // Applies token: the operator.
@@ -383,7 +383,9 @@ namespace X_ROOT_NS::modules::lang_c {
             // Applies token.
             virtual void apply_token(token_t * token, ast_builder_apply_token_args_t & args) override
             {
-                if (token->value != lang_token_range_t(this->__context.lang->get_id()).value(c_ptr_member_token_code))
+                // The tokens of cs are below the ranges of the languages (their owner is 0).
+                lang_id_t owner = lang_token_range_t::owner_of(token->value);
+                if (owner == 0 || token->value != lang_token_range_t(owner).value(c_ptr_member_token_code))
                 {
                     __super_t::apply_token(token, args);
                     return;
@@ -415,7 +417,7 @@ namespace X_ROOT_NS::modules::lang_c {
     // Builds the ast node of a branch of c.
     ast_node_t * build_c_ast(ast_context_t & context, lang_ast_build_args_t & args)
     {
-        switch ((c_branch_t)lang_branch_range_t(context.lang->get_id()).code(args.node_value))
+        switch ((c_branch_t)lang_branch_range_t(lang_branch_range_t::owner_of(args.node_value)).code(args.node_value))
         {
             case c_branch_t::c_deref:
             case c_branch_t::c_address:

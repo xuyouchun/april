@@ -31,7 +31,8 @@ namespace X_ROOT_NS::modules::april {
                                        method_compile_controller_t * controller)
         : __xheap(_T("april_compiler")), __controller(controller)
     {
-        __lang_factory.register_lang_t<lang_cs::cs_lang_t>();
+        // The language of a file that has `using language csharp;` (it is cs: the languages of a file are cs, and those that it adds).
+        __lang_factory.add_lang_alias(__lang_factory.register_lang_t<lang_cs::cs_lang_t>(), _T("csharp"));
 
         // The languages that are embedded in the code of another one have their short name (<%lq ... %>), their name (<%linq ... %>), and
         // their full name, that is the one of the languages that are written in April: the namespace and the name of the class
@@ -65,6 +66,7 @@ namespace X_ROOT_NS::modules::april {
             throw _ED(__e_t::project_not_committed, __current_project);
 
         __current_project = __new_obj<project_t>(__global_context(), name);
+        __project_languages.clear();
         return __current_project;
     }
 
@@ -89,7 +91,7 @@ namespace X_ROOT_NS::modules::april {
 
             if (!__current_project->exists(lib::to_str(file_path)))
             {
-                file_t * file = file_t::load(__global_context(), __get_memory(), file_path, name.c_str());
+                file_t * file = file_t::load(__global_context(), __get_memory(), file_path, name.c_str(), nullptr, __project_languages);
 
                 __current_project->append_file(file);
             }
@@ -460,7 +462,7 @@ namespace X_ROOT_NS::modules::april {
                         !ec && it != end; it.increment(ec))
             {
                 std::string ext = it->path().extension().string();
-                if (it->is_regular_file(ec) && (ext == ".cs" || ext == ".lq" || ext == ".dialect"))
+                if (it->is_regular_file(ec) && (ext == ".cs" || ext == ".ap" || ext == ".lq" || ext == ".dialect"))
                     sources.push_back(it->path().string());
             }
 
@@ -1936,6 +1938,7 @@ namespace X_ROOT_NS::modules::april {
         for (project_config_t * project_config : solution_config->projects)
         {
             project_t * project = compiler.begin_project(project_config->name);
+            compiler.set_project_languages(project_config->languages);
 
             for (file_config_t * file_config : project_config->files)
             {
@@ -1981,6 +1984,7 @@ namespace X_ROOT_NS::modules::april {
                                           project_config_t * project_config)
     {
         project_t * project = compiler.begin_project();
+        compiler.set_project_languages(project_config->languages);
 
         for (file_config_t * file_config : project_config->files)
         {

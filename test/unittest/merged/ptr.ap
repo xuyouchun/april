@@ -1,0 +1,27 @@
+// A file that has the languages cs and c: the syntax of c is in the code of cs, without a block.
+
+import System;
+
+using System;
+using System.Runtime;
+using language c;
+
+class Program
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        Int32 x = 5;
+        Int32* p = &x;
+        *p = 7;
+        Console.WriteLine(x);
+
+        Int32* q = (Int32*)NativeMemory.Alloc(8);
+        q[0] = 3;
+        q[1] = 4;
+        Console.WriteLine(*q + q[1]);
+        NativeMemory.Free(q);
+
+        Console.WriteLine(sizeof(Int64));
+    }
+}
