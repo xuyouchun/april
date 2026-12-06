@@ -25,6 +25,8 @@ namespace X_ROOT_NS::modules::lang_cs {
         // lang_token_read_service_t
         virtual token_reader_t * create_token_reader(token_reader_context_t & context) override;
 
+        virtual bool has_own_lexer() override { return true; }
+
         // lang_token_property_service_t
         virtual const token_property_t * get_token_property(token_value_t value) override;
 

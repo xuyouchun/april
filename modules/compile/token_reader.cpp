@@ -1,6 +1,9 @@
 #include <compile.h>
 #include <lib.h>
 #include <algorithm.h>
+#include <deque>
+#include <functional>
+#include <iostream>
 #include "utils.h"
 
 namespace X_ROOT_NS::modules::compile {
@@ -549,6 +552,288 @@ namespace X_ROOT_NS::modules::compile {
         return __context.new_obj<__keyword_enumerator_t>(
             __context, __base->read(code, length, file), __keywords
         );
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // merged_token_reader_t
+
+    namespace
+    {
+        // The tokens of a code that is read at a place by the probes of the languages, one token after the other.
+        class __merged_enumerator_t : public token_enumerator_t, public object_t
+        {
+        public:
+            __merged_enumerator_t(token_reader_context_t & context, std::vector<token_probe_t *> probes, const char_t * code,
+                                  size_t length, const code_file_t * file, std::function<string_t (token_value_t)> describe)
+                : __context(context), __probes(std::move(probes)), __code(code), __place(code), __end(code + length)
+                , __file(file), __describe(std::move(describe)), __lefts(__probes.size(), nullptr)
+            {
+                // APRIL_DUMP_LANG=merged_tokens: all the tokens of the code are written when the code is read (the analyzer reads them one after
+                // the other and stops at its first error), then they are given.
+                const char * dump = std::getenv("APRIL_DUMP_LANG");
+                if (dump != nullptr && std::string(dump) == "merged_tokens" && __describe != nullptr)
+                {
+                    while (token_t * token = __next())
+                    {
+                        __write(*token);
+                        __loaded.push_back(token);
+                    }
+
+                    __dump = true;
+                }
+            }
+
+            // Reads the next token.
+            virtual token_t * next() override
+            {
+                if (__dump)
+                {
+                    if (__loaded.empty())
+                        return nullptr;
+
+                    token_t * token = __loaded.front();
+                    __loaded.pop_front();
+
+                    return token;
+                }
+
+                return __next();
+            }
+
+            X_TO_STRING_IMPL(_T("merged_enumerator_t"))
+
+        private:
+            token_reader_context_t &            __context;
+            std::vector<token_probe_t *>        __probes;
+            const char_t *                      __code;
+            const char_t *                      __place;
+            const char_t *                      __end;
+            const code_file_t *                 __file;
+            std::function<string_t (token_value_t)> __describe;
+            std::vector<const token_t *>        __lefts;        // The last token that each language read on the path (null: it did not read the one before).
+            std::deque<token_t *>               __queue;
+            std::deque<token_t *>               __loaded;       // The tokens that were written (APRIL_DUMP_LANG=merged_tokens).
+            bool                                __dump = false;
+
+            al::heap_t<token_t>                 __tokens;
+            al::heap_t<token_data_t>            __datas;
+            al::heap_t<token_value_t[]>         __values;
+
+            struct __item_t
+            {
+                size_t              member;
+                token_candidate_t   candidate;
+            };
+
+            // Whether a data says something about the token (a value, a text, an error), not only the values that the token can have.
+            static bool __has_meaning(const token_data_t * data)
+            {
+                return data != nullptr && (data->value != nullptr || data->text != nullptr || data->error != nullptr);
+            }
+
+            // The token that has the values of the tokens: they are the same characters, read by more languages.
+            token_t * __merge(const std::vector<__item_t> & group)
+            {
+                std::vector<token_value_t> values;
+
+                for (const __item_t & item : group)
+                {
+                    const token_t * token = item.candidate.tokens[0];
+
+                    if (token->value != unknown_token_value)
+                    {
+                        values.push_back(token->value);
+                    }
+                    else if (token->data != nullptr && token->data->possible_values != nullptr)
+                    {
+                        for (const token_value_t * v = token->data->possible_values; *v != unknown_token_value; v++)
+                            values.push_back(*v);
+                    }
+                }
+
+                const token_data_t * source = nullptr;
+                for (const __item_t & item : group)
+                {
+                    if (__has_meaning(item.candidate.tokens[0]->data))
+                    {
+                        source = item.candidate.tokens[0]->data;
+                        break;
+                    }
+                }
+
+                token_data_t * data = source != nullptr? __datas.new_obj(*source) : __datas.new_obj();
+
+                token_value_t * array = __values.acquire(values.size() + 1);
+                std::copy(values.begin(), values.end(), array);
+                array[values.size()] = unknown_token_value;
+                data->possible_values = array;
+
+                const char_t * begin = group[0].candidate.begin;
+                const char_t * end = group[0].candidate.end;
+
+                return __tokens.new_obj(unknown_token_value, begin, (int32_t)(end - begin), data, __file);
+            }
+
+            // Reads the next token of the code.
+            token_t * __next()
+            {
+                if (!__queue.empty())
+                {
+                    token_t * token = __queue.front();
+                    __queue.pop_front();
+
+                    return token;
+                }
+
+                if (__place >= __end)
+                    return nullptr;
+
+                std::vector<__item_t> items;
+                for (size_t m = 0; m < __probes.size(); m++)
+                {
+                    token_candidates_t candidates;
+                    __probes[m]->read_at(__place, __lefts[m], candidates);
+
+                    for (token_candidate_t & candidate : candidates)
+                        items.push_back(__item_t { m, std::move(candidate) });
+                }
+
+                if (items.empty())      // Only spaces are left.
+                {
+                    __place = __end;
+                    return nullptr;
+                }
+
+                // What a language cannot read is taken when no language reads it.
+                bool known = std::any_of(items.begin(), items.end(), [](const __item_t & item) { return !item.candidate.unknown; });
+                if (known)
+                    items.erase(std::remove_if(items.begin(), items.end(), [](const __item_t & item) { return item.candidate.unknown; }), items.end());
+
+                // The first language wins; the candidates that have the same end are the same characters.
+                std::vector<__item_t> group;
+                const char_t * end = items[0].candidate.end;
+
+                for (__item_t & item : items)
+                {
+                    if (item.candidate.end == end)
+                        group.push_back(std::move(item));
+                }
+
+                // The chains are not put together (an interpolated string): the first one is taken. The same for what has a meaning of its own twice.
+                bool merge = group.size() > 1;
+                int meaning = 0;
+
+                for (const __item_t & item : group)
+                {
+                    if (item.candidate.tokens.size() != 1 || item.candidate.trivia != group[0].candidate.trivia)
+                        merge = false;
+
+                    if (item.candidate.tokens.size() > 0 && __has_meaning(item.candidate.tokens[0]->data))
+                        meaning++;
+                }
+
+                if (meaning > 1)
+                    merge = false;
+
+                if (!merge && group.size() > 1)
+                    group.resize(1);
+
+                // The languages that read it have it as the token before.
+                std::fill(__lefts.begin(), __lefts.end(), nullptr);
+                for (const __item_t & item : group)
+                    __lefts[item.member] = item.candidate.tokens.back();
+
+                _A(end > __place);
+                __place = end;
+
+                // A lexicon stops at its first error: when it is the only reader, nothing is read after it (as `tokenize` does).
+                if (__probes.size() == 1 && group[0].candidate.ends_code)
+                    __place = __end;
+
+                if (merge)
+                    return __merge(group);
+
+                for (size_t k = 1; k < group[0].candidate.tokens.size(); k++)
+                    __queue.push_back(group[0].candidate.tokens[k]);
+
+                return group[0].candidate.tokens[0];
+            }
+
+            // Writes a token: the languages that read it, the name of its value, its text, its place.
+            void __write(const token_t & token)
+            {
+                string_t names;
+
+                if (token.value != unknown_token_value)
+                {
+                    names = __describe(token.value);
+                }
+                else if (token.data != nullptr && token.data->possible_values != nullptr)
+                {
+                    for (const token_value_t * v = token.data->possible_values; *v != unknown_token_value; v++)
+                        names += (names.empty()? _T("") : _T("|")) + __describe(*v);
+                }
+
+                int line = 1, column = 1;
+                for (const char_t * p = __code; p < token.code_unit.s; p++)
+                {
+                    if (*p == _T('\n'))
+                        line++, column = 1;
+                    else
+                        column++;
+                }
+
+                string_t text((string_t)token);
+                string_t shown;
+                for (char_t c : text)
+                {
+                    switch (c)
+                    {
+                        case _T('\n'): shown += _T("\\n"); break;
+                        case _T('\r'): shown += _T("\\r"); break;
+                        case _T('\t'): shown += _T("\\t"); break;
+                        default:       shown += c; break;
+                    }
+                }
+
+                std::cout << string_convert<char_t, char>(names) << " '" << string_convert<char_t, char>(shown) << "' " << line << ":" << column << std::endl;
+            }
+        };
+    }
+
+    // Returns whether all the readers can read at a place.
+    bool merged_token_reader_t::can_read_all(const std::vector<merged_token_member_t> & members)
+    {
+        for (const merged_token_member_t & member : members)
+        {
+            if (member.reader == nullptr || member.reader->probe(_T(""), 0, nullptr) == nullptr)
+                return false;
+        }
+
+        return true;
+    }
+
+    // Returns token enumerator.
+    token_enumerator_t * merged_token_reader_t::read(const char_t * code, size_t length, const code_file_t * file)
+    {
+        std::vector<token_probe_t *> probes;
+        for (const merged_token_member_t & member : __members)
+            probes.push_back(member.reader->probe(code, length, file));
+
+        return __context.new_obj<__merged_enumerator_t>(__context, std::move(probes), code, length, file, __describe);
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // probe_driven_reader_t
+
+    // Returns token enumerator.
+    token_enumerator_t * probe_driven_reader_t::read(const char_t * code, size_t length, const code_file_t * file)
+    {
+        token_probe_t * probe = __base->probe(code, length, file);
+        if (probe == nullptr)
+            return __base->read(code, length, file);
+
+        return __context.new_obj<__merged_enumerator_t>(__context, std::vector<token_probe_t *> { probe }, code, length, file, nullptr);
     }
 
     ////////// ////////// ////////// ////////// //////////

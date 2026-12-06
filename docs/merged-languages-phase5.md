@@ -14,14 +14,14 @@ Double r = a ^ b ^ c;          // `a ^ b ^ c` is pw, the rest is cs
 
 The parts that are pw are translated by `TranslateNode` / `Translate` of the language (the nodes of phase 4, written as C# by the printer), and the result takes the place of the code in the file. `<%x ... %>` stays as it is (the language of the block only, never merged).
 
-Not in this phase: languages that have a lexicon of their own (see 4.1), the split of C# out of the compiler (phase 6), conflict warnings.
+Not in this phase: the split of C# out of the compiler (phase 6), conflict warnings. The languages that have a lexicon of their own are opened by the common lexer (`docs/common-lexer.md`, steps L1-L5), which is the lexer side of this phase.
 
 ## 2. What the code is now (facts that decide the design)
 
 1. **A language of April does not build ast nodes of cs.** The service of a language of April (`modules/lang_apl/apl_service.cpp`) builds one generic node, `apl_ast_node_t` (rule name + the tokens and nodes that it matched), for each branch of its pattern. The `build_ast` of the merged service goes through the services of the members first, so a branch of a member is built by it; but a cs builder that gets such a node as a child does not know it (`c` makes real cs nodes in C++, `c_ast.cpp`, that is why it can merge).
 2. **The embedded blocks already do "translate, then read the text as tokens".** `analyzer_element_reader_t::__append_translation` (`analyze_tree.cpp`): the code of a block is analyzed with the language of the block, `translate` gives a text, the text is read with the reader of the host, the tokens get the place of the block (and the `/*@line:column*/` marks of `LanguageContext.Mark` give them the place inside the block), and they are the tokens of the host in that place. This is the way that reaches cs with all its checks (ambiguity, types, errors with places).
 3. **The merge of patterns is done by text** (`merge_analyze_pattern`, `$+name`, `%language owner`, the public rules of `common.src`), and the leaf that wins is chosen by weight, then by the place of the node in the text (the order of `using language`).
-4. **One lexer for a file.** The tokens of a file are made by the lexer of cs. A language of April has the lexicon `base csharp` (the same tokens) or a lexicon of its own (`calc`, `scientific`, every dialect that says `tokens { ... }`). The second kind cannot be in the same file as cs yet: two lexers cannot read the same characters (`1.5i`, `A \ b`, `#` comments of sci are not tokens of cs).
+4. **One lexer for a file.** The tokens of a file are made by the lexer of cs. A language of April has the lexicon `base csharp` (the same tokens) or a lexicon of its own (`calc`, `scientific`, every dialect that says `tokens { ... }`). The second kind cannot be in the same file as cs yet: two lexers cannot read the same characters (`1.5i`, `A \ b`, `#` comments of sci are not tokens of cs). The design that removes it is `docs/common-lexer.md`: each language registers its own reader, the readings that do not agree are all kept as paths, and the analyzer (synchronized by the place in the code) drops the ones that the syntax cannot follow.
 5. **The pattern of a language of April cannot name a rule of C#** (`a branch of C# cannot be used in the pattern ... yet`, `apl_service.cpp`). The public rules of the common patterns (`primary`, `operand`, `statement`, `member`, ...) are not visible to it, and `expression` is private to cs today.
 6. A language of April lives in the process of the compiler through the host (`LanguageHost.cs`, run by the interpreter): `translate(node, block, info, text, error)` gives text. The node tree of phase 4 is printed by `ToCode()`.
 
@@ -52,9 +52,9 @@ B uses what exists (point 2 above) and the translations are all done before cs s
 
 ### 4.1 Which languages can be members (the check)
 
-At the merge (`merged_lang_id_of`): a member that is a language of April is accepted when its lexicon is `base csharp`. A language that has a lexicon of its own is an error: `language "sci" has a lexicon of its own: it cannot be one of the languages of a file yet` (the common lexer is phase 6; until then the languages that have their own tokens are used in blocks).
+At the merge (`merged_lang_id_of`): a member that is a language of April is accepted when its lexicon is `base csharp`. Until the common lexer (`docs/common-lexer.md`, L5) is done, a language that has a lexicon of its own is an error: `language "sci" has a lexicon of its own: it cannot be one of the languages of a file yet` (the languages that have their own tokens are used in blocks). When L5 is done the check is removed.
 
-Contextual keywords: a word of a pattern that is not a keyword of cs (`from`, `par`, `where`) has to match a `name` token whose text is the word, in the file that has the language only, or every identifier called `from` of the file breaks. The first step of the work is to look at how `get_node_value` of the apl service and the cs lexer treat such a word now. The first version may refuse them (the pattern may use `name`, `cvalue`, the keywords and the punctuators of cs), and the contextual words are step 7.
+Contextual keywords: a word of a pattern that is not a keyword of cs (`from`, `par`, `where`) has to match a `name` token whose text is the word, in the file that has the language only, or every identifier called `from` of the file breaks. **The mechanism exists**: a token with more values (`__Nws`, `token_data_t::possible_values`; `__Eqks` of the cs reader for `add`, `get`, `where` ...; `contextual_keywords_t` in `token_reader.cpp` for the words of `lq` and `lm`). What is missing is only the wiring: the merged reader adds the value of the word of the member to the `name` token of cs, in the files that have the member (`docs/common-lexer.md`, 3.2 and 4.2, step L1). The first version may still refuse the words, and the contextual words are step 7.
 
 ### 4.2 The pattern: what a member can say, how the parts are put together
 
@@ -111,12 +111,12 @@ The order of `using language` (cs is first): the pattern of the member is after 
 ## 5. The steps (each one has a test and is useful alone)
 
 1. **Public rules for the members.** `expression`, `block`, `argument_list` in `common.src` and cs `text.src`; the pattern of a language of April may name the public rules; the pattern of a block is common + own for them. Test: a language with `base csharp` that uses `$expression` in a block (`<%pe ( 1 + 2 ) %>`).
-2. **Check of the members** (lexicon of its own = error, with the message above). Test: `sci`, `calc` in a file.
+2. **Check of the members** (lexicon of its own = error, with the message above, until `docs/common-lexer.md` L5). Test: `sci`, `calc` in a file.
 3. **Entries and records** (4.3): the builder, the list, the placeholders; no translation yet. A test that prints the records (a debug mode like `APRIL_DUMP_LANG=records`).
 4. **Translation and pass 2** (4.4, 4.5) for the kinds `primary` and `operand` (expressions). Test: `pw`, `pm`, `pt` of `test/unittest/syntax_node` in a file with `using language pw;` without blocks: the same outputs as the blocks.
 5. **Statements, members, type names.** Test for each kind, and a language that extends two.
 6. **Positions:** `Ast.At`, the marks in a file, an error of C# in the translation told at the code of the language; the dialect `entry`. 
-7. **Contextual keywords** (4.1), then `lq` and `lm` (they are written in C++ and have no `$+`, but their words are the same case); at the end the common lexer (phase 6) opens the languages with a lexicon of their own.
+7. **Contextual keywords** (4.1: the wiring of the merged reader, `docs/common-lexer.md` L1), then `lq` and `lm` (they are written in C++ and have no `$+`, but their words are the same case); the common lexer (`docs/common-lexer.md`, L2-L5) opens the languages with a lexicon of their own.
 
 ## 6. Risks and questions
 
@@ -125,5 +125,5 @@ The order of `using language` (cs is first): the pattern of the member is after 
 - **Spans in the middle of a line of cs** (`Double r = a ^ b ^ c;`): the tokens of the span are the tokens of `a ^ b ^ c`; the translation's tokens take them with one mark, so the column of an error of C# in the text is the one of the span's start unless the language marks inside.
 - **Entries in the middle of a left-recursive public rule** (`$+operand`, `$+binary_operator`): a member that adds an operator makes records of one operator token, not of an expression (`a ^ b` is `operand ^ operand`; the translation needs the operands). Proposal: a language that adds operators declares them with a *level* (`operators` of the dialect), and the entry is the whole expression `operand op operand` of the operator (the engine knows the priorities: `level << 8`); the node API of phase 4 is the same. This case is the hardest one and is left to the end of step 5.
 - **Question 1:** do you accept 3.1 (the printer with marks as the back end, direct C++ nodes only as a later optimization, 5c)?
-- **Question 2:** is the first version with `base csharp` members only (4.1) good, with the common lexer (phase 6) opening `sci`/`calc`/dialects, or do you want the lexer first?
+- **Question 2 (answered):** the common lexer is designed first, as a reader registered by each language and an analyzer synchronized by the place (`docs/common-lexer.md`); the members with `base csharp` are the first users of the readers (L1).
 - **Question 3:** is B (two passes) the right base, with A (late expansion, for the types of the host variables) as the later idea?

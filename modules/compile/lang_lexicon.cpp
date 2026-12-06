@@ -1444,6 +1444,115 @@ namespace X_ROOT_NS::modules::compile {
         return true;
     }
 
+    class lexicon_reader_impl_t
+    {
+    public:
+        lexicon_reader_impl_t(const lexicon_impl_t & lex, const char_t * code, size_t length) : lex(lex), code(code), length(length)
+        {
+            for (const __rule_t & rule : lex.rules)
+                matchers.push_back(__matcher_t(rule.program));
+        }
+
+        const lexicon_impl_t &      lex;
+        const char_t *              code;
+        size_t                      length;
+        std::vector<__matcher_t>    matchers;
+    };
+
+    lexicon_reader_t::lexicon_reader_t() { }
+    lexicon_reader_t::~lexicon_reader_t() { }
+
+    std::unique_ptr<lexicon_reader_t> lexicon_t::reader(const char_t * code, size_t length) const
+    {
+        std::unique_ptr<lexicon_reader_t> reader(new lexicon_reader_t());
+        reader->__impl.reset(new lexicon_reader_impl_t(*__impl, code, length));
+
+        return reader;
+    }
+
+    // Reads at a place: the same rules as tokenize, the state is the one of the token before.
+    bool lexicon_reader_t::read_at(size_t position, const lexicon_state_t & state, lexicon_read_t & out)
+    {
+        lexicon_reader_impl_t & r = *__impl;
+        const lexicon_impl_t & lex = r.lex;
+
+        __scan_t scan;
+        scan.code = r.code;
+        scan.length = r.length;
+        scan.prev_kind = state.prev_kind;
+        scan.prev_text = state.prev_text;
+        scan.brackets = state.brackets;
+
+        while (position < r.length)
+        {
+            __found_t found;
+            out = lexicon_read_t();
+            out.begin = position;
+            out.state = state;
+
+            if (!__read_one(lex, r.matchers, scan, position, found))
+            {
+                out.length = 1;
+                out.unreadable = true;
+                return true;
+            }
+
+            if (found.unclosed)
+            {
+                out.length = r.length - position;
+                out.unclosed = true;
+                return true;
+            }
+
+            out.length = (size_t)found.length;
+            string_t text(r.code + position, found.length);
+
+            if (found.rule >= 0 && lex.rules[found.rule].skip)
+            {
+                bool spaces = true;
+                for (char_t c : text)
+                {
+                    if (!__is_space(c))
+                    {
+                        spaces = false;
+                        break;
+                    }
+                }
+
+                if (!spaces)
+                {
+                    out.comment = true;
+                    return true;
+                }
+
+                position += (size_t)found.length;
+                continue;
+            }
+
+            int kind = found.rule >= 0? lex.rules[found.rule].kind : found.literal_kind;
+
+            if (found.rule == lex.name_rule && found.rule >= 0)
+            {
+                auto it = lex.keywords.find(text);
+                if (it != lex.keywords.end())
+                    kind = it->second;
+            }
+
+            out.kind = kind;
+            out.state.prev_kind = kind;
+            out.state.prev_text = text;
+
+            if (text == _T("(") || text == _T("[") || text == _T("{"))
+                out.state.brackets.push_back(text[0]);
+            else if ((text == _T(")") || text == _T("]") || text == _T("}")) && !out.state.brackets.empty())
+                out.state.brackets.pop_back();
+
+            return true;
+        }
+
+        return false;
+    }
+
     bool lexicon_t::find_marker(const char_t * code, size_t length, size_t start, const char_t * const * markers, size_t marker_count,
                                 size_t & position, size_t & marker_index) const
     {

@@ -569,6 +569,29 @@ namespace X_ROOT_NS::modules::compile {
                 return pattern;
             }
 
+            // lang_token_read_service_t: the languages that read their tokens in a way of their own read the code at the same places, when all of
+            // them can (docs/common-lexer.md); else the reader of the languages one over the other.
+            virtual token_reader_t * create_token_reader(token_reader_context_t & context) override
+            {
+                std::vector<merged_token_member_t> readers;
+
+                for (lang_service_base_t * member : __members)
+                {
+                    if (member->has_own_lexer())
+                        readers.push_back(merged_token_member_t { member->create_token_reader(context) });
+                }
+
+                if (readers.size() > 1 && merged_token_reader_t::can_read_all(readers))
+                {
+                    return context.new_obj<merged_token_reader_t>(context, std::move(readers), [this](token_value_t value) {
+                        return this->get_token_string(value);
+                    });
+                }
+
+                return __super_t::create_token_reader(context);
+            }
+
+
             X_TO_STRING_IMPL(_T("__merged_service_t"))
 
         private:

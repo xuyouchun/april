@@ -1,4 +1,5 @@
 #include "apl_service.h"
+#include <unordered_map>
 
 namespace X_ROOT_NS::modules::lang_apl {
 
@@ -98,6 +99,104 @@ namespace X_ROOT_NS::modules::lang_apl {
             al::heap_t<token_data_t>    __datas;
         };
 
+        // The probe of a language that has a lexicon: it reads at a place, with the state that the token before left (the one that the lexicon asks for
+        // its conditions). The comments are not given as candidates yet (docs/common-lexer.md, L4): they are read as spaces.
+        class __token_probe_t : public token_probe_t, public object_t
+        {
+        public:
+            __token_probe_t(token_reader_context_t & context, const lexicon_t & lexicon, const lang_token_range_t & range,
+                            const char_t * code, size_t length, const code_file_t * file)
+                : __context(context), __range(range), __code(code), __length(length), __file(file)
+                , __reader(lexicon.reader(code, length)), __error_value(range.value(lexicon.kinds().size() + 1))
+            { }
+
+            virtual void read_at(const char_t * place, const token_t * left, token_candidates_t & candidates) override
+            {
+                if (place < __code || place >= __code + __length)
+                    return;
+
+                lexicon_state_t empty;
+                const lexicon_state_t * state = &empty;
+
+                if (left != nullptr)
+                {
+                    auto it = __states.find(left);
+                    if (it != __states.end())
+                        state = &it->second;
+                }
+
+                compile_context_t & cc = __context.compile_context;
+                size_t position = (size_t)(place - __code);
+
+                lexicon_read_t read;
+                lexicon_state_t current = *state;
+
+                while (__reader->read_at(position, current, read))
+                {
+                    // A comment is read as spaces.
+                    if (read.comment)
+                    {
+                        position = read.begin + read.length;
+                        continue;
+                    }
+
+                    token_candidate_t candidate;
+                    candidate.begin = __code + read.begin;
+                    candidate.end = __code + read.begin + read.length;
+
+                    if (read.unreadable || read.unclosed)
+                    {
+                        token_data_t * data = __datas.new_obj();
+
+                        if (read.unclosed)
+                        {
+                            data->error = __errors.new_obj(token_error_code_t::comment_end_missing, (const char_t *)nullptr);
+                        }
+                        else
+                        {
+                            string_t message = string_t(_T("the character '")) + __code[read.begin] + _T("' cannot be read");
+                            char_t * text = __strings.acquire(message.length() + 1);
+                            std::char_traits<char_t>::copy(text, message.c_str(), message.length() + 1);
+
+                            data->error = __errors.new_obj(token_error_code_t::unknown_token, text);
+                        }
+
+                        candidate.unknown = true;
+                        candidate.ends_code = true;
+                        candidate.tokens.push_back(cc.new_obj<token_t>(__error_value, candidate.begin, (int32_t)read.length, data, __file));
+                    }
+                    else
+                    {
+                        token_t * token = cc.new_obj<token_t>(__range.value(read.kind + 1), candidate.begin,
+                                                              (int32_t)read.length, (token_data_t *)nullptr, __file);
+
+                        __states[token] = read.state;
+                        candidate.tokens.push_back(token);
+                    }
+
+                    candidates.push_back(std::move(candidate));
+                    return;
+                }
+            }
+
+            X_TO_STRING_IMPL(_T("apl_token_probe_t"))
+
+        private:
+            token_reader_context_t &    __context;
+            lang_token_range_t          __range;
+            const char_t *              __code;
+            size_t                      __length;
+            const code_file_t *         __file;
+
+            std::unique_ptr<lexicon_reader_t>                       __reader;
+            token_value_t                                           __error_value;
+            std::unordered_map<const token_t *, lexicon_state_t>    __states;   // The state after each token that was read.
+
+            al::heap_t<char_t[]>        __strings;
+            al::heap_t<token_error_t>   __errors;
+            al::heap_t<token_data_t>    __datas;
+        };
+
         // The token reader of a language that has a lexicon.
         class __token_reader_t : public token_reader_t, public object_t
         {
@@ -112,6 +211,11 @@ namespace X_ROOT_NS::modules::lang_apl {
             {
                 return __context.new_obj<__token_enumerator_t>(__context, __lexicon, __range,
                                                                             code, length, file);
+            }
+
+            virtual token_probe_t * probe(const char_t * code, size_t length, const code_file_t * file) override
+            {
+                return __context.new_obj<__token_probe_t>(__context, __lexicon, __range, code, length, file);
             }
 
             X_TO_STRING_IMPL(_T("apl_token_reader_t"))
@@ -308,6 +412,22 @@ namespace X_ROOT_NS::modules::lang_apl {
                                                             const apl_language_data_t * data)
         : __super_t(cs_service), __data(data), __range(lang_id), __branches(lang_id)
     { }
+
+    // Whether the language has a lexer of its own.
+    bool apl_lang_service_t::has_own_lexer()
+    {
+        return !__data->lexicon->is_base();
+    }
+
+    // The service of the language over the services of the languages before it, when only its tokens are read: the pattern of the file is not changed.
+    lang_service_base_t * apl_lang_service_t::create_merged_service(global_context_t & context, lang_service_base_t * base, lang_id_t lang_id)
+    {
+        const char * dump = std::getenv("APRIL_DUMP_LANG");
+        if (dump == nullptr || std::string(dump) != "merged_tokens")
+            return nullptr;
+
+        return context.new_obj<apl_lang_service_t>(base, lang_id, __data);
+    }
 
     // Returns token reader: the lexer of the lexicon, or the one of cs.
     token_reader_t * apl_lang_service_t::create_token_reader(token_reader_context_t & context)

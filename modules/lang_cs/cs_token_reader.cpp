@@ -110,6 +110,83 @@ namespace X_ROOT_NS::modules::lang_cs {
         return __read_number();
     }
 
+    // Starts again at a place: the left side is the token that was read before.
+    void cs_token_enumerator_t::restart(const char_t * place, const token_t * left)
+    {
+        __p = place;
+        __pending.clear();
+        __next_token = nullptr;
+
+        __left = left;
+        __left_given = true;
+
+        // The two things that the token before says (see next()).
+        __is_pending = left != nullptr && left->value == __Wt(k_is);
+        __square_pending = left != nullptr && left->value == __Wt(left_square);
+    }
+
+    // Returns the token that was made with the one that was read.
+    token_t * cs_token_enumerator_t::next_in_chain()
+    {
+        if (!__pending.empty())
+        {
+            token_t * token = __pending.front();
+            __pending.pop_front();
+
+            return token;
+        }
+
+        if (__next_token != nullptr)
+        {
+            token_t * token = __next_token;
+            __next_token = nullptr;
+
+            return token;
+        }
+
+        return nullptr;
+    }
+
+    // Returns whether it is the token of what cannot be read.
+    bool cs_token_enumerator_t::is_unknown(const token_t * token)
+    {
+        return token->value == __Wt(__default__);
+    }
+
+    // Reads at a place.
+    void cs_token_probe_t::read_at(const char_t * place, const token_t * left, token_candidates_t & candidates)
+    {
+        if (place >= __end)
+            return;
+
+        __enumerator->restart(place, left);
+
+        token_t * token = __enumerator->next();
+        if (token == nullptr)       // Only spaces are left.
+            return;
+
+        token_candidate_t candidate;
+        candidate.begin = token->code_unit.s;
+        candidate.trivia = token->value == __Wt(comment);
+        candidate.unknown = cs_token_enumerator_t::is_unknown(token);
+        candidate.tokens.push_back(token);
+
+        while (token_t * more = __enumerator->next_in_chain())
+            candidate.tokens.push_back(more);
+
+        candidate.end = __enumerator->position();
+        candidates.push_back(std::move(candidate));
+    }
+
+    // The value of the token before.
+    token_value_t cs_token_enumerator_t::__left_value()
+    {
+        if (!__left_given)
+            return __last_value();
+
+        return __left != nullptr? __left->value : unknown_token_value;
+    }
+
     // Returns the next token.
     token_t * cs_token_enumerator_t::next()
     {
@@ -511,7 +588,7 @@ namespace X_ROOT_NS::modules::lang_cs {
 
                     default:
                         if (is_numeric_prefix(*__p)
-                            && (value = (w_t)__last_value()) != w_t::name && value != w_t::cvalue)
+                            && (value = (w_t)__left_value()) != w_t::name && value != w_t::cvalue)
                         {
                             __p--;
                             return __Nw_(cvalue, __read_number_or_decimal());
@@ -534,7 +611,7 @@ namespace X_ROOT_NS::modules::lang_cs {
 
                     default:
                         if (is_numeric_prefix(*__p)
-                            && (value = (w_t)__last_value()) != w_t::name && value != w_t::cvalue)
+                            && (value = (w_t)__left_value()) != w_t::name && value != w_t::cvalue)
                         {
                             __p--;
                             return __Nw_(cvalue, __read_number_or_decimal());

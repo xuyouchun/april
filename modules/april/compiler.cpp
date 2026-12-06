@@ -1584,6 +1584,39 @@ namespace X_ROOT_NS::modules::april {
         std::vector<compile::lexicon_token_t> tokens;
         bool ok = lexicon->tokenize(code.c_str(), code.length(), tokens, error);
 
+        // APRIL_PROBE_READ=1: the code is read at a place too (lexicon_t::reader), it must give the same tokens (docs/common-lexer.md L1).
+        if (std::getenv("APRIL_PROBE_READ") != nullptr)
+        {
+            std::unique_ptr<compile::lexicon_reader_t> reader = lexicon->reader(code.c_str(), code.length());
+            compile::lexicon_state_t state;
+            compile::lexicon_read_t read;
+            size_t position = 0, index = 0;
+            bool failed = false, same = true;
+
+            while (reader->read_at(position, state, read))
+            {
+                position = read.begin + read.length;
+
+                if (read.comment)
+                    continue;
+
+                if (read.unreadable || read.unclosed)
+                {
+                    failed = true;
+                    break;
+                }
+
+                if (index >= tokens.size() || tokens[index].kind != read.kind || tokens[index].begin != read.begin || tokens[index].length != read.length)
+                    same = false;
+
+                index++;
+                state = read.state;
+            }
+
+            if (!same || index != tokens.size() || failed == ok)
+                std::cerr << "PROBE MISMATCH: " << index << " tokens read at a place, " << tokens.size() << " in a row" << std::endl;
+        }
+
         for (const compile::lexicon_token_t & token : tokens)
         {
             std::cout << __ascii(lexicon->kinds()[token.kind]) << " '" << __ascii(string_t(code, token.begin, token.length)) << "' "

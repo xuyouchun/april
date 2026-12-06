@@ -4100,7 +4100,15 @@ namespace X_ROOT_NS::modules::compile {
     {
         return al::map_get(__token_reader_cache, lang_id, [this, lang_id]() {
             lang_t * lang = this->compile_context.global_context.lang_of(lang_id);
-            return __Helper(lang).create_token_reader(*this);
+            token_reader_t * reader = __Helper(lang).create_token_reader(*this);
+
+            // APRIL_PROBE_READ=1: the tokens are read at a place, one after the other with the probe of the language (it has to give the same tokens:
+            // the suites are run with it, docs/common-lexer.md L1).
+            static const bool probe_read = std::getenv("APRIL_PROBE_READ") != nullptr;
+            if (probe_read && reader != nullptr)
+                reader = this->new_obj<probe_driven_reader_t>(*this, reader);
+
+            return reader;
         });
     }
 

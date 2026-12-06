@@ -64,6 +64,44 @@ namespace X_ROOT_NS::modules::compile {
 
     class lexicon_impl_t;
 
+    // What the conditions of the rules ask about the code that was read before a place: the token before and the brackets that are open. A
+    // reading at a place gets it (the code before the place is not read again), and gives the one that follows the token.
+    struct lexicon_state_t
+    {
+        int                 prev_kind = -1;
+        string_t            prev_text;
+        std::vector<char_t> brackets;
+    };
+
+    // What is read at a place (a token, a comment, or what cannot be read).
+    struct lexicon_read_t
+    {
+        size_t              begin = 0;          // The place of the first character (after the spaces).
+        size_t              length = 0;
+        int                 kind = -1;          // The index in lexicon_t::kinds() (a comment: the rule that is skip: -1).
+        bool                comment = false;    // A rule that is skip and is not spaces.
+        bool                unreadable = false; // A character that no rule fits (the length is 1).
+        bool                unclosed = false;   // A comment that is not closed (it is the rest of the code).
+        lexicon_state_t     state;              // The state after it (the one before it for a comment, and for what cannot be read).
+    };
+
+    class lexicon_reader_impl_t;
+
+    // The reading of a code at a place, with the same rules as tokenize (docs/common-lexer.md): it lives as long as the lexicon that made it.
+    class lexicon_reader_t
+    {
+    public:
+        ~lexicon_reader_t();
+
+        // Reads at the place: the spaces are skipped. False at the end of the code.
+        bool read_at(size_t position, const lexicon_state_t & state, lexicon_read_t & out);
+
+    private:
+        friend class lexicon_t;
+        lexicon_reader_t();
+        std::unique_ptr<lexicon_reader_impl_t> __impl;
+    };
+
     // A lexicon that was read and checked.
     class lexicon_t
     {
@@ -93,6 +131,9 @@ namespace X_ROOT_NS::modules::compile {
         // Reads all the tokens of the code (the ones of the rules that are skip are left out). False when a character cannot be read: it is told
         // in the error (the tokens that were read are kept).
         bool tokenize(const char_t * code, size_t length, std::vector<lexicon_token_t> & tokens, lexicon_error_t & error) const;
+
+        // The reader of a code that reads at a place (the code must live as long as the reader).
+        std::unique_ptr<lexicon_reader_t> reader(const char_t * code, size_t length) const;
 
         // The characters that a string takes in the code, after the marker is found: the `skip` of a block (the end of its code is found
         // by the markers, see find_marker).

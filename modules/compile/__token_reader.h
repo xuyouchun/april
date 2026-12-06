@@ -253,6 +253,59 @@ namespace X_ROOT_NS::modules::compile {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // A language that reads its own tokens, and the reader that it registers (docs/common-lexer.md).
+    struct merged_token_member_t
+    {
+        token_reader_t *    reader;
+    };
+
+    // The reader of the code of a file that has more languages: each language reads at the same place with its own reader, and the readings
+    // are put together. L1 of the design: what the languages read at a place is
+    //   - the candidates that are one token and have the same end: one token that has the values of all (`<` of cs and the `<` of another language);
+    //   - the candidates of other ends: the one of the first language is taken (the order of `using language`), the others are not read yet.
+    class merged_token_reader_t : public token_reader_t, public object_t
+    {
+    public:
+
+        // `describe` writes the name of the value of a token (it is used by APRIL_DUMP_LANG=merged_tokens only).
+        merged_token_reader_t(token_reader_context_t & context, std::vector<merged_token_member_t> members,
+                              std::function<string_t (token_value_t)> describe = nullptr)
+            : __context(context), __members(std::move(members)), __describe(std::move(describe))
+        { }
+
+        // Returns whether all the readers can read at a place.
+        static bool can_read_all(const std::vector<merged_token_member_t> & members);
+
+        virtual token_enumerator_t * read(const char_t * code, size_t length, const code_file_t * file) override;
+
+        X_TO_STRING_IMPL(_T("merged_token_reader_t"))
+
+    private:
+        token_reader_context_t &                    __context;
+        std::vector<merged_token_member_t>          __members;
+        std::function<string_t (token_value_t)>     __describe;
+    };
+
+    // The reader that reads a language with its probe (APRIL_PROBE_READ=1): the same tokens as the enumerator of the language, made at a place
+    // one after the other. Used to prove that the reading at a place is the same as the reading in a row.
+    class probe_driven_reader_t : public token_reader_t, public object_t
+    {
+    public:
+        probe_driven_reader_t(token_reader_context_t & context, token_reader_t * base)
+            : __context(context), __base(base)
+        { }
+
+        virtual token_enumerator_t * read(const char_t * code, size_t length, const code_file_t * file) override;
+
+        X_TO_STRING_IMPL(_T("probe_driven_reader_t"))
+
+    private:
+        token_reader_context_t &    __context;
+        token_reader_t *            __base;
+    };
+
+    ////////// ////////// ////////// ////////// //////////
+
 }   // namespace X_ROOT_NS::modules::compile
 
 

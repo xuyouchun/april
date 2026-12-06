@@ -141,12 +141,40 @@ namespace X_ROOT_NS::modules::compile {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // What a language reads at a place of the code (docs/common-lexer.md): a chain of tokens (almost always one) that has an extent. The chain
+    // of an interpolated string, and the pair of `>>`, have more than one.
+    struct token_candidate_t
+    {
+        const char_t *          begin = nullptr;    // The first character of the first token (after the spaces).
+        const char_t *          end = nullptr;      // After the last character that the chain read.
+        std::vector<token_t *>  tokens;             // The chain, in the order that the analyzer takes it.
+        bool                    trivia = false;     // A comment: the grammar does not see it.
+        bool                    unknown = false;    // What the language cannot read (a character that no rule has): a candidate that another one wins over.
+        bool                    ends_code = false;  // The language reads nothing after it (a lexicon stops at its first error): when it is the only language of the code, the code ends.
+    };
+
+    typedef std::vector<token_candidate_t> token_candidates_t;
+
+    // Reads the tokens of a code at any place, not one after the other: what the language reads at the place depends on `left` only (the last token
+    // that it read before, on the path of the analyzer: null when there is none), not on what the reader read before.
+    X_INTERFACE token_probe_t
+    {
+        // Appends what the language reads at the place (the spaces before it are skipped). Nothing is appended at the end of the code, or when no rule fits.
+        virtual void read_at(const char_t * place, const token_t * left, token_candidates_t & candidates) = 0;
+    };
+
     // Interface for token reader.
     X_INTERFACE token_reader_t
     {
         // Returns a token enumerator.
         virtual token_enumerator_t * read(const char_t * code, size_t length,
                                           const code_file_t * file) = 0;
+
+        // Returns the probe of a code: null when the language cannot read at a place (it is read one token after the other only).
+        virtual token_probe_t * probe(const char_t * code, size_t length, const code_file_t * file)
+        {
+            return nullptr;
+        }
     };
 
     ////////// ////////// ////////// ////////// //////////
@@ -1059,6 +1087,10 @@ namespace X_ROOT_NS::modules::compile {
         {
             return nullptr;
         }
+
+        // Merging: whether the language reads the tokens in a way of its own (cs, c, a language of April that has a lexicon): its reader is one
+        // of those that read the code of a file (docs/common-lexer.md). A language that is `base csharp` has no one: its tokens are those of cs.
+        virtual bool has_own_lexer() { return false; }
 
         // Merging: adds the patterns of the language to the patterns of the file (those of the languages that are before it).
         virtual void merge_analyze_pattern(global_context_t & context, string_t & pattern) { }
