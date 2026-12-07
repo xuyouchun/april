@@ -1,0 +1,39 @@
+import System;
+
+using System;
+using System.Collections;
+using System.Threading;
+using System.Threading.Loom;
+using language lm;
+
+class Program
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        List<Int32> xs = new List<Int32>();
+        for (Int32 i = 1; i <= 10; i++)
+            xs.Add(i);
+
+        // The words of lm are names in the code of the file.
+        Int32 sum = 5;
+        Int32 count = 2;
+        Int32 par = sum + count;
+
+        Console.WriteLine(par);
+
+        // A query is an element of an expression.
+        Int32 total = par xs | map (x => x * 2) | sum;
+        Console.WriteLine(total);
+        Console.WriteLine((par xs | filter (x => x > 8) | count) + count);
+
+        // A loop and parallel branches are statements.
+        Int64 added = 0;
+        for i in 0 .. 10 par { Interlocked.Add(ref added, i); }
+        Console.WriteLine(added);
+
+        Int32 left = 0, right = 0;
+        par { left = 1; right = 2; }
+        Console.WriteLine(left + right);
+    }
+}

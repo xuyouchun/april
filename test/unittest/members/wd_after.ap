@@ -1,0 +1,16 @@
+import System;
+
+using System;
+using language cx;
+
+class Program
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        Int32 shout = 100;
+        Int32 x = 5;
+        Console.WriteLine(shout ~ ~ ~ x);
+        Console.WriteLine(shout);
+    }
+}

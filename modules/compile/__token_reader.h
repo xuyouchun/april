@@ -262,6 +262,12 @@ namespace X_ROOT_NS::modules::compile {
     token_enumerator_t * new_contextual_keyword_enumerator(token_reader_context_t & context, token_enumerator_t * base,
                                                             const contextual_keywords_t & keywords);
 
+    // The probe of the words of a language that is read at a place (a file that has the language): it reads the identifier at the place, and gives it when it is
+    // one of the keywords, with the extent that the `name` of the reader of C# has (the merged reader puts the two readings in one token that has the values
+    // of both, docs/merged-languages-step7.md). Nothing is given when the text is not a keyword. The keywords must live as long as the probe.
+    token_probe_t * new_contextual_keyword_probe(token_reader_context_t & context, const contextual_keywords_t & keywords,
+                                                            const char_t * code, size_t length, const code_file_t * file);
+
     ////////// ////////// ////////// ////////// //////////
 
     // A language that reads its own tokens, and the reader that it registers (docs/common-lexer.md).

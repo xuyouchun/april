@@ -249,6 +249,33 @@ namespace X_ROOT_NS::modules::lang_apl {
             lang_token_range_t          __range;
         };
 
+        // The token reader of a language that has the lexer of C# and words: the code is read by the reader of C# and the names that are words are marked
+        // (a block of the language), or the code is read at a place (a file that has the language): the probe gives the words.
+        class __word_reader_t : public token_reader_t, public object_t
+        {
+        public:
+            __word_reader_t(token_reader_context_t & context, token_reader_t * base, const contextual_keywords_t & keywords)
+                : __context(context), __base(base), __keywords(keywords)
+            { }
+
+            virtual token_enumerator_t * read(const char_t * code, size_t length, const code_file_t * file) override
+            {
+                return new_contextual_keyword_enumerator(__context, __base->read(code, length, file), __keywords);
+            }
+
+            virtual token_probe_t * probe(const char_t * code, size_t length, const code_file_t * file) override
+            {
+                return new_contextual_keyword_probe(__context, __keywords, code, length, file);
+            }
+
+            X_TO_STRING_IMPL(_T("apl_word_reader_t"))
+
+        private:
+            token_reader_context_t &        __context;
+            token_reader_t *                __base;
+            const contextual_keywords_t &   __keywords;
+        };
+
         // The tokens of the lexicon are seen like the keywords.
         const token_property_t __token_property = { false, false, false };
 
@@ -518,12 +545,32 @@ namespace X_ROOT_NS::modules::lang_apl {
     apl_lang_service_t::apl_lang_service_t(lang_service_base_t * cs_service, lang_id_t lang_id,
                                                             const apl_language_data_t * data)
         : __super_t(cs_service), __data(data), __range(lang_id), __branches(lang_id)
-    { }
+        , __keywords((token_value_t)lang_cfamily::cfamily_token_value_t::name)
+    {
+        // The words of a base lexicon: the values are the codes of the range after the kinds of the lexicon (none for a base lexicon), from 1.
+        const std::vector<string_t> & words = __data->lexicon->words();
+        for (size_t k = 0; k < words.size(); k++)
+            __keywords.add(words[k].c_str(), __range.value((int)k + 1));
+    }
+
+    // The value of a word of the language, or -1.
+    analyze_node_value_t apl_lang_service_t::__word_value(const string_t & text) const
+    {
+        const std::vector<string_t> & words = __data->lexicon->words();
+        for (size_t k = 0; k < words.size(); k++)
+        {
+            if (words[k] == text)
+                return (analyze_node_value_t)__range.value((int)k + 1);
+        }
+
+        return (analyze_node_value_t)-1;
+    }
 
     // Whether the language has a lexer of its own.
     bool apl_lang_service_t::has_own_lexer()
     {
-        return !__data->lexicon->is_base();
+        // A language that has words reads them (a probe of its own): the words are not tokens of cs.
+        return !__data->lexicon->is_base() || !__data->lexicon->words().empty();
     }
 
     // The service of the language over the services of the languages before it in a file.
@@ -547,7 +594,13 @@ namespace X_ROOT_NS::modules::lang_apl {
     token_reader_t * apl_lang_service_t::create_token_reader(token_reader_context_t & context)
     {
         if (__data->lexicon->is_base())
-            return __super_t::create_token_reader(context);
+        {
+            token_reader_t * base = __super_t::create_token_reader(context);
+            if (__data->lexicon->words().empty())
+                return base;
+
+            return context.new_obj<__word_reader_t>(context, base, __keywords);
+        }
 
         return context.new_obj<__token_reader_t>(context, *__data->lexicon, __range);
     }
@@ -555,7 +608,7 @@ namespace X_ROOT_NS::modules::lang_apl {
     // Returns token property.
     const token_property_t * apl_lang_service_t::get_token_property(token_value_t value)
     {
-        if (!__data->lexicon->is_base() && __range.contains(value))
+        if (__range.contains(value) && (!__data->lexicon->is_base() || __is_word_code(__range.code(value))))
             return &__token_property;
 
         return __super_t::get_token_property(value);
@@ -564,7 +617,13 @@ namespace X_ROOT_NS::modules::lang_apl {
     // Returns string description of a token.
     const string_t apl_lang_service_t::get_token_string(token_value_t value)
     {
-        if (!__data->lexicon->is_base() && __range.contains(value))
+        if (__data->lexicon->is_base())
+        {
+            // A word: its text.
+            if (__range.contains(value) && __is_word_code(__range.code(value)))
+                return __data->lexicon->words()[(size_t)__range.code(value) - 1];
+        }
+        else if (__range.contains(value))
         {
             const std::vector<string_t> & kinds = __data->lexicon->kinds();
             size_t kind = (size_t)__range.code(value) - 1;
@@ -642,8 +701,20 @@ namespace X_ROOT_NS::modules::lang_apl {
         else if (node_type == analyze_node_type_t::token)
         {
             string_t prefix = __data->def.name + _T("::");
-            if (name.compare(0, prefix.length(), prefix) == 0)
-                return __super_t::get_node_value(context, name.substr(prefix.length()), node_type);
+            bool owned = name.compare(0, prefix.length(), prefix) == 0;
+
+            // A base lexicon has no tokens, but the words of the language (a block has no owner before the name): the tokens that cs knows are cs's, the
+            // others are words when the language says so (a name that nobody knows is an error still).
+            if (owned || (!__merged && !__data->lexicon->words().empty()))
+            {
+                string_t own = owned? name.substr(prefix.length()) : name;
+                analyze_node_value_t value = __super_t::get_node_value(context, own, node_type);
+
+                if (value == (analyze_node_value_t)-1)
+                    return __word_value(own);
+
+                return value;
+            }
         }
 
         // The branches of the pattern, and their groups that have a name (the name has the one of the branch before the dot). The name of a rule
@@ -854,6 +925,10 @@ namespace X_ROOT_NS::modules::lang_apl {
                 if (kind == kinds.size())
                     return _T("unknown");
             }
+
+            // A word of the language: its text.
+            if (__data->lexicon->is_base() && __range.contains(token->value))
+                return this->get_token_string(token->value);
 
             return __super_t::get_token_string(token->value);
         };

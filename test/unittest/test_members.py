@@ -132,3 +132,65 @@ class TestMembers:
                         places.append((item['line'], item['column']))
 
             assert places == expected, (source, output)
+
+    def test_a_weight_works_inside_its_language(self, tmp_path):
+        """A weight (`!:token`) of a rule works between the rules of one language: `^a;` has two rules of `wb`, the one with the weight is taken. A rule of
+        `wa` that has a weight and reads the code that cs reads too (`Int32 y;`) does not win over cs: the language that is before decides, the weights
+        are not looked at (docs/merged-languages-phase5.md, 4.7)."""
+        code, output = _april('build', 'lib_wt.cs', '-o', str(tmp_path))
+        assert code == 0, output
+
+        cases = [
+            ('wt_cross.ap', ['end']),
+            ('wt_inner.ap', ['wb_b', 'end']),
+        ]
+
+        for source, expected in cases:
+            code, output = _april('run', '--interpret', source, str(tmp_path / 'lib_wt.apl'))
+            assert code == 0, (source, output)
+            assert [line.strip() for line in output.replace('\r', '').strip().split('\n')] == expected, (source, output)
+
+    def test_the_words_of_a_language(self, tmp_path):
+        """A language that has the lexer of C# says its words (`words shout, par ;`): names in the code that has not the language, keywords where
+        the grammar of the language asks them (docs/merged-languages-step7.md): in a block, in a file, the same word in two languages, a word of a
+        language that is not in the file."""
+        code, output = _april('build', 'lib_wd.cs', '-o', str(tmp_path))
+        assert code == 0, output
+
+        cases = [
+            ('wd_block.cs', ['10', '6']),
+            ('wd_file.ap',  ['10', '14', '7']),
+            ('wd_two.ap',   ['10', '15', '100']),
+            ('wd_other.ap', ['15', '9']),
+            ('wd_after.ap', ['105', '100']),           # the translation has a word as a name: it is a name when the file is read again
+            ('wd_cs_words.ap', ['7', '15', '15']),     # words that cs has too (get, where): the tokens of cs, names where cs asks a name
+            ('wd_cs_words.cs', ['15', '15']),
+        ]
+
+        for source, expected in cases:
+            code, output = _april('run', '--interpret', source, str(tmp_path / 'lib_wd.apl'))
+            assert code == 0, (source, output)
+            assert [line.strip() for line in output.replace('\r', '').strip().split('\n')] == expected, (source, output)
+
+        # A name that nobody knows is an error still: the typo of a token is not a word.
+        code, output = _april('run', '--interpret', 'wd_typo.cs', str(tmp_path / 'lib_wd.apl'))
+        assert code != 0 and 'unknown token nmae' in output, output
+
+    def test_lq_and_lm_are_members_of_a_file(self, tmp_path):
+        """The languages lq and lm are written in C++ and they are members of a file as the languages of April are (docs/merged-languages-step7.md, 7b): their
+        rules are a segment of the pattern of the file, a query is an element of an expression and the loops of lm are statements, their keywords are read by
+        a probe of their own (names in the code of the file), and the nodes they make are the ones of the blocks."""
+        code, output = _april('build', 'lib_wd.cs', '-o', str(tmp_path))
+        assert code == 0, output
+
+        cases = [
+            ('lq_file.ap',    ['5,4,3', '15,12,9,6,3', '103', '13,22,31']),
+            ('lm_file.ap',    ['7', '110', '4', '45', '3']),
+            ('lql_both.ap',   ['3,4,5', '45', '15', '50,40,20,30']),
+            ('lq_others.ap',  ['7', '8', '9']),      # with c (it has no probe: the readers are one over the other) and a language of April that has words
+        ]
+
+        for source, expected in cases:
+            code, output = _april('run', '--interpret', source, str(tmp_path / 'lib_wd.apl'))
+            assert code == 0, (source, output)
+            assert [line.strip() for line in output.replace('\r', '').strip().split('\n')] == expected, (source, output)

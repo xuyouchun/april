@@ -98,6 +98,14 @@ namespace X_ROOT_NS::modules::lang_apl {
         lang_token_range_t          __range;        // The range of the values of the tokens.
         lang_branch_range_t         __branches;     // The range of the values of the branches.
 
+        contextual_keywords_t       __keywords;     // The words of a `base csharp` lexicon: names in the code of the file, keywords of the language.
+
+        // Whether the code of a value of the range is a word of the language (a base lexicon has no other tokens).
+        bool __is_word_code(int code) const { return code >= 1 && (size_t)code <= __data->lexicon->words().size(); }
+
+        // The value of a word (the codes of the range, from 1, in the order that the lexicon says them), or -1 when the text is not one.
+        analyze_node_value_t __word_value(const string_t & text) const;
+
         std::map<string_t, int>     __branch_codes; // The code of a branch (from 1) by its name.
         std::vector<string_t>       __branch_names; // The name of a branch by its code - 1.
 

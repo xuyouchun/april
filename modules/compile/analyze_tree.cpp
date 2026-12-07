@@ -713,6 +713,9 @@ namespace X_ROOT_NS::modules::compile {
 
                     skip_whitespace(__p);
                     __owner = __read_name();
+
+                    // The nodes of the segment are of the next language (their rank is the order of the patterns, the order of `using language`).
+                    __build_context->next_language();
                 }
                 else
                 {
@@ -3665,6 +3668,30 @@ namespace X_ROOT_NS::modules::compile {
             if ((v2) < (v1)) return false;                                              \
         } while (0)
 
+    // Compares the languages of two leaves at the first rule that they do not share: the rules that the leaves matched are listed from the first one, and the
+    // first pair that is different tells it. -1: the first leaf is of the earlier language, 1: the second one, 0: the same language (or nothing tells them apart).
+    static int __languages_order(__stack_node_t * leaf1, __stack_node_t * leaf2)
+    {
+        typedef __stack_node_raise_matched_event_action_t action_t;
+
+        al::svector_t<action_t *, 8> actions1 = { nullptr }, actions2 = { nullptr };
+        __list_match_actions(leaf1, std::back_inserter(actions1));
+        __list_match_actions(leaf2, std::back_inserter(actions2));
+
+        for (action_t ** p_action1 = actions1.end() - 1, ** p_action2 = actions2.end() - 1; ; --p_action1, --p_action2)
+        {
+            action_t * action1 = *p_action1, * action2 = *p_action2;
+            if (action1 == nullptr || action2 == nullptr)
+                return 0;
+
+            if (action1->begin_node->index == action2->begin_node->index)
+                continue;
+
+            int rank1 = action1->begin_node->language_rank, rank2 = action2->begin_node->language_rank;
+            return rank1 < rank2? -1 : rank1 > rank2? 1 : 0;
+        }
+    }
+
     // Set when two leaves are ordered by their serial: nothing else tells them apart.
     static bool __leaf_tie_by_serial = false;
 
@@ -3680,7 +3707,16 @@ namespace X_ROOT_NS::modules::compile {
         // weight
         int weight1 = (*leaf1)->weight, weight2 = (*leaf2)->weight;
         // _P(_T("weight : "), weight1, weight2);
-        __LessReturn(weight2, weight1);
+        if (weight1 != weight2)
+        {
+            // The weights work between the rules of one language. When the two leaves are first different at the rules of two languages, the language
+            // that is before the other one (the order of `using language`, cs first) wins, whatever the weights are.
+            int order = __languages_order(leaf1, leaf2);
+            if (order != 0)
+                return order < 0;
+
+            return weight2 < weight1;
+        }
 
         // branch node index.
         {

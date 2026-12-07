@@ -550,6 +550,69 @@ namespace X_ROOT_NS::modules::compile {
         return new_contextual_keyword_enumerator(__context, __base->read(code, length, file), __keywords);
     }
 
+    namespace
+    {
+        // The probe of the words: see new_contextual_keyword_probe.
+        class __keyword_probe_t : public token_probe_t, public object_t
+        {
+        public:
+            __keyword_probe_t(token_reader_context_t & context, const contextual_keywords_t & keywords, const char_t * code, size_t length,
+                              const code_file_t * file)
+                : __context(context), __keywords(keywords), __code(code), __length(length), __file(file)
+            { }
+
+            virtual void read_at(const char_t * place, const token_t * left, token_candidates_t & candidates) override
+            {
+                const char_t * end = __code + __length;
+                if (place < __code || place >= end)
+                    return;
+
+                const char_t * p = place;
+                while (p < end && al::is_whitespace(*p))
+                    p++;
+
+                if (p >= end || !__is_name_start(*p))
+                    return;
+
+                const char_t * q = p + 1;
+                while (q < end && __is_name_char(*q))
+                    q++;
+
+                const token_value_t * values = __keywords.find(p, (size_t)(q - p));
+                if (values == nullptr)
+                    return;
+
+                token_candidate_t candidate;
+                candidate.begin = p;
+                candidate.length = (uint32_t)(q - p);
+                candidate.tokens.push_back(__context.compile_context.new_obj<token_t>(
+                    values[0], p, (int32_t)(q - p), (token_data_t *)nullptr, __file
+                ));
+
+                candidates.push_back(std::move(candidate));
+            }
+
+            X_TO_STRING_IMPL(_T("keyword_probe_t"))
+
+        private:
+            static bool __is_name_start(char_t c) { return (c >= _T('a') && c <= _T('z')) || (c >= _T('A') && c <= _T('Z')) || c == _T('_'); }
+            static bool __is_name_char(char_t c) { return __is_name_start(c) || (c >= _T('0') && c <= _T('9')); }
+
+            token_reader_context_t &        __context;
+            const contextual_keywords_t &   __keywords;
+            const char_t *                  __code;
+            size_t                          __length;
+            const code_file_t *             __file;
+        };
+    }
+
+    // The probe of the words of a language.
+    token_probe_t * new_contextual_keyword_probe(token_reader_context_t & context, const contextual_keywords_t & keywords,
+                                                            const char_t * code, size_t length, const code_file_t * file)
+    {
+        return context.new_obj<__keyword_probe_t>(context, keywords, code, length, file);
+    }
+
     // The enumerator that marks the names that are keywords of the tokens of another enumerator.
     token_enumerator_t * new_contextual_keyword_enumerator(token_reader_context_t & context, token_enumerator_t * base,
                                                             const contextual_keywords_t & keywords)

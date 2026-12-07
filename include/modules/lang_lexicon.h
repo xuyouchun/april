@@ -10,6 +10,7 @@
 // The lexicon of a language that is written in April: how its code is split in tokens. The language says it as a text (Language.GetLexicon()):
 //
 //      base csharp                                     the lexer of C# (the default)
+//      base csharp words shout, par ;                  the lexer of C#, and the contextual words of the language (names in the code that has not it)
 //
 //   or the rules of its own lexer:
 //
@@ -127,6 +128,10 @@ namespace X_ROOT_NS::modules::compile {
 
         // The name of the base lexer (csharp) when it is a base lexicon.
         const string_t & base_name() const;
+
+        // The contextual words of a base lexicon (`words shout, par ;`): keywords of the language, names in the code that has not the language. Empty
+        // for a lexicon that has rules (its keywords are tokens of it).
+        const std::vector<string_t> & words() const;
 
         // The kinds of the tokens: the names of the rules that make tokens, then the literals of the pattern. A token has its index.
         const std::vector<string_t> & kinds() const;

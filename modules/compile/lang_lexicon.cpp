@@ -350,6 +350,7 @@ namespace X_ROOT_NS::modules::compile {
     public:
         bool                        base = false;
         string_t                    base_name;
+        std::vector<string_t>       words;                  // The contextual words of a base lexicon.
 
         std::vector<__rule_t>       rules;
         std::vector<string_t>       kinds;
@@ -390,9 +391,39 @@ namespace X_ROOT_NS::modules::compile {
                     if (__peek() == _T(';'))
                         __p++;
 
+                    // words shout, par ;   the contextual words of the language (its keywords: names in the code that has not the language)
+                    __skip();
+                    if (__word_is(_T("words")))
+                    {
+                        __word();
+
+                        while (true)
+                        {
+                            string_t word = __word();
+                            if (word.empty() || !__is_word(word))
+                                return __fail(_T("a word is expected"), __last_line, __last_column);
+
+                            if (std::find(__lex.words.begin(), __lex.words.end(), word) == __lex.words.end())
+                                __lex.words.push_back(word);
+
+                            __skip();
+                            if (__peek() == _T(','))
+                            {
+                                __p++;
+                                continue;
+                            }
+
+                            break;
+                        }
+
+                        __skip();
+                        if (__peek() == _T(';'))
+                            __p++;
+                    }
+
                     __skip();
                     if (__p < __s.length())
-                        return __fail(_T("a base lexicon has no rules"));
+                        return __fail(_T("a base lexicon has only words, no rules"));
 
                     __lex.base = true;
                     __lex.base_name = name;
@@ -1146,6 +1177,8 @@ namespace X_ROOT_NS::modules::compile {
     bool lexicon_t::is_base() const { return __impl->base; }
 
     const string_t & lexicon_t::base_name() const { return __impl->base_name; }
+
+    const std::vector<string_t> & lexicon_t::words() const { return __impl->words; }
 
     const std::vector<string_t> & lexicon_t::kinds() const { return __impl->kinds; }
 

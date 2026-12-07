@@ -22,21 +22,21 @@ $lm_stage:
 
 # Data parallel query: par xs | map (x => x * x) | filter (x => x > 1) | sum. The source is a simple expression, the
 # bar is not the operator of the bits here (a bar in a stage is, in the brackets of its argument).
-$lm_query: par $_single_expression (\| $lm_stage)* ;
+$lm_query: par $simple_expression (\| $lm_stage)* ;
 
 # Range of the indexes: 0 .. n, 0 .. n step 2 (n is not included).
 $lm_range: $expression \.\. $expression (step $expression)? ;
 
 # Parallel for: for i in 0 .. n par { ... } , for x in xs par { ... } , for (i, j) in 0 .. rows by 0 .. columns par { ... } .
 $lm_for:
-    for (name | \( name , name \)) in ($lm_range (by $lm_range)? | $expression) par $method_body ;
+    for (name | \( name , name \)) in ($lm_range (by $lm_range)? | $expression) par $body ;
 
 # Parallel branches: par { a(); b(); { c(); d(); } } . Each statement is a branch (a block is one), the work goes on when all
 # of them ended.
 $lm_do: par { $statement* } ;
 
 # Task: spawn Heavy(x) (it has a value, it is a Task<T>), spawn { Work(); } (a block, it is a Task).
-$lm_spawn: spawn ($method_body | $expression) ;
+$lm_spawn: spawn ($body | $expression) ;
 
 # Waits for a task of a value, and gives the value: join task.
 $lm_join: join $expression ;

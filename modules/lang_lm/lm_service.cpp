@@ -21,7 +21,26 @@ namespace X_ROOT_NS::modules::lang_lm {
     // Returns token reader.
     token_reader_t * lm_lang_service_t::create_token_reader(token_reader_context_t & context)
     {
+        // In a file the code is read by the readers of the languages before it (when they are not read at a place): the names that are keywords of lm are marked.
+        if (__merged)
+            return context.new_obj<contextual_keyword_reader_t>(context, __super_t::create_token_reader(context), __keywords);
+
         return context.new_obj<lm_token_reader_t>(context, __keywords);
+    }
+
+    // The service of lm over the services of the languages before it in a file.
+    lang_service_base_t * lm_lang_service_t::create_merged_service(global_context_t & context, lang_service_base_t * base, lang_id_t lang_id)
+    {
+        auto * service = context.new_obj<lm_lang_service_t>(base, lang_id);
+        service->__merged = true;
+
+        return service;
+    }
+
+    // Adds the patterns of lm to the patterns of a file.
+    void lm_lang_service_t::merge_analyze_pattern(global_context_t & context, string_t & pattern)
+    {
+        merge_lm_analyze_pattern(pattern);
     }
 
     // The tokens of lm are keywords: they are not operators, they are seen.
@@ -64,29 +83,44 @@ namespace X_ROOT_NS::modules::lang_lm {
     analyze_node_value_t lm_lang_service_t::get_node_value(global_context_t & context,
                                         const string_t & name, analyze_node_type_t node_type)
     {
-        if (node_type == analyze_node_type_t::branch || node_type == analyze_node_type_t::branch_ref)
+        // In a file the rules and the tokens of the segment of lm have its name before them (owner::name); the names that have no owner are those of the
+        // languages before it, and the names of other owners are not ours.
+        string_t own = name;
+        bool mine = !__merged;
+
+        if (__merged)
         {
-            lm_branch_t branch = find_lm_branch(name);
+            string_t prefix = string_t(lm_owner_name) + _T("::");
+            if (name.compare(0, prefix.length(), prefix) == 0)
+            {
+                own = name.substr(prefix.length());
+                mine = true;
+            }
+        }
+
+        if (mine && (node_type == analyze_node_type_t::branch || node_type == analyze_node_type_t::branch_ref))
+        {
+            lm_branch_t branch = find_lm_branch(own);
             if (branch != lm_branch_t::__unknown__)
                 return (analyze_node_value_t)__branches.value(branch);
         }
 
         // The keywords of Loom.
-        if (node_type == analyze_node_type_t::token)
+        if (mine && node_type == analyze_node_type_t::token)
         {
-            lm_token_t token = find_lm_token(name);
+            lm_token_t token = find_lm_token(own);
             if (token != lm_token_t::__unknown__)
                 return (analyze_node_value_t)__range.value(token);
         }
 
-        return __super_t::get_node_value(context, name, node_type);
+        return __super_t::get_node_value(context, own, node_type);
     }
 
     // Builds ast node.
     ast_node_t * lm_lang_service_t::build_ast(ast_context_t & context, lang_ast_build_args_t & args)
     {
         if (__branches.contains(args.node_value))
-            return build_lm_ast(context, args);
+            return build_lm_ast(context, args, __merged);
 
         return __super_t::build_ast(context, args);
     }

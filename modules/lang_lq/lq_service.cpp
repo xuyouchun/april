@@ -22,7 +22,26 @@ namespace X_ROOT_NS::modules::lang_lq {
     // Returns token reader.
     token_reader_t * lq_lang_service_t::create_token_reader(token_reader_context_t & context)
     {
+        // In a file the code is read by the readers of the languages before it (when they are not read at a place): the names that are keywords of lq are marked.
+        if (__merged)
+            return context.new_obj<contextual_keyword_reader_t>(context, __super_t::create_token_reader(context), __keywords);
+
         return context.new_obj<lq_token_reader_t>(context, __keywords);
+    }
+
+    // The service of lq over the services of the languages before it in a file.
+    lang_service_base_t * lq_lang_service_t::create_merged_service(global_context_t & context, lang_service_base_t * base, lang_id_t lang_id)
+    {
+        auto * service = context.new_obj<lq_lang_service_t>(base, lang_id);
+        service->__merged = true;
+
+        return service;
+    }
+
+    // Adds the patterns of lq to the patterns of a file.
+    void lq_lang_service_t::merge_analyze_pattern(global_context_t & context, string_t & pattern)
+    {
+        merge_lq_analyze_pattern(pattern);
     }
 
     // The tokens of lq are keywords: they are not operators, they are seen.
@@ -65,22 +84,37 @@ namespace X_ROOT_NS::modules::lang_lq {
     analyze_node_value_t lq_lang_service_t::get_node_value(global_context_t & context,
                                         const string_t & name, analyze_node_type_t node_type)
     {
-        if (node_type == analyze_node_type_t::branch || node_type == analyze_node_type_t::branch_ref)
+        // In a file the rules and the tokens of the segment of lq have its name before them (owner::name); the names that have no owner are those of the
+        // languages before it, and the names of other owners are not ours.
+        string_t own = name;
+        bool mine = !__merged;
+
+        if (__merged)
         {
-            lq_branch_t branch = find_lq_branch(name);
+            string_t prefix = string_t(lq_owner_name) + _T("::");
+            if (name.compare(0, prefix.length(), prefix) == 0)
+            {
+                own = name.substr(prefix.length());
+                mine = true;
+            }
+        }
+
+        if (mine && (node_type == analyze_node_type_t::branch || node_type == analyze_node_type_t::branch_ref))
+        {
+            lq_branch_t branch = find_lq_branch(own);
             if (branch != lq_branch_t::__unknown__)
                 return (analyze_node_value_t)__branches.value(branch);
         }
 
         // The keywords of a query.
-        if (node_type == analyze_node_type_t::token)
+        if (mine && node_type == analyze_node_type_t::token)
         {
-            lq_token_t token = find_lq_token(name);
+            lq_token_t token = find_lq_token(own);
             if (token != lq_token_t::__unknown__)
                 return (analyze_node_value_t)__range.value(token);
         }
 
-        return __super_t::get_node_value(context, name, node_type);
+        return __super_t::get_node_value(context, own, node_type);
     }
 
     // Detect missing element: the keyword select is what a query that goes on lacks.

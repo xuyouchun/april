@@ -10,7 +10,7 @@ namespace X_ROOT_NS::modules::lang_lm {
     ////////// ////////// ////////// ////////// //////////
 
     // The token reader of lm: the reader of the C family, and the names that are the keywords of lm are marked (the contextual keywords: the
-    // token has the keyword and the name as its values, the analyzer takes the one that fits). It has no probe yet (docs/merged-languages-step7.md).
+    // token has the keyword and the name as its values, the analyzer takes the one that fits). Its probe (a file that has lm) gives the keywords.
     class lm_token_reader_t : public lang_cfamily::cfamily_token_reader_t
     {
         typedef lang_cfamily::cfamily_token_reader_t __super_t;
@@ -28,7 +28,7 @@ namespace X_ROOT_NS::modules::lang_lm {
 
         virtual token_probe_t * probe(const char_t * code, size_t length, const code_file_t * file) override
         {
-            return nullptr;
+            return new_contextual_keyword_probe(__context, __keywords, code, length, file);
         }
 
     private:
@@ -46,6 +46,14 @@ namespace X_ROOT_NS::modules::lang_lm {
 
         // lang_token_read_service_t
         virtual token_reader_t * create_token_reader(token_reader_context_t & context) override;
+
+        // It reads the keywords of lm in a file that has it (the probe of lm_token_reader_t).
+        virtual bool has_own_lexer() override { return true; }
+
+        // The service of lm over the services of the languages before it in a file, and its patterns as a segment of the patterns of the file.
+        virtual lang_service_base_t * create_merged_service(global_context_t & context, lang_service_base_t * base, lang_id_t lang_id) override;
+
+        virtual void merge_analyze_pattern(global_context_t & context, string_t & pattern) override;
 
         // lang_token_property_service_t
         virtual const token_property_t * get_token_property(token_value_t value) override;
@@ -70,6 +78,7 @@ namespace X_ROOT_NS::modules::lang_lm {
         lang_token_range_t          __range;        // The range of the values of the tokens of lm.
         lang_branch_range_t         __branches;     // The range of the values of the branches of lm.
         contextual_keywords_t       __keywords;     // The words that are keywords of lm.
+        bool                        __merged = false;   // Made over the services of other languages, in a file.
     };
 
     ////////// ////////// ////////// ////////// //////////

@@ -16,6 +16,20 @@ namespace X_ROOT_NS::modules::lang_lq {
         return lang_cs::get_embedded_analyze_pattern(__lq_pattern);
     }
 
+    const char_t * const lq_owner_name = _T("lq");
+
+    // Adds the patterns of lq to the patterns of a file that has more languages.
+    void merge_lq_analyze_pattern(string_t & pattern)
+    {
+        string_t rules = __lq_pattern;
+
+        auto root = rules.find(_T("\n$:"));
+        _A(root != string_t::npos);
+        rules.erase(root);
+
+        pattern += string_t(_T("\n%language ")) + lq_owner_name + _T("\n") + rules + _T("\n$+primary: $lq_query ;\n");
+    }
+
     // Returns the branch of lq of the name, or lq_branch_t::__unknown__ when the name is not one of lq.
     lq_branch_t find_lq_branch(const string_t & name)
     {

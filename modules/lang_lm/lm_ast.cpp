@@ -48,7 +48,7 @@ namespace X_ROOT_NS::modules::lang_lm {
 
         public:
             __part_builder_t(ast_context_t & context, lang_ast_build_args_t & args)
-                : __super_t(context, args), __range(context.lang->get_id())
+                : __super_t(context, args), __range(lang_branch_range_t::owner_of((element_value_t)args.node_value))
             { }
 
             // Creates the node.
@@ -92,8 +92,8 @@ namespace X_ROOT_NS::modules::lang_lm {
         class __translator_t : public lang_cs::cs_node_maker_t
         {
         public:
-            __translator_t(ast_context_t & context)
-                : cs_node_maker_t(context), __range(context.lang->get_id()), __branches(context.lang->get_id())
+            __translator_t(ast_context_t & context, lang_id_t lang_id)
+                : cs_node_maker_t(context), __range(lang_id), __branches(lang_id)
             { }
 
             // Fills the node with the calls of the methods for the construct.
@@ -373,7 +373,7 @@ namespace X_ROOT_NS::modules::lang_lm {
         public:
             __construct_builder_t(ast_context_t & context, lang_ast_build_args_t & args)
                 : __super_t(context, args)
-                , __branch((lm_branch_t)lang_branch_range_t(context.lang->get_id()).code(args.node_value))
+                , __branch((lm_branch_t)lang_branch_range_t(lang_branch_range_t::owner_of((element_value_t)args.node_value)).code(args.node_value))
             { }
 
             // Applies token.
@@ -393,7 +393,7 @@ namespace X_ROOT_NS::modules::lang_lm {
             // Build completed.
             virtual void completed(__completed_args_t & args) override
             {
-                __translator_t(__context).translate(__node, __branch, __names, __nodes);
+                __translator_t(__context, lang_branch_range_t::owner_of((element_value_t)__args.node_value)).translate(__node, __branch, __names, __nodes);
             }
 
         private:
@@ -406,13 +406,34 @@ namespace X_ROOT_NS::modules::lang_lm {
     ////////// ////////// ////////// ////////// //////////
 
     // Builds the ast node of a branch of lm.
-    ast_node_t * build_lm_ast(ast_context_t & context, lang_ast_build_args_t & args)
+    ast_node_t * build_lm_ast(ast_context_t & context, lang_ast_build_args_t & args, bool in_file)
     {
-        switch ((lm_branch_t)lang_branch_range_t(context.lang->get_id()).code(args.node_value))
+        // The language is the one that the branch is of (a file that has more languages has a language of its own).
+        lang_id_t lang_id = lang_branch_range_t::owner_of((element_value_t)args.node_value);
+
+        switch ((lm_branch_t)lang_branch_range_t(lang_id).code(args.node_value))
         {
             case lm_branch_t::lm_stage:
             case lm_branch_t::lm_range:
                 return __part_builder_t(context, args).build();
+
+            case lm_branch_t::lm_for:
+            case lm_branch_t::lm_do: {
+
+                ast_node_t * node = __construct_builder_t(context, args).build();
+                if (!in_file)
+                    return node;
+
+                // A statement of the file: the expression is an expression statement.
+                lang_cs::cs_node_maker_t maker(context);
+
+                auto * statement = maker.new_node<expression_st_ast_node_t>();
+                statement->set_child(expression_st_ast_node_t::__expression__, maker.expression(node, node));
+                lang_cs::cs_node_maker_t::at(statement, node);
+                statement->on_commit();
+
+                return statement;
+            }
 
             default:
                 return __construct_builder_t(context, args).build();

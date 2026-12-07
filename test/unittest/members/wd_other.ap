@@ -1,0 +1,17 @@
+import System;
+
+using System;
+using language cv;
+
+class Program
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        Int32 x = 5;
+        Int32 par = 4;
+        Int32 shout = par + 1;
+        Console.WriteLine(shout ~ ~x);
+        Console.WriteLine(par + shout);
+    }
+}

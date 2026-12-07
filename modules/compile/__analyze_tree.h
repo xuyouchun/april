@@ -259,6 +259,11 @@ namespace X_ROOT_NS::modules::compile {
         const __weight_t     weight;                // Weight.
         analyze_branch_node_t * branch = nullptr;   // Owner branch.
 
+        // The language that the node is of, by the order of the patterns of the file: 0 for the common patterns and cs, 1 for the language of the first
+        // %language, and so on. Two rules that read the same code are told apart by the languages first (see __leaf_less): the weights work
+        // between the rules of one language.
+        uint8_t              language_rank = 0;
+
         // Returns this node type.
         __node_type_t this_type() const { return key.type; }
 
@@ -919,8 +924,18 @@ namespace X_ROOT_NS::modules::compile {
         template<typename node_t, typename ... args_t>
         node_t * new_node(args_t && ... args)
         {
-            return new_obj<node_t>(memory, 
+            node_t * node = new_obj<node_t>(memory, 
                     __next_node_index++, std::forward<args_t>(args) ...);
+
+            node->language_rank = __language_rank;
+            return node;
+        }
+
+        // The nodes that are made after it are of the next language (a %language of the patterns).
+        void next_language()
+        {
+            _A(__language_rank < 255);      // 29 languages at most (lang_value_range_t)
+            __language_rank++;
         }
 
         // Creates a new path node.
@@ -989,6 +1004,7 @@ namespace X_ROOT_NS::modules::compile {
 
     private:
         __node_index_t __next_node_index = 0;
+        uint8_t __language_rank = 0;
         al::heap_t<void * []> __heap;
 
         std::map<__node_value_t, analyze_branch_node_t *> __branch_map;

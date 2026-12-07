@@ -33,6 +33,13 @@ $type_name: ;
 # An expression: a + b * c, f(x), a ? b : c, ... (the whole of it, what the languages write where cs has an expression).
 $expression: ;
 
+# A simple expression: the elements of an expression that have no operator between them, joined by dots: a.b(c)[d], f(x).y (what a language takes where it
+# does not want a whole expression: a source of items, `par xs | sum`).
+$simple_expression: ;
+
+# The body of a method or a lambda: a block of statements { ... }, or => an expression ; .
+$body: ;
+
 # A block of statements between braces: { a = 1; f(a); } .
 $block: ;
 

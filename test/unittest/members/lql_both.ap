@@ -1,0 +1,33 @@
+import System;
+
+using System;
+using System.Collections;
+using System.Linq;
+using System.Threading.Loom;
+using language lq;
+using language lm;
+
+class Program
+{
+    static String Join(IEnumerable<Int32> items)
+    {
+        String text = "";
+        foreach (Int32 item in items)
+            text = text + (text == ""? "" : ",") + item;
+
+        return text;
+    }
+
+    [EntryPoint]
+    public static void Main()
+    {
+        Int32[] xs = new Int32[] { 5, 1, 4, 2, 3 };
+
+        Console.WriteLine(Join(from x in xs where x > 2 orderby x select x));
+        Console.WriteLine(par xs | map (x => x * 3) | sum);
+
+        // A query of lq in a stage of lm, and the other way.
+        Console.WriteLine(par xs | map (x => (from y in xs where y <= x select y).Count()) | sum);
+        Console.WriteLine(Join(from x in xs where x > (par xs | min) select x * 10));
+    }
+}

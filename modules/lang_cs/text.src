@@ -127,6 +127,9 @@ $+postfix_operator: \+\+ | -- ;
 # Expression, such as a + b * c: the alternative of the public rule $expression (other languages can name it).
 $+expression: $_expression ;
 
+# Simple expression: the alternative of the public rule $simple_expression.
+$+simple_expression: $_single_expression ;
+
 # Block of statements: { ... } . The alternative of the public rule $block.
 $+block: $statement_group_st ;
 
@@ -299,6 +302,9 @@ $attributes: ($attribute | $_attribute_group) * ;
 # itself when the method returns nothing): int GetValue() => 10; , get => value; .
 $method_body: { $statement* } | => ref? $expression \; | => throw $expression \; ;
 
+# The alternative of the public rule $body.
+$+body: $method_body ;
+
 # Operators.
 $_operator:
     \+  | -   | \*  | /   | %
@@ -409,10 +415,10 @@ $statements: $statement * ;
 # A label of a case: a constant (case 1:), a declaration of a type pattern (case String s:), and the condition that goes with
 # them (case 1 when a > b:, case String s when s.Length > 0:).
 # The labels of a case: a label that follows another one is one of them (case 1: case 2: ..), not the start of a case that
-# has no statements: its words have a weight.
+# has no statements.
 $case:
     (case ($declaration_exp | $expression) (when when:$expression)? | default) \:
-    ((!:case ($declaration_exp | $expression) (when when:$expression)? | !:default) \:)*
+    ((case ($declaration_exp | $expression) (when when:$expression)? | default) \:)*
         $statements
 ;
 
@@ -457,7 +463,7 @@ $deconstruct_st: $tuple_args = $expression \; ;
 $deconstruct_var_st: var \( name (, name)+ \) = $expression \; ;
 
 # Deconstruction that assigns variables: (a, b) = (b, a); .
-$deconstruct_assign_st: !:\( name (, name)+ \) = $expression \; ;
+$deconstruct_assign_st: \( name (, name)+ \) = $expression \; ;
 
 # Expression statement: a = b + c;
 $expression_st: $expression \; ;

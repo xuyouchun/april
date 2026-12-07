@@ -1,0 +1,18 @@
+import System;
+
+using System;
+using language cg;
+
+class Program
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        Int32 get = 3;
+        Int32 where = 4;
+        Int32 x = 5;
+        Console.WriteLine(get + where);
+        Console.WriteLine(get ~ ~ ~ ~ x);
+        Console.WriteLine(where ~ ~ ~ ~ ~ x);
+    }
+}

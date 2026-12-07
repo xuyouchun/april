@@ -104,6 +104,8 @@ public abstract class Language
     public abstract String GetPattern();
 
     // The lexicon of the language: how its code is split in tokens. The default is the lexer of C#.
+    // A language that keeps the lexer of C# can say its keywords, the words that are names in the code that has not the language and keywords where its
+    // patterns ask them: "base csharp\nwords shout, par ;". A name that is not a token of C# and not one of the words is an error in the pattern.
     public virtual String GetLexicon() => "base csharp";
 
     // Translates the tree of a block to the C# text that takes its place (an expression or statements, as the pattern says). An error of the

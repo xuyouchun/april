@@ -1,0 +1,14 @@
+import System;
+
+using System;
+using language wa;
+
+class Program
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        Int32 y;
+        Console.WriteLine("end");
+    }
+}

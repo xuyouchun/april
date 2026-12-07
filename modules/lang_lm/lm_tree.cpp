@@ -15,6 +15,21 @@ namespace X_ROOT_NS::modules::lang_lm {
         return lang_cs::get_embedded_analyze_pattern(__lm_pattern);
     }
 
+    const char_t * const lm_owner_name = _T("lm");
+
+    // Adds the patterns of lm to the patterns of a file that has more languages.
+    void merge_lm_analyze_pattern(string_t & pattern)
+    {
+        string_t rules = __lm_pattern;
+
+        auto root = rules.find(_T("\n$:"));
+        _A(root != string_t::npos);
+        rules.erase(root);
+
+        pattern += string_t(_T("\n%language ")) + lm_owner_name + _T("\n") + rules
+                 + _T("\n$+primary: $lm_query | $lm_spawn | $lm_join ;\n$+statement: $lm_for | $lm_do ;\n");
+    }
+
     // Returns the branch of lm of the name, or lm_branch_t::__unknown__ when the name is not one of lm.
     lm_branch_t find_lm_branch(const string_t & name)
     {

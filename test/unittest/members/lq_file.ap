@@ -1,0 +1,34 @@
+import System;
+
+using System;
+using System.Collections;
+using System.Linq;
+using language lq;
+
+class Program
+{
+    static String Join(IEnumerable<Int32> items)
+    {
+        String text = "";
+        foreach (Int32 item in items)
+            text = text + (text == ""? "" : ",") + item;
+
+        return text;
+    }
+
+    [EntryPoint]
+    public static void Main()
+    {
+        Int32[] xs = new Int32[] { 5, 1, 4, 2, 3 };
+
+        // The words of lq are names in the code of the file.
+        Int32 select = 100;
+        Int32 group = 3;
+        Int32 orderby = select + group;
+
+        Console.WriteLine(Join(from x in xs where x > 2 select x));
+        Console.WriteLine(Join(from x in xs orderby x descending select x * group));
+        Console.WriteLine((from x in xs where x > select select x).Count() + orderby);
+        Console.WriteLine(Join(from x in xs from y in xs where x + y == 4 select x * 10 + y));
+    }
+}

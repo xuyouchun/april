@@ -1,0 +1,24 @@
+import System;
+
+using System;
+using System.Collections;
+using System.Linq;
+using language c;
+using language lq;
+using language cw;
+
+class Program
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        Int32[] xs = new Int32[] { 5, 1, 4, 2, 3 };
+        Int32 shout = 9;
+        Int32 x1 = 4;
+        Int32* p = &x1;
+
+        Console.WriteLine((from x in xs where x > 2 select x).Count() + *p);
+        Console.WriteLine(shout ~ x1);
+        Console.WriteLine(shout);
+    }
+}

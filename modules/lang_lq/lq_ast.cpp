@@ -48,7 +48,7 @@ namespace X_ROOT_NS::modules::lang_lq {
 
         public:
             __clause_builder_t(ast_context_t & context, lang_ast_build_args_t & args)
-                : __super_t(context, args), __range(context.lang->get_id())
+                : __super_t(context, args), __range(lang_branch_range_t::owner_of((element_value_t)args.node_value))
             { }
 
             // Creates the node.
@@ -105,8 +105,8 @@ namespace X_ROOT_NS::modules::lang_lq {
         class __translator_t : public lang_cs::cs_node_maker_t
         {
         public:
-            __translator_t(ast_context_t & context)
-                : cs_node_maker_t(context), __branches(context.lang->get_id()) { }
+            __translator_t(ast_context_t & context, lang_id_t lang_id)
+                : cs_node_maker_t(context), __branches(lang_id) { }
 
             // Fills the node with the calls of the methods for the clauses.
             void translate(__single_t * result, const std::vector<ast_node_t *> & parts)
@@ -438,7 +438,7 @@ namespace X_ROOT_NS::modules::lang_lq {
             // Build completed.
             virtual void completed(__completed_args_t & args) override
             {
-                __translator_t(__context).translate(__node, __parts);
+                __translator_t(__context, lang_branch_range_t::owner_of((element_value_t)__args.node_value)).translate(__node, __parts);
             }
 
         private:
@@ -451,7 +451,10 @@ namespace X_ROOT_NS::modules::lang_lq {
     // Builds the ast node of a branch of lq.
     ast_node_t * build_lq_ast(ast_context_t & context, lang_ast_build_args_t & args)
     {
-        if (args.node_value == lang_branch_range_t(context.lang->get_id()).value(lq_branch_t::lq_query))
+        // The language is the one that the branch is of (a file that has more languages has a language of its own).
+        lang_id_t lang_id = lang_branch_range_t::owner_of((element_value_t)args.node_value);
+
+        if (args.node_value == lang_branch_range_t(lang_id).value(lq_branch_t::lq_query))
             return __query_builder_t(context, args).build();
 
         return __clause_builder_t(context, args).build();

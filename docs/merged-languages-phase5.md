@@ -106,7 +106,17 @@ Errors: if pass 1 has errors they are the errors of the file (the syntax errors 
 
 ### 4.7 Priorities and conflicts
 
-The order of `using language` (cs is first): the pattern of the member is after the one of cs, so on the same code the leaf of cs wins (the same weight, the node that is first in the text), a member can win by `!` weights as c does. Two members that match the same code: the earlier one. A conflict that is not decided (the same weight and the same place) stays "ambiguous syntax", as now. The warning "this code is read by cs, not by pw" is not in this phase.
+**The rule (2026-12-07).** The order of `using language` is the order of the languages (cs is first, the common patterns are cs's). When two rules read the same code, the leaves that they make are compared as follows (`__leaf_less`, `analyze_tree.cpp`):
+
+1. The rules that the two leaves matched are listed from the first one, and the **first pair that is different** is taken. If the two rules are **of two different languages**, the language that is before wins, **whatever the weights are** (`!:token`). This is what makes cs win over a member on the same code, and a member over a later member: it is told by the rank of the language of the node (`analyze_node_t::language_rank`: 0 for the common patterns and cs, 1 for the first `%language` of the pattern of the file, 2 for the next one; the builder counts the `%language` lines), not by the place of the rule in the text.
+2. If the two rules are of **the same language**, the weights decide (the leaf that has the greater sum wins), and when they are equal, the rule that is first in the text (the index of the node). So a weight works between the rules of one language only: cs has three of them today (`!:>` of the generic arguments, `!:=` of the initializers of `new` and `with`), a member can have its own, and none of them can make a language win over an earlier one.
+3. The weights are looked at only when the sums are different: the code that has no weight (and a file that has one language) is compared as before.
+
+Two members that match the same code: the earlier one. A conflict that is not decided (the same weight and the same place) stays "ambiguous syntax", as now. A form of a member that is a subset of the syntax of cs (`word name ;`: the declaration of cs reads it too) is never taken: the author of a language chooses a form that cs does not have (`^ name ;`, a punctuator of its own). The warning "this code is read by cs, not by pw" is not in this phase.
+
+What the position of a rule in the text means: the leaves are compared by the rules that they matched, from the first one, by the **position of the definition** of each rule (not by the order of the alternatives of a rule: moving `$defination_st` before `$expression_st` in `$+statement` changes nothing), so it is a rule that depends on where each rule is written in the pattern. A weight is the explicit way to say the other thing inside a language. (`c` has no weights: its pattern uses none.)
+
+Test: `members/lib_wt.cs`, `wt_cross.ap` (a rule of a member that has a weight and reads `Int32 y;` does not win over the declaration of cs: the output has no line of the member), `wt_inner.ap` (two rules of one member read `^a;`, the one that has the weight is taken).
 
 ## 5. The steps (each one has a test and is useful alone)
 
