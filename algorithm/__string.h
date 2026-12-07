@@ -675,17 +675,29 @@ namespace X_ROOT_NS::algorithm {
 
         tspool_t() { }
 
-        // Puts a string into the pool, and returns a string id.
+        // Puts a string into the pool, and returns a string id. Threads can put strings at the same time (concurrent_mode): the same string has
+        // the same id in all of them, the pool is made of shards by the hash of the string, each one has its lock.
         sid_t to_sid(const __string_t & s)
         {
-            auto r = __string_set.insert(s);
+            __shard_t & shard = __shards[std::hash<__string_t>()(s) % __shard_count];
+            concurrent_lock_t<std::mutex> lock(shard.mutex);
+
+            auto r = shard.strings.insert(s);
             return sid_t(&(*r.first));
         }
 
         X_TO_STRING_IMPL(_T("tspool_t"))
 
     private:
-        std::set<__string_t> __string_set;
+        static const size_t __shard_count = 16;
+
+        struct __shard_t
+        {
+            std::mutex              mutex;
+            std::set<__string_t>    strings;
+        };
+
+        __shard_t __shards[__shard_count];
     };
 
     typedef tsid_t<char_t>   sid_t;

@@ -586,9 +586,6 @@ namespace X_ROOT_NS::modules::lang_cs {
     ////////// ////////// ////////// ////////// //////////
     // deconstruct_st
 
-    // The number of the hidden variables that hold the tuples.
-    static int __deconstruct_counter = 0;
-
     __ApplyToken(deconstruct_st, token, args)
     {
         if (__first == nullptr)
@@ -680,7 +677,7 @@ namespace X_ROOT_NS::modules::lang_cs {
     {
         _A(__args != nullptr && __value != nullptr);
 
-        name_t tuple_name = this->__to_name(_F(_T("__tuple%1%"), ++__deconstruct_counter));
+        name_t tuple_name = this->__to_name(_F(_T("__tuple%1%"), this->__context.compile_context.next_serial(compile_context_t::serial_t::deconstruct)));
 
         // The tuple: var __tupleN = value;
         auto * uncertain = this->template __new_ast<uncertain_type_name_ast_node_t>();
@@ -791,7 +788,7 @@ namespace X_ROOT_NS::modules::lang_cs {
     {
         _A(!__names.empty() && __value != nullptr);
 
-        name_t tuple_name = this->__to_name(_F(_T("__tuple%1%"), ++__deconstruct_counter));
+        name_t tuple_name = this->__to_name(_F(_T("__tuple%1%"), this->__context.compile_context.next_serial(compile_context_t::serial_t::deconstruct)));
         __VarDeconstruct(&*__This, __names, __value, __first, tuple_name);
     }
 
@@ -820,7 +817,7 @@ namespace X_ROOT_NS::modules::lang_cs {
 
         typedef _single_expression_ast_node_t __single_t;
 
-        name_t tuple_name = this->__to_name(_F(_T("__tuple%1%"), ++__deconstruct_counter));
+        name_t tuple_name = this->__to_name(_F(_T("__tuple%1%"), this->__context.compile_context.next_serial(compile_context_t::serial_t::deconstruct)));
 
         auto token_of = [&](cs_token_value_t value) {
             return this->template __new_obj<token_t>((token_value_t)value,
@@ -2518,9 +2515,8 @@ namespace X_ROOT_NS::modules::lang_cs {
 
         typedef _single_expression_ast_node_t __single_t;
 
-        static int __foreach_counter = 0;
-        name_t item_name = this->__to_name(_F(_T("__foreach_item%1%"), ++__foreach_counter));
-        name_t tuple_name = this->__to_name(_F(_T("__tuple%1%"), ++__deconstruct_counter));
+        name_t item_name = this->__to_name(_F(_T("__foreach_item%1%"), this->__context.compile_context.next_serial(compile_context_t::serial_t::foreach)));
+        name_t tuple_name = this->__to_name(_F(_T("__tuple%1%"), this->__context.compile_context.next_serial(compile_context_t::serial_t::deconstruct)));
 
         // The variable of the item: var __item.
         auto * uncertain = this->template __new_ast<uncertain_type_name_ast_node_t>();

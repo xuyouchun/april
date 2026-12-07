@@ -427,10 +427,12 @@ namespace X_ROOT_NS::modules::compile {
         // Loads file from specified path.
         // `languages` are the names of the languages that the project of the file says (`using language` of the project): the languages of the file
         // are those, and the ones that the head of the file says. A file that has more than cs has the language that is merged of them.
+        // `preloaded` is the text of the file when it was read already (the files are read by many threads): it is moved from.
         static file_t * load(global_context_t & global_context,
                 memory_t * memory, const lib::path_t & path,
                 const char_t * lang = nullptr, const char_t * name = nullptr,
-                const std::vector<string_t> & languages = std::vector<string_t>());
+                const std::vector<string_t> & languages = std::vector<string_t>(),
+                string_t * preloaded = nullptr);
 
         // Returns source code.
         const char_t * source_code() const;
@@ -1500,6 +1502,30 @@ namespace X_ROOT_NS::modules::compile {
     ////////// ////////// ////////// ////////// //////////
 
     class analyzer_t;
+    class global_context_t;
+
+    // The analyzers of the languages. The tree of an analyzer grows while it analyzes (the nodes of the paths are made when a code goes through them
+    // first), so an analyzer is used by one thread at a time: a thread takes one (a free one, or a new one if all are in use), and gives it back
+    // when it has done the code of a file. The analyzers that were used are kept for the next files: they have the paths that were made.
+    class analyzer_pool_t : public object_t, public no_copy_ctor_t
+    {
+    public:
+        ~analyzer_pool_t();
+
+        // Takes an analyzer of a language.
+        analyzer_t * acquire(global_context_t & global_context, lang_id_t lang_id);
+
+        // Gives an analyzer back.
+        void release(lang_id_t lang_id, analyzer_t * analyzer);
+
+        X_TO_STRING_IMPL(_T("analyzer_pool_t"))
+
+    private:
+        std::mutex                                      __mutex;
+        std::map<lang_id_t, std::vector<analyzer_t *>>  __idle;
+        std::map<lang_id_t, string_t>                   __patterns;     // The patterns of the languages (they are the same for all the analyzers).
+        std::vector<analyzer_t *>                       __all;
+    };
 
     // The names of the languages that a file chooses with `using lang xx = Full.Name;`: the names of the language that the directive gives are
     // `xx` only (the full name stays), and the other names of it (its name, its aliases) are not names of it in the file.
@@ -1547,6 +1573,9 @@ namespace X_ROOT_NS::modules::compile {
             return memory_t::new_obj<t>(&__heap, std::forward<args_t>(args) ...);
         }
 
+        // The analyzers of the languages.
+        analyzer_pool_t analyzer_pool;
+
         // Lanaguage factory.
         lang_factory_t * const lang_factory;
 
@@ -1554,7 +1583,7 @@ namespace X_ROOT_NS::modules::compile {
         // Auto creates if not exists.
         void * from_cache(lang_id_t lang_id, int32_t key, std::function<void *()> load_func)
         {
-            // TODO: thread safe
+            al::concurrent_lock_t<std::recursive_mutex> lock(__cache_lock);
             return al::map_get(__cache, __cache_key_t(lang_id, key), load_func);
         }
 
@@ -1589,6 +1618,8 @@ namespace X_ROOT_NS::modules::compile {
 
     private:
         std::map<lang_id_t, lang_t *> __lang_map;
+        std::recursive_mutex __lang_lock;
+        std::recursive_mutex __cache_lock;
 
         std::map<std::vector<lang_id_t>, lang_id_t> __merged_ids;       // The languages that are merged of languages.
         std::map<lang_id_t, std::vector<lang_id_t>> __merged_members;
@@ -1601,6 +1632,26 @@ namespace X_ROOT_NS::modules::compile {
         std::map<__cache_key_t, void *> __cache;
 
         al::xheap_t __heap;
+    };
+
+    // An analyzer of a language that a thread has taken from the pool; it is given back when the lease ends.
+    class analyzer_lease_t : public no_copy_ctor_t
+    {
+    public:
+        analyzer_lease_t(global_context_t & global_context, lang_id_t lang_id)
+            : __pool(global_context.analyzer_pool), __lang_id(lang_id)
+            , __analyzer(global_context.analyzer_pool.acquire(global_context, lang_id))
+        { }
+
+        ~analyzer_lease_t() { __pool.release(__lang_id, __analyzer); }
+
+        analyzer_t * get() const { return __analyzer; }
+        analyzer_t * operator -> () const { return __analyzer; }
+
+    private:
+        analyzer_pool_t &   __pool;
+        lang_id_t           __lang_id;
+        analyzer_t *        __analyzer;
     };
 
     ////////// ////////// ////////// ////////// //////////
@@ -1727,6 +1778,12 @@ namespace X_ROOT_NS::modules::compile {
             __logs.push_back(log);
         }
 
+        // Appends the logs of others.
+        void append(const compile_logs_t & other)
+        {
+            __logs.insert(__logs.end(), other.__logs.begin(), other.__logs.end());
+        }
+
         X_TO_STRING_IMPL(_T("compile_logs_t"))
 
     private:
@@ -1749,6 +1806,38 @@ namespace X_ROOT_NS::modules::compile {
         compile_context_t(global_context_t & global_context, assembly_writer_t * writer)
             : global_context(global_context), __writer(writer), __heap(_T("compile_context"))
         { }
+
+        // The context of the work on a file: its objects are in a heap of its own, its logs and its error count are its own (the work on many files is
+        // done by many threads), until the parent merges it (merge_child): what it logs after that goes to the parent.
+        struct child_tag_t { };
+
+        compile_context_t(compile_context_t & parent, child_tag_t)
+            : global_context(parent.global_context), __writer(parent.__writer), __heap(_T("compile_context.file"))
+        { }
+
+        // Makes a child of this context (the heap of this context has it).
+        compile_context_t * new_child()
+        {
+            return new_obj<compile_context_t>(*this, child_tag_t());
+        }
+
+        // Merges a child: its logs follow those of this context, its errors are counted here, and the child goes on to log to this context.
+        void merge_child(compile_context_t * child)
+        {
+            _A(child != nullptr && child->__merged_to == nullptr);
+
+            logs.append(child->logs);
+            __error_count += child->__error_count;
+            child->__merged_to = this;
+        }
+
+        // The numbers for the names that the compiler makes (__foreach_item3): each file counts its own, the names are of the locals of a method.
+        enum class serial_t { deconstruct, foreach, discard, using_, __count__ };
+
+        int next_serial(serial_t kind)
+        {
+            return ++__serials[(size_t)kind];
+        }
 
         // Creates a new object.
         template<typename obj_t, typename ... args_t>
@@ -1791,6 +1880,12 @@ namespace X_ROOT_NS::modules::compile {
         void log(lang_t * lang, code_element_t * element, __log_level_t level,
                     const string_t & name, int code, const string_t & message)
         {
+            if (__merged_to != nullptr)
+            {
+                __merged_to->log(lang, element, level, name, code, message);
+                return;
+            }
+
             logs.append(new_obj<compile_log_t>(lang, element, level, name, code, message));
 
             if (level == __log_level_t::error)
@@ -1809,7 +1904,7 @@ namespace X_ROOT_NS::modules::compile {
         // Returns error counts.
         size_t error_count() const
         {
-            return __error_count;
+            return __merged_to != nullptr? __merged_to->error_count() : __error_count;
         }
 
         // Creates output stream of project.
@@ -1822,6 +1917,8 @@ namespace X_ROOT_NS::modules::compile {
         al::xheap_t __heap;
         size_t __error_count = 0;
         assembly_writer_t * __writer;
+        compile_context_t * __merged_to = nullptr;
+        int __serials[(size_t)serial_t::__count__] = { 0 };
     };
 
     ////////// ////////// ////////// ////////// //////////
@@ -1873,6 +1970,31 @@ namespace X_ROOT_NS::modules::compile {
     };
 
     diagnostics_settings_t & diagnostics_settings();
+
+    // The text of the diagnostics that a thread told while a capture was open in it (the files are read by many threads: the diagnostics of each
+    // file are written after, in the order of the files).
+    class diagnostics_buffer_t
+    {
+    public:
+        // Writes what was kept to the output of the diagnostics.
+        void flush();
+
+        std::wostringstream text;
+    };
+
+    // While it lives, the diagnostics that the thread tells are kept in the buffer, they are not written.
+    class diagnostics_capture_t
+    {
+    public:
+        explicit diagnostics_capture_t(diagnostics_buffer_t & buffer);
+        ~diagnostics_capture_t();
+
+        diagnostics_capture_t(const diagnostics_capture_t &) = delete;
+        diagnostics_capture_t & operator = (const diagnostics_capture_t &) = delete;
+
+    private:
+        diagnostics_buffer_t * __previous;
+    };
 
     // A logger for outputing to console.
     class console_logger_t : public logger_t
@@ -1946,7 +2068,7 @@ namespace X_ROOT_NS::modules::compile {
         operator compile_context_t & () { return compile_context; }
         operator global_context_t & ()  { return compile_context.global_context; }
 
-        memory_t * get_memory() { return compile_context.global_context.get_memory(); }
+        memory_t * get_memory() { return compile_context.get_memory(); }
 
         X_TO_STRING_IMPL(_T("ast_context_t"))
 
@@ -2052,11 +2174,12 @@ namespace X_ROOT_NS::modules::compile {
         class __assembly_t;
         class __building_context_t;
 
-        // Builds project.
-        ast_project_t * __build_project(compile_context_t & context, project_t * project);
+        // Builds the ast nodes of the files (in parallel when there are many, and the code of them is large).
+        void __build_files(compile_context_t & context, const std::vector<file_t *> & files, std::vector<ast_node_t *> & roots);
 
-        // Builds file.
-        ast_file_t    * __build_file(compile_context_t & context, file_t * file);
+        // Builds project: `roots` are the ast nodes of the files (from `first`).
+        ast_project_t * __build_project(compile_context_t & context, project_t * project,
+                                                    const std::vector<ast_node_t *> & roots, size_t first);
 
         // Compiles project.
         __assembly_t * __compile_project(__building_context_t & bctx, compile_context_t & context,

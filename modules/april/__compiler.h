@@ -29,6 +29,9 @@ namespace X_ROOT_NS::modules::april {
         // Adds file to current project.
         void add_file(const lib::path_t & file, const string_t & name = _T(""));
 
+        // Adds files to current project (the paths, and the names): they are read by many threads.
+        void add_files(const std::vector<std::pair<lib::path_t, string_t>> & items);
+
         // Sets the languages of the files that are added to the current project (`using language` of the project): they are the languages of
         // each file of cs, after them are those that the file says.
         void set_project_languages(const std::vector<string_t> & languages) { __project_languages = languages; }

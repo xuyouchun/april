@@ -419,6 +419,10 @@ namespace X_ROOT_NS::algorithm {
         // Deallocator
         virtual ~xheap_t() override;
 
+        // Makes the heap one that threads share: while they work on the same objects (concurrent_mode) the allocations take a lock. A heap that one
+        // thread uses (the one of a file) does not need it.
+        void set_thread_safe(bool value = true) { __thread_safe = value; }
+
         X_TO_STRING
 
     private:
@@ -447,6 +451,10 @@ namespace X_ROOT_NS::algorithm {
 
         const string_t __name;
         bool __disable_deallocate = false;
+        bool __thread_safe = false;
+        std::mutex __mutex;
+
+        void * __alloc(size_t size, memory_flag_t flag);
     };
 
     ////////// ////////// ////////// ////////// //////////

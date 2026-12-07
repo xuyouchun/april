@@ -1522,7 +1522,7 @@ namespace X_ROOT_NS::modules::compile {
         void append_stacks(__path_node_stacks_t * stacks);
 
         // Returns the counter.
-        static size_t counter() { return __counter; }
+        static size_t counter() { return __counter.load(std::memory_order_relaxed); }
 
         X_TO_STRING_IMPL(_T("analyze_path_node_t"))
 
@@ -1543,7 +1543,7 @@ namespace X_ROOT_NS::modules::compile {
             __stacks_map_t * __stacks_map;
         };
 
-        static size_t __counter;
+        static std::atomic<size_t> __counter;
 
         // Build stacks.
         __path_node_stacks_t * __build_stacks(analyze_path_node_t * src,
@@ -2651,13 +2651,16 @@ namespace X_ROOT_NS::modules::compile {
     {
     public:
 
-        // Constructor.
-        analyzer_t(lang_t * lang, analyze_tree_t * tree, bool flag_start = false)
-            : __tree(tree), __lang(lang), __flag_start(flag_start)
+        // Constructor. The tree is made by build(): it lives in the heap of the analyzer, that is not the one of other analyzers (the tree grows
+        // while it analyzes, the analyzers are not shared by threads: analyzer_pool_t).
+        explicit analyzer_t(lang_t * lang)
+            : __lang(lang), __heap(_T("analyzer"))
         {
             _A(lang != nullptr);
-            _A(tree != nullptr);
         }
+
+        // Makes the tree of the pattern.
+        void build(global_context_t & global_context, const string_t & pattern);
 
         // Analyze with reader.
         analyzer_result_t analyze(ast_context_t & ast_context, analyzer_element_reader_t * reader);
@@ -2673,9 +2676,10 @@ namespace X_ROOT_NS::modules::compile {
         X_TO_STRING_IMPL(_T("analyzer_t"))
 
     private:
-        analyze_tree_t * __tree;
+        analyze_tree_t * __tree = nullptr;
         lang_t * __lang;
-        bool __flag_start;
+        bool __flag_start = false;
+        al::xheap_t __heap;
     };
 
     ////////// ////////// ////////// ////////// //////////

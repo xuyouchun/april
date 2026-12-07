@@ -24,6 +24,18 @@ namespace X_ROOT_NS::algorithm {
     // Allocates memory with specified size. ( memory_t::alloc )
     void * xheap_t::alloc(size_t size, memory_flag_t flag)
     {
+        if (__thread_safe && concurrent_mode())
+        {
+            std::lock_guard<std::mutex> lock(__mutex);
+            return __alloc(size, flag);
+        }
+
+        return __alloc(size, flag);
+    }
+
+    // Allocates memory.
+    void * xheap_t::__alloc(size_t size, memory_flag_t flag)
+    {
         size_t new_size = _alignf(size);
         if (new_size > __large_object_size)
         {

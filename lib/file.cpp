@@ -113,7 +113,7 @@ namespace X_ROOT_NS::lib {
     >
     s_t __read_all(istream_t & stream)
     {
-        c_t buffer[1024];
+        c_t buffer[16384];
         size_t size;
         s_t ret_s;
 

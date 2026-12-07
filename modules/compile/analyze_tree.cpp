@@ -2368,7 +2368,7 @@ namespace X_ROOT_NS::modules::compile {
     ////////// ////////// ////////// ////////// //////////
     // analyze_path_node_t
 
-    size_t analyze_path_node_t::__counter = 0;
+    std::atomic<size_t> analyze_path_node_t::__counter(0);
 
     // Returns stacks of specified path node.
     __AlwaysInline const __path_node_stacks_t * analyze_path_node_t::stacks_of(
@@ -3668,21 +3668,59 @@ namespace X_ROOT_NS::modules::compile {
             if ((v2) < (v1)) return false;                                              \
         } while (0)
 
+    // The raise actions of two leaves, newest first, without those that the two have in common. A leaf takes the list of actions of the stack node
+    // that it grows from, and puts its own actions before them: the lists of leaves that come from the same place are the same objects at their ends
+    // (the old actions), and these are equal in any comparison of the two leaves. A comparison goes only over the actions that differ (the lists of a
+    // code that has a long list of elements, an array of numbers, have thousands of actions: comparing all of them at each token made the time of the
+    // parse the square of the length of the list). The lists are on the stack, an allocation in a comparison is paid by the threads that wait for each
+    // other for the heap.
+    template<size_t n>
+    static void __list_own_actions(__stack_node_t * leaf1, __stack_node_t * leaf2,
+                al::svector_t<__stack_node_raise_matched_event_action_t *, n> & own1,
+                al::svector_t<__stack_node_raise_matched_event_action_t *, n> & own2)
+    {
+        typedef __stack_node_raise_matched_event_action_t action_t;
+
+        __stack_node_action_t * action1 = (*leaf1)->action, * action2 = (*leaf2)->action;
+
+        size_t length1 = 0, length2 = 0;
+        for (__stack_node_action_t * a = action1; a != nullptr; a = a->next)
+            length1++;
+
+        for (__stack_node_action_t * a = action2; a != nullptr; a = a->next)
+            length2++;
+
+        auto take = [](__stack_node_action_t * action, al::svector_t<action_t *, n> & own) {
+            if (action->action_type() == __stack_node_action_type_t::raise_matched_event)
+                own.push_back((action_t *)action);
+        };
+
+        // The lists are made equal in length, then they go on together until they are the same object: that is where the old actions are.
+        for (; length1 > length2; length1--, action1 = action1->next)
+            take(action1, own1);
+
+        for (; length2 > length1; length2--, action2 = action2->next)
+            take(action2, own2);
+
+        for (; action1 != action2; action1 = action1->next, action2 = action2->next)
+        {
+            take(action1, own1);
+            take(action2, own2);
+        }
+    }
+
     // Compares the languages of two leaves at the first rule that they do not share: the rules that the leaves matched are listed from the first one, and the
     // first pair that is different tells it. -1: the first leaf is of the earlier language, 1: the second one, 0: the same language (or nothing tells them apart).
     static int __languages_order(__stack_node_t * leaf1, __stack_node_t * leaf2)
     {
         typedef __stack_node_raise_matched_event_action_t action_t;
 
-        al::svector_t<action_t *, 8> actions1 = { nullptr }, actions2 = { nullptr };
-        __list_match_actions(leaf1, std::back_inserter(actions1));
-        __list_match_actions(leaf2, std::back_inserter(actions2));
+        al::svector_t<action_t *, 32> own1, own2;
+        __list_own_actions(leaf1, leaf2, own1, own2);
 
-        for (action_t ** p_action1 = actions1.end() - 1, ** p_action2 = actions2.end() - 1; ; --p_action1, --p_action2)
+        for (size_t k1 = own1.size(), k2 = own2.size(); k1 > 0 && k2 > 0; )
         {
-            action_t * action1 = *p_action1, * action2 = *p_action2;
-            if (action1 == nullptr || action2 == nullptr)
-                return 0;
+            action_t * action1 = own1.begin()[--k1], * action2 = own2.begin()[--k2];
 
             if (action1->begin_node->index == action2->begin_node->index)
                 continue;
@@ -3690,10 +3728,12 @@ namespace X_ROOT_NS::modules::compile {
             int rank1 = action1->begin_node->language_rank, rank2 = action2->begin_node->language_rank;
             return rank1 < rank2? -1 : rank1 > rank2? 1 : 0;
         }
+
+        return 0;
     }
 
     // Set when two leaves are ordered by their serial: nothing else tells them apart.
-    static bool __leaf_tie_by_serial = false;
+    static thread_local bool __leaf_tie_by_serial = false;
 
     // Returns whether a leaf is less than another leaf.
     __AlwaysInline static bool __leaf_less(__stack_node_t * leaf1, __stack_node_t * leaf2)
@@ -3720,14 +3760,14 @@ namespace X_ROOT_NS::modules::compile {
 
         // branch node index.
         {
-            al::svector_t<action_t *, 8> actions1 = { nullptr }, actions2 = { nullptr };
-            __list_match_actions(leaf1, std::back_inserter(actions1));
-            __list_match_actions(leaf2, std::back_inserter(actions2));
+            al::svector_t<action_t *, 32> own1, own2;
+            __list_own_actions(leaf1, leaf2, own1, own2);
 
-            for (action_t ** p_action1 = actions1.end() - 1, ** p_action2 = actions2.end() - 1;
-                ; --p_action1, --p_action2)
+            for (size_t k1 = own1.size(), k2 = own2.size(); ; )
             {
-                action_t * action1 = *p_action1, * action2 = *p_action2;
+                action_t * action1 = k1 > 0? own1.begin()[--k1] : nullptr;
+                action_t * action2 = k2 > 0? own2.begin()[--k2] : nullptr;
+
                 if (action1 == nullptr)
                 {
                     if (action2 != nullptr)
@@ -3741,9 +3781,6 @@ namespace X_ROOT_NS::modules::compile {
 
                 __node_index_t index1 = action1->begin_node->index;
                 __node_index_t index2 = action2->begin_node->index;;
-
-                // _P(_T("action1:"), action1, index1);
-                // _P(_T("action2:"), action2, index2);
 
                 __LessReturn(index1, index2);
             }
@@ -4619,9 +4656,6 @@ namespace X_ROOT_NS::modules::compile {
         return read_code_end();
     }
 
-    // Returns the analyzer of the language.
-    analyzer_t * __get_analyzer(global_context_t & global_context, lang_id_t lang_id);
-
     // Logs an error of the code of an embedded language, at the flag that starts it.
     static void __log_embedded_error(compile_context_t & compile_context, lang_id_t lang_id,
             compile_log_code_t code, const string_t & argument, const char_t * s, size_t length,
@@ -4694,7 +4728,8 @@ namespace X_ROOT_NS::modules::compile {
         compile_context_t & compile_context = __context.compile_context;
         global_context_t & global_context = compile_context.global_context;
 
-        analyzer_t * analyzer = __get_analyzer(global_context, lang_id);
+        analyzer_lease_t lease(global_context, lang_id);
+        analyzer_t * analyzer = lease.get();
 
         // Where the code ends.
         size_t length = 0;
@@ -6133,31 +6168,70 @@ namespace X_ROOT_NS::modules::compile {
 
     ////////// ////////// ////////// ////////// //////////
 
-    // Creates analyzer of language.
-    analyzer_t * __create_analyzer(global_context_t & global_context, lang_id_t lang_id)
+    // Makes the tree of the pattern.
+    void analyzer_t::build(global_context_t & global_context, const string_t & pattern)
     {
-        lang_t * lang = global_context.lang_of(lang_id);
-        lang_service_helper_t h(lang);
-        const string_t pattern = h.get_analyze_pattern(global_context);
+        lang_service_helper_t h(__lang);
 
         typedef __analyze_tree_builder_provider_t provider_t;
-        provider_t * provider = global_context.new_obj<provider_t>(global_context,
+        provider_t * provider = memory_t::new_obj<provider_t>(&__heap, global_context,
             h.require_service<lang_statement_analyze_service_t>()
         );
 
-        analyze_tree_t * tree = parse_analyze_tree(
-            pattern.c_str(), global_context.get_memory(), provider
-        );
-
-        return global_context.new_obj<analyzer_t>(lang, tree, provider->flag_start_used);
+        __tree = parse_analyze_tree(pattern.c_str(), &__heap, provider);
+        __flag_start = provider->flag_start_used;
     }
 
-    // Gets analyzer of language.
-    analyzer_t * __get_analyzer(global_context_t & global_context, lang_id_t lang_id)
+    // Frees the analyzers.
+    analyzer_pool_t::~analyzer_pool_t()
     {
-        return global_context.from_cache<analyzer_t>(lang_id, [&] {
-            return __create_analyzer(global_context, lang_id);
-        });
+        for (analyzer_t * analyzer : __all)
+            delete analyzer;
+    }
+
+    // Takes an analyzer of a language.
+    analyzer_t * analyzer_pool_t::acquire(global_context_t & global_context, lang_id_t lang_id)
+    {
+        const string_t * pattern;
+
+        {
+            std::lock_guard<std::mutex> lock(__mutex);
+
+            std::vector<analyzer_t *> & idle = __idle[lang_id];
+            if (!idle.empty())
+            {
+                analyzer_t * analyzer = idle.back();
+                idle.pop_back();
+
+                return analyzer;
+            }
+
+            // The pattern is made once for the language (the services are not asked by threads at the same time).
+            auto it = __patterns.find(lang_id);
+            if (it == __patterns.end())
+            {
+                lang_service_helper_t h(global_context.lang_of(lang_id));
+                it = __patterns.emplace(lang_id, h.get_analyze_pattern(global_context)).first;
+            }
+
+            pattern = &it->second;
+        }
+
+        // A new one: its tree is made out of the lock, by the thread that needs it.
+        std::unique_ptr<analyzer_t> analyzer(new analyzer_t(global_context.lang_of(lang_id)));
+        analyzer->build(global_context, *pattern);
+
+        std::lock_guard<std::mutex> lock(__mutex);
+        __all.push_back(analyzer.get());
+
+        return analyzer.release();
+    }
+
+    // Gives an analyzer back.
+    void analyzer_pool_t::release(lang_id_t lang_id, analyzer_t * analyzer)
+    {
+        std::lock_guard<std::mutex> lock(__mutex);
+        __idle[lang_id].push_back(analyzer);
     }
 
     ////////// ////////// ////////// ////////// //////////
@@ -6177,8 +6251,8 @@ namespace X_ROOT_NS::modules::compile {
                                                         compile_context, lang);
         ast_context.entries = entries;
 
-        analyzer_t * analyzer = __get_analyzer(global_context, (*p_section)->lang);
-        analyzer_result_t result = analyzer->analyze(ast_context, &reader);
+        analyzer_lease_t lease(global_context, (*p_section)->lang);
+        analyzer_result_t result = lease->analyze(ast_context, &reader);
 
         // Match
         ast_factory_t factory(ast_context, reader);

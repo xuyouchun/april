@@ -38,6 +38,35 @@ namespace X_ROOT_NS::algorithm {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // Whether threads work on the same objects at this time (the compiler reads the syntax of the files in parallel): the shared pools and heaps
+    // take their locks only then, a program that has one thread does not pay for them.
+    bool concurrent_mode();
+    void set_concurrent_mode(bool on);
+
+    // Takes a mutex when the threads work on the same objects.
+    template<typename mutex_t>
+    class concurrent_lock_t
+    {
+    public:
+        explicit concurrent_lock_t(mutex_t & mutex) : __mutex(concurrent_mode()? &mutex : nullptr)
+        {
+            if (__mutex != nullptr)
+                __mutex->lock();
+        }
+
+        ~concurrent_lock_t()
+        {
+            if (__mutex != nullptr)
+                __mutex->unlock();
+        }
+
+        concurrent_lock_t(const concurrent_lock_t &) = delete;
+        concurrent_lock_t & operator = (const concurrent_lock_t &) = delete;
+
+    private:
+        mutex_t * __mutex;
+    };
+
     // The base class to provide ability of lazy initialize.
     class initializer_t
     {

@@ -5598,6 +5598,10 @@ namespace X_ROOT_NS::modules::core {
 
         al::spool_t         spool;                      // String pool.
         memory_t * const    memory = nullptr;           // Memory management.
+
+        // The caches of the pool (the names of types, the types that are made of others) are not made for threads: the syntax of the files is read in
+        // parallel (concurrent_mode), what of the pool it uses is done with this lock.
+        std::recursive_mutex mutex;
         __mname_cache_t *   mname_cache = nullptr;      // Mname cache.
 
         // Generic type cache.

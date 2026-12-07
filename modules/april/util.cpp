@@ -3,6 +3,7 @@
 #include "util.h"
 
 #include <cstdio>
+#include <parallel.h>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -45,6 +46,22 @@ namespace X_ROOT_NS::modules::april {
     // Adds bytes.
     void hasher_t::add(const void * data, size_t size)
     {
+        // After a file that is not read yet: the bytes are kept in the order.
+        if (!__ops.empty())
+        {
+            if (__ops.back().file)
+                __ops.push_back(__op_t { false, std::string() });
+
+            __ops.back().bytes.append((const char *)data, size);
+            return;
+        }
+
+        __add_bytes(data, size);
+    }
+
+    // Adds bytes to the hash.
+    void hasher_t::__add_bytes(const void * data, size_t size)
+    {
         const unsigned char * p = (const unsigned char *)data;
 
         for (size_t k = 0; k < size; k++)
@@ -67,34 +84,63 @@ namespace X_ROOT_NS::modules::april {
         add(&value, sizeof(value));
     }
 
-    // Adds the content of a file.
+    // Adds the content of a file: it is read when the hash is asked for. (False is returned always: whether the file can be read is not known yet.)
     bool hasher_t::add_file(const std::string & path)
     {
         add(path);
+        __ops.push_back(__op_t { true, path });
 
-        std::ifstream in(path, std::ios::binary);
-        if (!in)
-        {
-            add((uint64_t)0);
-            return false;
-        }
-
-        char buffer[65536];
-        uint64_t total = 0;
-
-        while (in.read(buffer, sizeof(buffer)) || in.gcount() > 0)
-        {
-            add(buffer, (size_t)in.gcount());
-            total += (uint64_t)in.gcount();
-        }
-
-        add(total);
         return true;
     }
 
-    // Returns the hash.
-    std::string hasher_t::hex() const
+    // Reads the files that were added, and puts them in the hash.
+    void hasher_t::__flush()
     {
+        std::vector<std::string> contents(__ops.size());
+        std::vector<char> readable(__ops.size(), 0);
+
+        parallel_for(__ops.size(), parallel_jobs(), [&](size_t k) {
+            if (!__ops[k].file)
+                return;
+
+            std::ifstream in(__ops[k].bytes, std::ios::binary);
+            if (!in)
+                return;
+
+            readable[k] = 1;
+
+            char buffer[65536];
+            while (in.read(buffer, sizeof(buffer)) || in.gcount() > 0)
+                contents[k].append(buffer, (size_t)in.gcount());
+        });
+
+        std::vector<__op_t> ops;
+        ops.swap(__ops);
+
+        for (size_t k = 0; k < ops.size(); k++)
+        {
+            if (!ops[k].file)
+            {
+                __add_bytes(ops[k].bytes.data(), ops[k].bytes.size());
+            }
+            else if (!readable[k])
+            {
+                add((uint64_t)0);
+            }
+            else
+            {
+                __add_bytes(contents[k].data(), contents[k].size());
+                add((uint64_t)contents[k].size());
+            }
+        }
+    }
+
+    // Returns the hash.
+    std::string hasher_t::hex()
+    {
+        if (!__ops.empty())
+            __flush();
+
         char buffer[40];
         std::snprintf(buffer, sizeof(buffer), "%016llx%016llx",
                         (unsigned long long)__h1, (unsigned long long)__h2);

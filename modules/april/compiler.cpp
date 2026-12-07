@@ -2,6 +2,7 @@
 #include <april.h>
 #include "util.h"
 #include <phase_times.h>
+#include <parallel.h>
 #include <rtlib.h>
 #include <lang_tree.h>
 #include <lang_host.h>
@@ -74,29 +75,64 @@ namespace X_ROOT_NS::modules::april {
     // Adds file to current project.
     void april_compiler_t::add_file(const lib::path_t & file, const string_t & name)
     {
+        add_files({ std::make_pair(file, name) });
+    }
+
+    // Adds files to current project: the files are read by many threads, and added in the order that they are given.
+    void april_compiler_t::add_files(const std::vector<std::pair<lib::path_t, string_t>> & items)
+    {
         if (__current_project == nullptr)
             throw _ED(__e_t::no_current_project);
 
-        std::vector<__path_t> files;
-        each_files(file, [&](const __path_t & file_path) {
-            files.push_back(file_path);
-        }, true);
+        struct __item_t { __path_t path; const string_t * name; };
 
-        std::sort(files.begin(), files.end());
+        std::vector<__item_t> list;
+        std::set<string_t> added;
 
-        for (__path_t & file_path : files)
+        phase_scope_t * scope = new phase_scope_t("    paths of the files");
+
+        for (const auto & item : items)
         {
-            compile_file_type_t file_type = file_type_of(file_path);
-            if (file_type != compile_file_type_t::source)
-                return;
+            std::vector<__path_t> files;
+            each_files(item.first, [&](const __path_t & file_path) {
+                files.push_back(file_path);
+            }, true);
 
-            if (!__current_project->exists(lib::to_str(file_path)))
+            std::sort(files.begin(), files.end());
+
+            for (__path_t & file_path : files)
             {
-                file_t * file = file_t::load(__global_context(), __get_memory(), file_path, name.c_str(), nullptr, __project_languages);
+                // The files after one that is not a source are not added (an assembly, a project).
+                if (file_type_of(file_path) != compile_file_type_t::source)
+                    break;
 
-                __current_project->append_file(file);
+                string_t key = lib::to_str(file_path);
+                if (!__current_project->exists(key) && added.insert(key).second)
+                    list.push_back(__item_t { file_path, &item.second });
             }
         }
+
+        // The texts: the open of a file waits for the system (the antivirus, the disk), many are waited together. The first error (by the order of
+        // the files) is the one that is told.
+        delete scope;
+        scope = new phase_scope_t("    texts of the files (threads)");
+
+        std::vector<string_t> texts(list.size());
+        parallel_for(list.size(), parallel_jobs(), [&](size_t k) {
+            texts[k] = lib::read_all_text(list[k].path);
+        });
+
+        delete scope;
+        scope = new phase_scope_t("    code of the files");
+
+        for (size_t k = 0; k < list.size(); k++)
+        {
+            file_t * file = file_t::load(__global_context(), __get_memory(), list[k].path, list[k].name->c_str(), nullptr,
+                                                                                    __project_languages, &texts[k]);
+            __current_project->append_file(file);
+        }
+
+        delete scope;
     }
 
     // Commits project.
@@ -1974,10 +2010,11 @@ namespace X_ROOT_NS::modules::april {
             project_t * project = compiler.begin_project(project_config->name);
             compiler.set_project_languages(project_config->languages);
 
+            std::vector<std::pair<lib::path_t, string_t>> items;
             for (file_config_t * file_config : project_config->files)
-            {
-                compiler.add_file(file_config->path, file_config->name);
-            }
+                items.push_back(std::make_pair(file_config->path, file_config->name));
+
+            compiler.add_files(items);
 
             compiler.commit_project();
             __add_resources(project, project_config);
@@ -2034,10 +2071,11 @@ namespace X_ROOT_NS::modules::april {
         project_t * project = compiler.begin_project();
         compiler.set_project_languages(project_config->languages);
 
+        std::vector<std::pair<lib::path_t, string_t>> items;
         for (file_config_t * file_config : project_config->files)
-        {
-            compiler.add_file(file_config->path, file_config->name);
-        }
+            items.push_back(std::make_pair(file_config->path, file_config->name));
+
+        compiler.add_files(items);
 
         compiler.commit_project();
         __add_resources(project, project_config);
@@ -2089,9 +2127,12 @@ namespace X_ROOT_NS::modules::april {
             string_convert<char, char_t>(__first_file().stem().string())
         );
 
-        for (const string_t & file : __options.files)
         {
-            compiler.add_file(file);
+            std::vector<std::pair<lib::path_t, string_t>> items;
+            for (const string_t & file : __options.files)
+                items.push_back(std::make_pair(lib::path_t(file), string_t()));
+
+            compiler.add_files(items);
         }
 
         compiler.commit_project();

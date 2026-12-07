@@ -1,7 +1,24 @@
 
 #include <algorithm.h>
+#include <atomic>
 
 namespace X_ROOT_NS::algorithm {
+
+    ////////// ////////// ////////// ////////// //////////
+
+    static std::atomic<bool> __concurrent_mode(false);
+
+    // Whether threads work on the same objects at this time.
+    bool concurrent_mode()
+    {
+        return __concurrent_mode.load(std::memory_order_acquire);
+    }
+
+    // Sets whether threads work on the same objects.
+    void set_concurrent_mode(bool on)
+    {
+        __concurrent_mode.store(on, std::memory_order_release);
+    }
 
     ////////// ////////// ////////// ////////// //////////
 

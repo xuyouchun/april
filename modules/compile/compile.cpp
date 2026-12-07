@@ -3,6 +3,8 @@
 #include <lib.h>
 #include <algorithm.h>
 #include <phase_times.h>
+#include <parallel.h>
+#include <array>
 #include "utils.h"
 #include "controller.h"
 
@@ -291,11 +293,11 @@ namespace X_ROOT_NS::modules::compile {
     // Load source file by path and name.
     file_t * file_t::load(global_context_t & global_context,
             memory_t * memory, const lib::path_t & path, const char_t * lang, const char_t * name,
-            const std::vector<string_t> & languages)
+            const std::vector<string_t> & languages, string_t * preloaded)
     {
         _A(memory != nullptr);
 
-        string_t code = lib::read_all_text(path);
+        string_t code = preloaded != nullptr? std::move(*preloaded) : lib::read_all_text(path);
         string_t s_name = !al::is_empty(name)? string_t(name) : lib::filename(path);
         string_t s_lang = !al::is_empty(lang)? string_t(lang) : lib::fileext(path);
 
@@ -536,6 +538,9 @@ namespace X_ROOT_NS::modules::compile {
     {
         _A(lang_factory != nullptr);
 
+        // The syntax of the files is read by many threads: the allocations of this heap take a lock then (concurrent_mode).
+        __heap.set_thread_safe();
+
         xpool.mname_cache = from_cache<mname_cache_t>();
         xpool.generic_type_cache = from_cache<generic_type_cache_t>();
         xpool.array_type_cache = from_cache<array_type_cache_t>();
@@ -687,7 +692,9 @@ namespace X_ROOT_NS::modules::compile {
     // Returns language of specified id.
     lang_t * global_context_t::lang_of(lang_id_t lang_id)
     {
-        return al::map_get(__lang_map, lang_id, [lang_id, this]() -> lang_t * {  // TODO: thread safe
+        al::concurrent_lock_t<std::recursive_mutex> lock(__lang_lock);
+
+        return al::map_get(__lang_map, lang_id, [lang_id, this]() -> lang_t * {
             {
                 _L(__merged_lock);
 
@@ -996,11 +1003,42 @@ namespace X_ROOT_NS::modules::compile {
         }
     }
 
+    // The buffer that this thread keeps the diagnostics in (null: they are written).
+    static thread_local diagnostics_buffer_t * __diagnostics_buffer = nullptr;
+
+    // Writes what was kept to the output of the diagnostics.
+    void diagnostics_buffer_t::flush()
+    {
+        std::wstring kept = text.str();
+        text.str(std::wstring());
+
+        if (!kept.empty())
+        {
+            std::wostream & out = diagnostics_settings().to_stderr? std::wcerr : std::wcout;
+            out << kept;
+            out.flush();
+        }
+    }
+
+    // Opens a capture on this thread.
+    diagnostics_capture_t::diagnostics_capture_t(diagnostics_buffer_t & buffer)
+        : __previous(__diagnostics_buffer)
+    {
+        __diagnostics_buffer = &buffer;
+    }
+
+    // Closes the capture.
+    diagnostics_capture_t::~diagnostics_capture_t()
+    {
+        __diagnostics_buffer = __previous;
+    }
+
     void console_logger_t::log(code_element_t * element, log_level_t level,
                             const string_t & name, int code, const string_t & message)
     {
         diagnostics_settings_t & settings = diagnostics_settings();
-        std::wostream & out = settings.to_stderr? std::wcerr : std::wcout;
+        std::wostream & out = __diagnostics_buffer != nullptr? (std::wostream &)__diagnostics_buffer->text
+                                : settings.to_stderr? std::wcerr : std::wcout;
 
         __color_t color = __get_console_color(level, name);
 
@@ -1178,6 +1216,170 @@ namespace X_ROOT_NS::modules::compile {
         );
     }
 
+    // Whether the syntax of the code of a file can be read by a thread with other threads: the languages of the file are those of the compiler (cs, c,
+    // lq, lm), that have nothing that the threads share and write. The languages that are written in April run code of April, that is for one thread.
+    static bool __read_in_parallel(global_context_t & global_context, code_t * code)
+    {
+        std::vector<lang_id_t> native;
+        for (const char_t * name : { _T("cs"), _T("c"), _T("lq"), _T("lm") })
+        {
+            lang_id_t id = global_context.lang_factory->get_lang_id(name);
+            if (id != unknown_lang_id)
+                native.push_back(id);
+        }
+
+        auto is_native = [&](lang_id_t id) {
+            return std::find(native.begin(), native.end(), id) != native.end();
+        };
+
+        // The languages of the file.
+        if (const std::vector<lang_id_t> * members = global_context.merged_members_of(code->lang))
+        {
+            for (lang_id_t member : *members)
+            {
+                if (!is_native(member))
+                    return false;
+            }
+        }
+        else if (!is_native(code->lang))
+        {
+            return false;
+        }
+
+        const char_t * text = code->code.c_str();
+        size_t length = code->code.length();
+
+        for (size_t p = 0; p + 1 < length; p++)
+        {
+            // The code of other languages in the code of the file: <%lq ... %>.
+            if (text[p] == _T('<') && text[p + 1] == _T('%'))
+            {
+                size_t begin = p + 2, end = begin;
+                while (end < length && !al::is_whitespace(text[end]))
+                    end++;
+
+                string_t name(text + begin, end - begin);
+                lang_id_t id = name.empty()? unknown_lang_id : global_context.lang_factory->get_lang_id(name);
+
+                // A name that is not a language is an error that is told when the code is cut, by the code of the compiler.
+                if (id != unknown_lang_id && !is_native(id))
+                    return false;
+
+                p = end;
+            }
+
+            // `using lang xx = Full.Name;` gives the language a name that the file chooses: it can be one of April.
+            else if (text[p] == _T('u') && length - p > 11 && std::char_traits<char_t>::compare(text + p, _T("using lang"), 10) == 0
+                        && al::is_whitespace(text[p + 10]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Builds the ast nodes of the files. Each file has a context of its own (its heap, its logs, its error count): the contexts are merged in
+    // the order of the files, so what is told and what is made are the same whatever number of threads works. Many files, and much code, are
+    // built by many threads (parallel_jobs).
+    void compiler_t::__build_files(compile_context_t & context, const std::vector<file_t *> & files,
+                                                                    std::vector<ast_node_t *> & roots)
+    {
+        size_t count = files.size();
+        roots.assign(count, nullptr);
+
+        std::vector<compile_context_t *> children(count);
+        for (size_t k = 0; k < count; k++)
+        {
+            _A(files[k]->code != nullptr);
+            children[k] = context.new_child();
+        }
+
+        // The files that are read by threads, the largest first.
+        std::vector<size_t> parallel;
+        size_t jobs = parallel_jobs(), total = 0;
+
+        for (size_t k = 0; k < count; k++)
+            total += files[k]->code->code.length();
+
+        if (jobs > 1 && count > 1 && total >= 32 * 1024)
+        {
+            for (size_t k = 0; k < count; k++)
+            {
+                if (__read_in_parallel(__global_context, files[k]->code))
+                    parallel.push_back(k);
+            }
+
+            std::stable_sort(parallel.begin(), parallel.end(), [&](size_t a, size_t b) {
+                return files[a]->code->code.length() > files[b]->code->code.length();
+            });
+        }
+
+        // Few files: one after the other, what is told is written when it happens.
+        if (parallel.size() < 2)
+        {
+            for (size_t k = 0; k < count; k++)
+            {
+                roots[k] = files[k]->code->build_ast(*children[k]);
+                context.merge_child(children[k]);
+            }
+
+            return;
+        }
+
+        std::vector<diagnostics_buffer_t> buffers(count);
+        std::vector<std::exception_ptr> errors(count);
+
+        auto build = [&](size_t k) {
+            diagnostics_capture_t capture(buffers[k]);
+
+            try
+            {
+                roots[k] = files[k]->code->build_ast(*children[k]);
+            }
+            catch (...)
+            {
+                errors[k] = std::current_exception();
+            }
+        };
+
+        {
+            phase_scope_t scope("    syntax of the files, in parallel");
+
+            struct __concurrent_t
+            {
+                __concurrent_t() { al::set_concurrent_mode(true); }
+                ~__concurrent_t() { al::set_concurrent_mode(false); }
+            } concurrent;
+
+            parallel_for(parallel.size(), jobs, [&](size_t index) { build(parallel[index]); });
+        }
+
+        // The other files, by this thread.
+        {
+            phase_scope_t scope("    syntax of the other files");
+
+            std::vector<bool> done(count, false);
+            for (size_t k : parallel)
+                done[k] = true;
+
+            for (size_t k = 0; k < count; k++)
+            {
+                if (!done[k])
+                    build(k);
+            }
+        }
+
+        for (size_t k = 0; k < count; k++)
+        {
+            buffers[k].flush();
+            context.merge_child(children[k]);
+
+            if (errors[k])
+                std::rethrow_exception(errors[k]);
+        }
+    }
+
     // Builds ast nodes.
     ast_solution_t * compiler_t::build_ast(compile_context_t & context, solution_t * solution)
     {
@@ -1189,9 +1391,23 @@ namespace X_ROOT_NS::modules::compile {
 
         __code_relation_map[csolution] = solution;
 
+        // The files of all the projects: their ast nodes are built together.
+        std::vector<file_t *> files;
         for (project_t * project : solution->projects())
         {
-            ast_project_t * cproject = __build_project(context, project);
+            for (file_t * file : project->files())
+                files.push_back(file);
+        }
+
+        std::vector<ast_node_t *> roots;
+        __build_files(context, files, roots);
+
+        size_t first = 0;
+        for (project_t * project : solution->projects())
+        {
+            ast_project_t * cproject = __build_project(context, project, roots, first);
+            first += project->files().size();
+
             __code_relation_map[cproject] = project;
             csolution->add_project(cproject);
         }
@@ -1200,15 +1416,20 @@ namespace X_ROOT_NS::modules::compile {
     }
 
     // Builds project.
-    ast_project_t * compiler_t::__build_project(compile_context_t & context, project_t * project)
+    ast_project_t * compiler_t::__build_project(compile_context_t & context, project_t * project,
+                                                    const std::vector<ast_node_t *> & roots, size_t first)
     {
         ast_project_t * cproject = context.new_obj<ast_project_t>(
             __to_mname(__global_context, project->name)
         );
 
+        size_t index = first;
         for (file_t * file : project->files())
         {
-            ast_file_t * cfile = __build_file(context, file);
+            ast_file_t * cfile = context.new_obj<ast_file_t>(
+                __to_mname(__global_context, file->name), roots[index++]
+            );
+
             cproject->add_file(cfile);
             __code_relation_map[cfile] = file;
         }
@@ -1217,16 +1438,6 @@ namespace X_ROOT_NS::modules::compile {
             cproject->resources.push_back(std::make_pair(resource.name, resource.path));
 
         return cproject;
-    }
-
-    // Builds file.
-    ast_file_t * compiler_t::__build_file(compile_context_t & context, file_t * file)
-    {
-        _A(file->code != nullptr);
-
-        return context.new_obj<ast_file_t>(
-            __to_mname(__global_context, file->name), file->code->build_ast(context)
-        );
     }
 
     // Compiles a solution.
@@ -1578,6 +1789,8 @@ namespace X_ROOT_NS::modules::compile {
     // Returns language id of name.
     lang_id_t simple_lang_factory_t::get_lang_id(const string_t & name)
     {
+        al::concurrent_lock_t<std::mutex> lock(__lock);
+
         auto it = __name_id_map.find(name);
         return it != __name_id_map.end()? it->second : unknown_lang_id;
     }
@@ -1585,6 +1798,8 @@ namespace X_ROOT_NS::modules::compile {
     // Returns language name of language id.
     const string_t simple_lang_factory_t::get_lang_name(lang_id_t lang_id)
     {
+        al::concurrent_lock_t<std::mutex> lock(__lock);
+
         auto it = __id_name_map.find(lang_id);
         return it != __id_name_map.end()? it->second : string_t(_T(""));
     }

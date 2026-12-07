@@ -94,12 +94,24 @@ namespace X_ROOT_NS::modules::april {
         // Adds the content of a file, with its path: false if it cannot be read.
         bool add_file(const std::string & path);
 
-        // Returns the hash, 32 hexadecimal digits.
-        std::string hex() const;
+        // Returns the hash, 32 hexadecimal digits. The files are read here (by many threads), and hashed in the order that they were added.
+        std::string hex();
 
     private:
         uint64_t __h1 = 14695981039346656037ULL;
         uint64_t __h2 = 0x9E3779B97F4A7C15ULL;
+
+        // What was added after a file is kept until the file is read: the bytes of a block, or the path of a file.
+        struct __op_t
+        {
+            bool        file;
+            std::string bytes;      // The bytes, or the path.
+        };
+
+        std::vector<__op_t> __ops;
+
+        void __add_bytes(const void * data, size_t size);
+        void __flush();
     };
 
     // The directory of the builds of the programs that were run: $APRIL_CACHE, or

@@ -1441,6 +1441,9 @@ namespace X_ROOT_NS::modules::compile {
     // Commits this node.
     void mname_ast_node_t::on_commit()
     {
+        // The cache of the multi-names is for one thread at a time (the files are read by many threads).
+        al::concurrent_lock_t<std::recursive_mutex> lock(__global_context().xpool.mutex);
+
         __this_mname()->commit(__global_context().xpool.spool);
         const mname_t * mname =  mname_t::to_internal(
             to_mname_operate_context(), __this_mname()
@@ -7291,6 +7294,7 @@ namespace X_ROOT_NS::modules::compile {
                         vtype = vtype_t::int64_;
                 }
 
+                al::concurrent_lock_t<std::recursive_mutex> lock(__XPool.mutex);
                 this->type_name = __XPool.to_type_name(__XPool.new_const_value_type(vtype, value));
             }
 
@@ -7700,8 +7704,8 @@ namespace X_ROOT_NS::modules::compile {
 
             if (found)
             {
-                static int discard_count = 0;
-                param->name = __to_name(_F(_T("__discard_param%1%"), ++discard_count));
+                param->name = __to_name(_F(_T("__discard_param%1%"),
+                    this->__context.compile_context.next_serial(compile_context_t::serial_t::discard)));
             }
 
             found = true;
@@ -9633,9 +9637,9 @@ namespace X_ROOT_NS::modules::compile {
         // has is its variable.
         if (this->type_name == nullptr && this->variable == name_t::null)
         {
-            static int __count = 0;
+            int count = this->__context.compile_context.next_serial(compile_context_t::serial_t::using_);
 
-            this->variable  = __to_name(__generated_name(_T("using"), _F(_T("%1%"), ++__count), string_t()));
+            this->variable  = __to_name(__generated_name(_T("using"), _F(_T("%1%"), count), string_t()));
             this->type_name = __new_obj<type_name_t>(uncertain_type_t::instance());
         }
     }
