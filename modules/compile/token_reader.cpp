@@ -19,9 +19,7 @@ namespace X_ROOT_NS::modules::compile {
         lang_t * lang, const char_t * code, size_t length, const code_file_t * file)
        : __context(context), __lang(lang), __p(al::cptr(code, length)), __file(file)
        , __logger(context.compile_context, lang)
-    {
-        _A(lang != nullptr);
-    }
+    { }
 
     // Returns the last token.
     const token_t * token_enumerator_base_t::__last()
@@ -549,9 +547,14 @@ namespace X_ROOT_NS::modules::compile {
     token_enumerator_t * contextual_keyword_reader_t::read(const char_t * code, size_t length,
                                                             const code_file_t * file)
     {
-        return __context.new_obj<__keyword_enumerator_t>(
-            __context, __base->read(code, length, file), __keywords
-        );
+        return new_contextual_keyword_enumerator(__context, __base->read(code, length, file), __keywords);
+    }
+
+    // The enumerator that marks the names that are keywords of the tokens of another enumerator.
+    token_enumerator_t * new_contextual_keyword_enumerator(token_reader_context_t & context, token_enumerator_t * base,
+                                                            const contextual_keywords_t & keywords)
+    {
+        return context.new_obj<__keyword_enumerator_t>(context, base, keywords);
     }
 
     ////////// ////////// ////////// ////////// //////////

@@ -10,6 +10,32 @@ namespace X_ROOT_NS::modules::lang_c {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // The token reader of c: the reader of the C family that has the token -> (the characters - and > that are together). It has no probe yet, so
+    // the readers of a file are not put together when c is one of its languages (the `->` would be a reading that cs does not have: the order of
+    // `using language` would take the `-` of cs): the file is read by the reader of c alone.
+    class c_token_reader_t : public lang_cfamily::cfamily_token_reader_t
+    {
+        typedef lang_cfamily::cfamily_token_reader_t __super_t;
+
+    public:
+        c_token_reader_t(token_reader_context_t & context, token_value_t ptr_member)
+            : __super_t(context, nullptr, make_options(ptr_member))
+        { }
+
+        virtual token_probe_t * probe(const char_t * code, size_t length, const code_file_t * file) override
+        {
+            return nullptr;
+        }
+
+    private:
+        static lang_cfamily::cfamily_reader_options_t make_options(token_value_t ptr_member)
+        {
+            lang_cfamily::cfamily_reader_options_t options;
+            options.arrow = ptr_member;
+            return options;
+        }
+    };
+
     // The services of c: the services of cs, but the patterns, the values of the nodes and the building of the
     // ast nodes of the syntax of the pointers.
     class c_lang_service_t : public lang_service_extension_t
@@ -23,7 +49,7 @@ namespace X_ROOT_NS::modules::lang_c {
         // lang_token_read_service_t
         virtual token_reader_t * create_token_reader(token_reader_context_t & context) override;
 
-        // It reads the token -> : no probe yet, so the readers of a file are not put together when c is one of its languages.
+        // It reads the token -> (c_token_reader_t).
         virtual bool has_own_lexer() override { return true; }
 
         // lang_token_property_service_t

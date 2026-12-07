@@ -5,7 +5,7 @@ namespace X_ROOT_NS::modules::lang_lm {
     using namespace core;
     using namespace compile;
 
-    typedef lang_cs::cs_token_value_t __cs_token_t;
+    typedef lang_cfamily::cfamily_token_value_t __cs_token_t;
 
     ////////// ////////// ////////// ////////// //////////
 
@@ -21,9 +21,7 @@ namespace X_ROOT_NS::modules::lang_lm {
     // Returns token reader.
     token_reader_t * lm_lang_service_t::create_token_reader(token_reader_context_t & context)
     {
-        return context.new_obj<contextual_keyword_reader_t>(
-            context, __super_t::create_token_reader(context), __keywords
-        );
+        return context.new_obj<lm_token_reader_t>(context, __keywords);
     }
 
     // The tokens of lm are keywords: they are not operators, they are seen.

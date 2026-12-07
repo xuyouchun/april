@@ -5,96 +5,12 @@ namespace X_ROOT_NS::modules::lang_c {
     using namespace core;
     using namespace compile;
 
-    typedef lang_cs::cs_token_value_t __cs_token_t;
-
-    ////////// ////////// ////////// ////////// //////////
-
-    namespace
-    {
-        // Token enumerator of c: the tokens of cs, and the token -> .
-        class __c_token_enumerator_t : public token_enumerator_t, public object_t
-        {
-        public:
-            __c_token_enumerator_t(token_reader_context_t & context, token_enumerator_t * base,
-                                                                    token_value_t ptr_member)
-                : __context(context), __base(base), __ptr_member(ptr_member)
-            { }
-
-            // Reads the next token: the characters - and > that are together are the token ->.
-            virtual token_t * next() override
-            {
-                token_t * token = __pending != nullptr? __pending : __base->next();
-                __pending = nullptr;
-
-                if (token != nullptr && __is_char(token, _T('-')))
-                {
-                    token_t * following = __base->next();
-
-                    if (following != nullptr && __is_char(following, _T('>'))
-                            && following->code_unit.s == token->code_unit.s + token->code_unit.length)
-                    {
-                        const code_unit_t & cu = token->code_unit;
-                        token = __context.new_obj<token_t>(
-                            __ptr_member, cu.s, (int32_t)(cu.length + 1), cu.file
-                        );
-                    }
-                    else
-                    {
-                        __pending = following;
-                    }
-                }
-
-                return token;
-            }
-
-            X_TO_STRING_IMPL(_T("c_token_enumerator_t"))
-
-        private:
-            token_reader_context_t & __context;
-            token_enumerator_t *     __base;
-            token_value_t            __ptr_member;      // The value of the token -> .
-            token_t *                __pending = nullptr;
-
-            // Returns whether the token is the character.
-            static bool __is_char(token_t * token, char_t c)
-            {
-                return token->code_unit.length == 1 && token->code_unit.s[0] == c;
-            }
-        };
-
-        // Token reader of c.
-        class __c_token_reader_t : public token_reader_t, public object_t
-        {
-        public:
-            __c_token_reader_t(token_reader_context_t & context, token_reader_t * base, token_value_t ptr_member)
-                : __context(context), __base(base), __ptr_member(ptr_member)
-            { }
-
-            virtual token_enumerator_t * read(const char_t * code, size_t length,
-                                              const code_file_t * file) override
-            {
-                return __context.new_obj<__c_token_enumerator_t>(
-                    __context, __base->read(code, length, file), __ptr_member
-                );
-            }
-
-            X_TO_STRING_IMPL(_T("c_token_reader_t"))
-
-        private:
-            token_reader_context_t & __context;
-            token_reader_t *         __base;
-            token_value_t            __ptr_member;      // The value of the token -> .
-        };
-    }
-
-    ////////// ////////// ////////// ////////// //////////
+        ////////// ////////// ////////// ////////// //////////
 
     // Returns token reader.
     token_reader_t * c_lang_service_t::create_token_reader(token_reader_context_t & context)
     {
-        return context.new_obj<__c_token_reader_t>(
-            context, __super_t::create_token_reader(context), __range.value(c_ptr_member_token_code)
-        );
+        return context.new_obj<c_token_reader_t>(context, __range.value(c_ptr_member_token_code));
     }
 
     // The property of the token ->: it is not an operator, and it is not seen.

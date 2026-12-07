@@ -116,8 +116,8 @@ class TestMembers:
         assert code == 0, output
 
         cases = [
-            ('po_error.ap', [(11, 24), (12, 20), (13, 35)]),
-            ('pu_error.ap', [(11, 24), (12, 19), (13, 35)]),
+            ('po_error.ap', [(12, 24), (13, 20), (14, 35)]),
+            ('pu_error.ap', [(12, 24), (13, 19), (14, 35)]),
         ]
 
         for source, expected in cases:

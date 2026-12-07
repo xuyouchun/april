@@ -257,6 +257,11 @@ namespace X_ROOT_NS::modules::compile {
         const contextual_keywords_t &   __keywords;
     };
 
+    // The tokens of an enumerator, with the names that are keywords marked (what contextual_keyword_reader_t reads): for a reader of a language that
+    // is derived from another reader and has contextual keywords (lq, lm).
+    token_enumerator_t * new_contextual_keyword_enumerator(token_reader_context_t & context, token_enumerator_t * base,
+                                                            const contextual_keywords_t & keywords);
+
     ////////// ////////// ////////// ////////// //////////
 
     // A language that reads its own tokens, and the reader that it registers (docs/common-lexer.md).

@@ -1,20 +1,20 @@
 
 #include <compile.h>
 #include <algorithm.h>
-#include <lang_cs.h>
-#include "utils.h"
+#include <lang_cfamily.h>
+#include "chars.h"
 
-namespace X_ROOT_NS::modules::lang_cs {
+namespace X_ROOT_NS::modules::lang_cfamily {
 
     using namespace core;
     using namespace compile;
 
     typedef token_error_code_t e_t;
-    typedef cs_token_value_t w_t;
+    typedef cfamily_token_value_t w_t;
 
     ////////// ////////// ////////// ////////// //////////
 
-    #define __Wt(value)  ((core::token_value_t)cs_token_value_t::value)
+    #define __Wt(value)  ((core::token_value_t)cfamily_token_value_t::value)
 
     #define __NewObj(value, data)                                           \
         __new_token(value, p0, __p - p0, data) 
@@ -51,7 +51,7 @@ namespace X_ROOT_NS::modules::lang_cs {
 
 
     // Reads a number, or a decimal (1.5m, 2m, 1e3m): the data is the text, with the character 1 before it.
-    token_data_t * cs_token_enumerator_t::__read_number_or_decimal()
+    token_data_t * cfamily_token_enumerator_t::__read_number_or_decimal()
     {
         const char_t * start = __p;
         const char_t * q = start;
@@ -111,7 +111,7 @@ namespace X_ROOT_NS::modules::lang_cs {
     }
 
     // Starts again at a place: the left side is the token that was read before.
-    void cs_token_enumerator_t::restart(const char_t * place, const token_t * left)
+    void cfamily_token_enumerator_t::restart(const char_t * place, const token_t * left)
     {
         __p = place;
         __pending.clear();
@@ -126,7 +126,7 @@ namespace X_ROOT_NS::modules::lang_cs {
     }
 
     // Returns the token that was made with the one that was read.
-    token_t * cs_token_enumerator_t::next_in_chain()
+    token_t * cfamily_token_enumerator_t::next_in_chain()
     {
         if (!__pending.empty())
         {
@@ -148,13 +148,13 @@ namespace X_ROOT_NS::modules::lang_cs {
     }
 
     // Returns whether it is the token of what cannot be read.
-    bool cs_token_enumerator_t::is_unknown(const token_t * token)
+    bool cfamily_token_enumerator_t::is_unknown(const token_t * token)
     {
         return token->value == __Wt(__default__);
     }
 
     // Reads at a place.
-    void cs_token_probe_t::read_at(const char_t * place, const token_t * left, token_candidates_t & candidates)
+    void cfamily_token_probe_t::read_at(const char_t * place, const token_t * left, token_candidates_t & candidates)
     {
         if (place >= __end)
             return;
@@ -168,7 +168,7 @@ namespace X_ROOT_NS::modules::lang_cs {
         token_candidate_t candidate;
         candidate.begin = token->code_unit.s;
         candidate.trivia = token->value == __Wt(comment);
-        candidate.unknown = cs_token_enumerator_t::is_unknown(token);
+        candidate.unknown = cfamily_token_enumerator_t::is_unknown(token);
         candidate.tokens.push_back(token);
 
         while (token_t * more = __enumerator->next_in_chain())
@@ -179,7 +179,7 @@ namespace X_ROOT_NS::modules::lang_cs {
     }
 
     // The value of the token before.
-    token_value_t cs_token_enumerator_t::__left_value()
+    token_value_t cfamily_token_enumerator_t::__left_value()
     {
         if (!__left_given)
             return __last_value();
@@ -188,7 +188,7 @@ namespace X_ROOT_NS::modules::lang_cs {
     }
 
     // Returns the next token.
-    token_t * cs_token_enumerator_t::next()
+    token_t * cfamily_token_enumerator_t::next()
     {
         token_t * next_token;
 
@@ -216,7 +216,7 @@ namespace X_ROOT_NS::modules::lang_cs {
         char_t c;
         token_data_t * d;
         const __cptr_t p0 = __p;
-        cs_token_value_t value;
+        cfamily_token_value_t value;
 
         switch ((c = *__p++))
         {
@@ -609,6 +609,16 @@ namespace X_ROOT_NS::modules::lang_cs {
                         __p++;
                         return __Nw(sub_assign);
 
+                    // -> (C): a > that is alone (not >> or >=) after the - .
+                    case _T('>'):
+                        if (options.arrow != unknown_token_value && __p[1] != _T('>') && __p[1] != _T('='))
+                        {
+                            __p++;
+                            return __NewObj(options.arrow, nullptr);
+                        }
+
+                        [[fallthrough]];
+
                     default:
                         if (is_numeric_prefix(*__p)
                             && (value = (w_t)__left_value()) != w_t::name && value != w_t::cvalue)
@@ -843,5 +853,5 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     ////////// ////////// ////////// ////////// //////////
 
-}   // X_ROOT_NS::modules::lang_cs
+}   // X_ROOT_NS::modules::lang_cfamily
 

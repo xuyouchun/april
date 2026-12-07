@@ -6,7 +6,7 @@ namespace X_ROOT_NS::modules::lang_lq {
     using namespace core;
     using namespace compile;
 
-    typedef lang_cs::cs_token_value_t __cs_token_t;
+    typedef lang_cfamily::cfamily_token_value_t __cs_token_t;
 
     ////////// ////////// ////////// ////////// //////////
 
@@ -22,9 +22,7 @@ namespace X_ROOT_NS::modules::lang_lq {
     // Returns token reader.
     token_reader_t * lq_lang_service_t::create_token_reader(token_reader_context_t & context)
     {
-        return context.new_obj<contextual_keyword_reader_t>(
-            context, __super_t::create_token_reader(context), __keywords
-        );
+        return context.new_obj<lq_token_reader_t>(context, __keywords);
     }
 
     // The tokens of lq are keywords: they are not operators, they are seen.

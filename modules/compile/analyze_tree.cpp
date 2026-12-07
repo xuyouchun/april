@@ -6296,7 +6296,8 @@ namespace X_ROOT_NS::modules::compile {
                 spans.push_back({ generated_offset + part_start, end - part_start, part_original, part_length, false, part_marked });
         };
 
-        for (size_t p = made.find(_T("/*@")); p != string_t::npos; p = made.find(_T("/*@"), p + 3))
+        // (size_t is 32 bits here: the position is a size_type, or npos is never reached.)
+        for (string_t::size_type p = made.find(_T("/*@")); p != string_t::npos; p = made.find(_T("/*@"), p + 3))
         {
             // /*@line:column*/
             size_t q = p + 3;

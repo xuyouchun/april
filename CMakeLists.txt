@@ -143,6 +143,7 @@ april_add_module(lib       "lib")
 april_add_module(mm      "modules/mm")
 april_add_module(compile "modules/compile")
 april_add_module(core    "modules/core")
+april_add_module(lang_cfamily "modules/lang_cfamily")
 april_add_module(lang_cs "modules/lang_cs")
 april_add_module(lang_lq "modules/lang_lq")
 april_add_module(lang_apl "modules/lang_apl")
@@ -259,7 +260,7 @@ endif()
 # --end-group on Linux so cross-archive references never depend on ordering.
 set(APRIL_MODULE_LIBS
     global common algorithm arch os lib
-    mm compile core lang_cs lang_lq lang_apl lang_dialect lang_lm lang_c rtlib exec rt native
+    mm compile core lang_cfamily lang_cs lang_lq lang_apl lang_dialect lang_lm lang_c rtlib exec rt native
 )
 
 # libffi: the calls of the functions of the dynamic libraries of C (DllImport, modules/rtlib/native_call.cpp).
@@ -303,7 +304,7 @@ if(APRIL_SHARED_MODULES)
     endfunction()
 
     april_add_shared(april_base     global common algorithm arch os lib mm)
-    april_add_shared(april_compiler core compile lang_cs lang_lq lang_apl lang_dialect lang_lm lang_c)
+    april_add_shared(april_compiler core compile lang_cfamily lang_cs lang_lq lang_apl lang_dialect lang_lm lang_c)
     april_add_shared(april_runtime  rt rtlib)
 
     april_add_shared(april_exec     exec)

@@ -1,16 +1,16 @@
 #include <compile.h>
 #include <algorithm.h>
-#include <lang_cs.h>
-#include "utils.h"
+#include <lang_cfamily.h>
+#include "chars.h"
 
-namespace X_ROOT_NS::modules::lang_cs {
+namespace X_ROOT_NS::modules::lang_cfamily {
 
     using namespace core;
     using namespace compile;
 
     typedef token_error_code_t e_t;
 
-    #define __Wt(value)  ((core::token_value_t)cs_token_value_t::value)
+    #define __Wt(value)  ((core::token_value_t)cfamily_token_value_t::value)
     #define __Wt_of(value)  ((core::token_value_t)(value))
 
     ////////// ////////// ////////// ////////// //////////
@@ -60,7 +60,7 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     // Reads a string that has holes, or a raw string. The characters before the first quote were read (p0 is the beginning);
     // __p is at the first quote: `dollars` is the number of $, `verbatim` is @ (not a raw string), the quotes are counted here.
-    token_t * cs_token_enumerator_t::__read_interpolated(const char_t * p0, int dollars, bool verbatim)
+    token_t * cfamily_token_enumerator_t::__read_interpolated(const char_t * p0, int dollars, bool verbatim)
     {
         // The quotes that open the string.
         int quotes = 0;
@@ -591,15 +591,16 @@ namespace X_ROOT_NS::modules::lang_cs {
 
         // The tokens of the expression of a hole.
         auto expression_tokens = [&](const __part_t & part) {
-            cs_token_enumerator_t * reader = __context.compile_context.new_obj<cs_token_enumerator_t>(
+            cfamily_token_enumerator_t * reader = __context.compile_context.new_obj<cfamily_token_enumerator_t>(
                 __context, __lang, part.begin, (size_t)(part.end - part.begin), __file
             );
+            reader->options = options;
 
             while (token_t * token = reader->next())
                 tokens.push_back(token);
         };
 
-        auto punctuation = [&](cs_token_value_t value, const char_t * text) {
+        auto punctuation = [&](cfamily_token_value_t value, const char_t * text) {
             tokens.push_back(__new_token_with_text(__Wt_of(value), p0, length, text));
         };
 
@@ -644,7 +645,7 @@ namespace X_ROOT_NS::modules::lang_cs {
                 tokens.push_back(__new_token(__Wt(__unknown__), p0, length, data));
             };
 
-            punctuation(cs_token_value_t::left_bracket, _T("("));
+            punctuation(cfamily_token_value_t::left_bracket, _T("("));
 
             // The first operand is a string: the + that follow are those of String.
             bool first = true;
@@ -675,34 +676,34 @@ namespace X_ROOT_NS::modules::lang_cs {
 
                 if (part.alignment.empty() && part.format.empty())
                 {
-                    punctuation(cs_token_value_t::left_bracket, _T("("));
+                    punctuation(cfamily_token_value_t::left_bracket, _T("("));
                     expression_tokens(part);
-                    punctuation(cs_token_value_t::right_bracket, _T(")"));
+                    punctuation(cfamily_token_value_t::right_bracket, _T(")"));
                     continue;
                 }
 
                 // StringHelper.Part((x), "format", alignment)
                 tokens.push_back(__new_token_with_text(__Wt(name), p0, length, _T("System")));
-                punctuation(cs_token_value_t::member_point, _T("."));
+                punctuation(cfamily_token_value_t::member_point, _T("."));
                 tokens.push_back(__new_token_with_text(__Wt(name), p0, length, _T("Utilities")));
-                punctuation(cs_token_value_t::member_point, _T("."));
+                punctuation(cfamily_token_value_t::member_point, _T("."));
                 tokens.push_back(__new_token_with_text(__Wt(name), p0, length, _T("StringHelper")));
-                punctuation(cs_token_value_t::member_point, _T("."));
+                punctuation(cfamily_token_value_t::member_point, _T("."));
                 tokens.push_back(__new_token_with_text(__Wt(name), p0, length, _T("Part")));
-                punctuation(cs_token_value_t::left_bracket, _T("("));
-                punctuation(cs_token_value_t::left_bracket, _T("("));
+                punctuation(cfamily_token_value_t::left_bracket, _T("("));
+                punctuation(cfamily_token_value_t::left_bracket, _T("("));
                 expression_tokens(part);
-                punctuation(cs_token_value_t::right_bracket, _T(")"));
-                punctuation(cs_token_value_t::comma, _T(","));
+                punctuation(cfamily_token_value_t::right_bracket, _T(")"));
+                punctuation(cfamily_token_value_t::comma, _T(","));
 
                 string_token(part.format);
 
-                punctuation(cs_token_value_t::comma, _T(","));
+                punctuation(cfamily_token_value_t::comma, _T(","));
                 tokens.push_back(__new_token(__Wt(cvalue), p0, length, __new_token_data(tvalue_t((int32_t)alignments[k]))));
-                punctuation(cs_token_value_t::right_bracket, _T(")"));
+                punctuation(cfamily_token_value_t::right_bracket, _T(")"));
             }
 
-            punctuation(cs_token_value_t::right_bracket, _T(")"));
+            punctuation(cfamily_token_value_t::right_bracket, _T(")"));
 
             for (size_t k = 1; k < tokens.size(); k++)
                 __pending.push_back(tokens[k]);
@@ -725,9 +726,10 @@ namespace X_ROOT_NS::modules::lang_cs {
 
             tokens.push_back(__new_token_with_text(__Wt(comma), p0, length, _T(",")));
 
-            cs_token_enumerator_t * reader = __context.compile_context.new_obj<cs_token_enumerator_t>(
+            cfamily_token_enumerator_t * reader = __context.compile_context.new_obj<cfamily_token_enumerator_t>(
                 __context, __lang, part.begin, (size_t)(part.end - part.begin), __file
             );
+            reader->options = options;
 
             while (token_t * token = reader->next())
                 tokens.push_back(token);
@@ -742,4 +744,4 @@ namespace X_ROOT_NS::modules::lang_cs {
         return tokens[0];
     }
 
-}   // X_ROOT_NS::modules::lang_cs
+}   // X_ROOT_NS::modules::lang_cfamily
