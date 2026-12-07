@@ -2,6 +2,7 @@
 #include <compile.h>
 #include <lib.h>
 #include <algorithm.h>
+#include <phase_times.h>
 #include "utils.h"
 #include "controller.h"
 
@@ -1317,6 +1318,8 @@ namespace X_ROOT_NS::modules::compile {
         // those of the code that was repaired.
         if (context.error_count() == 0)
         {
+            phase_scope_t scope("  walk (types, members, bodies)");
+
             // The parts of the partial types have one type.
             merge_partial_types(nodes, logger);
 
@@ -1360,8 +1363,11 @@ namespace X_ROOT_NS::modules::compile {
             if (stream == nullptr)
                 stream = &__empty_xostream;
 
-            assembly->write(*stream, logger, __get_controller());
-            stream->completed();
+            {
+                phase_scope_t scope("  write (xil, assembly)");
+                assembly->write(*stream, logger, __get_controller());
+                stream->completed();
+            }
         }
 
         bctx.end_compile(assembly);
@@ -1382,7 +1388,12 @@ namespace X_ROOT_NS::modules::compile {
         _A(solution != nullptr);
 
         compile_context_t * context = new_compile_context(memory, writer);
-        ast_solution_t * csolution = build_ast(*context, solution);
+        ast_solution_t * csolution;
+
+        {
+            phase_scope_t scope("  tokens, syntax, ast nodes");
+            csolution = build_ast(*context, solution);
+        }
 
         return compile(*context, csolution, &solution->ref_assemblies);
     }

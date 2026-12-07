@@ -1,6 +1,7 @@
 
 #include <april.h>
 #include "util.h"
+#include <phase_times.h>
 #include <rtlib.h>
 #include <lang_tree.h>
 #include <lang_host.h>
@@ -1994,18 +1995,32 @@ namespace X_ROOT_NS::modules::april {
     bool april_xcompiler_t::__compile_projects()
     {
         april_compiler_t compiler(_T("solution1"), &__file_controller);
-        __init_compiler(compiler);
+
+        {
+            phase_scope_t scope("references, languages");
+            __init_compiler(compiler);
+        }
 
         __cassemblies_t cas;
 
-        __each_files([&](const __path_t & path) {
-            if (file_type_of(path) == compile_file_type_t::project)
-                cas.push_back(
-                    __add_project(compiler, (project_config_t *)parse_config(&__xheap, path))
-                );
-        });
+        {
+            phase_scope_t scope("projects (the files are added)");
 
-        bool r = compiler.compile(__output_path());
+            __each_files([&](const __path_t & path) {
+                if (file_type_of(path) == compile_file_type_t::project)
+                    cas.push_back(
+                        __add_project(compiler, (project_config_t *)parse_config(&__xheap, path))
+                    );
+            });
+        }
+
+        bool r;
+
+        {
+            phase_scope_t scope("compile");
+            r = compiler.compile(__output_path());
+        }
+
         cas.commit();
 
         return r;
@@ -2063,7 +2078,11 @@ namespace X_ROOT_NS::modules::april {
     bool april_xcompiler_t::__compile_sources()
     {
         april_compiler_t compiler(_T("solution1"), &__file_controller);
-        __init_compiler(compiler);
+
+        {
+            phase_scope_t scope("references, languages");
+            __init_compiler(compiler);
+        }
 
         // The assembly is named after the first file.
         project_t * project = compiler.begin_project(
@@ -2079,7 +2098,13 @@ namespace X_ROOT_NS::modules::april {
         __enable_nullable(project, false);
         __project_cassembly_t * ca = __record_project(project);
 
-        bool r = compiler.compile(__output_path());
+        bool r;
+
+        {
+            phase_scope_t scope("compile");
+            r = compiler.compile(__output_path());
+        }
+
         ca->commit();
 
         return r;

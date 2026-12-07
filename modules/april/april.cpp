@@ -1,6 +1,7 @@
 
 #include <april.h>
 #include <lib.h>
+#include <phase_times.h>
 #include "lang_new.h"
 
 #include <filesystem>
@@ -1321,13 +1322,18 @@ namespace X_ROOT_NS::modules::april {
     // Main method.
     int __main(int argc, char ** argv)
     {
+        phase_mark("main");
+
         try
         {
             april_options_t options;
             if (options.parse(argc, argv))
             {
                 if (april_t(options).execute())
+                {
+                    phase_mark("done (the destruction of the objects is after it)");
                     return exit_ok;
+                }
 
                 return options.exit_code != exit_ok? options.exit_code : exit_failed;
             }

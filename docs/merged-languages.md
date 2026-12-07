@@ -42,7 +42,7 @@ A language is merged when its service says how (`create_merged_service`, `merge_
 | `lq`, `lm` | no (their code is in a block: `<%lq ... %>`) |
 | the languages that are written in April | not yet (they translate their code to text, the node API is the next step) |
 
-A language that cannot be merged is an error: `language "lq" cannot be one of the languages of a file`.
+A language that cannot be merged is an error: `language "name" cannot be one of the languages of a file` (every language that is built in can be one since step 7b: `lq` and `lm` too).
 
 ## How it is made
 

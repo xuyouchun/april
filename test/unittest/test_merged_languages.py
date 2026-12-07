@@ -40,7 +40,7 @@ class TestMergedLanguages:
         assert code != 0
         assert 'unknown lang "nosuch"' in output, output
 
-    def test_language_that_is_a_block_only(self):
-        code, output = _april('run', '--interpret', 'not_mergeable.ap')
-        assert code != 0
-        assert 'cannot be one of the languages of a file' in output, output
+    def test_lq_is_a_member_of_a_file(self):
+        # lq was a language of blocks only; it is a member of a file since step 7b (docs/merged-languages-step7.md): a file that has it and no query is a file.
+        code, output = _april('run', '--interpret', 'lq_member.ap')
+        assert code == 0, output
