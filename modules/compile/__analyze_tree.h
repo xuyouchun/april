@@ -1752,6 +1752,9 @@ namespace X_ROOT_NS::modules::compile {
         // Matches the next token.
         void go(const __node_key_t * keys, __tag_t * tag, __node_value_t * out_value = nullptr);
 
+        // Whether the tokens of the value are not seen by the grammar (comments).
+        bool is_invisible_token(token_value_t value) { return value != unknown_token_value && value >= 0 && __is_invisible(value); }
+
         // Save current state.
         analyze_state_t keep_state();
 

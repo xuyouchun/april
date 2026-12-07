@@ -211,6 +211,15 @@ Open for L2 and later: the cs token for `#` sets `core::nullable_directive_seen`
 
 **L5. The languages with a lexicon of their own in a file** (the check of 4.1 of phase 5 is removed): `sci`, `calc`, the dialects, in a file with C# and `using language`.
 
+**L5 status (first slice done, 2026-12-07; it is steps 2 and 3 of phase 5, docs/merged-languages-phase5.md).** The languages written in April are members of a file now, those that have a lexicon of their own too. What is in the code:
+- `apl_lang_service_t::create_merged_service` always makes the service (the check "has a lexicon of its own" of 4.1 is not written: it is gone); `merge_analyze_pattern` adds `%language <name>` and the pattern without its root (`apl_pattern_without_root`). The root `$:` of a language is for its block only.
+- The tokens that a segment names are asked with the owner before them (`owner::name`, `analyze_tree_builder_t::__token_value`): the service of the language gives the kind of its lexicon, else goes on with the name that cs has (so a language can have a token `name` of its own and cs keeps its `name`). The names without an owner are those of the languages before it. The rules were scoped before: `get_node_value` strips `owner::`.
+- Entries: the rules that a `$+public: $rule` names (`apl_pattern_info_t::entries`). The builder of an entry (`__build_entry`) makes the node of the language as before and returns a constant `0` of cs as the placeholder; `APRIL_DUMP_LANG=records` writes `language public_rule rule 'text'` for each. The records are not kept in a list yet; only `primary` is checked (a constant is the placeholder for it).
+- The lexer conflicts, end to end: a member with `note maybe skip = "#" [^
+]*` and `hash = "#"`: `Int32 z = A # B;` is the operator (the comment would take the `;`), `4 # B;` + a line is a comment, when both fit the comment is taken and `AP0007` tells the other one. The reading of the lanes skips the tokens that the grammar does not see (the comment of cs is "a comment" in the message).
+- Test: `test_members.py` (`members/lib_pw.cs`, `lib_lx.cs`).
+- Left of phase 5: the public rules `expression`, `block`, `argument_list` (step 1), the other kinds of entries (statement, member, declaration, type_name: their placeholders), the list of the records and the translation, pass 2 (steps 4-6), the blocks of a language that names public rules. The contextual words of a pattern that cs does not have.
+
 **L6. Later (phase 6):** a lexicon for C# (or the reader of C# split in the module of C#), `delimited` (3.3), the recovery with paths (5.7).
 
 ## 7. Risks and questions

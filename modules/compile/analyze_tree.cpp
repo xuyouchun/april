@@ -1310,9 +1310,18 @@ namespace X_ROOT_NS::modules::compile {
     // Returns token value of name.
     __node_value_t analyze_tree_builder_t::__token_value(const string_t & name)
     {
-        return al::map_get(__token_node_value_map, name, [&] () {
+        // The tokens that a segment of a language names are asked with the owner before them (owner::name): the language that has a token of the name
+        // in its lexicon gives its own, the others go on with the name that cs has.
+        const string_t scoped = (__owner.empty() || name == _T("code_end") || name == _T("flag_start"))? name : __owner + _T("::") + name;
 
-            __node_value_t value = __provider->get_node_value(name, __node_type_t::token);
+        return al::map_get(__token_node_value_map, scoped, [&] () {
+
+            __node_value_t value = __provider->get_node_value(scoped, __node_type_t::token);
+
+            // No language knows it with the owner: it is the token that the languages before it have.
+            if (__is_unknown(value) && scoped != name)
+                value = __provider->get_node_value(name, __node_type_t::token);
+
             if (__is_unknown(value))
                 throw _EF(__e_t::unknown_token, _title(__e_t::unknown_token), name);
 
@@ -5778,7 +5787,14 @@ namespace X_ROOT_NS::modules::compile {
         auto lane_text = [this](analyze_fork_t * fork, size_t lane) {
             string_t text;
             for (size_t index = fork->lanes[lane].begin; index < fork->lanes[lane].end; index++)
-                text += (text.empty()? _T("\"") : _T(" \"")) + (string_t)*__reader->element_at(index) + _T("\"");
+            {
+                analyze_element_t * lane_element = __reader->element_at(index);
+                token_t * token = lane_element->type == analyze_element_type_t::token? lane_element->token : nullptr;
+                if (token == nullptr || __context.is_invisible_token(token->value))
+                    continue;
+
+                text += (text.empty()? _T("\"") : _T(" \"")) + (string_t)*token + _T("\"");
+            }
 
             return text.empty()? string_t(_T("a comment")) : _T("the tokens ") + text;
         };

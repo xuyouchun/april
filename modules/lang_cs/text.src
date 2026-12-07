@@ -124,8 +124,11 @@ $+prefix_operator: `\+ | `- | `\+\+ | `-- | ! | ~ | not ;
 
 $+postfix_operator: \+\+ | -- ;
 
-# Expression, such as a + b * c.
-$expression:  $_expression ;
+# Expression, such as a + b * c: the alternative of the public rule $expression (other languages can name it).
+$+expression: $_expression ;
+
+# Block of statements: { ... } . The alternative of the public rule $block.
+$+block: $statement_group_st ;
 
 # Multipy expressions, such as (a + b, c + d).
 $expressions: $expression (, $expression)* ;
@@ -257,6 +260,9 @@ $argument:  $attributes (out | ref | in)? (name \:)? ($declaration_exp | $expres
 
 # Arguments of methods calling.
 $arguments: $argument (, $argument)* ;
+
+# The arguments of a call, the alternative of the public rule $argument_list.
+$+argument_list: $arguments ;
 
 # Argument for new expressions.
 $_init_arg: (name =)? $expression | { ($_init_arg (, $_init_arg)* ,?)? } ;

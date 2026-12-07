@@ -41,6 +41,7 @@ the others are errors.
 | AP0004 | error | `unexpected_end_of_file` | unexpected end of file |
 | AP0005 | error | `ambiguous_syntax` | ambiguous syntax: %1% |
 | AP0006 | error | `unexpected_token_expected` | unexpected token "%1%", expected %2% |
+| AP0007 | error | `ambiguous_reading` | the code can be read in more ways: %1% |
 | AP0010 | error | `unterminated_comment` | unterminated comment, "*/" is expected |
 | AP0011 | error | `string_literal_error` | %1% |
 | AP0012 | error | `char_literal_error` | %1% |

@@ -42,6 +42,8 @@ namespace X_ROOT_NS::modules::lang_apl {
     {
         std::set<string_t> seen;
         string_t top;       // The branch that is read: the groups that have a name are its.
+        std::set<string_t> references;  // The rules that the pattern names.
+        string_t extended;  // The public rule that `$+name:` adds alternatives to: the rules that it names are entries.
 
         const size_t n = pattern.length();
         size_t i = 0;
@@ -96,7 +98,29 @@ namespace X_ROOT_NS::modules::lang_apl {
 
             if (c == _T(')') || c == _T('+') || c == _T('*') || c == _T('?') || c == _T('|') || c == _T(';'))
             {
+                if (c == _T(';'))
+                    extended.clear();
+
                 i++;
+                continue;
+            }
+
+            // $+name: adds alternatives to a public rule of the file: the rules that it names are entries.
+            if (c == _T('$') && i + 1 < n && pattern[i + 1] == _T('+'))
+            {
+                size_t k = i + 2;
+                while (k < n && __is_name_char(pattern[k]))
+                    k++;
+
+                extended = pattern.substr(i + 2, k - i - 2);
+                top = string_t();
+                if (!extended.empty())
+                    references.insert(extended);
+
+                while (k < n && pattern[k] != _T(':'))
+                    k++;
+
+                i = k + 1;
                 continue;
             }
 
@@ -149,12 +173,103 @@ namespace X_ROOT_NS::modules::lang_apl {
                 }
             }
 
+            if (dollar && !extended.empty() && s.length() > 1)
+                info.entries[s.substr(1)] = extended;
+
+            if (dollar && s.length() > 1)
+                references.insert(s.substr(1));
+
             if (s.empty() || dollar || s == _T("code_end") || s == _T("flag_start"))
                 continue;
 
             if (seen.insert(s).second)
                 info.literals.push_back(s);
         }
+
+        // A rule that the pattern names and does not have is a public rule of the file (a rule of the group of a branch is not).
+        std::set<string_t> own;
+        for (const string_t & branch : info.branches)
+        {
+            own.insert(branch);
+
+            size_t dot = branch.find(_T('.'));
+            if (dot != string_t::npos)
+                own.insert(branch.substr(dot + 1));
+        }
+
+        for (const string_t & name : references)
+        {
+            if (own.count(name) == 0)
+                info.public_rules = true;
+        }
+    }
+
+    // Takes the rule of the root (`$: ... ;`) out of a pattern. A backslash makes the char after it a char of a name (\;), a # starts a comment.
+    string_t apl_pattern_without_root(const string_t & pattern)
+    {
+        string_t result;
+        const size_t n = pattern.length();
+        size_t i = 0;
+        bool at_rule_start = true;
+
+        while (i < n)
+        {
+            char_t c = pattern[i];
+
+            if (__is_space(c))
+            {
+                result.push_back(c);
+                i++;
+                continue;
+            }
+
+            if (c == _T('#'))
+            {
+                while (i < n && pattern[i] != _T('\n'))
+                    result.push_back(pattern[i++]);
+
+                continue;
+            }
+
+            // The start of a rule: the root has no name.
+            bool root = at_rule_start && c == _T('$') && i + 1 < n && pattern[i + 1] == _T(':');
+            size_t begin = i;
+
+            // To the end of the rule.
+            while (i < n)
+            {
+                c = pattern[i];
+
+                if (c == _T('\\'))
+                {
+                    i += 2;
+                }
+                else if (c == _T('#'))
+                {
+                    while (i < n && pattern[i] != _T('\n'))
+                        i++;
+                }
+                else if (c == _T(';'))
+                {
+                    i++;
+                    break;
+                }
+                else
+                {
+                    i++;
+                }
+            }
+
+            if (i > n)
+                i = n;
+
+            if (!root)
+                result.append(pattern, begin, i - begin);
+
+            at_rule_start = true;
+        }
+
+        return result;
     }
 
     ////////// ////////// ////////// ////////// //////////

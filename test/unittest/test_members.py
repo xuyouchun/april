@@ -1,0 +1,67 @@
+#! /usr/bin/python
+
+import os
+import re
+import subprocess
+import common
+
+
+DIRECTORY = os.path.join(common.get_test_path(), 'members')
+
+
+def _april(*args, env=None):
+    result = subprocess.run((common.get_april_path(),) + args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            universal_newlines=True, errors='replace', cwd=DIRECTORY, env=env)
+    return result.returncode, re.sub(r'\x1b\[[0-9;]*m', '', result.stdout)
+
+
+class TestMembers:
+    """Languages that are written in April are members of a file (docs/merged-languages-phase5.md, steps 2 and 3, and docs/common-lexer.md, L5): the
+    rules of the language are added to the grammar of the file, and the code of the language in the file is an entry (APRIL_DUMP_LANG=records)."""
+
+    @staticmethod
+    def _run(tmp_path, library, source, records=False):
+        code, output = _april('build', library, '-o', str(tmp_path))
+        assert code == 0, output
+
+        env = dict(os.environ, APRIL_DUMP_LANG='records') if records else None
+        return _april('run', '--interpret', source, str(tmp_path / (os.path.splitext(library)[0] + '.apl')), env=env)
+
+    def test_a_member_that_is_not_used(self, tmp_path):
+        code, output = self._run(tmp_path, 'lib_pw.cs', 'pw_unused.ap')
+        assert code == 0, output
+        assert output.split() == ['3'], output
+
+    def test_the_code_of_a_member_is_a_record(self, tmp_path):
+        code, output = self._run(tmp_path, 'lib_pw.cs', 'pw_use.ap', records=True)
+        assert code == 0, output
+        assert output.replace('\r', '').split('\n')[:2] == ["pw primary pw_pair '^x'", '0'], output
+
+    def test_a_member_has_a_lexicon_of_its_own(self, tmp_path):
+        # The grammar of the file tells how `#` is read: `A # B` has the operator of the language (the comment would take the `;`).
+        code, output = self._run(tmp_path, 'lib_lx.cs', 'lx_op.ap', records=True)
+        assert code == 0, output
+        assert output.replace('\r', '').split('\n')[:2] == ["lx primary lx_op 'A # B'", '5'], output
+
+        # And here only the comment fits: the next line goes on with the code of C#.
+        code, output = self._run(tmp_path, 'lib_lx.cs', 'lx_comment.ap', records=True)
+        assert code == 0, output
+        assert output.split() == ['10'], output
+
+    def test_both_readings_fit(self, tmp_path):
+        # The comment is taken (the longest reading), and the other one is told.
+        code, output = self._run(tmp_path, 'lib_lx.cs', 'lx_both.ap')
+        assert code == 0, output
+        assert 'warning AP0007' in output and '"# B" is read as a comment, it can be read as the tokens "#" "B" too' in output, output
+        assert output.split()[-1] == '3', output
+
+    def test_a_language_names_the_public_rules_in_a_block(self, tmp_path):
+        """`$expression` is the expression of C#: the block is read with the rules of cs, the language gets the rule and the text of what cs matched."""
+        code, output = self._run(tmp_path, 'lib_pe.cs', 'pe_block.cs')
+        assert code == 0, output
+        assert output.strip() == 'expression:1 + 2 * x', output
+
+    def test_a_language_names_the_public_rules_in_a_file(self, tmp_path):
+        code, output = self._run(tmp_path, 'lib_pe.cs', 'pf_use.ap', records=True)
+        assert code == 0, output
+        assert output.replace('\r', '').split('\n')[:2] == ["pf primary pf_neg '^(x + 2)'", '0'], output

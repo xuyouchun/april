@@ -76,10 +76,15 @@ namespace X_ROOT_NS::modules::lang_apl {
     {
         std::vector<string_t>   literals;       // The tokens that are not branches: the rules and the punctuators and the keywords.
         std::set<string_t>      branches;       // The branches that the pattern has, and the groups that have a name (branch.group).
+        bool                    public_rules = false;   // The pattern names the public rules of the file ($expression ...) or adds to them ($+primary): it is read with the rules of cs.
+        std::map<string_t, string_t> entries;   // The rules that a `$+public: $rule` names, with the public rule: where the language starts in a file.
     };
 
     // Reads the names of a pattern (the syntax is that of analyze_tree.cpp): `code_end` and `flag_start` are not tokens of the lexicon: the end of the code, and the start of the code of a flag (core.h).
     void scan_apl_pattern(const string_t & pattern, apl_pattern_info_t & info);
+
+    // The pattern of a language as the segment of a file that has more languages: the same rules but its root (the root of the file is the one of cs).
+    string_t apl_pattern_without_root(const string_t & pattern);
 
     //-------- ---------- ---------- ---------- ----------
 

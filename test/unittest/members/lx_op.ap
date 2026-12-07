@@ -1,0 +1,15 @@
+import System;
+
+using System;
+using language lx;
+
+class Program
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        Int32 y = 5;
+        Int32 z = A # B;
+        Console.WriteLine(y + z);
+    }
+}

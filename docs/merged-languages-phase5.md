@@ -127,3 +127,11 @@ The order of `using language` (cs is first): the pattern of the member is after 
 - **Question 1:** do you accept 3.1 (the printer with marks as the back end, direct C++ nodes only as a later optimization, 5c)?
 - **Question 2 (answered):** the common lexer is designed first, as a reader registered by each language and an analyzer synchronized by the place (`docs/common-lexer.md`); the members with `base csharp` are the first users of the readers (L1).
 - **Question 3:** is B (two passes) the right base, with A (late expansion, for the types of the host variables) as the later idea?
+
+## 7. Status (2026-12-07)
+
+- **Step 2 (the members), done:** the languages written in April are members of a file, the ones with a lexicon of their own too (the check of 4.1 is not there: `docs/common-lexer.md`, L5 status). `test_members.py`.
+- **Step 3 (entries and records), done for `primary`:** `apl_pattern_info_t::entries`, `__build_entry` (the placeholder is a constant `0`), `APRIL_DUMP_LANG=records`. Entries are made only in a file (the service is `__merged`): in a block the rules are the nodes of the language. The records are not kept in a list yet.
+- **Step 1 (public rules), done:** `$expression`, `$block`, `$argument_list` are in `common.src` (public) and `$+expression: $_expression`, `$+block: $statement_group_st`, `$+argument_list: $arguments` in cs. A pattern that names a rule it does not have (or adds to one with `$+`) names the public rules of the file (`apl_pattern_info_t::public_rules`): a language with `base csharp` is read with the rules of cs in its block (the pattern of the block is cs without its root + `%language name` + the pattern of the language). What the language gets for a node of cs: a node with the name of the public rule, its place, and the code (the text from the source) as the one token of kind `code`, so `node.Text` is the code. Tokens of a segment are asked as `owner::name` and then as `name` (the analyzer), the languages that have the owner strip it. A language that has its own lexicon and names public rules in a block is not done (cs tokens are needed with the tokens of the lexicon).
+- **Left:** the other entry kinds and their placeholders (step 5), the list of records and the translation (step 4), pass 2, positions (step 6).
+

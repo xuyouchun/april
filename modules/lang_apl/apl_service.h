@@ -55,9 +55,11 @@ namespace X_ROOT_NS::modules::lang_apl {
 
         virtual bool has_own_lexer() override;
 
-        // A language of April is not one of the languages of a file yet (phase 5); its tokens can be read (APRIL_DUMP_LANG=merged_tokens).
+        // The service of the language over the ones before it in a file (docs/merged-languages-phase5.md), and its pattern as a segment of the pattern of the file.
         virtual lang_service_base_t * create_merged_service(global_context_t & context, lang_service_base_t * base,
                                                                             lang_id_t lang_id) override;
+
+        virtual void merge_analyze_pattern(global_context_t & context, string_t & pattern) override;
 
         // lang_token_property_service_t
         virtual const token_property_t * get_token_property(token_value_t value) override;
@@ -91,6 +93,7 @@ namespace X_ROOT_NS::modules::lang_apl {
 
     private:
         const apl_language_data_t * __data;
+        bool                        __merged = false;   // Made over the services of other languages, in a file.
         lang_token_range_t          __range;        // The range of the values of the tokens.
         lang_branch_range_t         __branches;     // The range of the values of the branches.
 
@@ -99,6 +102,10 @@ namespace X_ROOT_NS::modules::lang_apl {
 
         // The name of the branch of the value.
         string_t __branch_name_of(ast_value_t value);
+
+        // The code that a language writes in a file (an entry, docs/merged-languages-phase5.md 4.3): the records of it are kept, and the node of cs that
+        // takes its place until the code is translated.
+        ast_node_t * __build_entry(ast_context_t & context, lang_ast_build_args_t & args, const string_t & rule);
     };
 
     ////////// ////////// ////////// ////////// //////////

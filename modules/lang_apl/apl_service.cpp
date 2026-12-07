@@ -1,4 +1,5 @@
 #include "apl_service.h"
+#include "../lang_cs/ast_builder.h"
 #include <unordered_map>
 
 namespace X_ROOT_NS::modules::lang_apl {
@@ -295,8 +296,8 @@ namespace X_ROOT_NS::modules::lang_apl {
         {
         public:
             __tree_maker_t(lang_tree_builder_t & builder, const code_unit_t & block,
-                           std::function<string_t (token_t *)> kind_of)
-                : __builder(builder), __block(block), __kind_of(kind_of)
+                           std::function<string_t (token_t *)> kind_of, std::function<string_t (ast_node_t *)> rule_of)
+                : __builder(builder), __block(block), __kind_of(kind_of), __rule_of(rule_of)
             {
                 __line_starts.push_back(0);
                 for (int32_t k = 0; k < block.length; k++)
@@ -328,9 +329,9 @@ namespace X_ROOT_NS::modules::lang_apl {
                     {
                         children.push_back(make(child));
                     }
-                    else
+                    else if (element.node != nullptr)
                     {
-                        error = _T("a branch of C# cannot be used in the pattern of a language that is written in April yet");
+                        children.push_back(__opaque(element.node));
                     }
                 }
 
@@ -350,7 +351,27 @@ namespace X_ROOT_NS::modules::lang_apl {
             lang_tree_builder_t &   __builder;
             const code_unit_t &     __block;
             std::function<string_t (token_t *)> __kind_of;
+            std::function<string_t (ast_node_t *)> __rule_of;
             std::vector<size_t>     __line_starts;
+
+            // A node of cs (the code that a public rule matched: an expression, a block): the language gets its place and its text, not its tree.
+            lang_tree_ref_t __opaque(ast_node_t * node)
+            {
+                const code_unit_t * cu = node->code_unit;
+                bool has_code = cu != nullptr && cu->s != nullptr && cu->length > 0 && cu->s >= __block.s && cu->s <= __block.s + __block.length;
+
+                int32_t offset = has_code? (int32_t)(cu->s - __block.s) : 0;
+                int32_t line, column;
+                __place(offset, line, column);
+
+                // The code is the one token of the node (its text is the text of the node).
+                std::vector<lang_tree_ref_t> children;
+                if (has_code)
+                    children.push_back(__builder.add_token(_T("code"), cu->s, (size_t)cu->length, line, column, offset));
+
+                return __builder.add_node(__rule_of(node), children, has_code? line : 0, has_code? column : 0, offset,
+                                                                        has_code? cu->length : 0);
+            }
 
             // The line and the column (from 1) of the offset in the block.
             void __place(int32_t offset, int32_t & line, int32_t & column)
@@ -377,7 +398,7 @@ namespace X_ROOT_NS::modules::lang_apl {
 
         // Makes the public tree (lang_apl.h) of a node: the same elements, with the texts and the places.
         std::shared_ptr<apl_syntax_t> __make_syntax(apl_ast_node_t * node, const code_unit_t & block,
-                    const std::function<string_t (token_t *)> & kind_of, string_t & error)
+                    const std::function<string_t (token_t *)> & kind_of, const std::function<string_t (ast_node_t *)> & rule_of, string_t & error)
         {
             auto syntax = std::make_shared<apl_syntax_t>();
             syntax->rule = node->rule;
@@ -412,11 +433,31 @@ namespace X_ROOT_NS::modules::lang_apl {
                 }
                 else if (auto * child = dynamic_cast<apl_ast_node_t *>(element.node))
                 {
-                    out.node = __make_syntax(child, block, kind_of, error);
+                    out.node = __make_syntax(child, block, kind_of, rule_of, error);
+                }
+                else if (element.node != nullptr)
+                {
+                    // A node of cs: the place and the text of it.
+                    out.node = std::make_shared<apl_syntax_t>();
+                    out.node->rule = rule_of(element.node);
+
+                    const code_unit_t * ccu = element.node->code_unit;
+                    if (ccu != nullptr && ccu->s != nullptr && ccu->length > 0 && ccu->s >= block.s && ccu->s <= block.s + block.length)
+                    {
+                        out.node->offset = (size_t)(ccu->s - block.s);
+                        out.node->length = (size_t)ccu->length;
+
+                        apl_syntax_t::element_t code;
+                        code.token = true;
+                        code.kind = _T("code");
+                        code.text = string_t(ccu->s, (size_t)ccu->length);
+                        code.offset = out.node->offset;
+                        code.length = out.node->length;
+                        out.node->elements.push_back(code);
+                    }
                 }
                 else
                 {
-                    error = _T("a branch of C# cannot be used in the pattern of a language that is written in April yet");
                     continue;
                 }
 
@@ -441,14 +482,20 @@ namespace X_ROOT_NS::modules::lang_apl {
         return !__data->lexicon->is_base();
     }
 
-    // The service of the language over the services of the languages before it, when only its tokens are read: the pattern of the file is not changed.
+    // The service of the language over the services of the languages before it in a file.
     lang_service_base_t * apl_lang_service_t::create_merged_service(global_context_t & context, lang_service_base_t * base, lang_id_t lang_id)
     {
-        const char * dump = std::getenv("APRIL_DUMP_LANG");
-        if (dump == nullptr || std::string(dump) != "merged_tokens")
-            return nullptr;
+        auto * service = context.new_obj<apl_lang_service_t>(base, lang_id, __data);
+        service->__merged = true;
 
-        return context.new_obj<apl_lang_service_t>(base, lang_id, __data);
+        return service;
+    }
+
+    // Adds the rules of the language to the pattern of a file: a segment of its own (its rules are private to it, `$+name` adds alternatives to the public
+    // rules of cs), not its root: the root of the file is the one of cs.
+    void apl_lang_service_t::merge_analyze_pattern(global_context_t & context, string_t & pattern)
+    {
+        pattern += _T("\n%language ") + __data->def.name + _T("\n") + apl_pattern_without_root(__data->def.pattern) + _T("\n");
     }
 
     // Returns token reader: the lexer of the lexicon, or the one of cs.
@@ -516,6 +563,11 @@ namespace X_ROOT_NS::modules::lang_apl {
     // Returns analyze pattern.
     const string_t apl_lang_service_t::get_analyze_pattern(global_context_t & context)
     {
+        // A language that names the public rules of the file ($expression) is read with the rules of cs: the pattern is the one that a file with the
+        // language alone has (its root is the root).
+        if (__data->info.public_rules && __data->lexicon->is_base())
+            return apl_pattern_without_root(__super_t::get_analyze_pattern(context)) + _T("\n%language ") + __data->def.name + _T("\n") + __data->def.pattern;
+
         return __data->def.pattern;
     }
 
@@ -523,20 +575,43 @@ namespace X_ROOT_NS::modules::lang_apl {
     analyze_node_value_t apl_lang_service_t::get_node_value(global_context_t & context,
                                         const string_t & name, analyze_node_type_t node_type)
     {
+        // The tokens of a lexicon. In a file (the service is made over others) the tokens of a segment of the language have its name before them (owner::name),
+        // and the names that have no owner are those of the languages before it.
         if (node_type == analyze_node_type_t::token && !__data->lexicon->is_base())
         {
-            int kind = __data->lexicon->kind_of(name);
-            if (kind < 0)
-                return (analyze_node_value_t)-1;
+            string_t prefix = __data->def.name + _T("::");
+            bool owned = name.compare(0, prefix.length(), prefix) == 0;
 
-            return (analyze_node_value_t)__range.value(kind + 1);
+            if (!__merged || owned)
+            {
+                int kind = __data->lexicon->kind_of(owned? name.substr(prefix.length()) : name);
+                if (kind >= 0)
+                    return (analyze_node_value_t)__range.value(kind + 1);
+
+                if (!__merged)
+                    return (analyze_node_value_t)-1;
+
+                return __super_t::get_node_value(context, name.substr(prefix.length()), node_type);
+            }
+        }
+        else if (node_type == analyze_node_type_t::token)
+        {
+            string_t prefix = __data->def.name + _T("::");
+            if (name.compare(0, prefix.length(), prefix) == 0)
+                return __super_t::get_node_value(context, name.substr(prefix.length()), node_type);
         }
 
-        // The branches of the pattern, and their groups that have a name (the name has the one of the branch before the dot).
+        // The branches of the pattern, and their groups that have a name (the name has the one of the branch before the dot). The name of a rule
+        // that is private in a file has its owner before it (owner::name).
+        string_t own = name;
+        string_t prefix = __data->def.name + _T("::");
+        if (own.compare(0, prefix.length(), prefix) == 0)
+            own = own.substr(prefix.length());
+
         if ((node_type == analyze_node_type_t::branch || node_type == analyze_node_type_t::branch_ref)
-                && __data->info.branches.count(name) > 0)
+                && __data->info.branches.count(own) > 0)
         {
-            auto it = __branch_codes.find(name);
+            auto it = __branch_codes.find(own);
             if (it == __branch_codes.end())
             {
                 if (__branch_names.size() + 1 >= (size_t)lang_value_range_t::size)
@@ -546,8 +621,8 @@ namespace X_ROOT_NS::modules::lang_apl {
                     );
                 }
 
-                __branch_names.push_back(name);
-                it = __branch_codes.insert({ name, (int)__branch_names.size() }).first;
+                __branch_names.push_back(own);
+                it = __branch_codes.insert({ own, (int)__branch_names.size() }).first;
             }
 
             return (analyze_node_value_t)__branches.value(it->second);
@@ -560,9 +635,40 @@ namespace X_ROOT_NS::modules::lang_apl {
     ast_node_t * apl_lang_service_t::build_ast(ast_context_t & context, lang_ast_build_args_t & args)
     {
         if (__branches.contains(args.node_value))
-            return __node_builder_t(context, args, __branch_name_of((ast_value_t)args.node_value)).build();
+        {
+            string_t rule = __branch_name_of((ast_value_t)args.node_value);
+            if (__merged && __data->info.entries.count(rule) > 0)
+                return __build_entry(context, args, rule);
+
+            return __node_builder_t(context, args, rule).build();
+        }
 
         return __super_t::build_ast(context, args);
+    }
+
+    // Builds an entry: the node of the language is made as ever, the node of cs that is returned is a placeholder (a constant 0): the code of the file is
+    // read once with the rules of the languages, and a second time with what they translate to (phase 5).
+    ast_node_t * apl_lang_service_t::__build_entry(ast_context_t & context, lang_ast_build_args_t & args, const string_t & rule)
+    {
+        ast_node_t * node = __node_builder_t(context, args, rule).build();
+
+        if (const char * dump = std::getenv("APRIL_DUMP_LANG"))
+        {
+            if (std::string(dump) == "records")
+            {
+                auto * apl_node = dynamic_cast<apl_ast_node_t *>(node);
+                const code_unit_t * cu = apl_node != nullptr? apl_node->code_unit : nullptr;
+
+                std::cout << string_convert<char_t, char>(__data->def.name) << " " << string_convert<char_t, char>(__data->info.entries.at(rule))
+                          << " " << string_convert<char_t, char>(rule) << " '"
+                          << (cu != nullptr? string_convert<char_t, char>(string_t(cu->s, (size_t)cu->length)) : std::string()) << "'" << std::endl;
+            }
+        }
+
+        auto * placeholder = context.compile_context.new_obj<cvalue_ast_node_t>(context);
+        placeholder->set_value(cvalue_t((int32_t)0));
+
+        return placeholder;
     }
 
     // Builds the root: the elements of the code of the block.
@@ -663,13 +769,18 @@ namespace X_ROOT_NS::modules::lang_apl {
             return __super_t::get_token_string(token->value);
         };
 
+        // The rule of a node that cs built: the name of the public rule.
+        auto rule_of = [this](ast_node_t * node) -> string_t {
+            return __super_t::get_branch_string((analyze_node_value_t)node->value());
+        };
+
         // APRIL_DUMP_LANG=tokens (`april lang tokens`): the tokens that the pattern took are written, and the block is the number 0.
         if (const char * dump = std::getenv("APRIL_DUMP_LANG"))
         {
             if (std::string(dump) == "tokens")
             {
                 string_t problem;
-                std::shared_ptr<apl_syntax_t> syntax = __make_syntax(node, block, kind_of, problem);
+                std::shared_ptr<apl_syntax_t> syntax = __make_syntax(node, block, kind_of, rule_of, problem);
 
                 if (!problem.empty())
                 {
@@ -717,7 +828,7 @@ namespace X_ROOT_NS::modules::lang_apl {
         if (native)
         {
             string_t problem;
-            std::shared_ptr<apl_syntax_t> syntax = __make_syntax(node, block, kind_of, problem);
+            std::shared_ptr<apl_syntax_t> syntax = __make_syntax(node, block, kind_of, rule_of, problem);
 
             if (!problem.empty())
             {
@@ -729,7 +840,7 @@ namespace X_ROOT_NS::modules::lang_apl {
         }
 
         lang_tree_builder_t builder;
-        __tree_maker_t maker(builder, block, kind_of);
+        __tree_maker_t maker(builder, block, kind_of, rule_of);
 
         lang_tree_ref_t ref = maker.make(node);
         if (!maker.error.empty())
