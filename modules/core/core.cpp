@@ -1774,6 +1774,13 @@ namespace X_ROOT_NS::modules::core {
 
     // Compiles method.
     bool nullable_directive_seen = false;
+
+    // Does what a token on the code that is left asks (token_effect_*).
+    void apply_token_effects(uint32_t effects)
+    {
+        if (effects & token_effect_nullable_directive)
+            nullable_directive_seen = true;
+    }
     nullable_analyzer_t nullable_analyzer = nullptr;
 
     static std::set<const code_file_t *> __nullable_files;

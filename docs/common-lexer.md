@@ -192,6 +192,12 @@ Open for L2 and later: the cs token for `#` sets `core::nullable_directive_seen`
 
 **L3. The tokens and the side effects.** 5.4 (`succ`), 5.6 (the errors and the effects are told at the commit). Test: an error of an unclosed string in a path that is dropped is not told; one that is on the path that is left is told at its place; the `#` of C# in a path that is dropped does not set the flag.
 
+**L3 status (done, 2026-12-07).** Most of it was done with L2 (the fork element makes `succ` unnecessary: `chosen` of the fork is the link, set by the action of the leaf that is left, 5.4). What is in the code:
+- The effect of a token is a datum of the token: `token_data_t::effects` (bits `token_effect_*`, `core.h`), and `apply_token_effects` does it. The reader of C# no longer sets `nullable_directive_seen` when it reads `#`: the token (a comment) has the bit `token_effect_nullable_directive`. The analyzer applies the effects of a token, and tells its error, in the one place (`__log_token_error`): when the token is pushed on the code, or, for a token in a lane of a fork, when the lane is chosen (`on_fork_chosen`). A lane that is dropped does nothing (test: `a # b /* c`, the operator reading has a comment that is not closed, nothing is told).
+- The code of a block: a lane that has the opening of a block (`embed_token_value`) is not a lane, the first reading is taken (the block is read by `__read_embedded` where the reader of the elements finds it, not in a lane). The same as before for such places; what is left for L4 is the place where a block opening is inside a string of another language.
+- The warnings of the lexicons of the readers: there are none yet (nothing to defer).
+- Left: the tokens that are read by the probe and not pushed (a reading that stops at an error) do not do their effects any more: the flag `nullable_directive_seen` is set when the `#` is pushed, not when it is read (a file whose analysis stops before the `#` does not have it: the errors of the file are told anyway).
+
 **L4. The readers do their conflicts.** The merged reader of L1 gives all the candidates; the first-reader-wins rule goes away. The two examples of 5.2 with real languages (`sci` with `#` and `'`, a language with `#` as an operator). The hint of 3.4 at the merge.
 
 **L5. The languages with a lexicon of their own in a file** (the check of 4.1 of phase 5 is removed): `sci`, `calc`, the dialects, in a file with C# and `using language`.

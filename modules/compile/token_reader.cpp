@@ -881,6 +881,17 @@ namespace X_ROOT_NS::modules::compile {
                     }
                 }
 
+                // The code of a block (<%x ... %>) is read by the language that opens it, where the reader of the elements finds it: it is not in
+                // a lane (a lane that has the opening of a block makes the first reading the one).
+                for (const __lane_t & lane : lanes)
+                {
+                    for (const token_t * token : lane.tokens)
+                    {
+                        if (token->value == embed_token_value)
+                            synced = false;
+                    }
+                }
+
                 // The lanes do not meet: the first reading is the one.
                 if (!synced)
                     return __take(first);

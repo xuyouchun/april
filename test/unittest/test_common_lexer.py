@@ -90,3 +90,8 @@ class TestForks:
         code, output = self._run(tmp_path, 'fork_e2.cs')
         assert code != 0 and 'error AP' in output, output
 
+    def test_a_lane_that_is_dropped_tells_nothing(self, tmp_path):
+        # The operator reading of `a # b /* c` has a comment that is not closed: the reading is not the code, so its error is not told.
+        code, output = self._run(tmp_path, 'fork_e6.cs')
+        assert code == 0, output
+        assert output.strip() == 'name'

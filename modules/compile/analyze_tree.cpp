@@ -5625,14 +5625,18 @@ namespace X_ROOT_NS::modules::compile {
         }
     }
 
-    // Tells the lexical error of a token, once.
+    // Tells the lexical error of a token, once, and does what the token asks: the token is on the code that is left (a lane of a fork that is
+    // dropped does not tell and does not do, docs/common-lexer.md L3).
     void __analyzer_t::__log_token_error(analyze_element_t * element)
     {
-        if (__quiet)
-            return;
-
         token_t * token = element->token;
         if (token == nullptr || token->data == nullptr)
+            return;
+
+        if (((token_data_t *)token->data)->effects != 0)
+            apply_token_effects(((token_data_t *)token->data)->effects);
+
+        if (__quiet)
             return;
 
         token_error_t * error = ((token_data_t *)token->data)->error;

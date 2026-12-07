@@ -633,9 +633,15 @@ namespace X_ROOT_NS::modules::lang_cs {
                 }
                 break;
 
-            case _T('#'):   // A directive is a comment: #nullable enable.
-                core::nullable_directive_seen = true;
-                return __Nw_(comment, __read_line_comment());
+            case _T('#'):   // A directive is a comment: #nullable enable. Its effect is made when the token is on the code that is left.
+            {
+                token_data_t * directive = __read_line_comment();
+                if (directive == nullptr)
+                    directive = __new_data();
+
+                directive->effects |= token_effect_nullable_directive;
+                return __Nw_(comment, directive);
+            }
 
             case _T('/'):   // // /* /= /
                 switch (*__p)

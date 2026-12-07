@@ -12,6 +12,7 @@ abstract class ForkLanguage : Language
         "space skip = [ \t\r\n]+ ;\n"
         + "name = [A-Za-z_] [A-Za-z0-9_]* ;\n"
         + "hash = \"#\" ;\n"
+        + "block skip = nested(\"/*\", \"*/\") ;\n"
         + "note maybe skip = \"#\" [^\n]* ;";
 
     static String Kinds(ParseNode node)

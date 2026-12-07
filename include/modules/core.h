@@ -790,7 +790,14 @@ namespace X_ROOT_NS::modules::core {
 
         // The lanes of a fork token (value fork_token_value): each one is the tokens of one reading. Null for the others.
         const std::vector<std::vector<token_t *>> * lanes = nullptr;
+
+        // What happens to the program when the token is on the code that is left, not when it is read (docs/common-lexer.md, L3): the reading
+        // of a token that a path drops must not change anything. The bits are token_effect_*, the analyzer applies them (apply_token_effects).
+        uint32_t effects = 0;
     };
+
+    // The token is a directive #...: the null states of the methods are analyzed (nullable_directive_seen).
+    const uint32_t token_effect_nullable_directive = 1 << 0;
 
     // Converts a token to string.
     inline token_t::operator string_t() const
@@ -2789,6 +2796,9 @@ namespace X_ROOT_NS::modules::core {
 
     // Set when a source has a directive #nullable, the null states of the methods are analyzed.
     extern bool nullable_directive_seen;
+
+    // Does what a token on the code that is left asks (token_effect_*).
+    void apply_token_effects(uint32_t effects);
 
     // The analysis of the null states is enabled for the whole file, from its beginning (the
     // option --nullable, <nullable>enable</nullable> of the project): #nullable disable stops it.
