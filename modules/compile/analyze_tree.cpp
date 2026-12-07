@@ -2838,6 +2838,9 @@ namespace X_ROOT_NS::modules::compile {
         // Raise matched event.
         X_C(raise_matched_event)
 
+        // A lane of a fork is chosen.
+        X_C(fork_choice)
+
     X_ENUM_INFO_END
 
     ////////// ////////// ////////// ////////// //////////
@@ -2851,6 +2854,15 @@ namespace X_ROOT_NS::modules::compile {
             return;
 
         __context.__append_matched_items(__branch_ref, value, __begin_tag, __end_tag);
+    }
+
+    // Execute the fork choice action.
+    void __stack_node_fork_choice_action_t::execute()
+    {
+        __fork->chosen = __lane;
+
+        if (__context.on_fork_chosen)
+            __context.on_fork_chosen(__fork, __lane);
     }
 
     // Returns next action index.
@@ -3017,7 +3029,8 @@ namespace X_ROOT_NS::modules::compile {
                     std::wcout << _T("LEAFS 2: ") << __leaves << std::endl << std::endl;
                 }
 #endif
-                if (__leaves.size() == 1)
+                // The lanes of a fork: what the code means is known when the fork ends.
+                if (__leaves.size() == 1 && !__in_fork)
                     __execute_actions();
             }
             else    // format error.
@@ -3077,6 +3090,73 @@ namespace X_ROOT_NS::modules::compile {
             // Root branch matched.
             __append_matched_items(__tree->root, __root_node_value);
         }
+    }
+
+    // Starts a fork: the leaves that are now are the ones that every lane starts with.
+    void analyze_context_t::fork_begin(fork_run_t & run, analyze_fork_t * fork)
+    {
+        _A(!__in_fork);
+
+        run.fork = fork;
+        run.templates.assign(__leaves.begin(), __leaves.end());
+        run.results.clear();
+
+        __in_fork = true;
+    }
+
+    // Starts a lane: it goes on from a copy of the leaves of the fork (the copies of a lane are changed by the tokens of it), the
+    // action of each copy tells which lane the leaf is of.
+    void analyze_context_t::fork_lane_begin(fork_run_t & run, size_t lane)
+    {
+        __leaves.clear();
+
+        for (__stack_node_t * leaf : run.templates)
+        {
+            __stack_node_value_t value = leaf->value;
+            __stack_node_t * copy = __new_stack_node(std::move(value));
+            leaf->append_sibling(copy);
+
+            __append_node_action(copy, __fork_choice_action_factory.new_obj(*this, run.fork, lane));
+            __leaves.push_back(copy);
+        }
+    }
+
+    // Ends a lane.
+    void analyze_context_t::fork_lane_end(fork_run_t & run, bool alive)
+    {
+        // The nodes of a dead lane are removed by the token that it could not match.
+        if (alive)
+        {
+            for (__stack_node_t * leaf : __leaves)
+                run.results.push_back(leaf);
+        }
+
+        __leaves.clear();
+    }
+
+    // Ends the fork: the leaves are the ones of the lanes that went on.
+    bool analyze_context_t::fork_end(fork_run_t & run)
+    {
+        __in_fork = false;
+        __leaves.clear();
+
+        if (run.results.empty())
+            return false;
+
+        for (__stack_node_t * leaf : run.templates)
+            __remove_leaf(leaf);
+
+        __append_leaves(run.results);
+
+        // Leaves that are the same go on as one, the lane that came first is the one (it is not an ambiguity of the grammar).
+        string_t saved_ambiguity = ambiguity;
+        __merge_leaves();
+        ambiguity = saved_ambiguity;
+
+        if (__leaves.size() == 1)
+            __execute_actions();
+
+        return true;
     }
 
     // Detect next possible keys.
@@ -4219,7 +4299,25 @@ namespace X_ROOT_NS::modules::compile {
         if (model == __model_t::normal && item.flag != nullptr)
             return item.flag->end_tag;
 
-        return __items[tag->index + 1].get_tag();
+        // The last item of a lane of a fork goes on with what follows the fork.
+        return __resolve_tag(item.hop != nullptr? item.hop->end : tag->index + 1);
+    }
+
+    // Returns the tag at the index: a fork is followed to the lane that the code is read with.
+    X_ALWAYS_INLINE_METHOD __tag_t * analyzer_element_reader_t::__resolve_tag(size_t index)
+    {
+        __item_t * item = std::addressof(__items[index]);
+
+        while (item->type == analyze_element_type_t::fork)
+        {
+            const analyze_fork_t * fork = item->fork;
+            const analyze_fork_t::lane_t & lane = fork->lanes[fork->chosen];
+
+            index = lane.begin < lane.end? lane.begin : fork->end;
+            item = std::addressof(__items[index]);
+        }
+
+        return item->get_tag();
     }
 
     // Insert token.
@@ -4236,9 +4334,11 @@ namespace X_ROOT_NS::modules::compile {
     {
         analyze_element_t * element1 = __items.insert(index, element);
 
-        for (size_t size = __items.size(); index < size; index++)
+        __shift_forks(index, 1);
+
+        for (size_t size = __items.size(), i = index; i < size; i++)
         {
-            __items[index].tag.index = index;
+            __items[i].tag.index = i;
         }
 
         return element1;
@@ -4249,10 +4349,104 @@ namespace X_ROOT_NS::modules::compile {
     {
         __items.delete_(index);
 
-        for (size_t size = __items.size(); index < size; index++)
+        __shift_forks(index, -1);
+
+        for (size_t size = __items.size(), i = index; i < size; i++)
         {
-            __items[index].tag.index = index;
+            __items[i].tag.index = i;
         }
+    }
+
+    // The indices of the forks follow the elements that are inserted or deleted.
+    void analyzer_element_reader_t::__shift_forks(size_t index, ptrdiff_t delta)
+    {
+        // A fork that the element is inside of does not happen: the forks are flattened before the elements are repaired.
+        for (analyze_fork_t * fork : __forks)
+        {
+            if (fork->index < index)
+                continue;
+
+            fork->index += delta;
+            fork->end += delta;
+
+            for (analyze_fork_t::lane_t & lane : fork->lanes)
+            {
+                lane.begin += delta;
+                lane.end += delta;
+            }
+        }
+    }
+
+    // Appends the fork element and the items of its lanes.
+    bool analyzer_element_reader_t::__append_fork(token_t * token)
+    {
+        const token_data_t * data = (const token_data_t *)token->data;
+        _A(data != nullptr && data->lanes != nullptr);
+
+        analyze_fork_t * fork = __context.compile_context.new_obj<analyze_fork_t>();
+        fork->index = __items.size();
+
+        __item_t * item = __items.new_obj(analyze_element_type_t::fork, __items.size());
+        item->fork = fork;
+
+        for (const std::vector<token_t *> & lane_tokens : *data->lanes)
+        {
+            analyze_fork_t::lane_t lane { __items.size(), __items.size() };
+
+            for (token_t * lane_token : lane_tokens)
+            {
+                __last_token = lane_token;
+                __append_element(lane_token);
+            }
+
+            lane.end = __items.size();
+            if (lane.end > lane.begin)
+                __items[lane.end - 1].hop = fork;
+
+            fork->lanes.push_back(lane);
+        }
+
+        fork->end = __items.size();
+        __forks.push_back(fork);
+
+        return true;
+    }
+
+    // Flattens a fork: its first lane stays.
+    void analyzer_element_reader_t::__flatten_fork(analyze_fork_t * fork)
+    {
+        __forks.erase(std::find(__forks.begin(), __forks.end(), fork));
+
+        const analyze_fork_t::lane_t first = fork->lanes[0];
+        if (first.end > first.begin)
+            __items[first.end - 1].hop = nullptr;
+
+        std::vector<analyze_fork_t::lane_t> lanes = fork->lanes;
+        size_t index = fork->index;
+
+        for (size_t lane = lanes.size() - 1; lane > 0; lane--)
+        {
+            for (size_t i = lanes[lane].end; i > lanes[lane].begin; i--)
+                delete_(i - 1);
+        }
+
+        delete_(index);
+    }
+
+    // The forks of the code are replaced by their first lane, when they are after the position and before the end position.
+    bool analyzer_element_reader_t::flatten_forks(size_t position, size_t end_position)
+    {
+        std::vector<analyze_fork_t *> forks;
+        for (analyze_fork_t * fork : __forks)
+        {
+            if (fork->end > position && fork->index < end_position)
+                forks.push_back(fork);
+        }
+
+        for (analyze_fork_t * fork : forks)
+            __flatten_fork(fork);
+
+        return !forks.empty();
     }
 
     // Reads next element.
@@ -4289,6 +4483,9 @@ namespace X_ROOT_NS::modules::compile {
         {
             if (token->value == embed_token_value)
                 return __read_embedded(token);
+
+            if (token->value == fork_token_value)
+                return __append_fork(token);
 
             __last_token = token;
             __append_element(token);
@@ -4715,6 +4912,7 @@ namespace X_ROOT_NS::modules::compile {
     analyzer_result_t __analyzer_t::analyze()
     {
         __context.disable_trace = __is_core_lib(__reader->current_code_section());
+        __context.on_fork_chosen = [this](analyze_fork_t * fork, size_t lane) { __on_fork_chosen(fork, lane); };
         __state_t last_state = __keep_state();
 
         while (!__try_analyze())
@@ -4742,6 +4940,14 @@ namespace X_ROOT_NS::modules::compile {
                 __BeginAction(_position_offset)                                         \
                     _action_expr                                                        \
                 __EndAction()
+
+            // The readings that disagree are left to the first one: the repairs of the errors work on elements, not on lanes.
+            if (__reader->flatten_forks(last_state.position, position))
+            {
+                __end_failing = false;
+                __restore_state(last_state);
+                continue;
+            }
 
             // The code is not complete at its end: what closes it is missing.
             if (__end_failing)
@@ -4863,13 +5069,14 @@ namespace X_ROOT_NS::modules::compile {
                 break;
             }
 
-            pushed = position + 1;
+            size_t after = __reader->position();    // a fork is followed by the items of its lanes
+            pushed = after;
             __state_t state = __keep_state();
 
             try
             {
-                __push_end(&element->tag);
-                best = position + 1;
+                __push_end(&__element->tag);
+                best = after;
             }
             catch (const logic_error_t<__e_t> & e)
             {
@@ -4888,6 +5095,8 @@ namespace X_ROOT_NS::modules::compile {
     // Try to do analyzing, return true when succeed.
     bool __analyzer_t::__try_analyze(size_t break_point)
     {
+        __failed_fork = nullptr;
+
         try
         {
             __analyze(break_point);
@@ -5480,6 +5689,13 @@ namespace X_ROOT_NS::modules::compile {
                 __push_ast_node(element->ast_node, &__element->tag);
                 break;
 
+            case analyze_element_type_t::fork:
+                __push_fork(element);
+
+                // The element is the last token of the lanes now (the position of what is told about it).
+                element = __element;
+                break;
+
             default:
                 throw _E(analyze_tree_error_t::unknown_element_type,
                     sprintf(_T("unknown element type: %1%"), element->type)
@@ -5572,6 +5788,60 @@ namespace X_ROOT_NS::modules::compile {
         }
 
         return value - possible_values;
+    }
+
+    // Pushes a fork element: the tokens of every lane, from the same leaves.
+    void __analyzer_t::__push_fork(analyze_element_t * element)
+    {
+        analyze_fork_t * fork = element->fork;
+        analyze_context_t::fork_run_t run;
+
+        __context.fork_begin(run, fork);
+
+        for (size_t lane = 0; lane < fork->lanes.size(); lane++)
+        {
+            __context.fork_lane_begin(run, lane);
+            bool alive = true;
+
+            try
+            {
+                for (size_t index = fork->lanes[lane].begin; index < fork->lanes[lane].end; index++)
+                {
+                    // The errors of the tokens are told when the lane is the one of the code.
+                    __element = __reader->element_at(index);
+                    __push_token(__element->token, &__element->tag);
+                }
+            }
+            catch (const logic_error_t<__e_t> & e)
+            {
+                if (e.code != __e_t::format_error)
+                {
+                    __context.fork_end(run);
+                    throw e;
+                }
+
+                alive = false;
+            }
+
+            __context.fork_lane_end(run, alive);
+        }
+
+        if (!__context.fork_end(run))
+        {
+            __failed_fork = fork;
+            throw _EF(__e_t::format_error, _T("format error"));
+        }
+
+        // The tokens that follow are at the end of the lanes.
+        __reader->set_position(fork->end);
+        __element = __reader->element_at(fork->end - 1);
+    }
+
+    // The tokens of the lane that the code is read with tell their errors.
+    void __analyzer_t::__on_fork_chosen(analyze_fork_t * fork, size_t lane)
+    {
+        for (size_t index = fork->lanes[lane].begin; index < fork->lanes[lane].end; index++)
+            __log_token_error(__reader->element_at(index));
     }
 
     // Pushes an ast node.

@@ -618,6 +618,7 @@ namespace X_ROOT_NS::modules::compile {
             al::heap_t<token_t>                 __tokens;
             al::heap_t<token_data_t>            __datas;
             al::heap_t<token_value_t[]>         __values;
+            std::deque<std::vector<std::vector<token_t *>>> __fork_lanes;   // The lanes of the fork tokens.
 
             struct __item_t
             {
@@ -674,6 +675,232 @@ namespace X_ROOT_NS::modules::compile {
                 return __tokens.new_obj(unknown_token_value, begin, (int32_t)(end - begin), data, __file);
             }
 
+            // What is read at a place: the tokens that the languages agree on, and the other readings.
+            struct __read_t
+            {
+                token_chain_t                   tokens;         // The chain (the languages that read the same characters give one token).
+                const char_t *                  begin = nullptr;
+                const char_t *                  end = nullptr;
+                bool                            ends_code = false;
+                bool                            trivia = false; // A comment: no token.
+                std::vector<const token_t *>    lefts;          // The last token that each language read, after it.
+                std::vector<__item_t>           alternatives;   // The other readings of the place.
+            };
+
+            // The buffers of __read: they keep their memory between the readings (a reading is made for every token).
+            token_candidates_t              __candidates;
+            std::vector<__item_t>           __items_buffer, __alternatives_buffer, __group_buffer;
+            __read_t                        __current;
+
+            // Reads at a place, with the tokens that the languages read before it. False when there is nothing to read.
+            bool __read(const char_t * place, const std::vector<const token_t *> & lefts, bool with_alternatives, __read_t & out)
+            {
+                std::vector<__item_t> & items = __items_buffer, & alternatives = __alternatives_buffer, & group = __group_buffer;
+                items.clear();
+                alternatives.clear();
+                group.clear();
+
+                for (size_t m = 0; m < __probes.size(); m++)
+                {
+                    __candidates.clear();
+                    __probes[m]->read_at(place, lefts[m], __candidates);
+
+                    for (token_candidate_t & candidate : __candidates)
+                    {
+                        bool alternative = candidate.alternative;
+                        (alternative? alternatives : items).push_back(__item_t { m, std::move(candidate) });
+                    }
+                }
+
+                if (items.empty())      // Only spaces are left.
+                    return false;
+
+                // What a language cannot read is taken when no language reads it (only when there are more candidates).
+                if (items.size() > 1 || !alternatives.empty())
+                {
+                    auto is_unknown = [](const __item_t & item) { return item.candidate.unknown; };
+
+                    if (std::any_of(items.begin(), items.end(), [](const __item_t & item) { return !item.candidate.unknown; }))
+                        items.erase(std::remove_if(items.begin(), items.end(), is_unknown), items.end());
+
+                    alternatives.erase(std::remove_if(alternatives.begin(), alternatives.end(), is_unknown), alternatives.end());
+                }
+
+                // The first language wins; the candidates that have the same end are the same characters.
+                const char_t * end = items[0].candidate.end;
+                bool merge = false;
+
+                if (items.size() == 1)
+                {
+                    group.push_back(std::move(items[0]));
+                }
+                else
+                {
+                    for (__item_t & item : items)
+                    {
+                        if (item.candidate.end == end)
+                            group.push_back(std::move(item));
+                    }
+
+                    // The chains are not put together (an interpolated string): the first one is taken. The same for what has a meaning of its own twice.
+                    merge = group.size() > 1;
+                    int meaning = 0;
+
+                    for (const __item_t & item : group)
+                    {
+                        if (item.candidate.tokens.size() != 1 || item.candidate.trivia != group[0].candidate.trivia)
+                            merge = false;
+
+                        if (item.candidate.tokens.size() > 0 && __has_meaning(item.candidate.tokens[0]->data))
+                            meaning++;
+                    }
+
+                    if (meaning > 1)
+                        merge = false;
+
+                    if (!merge && group.size() > 1)
+                        group.resize(1);
+                }
+
+                // The languages that read it have it as the token before.
+                out.lefts.assign(lefts.begin(), lefts.end());
+                out.begin = group[0].candidate.begin;
+                out.end = end;
+                out.ends_code = group[0].candidate.ends_code;
+                out.trivia = group[0].candidate.trivia;
+                out.tokens = token_chain_t();
+
+                if (!group[0].candidate.tokens.empty())
+                {
+                    std::fill(out.lefts.begin(), out.lefts.end(), nullptr);
+                    for (const __item_t & item : group)
+                        out.lefts[item.member] = item.candidate.tokens.back();
+                }
+
+                if (merge)
+                    out.tokens.push_back(__merge(group));
+                else
+                    out.tokens = group[0].candidate.tokens;
+
+                if (with_alternatives)
+                    out.alternatives = alternatives;
+                else
+                    out.alternatives.clear();
+
+                return true;
+            }
+
+            // Takes what was read: the token (the rest of its chain is queued).
+            token_t * __take(const __read_t & read)
+            {
+                _A(read.end > __place);
+
+                __lefts = read.lefts;
+                __place = read.end;
+
+                // A lexicon stops at its first error: when it is the only reader, nothing is read after it (as `tokenize` does).
+                if (__probes.size() == 1 && read.ends_code)
+                    __place = __end;
+
+                // A comment that has no other reading is spaces.
+                if (read.tokens.empty())
+                    return __next();
+
+                for (size_t k = 1; k < read.tokens.size(); k++)
+                    __queue.push_back(read.tokens[k]);
+
+                return read.tokens[0];
+            }
+
+            // The readings of a place that disagree: the lanes go on, each one with its own tokens, until they end in the same place.
+            // After that the tokens are read once (with the tokens of the first lane before them: the readings of what follows are the same
+            // in most of the languages, docs/common-lexer.md L2).
+            token_t * __fork(const __read_t & first)
+            {
+                struct __lane_t
+                {
+                    token_chain_t                   tokens;
+                    const char_t *                  pos;
+                    bool                            ends_code;
+                    std::vector<const token_t *>    lefts;
+                };
+
+                std::vector<__lane_t> lanes;
+                lanes.push_back(__lane_t { first.tokens, first.end, first.ends_code, first.lefts });
+
+                const char_t * begin = first.begin;
+
+                for (const __item_t & alternative : first.alternatives)
+                {
+                    const token_candidate_t & candidate = alternative.candidate;
+
+                    __lane_t lane { candidate.tokens, candidate.end, candidate.ends_code, __lefts };
+                    if (!candidate.tokens.empty())
+                    {
+                        std::fill(lane.lefts.begin(), lane.lefts.end(), nullptr);
+                        lane.lefts[alternative.member] = candidate.tokens.back();
+                    }
+
+                    begin = std::min(begin, candidate.begin);
+                    lanes.push_back(std::move(lane));
+                }
+
+                bool synced = false;
+                for (int step = 0; step < 64 && !synced; step++)
+                {
+                    const char_t * low = lanes[0].pos, * high = lanes[0].pos;
+                    for (const __lane_t & lane : lanes)
+                    {
+                        low = std::min(low, lane.pos);
+                        high = std::max(high, lane.pos);
+                    }
+
+                    if (low == high)
+                    {
+                        synced = true;
+                        break;
+                    }
+
+                    for (__lane_t & lane : lanes)
+                    {
+                        if (lane.pos != low)
+                            continue;
+
+                        __read_t more;
+                        if (lane.pos >= __end || !__read(lane.pos, lane.lefts, false, more))
+                        {
+                            lane.pos = __end;
+                            continue;
+                        }
+
+                        for (token_t * token : more.tokens)
+                            lane.tokens.push_back(token, __context.memory());
+
+                        lane.lefts = more.lefts;
+                        lane.pos = (__probes.size() == 1 && more.ends_code)? __end : more.end;
+                    }
+                }
+
+                // The lanes do not meet: the first reading is the one.
+                if (!synced)
+                    return __take(first);
+
+                std::vector<std::vector<token_t *>> & lane_tokens = __fork_lanes.emplace_back();
+                for (__lane_t & lane : lanes)
+                    lane_tokens.push_back(std::vector<token_t *>(lane.tokens.begin(), lane.tokens.end()));
+
+                const char_t * join = lanes[0].pos;
+                _A(join > __place);
+
+                token_data_t * data = __datas.new_obj();
+                data->lanes = &lane_tokens;
+
+                __lefts = lanes[0].lefts;
+                __place = join;
+
+                return __tokens.new_obj(fork_token_value, begin, (int32_t)(join - begin), data, __file);
+            }
+
             // Reads the next token of the code.
             token_t * __next()
             {
@@ -688,81 +915,38 @@ namespace X_ROOT_NS::modules::compile {
                 if (__place >= __end)
                     return nullptr;
 
-                std::vector<__item_t> items;
-                for (size_t m = 0; m < __probes.size(); m++)
-                {
-                    token_candidates_t candidates;
-                    __probes[m]->read_at(__place, __lefts[m], candidates);
-
-                    for (token_candidate_t & candidate : candidates)
-                        items.push_back(__item_t { m, std::move(candidate) });
-                }
-
-                if (items.empty())      // Only spaces are left.
+                __read_t & read = __current;
+                if (!__read(__place, __lefts, true, read))
                 {
                     __place = __end;
                     return nullptr;
                 }
 
-                // What a language cannot read is taken when no language reads it.
-                bool known = std::any_of(items.begin(), items.end(), [](const __item_t & item) { return !item.candidate.unknown; });
-                if (known)
-                    items.erase(std::remove_if(items.begin(), items.end(), [](const __item_t & item) { return item.candidate.unknown; }), items.end());
+                if (read.alternatives.empty())
+                    return __take(read);
 
-                // The first language wins; the candidates that have the same end are the same characters.
-                std::vector<__item_t> group;
-                const char_t * end = items[0].candidate.end;
-
-                for (__item_t & item : items)
-                {
-                    if (item.candidate.end == end)
-                        group.push_back(std::move(item));
-                }
-
-                // The chains are not put together (an interpolated string): the first one is taken. The same for what has a meaning of its own twice.
-                bool merge = group.size() > 1;
-                int meaning = 0;
-
-                for (const __item_t & item : group)
-                {
-                    if (item.candidate.tokens.size() != 1 || item.candidate.trivia != group[0].candidate.trivia)
-                        merge = false;
-
-                    if (item.candidate.tokens.size() > 0 && __has_meaning(item.candidate.tokens[0]->data))
-                        meaning++;
-                }
-
-                if (meaning > 1)
-                    merge = false;
-
-                if (!merge && group.size() > 1)
-                    group.resize(1);
-
-                // The languages that read it have it as the token before.
-                std::fill(__lefts.begin(), __lefts.end(), nullptr);
-                for (const __item_t & item : group)
-                    __lefts[item.member] = item.candidate.tokens.back();
-
-                _A(end > __place);
-                __place = end;
-
-                // A lexicon stops at its first error: when it is the only reader, nothing is read after it (as `tokenize` does).
-                if (__probes.size() == 1 && group[0].candidate.ends_code)
-                    __place = __end;
-
-                if (merge)
-                    return __merge(group);
-
-                for (size_t k = 1; k < group[0].candidate.tokens.size(); k++)
-                    __queue.push_back(group[0].candidate.tokens[k]);
-
-                return group[0].candidate.tokens[0];
+                return __fork(read);
             }
 
             // Writes a token: the languages that read it, the name of its value, its text, its place.
-            void __write(const token_t & token)
+            void __write(const token_t & token, const char * indent = "")
             {
                 string_t names;
+
+                if (token.value == fork_token_value)
+                {
+                    std::cout << indent << "fork '" << string_convert<char_t, char>((string_t)token) << "'" << std::endl;
+
+                    size_t lane_index = 0;
+                    for (const std::vector<token_t *> & lane : *token.data->lanes)
+                    {
+                        std::cout << indent << "  lane " << lane_index++ << std::endl;
+                        for (const token_t * lane_token : lane)
+                            __write(*lane_token, "    ");
+                    }
+
+                    return;
+                }
 
                 if (token.value != unknown_token_value)
                 {
@@ -796,7 +980,7 @@ namespace X_ROOT_NS::modules::compile {
                     }
                 }
 
-                std::cout << string_convert<char_t, char>(names) << " '" << string_convert<char_t, char>(shown) << "' " << line << ":" << column << std::endl;
+                std::cout << indent << string_convert<char_t, char>(names) << " '" << string_convert<char_t, char>(shown) << "' " << line << ":" << column << std::endl;
             }
         };
     }
@@ -821,6 +1005,15 @@ namespace X_ROOT_NS::modules::compile {
             probes.push_back(member.reader->probe(code, length, file));
 
         return __context.new_obj<__merged_enumerator_t>(__context, std::move(probes), code, length, file, __describe);
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+
+    // The tokens of a code that a probe reads at a place, one after the other.
+    token_enumerator_t * new_probe_enumerator(token_reader_context_t & context, token_probe_t * probe,
+                                              const char_t * code, size_t length, const code_file_t * file)
+    {
+        return context.new_obj<__merged_enumerator_t>(context, std::vector<token_probe_t *> { probe }, code, length, file, nullptr);
     }
 
     ////////// ////////// ////////// ////////// //////////

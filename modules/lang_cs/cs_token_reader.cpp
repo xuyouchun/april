@@ -172,7 +172,7 @@ namespace X_ROOT_NS::modules::lang_cs {
         candidate.tokens.push_back(token);
 
         while (token_t * more = __enumerator->next_in_chain())
-            candidate.tokens.push_back(more);
+            candidate.tokens.push_back(more, __memory);
 
         candidate.end = __enumerator->position();
         candidates.push_back(std::move(candidate));

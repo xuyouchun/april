@@ -310,6 +310,7 @@ namespace X_ROOT_NS::modules::compile {
             bool            skip = false;
             bool            fragment = false;
             bool            words = false;              // The rule that makes the words: the keywords of the pattern are read as it (the rule `name` is it by default).
+            bool            maybe = false;              // A reading that goes with the one that the longest rule gives, when it fits (docs/common-lexer.md): both are kept.
             __node_ptr_t    pattern;
             __cond_ptr_t    cond;
             __program_t     program;
@@ -512,20 +513,21 @@ namespace X_ROOT_NS::modules::compile {
                     return __fail_at(start, _T("the name of a rule is expected"));
 
                 __skip();
-                if (__word_is(_T("skip")))
+                while (true)
                 {
+                    if (__word_is(_T("skip")))
+                        rule.skip = true;
+                    else if (__word_is(_T("fragment")))
+                        rule.fragment = true;
+                    else if (__word_is(_T("words")))
+                        rule.words = true;
+                    else if (__word_is(_T("maybe")))
+                        rule.maybe = true;
+                    else
+                        break;
+
                     __word();
-                    rule.skip = true;
-                }
-                else if (__word_is(_T("fragment")))
-                {
-                    __word();
-                    rule.fragment = true;
-                }
-                else if (__word_is(_T("words")))
-                {
-                    __word();
-                    rule.words = true;
+                    __skip();
                 }
 
                 if (!__expect(_T('=')))
@@ -1130,6 +1132,17 @@ namespace X_ROOT_NS::modules::compile {
         return lexicon;
     }
 
+    bool lexicon_t::has_maybe() const
+    {
+        for (const __rule_t & rule : __impl->rules)
+        {
+            if (rule.maybe)
+                return true;
+        }
+
+        return false;
+    }
+
     bool lexicon_t::is_base() const { return __impl->base; }
 
     const string_t & lexicon_t::base_name() const { return __impl->base_name; }
@@ -1300,15 +1313,16 @@ namespace X_ROOT_NS::modules::compile {
         };
     }
 
+    // mode: 0 all the rules, 1 the rules that are not maybe (and the literals), 2 the rules that are maybe.
     static bool __read_one(const lexicon_impl_t & lex, std::vector<__matcher_t> & matchers, const __scan_t & scan, size_t position,
-                           __found_t & found)
+                           __found_t & found, int mode = 0)
     {
         found = __found_t();
 
         for (size_t i = 0; i < lex.rules.size(); i++)
         {
             const __rule_t & rule = lex.rules[i];
-            if (rule.fragment)
+            if (rule.fragment || (mode == 1 && rule.maybe) || (mode == 2 && !rule.maybe))
                 continue;
 
             int length;
@@ -1350,6 +1364,9 @@ namespace X_ROOT_NS::modules::compile {
 
         for (const auto & punctuator : lex.punctuators)
         {
+            if (mode == 2)
+                break;
+
             const string_t & text = punctuator.first;
             if ((int)text.length() > found.length && text.length() <= scan.length - position
                     && string_t(scan.code + position, text.length()) == text)
@@ -1470,7 +1487,43 @@ namespace X_ROOT_NS::modules::compile {
         return reader;
     }
 
-    // Reads at a place: the same rules as tokenize, the state is the one of the token before.
+    // Tells what a found token is.
+    static void __fill_read(const lexicon_impl_t & lex, const char_t * code, size_t position, const __found_t & found,
+                            const lexicon_state_t & state, lexicon_read_t & out)
+    {
+        out = lexicon_read_t();
+        out.begin = position;
+        out.state = state;
+        out.length = (size_t)found.length;
+
+        if (found.rule >= 0 && lex.rules[found.rule].skip)
+        {
+            out.comment = true;
+            return;
+        }
+
+        string_t text(code + position, found.length);
+        int kind = found.rule >= 0? lex.rules[found.rule].kind : found.literal_kind;
+
+        if (found.rule == lex.name_rule && found.rule >= 0)
+        {
+            auto it = lex.keywords.find(text);
+            if (it != lex.keywords.end())
+                kind = it->second;
+        }
+
+        out.kind = kind;
+        out.state.prev_kind = kind;
+        out.state.prev_text = text;
+
+        if (text == _T("(") || text == _T("[") || text == _T("{"))
+            out.state.brackets.push_back(text[0]);
+        else if ((text == _T(")") || text == _T("]") || text == _T("}")) && !out.state.brackets.empty())
+            out.state.brackets.pop_back();
+    }
+
+    // Reads at a place: the same rules as tokenize, the state is the one of the token before. The rules that are maybe give another
+    // reading of the same place (in `others`) when they fit and a rule that is not maybe fits too.
     bool lexicon_reader_t::read_at(size_t position, const lexicon_state_t & state, lexicon_read_t & out)
     {
         lexicon_reader_impl_t & r = *__impl;
@@ -1504,11 +1557,9 @@ namespace X_ROOT_NS::modules::compile {
                 return true;
             }
 
-            out.length = (size_t)found.length;
-            string_t text(r.code + position, found.length);
-
             if (found.rule >= 0 && lex.rules[found.rule].skip)
             {
+                string_t text(r.code + position, found.length);
                 bool spaces = true;
                 for (char_t c : text)
                 {
@@ -1519,33 +1570,26 @@ namespace X_ROOT_NS::modules::compile {
                     }
                 }
 
-                if (!spaces)
+                if (spaces)
                 {
-                    out.comment = true;
-                    return true;
+                    position += (size_t)found.length;
+                    continue;
                 }
-
-                position += (size_t)found.length;
-                continue;
             }
 
-            int kind = found.rule >= 0? lex.rules[found.rule].kind : found.literal_kind;
+            __fill_read(lex, r.code, position, found, state, out);
 
-            if (found.rule == lex.name_rule && found.rule >= 0)
+            // The other reading: the best of the rules that are not maybe when the winner is one that is, the best maybe rule otherwise.
+            bool winner_maybe = found.rule >= 0 && lex.rules[found.rule].maybe;
+            __found_t other;
+
+            if (__read_one(lex, r.matchers, scan, position, other, winner_maybe? 1 : 2) && !other.unclosed
+                    && !(other.rule == found.rule && other.literal_kind == found.literal_kind && other.length == found.length))
             {
-                auto it = lex.keywords.find(text);
-                if (it != lex.keywords.end())
-                    kind = it->second;
+                lexicon_read_t other_read;
+                __fill_read(lex, r.code, position, other, state, other_read);
+                out.others.push_back(std::move(other_read));
             }
-
-            out.kind = kind;
-            out.state.prev_kind = kind;
-            out.state.prev_text = text;
-
-            if (text == _T("(") || text == _T("[") || text == _T("{"))
-                out.state.brackets.push_back(text[0]);
-            else if ((text == _T(")") || text == _T("]") || text == _T("}")) && !out.state.brackets.empty())
-                out.state.brackets.pop_back();
 
             return true;
         }

@@ -53,3 +53,40 @@ class TestCommonLexer:
 
         with open(first / 'System.apl', 'rb') as a, open(second / 'System.apl', 'rb') as b:
             assert a.read() == b.read()
+
+
+class TestForks:
+    """The readings of the characters that disagree are all followed (docs/common-lexer.md, L2): the rule `note` of the lexicon of the test languages
+    is maybe, `a # b` is a comment after `a`, or the operator `#` between two names. The analyzer goes on with both and the grammar tells."""
+
+    @staticmethod
+    def _run(tmp_path, source):
+        code, output = _april('build', 'fork_lib.cs', '-o', str(tmp_path))
+        assert code == 0, output
+
+        return _april('run', '--interpret', source, str(tmp_path / 'fork_lib.apl'))
+
+    def test_the_grammar_tells_the_reading(self, tmp_path):
+        code, output = self._run(tmp_path, 'fork_run.cs')
+        assert code == 0, output
+
+        # Both fit: the comment (the longest reading, the first lane). Only the operator fits. Only the comment fits.
+        assert [line.strip() for line in output.replace('\r', '').strip().split('\n')] == ['name', 'name hash name', 'name']
+
+    def test_a_fork_after_a_comment_and_more_forks(self, tmp_path):
+        code, output = self._run(tmp_path, 'fork_e3.cs')
+        assert code == 0, output
+        assert output.strip() == 'name hash name'
+
+        code, output = self._run(tmp_path, 'fork_e4.cs')
+        assert code == 0, output
+        assert output.strip() == 'name'
+
+    def test_no_lane_fits(self, tmp_path):
+        # The code that no reading fits is told as an error (the first reading is the one that the repairs work on).
+        code, output = self._run(tmp_path, 'fork_e1.cs')
+        assert code != 0 and 'expected "name"' in output, output
+
+        code, output = self._run(tmp_path, 'fork_e2.cs')
+        assert code != 0 and 'error AP' in output, output
+

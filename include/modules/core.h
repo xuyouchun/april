@@ -518,6 +518,10 @@ namespace X_ROOT_NS::modules::core {
     // (it is empty), for the language that names it in its grammar (flag_start): the code of a flag has its own grammar, so the language itself tells where the
     // code ends (an expression has no semicolon). The block <%x ... %> has no such token.
     const token_value_t   flag_start_token_value = -6;
+    // The token that holds readings of the same characters that disagree (docs/common-lexer.md, L2): its data has the lanes, each one a
+    // chain of tokens that ends where the others end. The element reader turns it into a fork element and the analyzer follows every lane.
+    const token_value_t   fork_token_value    = -7;
+
     const element_value_t document_ast_value  = -2;
     const element_value_t module_ast_value    = -3;
 
@@ -783,6 +787,9 @@ namespace X_ROOT_NS::modules::core {
 
         // Possible values, a value array, ends with nullptr.
         const token_value_t * possible_values = nullptr;
+
+        // The lanes of a fork token (value fork_token_value): each one is the tokens of one reading. Null for the others.
+        const std::vector<std::vector<token_t *>> * lanes = nullptr;
     };
 
     // Converts a token to string.

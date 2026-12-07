@@ -23,7 +23,9 @@
 //      string            = "\"" ([^"\\] | "\\" .)* "\"" ;
 //      transpose         = "'" when prev in (name, number, ")", "]", "'") and not space_before ;
 //
-//   name [skip|fragment|words] = pattern [when condition] ;
+//   name [skip|fragment|words|maybe] = pattern [when condition] ;
+//                   maybe: the rule is a reading of the characters that goes with the one of the other rules, when it fits (the code is read both
+//                   ways, the grammar tells which: `# b` is a comment or an operator): tokenize reads it as any rule.
 //
 //   pattern:    "text" (a string: \n \t \r \\ \" \xHH \uHHHH), [a-z] [^"] (a class: \d \w \s too), . (any character but a new line),
 //               ( ) groups, | alternatives, * + ? {n} {n,} {n,m} repeats, the name of a fragment, nested("open", "close").
@@ -83,6 +85,10 @@ namespace X_ROOT_NS::modules::compile {
         bool                unreadable = false; // A character that no rule fits (the length is 1).
         bool                unclosed = false;   // A comment that is not closed (it is the rest of the code).
         lexicon_state_t     state;              // The state after it (the one before it for a comment, and for what cannot be read).
+
+        // Other readings of the same place, that the rules that are `maybe` give (a reading is the one that the rules that are not maybe give,
+        // the other is the longest of the rules that are): the first reading is the one that tokenize takes.
+        std::vector<lexicon_read_t> others;
     };
 
     class lexicon_reader_impl_t;
@@ -115,6 +121,9 @@ namespace X_ROOT_NS::modules::compile {
 
         // Whether it is `base csharp`: the lexer of C# reads the code (it has no rules).
         bool is_base() const;
+
+        // Whether a rule is maybe: the code can be read in more ways (the reading is by the probe, not by tokenize).
+        bool has_maybe() const;
 
         // The name of the base lexer (csharp) when it is a base lexicon.
         const string_t & base_name() const;

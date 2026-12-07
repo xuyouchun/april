@@ -133,48 +133,18 @@ namespace X_ROOT_NS::modules::lang_apl {
 
                 while (__reader->read_at(position, current, read))
                 {
-                    // A comment is read as spaces.
-                    if (read.comment)
+                    // A comment is read as spaces, unless the place has another reading (a rule that is maybe): then both are given.
+                    if (read.comment && read.others.empty())
                     {
                         position = read.begin + read.length;
                         continue;
                     }
 
-                    token_candidate_t candidate;
-                    candidate.begin = __code + read.begin;
-                    candidate.end = __code + read.begin + read.length;
+                    __append(read, false, candidates);
 
-                    if (read.unreadable || read.unclosed)
-                    {
-                        token_data_t * data = __datas.new_obj();
+                    for (const lexicon_read_t & other : read.others)
+                        __append(other, true, candidates);
 
-                        if (read.unclosed)
-                        {
-                            data->error = __errors.new_obj(token_error_code_t::comment_end_missing, (const char_t *)nullptr);
-                        }
-                        else
-                        {
-                            string_t message = string_t(_T("the character '")) + __code[read.begin] + _T("' cannot be read");
-                            char_t * text = __strings.acquire(message.length() + 1);
-                            std::char_traits<char_t>::copy(text, message.c_str(), message.length() + 1);
-
-                            data->error = __errors.new_obj(token_error_code_t::unknown_token, text);
-                        }
-
-                        candidate.unknown = true;
-                        candidate.ends_code = true;
-                        candidate.tokens.push_back(cc.new_obj<token_t>(__error_value, candidate.begin, (int32_t)read.length, data, __file));
-                    }
-                    else
-                    {
-                        token_t * token = cc.new_obj<token_t>(__range.value(read.kind + 1), candidate.begin,
-                                                              (int32_t)read.length, (token_data_t *)nullptr, __file);
-
-                        __states[token] = read.state;
-                        candidate.tokens.push_back(token);
-                    }
-
-                    candidates.push_back(std::move(candidate));
                     return;
                 }
             }
@@ -182,6 +152,54 @@ namespace X_ROOT_NS::modules::lang_apl {
             X_TO_STRING_IMPL(_T("apl_token_probe_t"))
 
         private:
+            // Appends a candidate of what was read.
+            void __append(const lexicon_read_t & read, bool alternative, token_candidates_t & candidates)
+            {
+                compile_context_t & cc = __context.compile_context;
+
+                token_candidate_t candidate;
+                candidate.begin = __code + read.begin;
+                candidate.end = __code + read.begin + read.length;
+                candidate.alternative = alternative;
+
+                if (read.comment)
+                {
+                    // A comment that is a reading of the place: it has no token, the grammar does not see it.
+                    candidate.trivia = true;
+                }
+                else if (read.unreadable || read.unclosed)
+                {
+                    token_data_t * data = __datas.new_obj();
+
+                    if (read.unclosed)
+                    {
+                        data->error = __errors.new_obj(token_error_code_t::comment_end_missing, (const char_t *)nullptr);
+                    }
+                    else
+                    {
+                        string_t message = string_t(_T("the character '")) + __code[read.begin] + _T("' cannot be read");
+                        char_t * text = __strings.acquire(message.length() + 1);
+                        std::char_traits<char_t>::copy(text, message.c_str(), message.length() + 1);
+
+                        data->error = __errors.new_obj(token_error_code_t::unknown_token, text);
+                    }
+
+                    candidate.unknown = true;
+                    candidate.ends_code = true;
+                    candidate.tokens.push_back(cc.new_obj<token_t>(__error_value, candidate.begin, (int32_t)read.length, data, __file));
+                }
+                else
+                {
+                    token_t * token = cc.new_obj<token_t>(__range.value(read.kind + 1), candidate.begin,
+                                                          (int32_t)read.length, (token_data_t *)nullptr, __file);
+
+                    __states[token] = read.state;
+                    candidate.tokens.push_back(token);
+                }
+
+                candidates.push_back(std::move(candidate));
+            }
+
             token_reader_context_t &    __context;
             lang_token_range_t          __range;
             const char_t *              __code;
@@ -209,6 +227,10 @@ namespace X_ROOT_NS::modules::lang_apl {
             virtual token_enumerator_t * read(const char_t * code, size_t length,
                                                         const code_file_t * file) override
             {
+                // A lexicon that has rules that are maybe reads the code at a place, the readings that disagree are forks (docs/common-lexer.md).
+                if (__lexicon.has_maybe())
+                    return new_probe_enumerator(__context, probe(code, length, file), code, length, file);
+
                 return __context.new_obj<__token_enumerator_t>(__context, __lexicon, __range,
                                                                             code, length, file);
             }

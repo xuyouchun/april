@@ -141,16 +141,79 @@ namespace X_ROOT_NS::modules::compile {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // The tokens of a candidate (a chain): none, one (it almost always is), or more. It is a pointer: null when there are none, the token when
+    // there is one (the lowest bit is 0), the storage of the tokens when there are more (the lowest bit is 1). The storage is made in a memory that
+    // is not freed (the heap of the reader context) and is not changed after (a chain that grows has a new one), so a chain is copied as a pointer.
+    class token_chain_t
+    {
+    public:
+        token_chain_t() : __bits(0) { }
+
+        // Returns the count of the tokens.
+        size_t size() const { return __bits == 0? 0 : (__bits & 1)? __many()->count : 1; }
+
+        // Returns whether there is no token.
+        bool empty() const { return __bits == 0; }
+
+        // The tokens.
+        token_t * const * begin() const { return __bits == 0? nullptr : (__bits & 1)? __many()->items : &__one; }
+        token_t * const * end() const { return begin() + size(); }
+
+        token_t * operator [] (size_t index) const { return begin()[index]; }
+        token_t * front() const { return begin()[0]; }
+        token_t * back() const { return begin()[size() - 1]; }
+
+        // Appends a token. The memory is needed when there is a token already.
+        void push_back(token_t * token, memory_t * memory = nullptr)
+        {
+            _A((((uintptr_t)token) & 1) == 0);
+
+            if (__bits == 0)
+            {
+                __one = token;
+                return;
+            }
+
+            _A(memory != nullptr);
+
+            size_t count = size();
+            __many_t * many = (__many_t *)memory->alloc(sizeof(size_t) + (count + 1) * sizeof(token_t *));
+            _A((((uintptr_t)many) & 1) == 0);
+
+            many->count = count + 1;
+            std::copy(begin(), end(), many->items);
+            many->items[count] = token;
+
+            __bits = ((uintptr_t)many) | 1;
+        }
+
+    private:
+        struct __many_t
+        {
+            size_t      count;
+            token_t *   items[1];
+        };
+
+        __many_t * __many() const { return (__many_t *)(__bits & ~(uintptr_t)1); }
+
+        union
+        {
+            uintptr_t   __bits;
+            token_t *   __one;
+        };
+    };
+
     // What a language reads at a place of the code (docs/common-lexer.md): a chain of tokens (almost always one) that has an extent. The chain
     // of an interpolated string, and the pair of `>>`, have more than one.
     struct token_candidate_t
     {
         const char_t *          begin = nullptr;    // The first character of the first token (after the spaces).
         const char_t *          end = nullptr;      // After the last character that the chain read.
-        std::vector<token_t *>  tokens;             // The chain, in the order that the analyzer takes it.
-        bool                    trivia = false;     // A comment: the grammar does not see it.
-        bool                    unknown = false;    // What the language cannot read (a character that no rule has): a candidate that another one wins over.
-        bool                    ends_code = false;  // The language reads nothing after it (a lexicon stops at its first error): when it is the only language of the code, the code ends.
+        token_chain_t           tokens;             // The chain, in the order that the analyzer takes it.
+        bool                    trivia : 1 = false;     // A comment: the grammar does not see it.
+        bool                    unknown : 1 = false;    // What the language cannot read (a character that no rule has): a candidate that another one wins over.
+        bool                    ends_code : 1 = false;  // The language reads nothing after it (a lexicon stops at its first error): when it is the only language of the code, the code ends.
+        bool                    alternative : 1 = false;// Another reading of the same place, that goes with the first one of the language (it is given after it): the code is read both ways (a fork).
     };
 
     typedef std::vector<token_candidate_t> token_candidates_t;
@@ -643,9 +706,14 @@ namespace X_ROOT_NS::modules::compile {
         // A ast node.
         ast_node,
 
+        // Readings that disagree (docs/common-lexer.md, L2): the lanes follow it as elements.
+        fork,
+
     X_ENUM_END
 
     //-------- ---------- ---------- ---------- ----------
+
+    struct analyze_fork_t;
 
     // Analyzer element.
     struct analyze_element_t
@@ -681,6 +749,7 @@ namespace X_ROOT_NS::modules::compile {
         {
             token_t * token;
             ast_node_t * ast_node;
+            analyze_fork_t * fork;
         };
 
         // Returns whether two elements are equals.
@@ -794,9 +863,17 @@ namespace X_ROOT_NS::modules::compile {
             return memory_t::new_obj<t>(&__heap, std::forward<args_t>(args) ...);
         }
 
+        // The memory of the objects (it is freed with the context).
+        memory_t * memory() { return &__heap; }
+
     private:
         al::xheap_t __heap;
     };
+
+    // The tokens of a code that a probe reads at a place, one after the other. The readings of a place that disagree (the alternatives that the
+    // probe gives) are a fork token (docs/common-lexer.md, L2).
+    token_enumerator_t * new_probe_enumerator(token_reader_context_t & context, token_probe_t * probe,
+                                              const char_t * code, size_t length, const code_file_t * file);
 
     //-------- ---------- ---------- ---------- ----------
 

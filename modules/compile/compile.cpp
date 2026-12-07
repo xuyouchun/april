@@ -107,6 +107,9 @@ namespace X_ROOT_NS::modules::compile {
         // A ast node.
         X_C(ast_node,   _T("ast_node"))
 
+        // Readings that disagree.
+        X_C(fork,       _T("fork"))
+
     X_ENUM_INFO_END
 
     //-------- ---------- ---------- ---------- ----------

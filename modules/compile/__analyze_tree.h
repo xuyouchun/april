@@ -630,6 +630,26 @@ namespace X_ROOT_NS::modules::compile {
     typedef al::lr_tree_node_t<__stack_node_value_t> __stack_node_t;
 
     ////////// ////////// ////////// ////////// //////////
+    // analyze_fork_t
+
+    // Readings of the same characters that disagree (docs/common-lexer.md, L2). The reader of the elements has a fork element and, after it,
+    // the items of every lane (one lane is the tokens of one reading, they end where the others end): the analyzer follows every lane from the
+    // leaves that it has at the fork, and the leaves of the lanes that go on are the leaves after it. What the code means is the one lane that
+    // the leaf that is taken went through: its choice (an action of the leaf) sets `chosen`, the tags follow that lane.
+    struct analyze_fork_t : public object_t
+    {
+        // The items of a lane: [begin, end).
+        struct lane_t { size_t begin, end; };
+
+        size_t index = 0;               // The index of the fork element.
+        size_t end = 0;                 // The index after the items of the last lane.
+        std::vector<lane_t> lanes;      // Lanes.
+        size_t chosen = 0;              // The lane that the code is read with.
+
+        X_TO_STRING_IMPL(_T("analyze_fork_t"))
+    };
+
+    ////////// ////////// ////////// ////////// //////////
     // __stack_node_action_type_t
 
     // Stack node action types.
@@ -640,6 +660,9 @@ namespace X_ROOT_NS::modules::compile {
 
         // Raise matched event.
         raise_matched_event,
+
+        // A lane of a fork is chosen.
+        fork_choice,
 
     X_ENUM_END
 
@@ -725,6 +748,62 @@ namespace X_ROOT_NS::modules::compile {
     private:
         __node_value_t * __out_value;
         __node_value_t   __value;
+    };
+
+    //-------- ---------- ---------- ---------- ----------
+    // __stack_node_fork_choice_action_t
+
+    class analyze_context_t;
+
+    // The leaves of a lane of a fork have it: when the actions of a leaf are executed the lane is the one that the code is read with.
+    class __stack_node_fork_choice_action_t : public __stack_node_action_t
+    {
+        typedef __stack_node_fork_choice_action_t __self_t;
+
+    public:
+
+        // Constructor.
+        __stack_node_fork_choice_action_t(analyze_context_t & context, analyze_fork_t * fork,
+                                                                        size_t lane)
+            : __context(context), __fork(fork), __lane(lane) { }
+
+        // Executes the action.
+        virtual void execute() override;
+
+        // Returns action type.
+        virtual __stack_node_action_type_t action_type() const override final
+        {
+            return __stack_node_action_type_t::fork_choice;
+        }
+
+        // Returns whether two actions are equals.
+        virtual bool equals(const __stack_node_action_t & action) const override final
+        {
+            if (action.action_type() != __stack_node_action_type_t::fork_choice)
+                return false;
+
+            const __self_t & a = (const __self_t &)action;
+            return a.__fork == __fork && a.__lane == __lane;
+        }
+
+        // Clones a node action.
+        virtual __stack_node_action_t * clone(memory_t * memory) const override
+        {
+            return memory_t::new_obj<__stack_node_fork_choice_action_t>(memory,
+                __context, __fork, __lane
+            );
+        }
+
+        // Converts to a string.
+        virtual const string_t to_string() const override
+        {
+            return sprintf(_T("%1% %2%/%3%"), action_type(), __fork->index, __lane);
+        }
+
+    private:
+        analyze_context_t & __context;
+        analyze_fork_t * __fork;
+        size_t __lane;
     };
 
     //-------- ---------- ---------- ---------- ----------
@@ -1690,6 +1769,34 @@ namespace X_ROOT_NS::modules::compile {
         // Detect next possible keys.
         __node_keys_t detect_next_keys();
 
+        //-------- ---------- ---------- ---------- ----------
+        // Forks (docs/common-lexer.md, L2). The tokens of every lane are matched from the same leaves, one lane after the other; the leaves of the
+        // lanes that go on are the leaves after the fork (the ones that are the same are merged, the lane that comes first is taken). The actions
+        // are not executed in a lane: what the code means is not known until a leaf is the only one.
+
+        // The run of a fork.
+        struct fork_run_t
+        {
+            analyze_fork_t * fork = nullptr;
+            std::vector<__stack_node_t *> templates;        // The leaves of the fork: the lanes start with a copy of them.
+            std::vector<__stack_node_t *> results;          // The leaves that the lanes that went on end with.
+        };
+
+        // Starts a fork: the leaves that are now are the ones that every lane starts with.
+        void fork_begin(fork_run_t & run, analyze_fork_t * fork);
+
+        // Starts a lane: the tokens of the lane are matched (with go()) after it.
+        void fork_lane_begin(fork_run_t & run, size_t lane);
+
+        // Ends a lane, that is dead when a token of it cannot be matched.
+        void fork_lane_end(fork_run_t & run, bool alive);
+
+        // Ends the fork: the leaves are the ones of the lanes that went on. False when no lane did.
+        bool fork_end(fork_run_t & run);
+
+        // Called when the actions of a leaf are executed and the lane of a fork is the one that the code is read with.
+        std::function<void(analyze_fork_t *, size_t)> on_fork_chosen;
+
         // Whether the code that is not complete at its end is taken as it is (its error is told).
         bool allow_incomplete_end = false;
 
@@ -1724,6 +1831,8 @@ namespace X_ROOT_NS::modules::compile {
         al::heap_t<__stack_node_raise_matched_event_action_t> __raise_matched_event_action_factory;
 
         __leaves_t __leaves;                            // Leaves
+        bool __in_fork = false;                         // Whether the lanes of a fork are matched: the actions are not executed.
+        al::heap_t<__stack_node_fork_choice_action_t> __fork_choice_action_factory;
         analyze_matched_items_t __matched_items;        // Matched items.
 
         typedef al::svector_t<__stack_node_t *, 2> __stack_node_vector_t;
@@ -2058,7 +2167,7 @@ namespace X_ROOT_NS::modules::compile {
         }
 
         // Returns the begin tag.
-        __tag_t * begin_tag() { return __items[0].get_tag(); }
+        __tag_t * begin_tag() { return __resolve_tag(0); }
 
         // Returns the end tag.
         __tag_t * end_tag()   { return __items[__items.size() - 1].get_tag(); }
@@ -2074,6 +2183,10 @@ namespace X_ROOT_NS::modules::compile {
 
         // Delete element.
         void delete_(size_t index);
+
+        // The forks of the code are replaced by their first lane, when they are after the position and before the end position
+        // (the repairs of the errors work on elements, not on lanes): returns whether there is one.
+        bool flatten_forks(size_t position, size_t end_position);
 
         // Append an ast node.
         void append_ast(__tag_t * from_tag, __tag_t * end_tag,
@@ -2120,6 +2233,9 @@ namespace X_ROOT_NS::modules::compile {
 
             __ast_flag_t * flag = nullptr;
 
+            // The fork that this item is the last item of a lane of: what follows is the item after the fork.
+            analyze_fork_t * hop = nullptr;
+
             __tag_t * get_tag() { return &tag; }
         };
 
@@ -2144,6 +2260,21 @@ namespace X_ROOT_NS::modules::compile {
 
         // Reads next element.
         bool __read_next_element();
+
+        // The forks of the code.
+        std::vector<analyze_fork_t *> __forks;
+
+        // Appends the fork element and the items of its lanes.
+        bool __append_fork(token_t * token);
+
+        // Flattens a fork: its first lane stays.
+        void __flatten_fork(analyze_fork_t * fork);
+
+        // The indices of the forks follow the elements that are inserted or deleted.
+        void __shift_forks(size_t index, ptrdiff_t delta);
+
+        // Returns the tag at the index: a fork is followed to the lane that the code is read with.
+        __tag_t * __resolve_tag(size_t index);
 
         // Reads the code of an embedded language that starts with the token.
         bool __read_embedded(token_t * token);
@@ -2396,6 +2527,14 @@ namespace X_ROOT_NS::modules::compile {
 
         // Pushes a token.
         void __push_token(token_t * token, __tag_t * tag);
+
+        // Pushes a fork element: the tokens of every lane, from the same leaves.
+        void __push_fork(analyze_element_t * element);
+
+        // The tokens of the lane that the code is read with tell their errors.
+        void __on_fork_chosen(analyze_fork_t * fork, size_t lane);
+
+        analyze_fork_t * __failed_fork = nullptr;       // The fork that no lane of went on.
 
         // Pushes an ast node.
         void __push_ast_node(ast_node_t * node, __tag_t * tag);

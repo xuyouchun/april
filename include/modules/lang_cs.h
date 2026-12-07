@@ -113,7 +113,7 @@ namespace X_ROOT_NS::modules::lang_cs {
     public:
         cs_token_probe_t(token_reader_context_t & context, lang_t * lang, const char_t * code, size_t length, const code_file_t * file)
             : __enumerator(context.compile_context.new_obj<cs_token_enumerator_t>(context, lang, code, length, file))
-            , __end(code + length)
+            , __end(code + length), __memory(context.memory())
         { }
 
         virtual void read_at(const char_t * place, const token_t * left, token_candidates_t & candidates) override;
@@ -123,6 +123,7 @@ namespace X_ROOT_NS::modules::lang_cs {
     private:
         cs_token_enumerator_t * __enumerator;
         const char_t *          __end;
+        memory_t *              __memory;       // The memory of the chains.
     };
 
     // The token reader of cs.
