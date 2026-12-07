@@ -19,6 +19,7 @@ namespace X_ROOT_NS::modules::compile {
     const lang_id_t unknown_lang_id = 0;
 
     class code_t;
+    class code_origin_t;
     class analyze_node_t;
 
     ////////// ////////// ////////// ////////// //////////
@@ -411,6 +412,13 @@ namespace X_ROOT_NS::modules::compile {
         code_t * code;      // Code
         string_t path;      // Path
 
+        // The text of a file that has parts made by languages (docs/merged-languages-phase5.md, step 6): the code is the made text, the origin tells where
+        // its parts are in the text that the user wrote. nullptr for a file that the user wrote as it is.
+        code_origin_t * origin = nullptr;
+
+        // The place of a code unit as the user wrote it.
+        virtual code_unit_t resolve(const code_unit_t & cu) const override;
+
         // Loads file from specified path.
         // `languages` are the names of the languages that the project of the file says (`using language` of the project): the languages of the file
         // are those, and the ones that the head of the file says. A file that has more than cs has the language that is merged of them.
@@ -435,6 +443,52 @@ namespace X_ROOT_NS::modules::compile {
         virtual const string_t & get_file_path() const override { return path; }
 
         X_TO_STRING_IMPL(_T("file_t"))
+    };
+
+    ////////// ////////// ////////// ////////// //////////
+
+    // A part of the text of a file that has parts made by languages: the text that the user wrote is copied, a part that a language made is told at the
+    // code that it is made of (or at the place of a mark in it).
+    struct code_origin_span_t
+    {
+        size_t generated;           // Offset in the made text.
+        size_t length;              // Length in the made text.
+        size_t original;            // Offset in the text that the user wrote.
+        size_t original_length;     // Length of the code that the part is made of (the same as `length` for the text that is copied).
+        bool   copied;              // The text of the user, as it is: the offsets go one to one.
+        bool   marked;              // A part that has a mark (/*@line:column*/): it is told at `original`; else at the whole code that it is made of.
+    };
+
+    // The text that the user wrote, and where the parts of the text that is made are in it. It is the file of the code units that are resolved: its source
+    // code is the text of the user.
+    class code_origin_t : public object_t, public code_file_t
+    {
+    public:
+
+        // Constructor.
+        code_origin_t(const file_t * file, const string_t & original, const code_t * generated)
+            : file(file), original(original), generated(generated)
+        { }
+
+        const file_t *      file;               // The file.
+        const string_t &    original;           // The text that the user wrote.
+        const code_t *      generated;          // The made text.
+
+        std::vector<code_origin_span_t> spans;  // The parts, in order of their offsets in the made text.
+
+        // Source code.
+        virtual const char_t * get_source_code() const override { return original.c_str(); }
+
+        // Name.
+        virtual const string_t & get_file_name() const override { return file->get_file_name(); }
+
+        // Path.
+        virtual const string_t & get_file_path() const override { return file->get_file_path(); }
+
+        // The place of a code unit of the made text in the text of the user.
+        virtual code_unit_t resolve(const code_unit_t & cu) const override;
+
+        X_TO_STRING_IMPL(_T("code_origin_t"))
     };
 
     ////////// ////////// ////////// ////////// //////////

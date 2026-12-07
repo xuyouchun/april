@@ -1006,9 +1006,17 @@ namespace X_ROOT_NS::modules::compile {
         string_t msg, file_path;
         size_t line = 0, column = 0;
         const code_unit_t * cu;
+        code_unit_t resolved_unit;
 
         if (element != nullptr && (cu = element->get_code_unit()) != nullptr)
         {
+            // A file that has parts made by languages: the place is told in the text that the user wrote.
+            if (cu->file != nullptr)
+            {
+                resolved_unit = cu->file->resolve(*cu);
+                cu = &resolved_unit;
+            }
+
             const code_file_t * file = cu->file;
 
             if ((file = cu->file) != nullptr)
@@ -1704,6 +1712,13 @@ namespace X_ROOT_NS::modules::compile {
     string_t format_code_line(const code_unit_t * cu, string_t & out_flag_msg)
     {
         _A(cu != nullptr);
+
+        code_unit_t resolved_unit;
+        if (cu->file != nullptr)
+        {
+            resolved_unit = cu->file->resolve(*cu);
+            cu = &resolved_unit;
+        }
 
         const code_file_t * file = cu->file;
         string_t line;

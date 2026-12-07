@@ -1,0 +1,16 @@
+import System;
+
+using System;
+using language po;
+
+class Program
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        Int32 a = 3;
+        Int32 b = ^a + missing_after;
+        Int32 c = ^missing_inside;
+        Console.WriteLine(b + c + missing_last);
+    }
+}

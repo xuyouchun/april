@@ -1,0 +1,22 @@
+import System;
+
+using System;
+using language ks;
+
+class Program
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        String a = "x";
+        if (a == "x")
+            ^a;
+        for (Int32 i = 0; i < 2; i++)
+            ^a;
+        {
+            ^a;
+        }
+        Action f = () => { ^a; };
+        f();
+    }
+}

@@ -82,3 +82,53 @@ class TestMembers:
         assert code != 0
         assert output.count('no ^ here') == 3, output
         assert 'pz_use.ap:12:19' in output and 'pz_use.ap:14:27' in output and 'pz_use.ap:14:32' in output, output
+
+    def test_the_kinds_of_code(self, tmp_path):
+        """A language adds a statement, a member of a type, an item of a file, the name of a type (phase 5, step 5): each has its placeholder in the
+        first reading, and the translation takes its place."""
+        cases = [
+            ('ks_use.ap',  ['statement x', 'end']),
+            ('ks_more.ap', ['statement x'] * 5),
+            ('km_use.ap',  ['7']),
+            ('km_more.ap', ['15']),
+            ('kd_use.ap',  ['42']),
+            ('kd_more.ap', ['84']),
+            ('kd_ns.ap',   ['126']),
+            ('kt_use.ap',  ['5000000001']),
+            ('kt_more.ap', ['8000000003']),
+        ]
+
+        code, output = _april('build', 'lib_kinds.cs', '-o', str(tmp_path))
+        assert code == 0, output
+
+        for source, expected in cases:
+            code, output = _april('run', '--interpret', source, str(tmp_path / 'lib_kinds.apl'))
+            assert code == 0, (source, output)
+            assert [line.strip() for line in output.replace('\r', '').strip().split('\n')] == expected, (source, output)
+
+    def test_the_errors_are_told_at_the_text_of_the_user(self, tmp_path):
+        """The text that a language makes has other lines and columns than the code: an error of C# is told at the text that the user wrote (step 6): in the
+        code that follows a translation on its line, in the lines after a translation that has more than one line, and in the translation (at the mark, or
+        at the whole code of the language when it has none)."""
+        import json
+
+        code, output = _april('build', 'lib_pos.cs', '-o', str(tmp_path))
+        assert code == 0, output
+
+        cases = [
+            ('po_error.ap', [(11, 24), (12, 20), (13, 35)]),
+            ('pu_error.ap', [(11, 24), (12, 19), (13, 35)]),
+        ]
+
+        for source, expected in cases:
+            code, output = _april('run', '--interpret', '--diagnostics=json', source, str(tmp_path / 'lib_pos.apl'))
+            assert code != 0, (source, output)
+
+            places = []
+            for line in output.replace('\r', '').split('\n'):
+                if line.startswith('{'):
+                    item = json.loads(line)
+                    if item.get('code') == 'AP3200':
+                        places.append((item['line'], item['column']))
+
+            assert places == expected, (source, output)

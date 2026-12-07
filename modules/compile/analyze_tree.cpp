@@ -6282,6 +6282,119 @@ namespace X_ROOT_NS::modules::compile {
         return offset;
     }
 
+    // The parts of the text that a language made for its code: the text before a mark is told at the code (or at the place of the mark before it), the
+    // text after a mark /*@line:column*/ at the place that the mark says (the line and the column are in the code, from 1). `generated_offset` is where the
+    // text is put in the made text, `original_offset` and `original_length` the code that it is made for.
+    static void __add_made_spans(std::vector<code_origin_span_t> & spans, size_t generated_offset, const string_t & made,
+                                    size_t original_offset, size_t original_length, const char_t * code_start)
+    {
+        size_t part_start = 0, part_original = original_offset, part_length = original_length;
+        bool part_marked = false;
+
+        auto close = [&](size_t end) {
+            if (end > part_start)
+                spans.push_back({ generated_offset + part_start, end - part_start, part_original, part_length, false, part_marked });
+        };
+
+        for (size_t p = made.find(_T("/*@")); p != string_t::npos; p = made.find(_T("/*@"), p + 3))
+        {
+            // /*@line:column*/
+            size_t q = p + 3;
+            int numbers[2] = { 0, 0 };
+
+            for (int k = 0; k < 2; k++)
+            {
+                size_t digits_start = q;
+                while (q < made.length() && made[q] >= _T('0') && made[q] <= _T('9') && q - digits_start < 9)
+                    numbers[k] = numbers[k] * 10 + (made[q++] - _T('0'));
+
+                if (q == digits_start || q >= made.length() || made[q] != (k == 0? _T(':') : _T('*')))
+                {
+                    numbers[0] = 0;
+                    break;
+                }
+
+                if (k == 0)
+                    q++;
+            }
+
+            if (numbers[0] <= 0 || q + 1 >= made.length() || made[q + 1] != _T('/'))
+                continue;
+
+            size_t mark_end = q + 2;
+            close(mark_end);
+
+            size_t offset = __offset_in_block(code_start, original_length, numbers[0], numbers[1]);
+            part_start = mark_end;
+            part_original = original_offset + offset;
+            part_length = original_length - offset;
+            part_marked = true;
+        }
+
+        close(made.length());
+    }
+
+    // The place of a code unit of the file in the text that the user wrote.
+    code_unit_t code_origin_t::resolve(const code_unit_t & cu) const
+    {
+        const char_t * original_base = original.c_str();
+        const char_t * made_base = generated->source_code();
+        size_t made_length = generated->code.length();
+
+        // A place of the text that the user wrote (told before the text was made): it is its own.
+        if (cu.s >= original_base && cu.s <= original_base + original.length())
+            return code_unit_t(cu.s, cu.length, this);
+
+        if (cu.s == nullptr || cu.s < made_base || cu.s > made_base + made_length || spans.empty())
+            return cu;
+
+        auto span_of = [&](size_t offset) -> const code_origin_span_t & {
+            auto it = std::upper_bound(spans.begin(), spans.end(), offset,
+                                        [](size_t value, const code_origin_span_t & span) { return value < span.generated; });
+            return it == spans.begin()? spans.front() : *(it - 1);
+        };
+
+        size_t start = cu.s - made_base;
+        size_t length = cu.length > 0? (size_t)cu.length : 0;
+        const code_origin_span_t & first = span_of(start);
+
+        size_t original_start = first.copied? first.original + (start - first.generated) : first.original;
+        size_t original_length;
+
+        if (length == 0)
+        {
+            original_length = 0;
+        }
+        else
+        {
+            const code_origin_span_t & last = span_of(start + length - 1);
+
+            if (&last == &first)
+                original_length = first.copied? length : first.marked? std::max<size_t>(1, std::min(length, first.original_length))
+                                                                        : first.original_length;
+            else
+            {
+                size_t last_offset = start + length - 1;
+                size_t original_end = last.copied? last.original + (last_offset - last.generated) + 1
+                                    : last.marked? last.original + 1 : last.original + last.original_length;
+
+                original_length = original_end > original_start? original_end - original_start : 1;
+            }
+        }
+
+        size_t original_size = (size_t)original.length();
+        original_start = std::min(original_start, original_size);
+        original_length = std::min(original_length, original_size - original_start);
+
+        return code_unit_t(original_base + original_start, (int32_t)original_length, this);
+    }
+
+    // The place of a code unit of the file as the user wrote it.
+    code_unit_t file_t::resolve(const code_unit_t & cu) const
+    {
+        return origin != nullptr? origin->resolve(cu) : cu;
+    }
+
     // The code of the languages of a file is translated, and put in the code of the file: the file is read again, with cs and the members that are
     // built in (docs/merged-languages-phase5.md 4.4, 4.5).
     static ast_node_t * __translate_entries(compile_context_t & context, code_t * code, std::vector<analyze_entry_record_t> & records,
@@ -6297,13 +6410,24 @@ namespace X_ROOT_NS::modules::compile {
         string_t generated_text;
         const char_t * done = source;
 
+        // Where the parts of the made text are in the text of the user (code_origin_t).
+        std::vector<code_origin_span_t> spans;
+
+        auto add_copy = [&](const char_t * from, size_t length) {
+            if (length == 0)
+                return;
+
+            spans.push_back({ (size_t)generated_text.length(), length, (size_t)(from - source), length, true, false });
+            generated_text.append(from, length);
+        };
+
         for (const analyze_entry_record_t & record : records)
         {
             // The code that is inside the code of another is the code of the language that has the other.
             if (record.s < done)
                 continue;
 
-            generated_text.append(done, record.s - done);
+            add_copy(done, record.s - done);
             done = record.s + record.length;
 
             lang_t * lang = global_context.lang_of(record.lang);
@@ -6341,18 +6465,30 @@ namespace X_ROOT_NS::modules::compile {
 
             // An expression is an operand of the code that has it: it is in brackets.
             bool is_expression = record.kind == _T("primary") || record.kind == _T("operand");
-            generated_text += is_expression? _T("(") + text + _T(")") : text;
+            string_t made = is_expression? _T("(") + text + _T(")") : text;
+
+            __add_made_spans(spans, generated_text.length(), made, record.s - source, record.length, record.s);
+            generated_text += made;
         }
 
-        generated_text.append(done, source + code->code.length() - done);
+        add_copy(done, source + code->code.length() - done);
 
         code_t * generated = memory_t::new_obj<code_t>(global_context.get_memory(), global_context, std::move(generated_text),
                                                                                     second_lang, code->file);
 
-        // It is the source of the file from now on (as the translation of a dialect is).
+        // It is the source of the file from now on (as the translation of a dialect is). The errors of the code that follows a translation, and of the
+        // translation, are told at the places of the text that the user wrote.
         auto * file = const_cast<file_t *>(dynamic_cast<const file_t *>(code->file));
         if (file != nullptr)
+        {
             file->code = generated;
+
+            if (file->origin == nullptr)
+            {
+                file->origin = memory_t::new_obj<code_origin_t>(global_context.get_memory(), file, code->code, generated);
+                file->origin->spans = std::move(spans);
+            }
+        }
 
         return analyze_ast(context, generated);
     }

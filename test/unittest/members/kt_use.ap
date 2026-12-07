@@ -1,0 +1,14 @@
+import System;
+
+using System;
+using language kt;
+
+class Program
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        ^L v = 5000000000;
+        Console.WriteLine(v + 1);
+    }
+}

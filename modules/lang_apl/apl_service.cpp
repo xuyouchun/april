@@ -254,6 +254,50 @@ namespace X_ROOT_NS::modules::lang_apl {
 
         //-------- ---------- ---------- ---------- ----------
 
+        // The node of cs that takes the place of the code of a statement of a language, in the first reading of a file: a group of statements that has none.
+        class __empty_statement_t : public statement_group_st_ast_node_t
+        {
+            typedef statement_group_st_ast_node_t __super_t;
+
+        public:
+            using __super_t::__super_t;
+
+            virtual ast_value_t value() const override
+            {
+                return (ast_value_t)lang_cs::cs_branch_type_t::statement;
+            }
+        };
+
+        // The node of cs that takes the place of the name of a type of a language: System.Object.
+        ast_node_t * __object_type_name(ast_context_t & context, const code_unit_t * cu)
+        {
+            auto & spool = context.compile_context.global_context.xpool.spool;
+            auto name_unit = [&](const char_t * text) {
+                auto * unit = context.compile_context.new_obj<name_unit_ast_node_t>(context);
+                unit->set_name(name_t(spool.to_sid(string_t(text))), nullptr);
+                unit->code_unit = cu;
+                unit->on_commit();
+
+                return unit;
+            };
+
+            auto * general = context.compile_context.new_obj<general_type_name_ast_node_t>(context);
+            general->append_child(general_type_name_ast_node_t::__units__, name_unit(_T("System")));
+            general->append_child(general_type_name_ast_node_t::__units__, name_unit(_T("Object")));
+            general->set_global_type(global_type_t::global);
+            general->code_unit = cu;
+            general->on_commit();
+
+            auto * type_name = context.compile_context.new_obj<type_name_ast_node_t>(context);
+            type_name->set_child(type_name_ast_node_t::__underlying__, general);
+            type_name->code_unit = cu;
+            type_name->on_commit();
+
+            return type_name;
+        }
+
+        //-------- ---------- ---------- ---------- ----------
+
         // Builds the node of a branch: it keeps what the branch matched.
         class __node_builder_t : public tast_builder_t<apl_ast_node_t>
         {
@@ -692,6 +736,23 @@ namespace X_ROOT_NS::modules::lang_apl {
                 context.entries->push_back(record);
             }
         }
+
+        // What takes the place of the code in the first reading: a node that the code around it takes (docs/merged-languages-phase5.md 4.3). A member or an
+        // item of a file is not taken by anything: the constant is not used.
+        const string_t & kind = __data->info.entries.at(rule);
+        const code_unit_t * position = node->code_unit;
+
+        if (kind == _T("statement"))
+        {
+            auto * group = context.compile_context.new_obj<__empty_statement_t>(context);
+            group->code_unit = position;
+            group->on_commit();
+
+            return group;
+        }
+
+        if (kind == _T("type_name"))
+            return __object_type_name(context, position);
 
         auto * placeholder = context.compile_context.new_obj<cvalue_ast_node_t>(context);
         placeholder->set_value(cvalue_t((int32_t)0));

@@ -1,0 +1,27 @@
+import System;
+
+using System;
+using language km;
+
+namespace Ns
+{
+    public struct S
+    {
+        ^FromStruct;
+    }
+
+    public class Holder
+    {
+        ^FromClass;
+        public static Int32 Plain() { return 1; }
+    }
+}
+
+class Program
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        Console.WriteLine(Ns.S.FromStruct() + Ns.Holder.FromClass() + Ns.Holder.Plain());
+    }
+}

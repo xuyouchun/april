@@ -1,0 +1,15 @@
+import System;
+
+using System;
+using language ks;
+
+class Program
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        String a = "x";
+        ^a;
+        Console.WriteLine("end");
+    }
+}

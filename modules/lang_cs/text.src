@@ -141,11 +141,14 @@ $namespace:
     (
         {
             $using*
-            ($namespace | $type | $type_def)*
+            $namespace_item*
         }
       | \;
     )
 ;
+
+# An item of the body of a namespace: the alternatives of the public rule $namespace_item (other languages add theirs).
+$+namespace_item: $namespace | $type | $type_def ;
 
 # Using statement: using System; , or the alias of a namespace: using Text = System.Text; . (The alias of a type is a
 # typedef.) Or the name that the file gives to a language that is embedded: using lang lq = System.Compiler.Languages.Linq; .

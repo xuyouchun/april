@@ -1,0 +1,28 @@
+import System;
+
+using System;
+using language kd;
+
+namespace Outer
+{
+    ^Inside;
+
+    class Helper
+    {
+        public static Int32 Twice(Int32 x) { return x * 2; }
+    }
+
+    namespace Deep
+    {
+        ^Lower;
+    }
+}
+
+class Program
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        Console.WriteLine(Outer.Helper.Twice(Outer.Inside.Value) + Outer.Deep.Lower.Value);
+    }
+}

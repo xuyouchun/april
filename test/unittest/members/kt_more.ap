@@ -1,0 +1,22 @@
+import System;
+
+using System;
+using System.Collections;
+using language kt;
+
+class Program
+{
+    static ^L field = 4000000000;
+
+    static ^L Twice(^L n) { return n * 2; }
+
+    [EntryPoint]
+    public static void Main()
+    {
+        List<^L> list = new List<^L>();
+        list.Add(Twice(field));
+        ^L[] array = new ^L[2];
+        array[0] = (^L)3;
+        Console.WriteLine(list[0] + array[0]);
+    }
+}

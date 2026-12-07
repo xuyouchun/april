@@ -72,8 +72,8 @@ def _all_files():
     result = []
     for directory in sorted(os.listdir(common.get_test_path())):
         path = os.path.join(common.get_test_path(), directory)
-        # "errors" holds the programs that must be rejected, they have no output. "lang_tree" has a program that reads a block that a test makes (test_lang_tree.py). "language_embed" has the libraries and the programs of test_language_embed.py. "dialect" has the dialect files and the programs that use them (test_dialect.py). "language_context", "merged", "pattern_extend" and "syntax_node" have the libraries and the programs of their own test files.
-        if not os.path.isdir(path) or directory.startswith((".", "_")) or directory in ("errors", "ffi", "lang_tree", "language_embed", "dialect", "language_context", "merged", "pattern_extend", "syntax_node"):
+        # "errors" holds the programs that must be rejected, they have no output. "lang_tree" has a program that reads a block that a test makes (test_lang_tree.py). "language_embed" has the libraries and the programs of test_language_embed.py. "dialect" has the dialect files and the programs that use them (test_dialect.py). "language_context", "merged", "pattern_extend", "syntax_node", "common_lexer" and "members" have the libraries and the programs of their own test files.
+        if not os.path.isdir(path) or directory.startswith((".", "_")) or directory in ("errors", "ffi", "lang_tree", "language_embed", "dialect", "language_context", "merged", "pattern_extend", "syntax_node", "common_lexer", "members"):
             continue
 
         for name in sorted(os.listdir(path)):

@@ -726,6 +726,12 @@ namespace X_ROOT_NS::modules::core {
     ////////// ////////// ////////// ////////// //////////
     // Code unit structure.
 
+    // The place of a code unit as the user wrote it: the unit itself.
+    code_unit_t code_file_t::resolve(const code_unit_t & cu) const
+    {
+        return cu;
+    }
+
     // Returns current line.
     string_t code_unit_t::current_line() const
     {

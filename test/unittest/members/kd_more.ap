@@ -1,0 +1,18 @@
+import System;
+
+using System;
+using language kd;
+
+^First;
+^Second;
+
+class Program
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        Console.WriteLine(First.Value + Second.Value);
+    }
+}
+
+^Last;

@@ -48,4 +48,7 @@ $member: ;
 # An item of a file, after its imports: a using, a namespace, a type, a typedef, ...
 $declaration: ;
 
+# An item of the body of a namespace: a namespace, a type, a typedef.
+$namespace_item: ;
+
 %public_end

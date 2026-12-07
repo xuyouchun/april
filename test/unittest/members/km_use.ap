@@ -1,0 +1,15 @@
+import System;
+
+using System;
+using language km;
+
+class Program
+{
+    ^Seven;
+
+    [EntryPoint]
+    public static void Main()
+    {
+        Console.WriteLine(Seven());
+    }
+}

@@ -182,8 +182,10 @@ namespace X_ROOT_NS::modules::core {
 
     ////////// ////////// ////////// ////////// //////////
 
+    struct code_unit_t;
+
     // Code file.
-    X_INTERFACE code_file_t 
+    X_INTERFACE code_file_t
     {
         // Source code.
         virtual const char_t * get_source_code() const = 0;
@@ -193,6 +195,11 @@ namespace X_ROOT_NS::modules::core {
 
         // Path.
         virtual const string_t & get_file_path() const = 0;
+
+        // The place of a code unit as the user wrote it. The source code of a file can be made of the text that the user wrote and of the text that a
+        // language made for a part of it (docs/merged-languages-phase5.md, step 6): a code unit of the made text is told at the code that it is made of.
+        // The unit that is returned is of a file that has the text of the user as its source code. By default it is the unit.
+        virtual code_unit_t resolve(const code_unit_t & cu) const;
     };
 
     ////////// ////////// ////////// ////////// //////////
