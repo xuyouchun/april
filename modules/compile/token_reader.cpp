@@ -670,7 +670,7 @@ namespace X_ROOT_NS::modules::compile {
                 data->possible_values = array;
 
                 const char_t * begin = group[0].candidate.begin;
-                const char_t * end = group[0].candidate.end;
+                const char_t * end = group[0].candidate.end();
 
                 return __tokens.new_obj(unknown_token_value, begin, (int32_t)(end - begin), data, __file);
             }
@@ -727,7 +727,7 @@ namespace X_ROOT_NS::modules::compile {
                 }
 
                 // The first language wins; the candidates that have the same end are the same characters.
-                const char_t * end = items[0].candidate.end;
+                const char_t * end = items[0].candidate.end();
                 bool merge = false;
 
                 if (items.size() == 1)
@@ -740,7 +740,7 @@ namespace X_ROOT_NS::modules::compile {
                     // the place (the grammar tells which one the code is, docs/common-lexer.md L4).
                     for (__item_t & item : items)
                     {
-                        if (item.candidate.end == end)
+                        if (item.candidate.end() == end)
                             group.push_back(std::move(item));
                         else if (with_alternatives)
                             alternatives.push_back(std::move(item));
@@ -838,7 +838,7 @@ namespace X_ROOT_NS::modules::compile {
                 {
                     const token_candidate_t & candidate = alternative.candidate;
 
-                    __lane_t lane { candidate.tokens, candidate.end, candidate.ends_code, __lefts };
+                    __lane_t lane { candidate.tokens, candidate.end(), candidate.ends_code, __lefts };
                     if (!candidate.tokens.empty())
                     {
                         std::fill(lane.lefts.begin(), lane.lefts.end(), nullptr);

@@ -160,7 +160,7 @@ namespace X_ROOT_NS::modules::lang_apl {
 
                 token_candidate_t candidate;
                 candidate.begin = __code + read.begin;
-                candidate.end = __code + read.begin + read.length;
+                candidate.length = (uint32_t)read.length;
                 candidate.alternative = alternative;
 
                 if (read.comment)

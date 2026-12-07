@@ -209,12 +209,17 @@ namespace X_ROOT_NS::modules::compile {
     struct token_candidate_t
     {
         const char_t *          begin = nullptr;    // The first character of the first token (after the spaces).
-        const char_t *          end = nullptr;      // After the last character that the chain read.
         token_chain_t           tokens;             // The chain, in the order that the analyzer takes it.
-        bool                    trivia : 1 = false;     // A comment: the grammar does not see it.
-        bool                    unknown : 1 = false;    // What the language cannot read (a character that no rule has): a candidate that another one wins over.
-        bool                    ends_code : 1 = false;  // The language reads nothing after it (a lexicon stops at its first error): when it is the only language of the code, the code ends.
-        bool                    alternative : 1 = false;// Another reading of the same place, that goes with the first one of the language (it is given after it): the code is read both ways (a fork).
+
+        // The length of what the chain read (28 bits: 268 million characters) and four flags are one 32-bit word.
+        uint32_t                length : 28 = 0;        // From `begin` to the end of the last character that the chain read.
+        uint32_t                trivia : 1 = false;     // A comment: the grammar does not see it.
+        uint32_t                unknown : 1 = false;    // What the language cannot read (a character that no rule has): a candidate that another one wins over.
+        uint32_t                ends_code : 1 = false;  // The language reads nothing after it (a lexicon stops at its first error): when it is the only language of the code, the code ends.
+        uint32_t                alternative : 1 = false;// Another reading of the same place, that goes with the first one of the language (it is given after it): the code is read both ways (a fork).
+
+        // After the last character that the chain read.
+        const char_t * end() const { return begin + length; }
     };
 
     typedef std::vector<token_candidate_t> token_candidates_t;
