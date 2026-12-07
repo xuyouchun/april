@@ -94,6 +94,7 @@ namespace X_ROOT_NS::modules::lang_apl {
     private:
         const apl_language_data_t * __data;
         bool                        __merged = false;   // Made over the services of other languages, in a file.
+        lang_id_t                   __lang_id = unknown_lang_id;    // The language (the member of the file) when it is merged.
         lang_token_range_t          __range;        // The range of the values of the tokens.
         lang_branch_range_t         __branches;     // The range of the values of the branches.
 

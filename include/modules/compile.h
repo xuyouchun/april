@@ -1469,6 +1469,9 @@ namespace X_ROOT_NS::modules::compile {
         // code). The language is made of them the first time that it is asked for.
         lang_id_t merged_lang_id_of(const std::vector<lang_id_t> & members);
 
+        // Returns the members of a language that was made of many (null for a language of its own).
+        const std::vector<lang_id_t> * merged_members_of(lang_id_t lang_id);
+
         // Sets the names of the languages that the file chooses (using lang).
         void set_lang_scope(const code_t * code, lang_scope_t && scope);
 
@@ -1853,6 +1856,17 @@ namespace X_ROOT_NS::modules::compile {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // The code of a language that is a member of a file, where it starts in the code of the file (phase 5, docs/merged-languages-phase5.md): the
+    // file is read once with the rules of the languages, and these are translated and put in the code of the file for the second reading.
+    struct analyze_entry_record_t
+    {
+        const char_t *  s = nullptr;            // The code (in the text of the file).
+        size_t          length = 0;
+        lang_id_t       lang = unknown_lang_id; // The language that has it.
+        string_t        kind;                   // The public rule that it is an alternative of (primary ...).
+        ast_node_t *    node = nullptr;         // What the language built.
+    };
+
     class ast_context_t : public object_t, public no_copy_ctor_t
     {
     public:
@@ -1866,6 +1880,9 @@ namespace X_ROOT_NS::modules::compile {
         compile_context_t & compile_context;    // Compile context.
         lang_t * const lang;                    // Language.
         logger_t & logger;                      // Logger.
+
+        // Where the code of the languages of a file is kept (the code of a file that has languages of April), or null.
+        std::vector<analyze_entry_record_t> * entries = nullptr;
 
         operator compile_context_t & () { return compile_context; }
         operator global_context_t & ()  { return compile_context.global_context; }

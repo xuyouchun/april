@@ -65,3 +65,20 @@ class TestMembers:
         code, output = self._run(tmp_path, 'lib_pe.cs', 'pf_use.ap', records=True)
         assert code == 0, output
         assert output.replace('\r', '').split('\n')[:2] == ["pf primary pf_neg '^(x + 2)'", '0'], output
+
+    def test_the_code_of_a_member_is_translated(self, tmp_path):
+        """The file is read with the rules of the languages, their code is translated and the file is read again (phase 5, step 4)."""
+        code, output = self._run(tmp_path, 'lib_pn.cs', 'pn_use.ap')
+        assert code == 0, output
+        assert output.split() == ['-11', '7'], output
+
+    def test_a_member_and_a_language_that_is_built_in(self, tmp_path):
+        code, output = self._run(tmp_path, 'lib_pn.cs', 'pn_c.ap')
+        assert code == 0, output
+        assert output.split() == ['0'], output
+
+    def test_an_error_of_the_translation_is_told_at_its_code(self, tmp_path):
+        code, output = self._run(tmp_path, 'lib_pn.cs', 'pz_use.ap')
+        assert code != 0
+        assert output.count('no ^ here') == 3, output
+        assert 'pz_use.ap:12:19' in output and 'pz_use.ap:14:27' in output and 'pz_use.ap:14:32' in output, output

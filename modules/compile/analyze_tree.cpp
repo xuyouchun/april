@@ -4284,7 +4284,8 @@ namespace X_ROOT_NS::modules::compile {
     ////////// ////////// ////////// ////////// //////////
 
     // Analyzes ast node.
-    ast_node_t * __analyze_ast(__token_reader_context_t & context, code_section_t ** &p_section);
+    ast_node_t * __analyze_ast(__token_reader_context_t & context, code_section_t ** &p_section,
+                                                std::vector<analyze_entry_record_t> * entries = nullptr);
 
     // Constructor of analyzer element reader.
     analyzer_element_reader_t::analyzer_element_reader_t(__token_reader_context_t & context,
@@ -6126,7 +6127,8 @@ namespace X_ROOT_NS::modules::compile {
     ////////// ////////// ////////// ////////// //////////
 
     // Analyzes ast node.
-    ast_node_t * __analyze_ast(__token_reader_context_t & context, code_section_t ** & p_section)
+    ast_node_t * __analyze_ast(__token_reader_context_t & context, code_section_t ** & p_section,
+                                                std::vector<analyze_entry_record_t> * entries)
     {
         // Analyze
         analyzer_element_reader_t reader(context, p_section);
@@ -6137,6 +6139,7 @@ namespace X_ROOT_NS::modules::compile {
         lang_t * lang = global_context.lang_of((*p_section)->lang);
         ast_context_t & ast_context = *compile_context.new_obj<ast_context_t>(
                                                         compile_context, lang);
+        ast_context.entries = entries;
 
         analyzer_t * analyzer = __get_analyzer(global_context, (*p_section)->lang);
         analyzer_result_t result = analyzer->analyze(ast_context, &reader);
@@ -6149,10 +6152,11 @@ namespace X_ROOT_NS::modules::compile {
     }
 
     // Analyzes ast node.
-    ast_node_t * __analyze_ast(compile_context_t & context, code_section_t ** p_section)
+    ast_node_t * __analyze_ast(compile_context_t & context, code_section_t ** p_section,
+                                                std::vector<analyze_entry_record_t> * entries = nullptr)
     {
         __token_reader_context_t reader_context(context);
-        return __analyze_ast(reader_context, p_section);
+        return __analyze_ast(reader_context, p_section, entries);
     }
 
     // Logs the errors of the translation of the code of a file, at their places in the code (the line and the column from 1).
@@ -6233,6 +6237,126 @@ namespace X_ROOT_NS::modules::compile {
         return analyze_ast(context, generated);
     }
 
+    // The members of a file that translate their code (languages of April): they are translated, and the file is read again without them.
+    // Returns the language of the second reading (the members that do not translate), unknown_lang_id when there is no member that translates.
+    static lang_id_t __language_of_second_reading(global_context_t & global_context, lang_id_t lang_id)
+    {
+        const std::vector<lang_id_t> * members = global_context.merged_members_of(lang_id);
+        if (members == nullptr)
+            return unknown_lang_id;
+
+        std::vector<lang_id_t> kept;
+        bool translating = false;
+
+        for (lang_id_t member : *members)
+        {
+            lang_t * lang = global_context.lang_of(member);
+            if (lang != nullptr && lang->get_service(lang_service_type_t::translate) != nullptr)
+                translating = true;
+            else
+                kept.push_back(member);
+        }
+
+        if (!translating)
+            return unknown_lang_id;
+
+        return global_context.merged_lang_id_of(kept);
+    }
+
+    // The place (the offset) of a line and a column of a block, from 1.
+    static size_t __offset_in_block(const char_t * start, size_t length, int line, int column)
+    {
+        size_t offset = 0;
+        if (line > 0)
+        {
+            int current = 1;
+            while (offset < length && current < line)
+            {
+                if (start[offset++] == _T('\n'))
+                    current++;
+            }
+
+            offset = std::min(length, offset + (size_t)std::max(column - 1, 0));
+        }
+
+        return offset;
+    }
+
+    // The code of the languages of a file is translated, and put in the code of the file: the file is read again, with cs and the members that are
+    // built in (docs/merged-languages-phase5.md 4.4, 4.5).
+    static ast_node_t * __translate_entries(compile_context_t & context, code_t * code, std::vector<analyze_entry_record_t> & records,
+                                                                                            lang_id_t second_lang)
+    {
+        global_context_t & global_context = context.global_context;
+        const char_t * source = code->code.c_str();
+
+        std::sort(records.begin(), records.end(), [](const analyze_entry_record_t & a, const analyze_entry_record_t & b) {
+            return a.s != b.s? a.s < b.s : a.length > b.length;
+        });
+
+        string_t generated_text;
+        const char_t * done = source;
+
+        for (const analyze_entry_record_t & record : records)
+        {
+            // The code that is inside the code of another is the code of the language that has the other.
+            if (record.s < done)
+                continue;
+
+            generated_text.append(done, record.s - done);
+            done = record.s + record.length;
+
+            lang_t * lang = global_context.lang_of(record.lang);
+            auto * service = (lang_translate_service_t *)lang->get_service(lang_service_type_t::translate);
+
+            code_unit_t block(record.s, (int32_t)record.length, code->file);
+            string_t text;
+            lang_translate_error_t error;
+
+            lang_translate_info_t info;
+            info.form = 2;
+            info.name = global_context.lang_factory->get_lang_name(record.lang);
+
+            if (!service->translate(record.node, block, info, text, error))
+            {
+                size_t offset = __offset_in_block(record.s, record.length, error.line, error.column);
+                size_t error_length = error.line > 0? std::min<size_t>(1, record.length - offset) : record.length;
+
+                __log_embedded_error(context, record.lang, compile_log_code_t::embedded_translate_error, error.message,
+                                                                            record.s + offset, error_length, code->file);
+                text = _T("0");
+            }
+
+            for (const lang_translate_error_t & other : error.others)
+            {
+                size_t offset = __offset_in_block(record.s, record.length, other.line, other.column);
+                size_t item_length = other.line > 0? std::min<size_t>(1, record.length - offset) : record.length;
+
+                compile_log_code_t log_code = other.level == 1? compile_log_code_t::embedded_translate_warning
+                                            : other.level == 2? compile_log_code_t::embedded_translate_info
+                                            : compile_log_code_t::embedded_translate_error;
+
+                __log_embedded_error(context, record.lang, log_code, other.message, record.s + offset, item_length, code->file);
+            }
+
+            // An expression is an operand of the code that has it: it is in brackets.
+            bool is_expression = record.kind == _T("primary") || record.kind == _T("operand");
+            generated_text += is_expression? _T("(") + text + _T(")") : text;
+        }
+
+        generated_text.append(done, source + code->code.length() - done);
+
+        code_t * generated = memory_t::new_obj<code_t>(global_context.get_memory(), global_context, std::move(generated_text),
+                                                                                    second_lang, code->file);
+
+        // It is the source of the file from now on (as the translation of a dialect is).
+        auto * file = const_cast<file_t *>(dynamic_cast<const file_t *>(code->file));
+        if (file != nullptr)
+            file->code = generated;
+
+        return analyze_ast(context, generated);
+    }
+
     // Analyzes ast node.
     ast_node_t * analyze_ast(compile_context_t & context, code_t * code)
     {
@@ -6253,7 +6377,20 @@ namespace X_ROOT_NS::modules::compile {
         section_array[section_count] = nullptr;
 
         size_t errors_before = context.error_count();
-        ast_node_t * root = __analyze_ast(context, (code_section_t **)section_array);
+
+        // A file that has languages of April: its code is kept (the entries), and translated when the file has no mistake of syntax.
+        lang_id_t second_lang = __language_of_second_reading(context.global_context, code->lang);
+        std::vector<analyze_entry_record_t> entries;
+
+        ast_node_t * root = __analyze_ast(context, (code_section_t **)section_array, second_lang != unknown_lang_id? &entries : nullptr);
+
+        if (second_lang != unknown_lang_id)
+        {
+            if (!entries.empty() && context.error_count() == errors_before)
+                return __translate_entries(context, code, entries, second_lang);
+
+            return root;
+        }
 
         return __translate_file(context, code, root, errors_before);
     }

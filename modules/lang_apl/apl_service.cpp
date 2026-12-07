@@ -487,6 +487,7 @@ namespace X_ROOT_NS::modules::lang_apl {
     {
         auto * service = context.new_obj<apl_lang_service_t>(base, lang_id, __data);
         service->__merged = true;
+        service->__lang_id = lang_id;
 
         return service;
     }
@@ -662,6 +663,33 @@ namespace X_ROOT_NS::modules::lang_apl {
                 std::cout << string_convert<char_t, char>(__data->def.name) << " " << string_convert<char_t, char>(__data->info.entries.at(rule))
                           << " " << string_convert<char_t, char>(rule) << " '"
                           << (cu != nullptr? string_convert<char_t, char>(string_t(cu->s, (size_t)cu->length)) : std::string()) << "'" << std::endl;
+            }
+        }
+
+        // The code is kept for the translation: the file is read again with what the languages make of it.
+        if (context.entries != nullptr)
+        {
+            auto * apl_node = dynamic_cast<apl_ast_node_t *>(node);
+            const code_unit_t * cu = apl_node != nullptr? apl_node->code_unit : nullptr;
+
+            if (cu != nullptr && cu->s != nullptr && cu->length > 0)
+            {
+                analyze_entry_record_t record;
+                record.s = cu->s;
+                record.length = (size_t)cu->length;
+                record.lang = __lang_id;
+                record.kind = __data->info.entries.at(rule);
+
+                // The tree that the language gets has the entry as its root node.
+                auto * root = context.compile_context.new_obj<apl_ast_node_t>(context, (ast_value_t)0, string_t());
+                apl_ast_node_t::element_t element;
+                element.node = node;
+                root->elements.push_back(element);
+                root->code_unit = cu;
+
+                record.node = root;
+
+                context.entries->push_back(record);
             }
         }
 

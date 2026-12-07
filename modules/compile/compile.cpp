@@ -674,6 +674,15 @@ namespace X_ROOT_NS::modules::compile {
         return lang_id;
     }
 
+    // Returns the members of a language that was made of many.
+    const std::vector<lang_id_t> * global_context_t::merged_members_of(lang_id_t lang_id)
+    {
+        _L(__merged_lock);
+
+        auto it = __merged_members.find(lang_id);
+        return it == __merged_members.end()? nullptr : &it->second;
+    }
+
     // Returns language of specified id.
     lang_t * global_context_t::lang_of(lang_id_t lang_id)
     {
