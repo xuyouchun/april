@@ -1569,6 +1569,9 @@ namespace X_ROOT_NS::modules::compile {
         // A token that cannot be there, and what is expected.
         unexpected_token_expected   = 6,
 
+        // The code can be read in more ways that the grammar accepts: the order of the readings decided (a warning).
+        ambiguous_reading           = 7,
+
         // ---- AP0010 - AP0029: lexical.
 
         // A multiline comment has no end.

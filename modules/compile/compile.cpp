@@ -1410,6 +1410,9 @@ namespace X_ROOT_NS::modules::compile {
         // A token that cannot be there, and what is expected.
         X_D(unexpected_token_expected, _T("unexpected token \"%1%\", expected %2%"))
 
+        // The code can be read in more ways that the grammar accepts.
+        X_D(ambiguous_reading, _T("the code can be read in more ways: %1%"))
+
         // A multiline comment has no end.
         X_D(unterminated_comment, _T("unterminated comment, \"*/\" is expected"))
 

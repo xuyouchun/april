@@ -736,10 +736,14 @@ namespace X_ROOT_NS::modules::compile {
                 }
                 else
                 {
+                    // The languages that read the same characters give one token; the ones that read other characters are other readings of
+                    // the place (the grammar tells which one the code is, docs/common-lexer.md L4).
                     for (__item_t & item : items)
                     {
                         if (item.candidate.end == end)
                             group.push_back(std::move(item));
+                        else if (with_alternatives)
+                            alternatives.push_back(std::move(item));
                     }
 
                     // The chains are not put together (an interpolated string): the first one is taken. The same for what has a meaning of its own twice.

@@ -319,7 +319,7 @@ namespace X_ROOT_NS::modules::core {
         template<typename _code_t>
         void log_warning(code_element_t * element, _code_t code, const string_t & message)
         {
-            logger.log(element, log_level_t::warning, _title(code), message);
+            logger.log(element, log_level_t::warning, _title(code), (int)code, message);
         }
 
         // Log warning with format.

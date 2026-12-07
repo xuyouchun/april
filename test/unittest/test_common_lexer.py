@@ -66,12 +66,18 @@ class TestForks:
 
         return _april('run', '--interpret', source, str(tmp_path / 'fork_lib.apl'))
 
+    @staticmethod
+    def _results(output):
+        """The lines of the program (what it writes), without the warnings and the code that they show."""
+        return [line.strip() for line in output.replace('\r', '').strip().split('\n') if line.strip().startswith('name')]
+
     def test_the_grammar_tells_the_reading(self, tmp_path):
         code, output = self._run(tmp_path, 'fork_run.cs')
         assert code == 0, output
 
-        # Both fit: the comment (the longest reading, the first lane). Only the operator fits. Only the comment fits.
-        assert [line.strip() for line in output.replace('\r', '').strip().split('\n')] == ['name', 'name hash name', 'name']
+        # Both fit: the comment (the longest reading, the first lane), it is told as a warning. Only the operator fits. Only the comment fits.
+        assert self._results(output) == ['name', 'name hash name', 'name']
+        assert output.count('warning AP0007') == 1, output
 
     def test_a_fork_after_a_comment_and_more_forks(self, tmp_path):
         code, output = self._run(tmp_path, 'fork_e3.cs')
@@ -80,7 +86,7 @@ class TestForks:
 
         code, output = self._run(tmp_path, 'fork_e4.cs')
         assert code == 0, output
-        assert output.strip() == 'name'
+        assert self._results(output) == ['name']
 
     def test_no_lane_fits(self, tmp_path):
         # The code that no reading fits is told as an error (the first reading is the one that the repairs work on).
@@ -95,3 +101,10 @@ class TestForks:
         code, output = self._run(tmp_path, 'fork_e6.cs')
         assert code == 0, output
         assert output.strip() == 'name'
+
+    def test_the_rank_decides_and_it_is_told(self, tmp_path):
+        """Both readings go on to the same place (docs/common-lexer.md, L4): the first one is the code, and the other one is told as a warning."""
+        code, output = self._run(tmp_path, 'fork_e7.cs')
+        assert code == 0, output
+        assert self._results(output) == ['name semi']
+        assert 'warning AP0007' in output and 'is read as a comment, it can be read as the tokens "#" "b" too' in output, output

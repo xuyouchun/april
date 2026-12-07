@@ -645,6 +645,7 @@ namespace X_ROOT_NS::modules::compile {
         size_t end = 0;                 // The index after the items of the last lane.
         std::vector<lane_t> lanes;      // Lanes.
         size_t chosen = 0;              // The lane that the code is read with.
+        token_t * token = nullptr;      // The fork token (the characters of all the lanes).
 
         X_TO_STRING_IMPL(_T("analyze_fork_t"))
     };
@@ -769,6 +770,10 @@ namespace X_ROOT_NS::modules::compile {
 
         // Executes the action.
         virtual void execute() override;
+
+        // The fork and the lane.
+        analyze_fork_t * fork() const { return __fork; }
+        size_t lane() const { return __lane; }
 
         // Returns action type.
         virtual __stack_node_action_type_t action_type() const override final
@@ -1797,6 +1802,16 @@ namespace X_ROOT_NS::modules::compile {
         // Called when the actions of a leaf are executed and the lane of a fork is the one that the code is read with.
         std::function<void(analyze_fork_t *, size_t)> on_fork_chosen;
 
+        // A fork that two leaves went through with different lanes, and the order of the readings decided which one is left (it is a
+        // warning of the code, docs/common-lexer.md L4): the lane that is taken, and the one that is dropped. The analyzer tells them.
+        struct reading_tie_t
+        {
+            analyze_fork_t *    fork;
+            size_t              taken, dropped;
+        };
+
+        std::vector<reading_tie_t> reading_ties;
+
         // Whether the code that is not complete at its end is taken as it is (its error is told).
         bool allow_incomplete_end = false;
 
@@ -1827,6 +1842,9 @@ namespace X_ROOT_NS::modules::compile {
 
         // Checks whether two leaves, one is removed, are two ways to match the elements.
         void __check_ambiguity(__stack_node_t * kept, __stack_node_t * removed);
+
+        // Whether two leaves went through different lanes of a fork: it is kept in reading_ties.
+        bool __note_reading_tie(__stack_node_t * kept, __stack_node_t * removed);
         al::heap_t<__stack_node_assign_key_action_t> __assign_key_action_factory;
         al::heap_t<__stack_node_raise_matched_event_action_t> __raise_matched_event_action_factory;
 
@@ -2535,6 +2553,10 @@ namespace X_ROOT_NS::modules::compile {
         void __on_fork_chosen(analyze_fork_t * fork, size_t lane);
 
         analyze_fork_t * __failed_fork = nullptr;       // The fork that no lane of went on.
+
+        // Tells the readings that the order decided (the leaves that are left went through other lanes than the ones that were dropped).
+        void __report_reading_ties();
+        std::set<analyze_fork_t *> __told_ties;
 
         // Pushes an ast node.
         void __push_ast_node(ast_node_t * node, __tag_t * tag);

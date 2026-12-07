@@ -200,6 +200,15 @@ Open for L2 and later: the cs token for `#` sets `core::nullable_directive_seen`
 
 **L4. The readers do their conflicts.** The merged reader of L1 gives all the candidates; the first-reader-wins rule goes away. The two examples of 5.2 with real languages (`sci` with `#` and `'`, a language with `#` as an operator). The hint of 3.4 at the merge.
 
+**L4 status (done, 2026-12-07; the example with two real languages waits for L5).** What is in the code:
+- First-reader-wins is gone in the merged reader (`__read`): the candidates of a place that end in the same place are one token (as before); the candidates that end elsewhere are other readings of the place (`alternatives`), so the place is a fork whose lanes are all the readings, and the grammar tells (lanes are read on until they meet). The reading that comes first (the first item) is lane 0. In the reading of a lane (`with_alternatives = false`) the others are still dropped (one level of forks, not a tree).
+- The readers do their own conflicts: the `maybe` rules of a lexicon (L2) and now the candidates of different languages with a different extent.
+- The warning when the rank decides: if the grammar accepts more lanes of a fork and the leaves merge (or the final leaves are picked), the leaf that is kept is the code, and one warning `AP0007` (`ambiguous_reading`) is told at the fork token, once per fork: `"# b" is read as a comment, it can be read as the tokens "#" "b" too`. It is a warning, the compile goes on. (`__note_reading_tie` looks at the `fork_choice` actions of the two leaves.) A fork where the grammar rules one lane out tells nothing.
+- The hint of 3.4 is this warning (it tells what the readings are when it matters, at the place where the code has both), not a static table of the starts of what swallows: that table is not written (it would tell about code that the grammar accepts in one way only).
+- Fixed on the way: `xlogger_t::log_warning` did not give the code to the logger (it was never used).
+- Test: `TestForks` (`fork_e7.cs`: `a # b` and `;` on the next line, both readings fit, the comment is taken, one warning; `fork_run.cs` has one warning for the first of three).
+- Not tested end to end: a cross-language conflict between real languages of a file (needs L5: only the languages that read like C# can be in a file now).
+
 **L5. The languages with a lexicon of their own in a file** (the check of 4.1 of phase 5 is removed): `sci`, `calc`, the dialects, in a file with C# and `using language`.
 
 **L6. Later (phase 6):** a lexicon for C# (or the reader of C# split in the module of C#), `delimited` (3.3), the recovery with paths (5.7).

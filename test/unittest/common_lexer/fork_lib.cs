@@ -55,3 +55,11 @@ class ForkComment : ForkLanguage
 {
     public override String GetPattern() => "$stmt: name ;\n$: $stmt code_end? ;";
 }
+
+// Both readings go on to the `;` and are the same there: the order decided (the comment is taken), it is told as a warning (L4).
+[Language("fktie")]
+class ForkTie : ForkLanguage
+{
+    public override String GetLexicon() => base.GetLexicon() + "\nsemi = \";\" ;";
+    public override String GetPattern() => "$stmt: name (hash name)? semi ;\n$: $stmt code_end? ;";
+}

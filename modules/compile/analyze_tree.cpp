@@ -3148,10 +3148,8 @@ namespace X_ROOT_NS::modules::compile {
 
         __append_leaves(run.results);
 
-        // Leaves that are the same go on as one, the lane that came first is the one (it is not an ambiguity of the grammar).
-        string_t saved_ambiguity = ambiguity;
+        // Leaves that are the same go on as one, the lane that came first is the one (a reading tie is a warning, __check_ambiguity).
         __merge_leaves();
-        ambiguity = saved_ambiguity;
 
         if (__leaves.size() == 1)
             __execute_actions();
@@ -3789,12 +3787,50 @@ namespace X_ROOT_NS::modules::compile {
         });
     }
 
+    // Whether two leaves went through different lanes of a fork.
+    bool analyze_context_t::__note_reading_tie(__stack_node_t * kept, __stack_node_t * removed)
+    {
+        bool found = false;
+
+        for (__stack_node_action_t * a = (*kept)->action; a != nullptr; a = a->next)
+        {
+            if (a->action_type() != __stack_node_action_type_t::fork_choice)
+                continue;
+
+            auto * choice = (__stack_node_fork_choice_action_t *)a;
+
+            for (__stack_node_action_t * b = (*removed)->action; b != nullptr; b = b->next)
+            {
+                if (b->action_type() != __stack_node_action_type_t::fork_choice)
+                    continue;
+
+                auto * other = (__stack_node_fork_choice_action_t *)b;
+                if (other->fork() != choice->fork() || other->lane() == choice->lane())
+                    continue;
+
+                found = true;
+
+                bool told = std::any_of(reading_ties.begin(), reading_ties.end(),
+                    [&](const reading_tie_t & tie) { return tie.fork == choice->fork(); });
+
+                if (!told)
+                    reading_ties.push_back(reading_tie_t { choice->fork(), choice->lane(), other->lane() });
+            }
+        }
+
+        return found;
+    }
+
     // Two leaves that are the same for everything but the actions that they have: the grammar
     // has two ways to match the elements, and the first one created is taken.
     __AlwaysInline void analyze_context_t::__check_ambiguity(__stack_node_t * kept,
                                                              __stack_node_t * removed)
     {
         typedef __stack_node_raise_matched_event_action_t __action_t;
+
+        // The leaves went through other lanes of a fork: both readings are right, the rank of them decided (a warning).
+        if (__note_reading_tie(kept, removed))
+            return;
 
         __leaf_tie_by_serial = false;
         __leaf_less(kept, removed);
@@ -3910,7 +3946,11 @@ namespace X_ROOT_NS::modules::compile {
         }
         */
 
-        __leaves.walk([this](__stack_node_t * n) {
+        // The leaves that are left went through other lanes of a fork than the one that is taken: the order of the readings decided.
+        __stack_node_t * first = __leaves[0];
+
+        __leaves.walk([this, first](__stack_node_t * n) {
+            __note_reading_tie(first, n);
             return __remove_leaf(n), false;
         }, 1);
     }
@@ -4385,6 +4425,7 @@ namespace X_ROOT_NS::modules::compile {
 
         analyze_fork_t * fork = __context.compile_context.new_obj<analyze_fork_t>();
         fork->index = __items.size();
+        fork->token = token;
 
         __item_t * item = __items.new_obj(analyze_element_type_t::fork, __items.size());
         item->fork = fork;
@@ -5716,6 +5757,47 @@ namespace X_ROOT_NS::modules::compile {
                 nullptr);
             __context.ambiguity.clear();
         }
+
+        __report_reading_ties();
+    }
+
+    // Tells the readings that the order decided: the grammar accepts the code in more ways (the tokens of the languages that read the characters
+    // differently), the reading of the language that comes first is the code. It is a warning, not an error.
+    void __analyzer_t::__report_reading_ties()
+    {
+        if (__context.reading_ties.empty())
+            return;
+
+        std::vector<analyze_context_t::reading_tie_t> ties;
+        ties.swap(__context.reading_ties);
+
+        if (__quiet)
+            return;
+
+        // What a lane reads: its tokens.
+        auto lane_text = [this](analyze_fork_t * fork, size_t lane) {
+            string_t text;
+            for (size_t index = fork->lanes[lane].begin; index < fork->lanes[lane].end; index++)
+                text += (text.empty()? _T("\"") : _T(" \"")) + (string_t)*__reader->element_at(index) + _T("\"");
+
+            return text.empty()? string_t(_T("a comment")) : _T("the tokens ") + text;
+        };
+
+        for (const analyze_context_t::reading_tie_t & tie : ties)
+        {
+            if (!__told_ties.insert(tie.fork).second || tie.fork->token == nullptr)
+                continue;
+
+            string_t detail = _F(_T("\"%1%\" is read as %2%, it can be read as %3% too"),
+                (string_t)*tie.fork->token, lane_text(tie.fork, tie.taken), lane_text(tie.fork, tie.dropped));
+
+            analyze_element_t element(tie.fork->token);
+            xlogger_t logger(__ast_context.logger);
+
+            logger.log_warning(element, compile_log_code_t::ambiguous_reading,
+                _F(_desc(compile_log_code_t::ambiguous_reading), detail));
+            output_code_description(__ast_context.logger, element, element.code_unit());
+        }
     }
 
     // Detect a long match distance when format error, 
@@ -5872,6 +5954,7 @@ namespace X_ROOT_NS::modules::compile {
     __AlwaysInline void __analyzer_t::__push_end(__tag_t * tag)
     {
         __push(__end_node_key, tag);
+        __report_reading_ties();
     }
 
     // Process format error.
