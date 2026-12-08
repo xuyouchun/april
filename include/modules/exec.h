@@ -10,6 +10,7 @@
 #include <thread_manager.h>
 #include <functional>
 #include <atomic>
+#include <os_platform.h>
 
 namespace X_ROOT_NS::modules::exec {
 
@@ -1409,12 +1410,10 @@ namespace X_ROOT_NS::modules::exec {
 
     // The function of the interpreter that the executable uses: the library of it has no
     // other export (its many classes of commands are inside).
-    #if defined(_WIN32) && defined(APRIL_EXEC_BUILD)
-        #define X_EXEC_API      __declspec(dllexport)
-    #elif !defined(_WIN32)
-        #define X_EXEC_API      __attribute__((visibility("default")))
+    #ifdef APRIL_EXEC_BUILD
+        #define X_EXEC_API      X_OS_DLL_EXPORT
     #else
-        #define X_EXEC_API
+        #define X_EXEC_API      X_OS_DLL_IMPORT
     #endif
 
     // Executes with specified context, returns false when an exception that nothing

@@ -1,5 +1,5 @@
 #include "apl_service.h"
-#include "../lang_cs/ast_builder.h"
+#include <modules/lang_cs/ast_builder.h>
 #include <unordered_map>
 
 namespace X_ROOT_NS::modules::lang_apl {

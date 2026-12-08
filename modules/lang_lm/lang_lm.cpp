@@ -1,4 +1,5 @@
 #include "lm_service.h"
+#include <modules/lang_package.h>
 
 namespace X_ROOT_NS::modules::lang_lm {
 
@@ -21,3 +22,15 @@ namespace X_ROOT_NS::modules::lang_lm {
     ////////// ////////// ////////// ////////// //////////
 
 }   // X_ROOT_NS::modules::lang_lm
+
+////////// ////////// ////////// ////////// //////////
+
+// The package: the language lm (<%lm ... %>, <%loom ... %>, <%System.Compiler.Languages.Loom ... %>).
+X_LANG_PACKAGE(lm)
+{
+    using namespace X_ROOT_NS::modules;
+
+    auto lm_id = factory->register_lang_t<lang_lm::lm_lang_t>();
+    factory->add_lang_alias(lm_id, _T("loom"));
+    X_ROOT_NS::modules::compile::add_lang_full_names(*factory, lm_id, _T("Loom"));
+}

@@ -9,21 +9,7 @@
 #include <cstring>
 #include <new>
 
-#if defined(_WIN32)
-
-// Declared here instead of including <windows.h>, whose macros pollute the project.
-extern "C" {
-    __declspec(dllimport) void * __stdcall VirtualAlloc(void * address, size_t size, unsigned long type, unsigned long protect);
-    __declspec(dllimport) int __stdcall VirtualFree(void * address, size_t size, unsigned long type);
-    __declspec(dllimport) void __stdcall GetCurrentThreadStackLimits(unsigned long long * low, unsigned long long * high);
-}
-
-#elif defined(__linux__)
-#include <pthread.h>
-#include <sys/mman.h>
-#else
-#include <sys/mman.h>
-#endif
+#include <os_memory.h>
 
 namespace april_gc {
 
@@ -74,21 +60,13 @@ namespace april_gc {
 
     bool gc_space_t::__reserve(size_t bytes)
     {
-    #if defined(_WIN32)
-        void * p = ::VirtualAlloc(nullptr, bytes, 0x2000 /* MEM_RESERVE */, 1 /* PAGE_NOACCESS */);
+        // One block more than asked: the base is aligned to a block, and the blocks that are asked for are after it.
+        void * p = X_ROOT_NS::os::reserve_address_space(bytes + block_size);
         if (p == nullptr)
             return false;
 
         __reservation = p;
         __base = (byte_t *)(((uintptr_t)p + block_size - 1) & ~(uintptr_t)(block_size - 1));
-    #else
-        void * p = ::mmap(nullptr, bytes + block_size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-        if (p == MAP_FAILED)
-            return false;
-
-        __reservation = p;
-        __base = (byte_t *)(((uintptr_t)p + block_size - 1) & ~(uintptr_t)(block_size - 1));
-    #endif
 
         __capacity = (bytes - (size_t)(__base - (byte_t *)p)) / block_size;
         return true;
@@ -96,21 +74,12 @@ namespace april_gc {
 
     bool gc_space_t::__commit(void * address, size_t bytes)
     {
-    #if defined(_WIN32)
-        return ::VirtualAlloc(address, bytes, 0x1000 /* MEM_COMMIT */, 4 /* PAGE_READWRITE */) != nullptr;
-    #else
-        return ::mprotect(address, bytes, PROT_READ | PROT_WRITE) == 0;
-    #endif
+        return X_ROOT_NS::os::commit_memory(address, bytes);
     }
 
     void gc_space_t::__decommit(void * address, size_t bytes)
     {
-    #if defined(_WIN32)
-        ::VirtualFree(address, bytes, 0x4000 /* MEM_DECOMMIT */);
-    #else
-        ::madvise(address, bytes, MADV_DONTNEED);
-        ::mprotect(address, bytes, PROT_NONE);
-    #endif
+        X_ROOT_NS::os::decommit_memory(address, bytes);
     }
 
     // Takes a run of blocks that were never used or were given back (they are not committed).
@@ -227,11 +196,7 @@ namespace april_gc {
 
         if (__reservation != nullptr)
         {
-        #if defined(_WIN32)
-            ::VirtualFree(__reservation, 0, 0x8000 /* MEM_RELEASE */);
-        #else
-            ::munmap(__reservation, __capacity * block_size + block_size);
-        #endif
+            X_ROOT_NS::os::release_address_space(__reservation, __capacity * block_size + block_size);
         }
     }
 
@@ -990,23 +955,7 @@ namespace april_gc {
 
         if (__stack_high == nullptr)
         {
-        #if defined(__linux__)
-            pthread_attr_t attr;
-            if (pthread_getattr_np(pthread_self(), &attr) == 0)
-            {
-                void * stack_addr = nullptr;
-                size_t stack_size = 0;
-
-                if (pthread_attr_getstack(&attr, &stack_addr, &stack_size) == 0)
-                    __stack_high = (void **)((byte_t *)stack_addr + stack_size);
-
-                pthread_attr_destroy(&attr);
-            }
-        #elif defined(_WIN32)
-            unsigned long long low = 0, high = 0;
-            ::GetCurrentThreadStackLimits(&low, &high);
-            __stack_high = (void **)high;
-        #endif
+            __stack_high = X_ROOT_NS::os::stack_high();
         }
 
         return __stack_high;

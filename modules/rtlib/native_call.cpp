@@ -8,11 +8,8 @@
 #include <deque>
 #include <cstring>
 
-#ifdef _WIN32
-    #include <windows.h>
-#else
-    #include <dlfcn.h>
-#endif
+#include <os_library.h>
+#include <os_system.h>
 
 // Calls of the functions of the dynamic libraries of C (System.Runtime.InteropServices.DllImportAttribute): the arguments of the call are in the
 // stack units, as they are for the functions of the library of the runtime; the marshaling of the types is made here, for the interpreter, the JIT
@@ -34,28 +31,6 @@ namespace X_ROOT_NS::modules::rtlib {
         std::mutex                          __libraries_mutex;
         std::map<std::string, void *>       __libraries;
 
-        void * __open_library(const std::string & path)
-        {
-            #ifdef _WIN32
-                // The default directories (the one of the program, the system, the ones that were added) and the full paths: not the current directory
-                // and the PATH (a library of the current directory is not loaded by mistake).
-                bool full_path = path.find_first_of("/\\") != std::string::npos || path.find(':') != std::string::npos;
-                return (void *)LoadLibraryExA(path.c_str(), nullptr,
-                                              full_path? (LOAD_LIBRARY_SEARCH_DEFAULT_DIRS | LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR) : LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
-            #else
-                return dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
-            #endif
-        }
-
-        void * __find_symbol(void * library, const std::string & name)
-        {
-            #ifdef _WIN32
-                return (void *)GetProcAddress((HMODULE)library, name.c_str());
-            #else
-                return dlsym(library, name.c_str());
-            #endif
-        }
-
         // The directories where the libraries are searched, before the ones of the system: APRIL_LIB_PATH.
         std::vector<std::string> __search_dirs()
         {
@@ -63,11 +38,7 @@ namespace X_ROOT_NS::modules::rtlib {
 
             if (const char * env = std::getenv("APRIL_LIB_PATH"))
             {
-                #ifdef _WIN32
-                    const char separator = ';';
-                #else
-                    const char separator = ':';
-                #endif
+                const char separator = os::path_list_separator();
 
                 std::istringstream stream{ std::string(env) };
                 std::string part;
@@ -80,39 +51,6 @@ namespace X_ROOT_NS::modules::rtlib {
             }
 
             return dirs;
-        }
-
-        // The names that a library can have: the one that is written, with the extension of the system, with the prefix "lib".
-        std::vector<std::string> __library_names(const std::string & name)
-        {
-            #if defined(_WIN32)
-                const char * extension = ".dll";
-            #elif defined(__APPLE__)
-                const char * extension = ".dylib";
-            #else
-                const char * extension = ".so";
-            #endif
-
-            std::vector<std::string> names { name };
-
-            auto slash = name.find_last_of("/\\");
-            std::string file = slash == std::string::npos? name : name.substr(slash + 1);
-            bool has_extension = file.find('.') != std::string::npos;
-
-            if (!has_extension)
-            {
-                names.push_back(name + extension);
-
-                #ifndef _WIN32
-                    if (file.compare(0, 3, "lib") != 0)
-                    {
-                        std::string prefixed = (slash == std::string::npos? std::string() : name.substr(0, slash + 1)) + "lib" + file;
-                        names.push_back(prefixed + extension);
-                    }
-                #endif
-            }
-
-            return names;
         }
 
         // Loads a library of the names that are written, separated by | (the first that can be loaded is the one); null when none can.
@@ -128,83 +66,8 @@ namespace X_ROOT_NS::modules::rtlib {
                 return it->second;
 
             void * handle = nullptr;
-            std::vector<std::string> names = __library_names(name);
-
-            #ifdef _WIN32
-                // The file is looked for here, and only a file that is there is loaded (the loader of the system does not search the
-                // current directory, and does not stop on a name that is not there): APRIL_LIB_PATH, the directory of the program, the
-                // one of the system, the PATH.
-                std::vector<std::string> dirs = __search_dirs();
-
-                char buffer[MAX_PATH * 2];
-                DWORD length = GetModuleFileNameA(nullptr, buffer, (DWORD)sizeof(buffer));
-                if (length > 0 && length < sizeof(buffer))
-                {
-                    std::string program(buffer, length);
-                    auto slash = program.find_last_of("\\/");
-                    if (slash != std::string::npos)
-                        dirs.push_back(program.substr(0, slash));
-                }
-
-                length = GetSystemDirectoryA(buffer, (UINT)sizeof(buffer));
-                if (length > 0 && length < sizeof(buffer))
-                    dirs.push_back(std::string(buffer, length));
-
-                if (const char * path_env = std::getenv("PATH"))
-                {
-                    std::istringstream stream{ std::string(path_env) };
-                    std::string part;
-
-                    while (std::getline(stream, part, ';'))
-                    {
-                        if (!part.empty())
-                            dirs.push_back(part);
-                    }
-                }
-
-                auto exists = [](const std::string & file) {
-                    DWORD attributes = GetFileAttributesA(file.c_str());
-                    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
-                };
-
-                for (const std::string & n : names)
-                {
-                    bool has_directory = n.find_first_of("/\\") != std::string::npos || n.find(':') != std::string::npos;
-
-                    if (has_directory)
-                    {
-                        if (exists(n))
-                            handle = (void *)LoadLibraryExA(n.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
-                    }
-                    else
-                    {
-                        for (const std::string & dir : dirs)
-                        {
-                            std::string file = dir + "\\" + n;
-                            if (exists(file) && (handle = (void *)LoadLibraryExA(file.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH)) != nullptr)
-                                break;
-                        }
-                    }
-
-                    if (handle != nullptr)
-                        break;
-                }
-            #else
-                for (const std::string & dir : __search_dirs())
-                {
-                    for (const std::string & n : names)
-                    {
-                        if ((handle = __open_library(dir + "/" + n)) != nullptr)
-                            break;
-                    }
-
-                    if (handle != nullptr)
-                        break;
-                }
-
-                for (size_t k = 0; handle == nullptr && k < names.size(); k++)
-                    handle = __open_library(names[k]);
-            #endif
+            // The directories of the user first, then the search of the system (os::library_find).
+            handle = os::library_find(name, __search_dirs());
 
             // A library that was not found is searched again next time (it can be put in the path later).
             if (handle != nullptr)
@@ -602,7 +465,7 @@ namespace X_ROOT_NS::modules::rtlib {
                 if (library == nullptr)
                     return native_call_dll_not_found;
 
-                target->function = __find_symbol(library, target->entry);
+                target->function = os::library_symbol(library, target->entry);
                 if (target->function == nullptr)
                     return native_call_entry_not_found;
             }

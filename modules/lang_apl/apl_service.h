@@ -3,7 +3,7 @@
 
 #include <modules/lang_apl.h>
 #include <lang_tree.h>
-#include "../lang_cs/services.h"
+#include <modules/lang_cs/services.h>
 
 namespace X_ROOT_NS::modules::lang_apl {
 

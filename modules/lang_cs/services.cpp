@@ -1,8 +1,8 @@
 
-#include "services.h"
-#include "utils.h"
-#include "cs_analyze_tree.h"
-#include "ast_builder.h"
+#include <modules/lang_cs/services.h>
+#include <modules/lang_cs/utils.h>
+#include <modules/lang_cs/cs_analyze_tree.h>
+#include <modules/lang_cs/ast_builder.h>
 #include "expressions.h"
 
 namespace X_ROOT_NS::modules::lang_cs {

@@ -2,7 +2,7 @@
 #define __LANG_CS_SERVICES_H__
 
 #include <modules/lang_cs.h>
-#include "cs_analyze_tree.h"
+#include <modules/lang_cs/cs_analyze_tree.h>
 
 namespace X_ROOT_NS::modules::lang_cs {
 

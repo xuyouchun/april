@@ -13,12 +13,8 @@
 
 #include <cstdlib>
 
-#ifdef _WIN32
-    #include <io.h>
-    #include <process.h>
-#else
-    #include <unistd.h>
-#endif
+#include <os_process.h>
+#include <os_system.h>
 
 namespace X_ROOT_NS::modules::rtlib {
 
@@ -151,33 +147,17 @@ namespace X_ROOT_NS::modules::rtlib {
 
         FILE * __open_file(const fs::path & path, const char * mode)
         {
-        #ifdef _WIN32
-            std::wstring wmode;
-            for (const char * p = mode; *p != 0; p++)
-                wmode += (wchar_t)*p;
-
-            return _wfopen(path.c_str(), wmode.c_str());
-        #else
-            return fopen(path.string().c_str(), mode);
-        #endif
+            return os::open_file(path, mode);
         }
 
         int64_t __tell(FILE * fp)
         {
-        #ifdef _WIN32
-            return _ftelli64(fp);
-        #else
-            return ftello(fp);
-        #endif
+            return os::file_tell(fp);
         }
 
         int __seek(FILE * fp, int64_t offset, int origin)
         {
-        #ifdef _WIN32
-            return _fseeki64(fp, offset, origin);
-        #else
-            return fseeko(fp, offset, origin);
-        #endif
+            return os::file_seek(fp, offset, origin);
         }
 
         const rt_char_t * __string_of(const std::wstring & text)
@@ -376,11 +356,7 @@ namespace X_ROOT_NS::modules::rtlib {
             __blocking([&] {
                 fflush(fp);
 
-            #ifdef _WIN32
-                result = _chsize_s(_fileno(fp), length) == 0? 0 : __failed;
-            #else
-                result = ftruncate(fileno(fp), (off_t)length) == 0? 0 : __failed;
-            #endif
+                result = os::file_truncate(fp, length)? 0 : __failed;
             });
         }
 
@@ -678,11 +654,7 @@ namespace X_ROOT_NS::modules::rtlib {
     // Environment_ProcessId(): the id of the process.
     void environment_process_id(rtlib_context_t & ctx)
     {
-        #ifdef _WIN32
-        ctx.return_<int32_t>((int32_t)_getpid());
-        #else
-        ctx.return_<int32_t>((int32_t)getpid());
-        #endif
+        ctx.return_<int32_t>((int32_t)os::process_id());
     }
 
     // Environment_GetVariable(name): the value of the variable of the environment, null if there is none.
@@ -704,13 +676,9 @@ namespace X_ROOT_NS::modules::rtlib {
         std::string key = fs::path(name == nullptr? std::wstring() : to_host_string(name, rt_string_length(name))).string();
         std::string text = value == nullptr? std::string() : fs::path(to_host_string(value, rt_string_length(value))).string();
 
-        #ifdef _WIN32
-        int result = _putenv_s(key.c_str(), text.c_str());
-        #else
-        int result = value == nullptr? unsetenv(key.c_str()) : setenv(key.c_str(), text.c_str(), 1);
-        #endif
+        bool done = os::set_env(key, value == nullptr? nullptr : text.c_str());
 
-        ctx.return_<int32_t>(result == 0? 0 : -1);
+        ctx.return_<int32_t>(done? 0 : -1);
     }
 
     namespace
@@ -788,28 +756,7 @@ namespace X_ROOT_NS::modules::rtlib {
         __blocking([&] {
             std::cout.flush();
 
-            #ifdef _WIN32
-            FILE * pipe = _popen(("\"" + line + "\"").c_str(), "r");
-            #else
-            FILE * pipe = popen(line.c_str(), "r");
-            #endif
-
-            if (pipe == nullptr)
-                return;
-
-            started = true;
-
-            char buffer[4096];
-            size_t n;
-            while ((n = fread(buffer, 1, sizeof(buffer), pipe)) > 0)
-                output.append(buffer, n);
-
-            #ifdef _WIN32
-            code = _pclose(pipe);
-            #else
-            int status = pclose(pipe);
-            code = (status != -1 && WIFEXITED(status))? WEXITSTATUS(status) : status;
-            #endif
+            started = os::shell_capture(line, output, code);
         });
 
         if (!started)
@@ -832,53 +779,11 @@ namespace X_ROOT_NS::modules::rtlib {
         ctx.return_<const rt_char_t *>(__string_of(fs::path(std::string(name == nullptr? "localhost" : name)).wstring()));
     }
 
-    #ifdef _WIN32
-    extern "C" __declspec(dllimport) unsigned long __stdcall GetDynamicTimeZoneInformation(void * information);
-    #endif
-
     // Environment_TimeZone(): the id of the time zone of the system: the key of Windows ("Pacific Standard Time"), or the name of the IANA database
     // (the variable TZ, the file /etc/timezone, the link /etc/localtime); empty when it is not known.
     void environment_time_zone(rtlib_context_t & ctx)
     {
-        std::wstring name;
-
-        #ifdef _WIN32
-        // DYNAMIC_TIME_ZONE_INFORMATION: the key name is at the byte 172 (128 wide characters).
-        alignas(8) unsigned char information[512] = { 0 };
-        GetDynamicTimeZoneInformation(information);
-
-        const wchar_t * key = (const wchar_t *)(information + 172);
-        for (size_t i = 0; i < 128 && key[i] != 0; i++)
-            name.push_back(key[i]);
-        #else
-        if (const char * tz = std::getenv("TZ"))
-        {
-            std::string text(tz);
-            if (!text.empty() && text[0] == ':')
-                text.erase(0, 1);
-
-            name = fs::path(text).wstring();
-        }
-
-        std::error_code error;
-        if (name.empty())
-        {
-            fs::path link = fs::read_symlink("/etc/localtime", error);
-            std::string text = link.generic_string();
-            auto at = text.find("zoneinfo/");
-
-            if (!error && at != std::string::npos)
-                name = fs::path(text.substr(at + 9)).wstring();
-        }
-
-        if (name.empty())
-        {
-            std::ifstream file("/etc/timezone");
-            std::string line;
-            if (file && std::getline(file, line))
-                name = fs::path(line).wstring();
-        }
-        #endif
+        std::wstring name = os::time_zone_id();
 
         ctx.return_<const rt_char_t *>(__string_of(name));
     }

@@ -1,7 +1,7 @@
 
 #include <lang_cs.h>
-#include "cs_analyze_tree.h"
-#include "services.h"
+#include <modules/lang_cs/cs_analyze_tree.h>
+#include <modules/lang_cs/services.h>
 
 namespace X_ROOT_NS::modules::lang_cs {
 

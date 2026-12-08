@@ -1,5 +1,3 @@
-#define _CRT_RAND_S
-#include <stdlib.h>
 #include <rtlib.h>
 #include <thread_manager.h>
 #include <charconv>
@@ -10,14 +8,8 @@
 #include <memory>
 #include <mutex>
 #include <vector>
-#ifdef _WIN32
-#include <windows.h>
-#else
-#include <errno.h>
-#include <signal.h>
-#include <sys/wait.h>
-#include <unistd.h>
-#endif
+#include <os_process.h>
+#include <os_system.h>
 
 namespace X_ROOT_NS::modules::rtlib {
 
@@ -412,75 +404,9 @@ namespace X_ROOT_NS::modules::rtlib {
         uint8_t * bytes = (uint8_t *)*args->destination;
         int32_t count = *args->count;
 
-        #ifdef _WIN32
-        for (int32_t k = 0; k < count; k += 4)
-        {
-            unsigned int value = 0;
-            rand_s(&value);
-
-            for (int32_t b = 0; b < 4 && k + b < count; b++)
-                bytes[k + b] = (uint8_t)(value >> (8 * b));
-        }
-        #else
-        FILE * urandom = fopen("/dev/urandom", "rb");
-        if (urandom != nullptr)
-        {
-            size_t done = fread(bytes, 1, (size_t)count, urandom);
-            (void)done;
-            fclose(urandom);
-        }
-        #endif
+        if (count > 0)
+            os::random_bytes(bytes, (size_t)count);
     }
-
-    #ifdef _WIN32
-    namespace
-    {
-        // The certificates of the store "ROOT" of Windows (DER), read once. crypt32.dll is loaded when it is needed, so that the programs do not link it.
-        std::vector<std::vector<uint8_t>> & __root_certificates()
-        {
-            static std::vector<std::vector<uint8_t>> certificates;
-            static bool loaded = false;
-
-            if (loaded)
-                return certificates;
-
-            loaded = true;
-
-            struct cert_context_t { unsigned long encoding; unsigned char * data; unsigned long size; void * info; void * store; };
-
-            typedef void * (__stdcall * open_t)(uintptr_t, const wchar_t *);
-            typedef cert_context_t * (__stdcall * enum_t)(void *, cert_context_t *);
-            typedef int (__stdcall * close_t)(void *, unsigned long);
-
-            HMODULE module = LoadLibraryW(L"crypt32.dll");
-            if (module == nullptr)
-                return certificates;
-
-            open_t open = (open_t)GetProcAddress(module, "CertOpenSystemStoreW");
-            enum_t enumerate = (enum_t)GetProcAddress(module, "CertEnumCertificatesInStore");
-            close_t close = (close_t)GetProcAddress(module, "CertCloseStore");
-
-            if (open != nullptr && enumerate != nullptr)
-            {
-                void * store = open(0, L"ROOT");
-                if (store != nullptr)
-                {
-                    for (cert_context_t * context = enumerate(store, nullptr); context != nullptr; context = enumerate(store, context))
-                    {
-                        // Only the certificates that are encoded as X.509 (DER).
-                        if ((context->encoding & 1) != 0)
-                            certificates.push_back(std::vector<uint8_t>(context->data, context->data + context->size));
-                    }
-
-                    if (close != nullptr)
-                        close(store, 0);
-                }
-            }
-
-            return certificates;
-        }
-    }
-    #endif
 
     // System_RootCertificate(index, buffer, capacity): the certificate of the store of the trusted roots of the system, as DER. The result is its size
     // (it is not copied if it does not fit in the capacity), -1 when there is no one with the index (an index of -1 gives the count).
@@ -492,8 +418,7 @@ namespace X_ROOT_NS::modules::rtlib {
         int32_t index = *args->index;
         int32_t result = -1;
 
-        #ifdef _WIN32
-        std::vector<std::vector<uint8_t>> & certificates = __root_certificates();
+        const std::vector<std::vector<uint8_t>> & certificates = os::root_certificates();
 
         if (index == -1)
         {
@@ -507,10 +432,6 @@ namespace X_ROOT_NS::modules::rtlib {
             if ((int32_t)certificate.size() <= *args->capacity)
                 std::memcpy(*args->buffer, certificate.data(), certificate.size());
         }
-        #else
-        if (index == -1)
-            result = 0;
-        #endif
 
         ctx.return_<int32_t>(result);
     }
@@ -563,39 +484,7 @@ namespace X_ROOT_NS::modules::rtlib {
 
     namespace
     {
-        struct __child_t
-        {
-        #ifdef _WIN32
-            HANDLE  process = nullptr;
-            HANDLE  job = nullptr;
-            HANDLE  in = nullptr, out = nullptr, err = nullptr;
-            DWORD   pid = 0;
-
-            ~__child_t()
-            {
-                for (HANDLE h : { in, out, err, job, process })
-                {
-                    if (h != nullptr)
-                        CloseHandle(h);
-                }
-            }
-        #else
-            pid_t   pid = 0;
-            int     in = -1, out = -1, err = -1;
-            bool    done = false;
-            int     status = 0;
-            std::mutex  lock;
-
-            ~__child_t()
-            {
-                for (int fd : { in, out, err })
-                {
-                    if (fd >= 0)
-                        close(fd);
-                }
-            }
-        #endif
-        };
+        typedef os::child_process_t                         __child_t;
 
         std::mutex                                          __children_mutex;
         std::map<int64_t, std::shared_ptr<__child_t>>       __children;
@@ -613,23 +502,6 @@ namespace X_ROOT_NS::modules::rtlib {
         {
             thread_manager_t::instance().blocking(f);
         }
-
-    #ifdef _WIN32
-        // A pipe: the end that the process uses is inherited, the other one is not.
-        bool __make_pipe(HANDLE & parent_end, HANDLE & child_end, bool child_reads)
-        {
-            SECURITY_ATTRIBUTES attributes = { sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE };
-            HANDLE read_end = nullptr, write_end = nullptr;
-
-            if (!CreatePipe(&read_end, &write_end, &attributes, 0))
-                return false;
-
-            parent_end = child_reads? write_end : read_end;
-            child_end = child_reads? read_end : write_end;
-            SetHandleInformation(parent_end, HANDLE_FLAG_INHERIT, 0);
-            return true;
-        }
-    #endif
     }
 
     // Process_Start(command, directory, flags): the handle, or -1 when the process could not be started. The directory can be null.
@@ -643,109 +515,15 @@ namespace X_ROOT_NS::modules::rtlib {
         std::wstring directory = directory_text == nullptr? std::wstring() : to_host_string(directory_text, rt_string_length(directory_text));
         int flags = *args->flags;
 
-        std::shared_ptr<__child_t> child = std::make_shared<__child_t>();
         std::cout.flush();
         std::wcout.flush();
 
-    #ifdef _WIN32
-        HANDLE child_in = nullptr, child_out = nullptr, child_err = nullptr;
-        bool ok = true;
-
-        if ((flags & 1) != 0)
-            ok = ok && __make_pipe(child->in, child_in, true);
-
-        if ((flags & 2) != 0)
-            ok = ok && __make_pipe(child->out, child_out, false);
-
-        if ((flags & 4) != 0)
-            ok = ok && __make_pipe(child->err, child_err, false);
-
-        PROCESS_INFORMATION information = { 0 };
-
-        if (ok)
-        {
-            STARTUPINFOW startup = { 0 };
-            startup.cb = sizeof(startup);
-            startup.dwFlags = STARTF_USESTDHANDLES;
-            startup.hStdInput = child_in != nullptr? child_in : GetStdHandle(STD_INPUT_HANDLE);
-            startup.hStdOutput = child_out != nullptr? child_out : GetStdHandle(STD_OUTPUT_HANDLE);
-            startup.hStdError = child_err != nullptr? child_err : GetStdHandle(STD_ERROR_HANDLE);
-
-            std::wstring line = L"cmd.exe /d /s /c \"" + command + L"\"";
-
-            ok = CreateProcessW(nullptr, &line[0], nullptr, nullptr, TRUE, CREATE_SUSPENDED, nullptr,
-                                directory.empty()? nullptr : directory.c_str(), &startup, &information) != 0;
-        }
-
-        // The ends of the process are not the program's.
-        for (HANDLE h : { child_in, child_out, child_err })
-        {
-            if (h != nullptr)
-                CloseHandle(h);
-        }
-
-        if (!ok)
+        std::shared_ptr<__child_t> child = __child_t::start(command, directory, flags);
+        if (child == nullptr)
         {
             ctx.return_<int64_t>(-1);
             return;
         }
-
-        // A job: the process and what it starts are ended together (Kill).
-        child->job = CreateJobObjectW(nullptr, nullptr);
-        if (child->job != nullptr && !AssignProcessToJobObject(child->job, information.hProcess))
-        {
-            CloseHandle(child->job);
-            child->job = nullptr;
-        }
-
-        ResumeThread(information.hThread);
-        CloseHandle(information.hThread);
-
-        child->process = information.hProcess;
-        child->pid = information.dwProcessId;
-    #else
-        int in_pipe[2] = { -1, -1 }, out_pipe[2] = { -1, -1 }, err_pipe[2] = { -1, -1 };
-
-        if (((flags & 1) != 0 && pipe(in_pipe) != 0) || ((flags & 2) != 0 && pipe(out_pipe) != 0) || ((flags & 4) != 0 && pipe(err_pipe) != 0))
-        {
-            ctx.return_<int64_t>(-1);
-            return;
-        }
-
-        std::string line = std::filesystem::path(command).string();
-        std::string where = std::filesystem::path(directory).string();
-
-        pid_t pid = fork();
-        if (pid < 0)
-        {
-            ctx.return_<int64_t>(-1);
-            return;
-        }
-
-        if (pid == 0)
-        {
-            setpgid(0, 0);
-
-            if (in_pipe[0] >= 0) { dup2(in_pipe[0], 0); close(in_pipe[0]); close(in_pipe[1]); }
-            if (out_pipe[1] >= 0) { dup2(out_pipe[1], 1); close(out_pipe[0]); close(out_pipe[1]); }
-            if (err_pipe[1] >= 0) { dup2(err_pipe[1], 2); close(err_pipe[0]); close(err_pipe[1]); }
-
-            if (!where.empty() && chdir(where.c_str()) != 0)
-                _exit(127);
-
-            execl("/bin/sh", "sh", "-c", line.c_str(), (char *)nullptr);
-            _exit(127);
-        }
-
-        if (in_pipe[0] >= 0) close(in_pipe[0]);
-        if (out_pipe[1] >= 0) close(out_pipe[1]);
-        if (err_pipe[1] >= 0) close(err_pipe[1]);
-
-        child->pid = pid;
-        child->in = in_pipe[1];
-        child->out = out_pipe[0];
-        child->err = err_pipe[0];
-    #endif
 
         std::lock_guard<std::mutex> guard(__children_mutex);
 
@@ -769,52 +547,13 @@ namespace X_ROOT_NS::modules::rtlib {
             return;
         }
 
-        char * buffer = (char *)*args->buffer;
-        int count = *args->count;
+        void * buffer = *args->buffer;
+        int which = *args->which, count = *args->count;
         int result = -1;
 
-    #ifdef _WIN32
-        HANDLE pipe_end = *args->which == 1? child->out : child->err;
-        if (pipe_end == nullptr)
-        {
-            ctx.return_<int32_t>(-1);
-            return;
-        }
-
         __process_blocking([&] {
-            // The end of a pipe is the error ERROR_BROKEN_PIPE; a read of 0 bytes that succeeds is a write of 0 bytes of the process.
-            for (;;)
-            {
-                DWORD n = 0;
-                if (ReadFile(pipe_end, buffer, (DWORD)count, &n, nullptr))
-                {
-                    if (n == 0)
-                        continue;
-
-                    result = (int)n;
-                }
-                else
-                {
-                    result = GetLastError() == ERROR_BROKEN_PIPE? 0 : -1;
-                }
-
-                break;
-            }
+            result = child->read(which, buffer, count);
         });
-    #else
-        int fd = *args->which == 1? child->out : child->err;
-        if (fd < 0)
-        {
-            ctx.return_<int32_t>(-1);
-            return;
-        }
-
-        __process_blocking([&] {
-            ssize_t n;
-            do { n = read(fd, buffer, (size_t)count); } while (n < 0 && errno == EINTR);
-            result = n >= 0? (int)n : -1;
-        });
-    #endif
 
         ctx.return_<int32_t>(result);
     }
@@ -832,36 +571,13 @@ namespace X_ROOT_NS::modules::rtlib {
             return;
         }
 
-        const char * buffer = (const char *)*args->buffer;
+        const void * buffer = *args->buffer;
         int count = *args->count;
         int result = -1;
 
-    #ifdef _WIN32
-        HANDLE pipe_end = child->in;
-        if (pipe_end == nullptr)
-        {
-            ctx.return_<int32_t>(-1);
-            return;
-        }
-
         __process_blocking([&] {
-            DWORD n = 0;
-            result = WriteFile(pipe_end, buffer, (DWORD)count, &n, nullptr)? (int)n : -1;
+            result = child->write(buffer, count);
         });
-    #else
-        int fd = child->in;
-        if (fd < 0)
-        {
-            ctx.return_<int32_t>(-1);
-            return;
-        }
-
-        __process_blocking([&] {
-            ssize_t n;
-            do { n = write(fd, buffer, (size_t)count); } while (n < 0 && errno == EINTR);
-            result = n >= 0? (int)n : -1;
-        });
-    #endif
 
         ctx.return_<int32_t>(result);
     }
@@ -872,22 +588,8 @@ namespace X_ROOT_NS::modules::rtlib {
         struct args_t { rint64_t handle; };
 
         std::shared_ptr<__child_t> child = __child_of(*ctx.args<args_t>()->handle);
-        if (child == nullptr)
-            return;
-
-    #ifdef _WIN32
-        if (child->in != nullptr)
-        {
-            CloseHandle(child->in);
-            child->in = nullptr;
-        }
-    #else
-        if (child->in >= 0)
-        {
-            close(child->in);
-            child->in = -1;
-        }
-    #endif
+        if (child != nullptr)
+            child->close_input();
     }
 
     // Process_Wait(handle, timeout): 1 when the process has ended, 0 when the time (milliseconds, -1 for ever) is over first.
@@ -906,37 +608,9 @@ namespace X_ROOT_NS::modules::rtlib {
         int timeout = *args->timeout;
         int ended = 0;
 
-    #ifdef _WIN32
         __process_blocking([&] {
-            ended = WaitForSingleObject(child->process, timeout < 0? INFINITE : (DWORD)timeout) == WAIT_OBJECT_0? 1 : 0;
+            ended = child->wait(timeout)? 1 : 0;
         });
-    #else
-        __process_blocking([&] {
-            std::lock_guard<std::mutex> guard(child->lock);
-            int waited = 0;
-
-            while (!child->done)
-            {
-                pid_t r = waitpid(child->pid, &child->status, timeout < 0? 0 : WNOHANG);
-                if (r == child->pid || (r < 0 && errno != EINTR))
-                {
-                    child->done = true;
-                    break;
-                }
-
-                if (timeout >= 0)
-                {
-                    if (waited >= timeout)
-                        break;
-
-                    usleep(1000);
-                    waited++;
-                }
-            }
-
-            ended = child->done? 1 : 0;
-        });
-    #endif
 
         ctx.return_<int32_t>(ended);
     }
@@ -947,22 +621,7 @@ namespace X_ROOT_NS::modules::rtlib {
         struct args_t { rint64_t handle; };
 
         std::shared_ptr<__child_t> child = __child_of(*ctx.args<args_t>()->handle);
-        int code = -1;
-
-        if (child != nullptr)
-        {
-        #ifdef _WIN32
-            DWORD value = 0;
-            if (GetExitCodeProcess(child->process, &value))
-                code = (int)value;
-        #else
-            std::lock_guard<std::mutex> guard(child->lock);
-            if (child->done)
-                code = WIFEXITED(child->status)? WEXITSTATUS(child->status) : (WIFSIGNALED(child->status)? 128 + WTERMSIG(child->status) : child->status);
-        #endif
-        }
-
-        ctx.return_<int32_t>(code);
+        ctx.return_<int32_t>(child == nullptr? -1 : child->exit_code());
     }
 
     // Process_Kill(handle): the process and what it started are ended.
@@ -971,18 +630,8 @@ namespace X_ROOT_NS::modules::rtlib {
         struct args_t { rint64_t handle; };
 
         std::shared_ptr<__child_t> child = __child_of(*ctx.args<args_t>()->handle);
-        if (child == nullptr)
-            return;
-
-    #ifdef _WIN32
-        if (child->job != nullptr)
-            TerminateJobObject(child->job, 1);
-        else
-            TerminateProcess(child->process, 1);
-    #else
-        if (kill(-child->pid, SIGKILL) != 0)
-            kill(child->pid, SIGKILL);
-    #endif
+        if (child != nullptr)
+            child->kill();
     }
 
     // Process_Id(handle): the number of the process.
@@ -991,7 +640,7 @@ namespace X_ROOT_NS::modules::rtlib {
         struct args_t { rint64_t handle; };
 
         std::shared_ptr<__child_t> child = __child_of(*ctx.args<args_t>()->handle);
-        ctx.return_<int32_t>(child == nullptr? 0 : (int32_t)child->pid);
+        ctx.return_<int32_t>(child == nullptr? 0 : child->id());
     }
 
     // Process_Close(handle): the handle is given back (the process goes on).

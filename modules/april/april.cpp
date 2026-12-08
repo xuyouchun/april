@@ -6,11 +6,7 @@
 
 #include <filesystem>
 
-#ifdef _WIN32
-#include <io.h>
-#else
-#include <unistd.h>
-#endif
+#include <os_system.h>
 
 namespace X_ROOT_NS::modules::april {
 
@@ -276,11 +272,7 @@ namespace X_ROOT_NS::modules::april {
     // Sets a variable of the environment.
     static void __set_environment(const std::string & name, const std::string & value)
     {
-    #ifdef _WIN32
-        _putenv_s(name.c_str(), value.c_str());
-    #else
-        setenv(name.c_str(), value.c_str(), 1);
-    #endif
+        os::set_env(name, value.c_str());
     }
 
     // The -X options: the name, the variable of the environment that it sets, the value when there is none (null: a value is needed,
@@ -1205,11 +1197,7 @@ namespace X_ROOT_NS::modules::april {
             // auto: a terminal, and NO_COLOR is not set (https://no-color.org).
             const char * no_color = std::getenv("NO_COLOR");
 
-        #ifdef _WIN32
-            bool terminal = _isatty(_fileno(stderr)) != 0;
-        #else
-            bool terminal = isatty(fileno(stderr)) != 0;
-        #endif
+            bool terminal = os::is_terminal(stderr);
 
             settings.color = terminal && (no_color == nullptr || *no_color == 0);
         }
@@ -1362,48 +1350,22 @@ namespace X_ROOT_NS::modules::april {
 
 namespace __april = __root_ns::modules::april;
 
-#ifdef _WIN32
-
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#include <shellapi.h>
-
-#include <codecvt>
-#include <locale>
-
-// Main function. The arguments are in UTF-8, as the rest of april expects (those of main are in
-// the code page of the system, that the paths with other characters would not survive).
+// Main function. The arguments are in UTF-8, as the rest of april expects (those of main are in the code page of
+// the system on Windows, that the paths with other characters would not survive).
 int main(int argc, char ** argv)
 {
-    // The narrow strings of the paths are UTF-8, not the code page of the system.
-    ::boost::filesystem::path::imbue(april::utf8_locale());
-
-    // The wide streams write UTF-8 (they stop at the first character that is not ASCII, else).
-    std::locale utf8 = april::utf8_locale();
-    std::wcout.imbue(utf8);
-    std::wcerr.imbue(utf8);
-
-    int wargc = 0;
-    LPWSTR * wargv = CommandLineToArgvW(GetCommandLineW(), &wargc);
-
-    if (wargv == nullptr || wargc != argc)
-        return __april::__main(argc, argv);
-
-    std::vector<std::string> args;
-    for (int k = 0; k < wargc; k++)
+    if (__root_ns::os::narrow_text_is_ansi())
     {
-        int n = WideCharToMultiByte(CP_UTF8, 0, wargv[k], -1, nullptr, 0, nullptr, nullptr);
-        std::string arg(n > 0? n - 1 : 0, '\0');
+        // The narrow strings of the paths are UTF-8, not the code page of the system.
+        ::boost::filesystem::path::imbue(__root_ns::utf8_locale());
 
-        if (n > 1)
-            WideCharToMultiByte(CP_UTF8, 0, wargv[k], -1, &arg[0], n, nullptr, nullptr);
-
-        args.push_back(std::move(arg));
+        // The wide streams write UTF-8 (they stop at the first character that is not ASCII, else).
+        std::locale utf8 = __root_ns::utf8_locale();
+        std::wcout.imbue(utf8);
+        std::wcerr.imbue(utf8);
     }
 
-    LocalFree(wargv);
+    std::vector<std::string> args = __root_ns::os::command_line_arguments(argc, argv);
 
     std::vector<char *> pointers;
     for (std::string & arg : args)
@@ -1412,14 +1374,4 @@ int main(int argc, char ** argv)
     pointers.push_back(nullptr);
     return __april::__main(argc, pointers.data());
 }
-
-#else
-
-// Main function
-int main(int argc, char ** argv)
-{
-    return __april::__main(argc, argv);
-}
-
-#endif
 

@@ -1,0 +1,158 @@
+#include "lang_packages.h"
+
+#include <modules/lang_package.h>
+#include <os_library.h>
+#include <os_process.h>
+
+#include <cstdlib>
+#include <filesystem>
+#include <map>
+#include <mutex>
+
+#ifdef APRIL_STATIC_LANGUAGES
+
+// The build that links the languages in the program (no shared libraries): the packages are not loaded, their functions are called.
+extern "C" {
+    void april_language_package_c(X_ROOT_NS::modules::compile::simple_lang_factory_t * factory);
+    void april_language_package_lq(X_ROOT_NS::modules::compile::simple_lang_factory_t * factory);
+    void april_language_package_lm(X_ROOT_NS::modules::compile::simple_lang_factory_t * factory);
+}
+
+#endif
+
+namespace X_ROOT_NS::modules::april {
+
+    namespace fs = std::filesystem;
+
+    ////////// ////////// ////////// ////////// /////////
+
+    namespace
+    {
+        // The packages that every build has: the languages that are built over cs.
+        const char * const __default_packages[] = { "c", "lq", "lm" };
+
+        // The path of the library of a package: next to the program, or in ../lib (as the JIT library is looked for).
+        std::string __package_path(const std::string & name)
+        {
+            std::string exe = os::executable_path();
+            if (exe.empty())
+                return std::string();
+
+            std::string file = os::shared_library_file_name(X_LANG_PACKAGE_LIBRARY_PREFIX + name);
+            fs::path dir = fs::path(exe).parent_path();
+            std::error_code ec;
+
+            for (const fs::path & candidate : { dir / file, dir / ".." / "lib" / file })
+            {
+                if (fs::is_regular_file(candidate, ec))
+                    return candidate.lexically_normal().string();
+            }
+
+            return std::string();
+        }
+
+        // The libraries that were loaded (a library is loaded once, the handle is kept).
+        std::mutex                              __libraries_mutex;
+        std::map<std::string, os::library_t>    __libraries;
+    }
+
+    // The packages to load.
+    std::vector<std::string> language_packages_to_load(bool & explicit_list)
+    {
+        std::vector<std::string> names;
+        const char * env = std::getenv("APRIL_LANG_PACKAGES");
+
+        explicit_list = env != nullptr && *env != 0;
+        if (!explicit_list)
+        {
+            for (const char * name : __default_packages)
+                names.push_back(name);
+
+            return names;
+        }
+
+        std::string current;
+        for (const char * p = env; ; p++)
+        {
+            if (*p == 0 || *p == ',' || *p == ';')
+            {
+                if (!current.empty())
+                    names.push_back(current);
+
+                current.clear();
+
+                if (*p == 0)
+                    break;
+            }
+            else if (*p != ' ')
+            {
+                current += *p;
+            }
+        }
+
+        return names;
+    }
+
+    // Loads a package and registers its languages.
+    bool load_language_package(compile::simple_lang_factory_t & factory, const std::string & name, std::string & error)
+    {
+    #ifdef APRIL_STATIC_LANGUAGES
+        if (name == "c")
+            april_language_package_c(&factory);
+        else if (name == "lq")
+            april_language_package_lq(&factory);
+        else if (name == "lm")
+            april_language_package_lm(&factory);
+        else
+        {
+            error = "the package '" + name + "' is not one of this build";
+            return false;
+        }
+
+        return true;
+    #else
+        std::lock_guard<std::mutex> guard(__libraries_mutex);
+
+        os::library_t library = nullptr;
+        auto it = __libraries.find(name);
+
+        if (it != __libraries.end())
+        {
+            library = it->second;
+        }
+        else
+        {
+            std::string path = __package_path(name);
+            if (path.empty())
+            {
+                error = "the library " + os::shared_library_file_name(X_LANG_PACKAGE_LIBRARY_PREFIX + name) + " of the package '" + name
+                        + "' is not next to the program";
+                return false;
+            }
+
+            std::string reason;
+            library = os::library_open(path, &reason);
+            if (library == nullptr)
+            {
+                error = "cannot load '" + path + "': " + reason;
+                return false;
+            }
+
+            __libraries[name] = library;
+        }
+
+        auto entry = (compile::lang_package_entry_t)os::library_symbol(library, X_LANG_PACKAGE_ENTRY_PREFIX + name);
+        if (entry == nullptr)
+        {
+            error = "the library of the package '" + name + "' has no function " + X_LANG_PACKAGE_ENTRY_PREFIX + name;
+            return false;
+        }
+
+        entry(&factory);
+        return true;
+    #endif
+    }
+
+    ////////// ////////// ////////// ////////// /////////
+
+}   // X_ROOT_NS::modules::april

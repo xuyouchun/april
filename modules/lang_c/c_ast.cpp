@@ -1,5 +1,5 @@
 #include "c_tree.h"
-#include "../lang_cs/ast_builder.h"
+#include <modules/lang_cs/ast_builder.h>
 
 namespace X_ROOT_NS::modules::lang_c {
 

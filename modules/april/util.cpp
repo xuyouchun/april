@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <os_system.h>
 
 namespace X_ROOT_NS::modules::april {
 
@@ -161,25 +162,9 @@ namespace X_ROOT_NS::modules::april {
                 return fs::path(env);
         }
 
-    #ifdef _WIN32
-        if (const char * env = std::getenv("LOCALAPPDATA"))
-        {
-            if (*env != 0)
-                return fs::path(env) / "april" / "cache";
-        }
-    #else
-        if (const char * env = std::getenv("XDG_CACHE_HOME"))
-        {
-            if (*env != 0)
-                return fs::path(env) / "april";
-        }
-
-        if (const char * env = std::getenv("HOME"))
-        {
-            if (*env != 0)
-                return fs::path(env) / ".cache" / "april";
-        }
-    #endif
+        fs::path user_cache = os::user_cache_directory();
+        if (!user_cache.empty())
+            return user_cache;
 
         std::error_code ec;
         return fs::temp_directory_path(ec) / "april-cache";

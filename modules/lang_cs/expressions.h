@@ -1,7 +1,7 @@
 #ifndef __LANG_CS_EXPRESSIONS_H__
 #define __LANG_CS_EXPRESSIONS_H__
 
-#include "services.h"
+#include <modules/lang_cs/services.h>
 
 namespace X_ROOT_NS::modules::lang_cs {
 

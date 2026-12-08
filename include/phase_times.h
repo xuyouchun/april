@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <os_system.h>
 
 namespace X_ROOT_NS {
 
@@ -38,11 +39,7 @@ namespace X_ROOT_NS {
             double now = phase_clock_ms();
             char buffer[64];
             std::snprintf(buffer, sizeof(buffer), "%.6f", now);
-        #ifdef _WIN32
-            _putenv_s("APRIL_TIMES_T0", buffer);
-        #else
-            setenv("APRIL_TIMES_T0", buffer, 1);
-        #endif
+            os::set_env("APRIL_TIMES_T0", buffer);
             return now;
         }();
 

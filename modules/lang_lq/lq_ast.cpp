@@ -1,6 +1,6 @@
 
 #include "lq_tree.h"
-#include "../lang_cs/ast_maker.h"
+#include <modules/lang_cs/ast_maker.h>
 
 namespace X_ROOT_NS::modules::lang_lq {
 

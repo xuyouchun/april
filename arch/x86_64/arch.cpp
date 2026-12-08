@@ -1,11 +1,8 @@
 
 #include <arch.h>
-#ifndef _WIN32
-#include <execinfo.h>
-#include <unistd.h>
-#endif
 #include <common.h>
 #include <algorithm.h>
+#include <os_system.h>
 
 namespace X_ROOT_NS::arch {
 
@@ -14,14 +11,8 @@ namespace X_ROOT_NS::arch {
     // Prints current execute stack.
     X_NO_INLINE void print_call_stack(int trim)
     {
-    #ifdef _WIN32
-        std::wcout << call_stack(trim + 1) << std::endl;
-    #else
-        void * buffer[1024];
-        int nptrs = backtrace(buffer, sizeof(buffer));
-
-        backtrace_symbols_fd(buffer + trim, nptrs - trim, STDOUT_FILENO);
-    #endif
+        // One frame more: the one of the function of the system layer.
+        os::print_call_stack(trim + 1);
     }
 
     // Returns a string of current stack.
@@ -29,36 +20,8 @@ namespace X_ROOT_NS::arch {
     {
         _A(trim >= 0);
 
-    #ifdef _WIN32
-        return _T("");      // No backtrace(3) on Windows.
-    #else
-        void * buffer[1024];
-        int nptrs = backtrace(buffer, sizeof(buffer));
-
-        if (nptrs <= trim)
-            return _T("");
-
-        char ** strings = backtrace_symbols(buffer + trim, nptrs - trim);
-
-        if (strings != nullptr)
-        {
-            std::basic_ostringstream<char> ss;
-
-            for (int k = 0; k < nptrs - trim; k++)
-            {
-                if (k > 0)
-                    ss << std::endl;
-
-                ss << strings[k];
-            }
-
-            free(strings);
-
-            return string_convert<char, char_t>(ss.str());
-        }
-
-        return _T("");
-    #endif
+        std::string text = os::call_stack_text(trim + 1);
+        return text.empty()? string_t(_T("")) : string_convert<char, char_t>(text);
     }
 
     ////////// ////////// ////////// ////////// //////////

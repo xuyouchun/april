@@ -19,7 +19,13 @@ project(april LANGUAGES CXX)
 # Options (mirror Makefile.options)
 
 set(APRIL_ARCH   "x86_64"  CACHE STRING "Architecture (subdirectory of arch/)")
-set(APRIL_OS     "linux"   CACHE STRING "Operating system (subdirectory of os/)")
+# The operating system: a subdirectory of os/ (windows, linux). The code that depends on it is there only.
+if(WIN32)
+    set(__april_default_os "windows")
+else()
+    set(__april_default_os "linux")
+endif()
+set(APRIL_OS     "${__april_default_os}" CACHE STRING "Operating system (subdirectory of os/)")
 set(APRIL_GLOBAL "default" CACHE STRING "Global configuration (subdirectory of global/)")
 
 set(CONFIG_BASE_NAMESPACE    "april" CACHE STRING "Root C++ namespace")
@@ -166,7 +172,7 @@ if(LLVM_FOUND)
     message(STATUS "LLVM ${LLVM_PACKAGE_VERSION} found: building april_jit (${LLVM_DIR})")
 
     add_library(april_jit SHARED "${CMAKE_SOURCE_DIR}/modules/jit/april_jit.cpp")
-    target_include_directories(april_jit PRIVATE ${LLVM_INCLUDE_DIRS})
+    target_include_directories(april_jit PRIVATE ${LLVM_INCLUDE_DIRS} "${CMAKE_SOURCE_DIR}/os/${APRIL_OS}")
     target_compile_definitions(april_jit PRIVATE ${LLVM_DEFINITIONS})
     target_compile_features(april_jit PRIVATE cxx_std_17)
     target_link_libraries(april_jit PRIVATE LLVM)
@@ -304,7 +310,16 @@ if(APRIL_SHARED_MODULES)
     endfunction()
 
     april_add_shared(april_base     global common algorithm arch os lib mm)
-    april_add_shared(april_compiler core compile lang_cfamily lang_cs lang_lq lang_apl lang_dialect lang_lm lang_c)
+    # The compiler is neutral: the analyzer, the semantic tree and the reader of the C family. C# is a language like the others, a library of its own
+    # (april_lang_cs) that the compiler does not link; the other languages are built over it: the engine of the languages that are written
+    # in April (april_lang_apl: lang_apl, lang_dialect, linked by the program), and the language packages (april_lang_c, april_lang_lq,
+    # april_lang_lm), that the program loads when it starts (modules/april/lang_packages.cpp) and does not link.
+    april_add_shared(april_compiler core compile lang_cfamily)
+    april_add_shared(april_lang_cs  lang_cs)
+    april_add_shared(april_lang_apl lang_apl lang_dialect)
+    april_add_shared(april_lang_c   lang_c)
+    april_add_shared(april_lang_lq  lang_lq)
+    april_add_shared(april_lang_lm  lang_lm)
     april_add_shared(april_runtime  rt rtlib)
 
     april_add_shared(april_exec     exec)
@@ -314,6 +329,11 @@ if(APRIL_SHARED_MODULES)
     april_add_shared(april_native   native)
 
     target_link_libraries(april_compiler PUBLIC april_base)
+    target_link_libraries(april_lang_cs  PUBLIC april_compiler)
+    target_link_libraries(april_lang_apl PUBLIC april_lang_cs)
+    target_link_libraries(april_lang_c   PUBLIC april_lang_cs)
+    target_link_libraries(april_lang_lq  PUBLIC april_lang_cs)
+    target_link_libraries(april_lang_lm   PUBLIC april_lang_cs)
     target_link_libraries(april_runtime  PUBLIC april_compiler)
     target_link_libraries(april_runtime  PUBLIC ${APRIL_FFI_LIBRARY})
     target_link_libraries(april_exec     PUBLIC april_runtime)
@@ -323,7 +343,10 @@ endif()
 function(april_link_modules TARGET)
     if(APRIL_SHARED_MODULES)
         target_link_libraries(${TARGET} PRIVATE
-            april_exec april_native april_runtime april_compiler april_base)
+            april_exec april_native april_runtime april_lang_apl april_lang_cs april_compiler april_base)
+
+        # The language packages are loaded by the program, not linked: they are built with it.
+        add_dependencies(${TARGET} april_lang_c april_lang_lq april_lang_lm)
         target_link_libraries(${TARGET} PRIVATE ${CMAKE_DL_LIBS})
         return()
     endif()
@@ -468,6 +491,11 @@ file(GLOB __april_sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/modules/april/*
 add_executable(april ${__april_sources})
 target_link_libraries(april PRIVATE april_options)
 april_link_modules(april)
+
+# The build that links all in the program (no shared libraries): the packages are called, not loaded.
+if(NOT APRIL_SHARED_MODULES)
+    set_source_files_properties("${CMAKE_SOURCE_DIR}/modules/april/lang_packages.cpp" PROPERTIES COMPILE_DEFINITIONS APRIL_STATIC_LANGUAGES)
+endif()
 
 # test/default (legacy: `./run` -> bin/default); built on demand:
 #   cmake --build build --target test_default

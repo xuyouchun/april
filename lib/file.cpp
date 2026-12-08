@@ -3,25 +3,23 @@
 #include <boost/filesystem/fstream.hpp>
 #include <algorithm.h>
 
-#ifdef _WIN32
 #include <codecvt>
 #include <locale>
-#endif
+#include <os_system.h>
 
 namespace X_ROOT_NS::lib {
 
-#ifdef _WIN32
     namespace
     {
         // The narrow strings of the paths are UTF-8 (as the rest of april), not the code page of
-        // the system. Every module that has its own copy of boost sets it for itself.
+        // the system (when it is not UTF-8). Every module that has its own copy of boost sets it for itself.
         const bool __path_utf8 = [] {
-            ::boost::filesystem::path::imbue(utf8_locale());
+            if (os::narrow_text_is_ansi())
+                ::boost::filesystem::path::imbue(utf8_locale());
 
             return true;
         }();
     }
-#endif
 
     ////////// ////////// ////////// ////////// //////////
 
@@ -429,11 +427,12 @@ namespace X_ROOT_NS::lib {
     bool split_path_filter(const path_t & path, path_t & out_dir, string_t & out_filter)
     {
         string_t spath = to_str(path);
-    #ifdef _WIN32
-        size_t index = spath.find_last_of(_T("/\\"));
-    #else
-        size_t index = spath.find_last_of(_T("/"));
-    #endif
+        auto index = string_t::npos;
+        for (auto k = spath.size(); k > 0 && index == string_t::npos; k--)
+        {
+            if (os::is_path_separator(spath[k - 1]))
+                index = k - 1;
+        }
 
         auto npos = string_t::npos;
         if (index == npos || spath.find_first_of(_T("?*"), index + 1) == npos)

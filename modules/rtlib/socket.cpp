@@ -2,27 +2,7 @@
 #include <thread_manager.h>
 
 // The headers of the system come after those of april (windows.h defines macros that the others use: near, far, interface).
-#ifdef _WIN32
-    #ifndef _WIN32_WINNT
-        #define _WIN32_WINNT 0x0A00
-    #endif
-
-    #ifndef NOMINMAX
-        #define NOMINMAX
-    #endif
-
-    #include <winsock2.h>
-    #include <ws2tcpip.h>
-#else
-    #include <arpa/inet.h>
-    #include <fcntl.h>
-    #include <netdb.h>
-    #include <netinet/in.h>
-    #include <netinet/tcp.h>
-    #include <poll.h>
-    #include <sys/socket.h>
-    #include <unistd.h>
-#endif
+#include <os_socket.h>
 
 #include <cerrno>
 #include <cstring>
@@ -42,83 +22,32 @@ namespace X_ROOT_NS::modules::rtlib {
 
     namespace
     {
-    #ifdef _WIN32
-        typedef SOCKET      __socket_t;
-        const __socket_t    __invalid = INVALID_SOCKET;
+        // What differs between the systems is in the layer of the system (os/<APRIL_OS>): see os_socket.h.
+        typedef os::net::socket_t       __socket_t;
+        typedef os::net::poll_fd_t      __pollfd_t;
 
-        int __last_error() { return WSAGetLastError(); }
-        void __close_socket(__socket_t s) { closesocket(s); }
+        const __socket_t    __invalid = os::net::invalid_socket;
 
-        bool __is_would_block(int e) { return e == WSAEWOULDBLOCK || e == WSAEINPROGRESS || e == WSAEALREADY; }
-
-        // Starts the library of sockets (once).
-        void __start()
-        {
-            static std::once_flag once;
-            std::call_once(once, [] { WSADATA data; WSAStartup(MAKEWORD(2, 2), &data); });
-        }
-
-        void __set_non_blocking(__socket_t s)
-        {
-            u_long on = 1;
-            ioctlsocket(s, FIONBIO, &on);
-        }
-
-        typedef WSAPOLLFD   __pollfd_t;
-        int __poll(__pollfd_t * fds, int count, int timeout) { return WSAPoll(fds, (ULONG)count, timeout); }
-
-        const int __e_refused = WSAECONNREFUSED, __e_use = WSAEADDRINUSE, __e_timeout = WSAETIMEDOUT;
-
-        bool __is_reset(int e)
-        {
-            return e == WSAECONNRESET || e == WSAECONNABORTED || e == WSAENOTCONN || e == WSAESHUTDOWN || e == WSAENETRESET
-                   || e == WSAENOTSOCK;
-        }
-    #else
-        typedef int         __socket_t;
-        const __socket_t    __invalid = -1;
-
-        int __last_error() { return errno; }
-        void __close_socket(__socket_t s) { close(s); }
-
-        bool __is_would_block(int e) { return e == EWOULDBLOCK || e == EAGAIN || e == EINPROGRESS || e == EALREADY; }
-
-        void __start() { }
-
-        void __set_non_blocking(__socket_t s)
-        {
-            fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK);
-        }
-
-        typedef struct pollfd __pollfd_t;
-        int __poll(__pollfd_t * fds, int count, int timeout) { return poll(fds, (nfds_t)count, timeout); }
-
-        const int __e_refused = ECONNREFUSED, __e_use = EADDRINUSE, __e_timeout = ETIMEDOUT;
-
-        bool __is_reset(int e)
-        {
-            return e == ECONNRESET || e == ECONNABORTED || e == ENOTCONN || e == EPIPE || e == ENETRESET || e == EBADF;
-        }
-    #endif
+        int __last_error() { return os::net::last_error(); }
+        void __close_socket(__socket_t s) { os::net::close_socket(s); }
+        void __start() { os::net::start(); }
+        void __set_non_blocking(__socket_t s) { os::net::set_non_blocking(s); }
+        int __poll(__pollfd_t * fds, int count, int timeout) { return os::net::poll(fds, count, timeout); }
 
         const int __would_block = -1, __refused = -2, __reset = -3, __failed = -4, __in_use = -5, __timed_out = -6;
 
         // The code of an error of the system.
         int __code_of(int error)
         {
-            if (__is_would_block(error))
-                return __would_block;
-
-            if (error == __e_refused)
-                return __refused;
-
-            if (error == __e_use)
-                return __in_use;
-
-            if (error == __e_timeout)
-                return __timed_out;
-
-            return __is_reset(error)? __reset : __failed;
+            switch (os::net::error_kind(error))
+            {
+                case os::net::error_kind_t::would_block:    return __would_block;
+                case os::net::error_kind_t::refused:        return __refused;
+                case os::net::error_kind_t::in_use:         return __in_use;
+                case os::net::error_kind_t::timed_out:      return __timed_out;
+                case os::net::error_kind_t::reset:          return __reset;
+                default:                                    return __failed;
+            }
         }
 
         struct __handle_args_t
@@ -307,11 +236,7 @@ namespace X_ROOT_NS::modules::rtlib {
         __int_args_t * args = ctx.args<__int_args_t>();
         int how = *args->value;
 
-    #ifdef _WIN32
-        int mode = how == 0? SD_RECEIVE : how == 1? SD_SEND : SD_BOTH;
-    #else
-        int mode = how == 0? SHUT_RD : how == 1? SHUT_WR : SHUT_RDWR;
-    #endif
+        int mode = os::net::shutdown_mode(how);
 
         ctx.return_<int32_t>(::shutdown((__socket_t)*args->handle, mode) == 0? 0 : __code_of(__last_error()));
     }

@@ -8,18 +8,7 @@
 #include <cstring>
 #include <filesystem>
 
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#else
-#include <fcntl.h>
-#include <spawn.h>
-#include <sys/wait.h>
-#include <unistd.h>
-
-extern char ** environ;
-#endif
+#include <os_process.h>
 
 namespace X_ROOT_NS::modules::native {
 
@@ -32,139 +21,10 @@ namespace X_ROOT_NS::modules::native {
         // The minimum LLVM version: the generated IR uses opaque pointers.
         const int __min_llvm_version = 15;
 
-        // The libraries the executables link with, besides april's own.
-    #ifdef _WIN32
-        // MSYS2 clang64: april is built with libc++ and the static boost libraries.
-        const char * const __system_libs[] = {
-            "-stdlib=libc++", "-Wl,-Bstatic",
-            "-lboost_log-mt", "-lboost_thread-mt", "-lboost_date_time-mt",
-            "-lboost_container-mt", "-lboost_chrono-mt", "-lboost_filesystem-mt",
-            "-lboost_atomic-mt", "-Wl,-Bdynamic",
-            "-lole32", "-loleaut32", "-lpsapi", "-lsecur32", "-lws2_32", "-lmswsock",
-            "-ladvapi32", "-lsynchronization", "-lbcrypt", "-lpthread",
-        };
-    #else
-        const char * const __system_libs[] = {
-            "-lboost_log", "-lboost_system", "-lboost_filesystem", "-lpthread",
-        };
-    #endif
-
-    #ifdef _WIN32
-        // The toolchain that is bundled with april (Windows): ld.lld next to april, and a small
-        // sysroot (<april dir>/native/lib) with the C++ runtime, MinGW and the libraries of
-        // april. With it, no compiler is needed to make an executable from an object file.
-        bool __bundled_toolchain(const build_options_t & options, std::string & linker,
-                                                                  std::string & sysroot)
-        {
-            std::string exe = options.april_path.empty()? executable_path() : options.april_path;
-            if (exe.empty())
-                return false;
-
-            std::error_code ec;
-            fs::path dir = fs::path(exe).parent_path();
-
-            fs::path ld = dir / "ld.lld.exe";
-            fs::path root = dir / "native" / "lib";
-
-            if (!fs::is_regular_file(ld, ec) || !fs::is_regular_file(root / "crt2.o", ec))
-                return false;
-
-            linker = ld.string();
-            sysroot = root.string();
-            return true;
-        }
-
-        // The command line of linking with the bundled ld.lld (the object file is that of the
-        // JIT library).
-        std::vector<std::string> __bundled_link_command(const std::string & linker,
-                    const std::string & sysroot, const std::string & object_path,
-                    const std::string & output_path)
-        {
-            auto lib = [&](const std::string & name) {
-                return (fs::path(sysroot) / name).string();
-            };
-
-            std::vector<std::string> argv = {
-                linker, "-m", "i386pep", "-Bdynamic", "-o", output_path,
-                lib("crt2.o"), lib("crtbegin.o"), "-L" + sysroot, object_path,
-                "--start-group",
-            };
-
-            for (const char * name : { "native", "rtlib", "rt", "core", "common", "algorithm",
-                                       "lib", "mm", "os", "arch", "global" })
-            {
-                argv.push_back(lib(std::string("lib") + name + ".a"));
-            }
-
-            // libffi (the calls of DllImport), when it is in the sysroot.
-            std::error_code ec;
-            if (fs::is_regular_file(fs::path(sysroot) / "libffi.a", ec))
-                argv.push_back(lib("libffi.a"));
-
-            argv.push_back("--end-group");
-
-            const std::vector<std::string> runtime = {
-                lib("libc++.a"), lib("libmingw32.a"), lib("libclang_rt.builtins-x86_64.a"),
-                lib("libunwind.a"), lib("libmoldname.a"), lib("libmingwex.a"), lib("libmsvcrt.a"),
-                "-ladvapi32", "-lshell32", "-luser32", "-lkernel32", "-lmingw32",
-                lib("libclang_rt.builtins-x86_64.a"), lib("libunwind.a"), lib("libmoldname.a"),
-                lib("libmingwex.a"), lib("libmsvcrt.a"), "-lkernel32", lib("crtend.o"),
-                "-Bstatic",
-                "-lboost_log-mt", "-lboost_thread-mt", "-lboost_date_time-mt",
-                "-lboost_container-mt", "-lboost_chrono-mt", "-lboost_filesystem-mt",
-                "-lboost_atomic-mt",
-                "-Bdynamic",
-                "-lole32", "-loleaut32", "-lpsapi", "-lsecur32", "-lws2_32", "-lmswsock",
-                "-ladvapi32", "-lsynchronization", "-lbcrypt", "-lpthread",
-            };
-
-            argv.insert(argv.end(), runtime.begin(), runtime.end());
-            return argv;
-        }
-    #endif
-
-    #ifndef _WIN32
-        // Returns the exit code of a wait status.
-        int __exit_code_of(int status)
-        {
-            if (WIFEXITED(status))
-                return WEXITSTATUS(status);
-
-            if (WIFSIGNALED(status))
-                return 128 + WTERMSIG(status);
-
-            return 1;
-        }
-
-        // Converts to a argv array, valid while `argv` lives.
-        std::vector<char *> __to_c_argv(const std::vector<std::string> & argv)
-        {
-            std::vector<char *> r;
-            for (const std::string & s : argv)
-                r.push_back(const_cast<char *>(s.c_str()));
-
-            r.push_back(nullptr);
-            return r;
-        }
-    #endif
-
         // Returns the path of the running executable.
         std::string __executable_path()
         {
-            std::string path;
-            char buffer[4096];
-
-        #ifdef _WIN32
-            DWORD n = GetModuleFileNameA(nullptr, buffer, (DWORD)sizeof(buffer));
-            if (n > 0 && n < sizeof(buffer))
-                path.assign(buffer, (size_t)n);
-        #else
-            ssize_t n = readlink("/proc/self/exe", buffer, sizeof(buffer) - 1);
-            if (n > 0)
-                path.assign(buffer, (size_t)n);
-        #endif
-
-            return path;
+            return os::executable_path();
         }
 
         // Returns the directory of the running april executable.
@@ -254,11 +114,7 @@ namespace X_ROOT_NS::modules::native {
     std::string default_output_path(const std::string & ir_path)
     {
         fs::path p(ir_path);
-    #ifdef _WIN32
-        p.replace_extension(".exe");
-    #else
-        p.replace_extension(".native");
-    #endif
+        p.replace_extension(os::executable_extension());
         return p.string();
     }
 
@@ -366,7 +222,7 @@ namespace X_ROOT_NS::modules::native {
         argv.insert(argv.end(), libs.begin(), libs.end());
         argv.push_back("-Wl,--end-group");
 
-        for (const char * lib : __system_libs)
+        for (const std::string & lib : os::native_system_libraries())
             argv.push_back(lib);
 
         return argv;
@@ -374,217 +230,29 @@ namespace X_ROOT_NS::modules::native {
 
     ////////// ////////// ////////// ////////// //////////
 
-#ifdef _WIN32
-
-    namespace
-    {
-        // Quotes an argument of a Windows command line (the rules of CommandLineToArgvW).
-        std::string __win_quote(const std::string & s)
-        {
-            if (!s.empty() && s.find_first_of(" \t\n\v\"") == std::string::npos)
-                return s;
-
-            std::string r = "\"";
-            for (size_t k = 0; ; k++)
-            {
-                size_t slashes = 0;
-                while (k < s.size() && s[k] == '\\')
-                    k++, slashes++;
-
-                if (k == s.size())
-                {
-                    r.append(slashes * 2, '\\');
-                    break;
-                }
-
-                if (s[k] == '"')
-                {
-                    r.append(slashes * 2 + 1, '\\');
-                    r += '"';
-                }
-                else
-                {
-                    r.append(slashes, '\\');
-                    r += s[k];
-                }
-            }
-
-            return r + "\"";
-        }
-
-        // Starts a process and waits for it. The write end of a pipe (if not null) is its
-        // standard output, the read end is drained into `output`.
-        int __win_run(const std::vector<std::string> & argv, HANDLE out_write,
-                      HANDLE out_read, std::string * output)
-        {
-            std::string command;
-            for (size_t k = 0; k < argv.size(); k++)
-                command += (k > 0? " " : "") + __win_quote(argv[k]);
-
-            STARTUPINFOA si = { };
-            si.cb = sizeof(si);
-            si.dwFlags = STARTF_USESTDHANDLES;
-            si.hStdInput  = GetStdHandle(STD_INPUT_HANDLE);
-            si.hStdOutput = out_write? out_write : GetStdHandle(STD_OUTPUT_HANDLE);
-            si.hStdError  = GetStdHandle(STD_ERROR_HANDLE);
-
-            PROCESS_INFORMATION pi = { };
-            std::vector<char> buffer(command.begin(), command.end());
-            buffer.push_back(0);
-
-            // No application name: the executable is searched in PATH (".exe" appended).
-            BOOL ok = CreateProcessA(nullptr, buffer.data(), nullptr, nullptr, TRUE, 0,
-                                     nullptr, nullptr, &si, &pi);
-            DWORD err = ok? 0 : GetLastError();
-
-            if (out_write)
-                CloseHandle(out_write);
-
-            if (!ok)
-            {
-                if (out_read)
-                    CloseHandle(out_read);
-
-                throw driver_error_t("cannot run '" + argv[0] + "': error "
-                    + std::to_string(err)
-                    + (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND?
-                                    " (is it installed and in PATH?)" : ""));
-            }
-
-            if (out_read)
-            {
-                char chunk[4096];
-                DWORD n;
-                while (ReadFile(out_read, chunk, sizeof(chunk), &n, nullptr) && n > 0)
-                    output->append(chunk, (size_t)n);
-
-                CloseHandle(out_read);
-            }
-
-            WaitForSingleObject(pi.hProcess, INFINITE);
-
-            DWORD code = 1;
-            GetExitCodeProcess(pi.hProcess, &code);
-
-            CloseHandle(pi.hThread);
-            CloseHandle(pi.hProcess);
-
-            return (int)code;
-        }
-    }
-
     // Runs a process and waits for it.
     int run_process(const std::vector<std::string> & argv)
     {
-        if (argv.empty())
-            throw driver_error_t("empty command");
+        int code = 0;
+        std::string error;
 
-        return __win_run(argv, nullptr, nullptr, nullptr);
+        if (!os::run_process(argv, nullptr, code, error))
+            throw driver_error_t(error);
+
+        return code;
     }
 
     // Runs a process and captures its standard output.
     int run_process_capture(const std::vector<std::string> & argv, std::string & output)
     {
-        if (argv.empty())
-            throw driver_error_t("empty command");
+        int code = 0;
+        std::string error;
 
-        output.clear();
+        if (!os::run_process(argv, &output, code, error))
+            throw driver_error_t(error);
 
-        SECURITY_ATTRIBUTES sa = { sizeof(sa), nullptr, TRUE };
-        HANDLE read_end = nullptr, write_end = nullptr;
-        if (!CreatePipe(&read_end, &write_end, &sa, 0))
-            throw driver_error_t("cannot create a pipe");
-
-        // The child must not inherit the read end.
-        SetHandleInformation(read_end, HANDLE_FLAG_INHERIT, 0);
-
-        return __win_run(argv, write_end, read_end, &output);
+        return code;
     }
-
-#else   // POSIX
-
-    // Runs a process and waits for it.
-    int run_process(const std::vector<std::string> & argv)
-    {
-        if (argv.empty())
-            throw driver_error_t("empty command");
-
-        std::vector<char *> c_argv = __to_c_argv(argv);
-
-        pid_t pid;
-        int err = posix_spawnp(&pid, argv[0].c_str(), nullptr, nullptr, c_argv.data(), environ);
-        if (err != 0)
-        {
-            throw driver_error_t("cannot run '" + argv[0] + "': " + std::strerror(err)
-                                 + (err == ENOENT? " (is it installed and in PATH?)" : ""));
-        }
-
-        int status = 0;
-        while (waitpid(pid, &status, 0) < 0)
-        {
-            if (errno != EINTR)
-                throw driver_error_t("waiting for '" + argv[0] + "' failed");
-        }
-
-        return __exit_code_of(status);
-    }
-
-    // Runs a process and captures its standard output.
-    int run_process_capture(const std::vector<std::string> & argv, std::string & output)
-    {
-        if (argv.empty())
-            throw driver_error_t("empty command");
-
-        output.clear();
-
-        int fds[2];
-        if (pipe(fds) != 0)
-            throw driver_error_t("cannot create a pipe");
-
-        posix_spawn_file_actions_t actions;
-        posix_spawn_file_actions_init(&actions);
-        posix_spawn_file_actions_adddup2(&actions, fds[1], STDOUT_FILENO);
-        posix_spawn_file_actions_addclose(&actions, fds[0]);
-        posix_spawn_file_actions_addclose(&actions, fds[1]);
-
-        std::vector<char *> c_argv = __to_c_argv(argv);
-
-        pid_t pid;
-        int err = posix_spawnp(&pid, argv[0].c_str(), &actions, nullptr, c_argv.data(), environ);
-
-        posix_spawn_file_actions_destroy(&actions);
-        close(fds[1]);
-
-        if (err != 0)
-        {
-            close(fds[0]);
-            throw driver_error_t("cannot run '" + argv[0] + "': " + std::strerror(err)
-                                 + (err == ENOENT? " (is it installed and in PATH?)" : ""));
-        }
-
-        char buffer[4096];
-        for (;;)
-        {
-            ssize_t n = read(fds[0], buffer, sizeof(buffer));
-            if (n > 0)
-                output.append(buffer, (size_t)n);
-            else if (n == 0 || errno != EINTR)
-                break;
-        }
-
-        close(fds[0]);
-
-        int status = 0;
-        while (waitpid(pid, &status, 0) < 0)
-        {
-            if (errno != EINTR)
-                throw driver_error_t("waiting for '" + argv[0] + "' failed");
-        }
-
-        return __exit_code_of(status);
-    }
-
-#endif  // _WIN32
 
     ////////// ////////// ////////// ////////// //////////
 
@@ -603,13 +271,14 @@ namespace X_ROOT_NS::modules::native {
         std::string output_path = options.output_path.empty()?
                             default_output_path(options.ir_path) : options.output_path;
 
-    #ifdef _WIN32
-        // The object file is given, and the toolchain is there: no compiler is needed.
+        // The object file is given, and the toolchain is there (the platforms that have one): no compiler is needed.
         {
             std::string linker, sysroot;
-            if (!options.object_path.empty() && __bundled_toolchain(options, linker, sysroot))
+            std::string exe = options.april_path.empty()? executable_path() : options.april_path;
+
+            if (!options.object_path.empty() && os::bundled_toolchain(exe, linker, sysroot))
             {
-                std::vector<std::string> argv = __bundled_link_command(
+                std::vector<std::string> argv = os::bundled_link_command(
                     linker, sysroot, options.object_path, output_path
                 );
 
@@ -625,7 +294,6 @@ namespace X_ROOT_NS::modules::native {
                 return output_path;
             }
         }
-    #endif
 
         // The clang driver.
         std::string clang = options.clang;
@@ -708,14 +376,7 @@ namespace X_ROOT_NS::modules::native {
     int run_executable(const std::string & path, const std::vector<std::string> & args)
     {
         // A path without a slash would be searched in PATH: make it explicit.
-        std::string exe = path;
-    #ifdef _WIN32
-        if (exe.find_first_of("/\\:") == std::string::npos)
-            exe = ".\\" + exe;
-    #else
-        if (exe.find('/') == std::string::npos)
-            exe = "./" + exe;
-    #endif
+        std::string exe = os::explicit_executable_path(path);
 
         std::vector<std::string> argv = { exe };
         argv.insert(argv.end(), args.begin(), args.end());

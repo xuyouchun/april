@@ -1,0 +1,139 @@
+
+#include <os_process.h>
+
+#include <filesystem>
+
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
+namespace X_ROOT_NS::os {
+
+    namespace fs = std::filesystem;
+
+    ////////// ////////// ////////// ////////// //////////
+    // The executables.
+
+    // The extension of a native executable.
+    std::string executable_extension()
+    {
+        return ".exe";
+    }
+
+    // The path of the running executable.
+    std::string executable_path()
+    {
+        std::string path;
+        char buffer[4096];
+
+        DWORD n = GetModuleFileNameA(nullptr, buffer, (DWORD)sizeof(buffer));
+        if (n > 0 && n < sizeof(buffer))
+            path.assign(buffer, (size_t)n);
+
+        return path;
+    }
+
+    // The path to run an executable of a file name.
+    std::string explicit_executable_path(const std::string & path)
+    {
+        if (path.find_first_of("/\\:") == std::string::npos)
+            return ".\\" + path;
+
+        return path;
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // The toolchain.
+
+    // The libraries of the system that a native executable is linked with.
+    std::vector<std::string> native_system_libraries()
+    {
+        // MSYS2 clang64: april is built with libc++ and the static boost libraries.
+        return {
+            "-stdlib=libc++", "-Wl,-Bstatic",
+            "-lboost_log-mt", "-lboost_thread-mt", "-lboost_date_time-mt",
+            "-lboost_container-mt", "-lboost_chrono-mt", "-lboost_filesystem-mt",
+            "-lboost_atomic-mt", "-Wl,-Bdynamic",
+            "-lole32", "-loleaut32", "-lpsapi", "-lsecur32", "-lws2_32", "-lmswsock",
+            "-ladvapi32", "-lsynchronization", "-lbcrypt", "-lpthread",
+        };
+    }
+
+    // The toolchain that is bundled with april: ld.lld next to april, and a small sysroot
+    // (<april dir>/native/lib) with the C++ runtime, MinGW and the libraries of april. With it,
+    // no compiler is needed to make an executable from an object file.
+    bool bundled_toolchain(const std::string & april_executable, std::string & linker,
+                           std::string & sysroot)
+    {
+        if (april_executable.empty())
+            return false;
+
+        std::error_code ec;
+        fs::path dir = fs::path(april_executable).parent_path();
+
+        fs::path ld = dir / "ld.lld.exe";
+        fs::path root = dir / "native" / "lib";
+
+        if (!fs::is_regular_file(ld, ec) || !fs::is_regular_file(root / "crt2.o", ec))
+            return false;
+
+        linker = ld.string();
+        sysroot = root.string();
+        return true;
+    }
+
+    // The command line of linking with the bundled ld.lld (the object file is that of the JIT
+    // library).
+    std::vector<std::string> bundled_link_command(const std::string & linker,
+                const std::string & sysroot, const std::string & object_path,
+                const std::string & output_path)
+    {
+        auto lib = [&](const std::string & name) {
+            return (fs::path(sysroot) / name).string();
+        };
+
+        std::vector<std::string> argv = {
+            linker, "-m", "i386pep", "-Bdynamic", "-o", output_path,
+            lib("crt2.o"), lib("crtbegin.o"), "-L" + sysroot, object_path,
+            "--start-group",
+        };
+
+        for (const char * name : { "native", "rtlib", "rt", "core", "common", "algorithm",
+                                   "lib", "mm", "os", "arch", "global" })
+        {
+            argv.push_back(lib(std::string("lib") + name + ".a"));
+        }
+
+        // libffi (the calls of DllImport), when it is in the sysroot.
+        std::error_code ec;
+        if (fs::is_regular_file(fs::path(sysroot) / "libffi.a", ec))
+            argv.push_back(lib("libffi.a"));
+
+        argv.push_back("--end-group");
+
+        const std::vector<std::string> runtime = {
+            lib("libc++.a"), lib("libmingw32.a"), lib("libclang_rt.builtins-x86_64.a"),
+            lib("libunwind.a"), lib("libmoldname.a"), lib("libmingwex.a"), lib("libmsvcrt.a"),
+            "-ladvapi32", "-lshell32", "-luser32", "-lkernel32", "-lmingw32",
+            lib("libclang_rt.builtins-x86_64.a"), lib("libunwind.a"), lib("libmoldname.a"),
+            lib("libmingwex.a"), lib("libmsvcrt.a"), "-lkernel32", lib("crtend.o"),
+            "-Bstatic",
+            "-lboost_log-mt", "-lboost_thread-mt", "-lboost_date_time-mt",
+            "-lboost_container-mt", "-lboost_chrono-mt", "-lboost_filesystem-mt",
+            "-lboost_atomic-mt",
+            "-Bdynamic",
+            "-lole32", "-loleaut32", "-lpsapi", "-lsecur32", "-lws2_32", "-lmswsock",
+            "-ladvapi32", "-lsynchronization", "-lbcrypt", "-lpthread",
+        };
+
+        argv.insert(argv.end(), runtime.begin(), runtime.end());
+        return argv;
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+
+}   // namespace X_ROOT_NS::os

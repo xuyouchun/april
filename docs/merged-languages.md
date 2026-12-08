@@ -51,3 +51,38 @@ A language that cannot be merged is an error: `language "name" cannot be one of 
 - `%language` / `$+` / the public rules of the common patterns (`modules/compile/common.src`) are the mechanism for the languages that are written with patterns only.
 
 Tests: `test/unittest/test_merged_languages.py`, `test/unittest/merged`.
+
+## Where C# lives (phase 6, step 1: 2026-12-08)
+
+C# is a language like the others: its module `lang_cs` is a shared library of its own, `april_lang_cs`, and the compiler (`april_compiler`: `core`, `compile`, `lang_cfamily`) does not link it. The checks that made it so: the compiler has no reference to a symbol of `lang_cs` (the link of `april_compiler` without it has no undefined symbol); it knows the language by its name (`global_context_t::lang_id_of("cs")`: the default language of a file, the language of the text that a translation makes, a snippet) as it knows the others.
+
+| library | modules | links |
+|---|---|---|
+| `april_base` | global common algorithm arch os lib mm | |
+| `april_compiler` | core compile lang_cfamily | `april_base` |
+| `april_lang_cs` | lang_cs | `april_compiler` |
+| `april_lang_apl` | lang_apl lang_dialect | `april_lang_cs` |
+| `april_lang_c`, `april_lang_lq`, `april_lang_lm` | lang_c, lang_lq, lang_lm (the language packages) | `april_lang_cs` |
+| `april_runtime`, `april_exec`, `april_native` | as before | `april_compiler` |
+
+The languages over cs make a service of cs as the one that theirs are over, and build nodes of cs. What they use of cs is the public interface in `include/modules/lang_cs/` (2026-12-08): `ast.h`, `ast_builder.h`, `ast_maker.h`, `cs_analyze_tree.h`, `services.h`, `utils.h`, `__cs_token_type.h` (they were in `modules/lang_cs/`, and were included as `../lang_cs/x.h`). A language that is built over cs includes `<modules/lang_cs/x.h>` only, and no other file of `modules/lang_cs/`.
+
+## Language packages (phase 6, step 2: 2026-12-08)
+
+`lq`, `lm` and `c` are libraries of their own, `april_lang_lq`, `april_lang_lm`, `april_lang_c`: a language package (`include/modules/lang_package.h`). The `april` program does not link them: when it starts it loads them, in this order (the ids of the languages follow it): `c`, `lq`, `lm` (`modules/april/lang_packages.cpp`, `april_compiler_t`). A package exports one function, `april_language_package_<name>`, made with `X_LANG_PACKAGE(<name>)`, that registers its languages and their names in the factory:
+
+```cpp
+X_LANG_PACKAGE(lq)
+{
+    auto id = factory->register_lang_t<lang_lq::lq_lang_t>();
+    factory->add_lang_alias(id, _T("linq"));
+    X_ROOT_NS::modules::compile::add_lang_full_names(*factory, id, _T("Linq"));
+}
+```
+
+- The library is looked for next to the program (`april_lang_<name>.dll`, `libapril_lang_<name>.so`), then in `../lib`. A default package that is not there is skipped: its language is then unknown (`<%lq ... %>` is an error as a language that does not exist).
+- `APRIL_LANG_PACKAGES=c,lq` (names separated by `,` or `;`) is the list that is loaded instead of the default one; a package of it that cannot be loaded is told on the standard error.
+- `april_lang_cs` and `april_lang_apl` (the engine of the languages that are written in April, with `dialect`) are linked by the program, as before.
+- The build with no shared libraries (`APRIL_SHARED_MODULES=OFF`) links the packages and calls their functions (`APRIL_STATIC_LANGUAGES`).
+
+Left: the languages that are written in April are not packages yet (they are in `System.apl`); `cs` itself is registered by the program.

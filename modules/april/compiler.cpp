@@ -8,12 +8,16 @@
 #include <lang_host.h>
 #include <lang_lexicon.h>
 #include "lang_cli.h"
+#include "lang_packages.h"
+#include <os_system.h>
 
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
+#include <set>
 #include <iostream>
 
 namespace X_ROOT_NS::modules::april {
@@ -36,23 +40,24 @@ namespace X_ROOT_NS::modules::april {
         // The language of a file that has `using language csharp;` (it is cs: the languages of a file are cs, and those that it adds).
         __lang_factory.add_lang_alias(__lang_factory.register_lang_t<lang_cs::cs_lang_t>(), _T("csharp"));
 
-        // The languages that are embedded in the code of another one have their short name (<%lq ... %>), their name (<%linq ... %>), and
-        // their full name, that is the one of the languages that are written in April: the namespace and the name of the class
-        // (<%System.Compiler.Languages.Linq ... %>, without System. too).
-        auto add_full_name = [this](lang_id_t lang_id, const char_t * name) {
-            __lang_factory.add_lang_alias(lang_id, (string_t(_T("System.Compiler.Languages.")) + name).c_str(), true);
-            __lang_factory.add_lang_alias(lang_id, (string_t(_T("Compiler.Languages.")) + name).c_str(), true);
-        };
+        // The languages that are embedded in the code of another one (c, lq, lm) are in packages, that are libraries of their own: they
+        // are loaded now, in this order (the ids of the languages follow it), and each gives its names (<%lq ... %>, <%linq ... %>,
+        // <%System.Compiler.Languages.Linq ... %>). A default package that is not there is skipped (its languages are then unknown);
+        // one that the user asked for (APRIL_LANG_PACKAGES) and cannot be loaded is told.
+        bool explicit_list = false;
+        static std::mutex told_mutex;
+        static std::set<std::string> told;      // A package is told once for the process (a build makes more than one compiler).
 
-        add_full_name(__lang_factory.register_lang_t<lang_c::c_lang_t>(), _T("C"));
-
-        lang_id_t lq_id = __lang_factory.register_lang_t<lang_lq::lq_lang_t>();
-        __lang_factory.add_lang_alias(lq_id, _T("linq"));
-        add_full_name(lq_id, _T("Linq"));
-
-        lang_id_t lm_id = __lang_factory.register_lang_t<lang_lm::lm_lang_t>();
-        __lang_factory.add_lang_alias(lm_id, _T("loom"));
-        add_full_name(lm_id, _T("Loom"));
+        for (const std::string & package : language_packages_to_load(explicit_list))
+        {
+            std::string error;
+            if (!load_language_package(__lang_factory, package, error) && explicit_list)
+            {
+                std::lock_guard<std::mutex> guard(told_mutex);
+                if (told.insert(package).second)
+                    std::cerr << "warning: language package '" << package << "': " << error << std::endl;
+            }
+        }
 
         // The language of the .dialect files: the text of a language that is written in April (docs/dialect.md).
         __apl_languages.add(__lang_factory, lang_dialect::dialect_language_def(), nullptr);
@@ -921,14 +926,7 @@ namespace X_ROOT_NS::modules::april {
     // Sets (or, with a null value, removes) a variable of the environment.
     static void __set_environment(const char * name, const char * value)
     {
-    #ifdef _WIN32
-        _putenv_s(name, value == nullptr? "" : value);
-    #else
-        if (value == nullptr)
-            unsetenv(name);
-        else
-            setenv(name, value, 1);
-    #endif
+        os::set_env(name, value);
     }
 
     // The directory of a probe that is removed when the process ends (the program that eval runs can exit it).
@@ -1336,11 +1334,7 @@ namespace X_ROOT_NS::modules::april {
             // The compiler of the methods writes them (see xil_tools.cpp): the files are compiled, not taken from the builds.
             std::string value = filter.empty()? std::string("*") : filter;
 
-        #ifdef _WIN32
-            _putenv_s("APRIL_DUMP_XIL", value.c_str());
-        #else
-            setenv("APRIL_DUMP_XIL", value.c_str(), 1);
-        #endif
+            os::set_env("APRIL_DUMP_XIL", value.c_str());
 
             return check();
         }

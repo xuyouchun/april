@@ -1,5 +1,5 @@
 #include "c_tree.h"
-#include "../lang_cs/cs_analyze_tree.h"
+#include <modules/lang_cs/cs_analyze_tree.h>
 
 namespace X_ROOT_NS::modules::lang_c {
 

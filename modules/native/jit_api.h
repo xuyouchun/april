@@ -11,11 +11,10 @@
 
 #include <stddef.h>
 
-#ifdef _WIN32
-    #define APRIL_JIT_EXPORT    __declspec(dllexport)
-#else
-    #define APRIL_JIT_EXPORT    __attribute__((visibility("default")))
-#endif
+// The export of a symbol of the library: the macro of the platform (os/<APRIL_OS>).
+#include <os_platform.h>
+
+#define APRIL_JIT_EXPORT    X_OS_DLL_EXPORT
 
 #define APRIL_JIT_API_VERSION   1
 

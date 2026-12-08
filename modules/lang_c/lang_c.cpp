@@ -1,4 +1,5 @@
 #include "c_service.h"
+#include <modules/lang_package.h>
 
 namespace X_ROOT_NS::modules::lang_c {
 
@@ -20,3 +21,13 @@ namespace X_ROOT_NS::modules::lang_c {
     ////////// ////////// ////////// ////////// //////////
 
 }   // X_ROOT_NS::modules::lang_c
+
+////////// ////////// ////////// ////////// //////////
+
+// The package: the language c (<%c ... %>, <%System.Compiler.Languages.C ... %>).
+X_LANG_PACKAGE(c)
+{
+    using namespace X_ROOT_NS::modules;
+
+    X_ROOT_NS::modules::compile::add_lang_full_names(*factory, factory->register_lang_t<lang_c::c_lang_t>(), _T("C"));
+}

@@ -2,7 +2,7 @@
 #ifndef __LANG_CS_AST_MAKER_H__
 #define __LANG_CS_AST_MAKER_H__
 
-#include "ast.h"
+#include <modules/lang_cs/ast.h>
 
 namespace X_ROOT_NS::modules::lang_cs {
 

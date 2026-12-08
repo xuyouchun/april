@@ -7,14 +7,7 @@
 #include <filesystem>
 #include <vector>
 
-#ifdef _WIN32
-    #ifndef WIN32_LEAN_AND_MEAN
-    #define WIN32_LEAN_AND_MEAN
-    #endif
-    #include <windows.h>
-#else
-    #include <dlfcn.h>
-#endif
+#include <os_library.h>
 
 namespace X_ROOT_NS::modules::native {
 
@@ -24,27 +17,12 @@ namespace X_ROOT_NS::modules::native {
 
     namespace
     {
-    #ifdef _WIN32
-        const char __library_name[] = "april_jit.dll";
-    #elif defined(__APPLE__)
-        const char __library_name[] = "libapril_jit.dylib";
-    #else
-        const char __library_name[] = "libapril_jit.so";
-    #endif
-
-    #ifdef _WIN32
-        // `main` of the programs of MinGW calls __main, that runs the constructors of the C++
-        // objects of the program; they have none.
-        void __no_constructors() { }
-    #endif
+        const std::string __library_name = os::shared_library_file_name("april_jit");
 
         // The functions that the programs call: the runtime of the native programs.
         std::vector<april_jit_symbol_t> __symbols()
         {
             std::vector<april_jit_symbol_t> symbols = {
-            #ifdef _WIN32
-                { "__main",                         (void *)&__no_constructors },
-            #endif
                 { APRIL_NATIVE_SYM_INIT,            (void *)&april_native_init },
                 { APRIL_NATIVE_SYM_SET_STRING_TYPE, (void *)&april_native_set_string_type },
                 { APRIL_NATIVE_SYM_DLLIMPORT,       (void *)&april_native_dllimport },
@@ -80,29 +58,13 @@ namespace X_ROOT_NS::modules::native {
 
             #undef __APRIL_MATH_SYMBOL
 
+            // The ones that the platform needs.
+            for (const os::host_symbol_t & symbol : os::program_symbols())
+                symbols.push_back({ symbol.name, symbol.address });
+
             return symbols;
         }
 
-    #ifdef _WIN32
-        // The message of the last error of the system.
-        std::string __last_error()
-        {
-            DWORD code = GetLastError();
-            char buffer[512];
-
-            DWORD n = FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
-                nullptr, code, 0, buffer, (DWORD)sizeof(buffer), nullptr);
-
-            std::string message(buffer, n);
-            while (!message.empty() && (message.back() == '\n' || message.back() == '\r'
-                                                               || message.back() == ' '))
-            {
-                message.pop_back();
-            }
-
-            return message + " (" + std::to_string((unsigned long)code) + ")";
-        }
-    #endif
     }
 
     ////////// ////////// ////////// ////////// //////////
@@ -152,29 +114,17 @@ namespace X_ROOT_NS::modules::native {
             }
             else
             {
-            #ifdef _WIN32
-                HMODULE handle = LoadLibraryA(path.c_str());
+                std::string error;
+                os::library_t handle = os::library_open(path, &error);
                 if (handle == nullptr)
                 {
-                    failure = "cannot load '" + path + "': " + __last_error()
-                              + " (is the library of LLVM in the PATH?)";
+                    failure = "cannot load '" + path + "': " + error
+                              + " (is the library of LLVM where the system looks for libraries?)";
                 }
 
                 auto symbol = [&](const char * name) -> void * {
-                    return handle? (void *)GetProcAddress(handle, name) : nullptr;
+                    return os::library_symbol(handle, name);
                 };
-            #else
-                void * handle = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
-                if (handle == nullptr)
-                {
-                    const char * message = dlerror();
-                    failure = "cannot load '" + path + "': " + (message? message : "?");
-                }
-
-                auto symbol = [&](const char * name) -> void * {
-                    return handle? dlsym(handle, name) : nullptr;
-                };
-            #endif
 
                 if (handle != nullptr)
                 {

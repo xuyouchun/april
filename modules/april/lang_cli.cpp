@@ -9,10 +9,7 @@
 #include <map>
 #include <set>
 
-#ifdef _WIN32
-extern "C" __declspec(dllimport) int __stdcall GetUserDefaultLocaleName(wchar_t * name, int size);
-extern "C" __declspec(dllimport) int __stdcall SetConsoleOutputCP(unsigned int code_page);
-#endif
+#include <os_system.h>
 
 namespace X_ROOT_NS::modules::april {
 
@@ -205,9 +202,7 @@ namespace X_ROOT_NS::modules::april {
         // The standard output as UTF-8 (the console of Windows has its code page).
         void __prepare_output()
         {
-        #ifdef _WIN32
-            SetConsoleOutputCP(65001);
-        #endif
+            os::set_console_utf8();
         }
 
         void __error(const std::string & message)
@@ -467,17 +462,9 @@ namespace X_ROOT_NS::modules::april {
                 }
             }
 
-        #ifdef _WIN32
-            wchar_t buffer[96];
-            if (GetUserDefaultLocaleName(buffer, 96) > 0)
-            {
-                string_t name;
-                for (const wchar_t * p = buffer; *p != 0; p++)
-                    name.push_back((char_t)*p);
-
-                add(april_to_utf8(name));
-            }
-        #endif
+            std::string locale_name = os::user_locale_name();
+            if (!locale_name.empty())
+                add(locale_name);
 
             return wanted;
         }

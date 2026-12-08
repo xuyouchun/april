@@ -1,5 +1,6 @@
 
 #include "lq_service.h"
+#include <modules/lang_package.h>
 
 namespace X_ROOT_NS::modules::lang_lq {
 
@@ -21,3 +22,16 @@ namespace X_ROOT_NS::modules::lang_lq {
     ////////// ////////// ////////// ////////// //////////
 
 }   // X_ROOT_NS::modules::lang_lq
+
+////////// ////////// ////////// ////////// //////////
+
+// The package: the language lq, with the names that the code of another language uses (<%lq ... %>, <%linq ... %>,
+// <%System.Compiler.Languages.Linq ... %>).
+X_LANG_PACKAGE(lq)
+{
+    using namespace X_ROOT_NS::modules;
+
+    auto lq_id = factory->register_lang_t<lang_lq::lq_lang_t>();
+    factory->add_lang_alias(lq_id, _T("linq"));
+    X_ROOT_NS::modules::compile::add_lang_full_names(*factory, lq_id, _T("Linq"));
+}
