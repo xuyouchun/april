@@ -39,6 +39,11 @@ namespace X_ROOT_NS::modules::lang_apl {
 
     //-------- ---------- ---------- ---------- ----------
 
+    // The operator of C# that an operator of a lexicon (`name binary "*" = "**" ;`) is like: the same text, and the same count of operands. Null when C# has none.
+    const operator_property_t * apl_operator_like(const string_t & arity, const string_t & like);
+
+    //-------- ---------- ---------- ---------- ----------
+
     // The services of a language of April: the services of cs, but the tokens (of its lexicon), the branches (of its pattern) and the
     // pattern are those of the language. A lexicon that is `base csharp` leaves the tokens to cs. The code of a block is translated by the
     // language (C# text).
@@ -55,6 +60,9 @@ namespace X_ROOT_NS::modules::lang_apl {
 
         virtual bool has_own_lexer() override;
 
+        // The reader of the language as a member of a file: the one of its lexicon alone (a block of a language that names the public rules of cs reads cs too).
+        virtual token_reader_t * create_member_token_reader(token_reader_context_t & context) override;
+
         // The service of the language over the ones before it in a file (docs/merged-languages-phase5.md), and its pattern as a segment of the pattern of the file.
         virtual lang_service_base_t * create_merged_service(global_context_t & context, lang_service_base_t * base,
                                                                             lang_id_t lang_id) override;
@@ -65,6 +73,12 @@ namespace X_ROOT_NS::modules::lang_apl {
         virtual const token_property_t * get_token_property(token_value_t value) override;
 
         virtual const string_t get_token_string(token_value_t value) override;
+
+        // lang_operator_property_service_t: the tokens of the lexicon that are operators of the language (`binary "*"`).
+        virtual const operator_property_t * get_operator_property(token_value_t value) override;
+
+        // The code of an operator of the language in a file: the operator and its operands.
+        virtual ast_node_t * build_operator_entry(ast_context_t & context, const analyze_operator_site_t & site, lang_id_t & lang, string_t & kind) override;
 
         virtual const string_t get_branch_string(analyze_node_value_t value) override;
 
@@ -99,6 +113,18 @@ namespace X_ROOT_NS::modules::lang_apl {
         lang_branch_range_t         __branches;     // The range of the values of the branches.
 
         contextual_keywords_t       __keywords;     // The words of a `base csharp` lexicon: names in the code of the file, keywords of the language.
+
+        // The operators of the lexicon (`name binary "*" = "**" ;`) by the code of the kind (from 1): the property that they have, and binary, prefix or postfix.
+        struct __operator_t
+        {
+            const operator_property_t * property = nullptr;
+            string_t                    arity;
+        };
+
+        std::vector<__operator_t>   __operators;
+
+        // The operator of a value of the range, or null.
+        const __operator_t * __operator_of(token_value_t value) const;
 
         // Whether the code of a value of the range is a word of the language (a base lexicon has no other tokens).
         bool __is_word_code(int code) const { return code >= 1 && (size_t)code <= __data->lexicon->words().size(); }

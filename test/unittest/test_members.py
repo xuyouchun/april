@@ -61,6 +61,26 @@ class TestMembers:
         assert code == 0, output
         assert output.strip() == 'expression:1 + 2 * x', output
 
+    def test_a_language_that_has_a_lexicon_of_its_own_names_the_public_rules_in_a_block(self, tmp_path):
+        """The code of C# in the block is read at the same places by the reader of cs and the one of the language (docs/merged-languages-phase5.md, step 1)."""
+        code, output = self._run(tmp_path, 'lib_ox.cs', 'ox_block.cs')
+        assert code == 0, output
+        assert output.replace('\r', '').split('\n')[:2] == ['expression:1 + 2 * x', 'expression:(x + 1) * 2'], output
+
+    def test_the_operators_of_a_member_are_entries(self, tmp_path):
+        """`name binary "*" = "**" ;` in a lexicon: the token is an operator that has the priority and the direction of the one of C#, and the expression that has
+        it (with its operands) is the code of the language: a binary, a prefix and a postfix operator, the operators that are one in the other (a round more)."""
+        code, output = self._run(tmp_path, 'lib_op.cs', 'op_use.ap')
+        assert code == 0, output
+        assert output.split() == ['1024', '17', '64', '-1', '5', '9'], output
+
+    def test_an_operator_that_c_has_not_is_an_error(self, tmp_path):
+        """`pow binary "@@"`: C# has no operator like it. The language is refused with an error, and the process ends the normal way (it crashed when the
+        error was thrown by the constructor of the service of the language)."""
+        code, output = self._run(tmp_path, 'lib_op_bad.cs', 'op_bad_use.ap')
+        assert code == 1, output
+        assert 'the token "pow" is a binary operator like "@@", and C# has no such operator' in output, output
+
     def test_a_language_names_the_public_rules_in_a_file(self, tmp_path):
         code, output = self._run(tmp_path, 'lib_pe.cs', 'pf_use.ap', records=True)
         assert code == 0, output

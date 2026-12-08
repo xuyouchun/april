@@ -1,0 +1,14 @@
+import System;
+
+using System;
+using language opbad;
+
+class Program
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        Int32 a = 2;
+        Console.WriteLine(a);
+    }
+}

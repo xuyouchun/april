@@ -3729,7 +3729,10 @@ namespace X_ROOT_NS::modules::compile {
 
         auto exp = __new_wexp<name_unit_expression_t>(name_unit->name, name_unit->args);
         exp->code_unit = this->code_unit;
-        __es.push_back(__el_t(exp));
+
+        __el_t element(exp);
+        element.unit = node->code_unit;
+        __es.push_back(element);
 
         if (node != nullptr)
             this->append_child(__nodes__, node);
@@ -3757,7 +3760,9 @@ namespace X_ROOT_NS::modules::compile {
             expression = item;
         }
 
-        __es.push_back(__el_t(expression));
+        __el_t element(expression);
+        element.unit = node->code_unit;
+        __es.push_back(element);
 
         this->append_child(__nodes__, node);
     }
@@ -3804,7 +3809,9 @@ namespace X_ROOT_NS::modules::compile {
             if (node->code_unit != nullptr)
                 call->code_unit = node->code_unit;
 
-            __es.push_back(__el_t((expression_t *)call));
+            __el_t element((expression_t *)call);
+            element.unit = node->code_unit;
+            __es.push_back(element);
             this->append_child(__nodes__, node);
             return;
         }
@@ -3815,7 +3822,9 @@ namespace X_ROOT_NS::modules::compile {
         if (node->code_unit != nullptr)
             exp->code_unit = node->code_unit;
 
-        __es.push_back(__el_t(exp));
+        __el_t element(exp);
+        element.unit = node->code_unit;
+        __es.push_back(element);
 
         this->append_child(__nodes__, node);
     }
@@ -3834,7 +3843,32 @@ namespace X_ROOT_NS::modules::compile {
         // Prints this expression.
         // _PP( __join_es(__es) );
 
-        __expression = __parse_expression(__es);
+        // The code of a file that has languages: the operators of them are entries (they are told where they are, and what the language makes of them is kept).
+        auto * lang = __context.entries == nullptr? nullptr : dynamic_cast<lang_base_t *>(__context.lang);
+        lang_service_base_t * service = lang == nullptr? nullptr : lang->get_base_service();
+
+        if (service != nullptr)
+        {
+            std::function<void (const analyze_operator_site_t &)> on_operator = [this, service](const analyze_operator_site_t & site) {
+                analyze_entry_record_t record;
+                ast_node_t * node = service->build_operator_entry(this->__context, site, record.lang, record.kind);
+
+                if (node != nullptr)
+                {
+                    record.s = site.begin;
+                    record.length = (size_t)(site.end - site.begin);
+                    record.node = node;
+
+                    this->__context.entries->push_back(record);
+                }
+            };
+
+            __expression = parse_expression(__get_memory(), __context.lang, std::begin(__es), std::end(__es), &on_operator);
+        }
+        else
+        {
+            __expression = __parse_expression(__es);
+        }
 
         // _ = expression; : the value is discarded, the expression is the one that is assigned.
         if (__expression != nullptr && __expression->this_family() == expression_family_t::binary)

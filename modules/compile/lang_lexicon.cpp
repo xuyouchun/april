@@ -311,6 +311,8 @@ namespace X_ROOT_NS::modules::compile {
             bool            fragment = false;
             bool            words = false;              // The rule that makes the words: the keywords of the pattern are read as it (the rule `name` is it by default).
             bool            maybe = false;              // A reading that goes with the one that the longest rule gives, when it fits (docs/common-lexer.md): both are kept.
+            string_t        op_kind;                    // binary, prefix or postfix: the token is an operator, that has the priority of the operator `op_like` of C#.
+            string_t        op_like;
             __node_ptr_t    pattern;
             __cond_ptr_t    cond;
             __program_t     program;
@@ -532,7 +534,7 @@ namespace X_ROOT_NS::modules::compile {
                 return true;
             }
 
-            // name [skip | fragment | words] = pattern [when condition] ;
+            // name [skip | fragment | words | maybe | binary "op" | prefix "op" | postfix "op"] = pattern [when condition] ;
             bool __rule()
             {
                 __rule_t rule;
@@ -554,6 +556,22 @@ namespace X_ROOT_NS::modules::compile {
                         rule.words = true;
                     else if (__word_is(_T("maybe")))
                         rule.maybe = true;
+                    else if (__word_is(_T("binary")) || __word_is(_T("prefix")) || __word_is(_T("postfix")))
+                    {
+                        // An operator of the language: the text is the operator of C# that it is like (its priority, its direction).
+                        if (!rule.op_kind.empty())
+                            return __fail_at(__p, _T("the rule is an operator already"));
+
+                        rule.op_kind = __word();
+                        if (!__string(rule.op_like))
+                            return false;
+
+                        if (rule.op_like.empty())
+                            return __fail_at(__p, _T("the operator that it is like is empty"));
+
+                        __skip();
+                        continue;
+                    }
                     else
                         break;
 
@@ -1169,6 +1187,21 @@ namespace X_ROOT_NS::modules::compile {
         {
             if (rule.maybe)
                 return true;
+        }
+
+        return false;
+    }
+
+    bool lexicon_t::operator_of(int kind, string_t & arity, string_t & like) const
+    {
+        for (const __rule_t & rule : __impl->rules)
+        {
+            if (rule.kind == kind && !rule.op_kind.empty())
+            {
+                arity = rule.op_kind;
+                like = rule.op_like;
+                return true;
+            }
         }
 
         return false;

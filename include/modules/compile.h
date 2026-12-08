@@ -973,6 +973,18 @@ namespace X_ROOT_NS::modules::compile {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // Where an operator is in the code: the whole expression of the operator and its operands, when the analyzer of the expressions is asked for them
+    // (the entries of a file, docs/merged-languages-phase5.md).
+    struct analyze_operator_site_t
+    {
+        token_t *       token = nullptr;                    // The token of the operator.
+        const char_t *  begin = nullptr;                    // The code of the expression: from the first token to the end of the last one.
+        const char_t *  end = nullptr;
+        size_t          operand_count = 0;                  // The operands, in the order of the code: one or two.
+        const char_t *  operand_begin[2] = { nullptr, nullptr };
+        const char_t *  operand_end[2] = { nullptr, nullptr };
+    };
+
     // Interface for read operator property.
     X_INTERFACE lang_operator_property_service_t
         : public tlang_service_t<lang_service_type_t::operator_property>
@@ -1230,8 +1242,20 @@ namespace X_ROOT_NS::modules::compile {
         // of those that read the code of a file (docs/common-lexer.md). A language that is `base csharp` has no one: its tokens are those of cs.
         virtual bool has_own_lexer() { return false; }
 
+        // Merging: the reader of the language as a member of a file (the readers of the members read the code at the same places): the default is the reader
+        // of the language, as it is in a block.
+        virtual token_reader_t * create_member_token_reader(token_reader_context_t & context) { return create_token_reader(context); }
+
         // Merging: adds the patterns of the language to the patterns of the file (those of the languages that are before it).
         virtual void merge_analyze_pattern(global_context_t & context, string_t & pattern) { }
+
+        // Merging: the code of an operator that the language has (`name binary "*" = "**" ;` in its lexicon) is an entry of the language in the file: the
+        // node that it gets (the tree of the code: the operator and its operands), with the language and the kind of the entry. Null when the operator is
+        // not one of the language.
+        virtual ast_node_t * build_operator_entry(ast_context_t & context, const analyze_operator_site_t & site, lang_id_t & lang, string_t & kind)
+        {
+            return nullptr;
+        }
 
     protected:
 
@@ -1251,6 +1275,12 @@ namespace X_ROOT_NS::modules::compile {
     {
     public:
         lang_service_extension_t(lang_service_base_t * base) : __base(base) { _A(base != nullptr); }
+
+        // Merging: the entry of an operator of one of the languages.
+        virtual ast_node_t * build_operator_entry(ast_context_t & context, const analyze_operator_site_t & site, lang_id_t & lang, string_t & kind) override
+        {
+            return __base->build_operator_entry(context, site, lang, kind);
+        }
 
         // lang_token_read_service_t
         virtual token_reader_t * create_token_reader(token_reader_context_t & context) override

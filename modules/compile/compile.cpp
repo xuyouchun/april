@@ -587,7 +587,7 @@ namespace X_ROOT_NS::modules::compile {
                 for (lang_service_base_t * member : __members)
                 {
                     if (member->has_own_lexer())
-                        readers.push_back(merged_token_member_t { member->create_token_reader(context) });
+                        readers.push_back(merged_token_member_t { member->create_member_token_reader(context) });
                 }
 
                 if (readers.size() > 1 && merged_token_reader_t::can_read_all(readers))

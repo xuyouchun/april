@@ -1,0 +1,28 @@
+import System;
+using System;
+
+// A language that has operators in a file (`using language eops;`): the tokens of the lexicon that say binary, prefix or postfix are operators that have the
+// priority and the direction of the operator of C# that they are like, and the entry of each one has the code that the expression is made of.
+dialect EntryOps
+{
+    name "eops";
+
+    tokens
+    {
+        space skip = [ \t\r\n]+ ;
+        pow binary "*" = "**" ;
+        opposite prefix "!" = "~>" ;
+        square postfix "++" = "^^" ;
+    }
+
+    entry binary_operator pow => "(Int32)Math.Pow(" + left + ", " + right + ")" ;
+    entry prefix_operator opposite => "(0 - (" + operand + "))" ;
+    entry postfix_operator square => "((" + operand + ") * (" + operand + "))" ;
+
+    root pow_root ;
+
+    rule pow_root
+    {
+        pow ;
+    }
+}

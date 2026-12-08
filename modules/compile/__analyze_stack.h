@@ -101,6 +101,9 @@ namespace X_ROOT_NS::modules::compile {
 
         name_t name;
 
+        // Where the element is in the code (an expression: its code), when it is known.
+        const code_unit_t * unit = nullptr;
+
         // Returns whether two elements are equals.
         bool operator == (const analyze_stack_element_t & other) const;
 
@@ -254,6 +257,10 @@ namespace X_ROOT_NS::modules::compile {
 
         lang_t * const lang;            // Language
         memory_t * const memory;        // Memory management.
+
+        // Told where each operator and its operands are (the code of the operators of the languages of a file, which are entries of them): the places of the
+        // expressions are known when it is set.
+        std::function<void (const analyze_operator_site_t &)> on_operator;
 
         // Returns whether it's an operator.
         bool is_operator(token_value_t value)
@@ -436,6 +443,13 @@ namespace X_ROOT_NS::modules::compile {
         const int __deep = 0;
         int __right_placeholder = 0;
 
+        // Where the expressions are in the code (when the context has on_operator): the code of each one, and the end of the token that ended this stack.
+        std::map<const expression_t *, std::pair<const char_t *, const char_t *>> __spans;
+        const code_unit_t * __end_unit = nullptr;
+
+        // Notes the place of an expression: the code of the unit, or from the begin of the first to the end of the second.
+        void __note_span(const expression_t * expression, const code_unit_t * first, const code_unit_t * last = nullptr);
+
         static const token_value_t __no_end_token_value = -1;
 
         //-------- ---------- ---------- ---------- ----------
@@ -586,7 +600,8 @@ namespace X_ROOT_NS::modules::compile {
 
     // Parse expression with specified expressions.
     template<typename _itor_t>
-    expression_t * parse_expression(memory_t * memory, lang_t * lang, _itor_t begin, _itor_t end)
+    expression_t * parse_expression(memory_t * memory, lang_t * lang, _itor_t begin, _itor_t end,
+                                const std::function<void (const analyze_operator_site_t &)> * on_operator = nullptr)
     {
         _A(lang != nullptr);
 
@@ -594,6 +609,9 @@ namespace X_ROOT_NS::modules::compile {
             return nullptr;
 
         analyze_stack_context_t context(memory, lang);
+        if (on_operator != nullptr)
+            context.on_operator = *on_operator;
+
         __simple_elements_t<_itor_t> elements(begin, end);
 
         analyze_stack_t stack(&context, &elements);

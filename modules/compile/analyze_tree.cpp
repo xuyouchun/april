@@ -6535,6 +6535,12 @@ namespace X_ROOT_NS::modules::compile {
         return origin != nullptr? origin->resolve(cu) : cu;
     }
 
+    // Whether the kind of an entry is an operator (the entry is the expression that has it and its operands).
+    static bool __is_operator_kind(const string_t & kind)
+    {
+        return kind == _T("binary_operator") || kind == _T("prefix_operator") || kind == _T("postfix_operator");
+    }
+
     // The code of the languages of a file is translated, and put in the code of the file: the file is read again, with cs and the members that are
     // built in (docs/merged-languages-phase5.md 4.4, 4.5).
     static ast_node_t * __translate_entries(compile_context_t & context, code_t * code, std::vector<analyze_entry_record_t> & records,
@@ -6561,12 +6567,23 @@ namespace X_ROOT_NS::modules::compile {
             generated_text.append(from, length);
         };
 
+        // The code that is inside the code of an operator (its operands are code of cs, and can have the code of the languages) is not translated yet: the
+        // text that is made has it, and it is read again with the languages (a round more).
+        bool another_round = false;
+        const analyze_entry_record_t * outer = nullptr;
+
         for (const analyze_entry_record_t & record : records)
         {
             // The code that is inside the code of another is the code of the language that has the other.
             if (record.s < done)
-                continue;
+            {
+                if (outer != nullptr && __is_operator_kind(outer->kind) && (record.s != outer->s || record.length != outer->length))
+                    another_round = true;
 
+                continue;
+            }
+
+            outer = &record;
             add_copy(done, record.s - done);
             done = record.s + record.length;
 
@@ -6604,7 +6621,7 @@ namespace X_ROOT_NS::modules::compile {
             }
 
             // An expression is an operand of the code that has it: it is in brackets.
-            bool is_expression = record.kind == _T("primary") || record.kind == _T("operand");
+            bool is_expression = record.kind == _T("primary") || record.kind == _T("operand") || __is_operator_kind(record.kind);
             string_t made = is_expression? _T("(") + text + _T(")") : text;
 
             __add_made_spans(spans, generated_text.length(), made, record.s - source, record.length, record.s);
@@ -6613,8 +6630,12 @@ namespace X_ROOT_NS::modules::compile {
 
         add_copy(done, source + code->code.length() - done);
 
+        // A round more reads the made text with the languages (the guard is a language that makes its own operator again).
+        static thread_local int rounds = 0;
+        another_round = another_round && rounds < 32;
+
         code_t * generated = memory_t::new_obj<code_t>(global_context.get_memory(), global_context, std::move(generated_text),
-                                                                                    second_lang, code->file);
+                                                                                    another_round? code->lang : second_lang, code->file);
 
         // It is the source of the file from now on (as the translation of a dialect is). The errors of the code that follows a translation, and of the
         // translation, are told at the places of the text that the user wrote.
@@ -6630,7 +6651,14 @@ namespace X_ROOT_NS::modules::compile {
             }
         }
 
-        return analyze_ast(context, generated);
+        if (!another_round)
+            return analyze_ast(context, generated);
+
+        rounds++;
+        ast_node_t * result = analyze_ast(context, generated);
+        rounds--;
+
+        return result;
     }
 
     // Analyzes ast node.

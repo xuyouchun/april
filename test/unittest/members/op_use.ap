@@ -1,0 +1,19 @@
+import System;
+
+using System;
+using language op;
+
+class Program
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        Int32 a = 2;
+        Console.WriteLine(a ** 10);
+        Console.WriteLine(1 + 2 ** 3 * 2);
+        Console.WriteLine(2 ** 3 ** 2);
+        Console.WriteLine(~>a + 1);
+        Console.WriteLine(a ^^ + 1);
+        Console.WriteLine((a + 1) ** 2);
+    }
+}

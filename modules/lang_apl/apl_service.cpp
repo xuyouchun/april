@@ -414,6 +414,10 @@ namespace X_ROOT_NS::modules::lang_apl {
                 int32_t line, column;
                 __place(offset, line, column);
 
+                // A node that has no elements but its code (an operand of an operator, the code of cs): the code is its one token.
+                if (children.empty() && has_code)
+                    children.push_back(__builder.add_token(_T("code"), cu.s, (size_t)cu.length, line, column, offset));
+
                 return __builder.add_node(node->rule, children, has_code? line : 0, has_code? column : 0, offset,
                                                                         has_code? cu.length : 0);
             }
@@ -481,6 +485,18 @@ namespace X_ROOT_NS::modules::lang_apl {
                 syntax->length = (size_t)cu->length;
             }
 
+            if (node->elements.empty() && syntax->length > 0)
+            {
+                // A node that has no elements but its code (an operand of an operator, the code of cs): the code is its one token.
+                apl_syntax_t::element_t code;
+                code.token = true;
+                code.kind = _T("code");
+                code.text = string_t(cu->s, syntax->length);
+                code.offset = syntax->offset;
+                code.length = syntax->length;
+                syntax->elements.push_back(code);
+            }
+
             for (const apl_ast_node_t::element_t & element : node->elements)
             {
                 apl_syntax_t::element_t out;
@@ -541,6 +557,21 @@ namespace X_ROOT_NS::modules::lang_apl {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // The operator of C# that an operator of a lexicon is like: the same text, and the same count of operands. Null when C# has none.
+    const operator_property_t * apl_operator_like(const string_t & arity, const string_t & like)
+    {
+        size_t operands = arity == _T("binary")? 2 : 1, adhere = arity == _T("prefix")? 0 : 1;
+
+        for (int op = 0; op < (int)operator_t::__inner_end__; op++)
+        {
+            const operator_property_t * property = get_system_operator_property((operator_t)op);
+            if (property != nullptr && like == get_system_operator_string((operator_t)op) && (size_t)property->arity == operands && (size_t)property->adhere == adhere)
+                return property;
+        }
+
+        return nullptr;
+    }
+
     // Constructor.
     apl_lang_service_t::apl_lang_service_t(lang_service_base_t * cs_service, lang_id_t lang_id,
                                                             const apl_language_data_t * data)
@@ -551,6 +582,99 @@ namespace X_ROOT_NS::modules::lang_apl {
         const std::vector<string_t> & words = __data->lexicon->words();
         for (size_t k = 0; k < words.size(); k++)
             __keywords.add(words[k].c_str(), __range.value((int)k + 1));
+
+        // The operators: a token of the lexicon that has the priority and the direction of an operator of C# (`binary "*"`).
+        const std::vector<string_t> & kinds = __data->lexicon->kinds();
+        for (size_t k = 0; k < kinds.size(); k++)
+        {
+            string_t arity, like;
+            if (__data->lexicon->is_literal((int)k) || !__data->lexicon->operator_of((int)k, arity, like))
+                continue;
+
+            // The operator of C# that it is like (apl_languages_t::add has told the one that is not).
+            const operator_property_t * found = apl_operator_like(arity, like);
+            if (found == nullptr)
+                continue;
+
+            if (__operators.size() <= k)
+                __operators.resize(k + 1);
+
+            __operators[k].property = found;
+            __operators[k].arity = arity;
+        }
+    }
+
+    // The operator of a value of the range, or null.
+    const apl_lang_service_t::__operator_t * apl_lang_service_t::__operator_of(token_value_t value) const
+    {
+        if (__operators.empty() || !__range.contains(value))
+            return nullptr;
+
+        size_t kind = (size_t)__range.code(value) - 1;
+        return kind < __operators.size() && __operators[kind].property != nullptr? &__operators[kind] : nullptr;
+    }
+
+    // Returns operator property: the operators of the lexicon are like those of C#.
+    const operator_property_t * apl_lang_service_t::get_operator_property(token_value_t value)
+    {
+        if (const __operator_t * op = __operator_of(value))
+            return op->property;
+
+        return __super_t::get_operator_property(value);
+    }
+
+    // The code of an operator of the language in a file (docs/merged-languages-phase5.md): the node that the language gets has the operator and its operands,
+    // in the order of the code (`a ** b`, `!! a`, `a ??`); each operand is the code of cs.
+    ast_node_t * apl_lang_service_t::build_operator_entry(ast_context_t & context, const analyze_operator_site_t & site, lang_id_t & lang, string_t & kind)
+    {
+        const __operator_t * op = site.token == nullptr? nullptr : __operator_of(site.token->value);
+        if (op == nullptr)
+            return __super_t::build_operator_entry(context, site, lang, kind);
+
+        const code_file_t * file = site.token->code_unit.file;
+        size_t expected = op->arity == _T("binary")? 2 : 1;
+        if (site.operand_count != expected)
+            return nullptr;
+
+        auto * root = context.compile_context.new_obj<apl_ast_node_t>(context, (ast_value_t)0, string_t(_T("@entry")));
+        root->code_unit = context.compile_context.new_obj<code_unit_t>(site.begin, (int32_t)(site.end - site.begin), file);
+
+        auto add_operand = [&](size_t k) {
+            auto * operand = context.compile_context.new_obj<apl_ast_node_t>(context, (ast_value_t)0, string_t(_T("operand")));
+            operand->code_unit = context.compile_context.new_obj<code_unit_t>(site.operand_begin[k], (int32_t)(site.operand_end[k] - site.operand_begin[k]), file);
+
+            apl_ast_node_t::element_t element;
+            element.node = operand;
+            root->elements.push_back(element);
+        };
+
+        auto add_operator = [&]() {
+            apl_ast_node_t::element_t element;
+            element.token = site.token;
+            root->elements.push_back(element);
+        };
+
+        if (op->arity == _T("prefix"))
+        {
+            add_operator();
+            add_operand(0);
+        }
+        else if (op->arity == _T("postfix"))
+        {
+            add_operand(0);
+            add_operator();
+        }
+        else
+        {
+            add_operand(0);
+            add_operator();
+            add_operand(1);
+        }
+
+        lang = __lang_id;
+        kind = op->arity + _T("_operator");
+
+        return root;
     }
 
     // The value of a word of the language, or -1.
@@ -593,6 +717,28 @@ namespace X_ROOT_NS::modules::lang_apl {
     // Returns token reader: the lexer of the lexicon, or the one of cs.
     token_reader_t * apl_lang_service_t::create_token_reader(token_reader_context_t & context)
     {
+        token_reader_t * own = create_member_token_reader(context);
+
+        // A block of a language that has a lexicon of its own and names the public rules of cs has the code of cs in it: it is read at the same places by the
+        // reader of cs and by the one of the language (as a file that has the language), when both can.
+        if (!__data->lexicon->is_base() && __data->info.public_rules && !__merged)
+        {
+            std::vector<merged_token_member_t> members = { merged_token_member_t { __super_t::create_token_reader(context) }, merged_token_member_t { own } };
+
+            if (merged_token_reader_t::can_read_all(members))
+            {
+                return context.new_obj<merged_token_reader_t>(context, std::move(members), [this](token_value_t value) {
+                    return this->get_token_string(value);
+                });
+            }
+        }
+
+        return own;
+    }
+
+    // The reader of the language as a member of a file: the lexer of its lexicon, or the one of cs with the words.
+    token_reader_t * apl_lang_service_t::create_member_token_reader(token_reader_context_t & context)
+    {
         if (__data->lexicon->is_base())
         {
             token_reader_t * base = __super_t::create_token_reader(context);
@@ -608,6 +754,13 @@ namespace X_ROOT_NS::modules::lang_apl {
     // Returns token property.
     const token_property_t * apl_lang_service_t::get_token_property(token_value_t value)
     {
+        // The operators of the language (the expression analyzer combines them with their operands).
+        if (__operator_of(value) != nullptr)
+        {
+            static const token_property_t operator_property = { true, false, false };
+            return &operator_property;
+        }
+
         if (__range.contains(value) && (!__data->lexicon->is_base() || __is_word_code(__range.code(value))))
             return &__token_property;
 
@@ -672,10 +825,13 @@ namespace X_ROOT_NS::modules::lang_apl {
         if (__data->info.public_rules && __data->lexicon->is_base())
             return apl_pattern_without_root(__super_t::get_analyze_pattern(context)) + _T("\n%language ") + __data->def.name + _T("\n") + __data->def.pattern;
 
-        // A language that has a lexicon of its own is read with its own rules alone in a block: the public rules are those of a file, where the language
-        // is a member (merge_analyze_pattern), and the entries (`$+primary: ...`) have no use here.
+        // The same for a language that has a lexicon of its own (its tokens are read with those of cs, create_token_reader). The entries of the language
+        // (`$+primary: ...`) are where it starts in a file: a block has no use of them.
         if (__data->info.public_rules)
-            return apl_pattern_without_extensions(__data->def.pattern);
+        {
+            return apl_pattern_without_root(__super_t::get_analyze_pattern(context)) + _T("\n%language ") + __data->def.name + _T("\n")
+                        + apl_pattern_without_extensions(__data->def.pattern);
+        }
 
         return __data->def.pattern;
     }
@@ -691,16 +847,20 @@ namespace X_ROOT_NS::modules::lang_apl {
             string_t prefix = __data->def.name + _T("::");
             bool owned = name.compare(0, prefix.length(), prefix) == 0;
 
-            if (!__merged || owned)
+            // In a file, and in a block of a language that names the public rules of cs (the pattern has a segment of its own), the tokens of the language have its
+            // name before them, and the names that have no owner are cs's.
+            bool scoped = __merged || __data->info.public_rules;
+
+            if (!scoped || owned)
             {
                 int kind = __data->lexicon->kind_of(owned? name.substr(prefix.length()) : name);
                 if (kind >= 0)
                     return (analyze_node_value_t)__range.value(kind + 1);
 
-                if (!__merged)
+                if (!scoped)
                     return (analyze_node_value_t)-1;
 
-                return __super_t::get_node_value(context, name.substr(prefix.length()), node_type);
+                return __super_t::get_node_value(context, owned? name.substr(prefix.length()) : name, node_type);
             }
         }
         else if (node_type == analyze_node_type_t::token)

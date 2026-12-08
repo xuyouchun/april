@@ -178,7 +178,10 @@ namespace X_ROOT_NS::modules::compile {
             {
                 case analyze_stack_element_type_t::token:
                     if (element.token->value == __end_token_value)
+                    {
+                        __end_unit = &element.token->code_unit;
                         goto __end;
+                    }
                     __push_token(element.token);
                     break;
 
@@ -188,6 +191,8 @@ namespace X_ROOT_NS::modules::compile {
 
                 case analyze_stack_element_type_t::expression:
                     __push_expression(element.expression);
+                    if (__context->on_operator)
+                        __note_span(element.expression, element.unit);
                     break;
 
                 case analyze_stack_element_type_t::operator_:
@@ -238,7 +243,24 @@ namespace X_ROOT_NS::modules::compile {
                 throw _E(e_t::unknown_token, _F(_T("unknown token \"%1%\""), _str(token)));
 
             __push_expression(expression);
+            if (__context->on_operator)
+                __note_span(expression, &token->code_unit);
         }
+    }
+
+    // Notes the place of an expression.
+    void analyze_stack_t::__note_span(const expression_t * expression, const code_unit_t * first, const code_unit_t * last)
+    {
+        if (first == nullptr || first->s == nullptr)
+            return;
+
+        if (last == nullptr)
+            last = first;
+
+        if (last->s == nullptr)
+            return;
+
+        __spans[expression] = { first->s, last->s + last->length };
     }
 
     // Pushes an operator.
@@ -381,6 +403,38 @@ namespace X_ROOT_NS::modules::compile {
         if (!__op_stack.empty())
             __right_placeholder = __get_right_placeholder(__op_stack.top().token);
 
+        // The place of the operator in the code: the code of the expression and of its operands.
+        if (__context->on_operator && token != nullptr && expression != nullptr)
+        {
+            analyze_operator_site_t site;
+            site.token = token;
+            site.operand_count = (size_t)property->arity;
+            site.begin = token->code_unit.s;
+            site.end = token->code_unit.s == nullptr? nullptr : token->code_unit.s + token->code_unit.length;
+
+            bool known = site.begin != nullptr && site.operand_count >= 1 && site.operand_count <= 2;
+            for (size_t k = 0; known && k < site.operand_count; k++)
+            {
+                auto it = __spans.find(expressions[k]);
+                if (it == __spans.end())
+                {
+                    known = false;
+                    break;
+                }
+
+                site.operand_begin[k] = it->second.first;
+                site.operand_end[k] = it->second.second;
+                site.begin = std::min(site.begin, it->second.first);
+                site.end = std::max(site.end, it->second.second);
+            }
+
+            if (known)
+            {
+                __spans[expression] = { site.begin, site.end };
+                __context->on_operator(site);
+            }
+        }
+
         return expression;
     }
 
@@ -423,6 +477,9 @@ namespace X_ROOT_NS::modules::compile {
             ((tuple_expression_t *)expression)->closed = true;
 
         __push_expression(expression);
+
+        if (__context->on_operator)
+            __note_span(expression, &token->code_unit, stack.__end_unit);
     }
 
     // Pushes an expression.

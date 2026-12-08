@@ -90,6 +90,14 @@ class TestDialectEntries:
         assert code == 0, output
         assert output.split() == ['-4'], output
 
+    def test_the_operators_of_the_language(self, tmp_path):
+        """A token of the lexicon that says `binary "*"` is an operator that has the priority of the operator of C#: its entry has the code of the expression
+        (`left`, `right`, `operand` are the code of the operands). Operators that are one in the other are read again."""
+        library = self._build(tmp_path, 'entry_ops')
+        code, output = _april('run', '--interpret', 'entry_ops_use.ap', library)
+        assert code == 0, output
+        assert output.split() == ['1024', '17', '64', '-1', '5', '9'], output
+
     def test_a_language_that_has_a_lexicon_of_its_own(self, tmp_path):
         # In a file the code has the tokens of the language, in a block the entry has no use.
         library = self._build(tmp_path, 'entry_own')
@@ -118,6 +126,10 @@ class TestDialectErrors:
         ('bad_entry_kind',      '"thing" is not a kind of code that an entry can be',       4, 11),
         ('bad_entry_rule',      '"nothing" is not a rule',                                  4, 19),
         ('bad_entry_twice',     'the entry is told twice',                                  5, 11),
+        ('bad_entry_op_rule',   '"r" is not a token: an operator is a token of the lexicon', 4, 27),
+        ('bad_entry_op_arity',  'the token "opposite" is not a binary operator in the lexicon', 9, 27),
+        ('bad_entry_op_action', 'the entry of an operator has an action',                   9, 11),
+        ('bad_entry_action',    'only the entry of an operator has an action',              4, 11),
     ])
     def test_error(self, file, message, line, column, tmp_path):
         code, output = _april('build', file + '.dialect', '-o', str(tmp_path))

@@ -1,0 +1,15 @@
+dialect Bad
+{
+    name "bad";
+    tokens
+    {
+        space skip = [ \t\r\n]+ ;
+        opposite prefix "!" = "~>" ;
+    }
+    entry binary_operator opposite => left ;
+    root r ;
+    rule r
+    {
+        opposite ;
+    }
+}

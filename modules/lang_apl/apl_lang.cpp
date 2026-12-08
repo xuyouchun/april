@@ -111,6 +111,21 @@ namespace X_ROOT_NS::modules::lang_apl {
         if (item->data.lexicon->kinds().size() >= (size_t)lang_value_range_t::size)
             __throw(def, _T("it has too many tokens (1023 at most)"));
 
+        // An operator of the lexicon is like one of C#: the service of the language (made when the language is used) cannot tell it.
+        const std::vector<string_t> & kinds = item->data.lexicon->kinds();
+        for (size_t k = 0; k < kinds.size(); k++)
+        {
+            string_t arity, like;
+            if (item->data.lexicon->is_literal((int)k) || !item->data.lexicon->operator_of((int)k, arity, like))
+                continue;
+
+            if (apl_operator_like(arity, like) == nullptr)
+            {
+                __throw(def, sprintf(_T("the token \"%1%\" is a %2% operator like \"%3%\", and C# has no such operator"),
+                                                    kinds[k], arity, like));
+            }
+        }
+
         const string_t & primary_name = def.name.empty()? def.full_name : def.name;
         lang_id_t lang_id = factory.register_lang(primary_name.c_str(), item.get());
         item->lang_id = lang_id;

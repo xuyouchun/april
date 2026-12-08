@@ -24,7 +24,9 @@
 //      string            = "\"" ([^"\\] | "\\" .)* "\"" ;
 //      transpose         = "'" when prev in (name, number, ")", "]", "'") and not space_before ;
 //
-//   name [skip|fragment|words|maybe] = pattern [when condition] ;
+//   name [skip|fragment|words|maybe|binary "op"|prefix "op"|postfix "op"] = pattern [when condition] ;
+//                   binary "*": the tokens are a binary operator of the language, that has the priority and the direction of the operator * of C# (prefix
+//                   and postfix the same for the operators of one operand). The expression that has it is the code of the language in a file (entry).
 //                   maybe: the rule is a reading of the characters that goes with the one of the other rules, when it fits (the code is read both
 //                   ways, the grammar tells which: `# b` is a comment or an operator): tokenize reads it as any rule.
 //
@@ -141,6 +143,10 @@ namespace X_ROOT_NS::modules::compile {
 
         // Whether the kind is a literal of the pattern (not a rule).
         bool is_literal(int kind) const;
+
+        // Whether the tokens of the kind are the operator of the language (`name binary "*" = "**" ;`): binary, prefix or postfix, and the operator of C#
+        // that it is like (the priority and the direction of that operator are its own).
+        bool operator_of(int kind, string_t & arity, string_t & like) const;
 
         // Reads all the tokens of the code (the ones of the rules that are skip are left out). False when a character cannot be read: it is told
         // in the error (the tokens that were read are kept).

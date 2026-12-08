@@ -264,12 +264,16 @@ namespace X_ROOT_NS::modules::lang_dialect {
                 string_t    rule;
                 size_t      kind_offset = 0;
                 size_t      rule_offset = 0;
+                bool        has_action = false;     // The entry of an operator: the code that it makes of the expression (left, right, operand).
+                string_t    action;
+                size_t      action_offset = 0;
             };
 
             std::vector<entry_t>            __entries;
 
             // The result of the checks.
             std::map<string_t, int>         __kinds;            // The names: 1 rule, 2 operators, 3 token.
+            std::map<string_t, string_t>    __operator_arity;   // The tokens of the lexicon that are operators of the language: binary, prefix, postfix.
             std::set<string_t>              __token_names;
             std::set<string_t>              __literals;
 
@@ -585,6 +589,12 @@ namespace X_ROOT_NS::modules::lang_dialect {
                         entry.kind_offset = els[1].offset;
                         entry.rule = els[2].text;
                         entry.rule_offset = els[2].offset;
+
+                        for (const __el_t & e : els)
+                        {
+                            if (__is_node(e, _T("arrow")))
+                                __read_arrow(*e.node, entry.has_action, entry.action, entry.action_offset);
+                        }
 
                         __entries.push_back(entry);
                     }
@@ -966,6 +976,10 @@ namespace X_ROOT_NS::modules::lang_dialect {
                             {
                                 __token_names.insert(kinds[k]);
 
+                                string_t arity, like;
+                                if (lexicon->operator_of((int)k, arity, like))
+                                    __operator_arity[kinds[k]] = arity;
+
                                 if (__kinds.count(kinds[k]) == 0)
                                     __kinds[kinds[k]] = 3;
                                 else if (__kinds[kinds[k]] != 3)
@@ -1016,12 +1030,32 @@ namespace X_ROOT_NS::modules::lang_dialect {
                 std::set<string_t> entry_pairs;
                 for (const entry_t & e : __entries)
                 {
+                    bool is_operator = __is_operator_kind(e.kind);
+
                     if (!__is_entry_kind(e.kind))
-                        __error(e.kind_offset, _T("\"") + e.kind + _T("\" is not a kind of code that an entry can be: primary, operand, statement, member, declaration, namespace_item, type_name"));
+                        __error(e.kind_offset, _T("\"") + e.kind + _T("\" is not a kind of code that an entry can be: primary, operand, statement, member, declaration, namespace_item, type_name, binary_operator, prefix_operator, postfix_operator"));
 
                     auto it = __kinds.find(e.rule);
-                    if (it == __kinds.end() || it->second == 3)
-                        __error(e.rule_offset, _T("\"") + e.rule + _T("\" is not a rule"));
+                    if (is_operator)
+                    {
+                        // The operator is a token of the lexicon that says it is one: `pow binary "*" = "**" ;`.
+                        auto arity = __operator_arity.find(e.rule);
+                        if (it == __kinds.end() || it->second != 3)
+                            __error(e.rule_offset, _T("\"") + e.rule + _T("\" is not a token: an operator is a token of the lexicon (name binary \"*\" = \"**\" ;)"));
+                        else if (arity == __operator_arity.end() || arity->second + _T("_operator") != e.kind)
+                            __error(e.rule_offset, _T("the token \"") + e.rule + _T("\" is not a ") + e.kind.substr(0, e.kind.length() - 9) + _T(" operator in the lexicon"));
+
+                        if (!e.has_action)
+                            __error(e.kind_offset, _T("the entry of an operator has an action: => code"));
+                    }
+                    else
+                    {
+                        if (it == __kinds.end() || it->second == 3)
+                            __error(e.rule_offset, _T("\"") + e.rule + _T("\" is not a rule"));
+
+                        if (e.has_action)
+                            __error(e.kind_offset, _T("only the entry of an operator has an action"));
+                    }
 
                     if (!entry_pairs.insert(e.kind + _T(" ") + e.rule).second)
                         __error(e.kind_offset, _T("the entry is told twice"));
@@ -1034,10 +1068,17 @@ namespace X_ROOT_NS::modules::lang_dialect {
                     __check_alt(__flag);
             }
 
+            // The entry of an operator: the expression that has it, and its operands.
+            static bool __is_operator_kind(const string_t & kind)
+            {
+                return kind == _T("binary_operator") || kind == _T("prefix_operator") || kind == _T("postfix_operator");
+            }
+
             // Is it a kind of code that the entries of a language can be?
             static bool __is_entry_kind(const string_t & kind)
             {
-                static const char_t * const kinds[] = { _T("primary"), _T("operand"), _T("statement"), _T("member"), _T("declaration"), _T("namespace_item"), _T("type_name") };
+                static const char_t * const kinds[] = { _T("primary"), _T("operand"), _T("statement"), _T("member"), _T("declaration"), _T("namespace_item"), _T("type_name"),
+                                                        _T("binary_operator"), _T("prefix_operator"), _T("postfix_operator") };
 
                 for (const char_t * k : kinds)
                 {
@@ -1524,9 +1565,58 @@ namespace X_ROOT_NS::modules::lang_dialect {
                 // The root: it has the rule of the empty name.
                 size_t root_id = __alt_method(__root);
 
-                // The entries: `$+kind: $rule ;`, the rule is added to the public rule of the common patterns.
+                // The entries: `$+kind: $rule ;`, the rule is added to the public rule of the common patterns (an operator is a token of the lexicon).
+                std::vector<string_t> operator_dispatch;
+                bool has_rule_entry = false;
+
                 for (const entry_t & e : __entries)
-                    __pattern.push_back(_T("$+") + e.kind + _T(": $") + e.rule + _T(" ;"));
+                {
+                    if (!__is_operator_kind(e.kind))
+                    {
+                        __pattern.push_back(_T("$+") + e.kind + _T(": $") + e.rule + _T(" ;"));
+                        has_rule_entry = true;
+                        continue;
+                    }
+
+                    __pattern.push_back(_T("$+") + e.kind + _T(": ") + e.rule + _T(" ;"));
+
+                    // The code of the expression is the operator and its operands in the order of the code: left op right, op operand, operand op.
+                    bool binary = e.kind == _T("binary_operator"), prefix = e.kind == _T("prefix_operator");
+                    string_t operator_index = prefix? _T("0") : _T("1");
+                    std::vector<std::pair<string_t, bool>> labels;
+                    std::vector<string_t> operands;
+
+                    if (binary)
+                    {
+                        labels = { { _T("left"), false }, { _T("right"), false } };
+                        operands = { _T("0"), _T("2") };
+                    }
+                    else
+                    {
+                        labels = { { _T("operand"), false } };
+                        operands = { prefix? _T("1") : _T("0") };
+                    }
+
+                    size_t id = __next_id++;
+                    std::set<string_t> needed;
+                    __action_method(id, labels, e.action, true, e.action_offset, string_t(), needed);
+
+                    string_t args;
+                    for (const string_t & index : operands)
+                        args += (args.empty()? string_t() : string_t(_T(", "))) + _T("__r.Node(") + index + _T(").Text");
+
+                    for (size_t k = 0; k < labels.size(); k++)
+                    {
+                        if (needed.count(labels[k].first) > 0)
+                            args += _T(", __r[") + operands[k] + _T("]");
+                    }
+
+                    __tail.push_back(string_t(_T("private static ")) + T_STRING + _T(" __Op") + __num(id) + _T("(") + T_NODE + _T(" __r) { return __Act") + __num(id)
+                                     + _T("(") + args + _T("); }"));
+
+                    operator_dispatch.push_back(_T("        if (__r.ChildCount > ") + operator_index + _T(" && __r.IsToken(") + operator_index + _T(") && __r.Token(")
+                                     + operator_index + _T(").Is(") + __cs_literal(e.rule) + _T(")) return __Op") + __num(id) + _T("(__r);\n"));
+                }
 
                 // The code of a flag (``x code) is an alternative of the root, that starts with the token of the flag: the rule that has it is a branch of its own.
                 if (__has_flag)
@@ -1604,7 +1694,18 @@ namespace X_ROOT_NS::modules::lang_dialect {
 
                 // The code of an entry (a file that has the language): the root of the tree is made by the compiler (the rule `@entry`), its node is the rule.
                 if (!__entries.empty())
-                    flag_branch += _T("    if (__r.Is(\"@entry\")) return __Eval(__r.Node(0));\n");
+                {
+                    flag_branch += _T("    if (__r.Is(\"@entry\"))\n    {\n");
+                    for (const string_t & line : operator_dispatch)
+                        flag_branch += line;
+
+                    if (has_rule_entry)
+                        flag_branch += _T("        return __Eval(__r.Node(0));\n");
+                    else
+                        flag_branch += _T("        throw new System.Compiler.Languages.LanguageException(\"unexpected entry\", __r);\n");
+
+                    flag_branch += _T("    }\n");
+                }
 
                 tail += string_t(_T("public override System.String Translate(System.Compiler.Languages.ParseTree tree, System.Compiler.Languages.LanguageContext context)\n{\n    "))
                     + T_NODE + _T(" __r = tree.Root;\n") + flag_branch + _T("    return __Alt") + __num(root_id) + _T("(__r);\n}\n");

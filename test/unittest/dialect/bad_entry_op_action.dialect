@@ -1,0 +1,15 @@
+dialect Bad
+{
+    name "bad";
+    tokens
+    {
+        space skip = [ \t\r\n]+ ;
+        pow binary "*" = "**" ;
+    }
+    entry binary_operator pow ;
+    root r ;
+    rule r
+    {
+        pow ;
+    }
+}

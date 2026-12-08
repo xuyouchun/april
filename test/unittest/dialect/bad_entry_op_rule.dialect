@@ -1,0 +1,10 @@
+dialect Bad
+{
+    name "bad";
+    entry binary_operator r => left ;
+    rule r
+    {
+        "^" n:name => n ;
+    }
+    root r ;
+}

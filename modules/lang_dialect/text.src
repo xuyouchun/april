@@ -20,7 +20,9 @@ $target_def: target (ident | csharp) \; ;
 
 # entry primary expr; : where the code of the language starts in a file that has it (`using language x;`): the rule `expr` is added to the public rule `primary`
 # of the common patterns (`$+primary: $expr ;`). The kinds: primary, operand, statement, member, declaration, namespace_item, type_name.
-$entry_def: entry ident ident \; ;
+# entry binary_operator pow => "Math.Pow(" + left + ", " + right + ")" ; : a token of the lexicon that is an operator of the language (`pow binary "*" = "**" ;`), the
+# kinds binary_operator, prefix_operator, postfix_operator: the action gives the code of the expression, `left` `right` or `operand` are the code of the operands.
+$entry_def: entry ident ident $arrow? \; ;
 
 # info { description "..."; }
 $info_item: ident string \; ;
