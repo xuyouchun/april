@@ -200,6 +200,8 @@ the others are errors.
 | AP3218 | error | `tuple_item_undetermined` | cannot determine the type of item %1% of the tuple |
 | AP3219 | error | `tuple_item_count_mismatch` | a tuple of %1% items cannot be made for type "%2%" |
 | AP3220 | error | `tuple_item_name_invalid` | "%1%" cannot be the name of an item of a tuple |
+| AP3221 | error | `lambda_param_default` | the param "%1%" of a lambda cannot have a default value: the params of a lambda are those of its delegate type |
+| AP3222 | error | `delegate_argument_count` | the delegate "%1%" takes %2% arguments, %3% are given |
 | AP3230 | error | `type_not_found` | type "%1%" is not found |
 | AP3231 | error | `label_not_found` | label "%1%" is not found |
 | AP3232 | error | `generic_nesting_too_deep` | the generic type "%1%" is nested more than %2% levels deep: a generic type that makes an instance of itself with a growing argument has no end |

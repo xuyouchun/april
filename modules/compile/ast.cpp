@@ -656,6 +656,8 @@ namespace X_ROOT_NS::modules::compile {
 
         // The name of an item of a tuple type is used twice, or is a member of the tuple.
         X_D(tuple_item_name_invalid, _T("\"%1%\" cannot be the name of an item of a tuple"))
+        X_D(lambda_param_default, _T("the param \"%1%\" of a lambda cannot have a default value: the params of a lambda are those of its delegate type"))
+        X_D(delegate_argument_count, _T("the delegate \"%1%\" takes %2% arguments, %3% are given"))
 
         // The count of the items of a tuple literal is not that of its type.
         X_D(tuple_item_count_mismatch, _T("a tuple of %1% items cannot be made for type \"%2%\""))
@@ -3901,6 +3903,33 @@ namespace X_ROOT_NS::modules::compile {
         return __expression;
     }
 
+    // Finds an expression of an operator (binary or unary, not the point of a member) that has no type, inside an expression.
+    static expression_t * __find_untyped_operator(expression_t * exp)
+    {
+        if (exp == nullptr)
+            return nullptr;
+
+        for (size_t index = 0, count = exp->expression_count(); index < count; index++)
+        {
+            if (expression_t * found = __find_untyped_operator(exp->expression_at(index)); found != nullptr)
+                return found;
+        }
+
+        switch (exp->this_family())
+        {
+            case expression_family_t::binary:
+                if (((binary_expression_t *)exp)->op() == operator_t::member_point)
+                    return nullptr;
+
+                // fall through
+            case expression_family_t::unitary:
+                return exp->get_type() == nullptr? exp : nullptr;
+
+            default:
+                return nullptr;
+        }
+    }
+
     // Walks this node.
     bool expression_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
@@ -3919,9 +3948,17 @@ namespace X_ROOT_NS::modules::compile {
                     type_t * type = exp->get_type();
 
                     if (type == nullptr)
+                    {
                         // It follows the error that was told when the expression was analyzed.
                         if (this->__context.compile_context.error_count() == 0)
                             this->__log(this, __c_t::invalid_expression, exp);
+                    }
+                    else if (this->__context.compile_context.error_count() == 0)
+                    {
+                        // The expression has a type, but an operator inside it has none ((x == 1 || 2) ? a : b, F(x == 1 || 2)): nothing told it.
+                        if (expression_t * untyped = __find_untyped_operator(exp); untyped != nullptr)
+                            this->__log(this, __c_t::invalid_expression, untyped);
+                    }
                 }
 
                 return true;
@@ -13558,6 +13595,7 @@ namespace X_ROOT_NS::modules::compile {
                     return true;
 
                 __check_extension(context);
+                __check_lambda_params();
 
                 context.push(this->to_eobject());
 
@@ -13670,6 +13708,19 @@ namespace X_ROOT_NS::modules::compile {
 
     // Checks the extension method: the param "this" is the first, and the method is a static
     // method of a static class that is not generic.
+    // A param of a lambda has no default value (a lambda has the params of its delegate type, it has no overloads to be called without them).
+    void method_ast_node_t::__check_lambda_params()
+    {
+        if (!this->is_lambda || this->params == nullptr)
+            return;
+
+        for (param_t * param : *this->params)
+        {
+            if (param != nullptr && param->default_value != nullptr)
+                this->__log(this, __c_t::lambda_param_default, param->name);
+        }
+    }
+
     void method_ast_node_t::__check_extension(ast_walk_context_t & context)
     {
         if (this->params == nullptr)

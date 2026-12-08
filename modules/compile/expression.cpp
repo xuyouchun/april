@@ -3927,11 +3927,34 @@ namespace X_ROOT_NS::modules::compile {
         xil::append_label_xil(sctx, pool, finally_jmp_xil);
     }
 
+    static bool __is_boxed_number(type_t * type);
+
     // Compiles the operand of is / as: an object. The value of a generic param is the object that it is (a reference, or a boxed value), as
-    // it is for (Object)value.
+    // it is for (Object)value. A value of a number, a Boolean, a Char, an enum or a struct (x is Int32) is boxed: the test is made on the object.
     static void __compile_operand_as_object(__cctx_t & ctx, xil_pool_t & pool, expression_t * exp)
     {
         type_t * type = exp->get_type();
+
+        if (type != nullptr && !is_generic_param(type) && get_nullable_underlying(type) == nullptr)
+        {
+            if (__is_boxed_number(type))
+            {
+                exp->compile(ctx, pool);
+                pool.append<x_push_box_xil_t>(__ref_of(ctx, type));
+                return;
+            }
+
+            if (is_custom_struct(type))
+            {
+                // A struct is made in a local variable, the box is made of it (as an argument of a param Object is).
+                local_variable_t * temp = ctx.define_temp_local(type);
+                compile_assign(ctx, pool, temp, exp);
+
+                __push_variable_address(ctx, pool, temp);
+                pool.append<x_push_box_xil_t>(__ref_of(ctx, type));
+                return;
+            }
+        }
 
         if (type != nullptr && is_generic_param(type))
         {
@@ -4003,10 +4026,33 @@ namespace X_ROOT_NS::modules::compile {
         }
         else
         {
-            exp1->compile(ctx, pool);
-            pool.append<x_pop_local_xil_t>(xtype1, temp->identity);
+            // A struct is copied to the temp (its value, not its address, is kept).
+            if (!is_generic_param(type1) && is_custom_struct(type1))
+            {
+                compile_assign(ctx, pool, temp, exp1);
+            }
+            else
+            {
+                exp1->compile(ctx, pool);
+                pool.append<x_pop_local_xil_t>(xtype1, temp->identity);
+            }
 
-            pool.append<x_push_local_xil_t>(xtype1, temp->identity);
+            if (!is_generic_param(type1) && __is_boxed_number(type1))
+            {
+                // A value (Int32 n; n is Int32 v) is boxed to be tested.
+                pool.append<x_push_local_xil_t>(xtype1, temp->identity);
+                pool.append<x_push_box_xil_t>(__ref_of(ctx, type1));
+            }
+            else if (!is_generic_param(type1) && is_custom_struct(type1))
+            {
+                __push_variable_address(ctx, pool, temp);
+                pool.append<x_push_box_xil_t>(__ref_of(ctx, type1));
+            }
+            else
+            {
+                pool.append<x_push_local_xil_t>(xtype1, temp->identity);
+            }
+
             pool.append<x_cast_xil_t>(xil_cast_command_t::is, type_ref);
         }
 

@@ -3559,6 +3559,21 @@ namespace X_ROOT_NS::modules::compile {
                             ast_log(__cctx, namex_exp, __c_t::variable_not_callable,
                                                                     name_exp->name, variable_type);
                         }
+                        else if (type_t * delegate_type = variable->get_type(); delegate_type != nullptr)
+                        {
+                            // The number of the arguments is the one of the params of the delegate type (its first type is the result).
+                            // A delegate that has a params of a generic parameter (its items) is not counted.
+                            auto * generic_delegate = (generic_type_t *)delegate_type;
+                            size_t takes = generic_delegate->argument_count() - 1;
+                            size_t given = function_exp->arguments() == nullptr? 0 : function_exp->arguments()->size();
+
+                            bool has_items = false;
+                            for (size_t k = 0; k < generic_delegate->argument_count() && !has_items; k++)
+                                has_items = generic_delegate->type_at(k) != nullptr && is_generic_param(generic_delegate->type_at(k));
+
+                            if (!has_items && generic_delegate->argument_count() > 0 && takes != given)
+                                ast_log(__cctx, namex_exp, __c_t::delegate_argument_count, name_exp->name, takes, given);
+                        }
 
                         // The call of a delegate takes the items of a params generic parameter as
                         // arguments: they are written with ...

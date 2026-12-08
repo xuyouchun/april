@@ -949,6 +949,12 @@ namespace X_ROOT_NS::modules::compile {
         // The name of an item of a tuple type is used twice, or is a member of the tuple.
         tuple_item_name_invalid = 3220,
 
+        // A param of a lambda has a default value.
+        lambda_param_default = 3221,
+
+        // A delegate is called with a number of arguments that it does not take.
+        delegate_argument_count = 3222,
+
         // ---- AP3300 - AP3399: assemblies.
 
         // A reference of itself.
@@ -5445,6 +5451,7 @@ namespace X_ROOT_NS::modules::compile {
 
         // Checks the extension method.
         void __check_extension(ast_walk_context_t & context);
+        void __check_lambda_params();
 
         // Gives the types of the params of the method of the user to those of an iterator.
         void __remap_iterator_params();
