@@ -1091,7 +1091,7 @@ namespace X_ROOT_NS::modules::april {
         };
 
         std::vector<lang_entry_t> languages;
-        languages.push_back(make("dialect", { }, "System.Compiler.Languages.Dialect", "The text of a language that is written in a few lines (a .dialect file)."));
+        languages.push_back(make("dialect", { "dl" },"System.Compiler.Languages.Dialect", "The text of a language that is written in a few lines (a .dialect file)."));
         languages.push_back(make("linq", { "lq" }, "System.Compiler.Languages.Linq", "Queries over collections (from ... where ... select ...)."));
         languages.push_back(make("loom", { "lm" }, "System.Compiler.Languages.Loom", "Parallel computing: pipelines, groups and reductions over collections."));
         languages.push_back(make("c", { }, "System.Compiler.Languages.C", "C code in a block of C#."));

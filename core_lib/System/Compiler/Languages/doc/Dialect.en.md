@@ -2,7 +2,7 @@
 
 `dialect` is the language that makes languages: a `.dialect` file is the text of a language in a few lines (its name, its lexicon, its grammar, and the C# text that each rule gives), and the compiler turns it into the class of a language that is written in April, with no C# class to write by hand. The library that has it gives the language to the programs that import it: a block `<%name ... %>` of that language is replaced by the text that the dialect gives for its code.
 
-Names: `dialect` (the name, and the extension of its files; it has no alias), `System.Compiler.Languages.Dialect` (the full name). Read this document with `april lang document dialect`, one part of it with `april lang document dialect --section operators`; `--lang zh` is the Chinese one. `april lang new Tools.Calc` makes the project of a dialect that works, to be changed.
+Names: `dialect` (the name, and the extension of its files), `dl` (the alias), `System.Compiler.Languages.Dialect` (the full name). Read this document with `april lang document dialect`, one part of it with `april lang document dialect --section operators`; `--lang zh` is the Chinese one. `april lang new Tools.Calc` makes the project of a dialect that works, to be changed.
 
 ## Quick start {#quickstart}
 

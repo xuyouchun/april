@@ -58,4 +58,10 @@ $declaration: ;
 # An item of the body of a namespace: a namespace, a type, a typedef.
 $namespace_item: ;
 
+# A cast: (T)x, (int)(a + b) (the operand is a simple expression or another cast).
+$cast_expression: ;
+
+# The name of a type that is not `var`: int, List<String>, Point, int[] (what a language takes where it adds its own forms of a type, `int*`).
+$plain_type_name: ;
+
 %public_end

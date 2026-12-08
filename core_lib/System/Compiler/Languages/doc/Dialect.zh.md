@@ -2,7 +2,7 @@
 
 `dialect` 是创造语言的语言：`.dialect` 文件是几行文字写成的一种语言（名字、词法、语法，以及每条规则给出的 C# 文本），编译器把它变成一个用 April 写的语言的类，不需要手写 C# 类。包含它的库把这个语言提供给导入它的程序：该语言的块 `<%name ... %>` 会被替换成 dialect 给出的文本。
 
-名字：`dialect`（名字，也是它的文件扩展名，没有别名）、`System.Compiler.Languages.Dialect`（全名）。用 `april lang document dialect` 阅读本文，用 `april lang document dialect --section operators` 只看一节；`--lang en` 是英文版。`april lang new Tools.Calc` 会生成一个能用的 dialect 项目，可以在它的基础上修改。
+名字：`dialect`（名字，也是它的文件扩展名）、`dl`（别名）、`System.Compiler.Languages.Dialect`（全名）。用 `april lang document dialect` 阅读本文，用 `april lang document dialect --section operators` 只看一节；`--lang en` 是英文版。`april lang new Tools.Calc` 会生成一个能用的 dialect 项目，可以在它的基础上修改。
 
 ## 快速开始 {#quickstart}
 

@@ -130,6 +130,9 @@ $+expression: $_expression ;
 # Simple expression: the alternative of the public rule $simple_expression.
 $+simple_expression: $_single_expression ;
 
+# Cast: the alternative of the public rule $cast_expression.
+$+cast_expression: $type_cast_exp ;
+
 # Block of statements: { ... } . The alternative of the public rule $block.
 $+block: $statement_group_st ;
 
@@ -221,6 +224,9 @@ $uncertain_type_name: var ;
 
 # Type name.
 $+type_name: $general_type_name | $array_type_name | $uncertain_type_name ;
+
+# The type name that is not `var`: the alternative of the public rule $plain_type_name.
+$+plain_type_name: $general_type_name | $array_type_name ;
 
 # Typedef generic param.
 $type_def_param: name ...?;

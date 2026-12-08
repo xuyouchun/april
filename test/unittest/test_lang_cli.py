@@ -187,6 +187,13 @@ class TestLangInfo:
             assert 'built-in' in out
             assert re.search(r'documents:\s+en, zh', out)
 
+    def test_dialect_has_a_short_alias(self):
+        for word in ('dialect', 'dl'):
+            code, out, err = _run('lang', 'info', word)
+            assert code == 0, err
+            assert out.startswith('dialect\n')
+            assert re.search(r'aliases:\s+dl', out)
+
     def test_unknown(self, lib):
         code, out, err = _run('lang', 'info', 'nothing', lib)
         assert code == 1
