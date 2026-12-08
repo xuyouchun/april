@@ -562,6 +562,10 @@ namespace X_ROOT_NS::modules::compile {
         analyze_root_node_t * const root;               // Node root
         analyze_normal_path_node_t * const path_root;   // Path root.
 
+        // The names of the languages of the pattern by their rank (the order of the %language directives): the rules that are before the first
+        // one have rank 0 and the name "" (cs, the common patterns). A pattern that has only one has this list with one item.
+        std::vector<string_t> language_names = { string_t() };
+
         X_TO_STRING_IMPL(_T("analyze_tree_t"))
     };
 
@@ -897,6 +901,12 @@ namespace X_ROOT_NS::modules::compile {
 
         const analyze_node_t * const begin_node;
 
+        // The tag of the first token that the rule matched.
+        const __tag_t * begin_tag() const { return __begin_tag; }
+
+        // The tag of the last token that the rule matched.
+        const __tag_t * end_tag() const { return __end_tag; }
+
     private:
         analyze_context_t & __context;
         const analyze_branch_ref_node_t * __branch_ref;
@@ -935,11 +945,15 @@ namespace X_ROOT_NS::modules::compile {
         }
 
         // The nodes that are made after it are of the next language (a %language of the patterns).
-        void next_language()
+        void next_language(const string_t & name)
         {
             _A(__language_rank < 255);      // 29 languages at most (lang_value_range_t)
             __language_rank++;
+            language_names.push_back(name);
         }
+
+        // The names of the languages by rank (0: the rules before the first %language).
+        std::vector<string_t> language_names = { string_t() };
 
         // Creates a new path node.
         template<typename path_node_t, typename ... args_t>
@@ -1908,6 +1922,17 @@ namespace X_ROOT_NS::modules::compile {
 
         std::vector<reading_tie_t> reading_ties;
 
+        // Two leaves that the rules of two languages made (the first rule that they do not share is of another language) and the order of the languages
+        // decided which one is left (a warning of the code): the ranks of the languages of the one that is taken and of the one that is dropped, and the
+        // tag where the rule of the taken one begins.
+        struct language_tie_t
+        {
+            int         taken, dropped;
+            __tag_t *   begin_tag;
+        };
+
+        std::vector<language_tie_t> language_ties;
+
         // Whether the code that is not complete at its end is taken as it is (its error is told).
         bool allow_incomplete_end = false;
 
@@ -1941,6 +1966,9 @@ namespace X_ROOT_NS::modules::compile {
 
         // Whether two leaves went through different lanes of a fork: it is kept in reading_ties.
         bool __note_reading_tie(__stack_node_t * kept, __stack_node_t * removed);
+
+        // Keeps in language_ties the two leaves that are two readings of rules of different languages (the one of the language that is first is taken).
+        void __note_language_tie(__stack_node_t * kept, __stack_node_t * removed);
         al::heap_t<__stack_node_assign_key_action_t> __assign_key_action_factory;
         al::heap_t<__stack_node_raise_matched_event_action_t> __raise_matched_event_action_factory;
 
@@ -2653,6 +2681,8 @@ namespace X_ROOT_NS::modules::compile {
         // Tells the readings that the order decided (the leaves that are left went through other lanes than the ones that were dropped).
         void __report_reading_ties();
         std::set<analyze_fork_t *> __told_ties;
+        std::set<std::tuple<size_t, int, int>> __told_language_ties;   // (the token where the rule begins, the ranks of the languages).
+        void __report_language_ties();
 
         // Pushes an ast node.
         void __push_ast_node(ast_node_t * node, __tag_t * tag);

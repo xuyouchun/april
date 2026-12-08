@@ -72,8 +72,24 @@ namespace X_ROOT_NS::modules::lang_apl {
     //-------- ---------- ---------- ---------- ----------
 
     // What the pattern of a language has, the names that its lexicon needs.
+    // A name of a pattern (a rule that is used, defined or extended), or a problem of its text, with the place in the text.
+    struct apl_pattern_note_t
+    {
+        string_t    text;
+        size_t      offset = 0;
+        string_t    owner;      // The language of the segment (%language) that has it.
+    };
+
     struct apl_pattern_info_t
     {
+        std::vector<apl_pattern_note_t> references;     // The rules that the pattern uses ($name), without the groups that have a name.
+        std::vector<apl_pattern_note_t> definitions;    // The rules that the pattern defines ($name: ... ;), the root has the name "".
+        std::vector<apl_pattern_note_t> extensions;     // The public rules that the pattern adds to ($+name: ... ;).
+        bool                    has_owners = false;     // The pattern has the directive %language: the rules are private to the owner, the builder looks for them.
+        bool                    has_public_end = false; // The pattern has the directive %public_end: the rules before it are its own public rules (a pattern that is complete).
+        size_t                  own_public_count = 0;   // How many of the definitions are before it.
+        std::vector<apl_pattern_note_t> problems;      // What is wrong in the text: a bracket that is not closed, a rule that has no end.
+
         std::vector<string_t>   literals;       // The tokens that are not branches: the rules and the punctuators and the keywords.
         std::set<string_t>      branches;       // The branches that the pattern has, and the groups that have a name (branch.group).
         bool                    public_rules = false;   // The pattern names the public rules of the file ($expression ...) or adds to them ($+primary): it is read with the rules of cs.
@@ -82,6 +98,14 @@ namespace X_ROOT_NS::modules::lang_apl {
 
     // Reads the names of a pattern (the syntax is that of analyze_tree.cpp): `code_end` and `flag_start` are not tokens of the lexicon: the end of the code, and the start of the code of a flag (core.h).
     void scan_apl_pattern(const string_t & pattern, apl_pattern_info_t & info);
+
+    // Tells what is wrong in the pattern of a language (after `scan_apl_pattern`): the text, a rule that is defined twice, a public rule that is extended
+    // and is not one, a rule that is used and nobody has. `public_names` are the public rules of the common patterns. The result is the first problem
+    // (in the order of the text) and its place in `offset`, or empty.
+    string_t apl_pattern_problem(const apl_pattern_info_t & info, const std::set<string_t> & public_names, size_t & offset);
+
+    // The names of the public rules of the common patterns.
+    std::set<string_t> apl_public_rule_names();
 
     // The pattern of a language as the segment of a file that has more languages: the same rules but its root (the root of the file is the one of cs).
     string_t apl_pattern_without_root(const string_t & pattern);

@@ -168,7 +168,27 @@ class TestMembers:
         for source, expected in cases:
             code, output = _april('run', '--interpret', source, str(tmp_path / 'lib_wt.apl'))
             assert code == 0, (source, output)
-            assert [line.strip() for line in output.replace('\r', '').strip().split('\n')] == expected, (source, output)
+
+            # The code that cs and wa both read has the warning AP0008 before the output (the next test).
+            lines = [line.strip() for line in output.replace('\r', '').strip().split('\n')]
+            assert lines[-len(expected):] == expected, (source, output)
+
+    def test_the_code_that_two_languages_read_is_told(self, tmp_path):
+        """`Int32 y;` is a declaration of cs and a rule of `wa` (`name name ;`): the language that is first in the file (cs) is taken, and one warning AP0008
+        tells it, at the code. A rule of a language that is not the same code (a pipeline of lm that goes on, `par xs | map (...)`) is not told."""
+        code, output = _april('build', 'lib_wt.cs', '-o', str(tmp_path))
+        assert code == 0, output
+
+        code, output = _april('run', '--interpret', 'wt_cross.ap', str(tmp_path / 'lib_wt.apl'))
+        assert code == 0, output
+        assert output.count('warning AP0008') == 1, output
+        assert 'this code is read as the code of cs, the code of wa can read it too' in output, output
+        assert 'wt_cross.ap:11:9' in output and output.split()[-1] == 'end', output
+
+        # The language that is first in the file reads it: no tie to tell (the file has the same code and one language that can read it).
+        code, output = _april('run', '--interpret', 'wt_inner.ap', str(tmp_path / 'lib_wt.apl'))
+        assert code == 0, output
+        assert 'AP0008' not in output, output
 
     def test_the_words_of_a_language(self, tmp_path):
         """A language that has the lexer of C# says its words (`words shout, par ;`): names in the code that has not the language, keywords where

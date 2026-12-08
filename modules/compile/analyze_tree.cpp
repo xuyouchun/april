@@ -712,7 +712,7 @@ namespace X_ROOT_NS::modules::compile {
                     __owner = __read_name();
 
                     // The nodes of the segment are of the next language (their rank is the order of the patterns, the order of `using language`).
-                    __build_context->next_language();
+                    __build_context->next_language(__owner);
                 }
                 else
                 {
@@ -2263,6 +2263,7 @@ namespace X_ROOT_NS::modules::compile {
                 new_path_node<analyze_normal_path_node_t>(nodes,  _T("<root>"));
 
         analyze_tree_t * tree = memory_t::new_obj<analyze_tree_t>(memory, root, path_node);
+        tree->language_names = build_context->language_names;
 
         return tree;
     }
@@ -3929,6 +3930,46 @@ namespace X_ROOT_NS::modules::compile {
         return found;
     }
 
+    // Keeps the two leaves that are rules of two languages that read the same code: the first rules of the leaves that are not the same (the oldest ones)
+    // are of two languages and they begin and end at the same tokens (`Int32 y;` as a declaration of cs and as a rule of a language). The rules that
+    // do not cover the same code are not told: a rule that is still open in one leaf (a pipeline that goes on) is not a reading of the same code.
+    void analyze_context_t::__note_language_tie(__stack_node_t * kept, __stack_node_t * removed)
+    {
+        typedef __stack_node_raise_matched_event_action_t action_t;
+
+        al::svector_t<action_t *, 32> own1, own2;
+        __list_own_actions(kept, removed, own1, own2);
+
+        // The newest rules are the ones that end where the code that the leaves have read ends: the rules that the leaves have in common are the same
+        // node (the public rules), and the first ones that are not are the readings.
+        for (size_t k = 0; k < own1.size() && k < own2.size(); k++)
+        {
+            action_t * action1 = own1.begin()[k], * action2 = own2.begin()[k];
+
+            if (action1->begin_node->index == action2->begin_node->index)
+                continue;
+
+            int taken = action1->begin_node->language_rank, dropped = action2->begin_node->language_rank;
+            const __tag_t * begin1 = action1->begin_tag(), * begin2 = action2->begin_tag();
+            const __tag_t * end1 = action1->end_tag(), * end2 = action2->end_tag();
+
+            // Only the rule of a language that is later in the file that loses is told (it is the reading that the author of it does not get): a rule of a
+            // later language that wins, the way the words of lm (`par xs | ...`) win over a declaration of cs, is what the language is for.
+            if (taken >= dropped || begin1 == nullptr || begin2 == nullptr || end1 == nullptr || end2 == nullptr
+                    || begin1->index != begin2->index || end1->index != end2->index)
+                return;
+
+            for (const language_tie_t & tie : language_ties)
+            {
+                if (tie.begin_tag == begin1 && tie.taken == taken && tie.dropped == dropped)
+                    return;
+            }
+
+            language_ties.push_back(language_tie_t { taken, dropped, (__tag_t *)begin1 });
+            return;
+        }
+    }
+
     // Two leaves that are the same for everything but the actions that they have: the grammar
     // has two ways to match the elements, and the first one created is taken.
     __AlwaysInline void analyze_context_t::__check_ambiguity(__stack_node_t * kept,
@@ -3939,6 +3980,10 @@ namespace X_ROOT_NS::modules::compile {
         // The leaves went through other lanes of a fork: both readings are right, the rank of them decided (a warning).
         if (__note_reading_tie(kept, removed))
             return;
+
+        // The leaves are the rules of two languages: the one that is first in the file decided (a warning).
+        if (__tree->language_names.size() > 1)
+            __note_language_tie(kept, removed);
 
         __leaf_tie_by_serial = false;
         __leaf_less(kept, removed);
@@ -5871,10 +5916,48 @@ namespace X_ROOT_NS::modules::compile {
         __report_reading_ties();
     }
 
+    // Tells the code that two languages of the file read: the rules of the language that is first in the file are the ones that are taken (rule 4 of the
+    // merged patterns: the order of `using language`). It is a warning, not an error.
+    void __analyzer_t::__report_language_ties()
+    {
+        if (__context.language_ties.empty())
+            return;
+
+        std::vector<analyze_context_t::language_tie_t> ties;
+        ties.swap(__context.language_ties);
+
+        if (__quiet)
+            return;
+
+        const std::vector<string_t> & names = __tree->language_names;
+        auto name_of = [&](int rank) {
+            // The rules before the first %language are those of C# and the common patterns.
+            return rank <= 0 || (size_t)rank >= names.size()? string_t(_T("cs")) : names[(size_t)rank];
+        };
+
+        for (const analyze_context_t::language_tie_t & tie : ties)
+        {
+            if (!__told_language_ties.insert(std::make_tuple((size_t)tie.begin_tag->index, tie.taken, tie.dropped)).second)
+                continue;
+
+            analyze_element_t * begin = __reader->element_at((size_t)tie.begin_tag->index);
+            if (begin == nullptr)
+                continue;
+
+            xlogger_t logger(__ast_context.logger);
+
+            logger.log_warning(*begin, compile_log_code_t::ambiguous_language,
+                _F(_desc(compile_log_code_t::ambiguous_language), name_of(tie.taken), name_of(tie.dropped)));
+            output_code_description(__ast_context.logger, *begin, begin->code_unit());
+        }
+    }
+
     // Tells the readings that the order decided: the grammar accepts the code in more ways (the tokens of the languages that read the characters
     // differently), the reading of the language that comes first is the code. It is a warning, not an error.
     void __analyzer_t::__report_reading_ties()
     {
+        __report_language_ties();
+
         if (__context.reading_ties.empty())
             return;
 
@@ -6247,8 +6330,21 @@ namespace X_ROOT_NS::modules::compile {
         }
 
         // A new one: its tree is made out of the lock, by the thread that needs it.
-        std::unique_ptr<analyzer_t> analyzer(new analyzer_t(global_context.lang_of(lang_id)));
-        analyzer->build(global_context, *pattern);
+        lang_t * lang = global_context.lang_of(lang_id);
+        std::unique_ptr<analyzer_t> analyzer(new analyzer_t(lang));
+
+        // A pattern that cannot be built is the error of the language that has it: it is told with its name. (It is not a format error: the analyzer takes those
+        // as "the code does not fit", and the code that has the block looked wrong.)
+        try
+        {
+            analyzer->build(global_context, *pattern);
+        }
+        catch (const logic_error_base_t & e)
+        {
+            const lang_info_t * info = lang->get_info();
+            throw _E(compile_error_code_t::unknown_lang, sprintf(_T("language \"%1%\": the pattern is wrong: %2%"),
+                        info->simple_name.empty()? info->name : info->simple_name, e.get_message()));
+        }
 
         std::lock_guard<std::mutex> lock(__mutex);
         __all.push_back(analyzer.get());

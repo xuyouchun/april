@@ -47,36 +47,6 @@ class PP : Language
     public override String Translate(ParseTree tree, LanguageContext context) => "\"x\"";
 }
 
-// A rule that an owner defines twice.
-[Language("pq")]
-class PQ : Language
-{
-    public override String GetPattern() =>
-        "$atom: ;\n"
-        + "%public_end\n"
-        + "%language a\n"
-        + "$helper: name ;\n"
-        + "$helper: cvalue ;\n"
-        + "$+atom: $helper ;\n"
-        + "$: $atom code_end? ;";
-
-    public override String Translate(ParseTree tree, LanguageContext context) => "\"x\"";
-}
-
-// A public rule that is defined again (it must be extended with $+).
-[Language("pr")]
-class PR : Language
-{
-    public override String GetPattern() =>
-        "$atom: ;\n"
-        + "%public_end\n"
-        + "%language a\n"
-        + "$atom: name ;\n"
-        + "$: $atom code_end? ;";
-
-    public override String Translate(ParseTree tree, LanguageContext context) => "\"x\"";
-}
-
 // %language is not for the common patterns.
 [Language("ps")]
 class PS : Language

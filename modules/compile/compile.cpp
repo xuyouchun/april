@@ -1651,6 +1651,7 @@ namespace X_ROOT_NS::modules::compile {
 
         // The code can be read in more ways that the grammar accepts.
         X_D(ambiguous_reading, _T("the code can be read in more ways: %1%"))
+        X_D(ambiguous_language, _T("this code is read as the code of %1%, the code of %2% can read it too: the language that is first in the file is taken"))
 
         // A multiline comment has no end.
         X_D(unterminated_comment, _T("unterminated comment, \"*/\" is expected"))

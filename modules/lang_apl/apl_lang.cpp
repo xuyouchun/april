@@ -99,6 +99,31 @@ namespace X_ROOT_NS::modules::lang_apl {
 
         scan_apl_pattern(def.pattern, item->data.info);
 
+        // The text of the pattern is right: it is told here, with its place, and not as an error of a code that has nothing to do with it.
+        {
+            size_t offset = 0;
+            string_t problem = apl_pattern_problem(item->data.info, apl_public_rule_names(), offset);
+
+            if (!problem.empty())
+            {
+                size_t line = 1, column = 1;
+                for (size_t k = 0; k < offset && k < def.pattern.length(); k++)
+                {
+                    if (def.pattern[k] == _T('\n'))
+                    {
+                        line++;
+                        column = 1;
+                    }
+                    else
+                    {
+                        column++;
+                    }
+                }
+
+                __throw(def, sprintf(_T("the pattern is wrong at %1%:%2%: %3%"), line, column, problem));
+            }
+        }
+
         lexicon_error_t error;
         item->data.lexicon = lexicon_t::parse(def.lexicon, item->data.info.literals, error);
         if (item->data.lexicon == nullptr)

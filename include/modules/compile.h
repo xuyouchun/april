@@ -1715,6 +1715,9 @@ namespace X_ROOT_NS::modules::compile {
         // The code can be read in more ways that the grammar accepts: the order of the readings decided (a warning).
         ambiguous_reading           = 7,
 
+        // The code is read by the rules of two languages of the file: the one that is first in the file is taken (a warning).
+        ambiguous_language          = 8,
+
         // ---- AP0010 - AP0029: lexical.
 
         // A multiline comment has no end.
