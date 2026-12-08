@@ -18,6 +18,10 @@ $alias_def: alias string (, string)* \; ;
 # target csharp; : the language of the code that the actions make (csharp is the only one now, and the default).
 $target_def: target (ident | csharp) \; ;
 
+# entry primary expr; : where the code of the language starts in a file that has it (`using language x;`): the rule `expr` is added to the public rule `primary`
+# of the common patterns (`$+primary: $expr ;`). The kinds: primary, operand, statement, member, declaration, namespace_item, type_name.
+$entry_def: entry ident ident \; ;
+
 # info { description "..."; }
 $info_item: ident string \; ;
 $info: info { $info_item* } ;
@@ -33,8 +37,8 @@ $tokens: tokens (base csharp \; | lexblock) ;
 $code: code codeblock ;
 
 # The elements of an alternative (`name`, `alias` and `flag` are words of the file, and they are the names of tokens too): e:expr  ident  "text"  x?  x*  x+  x % ","  x %* ","
-$label: (ident | name | alias | flag | target) \: ;
-$atom: ident | name | alias | flag | target | string ;
+$label: (ident | name | alias | flag | target | entry) \: ;
+$atom: ident | name | alias | flag | target | entry | string ;
 $suffix: \? | \* | \+ | \% (\* | \+)? string ;
 $element: $label? $atom $suffix? ;
 
@@ -54,7 +58,7 @@ $root: root $alt ;
 $flag: flag $alt ;
 
 # The file.
-$: $header* dialect ident (\. ident)* { ($name_def | $alias_def | $target_def | $info | $doc | $tokens | $code | $operators | $rule | $root | $flag)* } code_end? ;
+$: $header* dialect ident (\. ident)* { ($name_def | $alias_def | $target_def | $entry_def | $info | $doc | $tokens | $code | $operators | $rule | $root | $flag)* } code_end? ;
 
 //-------- ---------- ---------- ---------- ----------
 __lexicon

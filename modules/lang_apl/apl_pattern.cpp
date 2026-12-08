@@ -204,8 +204,9 @@ namespace X_ROOT_NS::modules::lang_apl {
         }
     }
 
-    // Takes the rule of the root (`$: ... ;`) out of a pattern. A backslash makes the char after it a char of a name (\;), a # starts a comment.
-    string_t apl_pattern_without_root(const string_t & pattern)
+    // Takes the rules of a pattern out: the root (`$: ... ;`), or the extensions of the public rules (`$+name: ... ;`). A backslash makes the char after it a
+    // char of a name (\;), a # starts a comment.
+    static string_t __pattern_without(const string_t & pattern, bool extensions)
     {
         string_t result;
         const size_t n = pattern.length();
@@ -232,7 +233,7 @@ namespace X_ROOT_NS::modules::lang_apl {
             }
 
             // The start of a rule: the root has no name.
-            bool root = at_rule_start && c == _T('$') && i + 1 < n && pattern[i + 1] == _T(':');
+            bool root = at_rule_start && c == _T('$') && i + 1 < n && pattern[i + 1] == (extensions? _T('+') : _T(':'));
             size_t begin = i;
 
             // To the end of the rule.
@@ -270,6 +271,18 @@ namespace X_ROOT_NS::modules::lang_apl {
         }
 
         return result;
+    }
+
+    // Takes the rule of the root (`$: ... ;`) out of a pattern.
+    string_t apl_pattern_without_root(const string_t & pattern)
+    {
+        return __pattern_without(pattern, false);
+    }
+
+    // Takes the extensions of the public rules (`$+name: ... ;`) out of a pattern: they are where the language starts in a file, a block has no use of them.
+    string_t apl_pattern_without_extensions(const string_t & pattern)
+    {
+        return __pattern_without(pattern, true);
     }
 
     ////////// ////////// ////////// ////////// //////////

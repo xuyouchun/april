@@ -86,6 +86,9 @@ namespace X_ROOT_NS::modules::lang_apl {
     // The pattern of a language as the segment of a file that has more languages: the same rules but its root (the root of the file is the one of cs).
     string_t apl_pattern_without_root(const string_t & pattern);
 
+    // Takes the extensions of the public rules (`$+name: ... ;`) out of a pattern.
+    string_t apl_pattern_without_extensions(const string_t & pattern);
+
     //-------- ---------- ---------- ---------- ----------
 
     // What a language of April is for the compiler: the definition, the lexicon that was read, the names of the pattern.

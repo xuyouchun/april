@@ -54,6 +54,7 @@ april lang eval calc "(1 + 2) * 7" out/calc.apl          21
 - **`dialect 全名 { ... }`** 类（最后一个点之前是命名空间；全名也是语言的全名，`<%全名 ...%>`）。
 - **`name "名字";`** 语言的名字（1-16 个小写字母），**`alias "a", "b";`** 别名（1-8 个小写字母和数字，第一个是字母；`alias` 可以写多次）。两者都不是必须的：没有名字的语言用别名和全名指明（`<%Tools.Plain ... %>`），什么都没有的只能用全名。一个名字或别名只能属于一个语言。
 - **`target csharp;`** 动作生成的代码所属的语言。目前只有 `csharp`（也是默认值）；写别的会报 "target ... is not supported yet"。以后动作生成其他语言的节点时用这里指明（docs/merged-languages.md），只能写一次。
+- **`entry kind rule;`** 这个语言的代码在**文件**里从哪里开始（文件头写了 `using language x;` 的 `.cs` 或 `.ap` 文件，docs/merged-languages.md）：这条规则被加到文件语法的公共规则 `kind` 上，于是语言的代码可以直接写在 C# 允许这类代码的地方，不用再套 `<%x ... %>`。可用的 kind：`primary` 和 `operand`（表达式，规则的结果文本会加括号）、`statement`（语句）、`member`（类或结构的成员）、`declaration`（文件的项）、`namespace_item`（命名空间的项）和 `type_name`（类型名）。`rule` 是文件里的一条 `rule`，或 `operators` 的名字。可以写多次（每个 kind 一条规则，或一条规则用于多个 kind）。默认没有 entry：不写的语言只能在块里用。entry 的代码由它的规则的动作翻译，和块一样；C# 也能读同一段代码时 C# 优先，所以要选 C# 没有的形式（`^ name`、自己的词）。语言的块 `<%x ... %>` 照旧读：entry 在块里不起作用。
 - **`info { key "文本"; ... }`** 详情：`<info><key>文本</key>...</info>`（author、copyright、url、version、description、usage）。
 - **`doc "Name.md";`** 或 **`doc { en "Name.en.md"; zh "Name.zh.md"; "zh-CN" "Name.zhcn.md"; }`** 语言的说明文档：每种语言的 Markdown 文本所在的资源名（语言是区域名：`en`、`zh`、`zh-CN`；一个单词，有 `-` 时写成字符串）。第一个是默认的；`doc "Name.md";` 是不分语言的文档。资源是项目 `<resources>` 里的文件，名字就是这里写的。`april lang document calc` 显示文档，`april lang list` 显示它的第一段。
 - **`tokens { ... }`** 词法（见下）。**`tokens base csharp;`** 是默认的：用 C# 的词法读代码，不是规则名字的 token 就是 C# 的 token（`name`、`number` 等）。
@@ -167,7 +168,7 @@ dialect Mini.Languages.Powers
 
 ## 限制 {#limits}
 
-- dialect 语言自己的词不能当名字：`import using dialect name alias target info doc tokens base csharp code operators over rule root flag left right prefix postfix`（规则和标签不能叫 `code` 或 `root`；`name`、`alias` 和 `flag` 可以是 token 和标签的名字，如 `n:name`）：模式里它们是关键字。
+- dialect 语言自己的词不能当名字：`import using dialect name alias target entry info doc tokens base csharp code operators over rule root flag left right prefix postfix`（规则和标签不能叫 `code` 或 `root`；`name`、`alias`、`flag` 和 `entry` 可以是 token 和标签的名字，如 `n:name`）：模式里它们是关键字。
 - 动作是到下一个不在文本（`"..."`）或字符（`'...'`）里的 `;` 为止的文本：括号里的 `;`（带函数体的 lambda）会结束它。少了 `;` 会让动作吞掉后面的行，错误在文件末尾报告（`expected "}"`）。`$"..."` 里的 `{...}` 里不能有引号。
 - 元素分组 `( a b )*` 和候选内部的选择不在语法里：用规则。
 - 根给出表达式的 C# 文本（像 `calc` 那样）；给出语句的语言以后再做。

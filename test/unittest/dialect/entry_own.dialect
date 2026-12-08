@@ -1,0 +1,23 @@
+import System;
+using System;
+
+// A language that has a lexicon of its own and an entry: `calc` of a file and of a block.
+dialect EntryOwn
+{
+    name "eo";
+
+    tokens
+    {
+        space skip = [ \t\r\n]+ ;
+        number = [0-9]+ ;
+    }
+
+    entry primary term;
+
+    rule term
+    {
+        "@@" n:number => n + "L" ;
+    }
+
+    root term ;
+}

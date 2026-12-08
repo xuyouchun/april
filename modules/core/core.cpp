@@ -5089,6 +5089,54 @@ namespace X_ROOT_NS::modules::core {
     typedef typename __general_type_like_base_t::method_list_t   __method_list_t;
     typedef typename __general_type_like_base_t::property_list_t __property_list_t;
 
+    // A list of items that stay where they are made (their addresses are kept: the items have their own buffers inside, svector_t, and cannot be
+    // moved). The first items are in the object, the others in a deque: the deque takes a block of 4 KB when it has the first item, and a method
+    // analyzer is made for each call of a method, most of them have one list only.
+    template<typename _t, size_t _inside_size>
+    class __stable_list_t
+    {
+    public:
+        __stable_list_t() = default;
+        __stable_list_t(const __stable_list_t &) = delete;
+        __stable_list_t & operator = (const __stable_list_t &) = delete;
+
+        ~__stable_list_t()
+        {
+            for (size_t index = 0; index < __inside_count; index++)
+                __inside_at(index)->~_t();
+        }
+
+        bool empty() const { return __inside_count == 0; }
+        size_t size() const { return __inside_count + __others.size(); }
+
+        _t & operator [] (size_t index)
+        {
+            return index < _inside_size? *__inside_at(index) : __others[index - _inside_size];
+        }
+
+        _t & back() { return (*this)[size() - 1]; }
+
+        void emplace_back()
+        {
+            if (__inside_count < _inside_size)
+            {
+                new ((void *)__inside_at(__inside_count)) _t();
+                __inside_count++;
+            }
+            else
+            {
+                __others.emplace_back();
+            }
+        }
+
+    private:
+        alignas(_t) unsigned char __inside[_inside_size * sizeof(_t)];
+        size_t __inside_count = 0;
+        std::deque<_t> __others;
+
+        _t * __inside_at(size_t index) { return reinterpret_cast<_t *>(__inside) + index; }
+    };
+
     // Method analyzer.
     class __method_analyzer_t
     {
@@ -5209,7 +5257,7 @@ namespace X_ROOT_NS::modules::core {
 
         // The types of the generic arguments that each method determined. A deque: the lists have their items inside (svector_t), so they cannot
         // be moved when the container grows (a method group of more than 8 generic methods crashed with a vector that moved them bytewise).
-        std::deque<arg_types_t> __arg_types_list;
+        __stable_list_t<arg_types_t, 2> __arg_types_list;
 
         // Returns the number that tells which of two methods takes the arguments better: positive when the first, negative when the
         // second, 0 when it cannot be told. A param that is the type of its argument is better than one that is not; a param that converts
@@ -9841,14 +9889,33 @@ namespace X_ROOT_NS::modules::core {
 
     //-------- ---------- ---------- ---------- ----------
 
+    // Returns the expression as a variable expression, or nullptr.
+    variable_expression_t * as_variable_expression(expression_t * exp)
+    {
+        if (exp == nullptr)
+            return nullptr;
+
+        switch (exp->this_family())
+        {
+            case expression_family_t::name:
+                return static_cast<name_expression_t *>(exp);
+
+            case expression_family_t::index:
+                return static_cast<index_expression_t *>(exp);
+
+            default:
+                return nullptr;
+        }
+    }
+
     // Converts an expression to a variable.
     // Returns nullptr if it is not a variable expression.
     variable_t * to_variable(expression_t * exp)
     {
         if (exp == nullptr)
             return nullptr;
-            
-        variable_expression_t * var_exp = as<variable_expression_t *>(exp);
+
+        variable_expression_t * var_exp = as_variable_expression(exp);
         if (var_exp == nullptr || !var_exp->is_variable_expression())
             return nullptr;
 

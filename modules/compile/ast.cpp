@@ -1,5 +1,6 @@
 
 #include <compile.h>
+#include <unordered_set>
 
 namespace X_ROOT_NS::modules::compile {
 
@@ -11657,18 +11658,50 @@ namespace X_ROOT_NS::modules::compile {
         return false;
     }
 
-    // Collects the expressions of an expression and those below it.
-    static void __collect_sub_expressions(expression_t * expression,
-                                          std::vector<expression_t *> & expressions)
+    // The list that expressions are collected into: an expression is in it once. Whether one is in is asked for each of them, so a long list
+    // (a method with thousands of expressions: the table of a static constructor) is also kept in a set, or the collect would take the time of the
+    // square of its length.
+    class __collected_expressions_t
     {
-        if (expression == nullptr
-                || std::find(expressions.begin(), expressions.end(), expression)
-                                                                != expressions.end())
+    public:
+        explicit __collected_expressions_t(std::vector<expression_t *> & list) : __list(list) { }
+
+        // Adds the expression if it is not in the list: returns whether it was added.
+        bool add(expression_t * expression)
         {
-            return;
+            if (!__use_set)
+            {
+                if (__list.size() < 128)
+                {
+                    if (std::find(__list.begin(), __list.end(), expression) != __list.end())
+                        return false;
+
+                    __list.push_back(expression);
+                    return true;
+                }
+
+                __set.insert(__list.begin(), __list.end());
+                __use_set = true;
+            }
+
+            if (!__set.insert(expression).second)
+                return false;
+
+            __list.push_back(expression);
+            return true;
         }
 
-        expressions.push_back(expression);
+    private:
+        std::vector<expression_t *> & __list;
+        std::unordered_set<expression_t *> __set;
+        bool __use_set = false;
+    };
+
+    // Collects the expressions of an expression and those below it.
+    static void __collect_sub_expressions(expression_t * expression, __collected_expressions_t & expressions)
+    {
+        if (expression == nullptr || !expressions.add(expression))
+            return;
 
         for (size_t index = 0, count = expression->expression_count(); index < count; index++)
         {
@@ -11680,10 +11713,8 @@ namespace X_ROOT_NS::modules::compile {
             __collect_sub_expressions(((function_expression_t *)expression)->namex, expressions);
     }
 
-    // Collects the expressions of a node and its children. The expressions of the lambdas that
-    // are in it are collected too, if deep is true, or the lambdas only.
-    static void __collect_expressions(ast_node_t * node, std::vector<expression_t *> & expressions,
-                                                                         bool deep)
+    // Collects the expressions of a node and its children into a collection.
+    static void __collect_expressions(ast_node_t * node, __collected_expressions_t & expressions, bool deep)
     {
         if (node == nullptr)
             return;
@@ -11698,6 +11729,15 @@ namespace X_ROOT_NS::modules::compile {
         {
             __collect_expressions(node->child_at(index), expressions, deep);
         }
+    }
+
+    // Collects the expressions of a node and its children. The expressions of the lambdas that
+    // are in it are collected too, if deep is true, or the lambdas only.
+    static void __collect_expressions(ast_node_t * node, std::vector<expression_t *> & expressions,
+                                                                         bool deep)
+    {
+        __collected_expressions_t collected(expressions);
+        __collect_expressions(node, collected, deep);
     }
 
     // Returns the type name of a local variable or a param.

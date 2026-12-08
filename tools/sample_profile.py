@@ -18,11 +18,13 @@ import collections
 import ctypes
 import ctypes.wintypes as wt
 import os
+import re
 import struct
 import subprocess
 import time
 
 NM = r"C:\msys64\clang64\bin\llvm-nm.exe"
+OBJDUMP = r"C:\msys64\clang64\bin\llvm-objdump.exe"
 
 k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 psapi = ctypes.WinDLL("psapi", use_last_error=True)
@@ -102,6 +104,22 @@ class Symbols:
         self.starts, self.names = [], []
         self.sections, self.data = [], b""
 
+        if self.system:
+            # The code of the system has no symbols, but the names that it exports tell the neighbourhood of an address (the nearest name before it).
+            out = subprocess.run([OBJDUMP, "-p", path], capture_output=True, text=True, errors="replace").stdout
+            items, listing = [], False
+            for line in out.splitlines():
+                if line.startswith("Export Table"):
+                    listing = True
+                elif listing:
+                    parts = line.split()
+                    if len(parts) == 3 and parts[1].startswith("0x"):
+                        items.append((int(parts[1], 16), parts[2]))
+
+            items.sort()
+            self.starts = [a for a, _ in items]
+            self.names = [n for _, n in items]
+
         if not self.system:
             with open(path, "rb") as f:
                 self.data = f.read()
@@ -171,7 +189,8 @@ class Symbols:
 
     def find(self, rva):
         if self.system:
-            return "[" + self.name + "]"
+            k = bisect.bisect_right(self.starts, rva) - 1
+            return "[" + self.name + "] " + self.names[k] if k >= 0 else "[" + self.name + "]"
 
         k = bisect.bisect_right(self.starts, rva) - 1
         return self.names[k] if k >= 0 else self.name + "+0x%x" % rva
@@ -284,6 +303,9 @@ def main():
     parser.add_argument("--to", dest="stop", type=float, default=1e9, help="only the samples before this time")
     parser.add_argument("--depth", type=int, default=256, help="qwords of the stack that are read")
     parser.add_argument("--all-threads", action="store_true", help="the report is of all the threads, not of the one that works the most")
+    parser.add_argument("--callers", action="append", default=[], metavar="REGEX",
+                        help="also report who calls the functions whose name matches (the first function above them that does not match): for the calls of "
+                             "a library that is everywhere, `__dynamic_cast|__cxxabiv1`, or `operator new`")
     parser.add_argument("command", nargs=argparse.REMAINDER)
     options = parser.parse_args()
 
@@ -365,6 +387,23 @@ def main():
     print("\non the stack, with the callees (a guide, see the top of the file):")
     for name, count in inclusive.most_common(options.top):
         print("  %5.1f%%  %s" % (count * 100.0 / total, name[:170]))
+
+    for pattern in options.callers:
+        regex = re.compile(pattern)
+        callers = collections.Counter()
+        for s in per_run:
+            frames = [name_of(s.rip)] + [name_of(where) for where in s.stack]
+            inside = False
+            for name, symbols in frames:
+                if regex.search(name) is not None:
+                    inside = True
+                elif inside and symbols is not None and not symbols.system:
+                    callers[name] += 1
+                    break
+
+        print("\ncallers of the functions that match %r (the samples that were in them, or below them):" % pattern)
+        for name, count in callers.most_common(options.top):
+            print("  %5.1f%%  %s" % (count * 100.0 / total, name[:170]))
 
 
 if __name__ == "__main__":

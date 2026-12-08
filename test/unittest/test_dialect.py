@@ -67,6 +67,41 @@ class TestDialect:
         assert re.search(r'warning AP4030: the word is long\s+\S*warn_ctx\.cs:9:', output), output
 
 
+class TestDialectEntries:
+    """`entry kind rule;` says where the code of the language starts in a file that has it (`using language x;`, docs/merged-languages-phase5.md): the rule is added
+    to the public rule of the common patterns."""
+
+    @staticmethod
+    def _build(tmp_path, name):
+        code, output = _april('build', name + '.dialect', '-o', str(tmp_path))
+        assert code == 0, output
+        return str(tmp_path / (name + '.apl'))
+
+    def test_the_code_of_the_language_is_in_a_file(self, tmp_path):
+        # primary (a rule of two alternatives), statement, member of a class and type name.
+        library = self._build(tmp_path, 'entries')
+        code, output = _april('run', '--interpret', 'entries_use.ap', library)
+        assert code == 0, output
+        assert output.split() == ['-4', '40', 'say', '4', '7', '5'], output
+
+    def test_the_language_is_still_in_a_block(self, tmp_path):
+        library = self._build(tmp_path, 'entries')
+        code, output = _april('run', '--interpret', 'entries_block.cs', library)
+        assert code == 0, output
+        assert output.split() == ['-4'], output
+
+    def test_a_language_that_has_a_lexicon_of_its_own(self, tmp_path):
+        # In a file the code has the tokens of the language, in a block the entry has no use.
+        library = self._build(tmp_path, 'entry_own')
+        code, output = _april('run', '--interpret', 'entry_own_use.ap', library)
+        assert code == 0, output
+        assert output.split() == ['42'], output
+
+        code, output = _april('run', '--interpret', 'entry_own_block.cs', library)
+        assert code == 0, output
+        assert output.split() == ['5'], output
+
+
 class TestDialectErrors:
     """The errors of a .dialect file are told with their places in the file."""
 
@@ -80,6 +115,9 @@ class TestDialectErrors:
         ('bad_language_name',   'the name must be lowercase letters',                       3, 10),
         ('bad_target',          'target "java" is not supported yet: only csharp',          4, 12),
         ('bad_target_twice',    'target is told twice',                                     5, 5),
+        ('bad_entry_kind',      '"thing" is not a kind of code that an entry can be',       4, 11),
+        ('bad_entry_rule',      '"nothing" is not a rule',                                  4, 19),
+        ('bad_entry_twice',     'the entry is told twice',                                  5, 11),
     ])
     def test_error(self, file, message, line, column, tmp_path):
         code, output = _april('build', file + '.dialect', '-o', str(tmp_path))

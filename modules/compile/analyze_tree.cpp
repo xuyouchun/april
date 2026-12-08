@@ -160,12 +160,9 @@ namespace X_ROOT_NS::modules::compile {
         __stack_node_t * p = s->parent;
         uint64_t parent_identity = p != nullptr? (uint64_t)(*p)->merge_identity : 0;
 
-        auto key = std::make_tuple((const void *)(*s)->current, (const void *)(*s)->node, parent_identity);
-        auto it = __identities.find(key);
-        if (it == __identities.end())
-            it = __identities.emplace(key, (uint64_t)__identities.size() + 1).first;
-
-        (*s)->merge_identity = (__merge_identity_t)it->second;
+        (*s)->merge_identity = (__merge_identity_t)__identities.number_of(
+            (const void *)(*s)->current, (const void *)(*s)->node, parent_identity
+        );
     }
 
     ////////// ////////// ////////// ////////// //////////
@@ -3668,6 +3665,45 @@ namespace X_ROOT_NS::modules::compile {
             if ((v2) < (v1)) return false;                                              \
         } while (0)
 
+    // Returns where two lists of actions are the same list (the first action that both have), or null when they have nothing in common. The lists are
+    // walked together, a step of each at a time, and the actions that were passed are marked: the first action of a list that the other list has marked is
+    // the place. The time is the length of what is not common (the lists have thousands of actions in a code with a long array, and the common part is
+    // almost all of them).
+    static __stack_node_action_t * __common_tail(__stack_node_action_t * action1, __stack_node_action_t * action2)
+    {
+        if (action1 == action2)
+            return action1;
+
+        // The marks are of this thread: the actions are of the analysis that it is doing.
+        static thread_local uint64_t stamp = 0;
+        stamp += 2;
+
+        const uint64_t mark1 = stamp, mark2 = stamp + 1;
+
+        while (action1 != nullptr || action2 != nullptr)
+        {
+            if (action1 != nullptr)
+            {
+                if (action1->mark == mark2)
+                    return action1;
+
+                action1->mark = mark1;
+                action1 = action1->next;
+            }
+
+            if (action2 != nullptr)
+            {
+                if (action2->mark == mark1)
+                    return action2;
+
+                action2->mark = mark2;
+                action2 = action2->next;
+            }
+        }
+
+        return nullptr;
+    }
+
     // The raise actions of two leaves, newest first, without those that the two have in common. A leaf takes the list of actions of the stack node
     // that it grows from, and puts its own actions before them: the lists of leaves that come from the same place are the same objects at their ends
     // (the old actions), and these are equal in any comparison of the two leaves. A comparison goes only over the actions that differ (the lists of a
@@ -3682,31 +3718,18 @@ namespace X_ROOT_NS::modules::compile {
         typedef __stack_node_raise_matched_event_action_t action_t;
 
         __stack_node_action_t * action1 = (*leaf1)->action, * action2 = (*leaf2)->action;
-
-        size_t length1 = 0, length2 = 0;
-        for (__stack_node_action_t * a = action1; a != nullptr; a = a->next)
-            length1++;
-
-        for (__stack_node_action_t * a = action2; a != nullptr; a = a->next)
-            length2++;
+        __stack_node_action_t * tail = __common_tail(action1, action2);
 
         auto take = [](__stack_node_action_t * action, al::svector_t<action_t *, n> & own) {
             if (action->action_type() == __stack_node_action_type_t::raise_matched_event)
                 own.push_back((action_t *)action);
         };
 
-        // The lists are made equal in length, then they go on together until they are the same object: that is where the old actions are.
-        for (; length1 > length2; length1--, action1 = action1->next)
+        for (; action1 != tail; action1 = action1->next)
             take(action1, own1);
 
-        for (; length2 > length1; length2--, action2 = action2->next)
+        for (; action2 != tail; action2 = action2->next)
             take(action2, own2);
-
-        for (; action1 != action2; action1 = action1->next, action2 = action2->next)
-        {
-            take(action1, own1);
-            take(action2, own2);
-        }
     }
 
     // Compares the languages of two leaves at the first rule that they do not share: the rules that the leaves matched are listed from the first one, and the
@@ -3874,14 +3897,17 @@ namespace X_ROOT_NS::modules::compile {
     {
         bool found = false;
 
-        for (__stack_node_action_t * a = (*kept)->action; a != nullptr; a = a->next)
+        // A leaf chooses a lane of a fork once: what the two leaves have in common (the end of the lists) cannot tell them apart.
+        __stack_node_action_t * tail = __common_tail((*kept)->action, (*removed)->action);
+
+        for (__stack_node_action_t * a = (*kept)->action; a != tail; a = a->next)
         {
             if (a->action_type() != __stack_node_action_type_t::fork_choice)
                 continue;
 
             auto * choice = (__stack_node_fork_choice_action_t *)a;
 
-            for (__stack_node_action_t * b = (*removed)->action; b != nullptr; b = b->next)
+            for (__stack_node_action_t * b = (*removed)->action; b != tail; b = b->next)
             {
                 if (b->action_type() != __stack_node_action_type_t::fork_choice)
                     continue;
@@ -3921,22 +3947,25 @@ namespace X_ROOT_NS::modules::compile {
         if (!__leaf_tie_by_serial)
             return;
 
-        al::svector_t<__action_t *, 8> actions1, actions2;
-        __list_match_actions(kept, std::back_inserter(actions1));
-        __list_match_actions(removed, std::back_inserter(actions2));
+        // The actions that the two leaves have in common are equal: only the others are compared (the lists have the same length when these have).
+        al::svector_t<__action_t *, 32> own1, own2;
+        __list_own_actions(kept, removed, own1, own2);
 
-        bool same = actions1.size() == actions2.size();
-        for (size_t index = 0; same && index < actions1.size(); index++)
-            same = actions1[index]->equals(*actions2[index]);
+        bool same = own1.size() == own2.size();
+        for (size_t index = 0; same && index < own1.size(); index++)
+            same = own1.begin()[index]->equals(*own2.begin()[index]);
 
         if (!same)
         {
             if (!ambiguity.empty())
                 return;
 
+            // The first rule of each leaf (the oldest one).
+            __action_t * first1 = __leaf_first_action(kept), * first2 = __leaf_first_action(removed);
+
             ambiguity = _F(_T("%1% or %2%"),
-                actions1.empty()? string_t(_T("(none)")) : _str(actions1[actions1.size() - 1]),
-                actions2.empty()? string_t(_T("(none)")) : _str(actions2[actions2.size() - 1])
+                first1 == nullptr? string_t(_T("(none)")) : _str(first1),
+                first2 == nullptr? string_t(_T("(none)")) : _str(first2)
             );
         }
     }

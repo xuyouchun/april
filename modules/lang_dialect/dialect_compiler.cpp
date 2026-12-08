@@ -257,6 +257,17 @@ namespace X_ROOT_NS::modules::lang_dialect {
             bool                            __has_flag = false;
             size_t                          __first_offset = 0;
 
+            // entry primary expr; : a rule that is added to a public rule of the common patterns (where the language starts in a file).
+            struct entry_t
+            {
+                string_t    kind;
+                string_t    rule;
+                size_t      kind_offset = 0;
+                size_t      rule_offset = 0;
+            };
+
+            std::vector<entry_t>            __entries;
+
             // The result of the checks.
             std::map<string_t, int>         __kinds;            // The names: 1 rule, 2 operators, 3 token.
             std::set<string_t>              __token_names;
@@ -564,6 +575,19 @@ namespace X_ROOT_NS::modules::lang_dialect {
                     // The actions make C# now; the other languages are for the nodes that the compiler will read (docs/merged-languages.md).
                     if (els.size() >= 2 && els[1].text != _T("csharp"))
                         __error(els[1].offset, _T("target \"") + els[1].text + _T("\" is not supported yet: only csharp"));
+                }
+                else if (node.rule == _T("entry_def"))
+                {
+                    if (els.size() >= 3)
+                    {
+                        entry_t entry;
+                        entry.kind = els[1].text;
+                        entry.kind_offset = els[1].offset;
+                        entry.rule = els[2].text;
+                        entry.rule_offset = els[2].offset;
+
+                        __entries.push_back(entry);
+                    }
                 }
                 else if (node.rule == _T("alias_def"))
                 {
@@ -988,11 +1012,40 @@ namespace X_ROOT_NS::modules::lang_dialect {
                     }
                 }
 
+                // The entries: the kinds of code that a file can have of the language, and the rules that start them.
+                std::set<string_t> entry_pairs;
+                for (const entry_t & e : __entries)
+                {
+                    if (!__is_entry_kind(e.kind))
+                        __error(e.kind_offset, _T("\"") + e.kind + _T("\" is not a kind of code that an entry can be: primary, operand, statement, member, declaration, namespace_item, type_name"));
+
+                    auto it = __kinds.find(e.rule);
+                    if (it == __kinds.end() || it->second == 3)
+                        __error(e.rule_offset, _T("\"") + e.rule + _T("\" is not a rule"));
+
+                    if (!entry_pairs.insert(e.kind + _T(" ") + e.rule).second)
+                        __error(e.kind_offset, _T("the entry is told twice"));
+                }
+
                 if (__has_root)
                     __check_alt(__root);
 
                 if (__has_flag)
                     __check_alt(__flag);
+            }
+
+            // Is it a kind of code that the entries of a language can be?
+            static bool __is_entry_kind(const string_t & kind)
+            {
+                static const char_t * const kinds[] = { _T("primary"), _T("operand"), _T("statement"), _T("member"), _T("declaration"), _T("namespace_item"), _T("type_name") };
+
+                for (const char_t * k : kinds)
+                {
+                    if (kind == k)
+                        return true;
+                }
+
+                return false;
             }
 
             //-------- ---------- ---------- ---------- ----------
@@ -1471,6 +1524,10 @@ namespace X_ROOT_NS::modules::lang_dialect {
                 // The root: it has the rule of the empty name.
                 size_t root_id = __alt_method(__root);
 
+                // The entries: `$+kind: $rule ;`, the rule is added to the public rule of the common patterns.
+                for (const entry_t & e : __entries)
+                    __pattern.push_back(_T("$+") + e.kind + _T(": $") + e.rule + _T(" ;"));
+
                 // The code of a flag (``x code) is an alternative of the root, that starts with the token of the flag: the rule that has it is a branch of its own.
                 if (__has_flag)
                 {
@@ -1544,6 +1601,10 @@ namespace X_ROOT_NS::modules::lang_dialect {
                 string_t flag_branch;
                 if (__has_flag)
                     flag_branch = string_t(_T("    if (IsNode(__r, 0, \"")) + FLAG_RULE + _T("\")) return __Eval(__r.Node(0));\n");
+
+                // The code of an entry (a file that has the language): the root of the tree is made by the compiler (the rule `@entry`), its node is the rule.
+                if (!__entries.empty())
+                    flag_branch += _T("    if (__r.Is(\"@entry\")) return __Eval(__r.Node(0));\n");
 
                 tail += string_t(_T("public override System.String Translate(System.Compiler.Languages.ParseTree tree, System.Compiler.Languages.LanguageContext context)\n{\n    "))
                     + T_NODE + _T(" __r = tree.Root;\n") + flag_branch + _T("    return __Alt") + __num(root_id) + _T("(__r);\n}\n");

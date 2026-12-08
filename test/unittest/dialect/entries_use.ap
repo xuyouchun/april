@@ -1,0 +1,23 @@
+import System;
+
+using System;
+using language entries;
+
+class Program
+{
+    ^seven;
+
+    static ^^^ Big(Int32 x) { return x; }
+
+    [EntryPoint]
+    public static void Main()
+    {
+        Int32 a = 4;
+        Int32 b = ^a;
+        Console.WriteLine(b);
+        Console.WriteLine(^(a));
+        ^^a;
+        Console.WriteLine(seven());
+        Console.WriteLine(Big(a) + 1);
+    }
+}

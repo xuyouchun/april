@@ -143,7 +143,7 @@ namespace X_ROOT_NS::modules::compile {
 
         if (family == expression_family_t::name || family == expression_family_t::index)
         {
-            variable_expression_t * var_exp = as<variable_expression_t *>(exp);
+            variable_expression_t * var_exp = as_variable_expression(exp);
             variable_t * variable = var_exp != nullptr && var_exp->is_variable_expression()? var_exp->get_variable() : nullptr;
             if (variable == nullptr)
                 return false;
@@ -189,7 +189,7 @@ namespace X_ROOT_NS::modules::compile {
                 return __is_property_name(exp);
 
             case expression_family_t::index: {
-                variable_expression_t * var_exp = as<variable_expression_t *>(exp);
+                variable_expression_t * var_exp = as_variable_expression(exp);
                 variable_t * variable = var_exp != nullptr? var_exp->get_variable() : nullptr;
                 return variable != nullptr && variable->this_type() == variable_type_t::property_index;
             }
@@ -1844,7 +1844,7 @@ namespace X_ROOT_NS::modules::compile {
     // Picks variable.
     static variable_t * __pick_var(expression_t * exp)
     {
-        variable_expression_t * var_exp = as<variable_expression_t *>(exp);
+        variable_expression_t * var_exp = as_variable_expression(exp);
         if (var_exp == nullptr || !var_exp->is_variable_expression())
             __Failed("assign left expression should be a variable/index: found '%1%'", exp);
 
@@ -3655,7 +3655,7 @@ namespace X_ROOT_NS::modules::compile {
         expression_t * r_exp = __is_member_expression(exp1)?
                                     ((binary_expression_t *)exp1)->exp2() : exp1;
 
-        variable_expression_t * var_exp = as<variable_expression_t *>(r_exp);
+        variable_expression_t * var_exp = as_variable_expression(r_exp);
         if (var_exp == nullptr || !var_exp->is_variable_expression())
             return nullptr;
 

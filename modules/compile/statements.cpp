@@ -427,7 +427,7 @@ namespace X_ROOT_NS::modules::compile {
         if (exp == nullptr)
             return nullptr;
 
-        variable_expression_t * var_exp = as<variable_expression_t *>(exp);
+        variable_expression_t * var_exp = as_variable_expression(exp);
         if (var_exp == nullptr)
             return nullptr;
 

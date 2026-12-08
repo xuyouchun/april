@@ -248,10 +248,6 @@ namespace X_ROOT_NS::modules::compile {
         // Constructors
         analyze_stack_context_t(memory_t * memory, lang_t * lang)
             : memory(memory), lang(lang), __service_helper(lang)
-            , __token_properties(std::bind(&__h_t::get_token_property, &__service_helper, _1))
-            , __operator_properties(std::bind(&__self_t::__get_operator_property, this, _1))
-            , __expression_box_properties(std::bind(&__h_t::get_expression_box_property,
-                                                                             &__service_helper, _1))
         {
             _A(lang != nullptr);
         }
@@ -317,25 +313,25 @@ namespace X_ROOT_NS::modules::compile {
         // Returns token property by token value.
         const token_property_t * get_token_property(token_value_t value)
         {
-            return __check_ret(__token_properties[value],
-                __e_t::unknown_token_property, value
-            );
+            return __check_ret(__token_properties.get(value, [this](token_value_t v) {
+                return __service_helper.get_token_property(v);
+            }), __e_t::unknown_token_property, value);
         }
 
         // Returns operator property by token value.
         const operator_property_t * get_operator_property(token_value_t value)
         {
-            return __check_ret(__operator_properties[value],
-                __e_t::unknown_operator_property, value
-            );
+            return __check_ret(__operator_properties.get(value, [this](token_value_t v) {
+                return __get_operator_property(v);
+            }), __e_t::unknown_operator_property, value);
         }
 
         // Returns expression box property by token value.
         const expression_box_property_t * get_expression_box_property(token_value_t value)
         {
-            return __check_ret(__expression_box_properties[value],
-                __e_t::unknown_expression_property, value
-            );
+            return __check_ret(__expression_box_properties.get(value, [this](token_value_t v) {
+                return __service_helper.get_expression_box_property(v);
+            }), __e_t::unknown_expression_property, value);
         }
 
         // Builds expression with context and arguments.
@@ -349,7 +345,26 @@ namespace X_ROOT_NS::modules::compile {
         lang_token_property_service_t * __token_property_service = nullptr;
         lang_operator_property_service_t * __operator_property_service = nullptr;
 
-        template<typename _value_t> using __cache_t = al::auto_cache_t<token_value_t, _value_t>;
+        // The properties that were asked for: a value takes the place that its number tells (one that is in the place of another is asked from the
+        // service again). Each expression that is analyzed has a context of its own, and the caches that were made of maps and std::function took
+        // more allocations than the work of the expression.
+        template<typename _value_t> struct __cache_t
+        {
+            struct __slot_t { token_value_t key = -1; _value_t value = nullptr; };
+            __slot_t slots[64];
+
+            template<typename _f_t> _value_t get(token_value_t key, _f_t && f)
+            {
+                __slot_t & slot = slots[(unsigned)key & 63];
+                if (slot.key != key || slot.value == nullptr)
+                {
+                    slot.value = f(key);
+                    slot.key = key;
+                }
+
+                return slot.value;
+            }
+        };
 
         __cache_t<const token_property_t *> __token_properties;
         __cache_t<const operator_property_t *> __operator_properties;
@@ -455,7 +470,7 @@ namespace X_ROOT_NS::modules::compile {
 
         // Stack.
         template<typename _t>
-        struct __stack_t : public std::stack<_t>
+        struct __stack_t : public std::stack<_t, std::vector<_t>>
         {
             _t pop_back()
             {

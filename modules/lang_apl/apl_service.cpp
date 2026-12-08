@@ -672,6 +672,11 @@ namespace X_ROOT_NS::modules::lang_apl {
         if (__data->info.public_rules && __data->lexicon->is_base())
             return apl_pattern_without_root(__super_t::get_analyze_pattern(context)) + _T("\n%language ") + __data->def.name + _T("\n") + __data->def.pattern;
 
+        // A language that has a lexicon of its own is read with its own rules alone in a block: the public rules are those of a file, where the language
+        // is a member (merge_analyze_pattern), and the entries (`$+primary: ...`) have no use here.
+        if (__data->info.public_rules)
+            return apl_pattern_without_extensions(__data->def.pattern);
+
         return __data->def.pattern;
     }
 
@@ -796,7 +801,7 @@ namespace X_ROOT_NS::modules::lang_apl {
                 record.kind = __data->info.entries.at(rule);
 
                 // The tree that the language gets has the entry as its root node.
-                auto * root = context.compile_context.new_obj<apl_ast_node_t>(context, (ast_value_t)0, string_t());
+                auto * root = context.compile_context.new_obj<apl_ast_node_t>(context, (ast_value_t)0, string_t(_T("@entry")));
                 apl_ast_node_t::element_t element;
                 element.node = node;
                 root->elements.push_back(element);

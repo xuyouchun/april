@@ -2383,7 +2383,6 @@ namespace X_ROOT_NS::modules::compile {
         // Constructor.
         lang_service_helper_t(lang_t * lang)
             : lang(lang)
-            , __service_map(std::bind(&lang_t::get_service, lang, std::placeholders::_1))
         {
             _A(lang != nullptr);
         }
@@ -2394,7 +2393,7 @@ namespace X_ROOT_NS::modules::compile {
         template<typename _lang_service_t> _lang_service_t * get_service()
         {
             lang_service_type_t service_type = _lang_service_t::service_type;
-            return (_lang_service_t *)__service_map[service_type];
+            return (_lang_service_t *)__service_of(service_type);
         }
 
         // Returns language service, raise exceptions if not exists.
@@ -2452,7 +2451,26 @@ namespace X_ROOT_NS::modules::compile {
             const code_unit_t * cu);
 
     private:
-        al::auto_cache_t<lang_service_type_t, lang_service_t *> __service_map;
+        // The services that were asked for: the helper is made in many places (for each expression that is analyzed), a map and a std::function
+        // in each of them were the most of the allocations.
+        lang_service_t * __service_of(lang_service_type_t service_type)
+        {
+            size_t index = (size_t)service_type;
+            if (index >= __services_size)
+                return lang->get_service(service_type);
+
+            if ((__services_known & ((uint32_t)1 << index)) == 0)
+            {
+                __services[index] = lang->get_service(service_type);
+                __services_known |= (uint32_t)1 << index;
+            }
+
+            return __services[index];
+        }
+
+        static const size_t __services_size = 16;
+        lang_service_t * __services[__services_size] = { nullptr };
+        uint32_t __services_known = 0;
     };
 
     ////////// ////////// ////////// ////////// //////////

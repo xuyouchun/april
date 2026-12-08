@@ -1,0 +1,39 @@
+import System;
+using System;
+
+// A language that is a member of a file (`using language entries;`): `entry` says where its code starts in the code of C# (docs/merged-languages-phase5.md).
+// Its forms are not ones that cs has: `^ name` is an expression, `^ ^ name ;` is a statement, `^ name ;` in a class is a member.
+dialect Entries.Lang
+{
+    name "entries";
+    alias "en";
+
+    entry primary neg;
+    entry statement say;
+    entry member getter;
+    entry type_name wide;
+
+    // two alternatives: the entry is a rule that has branches.
+    rule neg
+    {
+        "^" n:name => "(-" + n + ")" ;
+        "^" "(" n:name ")" => "(" + n + " * 10)" ;
+    }
+
+    rule say
+    {
+        "^" "^" n:name ";" => "Console.WriteLine(\"say \" + " + n + ");" ;
+    }
+
+    rule getter
+    {
+        "^" n:name ";" => "public static Int32 " + n + "() { return 7; }" ;
+    }
+
+    rule wide
+    {
+        "^" "^" "^" => "Int64" ;
+    }
+
+    root neg ;
+}

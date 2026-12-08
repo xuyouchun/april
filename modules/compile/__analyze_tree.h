@@ -683,6 +683,9 @@ namespace X_ROOT_NS::modules::compile {
     public:
         __stack_node_action_t * next = nullptr;
 
+        // Set while two lists of actions are compared, to find where they are the same list (__common_tail): the stamp of the comparison.
+        uint64_t mark = 0;
+
         // Execute the action.
         virtual void execute() = 0;
 
@@ -1754,6 +1757,80 @@ namespace X_ROOT_NS::modules::compile {
 
     typedef std::vector<analyze_matched_item_t> analyze_matched_items_t;
 
+    // The numbers of the identities of the stacks (see analyze_context_t::__set_merge_identity): a table of the keys, a number is given to a key
+    // when it is first asked for (1, 2, 3, ...). A table of open addressing, made of one array: a std::map had a node (an allocation) for each
+    // identity, and the comparisons of the keys were slow.
+    class __identity_table_t
+    {
+    public:
+        // Returns the number of the key: a new number if it is new.
+        uint64_t number_of(const void * current, const void * node, uint64_t parent)
+        {
+            if ((__count + 1) * 2 > __slots.size())
+                __grow();
+
+            size_t mask = __slots.size() - 1;
+            for (size_t index = __hash(current, node, parent) & mask; ; index = (index + 1) & mask)
+            {
+                __slot_t & slot = __slots[index];
+                if (slot.number == 0)
+                {
+                    slot.current = current;
+                    slot.node = node;
+                    slot.parent = parent;
+                    slot.number = ++__count;
+
+                    return slot.number;
+                }
+
+                if (slot.current == current && slot.node == node && slot.parent == parent)
+                    return slot.number;
+            }
+        }
+
+    private:
+        struct __slot_t
+        {
+            const void * current = nullptr;
+            const void * node = nullptr;
+            uint64_t parent = 0;
+            uint64_t number = 0;            // 0: the slot is free.
+        };
+
+        std::vector<__slot_t> __slots;
+        uint64_t __count = 0;
+
+        static size_t __hash(const void * current, const void * node, uint64_t parent)
+        {
+            uint64_t h = (uint64_t)(uintptr_t)current * 0x9E3779B97F4A7C15ULL;
+            h = (h ^ (h >> 29)) + (uint64_t)(uintptr_t)node * 0xBF58476D1CE4E5B9ULL;
+            h = (h ^ (h >> 31)) + parent * 0x94D049BB133111EBULL;
+            h ^= h >> 32;
+
+            return (size_t)h;
+        }
+
+        void __grow()
+        {
+            std::vector<__slot_t> old;
+            old.swap(__slots);
+            __slots.resize(old.empty()? 64 : old.size() * 2);
+
+            size_t mask = __slots.size() - 1;
+            for (const __slot_t & slot : old)
+            {
+                if (slot.number == 0)
+                    continue;
+
+                size_t index = __hash(slot.current, slot.node, slot.parent) & mask;
+                while (__slots[index].number != 0)
+                    index = (index + 1) & mask;
+
+                __slots[index] = slot;
+            }
+        }
+    };
+
     // Context for analyze.
     class analyze_context_t : public object_t
     {
@@ -1856,7 +1933,7 @@ namespace X_ROOT_NS::modules::compile {
         // The identities of the stacks: two stack nodes that have the same path node, the same node and the same parent are the same
         // identity (they are merged). The numbers are given in the order that the identities are asked for, so they are the same in
         // every run (the addresses are not).
-        std::map<std::tuple<const void *, const void *, uint64_t>, uint64_t> __identities;
+        __identity_table_t __identities;
         void __set_merge_identity(__stack_node_t * s);
 
         // Checks whether two leaves, one is removed, are two ways to match the elements.

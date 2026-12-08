@@ -7758,6 +7758,10 @@ namespace X_ROOT_NS::modules::core {
         virtual const string_t to_string() const = 0;
     };
 
+    // Returns the expression as a variable expression (a name, an index), or null. It is asked for each expression of the code, so the family
+    // is read (a dynamic_cast to an interface is slow).
+    variable_expression_t * as_variable_expression(expression_t * exp);
+
     // Returns the variable of the expression.
     variable_t * to_variable(expression_t * exp);
 

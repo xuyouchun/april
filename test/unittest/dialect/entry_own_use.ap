@@ -1,0 +1,14 @@
+import System;
+
+using System;
+using language eo;
+
+class Program
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        Int64 a = @@ 40;
+        Console.WriteLine(a + 2);
+    }
+}

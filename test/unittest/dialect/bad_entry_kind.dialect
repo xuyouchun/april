@@ -1,0 +1,10 @@
+dialect Bad
+{
+    name "bad";
+    entry thing r;
+    rule r
+    {
+        "^" n:name => n ;
+    }
+    root r ;
+}
