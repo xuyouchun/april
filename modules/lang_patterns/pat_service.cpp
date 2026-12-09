@@ -74,7 +74,7 @@ namespace X_ROOT_NS::modules::lang_patterns {
     ast_node_t * patterns_lang_service_t::build_ast(ast_context_t & context, lang_ast_build_args_t & args)
     {
         if (__branches.contains(args.node_value))
-            return build_patterns_ast(context, args);
+            return build_patterns_ast(context, args, (patterns_branch_t)__branches.code(args.node_value));
 
         return __super_t::build_ast(context, args);
     }

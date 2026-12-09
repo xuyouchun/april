@@ -18,8 +18,15 @@ $pat_value: `-? $constant ;
 # A comparison: > 5, <= -1.
 $pat_relation: (`> | `< | >= | <=) $pat_value ;
 
-# What a pattern is made of: a group, a comparison, a constant, a type (with a name or without it).
-$pat_primary: \( $pat_or \) | $pat_relation | $pat_value | $type_pattern ;
+# A member in a property pattern: Length: > 3 , Name.Length: 2 (the path of members, then the pattern of the value).
+$pat_member: name (. name)* \: $pat_or ;
+
+# A property pattern: { Length: > 3, Name: not null } , with a type before it (the type of the value) and a name after it (a variable that has the value).
+# The type is $type_pattern, the builder takes it as a type only: `T name {` is not a pattern.
+$pat_props: $type_pattern? { ($pat_member (, $pat_member)* ,?)? } name? ;
+
+# What a pattern is made of: a group, a comparison, a constant, a property pattern, a type (with a name or without it).
+$pat_primary: \( $pat_or \) | $pat_relation | $pat_value | $pat_props | $type_pattern ;
 
 $pat_not: not* $pat_primary ;
 
@@ -30,9 +37,26 @@ $pat_or: $pat_and (or $pat_and)* ;
 # The pattern of is: the forms that cs has (T, T name alone) are not here, they are written by the grammar of cs. The tokens of all of it are the elements
 # of one node: the builder reads them (not binds before and, and before or).
 $pat_top:
-      (\( $pat_or \) | $pat_relation | $pat_value | not+ $pat_primary) ((and | or) $pat_not)*
+      (\( $pat_or \) | $pat_relation | $pat_value | $pat_props | not+ $pat_primary) ((and | or) $pat_not)*
     | $type_pattern ((and | or) $pat_not)+
     ;
+
+# A switch expression: value switch { pattern => result, pattern when condition => result, _ => result }. The value is a simple expression (the elements of the
+# public rules $primary and $accessor): it is an operand of an expression, so that a + b switch { ... } is a + (b switch { ... }).
+$pat_arm: $pat_or (when $expression)? => $expression ;
+
+$pat_switch: $primary (($accessor) $primary)* switch { $pat_arm (, $pat_arm)* ,? } ;
+
+$+operand: $pat_switch ;
+
+# The label of a case: the forms that cs has (a constant, a type with a name) are the ones of cs, the others are here (case > 5: , case { Size: 3 }: ,
+# case String s and not null:). Where a form is a constant or a type alone cs has it.
+$pat_case:
+      (\( $pat_or \) | $pat_relation | $pat_props | not+ $pat_primary) ((and | or) $pat_not)*
+    | ($pat_value | $type_pattern) ((and | or) $pat_not)+
+    ;
+
+$+case_label: $pat_case ;
 
 # Root, entrypoint of code analyzer.
 $: $pat_top code_end? ;

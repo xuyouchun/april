@@ -1104,6 +1104,22 @@ namespace X_ROOT_NS::modules::compile {
 
     //-------- ---------- ---------- ---------- ----------
 
+    // A pattern that a language wrote (what follows `is`, or the label of a `case`): x is not null, x is > 5 and < 10, case { Size: > 3 }:. It is not
+    // compiled: the expression that is the test of a pattern about a value is made of the expressions of the system (lower), and they take its place.
+    class pattern_expression_t : public expressions_t
+    {
+        typedef expressions_t __super_t;
+
+    public:
+        using __super_t::__super_t;
+
+        // Makes the expression of `object is <this pattern>`: the test of the pattern about the object. `token` is the token that has the pattern
+        // (`is`, `case`).
+        virtual expression_t * lower(lang_expression_build_context_t & ctx, expression_t * object, token_t * token) = 0;
+    };
+
+    //-------- ---------- ---------- ---------- ----------
+
     // Interface for building expression.
     X_INTERFACE lang_expression_build_service_t
         : public tlang_service_t<lang_service_type_t::expression_build>

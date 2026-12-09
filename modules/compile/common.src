@@ -67,6 +67,10 @@ $using_directive: ;
 # A dotted name: System.Text.StringBuilder (the namespace of a file, an import, a using). The node is a mname.
 $mname: ;
 
+# The label of a case of a switch statement: case 1: , case String s: , case String s when s.Length > 0: (the condition `when` is not part of it), and the forms that
+# a language adds (case > 5:, case { Size: 3 }:).
+$case_label: ;
+
 # A cast: (T)x, (int)(a + b) (the operand is a simple expression or another cast).
 $cast_expression: ;
 

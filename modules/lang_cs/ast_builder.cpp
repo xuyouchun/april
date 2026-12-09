@@ -2733,6 +2733,18 @@ namespace X_ROOT_NS::modules::lang_cs {
             case __AstValue(statements):
                 __This->set_child(__Type::__statements__, node);
                 break;
+
+            // A pattern of a language that adds them (case > 5:, case { Size: 3 }:).
+            default:
+                if (is<expression_ast_t *>(node))
+                {
+                    if (al::starts_with(args.flag, _T("when")))
+                        __This->append_guard(node);
+                    else
+                        __This->append_constant(node);
+                }
+
+                break;
         }
     }
 

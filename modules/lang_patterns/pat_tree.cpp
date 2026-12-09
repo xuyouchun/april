@@ -42,6 +42,8 @@ namespace X_ROOT_NS::modules::lang_patterns {
     X_ENUM_INFO(patterns_branch_t)
 
         X_C(pat_top,    _T("pat_top"),  _T("pattern"))
+        X_C(pat_switch, _T("pat_switch"), _T("switch expression"))
+        X_C(pat_case,   _T("pat_case"),   _T("pattern"))
 
     X_ENUM_INFO_END
 

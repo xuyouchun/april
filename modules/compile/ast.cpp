@@ -10096,6 +10096,17 @@ namespace X_ROOT_NS::modules::compile {
         return this;
     }
 
+    // The context that a pattern of a label uses to lower itself.
+    struct __pattern_lower_context_t : lang_expression_build_context_t
+    {
+        using lang_expression_build_context_t::lang_expression_build_context_t;
+
+        virtual expression_t * create_default_expression(const lang_expression_build_args_t & args) override
+        {
+            throw _E(__c_t::invalid_expression, _T("unexpected expression of a pattern"));
+        }
+    };
+
     // Walks this node.
     bool switch_st_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
@@ -10129,6 +10140,28 @@ namespace X_ROOT_NS::modules::compile {
             (object_t *)(ast_node_t *)this
         );
 
+        // The labels that are patterns lower themselves when their cases are walked: they need the value, and the
+        // type of it.
+        bool has_patterns = false;
+        for (case_t * c : this->cases)
+        {
+            for (expression_t * exp : c->constants)
+            {
+                if (dynamic_cast<pattern_expression_t *>(exp) != nullptr)
+                    has_patterns = true;
+            }
+        }
+
+        if (has_patterns)
+        {
+            for (case_t * c : this->cases)
+            {
+                c->switch_value = __value->get_name();
+                c->switch_expression = this->expression;
+                c->switch_type = __value->type_name;
+            }
+        }
+
         // The statements are made after all the expressions of the cases are analyzed: they use the variables that
         // the labels declare, and the types of them.
         this->__delay(context, walk_step_t::post_analysis);
@@ -10152,6 +10185,9 @@ namespace X_ROOT_NS::modules::compile {
             {
                 if (exp == nullptr)
                     continue;
+
+                if (dynamic_cast<pattern_expression_t *>(exp) != nullptr)
+                    return true;
 
                 if (exp->this_family() == expression_family_t::name
                         && ((name_expression_t *)exp)->declare_type_name != nullptr)
@@ -10240,10 +10276,14 @@ namespace X_ROOT_NS::modules::compile {
                 if (exp == nullptr)     // default
                     continue;
 
-                if (!exp->walked)
+                // A pattern of a language (case > 5:, case { Size: 3 }:) is the test that it makes about the value (the nodes that it has are walked
+                // as the nodes of the label).
+                pattern_expression_t * pattern = dynamic_cast<pattern_expression_t *>(exp);
+
+                if (pattern == nullptr && !exp->walked)
                     walk_expression(this->__context, context, exp);
 
-                bool declares = exp->this_family() == expression_family_t::name
+                bool declares = pattern == nullptr && exp->this_family() == expression_family_t::name
                                     && ((name_expression_t *)exp)->declare_type_name != nullptr;
 
                 cvalue_t label_value = cvalue_t::nan;
@@ -10251,7 +10291,19 @@ namespace X_ROOT_NS::modules::compile {
                 // value is String s: the variable is assigned when the value is one.
                 // value == "a": the same value is not twice a case.
                 expression_t * condition;
-                if (declares)
+                if (pattern != nullptr)
+                {
+                    if (label < c->lowered.size() && c->lowered[label] != nullptr)
+                    {
+                        condition = c->lowered[label];
+                    }
+                    else
+                    {
+                        __pattern_lower_context_t pattern_context(this->__context.get_memory());
+                        condition = pattern->lower(pattern_context, name_of(__value), nullptr);
+                    }
+                }
+                else if (declares)
                 {
                     condition = __new_obj<__binary_t>(operator_t::is, name_of(__value), exp);
                 }
@@ -10283,7 +10335,9 @@ namespace X_ROOT_NS::modules::compile {
                 if (label < c->guards.size() && c->guards[label] != nullptr)
                 {
                     expression_t * guard = c->guards[label];
-                    if (!guard->walked)
+
+                    // (The variables of a pattern are declared by the test, the condition is walked after it.)
+                    if (!guard->walked && pattern == nullptr)
                         walk_expression(this->__context, context, guard);
 
                     condition = __new_obj<__binary_t>(operator_t::logic_and, condition, guard);
@@ -10415,6 +10469,37 @@ namespace X_ROOT_NS::modules::compile {
         return this;
     }
 
+    // Makes the tests of the labels that are patterns, and walks them: the variables that they declare are defined.
+    void case_ast_node_t::__lower_patterns(ast_walk_context_t & context)
+    {
+        if (this->switch_expression == nullptr || this->switch_type == nullptr)
+            return;
+
+        if (!this->switch_expression->walked)
+            walk_expression(this->__context, context, this->switch_expression);
+
+        type_t * value_type = this->switch_expression->get_type();
+        if (value_type == nullptr)
+            return;
+
+        this->switch_type->type = value_type;
+        this->lowered.assign(this->constants.size(), nullptr);
+
+        for (size_t k = 0; k < this->constants.size(); k++)
+        {
+            pattern_expression_t * pattern = dynamic_cast<pattern_expression_t *>(this->constants[k]);
+            if (pattern == nullptr)
+                continue;
+
+            __pattern_lower_context_t pattern_context(this->__context.get_memory());
+            expression_t * value = __new_obj<system_expression_t<name_expression_t>>(this->switch_value);
+            expression_t * test = pattern->lower(pattern_context, value, nullptr);
+
+            walk_expression(this->__context, context, test);
+            this->lowered[k] = test;
+        }
+    }
+
     // Walks this node.
     bool case_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
@@ -10422,19 +10507,36 @@ namespace X_ROOT_NS::modules::compile {
 
         // The variables that the labels declare (case String s:) are those of the case: the name of one can be the
         // name of a variable of another case.
-        bool declares = false;
+        bool declares = false, patterns = false;
         for (expression_t * exp : this->constants)
         {
-            if (exp != nullptr && exp->this_family() == expression_family_t::name
+            if (exp == nullptr)
+                continue;
+
+            if (dynamic_cast<pattern_expression_t *>(exp) != nullptr)
+                patterns = true;
+            else if (exp->this_family() == expression_family_t::name
                     && ((name_expression_t *)exp)->declare_type_name != nullptr)
                 declares = true;
         }
 
-        if (!declares || (walk_step_t)step != walk_step_t::default_)
+        // The tests of the patterns are made and walked when the type of the value is known (after the analysis of the
+        // expression of the switch), before the conditions and the statements of the case: they declare the variables
+        // that these use.
+        if ((walk_step_t)step == walk_step_t::analysis && tag != nullptr)
+        {
+            __lower_patterns(context);
+            return true;
+        }
+
+        if ((!declares && !patterns) || (walk_step_t)step != walk_step_t::default_)
             return __super_t::on_walk(context, step, tag);
 
         context.push_new_region();
         this->region = context.current_region();
+
+        if (patterns && this->switch_value != name_t::null)
+            this->__delay(context, walk_step_t::analysis, (void *)this);
 
         bool r = __super_t::on_walk(context, step, tag);
 

@@ -30,6 +30,8 @@ namespace X_ROOT_NS::modules::lang_patterns {
     X_ENUM_(patterns_branch_t, sizeof(int16_t))
 
         pat_top,
+        pat_switch,
+        pat_case,
 
     X_ENUM_END
 
@@ -39,7 +41,7 @@ namespace X_ROOT_NS::modules::lang_patterns {
     ////////// ////////// ////////// ////////// //////////
 
     // Builds the ast node of a branch of the language: it has the expression that tests the pattern.
-    ast_node_t * build_patterns_ast(ast_context_t & context, lang_ast_build_args_t & args);
+    ast_node_t * build_patterns_ast(ast_context_t & context, lang_ast_build_args_t & args, patterns_branch_t branch);
 
     ////////// ////////// ////////// ////////// //////////
 

@@ -440,10 +440,13 @@ $cs_statements: $statement * ;
 # The labels of a case: a label that follows another one is one of them (case 1: case 2: ..), not the start of a case that
 # has no statements.
 $cs_case:
-    (case ($cs_declaration_exp | $expression) (when when:$expression)? | default) \:
-    ((case ($cs_declaration_exp | $expression) (when when:$expression)? | default) \:)*
+    (case $case_label (when when:$expression)? | default) \:
+    ((case $case_label (when when:$expression)? | default) \:)*
         $cs_statements
 ;
+
+# The label of a case: the alternatives of the public rule $case_label (other languages add theirs).
+$+case_label: $cs_declaration_exp | $expression ;
 
 # Switch statement.
 $cs_switch_st:

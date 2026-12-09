@@ -575,6 +575,14 @@ namespace X_ROOT_NS::modules::compile {
         // The region of the variables that the labels declare (case String s:), nullptr when they declare none.
         variable_region_t * region = nullptr;
 
+        // The variable that has the value of the switch, and the tests of the labels that are patterns (made when the
+        // case is walked, the variables that they declare are used by the conditions and the statements), nullptr for
+        // the other labels.
+        name_t switch_value = name_t::null;
+        expression_t * switch_expression = nullptr;
+        type_name_t * switch_type = nullptr;
+        std::vector<expression_t *> lowered;
+
         // Returns whether it contains a default label.
         bool contains_default() const;
 

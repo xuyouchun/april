@@ -1,6 +1,6 @@
 # The language `patterns` (`pat`)
 
-Status: done (v1, 2026-12-09). It is the first of the languages of the package `modern` (`patterns`, `records`, `collections`, `ranges`: the forms that the newer versions of C# have, written as languages that are added to cs; see `docs/merged-languages.md`).
+Status: v1 done (2026-12-09); v2 (property patterns, `_`, `var`, `switch` expressions, patterns in `case` labels) done 2026-12-10. It is the first of the languages of the package `modern` (`patterns`, `records`, `collections`, `ranges`: the forms that the newer versions of C# have, written as languages that are added to cs; see `docs/merged-languages.md`).
 
 ```csharp
 using language patterns;        // or: using language modern;
@@ -29,6 +29,15 @@ cs has `x is T` and `x is T name` (a type, with a variable or without it) and no
 | `not p` | `!(p)` (`not 5` is `x != 5`) |
 | `p and q`, `p or q` | `&&`, `||`; `not` binds before `and`, `and` before `or` |
 | `(p)` | the group |
+| `_` | the discard: always true |
+| `var name` | declares `name` of the type of the value: always true |
+| `{ A: p, B.C: q }`, `T { A: p } name` | the property pattern: the value is not null (and is a `T`), and each member matches its pattern (`B.C` is the extended form: `B: { C: q }`) |
+
+Example (v2):
+
+```csharp
+String s = o switch { null => "none", String t when t.Length > 3 => "long " + t, { } => "other" };
+```
 
 After `and` the pattern is about the value as the left one left it: `o is Int32 and > 5` compares the `Int32` (a cast), `o is Int32 n and n > 5` has the variable.
 
@@ -41,8 +50,16 @@ The value that is tested is evaluated once. A pattern of one test (`is null`, `i
 - The result is an expression of the family of cs, `lang_cs::cs_pattern_expression_t` (`include/modules/lang_cs/pattern.h`): the operator `is` of cs (`cs_lang_service_t::build_expression`) asks it for `lower(ctx, object, token)`, that returns the expressions of the system (`==`, `<`, `is`, `&&`, `!`, ...), and they take its place. The pattern is never compiled.
 - The language has no tokens of its own (it uses `not`, `and`, `or` of the C family) and one branch, `pat_top`.
 
-## Left (v2)
+## `switch` expressions
 
-Property patterns (`{ Length: > 3 }`), positional patterns, list patterns, `switch` expressions and the patterns in the labels of `case`, `is` in a `where` of a generic, the decimal constant (`x is 1.5m`).
+`subject switch { pattern (when cond)? => expr, ... }` is an operand (`10 + y switch {...}` is `10 + (y switch {...})`, as the `switch` binds as a primary). It is lowered in the AST to a chain `(subject is var __swx_N) && p1 ? r1 : p2 ? r2 : ... : throw new InvalidOperationException(...)`. The variables that a pattern declares are seen by its `when` and its result; when no arm matches the exception is thrown; a last arm `_ =>` (without `when`) ends the chain.
 
-Tests: `test/unittest/class/patterns_language.cs`, `is_patterns.cs`, `declaration_expressions.cs`, `nullable/flow_patterns.cs`.
+## `case` labels
+
+`case > 5:`, `case 1 or 2:`, `case String s when s.Length > 1:`, `case Item { Size: 3 }:`. The rule `$case_label` is public (common.src): cs gives it `$cs_declaration_exp | $expression`, and `patterns` adds `$pat_case`. The label is a `pattern_expression_t` (`include/modules/compile.h`); a switch that has one is lowered as a switch of strings is (the value in a hidden variable, a chain of tests that give an index). The test of a pattern is made and walked by its case, in the analysis step after the expression of the switch (`case_ast_node_t::__lower_patterns`): the variables that the pattern declares are defined in the region of the case before the condition (`when`) and the statements are analyzed. `switch (v) { case var x: }` is not the form of this (the variable has the type of the value).
+
+## Left
+
+Positional patterns (`(1, 2)`, `Point(x, y)`) and list patterns (`[1, .., 5]`): a tuple with named items exposes only the names (not `Item1`...), and `Deconstruct` returns `void`, so it cannot be a part of a chain of tests. `is` in a `where` of a generic, the decimal constant (`x is 1.5m`).
+
+Tests: `test/unittest/class/patterns_language.cs`, `patterns_properties.cs`, `patterns_switch.cs`, `patterns_case.cs`, `is_patterns.cs`, `declaration_expressions.cs`, `nullable/flow_patterns.cs`.

@@ -4437,6 +4437,9 @@ namespace X_ROOT_NS::modules::compile {
         virtual bool on_walk(ast_walk_context_t & context, int step, void * tag) override;
 
     private:
+        // Makes and walks the tests of the labels that are patterns.
+        void __lower_patterns(ast_walk_context_t & context);
+
         int                 __label_count = 0;      // The count of the labels.
         std::vector<int>    __guard_labels;         // The label of each condition.
     };
