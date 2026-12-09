@@ -473,7 +473,7 @@ public class SortedDictionary<TKey, TValue> : IDictionary<TKey, TValue>
 
 // A set of items that are different, in order (the order of the comparer that is given to the constructor, or the default order of
 // the type). Add, Remove and Contains take a time of log(n).
-public class SortedSet<T> : IReadOnlySet<T>
+public class SortedSet<T> : ISet<T>
 {
     public SortedSet() : this(Comparer<T>.Default)
     {

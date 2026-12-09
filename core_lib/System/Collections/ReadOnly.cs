@@ -29,6 +29,15 @@ public interface IReadOnlySet<T> : IReadOnlyCollection<T>
 
 ////////// ////////// ////////// ////////// //////////
 
+// A set of items that can be added to (HashSet, SortedSet).
+public interface ISet<T> : IReadOnlySet<T>
+{
+    // Adds the item, tells whether it was added (false when the set has it).
+    Boolean Add(T item);
+}
+
+////////// ////////// ////////// ////////// //////////
+
 // A list that cannot be changed through this object: it shows the items of the list that it is made of (it sees the changes of that list).
 public class ReadOnlyCollection<T> : IReadOnlyList<T>
 {

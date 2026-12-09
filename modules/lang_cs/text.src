@@ -25,7 +25,12 @@ $cs_function_name_expression: (
 $cs_function: $cs_function_name_expression \( $cs_arguments? \) ;
 
 # New object expression.
-$cs_new: new $type_name? (\( $cs_arguments? \) | (\( $cs_arguments? \))? { (($__assign: (name !:=)? $expression | { $expression (, $expression)+ }) (, $__assign)* ,?)? }) ;
+$cs_new: new $type_name? (\( $cs_arguments? \) | (\( $cs_arguments? \))? { ($new_init_item (, $new_init_item)* ,?)? }) ;
+
+# An item of the initializer of an object: Name = value, a value (or { a, b }) of a collection. The languages that add forms of initializers
+# (collections: [key] = value, Name = { A = 1 }) add them to $new_init_item.
+$cs_new_assign: (name !:=)? $expression | { $expression (, $expression)+ } ;
+$+new_init_item: $cs_new_assign ;
 
 # Array initializer, such as: new int[] { 1, 2, 3 } . It can be empty: new int[] { } .
 $cs_array_initializer: { (($__item: $cs_array_initializer | $expression) (, $__item)* ,?)? } ;

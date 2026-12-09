@@ -204,6 +204,8 @@ the others are errors.
 | AP3222 | error | `delegate_argument_count` | the delegate "%1%" takes %2% arguments, %3% are given |
 | AP3223 | error | `condition_not_boolean` | the condition must be a Boolean, it is of the type "%1%" |
 | AP3224 | error | `static_keyword_not_allowed` | a lambda and a local function are not written with the keyword static: they are static when they use no variable of the method and no member of the object |
+| AP3225 | error | `collection_target_invalid` | a collection expression cannot be made for the type "%1%": %2% |
+| AP3226 | error | `collection_untyped` | a collection expression has no type of its own: the type of a variable, a parameter or a return value tells it |
 | AP3230 | error | `type_not_found` | type "%1%" is not found |
 | AP3231 | error | `label_not_found` | label "%1%" is not found |
 | AP3232 | error | `generic_nesting_too_deep` | the generic type "%1%" is nested more than %2% levels deep: a generic type that makes an instance of itself with a growing argument has no end |

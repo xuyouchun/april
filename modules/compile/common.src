@@ -115,4 +115,7 @@ $attribute_list: ;
 # The modifiers of a declaration: public static sealed ... It can be empty. (The node is a decorate.)
 $modifiers: ;
 
+# An item of the initializer of an object: new T { Name = value, 1, { 2, 3 } }. (The node is a new_assign.)
+$new_init_item: ;
+
 %public_end

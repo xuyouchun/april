@@ -134,7 +134,7 @@ namespace X_ROOT_NS::modules::lang_cs {
         X_C(_assembly_group,            _T("_assembly_group"))
         X_C(_assembly_group_item,       _T("_assembly_group.__item"), _T("attribute"))
         X_C(_assembly_group_assign,     _T("_assembly_group.__assign"))
-        X_C(new_assign,                 _T("new.__assign"))
+        X_C(new_assign,                 _T("new_assign"))
         X_C(with_exp,                   _T("with_exp"))
         X_C(with_assign,                _T("with_exp.__assign"))
         X_C(_attribute_type_name,       _T("_attribute_type_name"))

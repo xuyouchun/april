@@ -2067,6 +2067,12 @@ namespace X_ROOT_NS::modules::core {
 
         item,       // is an item of a collection initializer: it has no name (new List<Int32> { 1, 2 }).
 
+        index,      // is an index of an object initializer: [key] = value (new Dictionary<String, Int32> { ["a"] = 1 }).
+
+        spread,     // is the items of a collection that are added: [a, ..b] (the expression is the collection).
+
+        nested,     // is a member whose members are set: Name = { A = 1, 2 } (new Q { Inner = { X = 2 }, List = { 4, 5 } }).
+
     X_ENUM_END
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -2109,6 +2115,12 @@ namespace X_ROOT_NS::modules::core {
         param_type_t         atype      = param_type_t::__default__;    // Argument type.
         argument_name_type_t name_type  = argument_name_type_t::param;  // Name type.
         expression_t *       expression = nullptr;                      // Value.
+
+        // The keys of an index initializer (name_type is index): [a, b] = value.
+        std::vector<expression_t *> keys;
+
+        // The initializers of the members of a member (name_type is nested): Name = { A = 1, 2 }.
+        std::vector<argument_t *> nested_inits;
 
         // The argument was made for a param that a named argument skipped: its value is the default value of the param (expression).
         bool                 is_default = false;
@@ -2452,6 +2464,9 @@ namespace X_ROOT_NS::modules::core {
         // The expression of the argument when it can be a constant integer (the constant converts to the type of a param that holds its
         // value: F(1) of F(UInt64 x), new P(1, 2) of P(UInt8 a, Int16 b)), nullptr for the others.
         expression_t * constant = nullptr;
+
+        // The argument is a collection expression ([1, 2]) that is not made for a type: it has no type, and it is made for the one of the param that takes it.
+        bool collection = false;
 
         // Converts to a string.
         operator string_t() const;
@@ -8434,6 +8449,14 @@ namespace X_ROOT_NS::modules::core {
 
     public:
         using __super_t::__super_t;
+
+        // The kind of an item of a collection expression ([a, ..b, k: v], the language collections).
+        enum class item_kind_t { value, spread, key, pair_value };
+
+        // A collection expression: its items are the elements (a value, ..spread, or a pair k: v that is two items, the key and its value), it has no type of
+        // its own: it is made for the type that the context wants (List<Int32> list = [1, 2]; the type is told by retarget).
+        bool is_collection = false;
+        std::vector<item_kind_t> item_kinds;    // The kind of each item, when it is a collection.
 
         bool         closed  = false;       // It is in parentheses: a comma after it makes a new tuple.
         std::vector<name_t> item_names;     // The names of the items: (Number: 1, Str: "2"), name_t::null for an item that has none.

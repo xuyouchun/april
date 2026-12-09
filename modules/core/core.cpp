@@ -4167,8 +4167,37 @@ namespace X_ROOT_NS::modules::core {
         }
 
         // Compare.
+        // Returns whether a collection expression can be made for the type: an array, a Span, a generic collection (List<E>, IEnumerable<E>, a dictionary).
+        static bool __can_be_collection_target(type_t * type)
+        {
+            if (type == nullptr)
+                return false;
+
+            if (type_t * underlying = get_nullable_underlying(type); underlying != nullptr)
+                type = underlying;
+
+            if (type->this_gtype() == gtype_t::array)
+                return true;
+
+            if (type->this_gtype() != gtype_t::generic)
+                return false;
+
+            size_t count = ((generic_type_t *)type)->args.size();
+            return count == 1 || count == 2;
+        }
+
         __member_compare_t __compare_argument(param_t * param, atype_t atype)
         {
+            // A collection expression is made for the type of the param.
+            if (param != nullptr && atype.collection)
+            {
+                param_type_t ptype = param->ptype == param_type_t::params? param_type_t::__default__ : param->ptype;
+                if (ptype != atype.ptype)
+                    return __member_compare_t::not_match;
+
+                return __can_be_collection_target(param->get_type())? __member_compare_t::match : __member_compare_t::not_match;
+            }
+
             if (param == nullptr || atype.type == nullptr)
                 return __member_compare_t::not_match;
 

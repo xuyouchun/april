@@ -1,0 +1,53 @@
+# The language `collections` (`col`)
+
+Status: done (v1, 2026-12-10). The third of the languages of the package `modern` (`patterns`, `records`, `collections`; `ranges` follows).
+
+```csharp
+using language collections;          // or: using language modern;
+
+var d = new Dictionary<String, Int32> { ["a"] = 1, ["b"] = 2 };       // index initializer
+var q = new Q { Inner = { X = 2 }, List = { 4, 5 } };                  // nested member initializer
+List<Int32> a = [1, 2, ..other, 5];                                    // collection expression, spread
+Int32[] b = [1, 2];  HashSet<Int32> s = [1, 2];  IEnumerable<Int32> e = [1];
+Dictionary<String, Int32> m = ["a": 1, ..other_map];                   // dictionary expression
+Take([1, 2, 3]);  return [];  field = [1];                              // any place that has a type
+```
+
+## The initializers (`new T { ... }`)
+
+cs has `new T { A = 1 }`, `new List<Int32> { 1, 2 }` and `{ k, v }` items (the rule `$cs_new_assign`). The public rule `$new_init_item` (common.src) is where the items are: cs adds its form, `collections` adds two:
+
+| Form | Is |
+|---|---|
+| `[k] = v`, `[a, b] = v` | `target[k] = v` (the indexer) |
+| `Name = { items }` | the items are about `target.Name` (it is not made again): `Name = { X = 2 }` is `target.Name.X = 2`, `Name = { 4, 5 }` is `target.Name.Add(4)`, ... The items are the same forms, so they nest |
+
+How: `argument_name_type_t::index` (`argument_t::keys`) and `::nested` (`argument_t::nested_inits`); `new_ast_node_t::__walk_init` makes the assignments, with a target that it makes again for each use. The nodes of the language are `new_assign` nodes of cs (`col_ast.cpp`, `__init_node_t`).
+
+## The collection expressions
+
+`[a, ..b, k: v]` has **no type of its own**: it is made for the type that the context wants (a declared variable, a field, a parameter, a return, an argument of a call, an item of another collection expression). `var x = [1];` is an error (AP3204), a place that tells no type is AP3226.
+
+It is the `tuple_expression_t` of core with `is_collection` (the items, and `item_kinds`: value, spread, key, pair_value). The tuple machinery that tells the type later (`retarget`: variable, return, field, argument) is the same, and `lowered` is the expression that makes the collection (`__lower_collection` in ast_utils.cpp). An argument that has no type is an `atype_t::collection`: it matches a param of an array, a generic with one argument, or two (a dictionary).
+
+| Type that is wanted | What is made |
+|---|---|
+| `T[]` | a `List<T>` that is converted by `ToArray` |
+| `Span<T>`, `ReadOnlySpan<T>` | the array, that the implicit conversion makes a Span |
+| `List<T>`, and a type that a `List<T>` is assigned to (`IEnumerable<T>`, `IList<T>`, `IReadOnlyList<T>`, ...) | a `List<T>` |
+| a class that is an `ICollection<T>` or an `ISet<T>` (`HashSet<T>`, `SortedSet<T>`) | the class (it needs a constructor without params) |
+| `Dictionary<K, V>`, `IDictionary<K, V>`, `IReadOnlyDictionary<K, V>`, an `IDictionary<K, V>` class | the dictionary: `k: v` is `Set(k, v)` (a key that is written twice has the last value), `..d` adds its pairs |
+
+The calls are those of `System.Collections.CollectionExpression` (`core_lib/System/Collections/CollectionExpression.cs`: `With`, `WithRange`, `WithSet`, `WithSetRange`, `WithPair`, `WithPairs`, `ToArray`), nested so that the items are added in the order that they are written: `[1, ..a, 3]` is `With(WithRange(With(new List<Int32>(), 1), a), 3)`. A collection expression (or a tuple) that is an item is made for the type of the item (`List<List<Int32>> x = [[1, 2], [3]]`).
+
+The grammar (`modules/lang_collections/text.src`): `$col_list: [ ... ] ;`, an alternative of the public rule `$operand`; `..` is the spread, `:` between a key and its value. `col_ast.cpp` makes the tuple.
+
+## Limits (v1)
+
+- An array goes through a list (two allocations); a `new T[] { ... }` for the items that are all values is the faster way, not done.
+- A type that has only an `Add` method (not an `ICollection<T>`, `ISet<T>` or `IDictionary<K, V>`) is not made: the error is AP3225. `Queue`, `Stack`, `LinkedList` are not collections of this kind (they have `Enqueue`, `Push`...).
+- An overload is chosen by the param that can be made (an array, a generic of one or two arguments): two overloads that can both be made are the ambiguity of cs, no "better conversion" rule.
+- The items of a spread are `IEnumerable<E>` (an array, a list, ...), not a Span; the items are not converted when the element types differ by more than an implicit conversion of each item (`[..intList]` for `List<Int64>` is not made).
+- `foreach (var x in [1, 2])`, `[1, 2].Length`: no type, an error.
+
+Tests: `test/unittest/class/collections_initializers.cs`, `collections_expressions.cs`, `errors/collections_target_invalid.cs`, `errors/collections_untyped.cs`.

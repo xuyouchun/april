@@ -155,6 +155,11 @@ namespace X_ROOT_NS::modules::compile {
             atype_t atype(type, argument->atype);
             atype.lambda = get_lambda_method(argument->expression);
 
+            // [1, 2]: it has no type, the param that takes it tells it.
+            if (type == nullptr && argument->expression != nullptr && argument->expression->this_family() == expression_family_t::tuple
+                    && ((tuple_expression_t *)argument->expression)->is_collection)
+                atype.collection = true;
+
             if (argument->name_type == argument_name_type_t::param)
                 atype.name = argument->name;
 
@@ -1623,6 +1628,10 @@ namespace X_ROOT_NS::modules::compile {
             if (target != nullptr && target->this_gtype() == gtype_t::uncertain)
                 target = nullptr;
 
+            // A collection expression has no natural type: it waits for the type that the context wants.
+            if (exp->is_collection && target == nullptr)
+                return;
+
             __lower_tuple(exp, target);
         }
 
@@ -1668,10 +1677,293 @@ namespace X_ROOT_NS::modules::compile {
             return name_t(__SPool.to_sid(s));
         }
 
+        // Returns the class System.Collections.CollectionExpression, that has the functions that a collection expression calls.
+        type_t * __collection_expression_class()
+        {
+            return __collections_type_of(_T("CollectionExpression"), {});
+        }
+
+        // Returns the type System.Collections.<name><args>, null when it is not in the library.
+        type_t * __collections_type_of(const char_t * name, const std::vector<type_t *> & args)
+        {
+            general_type_name_t type_name;
+            name_unit_t system_unit(__to_name_of(_T("System")), nullptr);
+            name_unit_t collections_unit(__to_name_of(_T("Collections")), nullptr);
+            name_unit_t class_unit(__to_name_of(name), nullptr);
+            type_name.units.push_back(&system_unit);
+            type_name.units.push_back(&collections_unit);
+            type_name.units.push_back(&class_unit);
+
+            generic_args_t generic_args;
+            std::vector<generic_arg_t> holders(args.size());
+            for (size_t index = 0; index < args.size(); index++)
+            {
+                holders[index].type_name = __new_obj<type_name_t>(args[index]);
+                generic_args.push_back(&holders[index]);
+            }
+
+            if (!args.empty())
+                class_unit.args = &generic_args;
+
+            return ::april::modules::compile::__ascertain_type(__cctx, __wctx, &type_name);
+        }
+
+        // Makes the call of a function of CollectionExpression: With<T, E>(collection, item).
+        expression_t * __collection_call(type_t * helper, const char_t * function, const std::vector<type_t *> & generics,
+                                                                            const std::vector<expression_t *> & values)
+        {
+            arguments_t * arguments = __new_obj<arguments_t>();
+            for (expression_t * value : values)
+            {
+                argument_t * argument = __new_obj<argument_t>();
+                argument->expression = value;
+                arguments->push_back(argument);
+            }
+
+            auto * type_exp = __new_obj<system_expression_t<name_expression_t>>(helper);
+            auto * name_exp = __new_obj<system_expression_t<name_expression_t>>(__to_name_of(function));
+            auto * member = __new_obj<system_expression_t<binary_expression_t>>(operator_t::member_point, type_exp, name_exp);
+
+            auto * call = __new_obj<system_expression_t<function_expression_t>>();
+            call->set_namex(member);
+            call->set_arguments(arguments);
+            call->generic_args = __new_obj<generic_args_t>();
+
+            for (type_t * generic : generics)
+            {
+                generic_arg_t * generic_arg = __new_obj<generic_arg_t>();
+                generic_arg->type_name = __new_obj<type_name_t>(generic);
+                call->generic_args->push_back(generic_arg);
+            }
+
+            return call;
+        }
+
+        // Makes the expression that a collection expression is for the type that the context wants:
+        //   List<Int32> l = [1, ..a, 3];   ->   With(WithRange(With(new List<Int32>(), 1), a), 3)    (the functions of System.Collections.CollectionExpression)
+        //   Int32[] r = [1, 2];            ->   ToArray(With(With(new List<Int32>(), 1), 2))
+        // The collection that is made is a list (that is converted to an array, or to a Span), a List<E> that the type is assigned from (IEnumerable<E>,
+        // IList<E>, ...), or the type itself: a class that has a constructor without params and is an ICollection<E> (HashSet<E>, ...); the items that are
+        // pairs (k: v) make a Dictionary<K, V>, or the type itself.
+        void __lower_collection(tuple_expression_t * exp, type_t * target)
+        {
+            exp->target = target;
+            exp->lowered = nullptr;
+
+            if (target == nullptr || target->this_gtype() == gtype_t::uncertain)
+                return;
+
+            type_t * type = target;
+            if (type_t * underlying = get_nullable_underlying(type); underlying != nullptr)
+                type = underlying;
+
+            xpool_t & xpool = __XPool;
+            bool has_pairs = false;
+            for (auto kind : exp->item_kinds)
+                has_pairs = has_pairs || kind == tuple_expression_t::item_kind_t::key;
+
+            type_t * element = nullptr;     // E
+            type_t * key = nullptr;         // K, V (the pairs)
+            type_t * value = nullptr;
+            type_t * make = nullptr;        // The collection that is made.
+            bool to_array = false;
+
+            const char_t * reason = _T("it is not a collection");
+            if (!has_pairs && type->this_gtype() == gtype_t::generic && ((generic_type_t *)type)->args.size() == 2)
+                reason = _T("the items of a dictionary are pairs (key: value)");
+
+            if (type->this_gtype() == gtype_t::array)
+            {
+                if (has_pairs)
+                {
+                    reason = _T("an array has no pairs");
+                }
+                else
+                {
+                    element = ((array_type_t *)type)->element_type;
+                    to_array = true;
+                }
+            }
+            else if (type->this_gtype() == gtype_t::generic)
+            {
+                generic_type_t * generic = (generic_type_t *)type;
+                name_t template_name = generic->template_->get_name();
+
+                if (!has_pairs && generic->args.size() == 1
+                        && (template_name == __to_name_of(_T("Span")) || template_name == __to_name_of(_T("ReadOnlySpan"))))
+                {
+                    element = generic->args[0];
+                    to_array = true;
+                }
+                else if (!has_pairs && generic->args.size() == 1)
+                {
+                    type_collection_t list_args;
+                    list_args.push_back(generic->args[0]);
+
+                    general_type_t * list_template = xpool.get_list_type();
+                    type_t * list_type = list_template == nullptr? nullptr : xpool.new_generic_type(list_template, list_args, nullptr);
+                    __wctx.commit_types();
+
+                    element = generic->args[0];
+                    if (list_type != nullptr && is_type_compatible(list_type, type))
+                        make = list_type;
+                    else
+                        make = type;
+                }
+                else if (has_pairs && generic->args.size() == 2)
+                {
+                    key = generic->args[0];
+                    value = generic->args[1];
+                    make = type;
+
+                    // IDictionary<K, V>, IReadOnlyDictionary<K, V>: a Dictionary<K, V>.
+                    if (type->this_ttype() == ttype_t::interface_)
+                    {
+                        type_t * dictionary = __collections_type_of(_T("Dictionary"), { key, value });
+                        make = dictionary != nullptr && is_type_compatible(dictionary, type)? dictionary : nullptr;
+                    }
+                }
+            }
+
+            bool pair_items = key != nullptr;
+            if (element == nullptr && !pair_items)
+            {
+                ast_log(__cctx, exp, __c_t::collection_target_invalid, target, reason);
+                return;
+            }
+
+            if (pair_items && make == nullptr)
+            {
+                ast_log(__cctx, exp, __c_t::collection_target_invalid, target, _T("it is not a dictionary"));
+                return;
+            }
+
+            // The collection that is made of an array, or a Span: a list.
+            if (to_array)
+            {
+                type_collection_t list_args;
+                list_args.push_back(element);
+
+                make = xpool.new_generic_type(xpool.get_list_type(), list_args, nullptr);
+                __wctx.commit_types();
+            }
+
+            type_t * helper = __collection_expression_class();
+            if (helper == nullptr)
+            {
+                ast_log(__cctx, exp, __c_t::type_undefined, _T("System.Collections.CollectionExpression"));
+                return;
+            }
+
+            arguments_t * no_arguments = __new_obj<arguments_t>();
+
+            auto * new_exp = __new_obj<system_expression_t<new_expression_t>>();
+            new_exp->type_name = __new_obj<type_name_t>(make);
+            new_exp->set_arguments(no_arguments);
+            new_exp->parent = exp;
+
+            __walk(new_exp);
+
+            new_exp->constructor = find_constructor(__cctx, make, no_arguments);
+            if (new_exp->constructor == nullptr)
+            {
+                ast_log(__cctx, exp, __c_t::collection_target_invalid, target, _T("it has no constructor without params"));
+                return;
+            }
+
+            expression_t * current = new_exp;
+
+            // A set (HashSet<E>) is added to by its own Add: it tells whether the item was added.
+            bool is_set = false;
+            if (!pair_items && !to_array && element != nullptr)
+            {
+                type_t * collection_type = __collections_type_of(_T("ICollection"), { element });
+                type_t * set_type = __collections_type_of(_T("ISet"), { element });
+                bool is_collection = collection_type != nullptr && is_type_compatible(make, collection_type);
+                is_set = !is_collection && set_type != nullptr && is_type_compatible(make, set_type);
+
+                if (!is_collection && !is_set)
+                {
+                    ast_log(__cctx, exp, __c_t::collection_target_invalid, target, _T("it is not an ICollection<E>, nor an ISet<E>"));
+                    return;
+                }
+            }
+            else if (pair_items)
+            {
+                type_t * dictionary_type = __collections_type_of(_T("IDictionary"), { key, value });
+                if (dictionary_type == nullptr || !is_type_compatible(make, dictionary_type))
+                {
+                    ast_log(__cctx, exp, __c_t::collection_target_invalid, target, _T("it is not an IDictionary<K, V>"));
+                    return;
+                }
+            }
+
+            for (size_t index = 0, count = exp->expression_count(); index < count; index++)
+            {
+                typedef tuple_expression_t::item_kind_t __kind_t;
+
+                expression_t * item = exp->expression_at(index);
+                __kind_t kind = index < exp->item_kinds.size()? exp->item_kinds[index] : __kind_t::value;
+
+                // A collection expression, or a tuple, that is an item is made for the type of the item.
+                type_t * item_type = kind == __kind_t::key? key : kind == __kind_t::pair_value? value : element;
+                if (kind != __kind_t::spread && item_type != nullptr && item->this_family() == expression_family_t::tuple)
+                    retarget(item, item_type);
+
+                switch (kind)
+                {
+                    case __kind_t::value:
+                        current = __collection_call(helper, is_set? _T("WithSet") : _T("With"), { make, element }, { current, item });
+                        break;
+
+                    case __kind_t::spread:
+                        if (pair_items)
+                            current = __collection_call(helper, _T("WithPairs"), { make, key, value }, { current, item });
+                        else
+                            current = __collection_call(helper, is_set? _T("WithSetRange") : _T("WithRange"), { make, element }, { current, item });
+
+                        break;
+
+                    case __kind_t::key:
+                        // The key, and the value that follows it.
+                        if (index + 1 < count)
+                        {
+                            expression_t * item_value = exp->expression_at(index + 1);
+                            if (item_value->this_family() == expression_family_t::tuple)
+                                retarget(item_value, value);
+
+                            current = __collection_call(helper, _T("WithPair"), { make, key, value }, { current, item, item_value });
+                        }
+
+                        break;
+
+                    case __kind_t::pair_value:
+                        continue;
+                }
+
+                __walk(current);
+            }
+
+            if (to_array)
+            {
+                current = __collection_call(helper, _T("ToArray"), { element }, { current });
+                __walk(current);
+            }
+
+            current->parent = exp;
+            exp->lowered = current;
+        }
+
         // Makes the expression that makes the tuple: new Tuple<..>(items) for a struct,
         // ITuple.Create<..>(items) for a reference type.
         void __lower_tuple(tuple_expression_t * exp, type_t * target)
         {
+            if (exp->is_collection)
+            {
+                __lower_collection(exp, target);
+                return;
+            }
+
             xpool_t & xpool = __XPool;
             size_t count = exp->expression_count();
 

@@ -660,6 +660,9 @@ namespace X_ROOT_NS::modules::compile {
         X_D(delegate_argument_count, _T("the delegate \"%1%\" takes %2% arguments, %3% are given"))
         X_D(condition_not_boolean, _T("the condition must be a Boolean, it is of the type \"%1%\""))
 
+        X_D(collection_target_invalid, _T("a collection expression cannot be made for the type \"%1%\": %2%"))
+        X_D(collection_untyped, _T("a collection expression has no type of its own: the type of a variable, a parameter or a return value tells it"))
+
         X_D(static_keyword_not_allowed, _T("a lambda and a local function are not written with the keyword static: they are static when ")
                                         _T("they use no variable of the method and no member of the object"))
 
@@ -3948,6 +3951,13 @@ namespace X_ROOT_NS::modules::compile {
             check(exp->expression_at(0));
     }
 
+    // Returns whether the expression is a collection expression ([1, 2]) that is not made for a type: it has no type of its own.
+    static bool __is_collection_without_type(expression_t * exp)
+    {
+        return exp != nullptr && exp->this_family() == expression_family_t::tuple
+                && ((tuple_expression_t *)exp)->is_collection && ((tuple_expression_t *)exp)->lowered == nullptr;
+    }
+
     // Walks this node.
     bool expression_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
@@ -3965,7 +3975,12 @@ namespace X_ROOT_NS::modules::compile {
                     walk_expression(this->__context, context, exp);
                     type_t * type = exp->get_type();
 
-                    if (type == nullptr)
+                    if (type == nullptr && __is_collection_without_type(exp))
+                    {
+                        // [1, 2] has the type that its context wants, a return, an argument, ... tell it later: it is an error if nothing did (the end step).
+                        this->__delay(context, walk_step_t::end);
+                    }
+                    else if (type == nullptr)
                     {
                         // It follows the error that was told when the expression was analyzed.
                         if (this->__context.compile_context.error_count() == 0)
@@ -3980,6 +3995,15 @@ namespace X_ROOT_NS::modules::compile {
                             __each_condition(exp, [this](expression_t * condition) { this->__check_condition(condition, this); });
                     }
                 }
+
+                return true;
+            }
+
+            case walk_step_t::end: {
+                // A collection expression that no type was told for.
+                expression_t * exp = this->to_eobject();
+                if (__is_collection_without_type(exp) && this->__context.compile_context.error_count() == 0)
+                    this->__log(this, __c_t::collection_untyped);
 
                 return true;
             }
@@ -4409,7 +4433,14 @@ namespace X_ROOT_NS::modules::compile {
 
                 // A default literal, or a tuple literal, is made for the type of the field.
                 if (field_type != nullptr && init_exp != nullptr)
+                {
+                    // A collection expression ([1, 2]) has no type until it is made for the one of the field.
+                    if (!init_exp->walked && init_exp->this_family() == expression_family_t::tuple
+                            && ((tuple_expression_t *)init_exp)->is_collection)
+                        walk_expression(this->__context, __wctx, init_exp);
+
                     retarget_tuple(this->__context, __wctx, init_exp, field_type);
+                }
 
                 if (field_type != nullptr && __check_default_value(field_type, init_exp))
                 {
@@ -11379,61 +11410,104 @@ namespace X_ROOT_NS::modules::compile {
     // object that is on the top of the stack (the target) to its value.
     void new_ast_node_t::__walk_inits(ast_walk_context_t & context, type_t * type)
     {
-        typedef system_expression_t<binary_expression_t> __binary_t;
-
         if (type->this_ttype() != ttype_t::class_ && type->this_ttype() != ttype_t::struct_)
         {
             this->__log((ast_node_t *)this, __c_t::object_initializer_not_supported, type);
             return;
         }
 
-        for (argument_t * init : this->inits)
-        {
+        auto make_target = [this, type]() -> expression_t * {
             auto * target = __new_obj<system_expression_t<this_expression_t>>();
             target->set_new_target(type);
+            return target;
+        };
 
-            // A value of a collection initializer (new List<Int32> { 1, 2 }, { k, v }) is the argument of Add.
-            if (init->name_type == argument_name_type_t::item)
+        for (argument_t * init : this->inits)
+            __walk_init(context, init, make_target);
+    }
+
+    // Walks an initializer of the object (or of a member of it): the target is made again for each use.
+    void new_ast_node_t::__walk_init(ast_walk_context_t & context, argument_t * init,
+                                                        const std::function<expression_t * ()> & make_target)
+    {
+        typedef system_expression_t<binary_expression_t> __binary_t;
+
+        // A value of a collection initializer (new List<Int32> { 1, 2 }, { k, v }) is the argument of Add.
+        if (init->name_type == argument_name_type_t::item)
+        {
+            auto * function = __new_obj<system_expression_t<function_expression_t>>();
+            function->set_namex(__new_obj<system_expression_t<name_expression_t>>(__to_name(_T("Add"))));
+
+            arguments_t * arguments = __new_obj<arguments_t>();
+            expression_t * value = init->expression;
+
+            // { k, v }: the values are the arguments.
+            if (value != nullptr && value->this_family() == expression_family_t::tuple)
             {
-                auto * function = __new_obj<system_expression_t<function_expression_t>>();
-                function->set_namex(__new_obj<system_expression_t<name_expression_t>>(__to_name(_T("Add"))));
-
-                arguments_t * arguments = __new_obj<arguments_t>();
-                expression_t * value = init->expression;
-
-                // { k, v }: the values are the arguments.
-                if (value != nullptr && value->this_family() == expression_family_t::tuple)
-                {
-                    for (expression_t * item : *(tuple_expression_t *)value)
-                    {
-                        argument_t * argument = __new_obj<argument_t>();
-                        argument->expression = item;
-                        arguments->push_back(argument);
-                    }
-                }
-                else
+                for (expression_t * item : *(tuple_expression_t *)value)
                 {
                     argument_t * argument = __new_obj<argument_t>();
-                    argument->expression = value;
+                    argument->expression = item;
                     arguments->push_back(argument);
                 }
-
-                function->set_arguments(arguments);
-
-                expression_t * call = __new_obj<__binary_t>(operator_t::member_point, target, function);
-                walk_expression(this->__context, context, call);
-                this->init_assigns.push_back(call);
-
-                continue;
+            }
+            else
+            {
+                argument_t * argument = __new_obj<argument_t>();
+                argument->expression = value;
+                arguments->push_back(argument);
             }
 
-            expression_t * member = __new_obj<system_expression_t<name_expression_t>>(init->name);
-            expression_t * access = __new_obj<__binary_t>(operator_t::member_point, target, member);
-            expression_t * assign = __new_obj<__binary_t>(operator_t::assign, access, init->expression);
+            function->set_arguments(arguments);
 
+            expression_t * call = __new_obj<__binary_t>(operator_t::member_point, make_target(), function);
+            walk_expression(this->__context, context, call);
+            this->init_assigns.push_back(call);
+            return;
+        }
+
+        // [key] = value: the element of the object (the indexer).
+        if (init->name_type == argument_name_type_t::index)
+        {
+            arguments_t * arguments = __new_obj<arguments_t>();
+            for (expression_t * key : init->keys)
+            {
+                argument_t * argument = __new_obj<argument_t>();
+                argument->expression = key;
+                arguments->push_back(argument);
+            }
+
+            auto * element = __new_obj<system_expression_t<index_expression_t>>();
+            element->set_namex(make_target());
+            element->set_arguments(arguments);
+
+            expression_t * assign = __new_obj<__binary_t>(operator_t::assign, element, init->expression);
             walk_expression(this->__context, context, assign);
             this->init_assigns.push_back(assign);
+            return;
         }
+
+        expression_t * member = __new_obj<system_expression_t<name_expression_t>>(init->name);
+
+        // Name = { A = 1, 2 }: the members of the member are set (it is not made again).
+        if (init->name_type == argument_name_type_t::nested)
+        {
+            auto make_member = [this, make_target, init]() -> expression_t * {
+                expression_t * member = __new_obj<system_expression_t<name_expression_t>>(init->name);
+                return __new_obj<__binary_t>(operator_t::member_point, make_target(), member);
+            };
+
+            for (argument_t * nested : init->nested_inits)
+                __walk_init(context, nested, make_member);
+
+            return;
+        }
+
+        expression_t * access = __new_obj<__binary_t>(operator_t::member_point, make_target(), member);
+        expression_t * assign = __new_obj<__binary_t>(operator_t::assign, access, init->expression);
+
+        walk_expression(this->__context, context, assign);
+        this->init_assigns.push_back(assign);
     }
 
     ////////// ////////// ////////// ////////// //////////

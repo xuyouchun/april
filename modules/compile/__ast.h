@@ -961,6 +961,12 @@ namespace X_ROOT_NS::modules::compile {
         // The keyword static before a lambda or a local function.
         static_keyword_not_allowed = 3224,
 
+        // A collection expression is made for a type that is not a collection.
+        collection_target_invalid = 3225,
+
+        // A collection expression has no type that it is made for.
+        collection_untyped = 3226,
+
         // ---- AP3300 - AP3399: assemblies.
 
         // A reference of itself.
@@ -4853,6 +4859,8 @@ namespace X_ROOT_NS::modules::compile {
         void __check_required(type_t * type);
 
         void __walk_inits(ast_walk_context_t & context, type_t * type);
+        void __walk_init(ast_walk_context_t & context, argument_t * init,
+                                const std::function<expression_t * ()> & make_target);
     };
 
     ////////// ////////// ////////// ////////// //////////
