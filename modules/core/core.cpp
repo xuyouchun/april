@@ -219,6 +219,8 @@ namespace X_ROOT_NS::modules::core {
         X_C(right_shift,        _T(">>"),       _T("RightShift"))
         X_C(left_shift_assign,  _T("<<="),      _T("LeftShiftAssign"))
         X_C(right_shift_assign, _T(">>="),      _T("RightShiftAssign"))
+        X_C(unsigned_right_shift, _T(">>>"),    _T("UnsignedRightShift"))
+        X_C(unsigned_right_shift_assign, _T(">>>="), _T("UnsignedRightShiftAssign"))
 
         X_C(bit_and,            _T("&"),        _T("BitAnd"))
         X_C(bit_or,             _T("|"),        _T("BitOr"))
@@ -369,7 +371,8 @@ namespace X_ROOT_NS::modules::core {
             __EndPriority
 
             __BeginPriority(5)
-                op_t::left_shift,    op_t::right_shift                  // << >>
+                op_t::left_shift,    op_t::right_shift,                 // << >>
+                op_t::unsigned_right_shift                              // >>>
             __EndPriority
 
             __BeginPriority(6)
@@ -411,6 +414,7 @@ namespace X_ROOT_NS::modules::core {
                 op_t::add_assign,    op_t::sub_assign,                  // += -=
                 op_t::mul_assign,    op_t::div_assign,    op_t::mod_assign, // *= /= %=
                 op_t::left_shift_assign, op_t::right_shift_assign,      // <<= >>=
+                op_t::unsigned_right_shift_assign,                      // >>>=
                 op_t::bit_and_assign,op_t::bit_or_assign, op_t::bit_xor_assign, // &= |= ^=
                 op_t::null_coalescing_assign
             __EndPriority
@@ -435,7 +439,9 @@ namespace X_ROOT_NS::modules::core {
                 op_t::div_assign, op_t::mod_assign,                     // /= %=
 
                 op_t::left_shift, op_t::right_shift,                    // << >>
+                op_t::unsigned_right_shift,                             // >>>
                 op_t::left_shift_assign, op_t::right_shift_assign,      // <<= >>=
+                op_t::unsigned_right_shift_assign,                      // >>>=
 
                 op_t::bit_and, op_t::bit_or, op_t::bit_xor,             // & | ^
                 op_t::bit_and_assign, op_t::bit_or_assign,              // &= |=
@@ -478,6 +484,7 @@ namespace X_ROOT_NS::modules::core {
                 op_t::add_assign, op_t::sub_assign, op_t::mul_assign,
                 op_t::div_assign, op_t::mod_assign,
                 op_t::left_shift_assign, op_t::right_shift_assign,
+                op_t::unsigned_right_shift_assign,
                 op_t::bit_and_assign, op_t::bit_or_assign, op_t::bit_xor_assign,
                 op_t::null_coalescing_assign
             );
@@ -492,6 +499,7 @@ namespace X_ROOT_NS::modules::core {
                 op_t::add_assign, op_t::sub_assign, op_t::mul_assign,
                 op_t::div_assign, op_t::mod_assign,
                 op_t::left_shift_assign, op_t::right_shift_assign,
+                op_t::unsigned_right_shift_assign,
                 op_t::bit_and_assign, op_t::bit_or_assign, op_t::bit_xor_assign,
                 op_t::left_increment, op_t::left_decrement,
                 op_t::right_increment, op_t::right_decrement,
@@ -2904,6 +2912,13 @@ namespace X_ROOT_NS::modules::core {
                 result = a >> b;
                 return true;
 
+            case operator_t::unsigned_right_shift:
+                if (b < 0 || b > 63)
+                    return false;
+
+                result = (int64_t)((uint64_t)a >> b);
+                return true;
+
             case operator_t::bit_and:       result = a & b; return true;
             case operator_t::bit_or:        result = a | b; return true;
             case operator_t::bit_xor:       result = a ^ b; return true;
@@ -4194,6 +4209,7 @@ namespace X_ROOT_NS::modules::core {
                             case operator_t::mul_assign: case operator_t::div_assign:
                             case operator_t::mod_assign:
                             case operator_t::left_shift_assign: case operator_t::right_shift_assign:
+                            case operator_t::unsigned_right_shift_assign:
                             case operator_t::bit_and_assign: case operator_t::bit_or_assign:
                             case operator_t::bit_xor_assign: case operator_t::null_coalescing_assign:
                             case operator_t::member_point:
@@ -9603,7 +9619,29 @@ namespace X_ROOT_NS::modules::core {
     // On walk document ast node.
     bool document_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
-        context.push_new_document();
+        document_t * document = context.push_new_document();
+
+        // The usings that the project gives to all its files.
+        const code_file_t * file = nullptr;
+        for (size_t index = 0, count = this->child_count(); file == nullptr && index < count; index++)
+        {
+            ast_node_t * child = this->child_at(index);
+            const code_unit_t * cu = child == nullptr? nullptr : child->get_code_unit();
+            if (cu != nullptr)
+                file = cu->file;
+        }
+
+        if (const std::vector<string_t> * usings = file == nullptr? nullptr : file->get_default_usings())
+        {
+            mname_operate_context_t ctx = to_mname_operate_context();
+            for (const string_t & name : *usings)
+            {
+                const mname_t * mname = mname_t::parse(ctx, name);
+                if (mname != nullptr)
+                    document->add_using(context.new_obj<using_namespace_t>(context.new_obj<emname_t>(mname), name_t::null));
+            }
+        }
+
         bool r = __super_t::on_walk(context, step, tag);
         context.pop();
 

@@ -98,6 +98,13 @@ class TestDialectEntries:
         assert code == 0, output
         assert output.split() == ['1024', '17', '64', '-1', '5', '9'], output
 
+    def test_the_priority_of_an_operator_is_told_by_its_relation_to_another(self, tmp_path):
+        # `binary > "*"` is tighter than *, `<` looser, `> tight` tighter than another operator of the language, `right` is its direction.
+        library = self._build(tmp_path, 'entry_ops_rel')
+        code, output = _april('run', '--interpret', 'entry_ops_rel_use.ap', library)
+        assert code == 0, output
+        assert output.split() == ['18', '16', '21', '512', '64'], output
+
     def test_a_language_that_has_a_lexicon_of_its_own(self, tmp_path):
         # In a file the code has the tokens of the language, in a block the entry has no use.
         library = self._build(tmp_path, 'entry_own')

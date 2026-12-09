@@ -80,9 +80,34 @@ X_LANG_PACKAGE(lq)
 }
 ```
 
-- The library is looked for next to the program (`april_lang_<name>.dll`, `libapril_lang_<name>.so`), then in `../lib`. A default package that is not there is skipped: its language is then unknown (`<%lq ... %>` is an error as a language that does not exist).
+- The library is looked for in the subdirectory `languages` of the directory of the program (`languages/april_lang_<name>.dll`, `languages/libapril_lang_<name>.so`), then in `../lib/languages`. A default package that is not there is skipped: its language is then unknown (`<%lq ... %>` is an error as a language that does not exist).
 - `APRIL_LANG_PACKAGES=c,lq` (names separated by `,` or `;`) is the list that is loaded instead of the default one; a package of it that cannot be loaded is told on the standard error.
 - `april_lang_cs` and `april_lang_apl` (the engine of the languages that are written in April, with `dialect`) are linked by the program, as before.
 - The build with no shared libraries (`APRIL_SHARED_MODULES=OFF`) links the packages and calls their functions (`APRIL_STATIC_LANGUAGES`).
 
 Left: the languages that are written in April are not packages yet (they are in `System.apl`); `cs` itself is registered by the program.
+
+## Packages of languages and the usings of a project (2026-12-09)
+
+A **package of languages** is a name that stands for the languages of its members: `using language modern;` is `using language` of each of them. It is not a keyword or a syntax of its own: `using language` takes a language or a package, and the names of the languages (with their aliases) and of the packages are one set of names (a package that has the name of a language is an error, as two languages that have one name).
+
+- The members are the **full names** of languages (`System.Compiler.Languages.Linq`), or names of other packages. A short name or an alias is an error (`is not a full name`): the package of one library cannot take the language of another that has the same short name. A package that has other packages is expanded in place, the first of the repeated languages stays (the order of the members is the order of the priority of the languages, as the order of `using language` is), and a package that includes itself is an error that tells the chain (`a -> b -> a`).
+- A package is made in C++ (`simple_lang_factory_t::add_lang_package`, `lang_factory_t::get_lang_package`; `global_context_t::expand_lang_names` does the expansion for `using language` of a file and for `<languages>` of a project), or in a project:
+
+```xml
+<project>
+    <packages>
+        <package>
+            <name>everything</name>
+            <package>pointers</package>
+            <language>System.Compiler.Languages.Linq</language>
+        </package>
+    </packages>
+    <languages><language>everything</language></languages>   <!-- the default languages of the files: names of languages or of packages -->
+    <usings><using>System</using></usings>                    <!-- the namespaces that all the files use (what `global using` is in C#) -->
+    ...
+</project>
+```
+
+- `<usings>`: each file of the project has the `using` of the namespaces (they are added to its document, `document_ast_node_t::on_walk`; `code_file_t::get_default_usings`). Positions of the code are not changed (nothing is added to its text).
+- Tests: `test_merged_languages.py` (`merged/package`, `merged/package_errors`).

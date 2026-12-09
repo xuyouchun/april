@@ -1,0 +1,28 @@
+import System;
+using System;
+
+// The priority of an operator is told by its relation to another one: `binary > "*"` is tighter than * (`=` the same, `<` looser), the other can be an
+// operator of the language (`binary > tight`). left and right say its direction.
+dialect EntryOpsRel
+{
+    name "eopsr";
+
+    tokens
+    {
+        space skip = [ \t\r\n]+ ;
+        tight binary > "*" = "**" ;
+        loose binary < "+" = "<+>" ;
+        upper binary > tight right = "***" ;
+    }
+
+    entry binary_operator tight => "(Int32)Math.Pow(" + left + ", " + right + ")" ;
+    entry binary_operator loose => "((" + left + ") * (" + right + "))" ;
+    entry binary_operator upper => "(Int32)Math.Pow(" + left + ", " + right + ")" ;
+
+    root pow_root ;
+
+    rule pow_root
+    {
+        tight ;
+    }
+}

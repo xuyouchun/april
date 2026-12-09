@@ -88,6 +88,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
         left_increment, left_decrement, right_increment, right_decrement,   // ++ --
         minus,          positive,                                           // + -
         left_shift,     right_shift, left_shift_assign, right_shift_assign, // << >> <<= >>=
+        unsigned_right_shift, unsigned_right_shift_assign,                  // >>> >>>=
         bit_and,        bit_or,     bit_not,    bit_xor,                    // & | ~ ^
         bit_and_assign, bit_or_assign, bit_xor_assign,                      // &= |= ^=
         assign,         null_coalescing, null_coalescing_assign,            // = ?? ??=

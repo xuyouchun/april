@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<project>
+
+    <name>package_project</name>
+
+    <packages>
+        <package>
+            <name>pointers</name>
+            <language>System.Compiler.Languages.C</language>
+        </package>
+        <package>
+            <name>everything</name>
+            <package>pointers</package>
+            <language>System.Compiler.Languages.Linq</language>
+            <language>System.Compiler.Languages.C</language>
+        </package>
+    </packages>
+
+    <languages>
+        <language>everything</language>
+    </languages>
+
+    <usings>
+        <using>System</using>
+    </usings>
+
+    <files>
+        <file>
+            <path>main.cs</path>
+        </file>
+    </files>
+
+</project>

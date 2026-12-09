@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<project>
+    <name>package_short</name>
+    <packages>
+        <package><name>a</name><language>c</language></package>
+    </packages>
+    <languages><language>a</language></languages>
+    <files><file><path>main.cs</path></file></files>
+</project>

@@ -90,6 +90,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
 
         __C(left_shift, _T("<<"))   __C(right_shift,_T(">>"))
         __C(left_shift_assign, _T("<<=")) __C(right_shift_assign, _T(">>=")) // << >> <<= >>=
+        __C(unsigned_right_shift, _T(">>>")) __C(unsigned_right_shift_assign, _T(">>>="))    // >>> >>>=
 
         __C(bit_and, _T("&"))       __C(bit_or, _T("|"))    __C(bit_not, _T("~"))
         __C(bit_xor, _T("^"))                                       // & | ~ ^

@@ -280,7 +280,7 @@ namespace X_ROOT_NS::modules::compile {
     static lang_id_t __merged_lang_id(global_context_t & global_context, lang_id_t cs_id, const std::vector<string_t> & names)
     {
         std::vector<lang_id_t> members({ cs_id });
-        for (const string_t & name : names)
+        for (const string_t & name : global_context.expand_lang_names(names))
         {
             lang_id_t id = global_context.lang_id_of(name);
             if (std::find(members.begin(), members.end(), id) == members.end())
@@ -293,7 +293,7 @@ namespace X_ROOT_NS::modules::compile {
     // Load source file by path and name.
     file_t * file_t::load(global_context_t & global_context,
             memory_t * memory, const lib::path_t & path, const char_t * lang, const char_t * name,
-            const std::vector<string_t> & languages, string_t * preloaded)
+            const std::vector<string_t> & languages, string_t * preloaded, const std::vector<string_t> & usings)
     {
         _A(memory != nullptr);
 
@@ -302,6 +302,7 @@ namespace X_ROOT_NS::modules::compile {
         string_t s_lang = !al::is_empty(lang)? string_t(lang) : lib::fileext(path);
 
         file_t * file = memory_t::new_obj<file_t>(memory, global_context, lib::to_str(path), s_name);
+        file->default_usings = usings;
 
         // The file of cs has the languages that the project says, and those of its head; a file .ap has no language but them (it is cs: the
         // language of the first one is the syntax of the file, the others add theirs to it).
@@ -678,6 +679,56 @@ namespace X_ROOT_NS::modules::compile {
         __merged_members[lang_id] = members;
 
         return lang_id;
+    }
+
+    // The names of the languages that the names stand for: the packages are replaced by their members.
+    std::vector<string_t> global_context_t::expand_lang_names(const std::vector<string_t> & names)
+    {
+        std::vector<string_t> result;
+        std::vector<string_t> path;     // The packages that are being expanded.
+
+        std::function<void (const string_t &)> expand = [&](const string_t & name) {
+            const std::vector<string_t> * members = lang_factory->get_lang_package(name);
+            if (members == nullptr)
+            {
+                // The first one of the repeated names stays.
+                if (std::find(result.begin(), result.end(), name) == result.end())
+                    result.push_back(name);
+
+                return;
+            }
+
+            if (std::find(path.begin(), path.end(), name) != path.end())
+            {
+                string_t chain;
+                for (const string_t & item : path)
+                    chain += item + _T(" -> ");
+
+                throw _E(compile_error_code_t::unknown_lang,
+                    sprintf(_T("the package of languages \"%1%\" includes itself (%2%%1%)"), name, chain));
+            }
+
+            path.push_back(name);
+            for (const string_t & member : *members)
+            {
+                // The members of a package are named by their full names, so that the name of a language of another package cannot be taken for it.
+                if (lang_factory->get_lang_package(member) == nullptr && member.find(_T('.')) == string_t::npos)
+                {
+                    throw _E(compile_error_code_t::unknown_lang,
+                        sprintf(_T("the member \"%2%\" of the package of languages \"%1%\" is not a full name (the namespace and the name of the language)"),
+                                name, member));
+                }
+
+                expand(member);
+            }
+
+            path.pop_back();
+        };
+
+        for (const string_t & name : names)
+            expand(name);
+
+        return result;
     }
 
     // Returns the members of a language that was made of many.
@@ -1733,6 +1784,9 @@ namespace X_ROOT_NS::modules::compile {
 
         _L(__lock);
 
+        if (__packages.count(name) != 0)
+            throw _E(compile_error_code_t::unknown_lang, sprintf(_T("language name \"%1%\" is the name of a package of languages"), name));
+
         lang_id_t lang_id = __next_lang_id();
         __creators[lang_id] = creator;
         __id_name_map[lang_id] = name;
@@ -1761,6 +1815,9 @@ namespace X_ROOT_NS::modules::compile {
 
         _L(__lock);
 
+        if (__packages.count(alias) != 0)
+            throw _E(compile_error_code_t::unknown_lang, sprintf(_T("language name \"%1%\" is the name of a package of languages"), alias));
+
         // A name belongs to one language.
         auto it = __name_id_map.find(alias);
         if (it != __name_id_map.end() && it->second != lang_id)
@@ -1770,6 +1827,29 @@ namespace X_ROOT_NS::modules::compile {
 
         if (full_name)
             __full_names.insert(alias);
+    }
+
+    // Registers a package of languages.
+    void simple_lang_factory_t::add_lang_package(const char_t * name, const std::vector<string_t> & members)
+    {
+        _A(!al::is_empty(name));
+
+        _L(__lock);
+
+        // The names of the languages and of the packages are one set of names.
+        if (__name_id_map.count(name) != 0 || __packages.count(name) != 0)
+            throw _E(compile_error_code_t::unknown_lang, sprintf(_T("the name \"%1%\" of a package of languages is used twice"), name));
+
+        __packages[name] = members;
+    }
+
+    // Returns the members of a package of languages.
+    const std::vector<string_t> * simple_lang_factory_t::get_lang_package(const string_t & name)
+    {
+        _L(__lock);
+
+        auto it = __packages.find(name);
+        return it == __packages.end()? nullptr : &it->second;
     }
 
     // Returns the names of a language that are not full names.

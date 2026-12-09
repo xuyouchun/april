@@ -1,6 +1,7 @@
 #include "apl_service.h"
 #include <modules/lang_cs/ast_builder.h>
 #include <unordered_map>
+#include <deque>
 
 namespace X_ROOT_NS::modules::lang_apl {
 
@@ -584,15 +585,70 @@ namespace X_ROOT_NS::modules::lang_apl {
             __keywords.add(words[k].c_str(), __range.value((int)k + 1));
 
         // The operators: a token of the lexicon that has the priority and the direction of an operator of C# (`binary "*"`).
+        // An operator is the same as another (`=`, the default), tighter (`>`) or looser (`<`); the other is an operator of C# ("*") or one of the lexicon
+        // (pow). The priority of C# has room between two levels: a step of a relation is 16 of 256. The direction is the one of the operator that it is like,
+        // or the one that the rule says (left, right).
         const std::vector<string_t> & kinds = __data->lexicon->kinds();
+        std::vector<const operator_property_t *> resolved(kinds.size(), nullptr);
+        std::vector<bool> resolving(kinds.size(), false);
+
+        std::function<const operator_property_t * (size_t)> resolve = [&](size_t k) -> const operator_property_t * {
+            if (resolved[k] != nullptr)
+                return resolved[k];
+
+            string_t arity, like, assoc;
+            char_t relation = _T('=');
+            bool like_is_rule = false;
+
+            if (__data->lexicon->is_literal((int)k) || !__data->lexicon->operator_of((int)k, arity, like)
+                    || !__data->lexicon->operator_style_of((int)k, relation, like_is_rule, assoc) || resolving[k])
+                return nullptr;
+
+            resolving[k] = true;
+
+            // The operator that it is like (apl_languages_t::add has told the one that is not).
+            const operator_property_t * base = nullptr;
+            if (like_is_rule)
+            {
+                int other = __data->lexicon->kind_of(like);
+                base = other < 0? nullptr : resolve((size_t)other);
+            }
+            else
+            {
+                base = apl_operator_like(arity, like);
+            }
+
+            resolving[k] = false;
+
+            if (base == nullptr)
+                return nullptr;
+
+            if (relation == _T('=') && assoc.empty())
+                return resolved[k] = base;
+
+            __owned_operators.push_back(*base);
+            operator_property_t & own = __owned_operators.back();
+
+            if (relation == _T('>'))
+                own.priority -= 16;
+            else if (relation == _T('<'))
+                own.priority += 16;
+
+            if (assoc == _T("left"))
+                own.direct = operator_direct_t::left_to_right;
+            else if (assoc == _T("right"))
+                own.direct = operator_direct_t::right_to_left;
+
+            return resolved[k] = &own;
+        };
+
         for (size_t k = 0; k < kinds.size(); k++)
         {
             string_t arity, like;
             if (__data->lexicon->is_literal((int)k) || !__data->lexicon->operator_of((int)k, arity, like))
                 continue;
 
-            // The operator of C# that it is like (apl_languages_t::add has told the one that is not).
-            const operator_property_t * found = apl_operator_like(arity, like);
+            const operator_property_t * found = resolve(k);
             if (found == nullptr)
                 continue;
 

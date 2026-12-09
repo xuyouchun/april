@@ -114,6 +114,14 @@ namespace X_ROOT_NS::modules::april {
         // of the project); a file adds its own with `using language x;` at its head.
         std::vector<string_t> languages;
 
+        // <packages><package><name>modern</name><language>System.Compiler.Languages.Patterns</language>...</package></packages>: packages of languages
+        // that the project defines: `using language modern;` (and <language>modern</language>) are the languages of the members. A member is the full name
+        // of a language, or the name of another package.
+        std::vector<std::pair<string_t, std::vector<string_t>>> packages;
+
+        // <usings><using>System.Collections</using></usings>: the namespaces that all the files of the project use (without `using` in them).
+        std::vector<string_t> usings;
+
         // <nullable>enable</nullable>: the null states of the references are analyzed.
         bool nullable = false;
 

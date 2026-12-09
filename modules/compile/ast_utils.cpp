@@ -494,6 +494,9 @@ namespace X_ROOT_NS::modules::compile {
             {
                 for (using_namespace_t * using_ns : document->all_using_namespaces())
                 {
+                    if (using_ns->is_static)
+                        continue;
+
                     if (using_ns->alias.empty())
                     {
                         __multi_units_t units(__to_mname(using_ns), __type_name);
@@ -1259,6 +1262,12 @@ namespace X_ROOT_NS::modules::compile {
                             __walk_member((binary_expression_t *)exp);
                             return;
 
+                        case operator_t::is:
+                            __walk_is_var((binary_expression_t *)exp);
+                            __each(exp);
+                            __walk_op_expression((binary_expression_t *)exp);
+                            break;
+
                         default:
                             __each(exp);
                             __walk_op_expression((binary_expression_t *)exp);
@@ -1860,9 +1869,112 @@ namespace X_ROOT_NS::modules::compile {
             }
             else
             {
-                if (!__walk_inherited_field(name_exp) && !__walk_type(name_exp))
+                if (!__walk_inherited_field(name_exp) && !__walk_type(name_exp) && !__walk_static_using_member(name_exp))
                     ast_log(__cctx, name_exp, __c_t::variable_undefined, name);
             }
+        }
+
+        // The types of the `using static` of the document.
+        std::vector<type_t *> __static_using_types()
+        {
+            std::vector<type_t *> types;
+
+            document_t * document = __wctx.current_document();
+            if (document == nullptr)
+                return types;
+
+            for (using_namespace_t * using_ns : document->all_using_namespaces())
+            {
+                if (!using_ns->is_static)
+                    continue;
+
+                const mname_t * mname = to_mname(using_ns->ns);
+                if (mname == nullptr)
+                    continue;
+
+                general_type_name_t type_name;
+                std::vector<name_unit_t> units;
+                units.reserve(mname->part_count());
+
+                for (size_t k = 0; k < mname->part_count(); k++)
+                    units.emplace_back(name_t((*mname)[k]));
+
+                for (name_unit_t & unit : units)
+                    type_name.units.push_back(&unit);
+
+                try
+                {
+                    if (type_t * type = ::april::modules::compile::__ascertain_type(__cctx, __wctx, &type_name); type != nullptr)
+                        types.push_back(type);
+                }
+                catch (const logic_error_t<ascertain_type_error_t> &) { }
+            }
+
+            return types;
+        }
+
+        // A name that is a static field or property of a type of `using static` (PI of using static System.Math).
+        bool __walk_static_using_member(name_expression_t * name_exp)
+        {
+            for (type_t * type : __static_using_types())
+            {
+                member_t * member = nullptr;
+
+                try
+                {
+                    analyze_member_args_t args(member_type_t::all, name_exp->name);
+                    member = type->get_member(args, true);
+                }
+                catch (const logic_error_t<common_error_code_t> &) { }
+
+                if (member == nullptr)
+                    continue;
+
+                if (member->this_type() == member_type_t::field && ((field_t *)member)->is_static()
+                        && ((field_t *)member)->variable != nullptr)
+                {
+                    name_exp->set(((field_t *)member)->variable);
+                    return true;
+                }
+
+                if (member->this_type() == member_type_t::property && ((property_t *)member)->is_static()
+                        && ((property_t *)member)->variable != nullptr)
+                {
+                    name_exp->set(((property_t *)member)->variable);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // A call of a name that is a static method of a type of `using static` (Abs(x) of using static System.Math): the method is looked
+        // for in that type.
+        bool __walk_static_using_method(name_t name, function_expression_t * function_exp)
+        {
+            atypes_t atypes;
+            if (function_exp->arguments() != nullptr)
+                __fill_atypes(__cctx, atypes, function_exp->arguments());
+
+            for (type_t * type : __static_using_types())
+            {
+                analyze_member_args_t args(member_type_t::method, name, &atypes, function_exp->generic_args);
+                args.throw_on_not_found = true;
+
+                try
+                {
+                    method_t * method = (method_t *)type->get_member(args, false);
+                    if (method == nullptr || !method->is_static())
+                        continue;
+                }
+                catch (const method_compare_error_t &) { continue; }
+                catch (const logic_error_t<common_error_code_t> &) { continue; }
+
+                __walk_method(type, name, function_exp);
+                return true;
+            }
+
+            return false;
         }
 
         // A field or a property that has the name of its type (Encoding Encoding), where the name is the left of a member that is static
@@ -2016,6 +2128,29 @@ namespace X_ROOT_NS::modules::compile {
             {
                 ast_log(__cctx, name_unit_exp, __c_t::type_undefined, name_unit_exp);
             }
+        }
+
+        // o is var v: the type of v is the type of o.
+        void __walk_is_var(binary_expression_t * is_exp)
+        {
+            expression_t * right = is_exp->exp2();
+            if (right == nullptr || right->this_family() != expression_family_t::name)
+                return;
+
+            name_expression_t * declared = (name_expression_t *)right;
+            if (declared->declare_type_name == nullptr || declared->declare_type_name->type == nullptr
+                    || declared->declare_type_name->type->this_gtype() != gtype_t::uncertain)
+                return;
+
+            expression_t * left = is_exp->exp1();
+            __walk(left);
+
+            type_t * type = left->get_type();
+            if (type == nullptr)
+                return;
+
+            declared->declare_type_name->type = type;
+            declared->declare_var_pattern = true;
         }
 
         // Walks a name that declares a variable: it is defined in the region of the expression,
@@ -4126,7 +4261,7 @@ namespace X_ROOT_NS::modules::compile {
 
             for (using_namespace_t * using_ns : document->all_using_namespaces())
             {
-                if (using_ns->alias.empty())
+                if (using_ns->alias.empty() && !using_ns->is_static)
                     namespaces.push_back(to_mname(using_ns->ns));
             }
         }
@@ -4274,6 +4409,9 @@ namespace X_ROOT_NS::modules::compile {
         {
             // _PF(_T("type: %1%, name: %2%, function_exp: %3%"), type, name, function_exp);
 
+            // Abs(x): the name is not qualified (a method of `using static` is possible).
+            bool unqualified = type == nullptr;
+
             if (type == nullptr)
             {
                 type = __wctx.current_type();
@@ -4314,6 +4452,10 @@ namespace X_ROOT_NS::modules::compile {
                     case method_compare_error_code_t::not_match:
                         // The method is an extension method, if the type has none.
                         if (__walk_extension_method(name, function_exp))
+                            return;
+
+                        // Or a static method of a type of `using static`.
+                        if (unqualified && __walk_static_using_method(name, function_exp))
                             return;
 
                         // An argument has no type because of an error that is told: the call

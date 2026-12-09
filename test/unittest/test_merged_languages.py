@@ -35,6 +35,22 @@ class TestMergedLanguages:
         assert code == 0, output
         assert output.split() == ['42'], output
 
+    def test_package_of_languages_and_usings_of_project(self):
+        # <packages> of a project: `everything` has the package `pointers` and two languages (the repeated one stays once); <usings> are the usings of the files.
+        code, output = _april('run', '--interpret', os.path.join('package', 'p.project'))
+        assert code == 0, output
+        assert output.split() == ['42'], output
+
+    def test_package_that_includes_itself(self):
+        code, output = _april('run', '--interpret', os.path.join('package_errors', 'cycle.project'))
+        assert code != 0
+        assert 'includes itself (a -> b -> a)' in output, output
+
+    def test_member_of_a_package_is_a_full_name(self):
+        code, output = _april('run', '--interpret', os.path.join('package_errors', 'short.project'))
+        assert code != 0
+        assert 'is not a full name' in output, output
+
     def test_unknown_language(self):
         code, output = _april('run', '--interpret', 'unknown.ap')
         assert code != 0

@@ -74,7 +74,18 @@ namespace X_ROOT_NS::modules::april {
 
         __current_project = __new_obj<project_t>(__global_context(), name);
         __project_languages.clear();
+        __project_usings.clear();
         return __current_project;
+    }
+
+    // Defines a package of languages.
+    void april_compiler_t::add_language_package(const string_t & name, const std::vector<string_t> & members)
+    {
+        const std::vector<string_t> * existing = __lang_factory.get_lang_package(name);
+        if (existing != nullptr && *existing == members)
+            return;
+
+        __lang_factory.add_lang_package(name.c_str(), members);
     }
 
     // Adds file to current project.
@@ -133,7 +144,7 @@ namespace X_ROOT_NS::modules::april {
         for (size_t k = 0; k < list.size(); k++)
         {
             file_t * file = file_t::load(__global_context(), __get_memory(), list[k].path, list[k].name->c_str(), nullptr,
-                                                                                    __project_languages, &texts[k]);
+                                                                                    __project_languages, &texts[k], __project_usings);
             __current_project->append_file(file);
         }
 
@@ -2002,7 +2013,11 @@ namespace X_ROOT_NS::modules::april {
         for (project_config_t * project_config : solution_config->projects)
         {
             project_t * project = compiler.begin_project(project_config->name);
+            for (auto & package : project_config->packages)
+                compiler.add_language_package(package.first, package.second);
+
             compiler.set_project_languages(project_config->languages);
+            compiler.set_project_usings(project_config->usings);
 
             std::vector<std::pair<lib::path_t, string_t>> items;
             for (file_config_t * file_config : project_config->files)
@@ -2063,7 +2078,11 @@ namespace X_ROOT_NS::modules::april {
                                           project_config_t * project_config)
     {
         project_t * project = compiler.begin_project();
+        for (auto & package : project_config->packages)
+            compiler.add_language_package(package.first, package.second);
+
         compiler.set_project_languages(project_config->languages);
+        compiler.set_project_usings(project_config->usings);
 
         std::vector<std::pair<lib::path_t, string_t>> items;
         for (file_config_t * file_config : project_config->files)

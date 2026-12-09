@@ -312,7 +312,10 @@ namespace X_ROOT_NS::modules::compile {
             bool            words = false;              // The rule that makes the words: the keywords of the pattern are read as it (the rule `name` is it by default).
             bool            maybe = false;              // A reading that goes with the one that the longest rule gives, when it fits (docs/common-lexer.md): both are kept.
             string_t        op_kind;                    // binary, prefix or postfix: the token is an operator, that has the priority of the operator `op_like` of C#.
-            string_t        op_like;
+            string_t        op_like;                    // The text of an operator of C# (a string), or the name of another operator of the lexicon (a word: op_like_rule).
+            bool            op_like_rule = false;
+            char_t          op_relation = _T('=');      // = the same priority as op_like, > tighter, < looser.
+            string_t        op_assoc;                   // left or right: the direction of the operator, when it is said.
             __node_ptr_t    pattern;
             __cond_ptr_t    cond;
             __program_t     program;
@@ -563,12 +566,38 @@ namespace X_ROOT_NS::modules::compile {
                             return __fail_at(__p, _T("the rule is an operator already"));
 
                         rule.op_kind = __word();
-                        if (!__string(rule.op_like))
-                            return false;
+
+                        // The relation to the operator: = (the default) the same priority, > tighter, < looser.
+                        __skip();
+                        if (__peek() == _T('>') || __peek() == _T('<') || __peek() == _T('='))
+                            rule.op_relation = __s[__p++];
+
+                        // The operator: the text of an operator of C# ("*"), or the name of another operator of the lexicon (pow).
+                        __skip();
+                        if (__peek() == _T('"'))
+                        {
+                            if (!__string(rule.op_like))
+                                return false;
+                        }
+                        else
+                        {
+                            rule.op_like = __word();
+                            rule.op_like_rule = true;
+                        }
 
                         if (rule.op_like.empty())
                             return __fail_at(__p, _T("the operator that it is like is empty"));
 
+                        __skip();
+                        continue;
+                    }
+                    else if (__word_is(_T("left")) || __word_is(_T("right")))
+                    {
+                        // The direction of the operator.
+                        if (rule.op_kind.empty())
+                            return __fail_at(__p, _T("left and right are for the rules that are operators (binary, prefix, postfix)"));
+
+                        rule.op_assoc = __word();
                         __skip();
                         continue;
                     }
@@ -1200,6 +1229,22 @@ namespace X_ROOT_NS::modules::compile {
             {
                 arity = rule.op_kind;
                 like = rule.op_like;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    bool lexicon_t::operator_style_of(int kind, char_t & relation, bool & like_is_rule, string_t & assoc) const
+    {
+        for (const __rule_t & rule : __impl->rules)
+        {
+            if (rule.kind == kind && !rule.op_kind.empty())
+            {
+                relation = rule.op_relation;
+                like_is_rule = rule.op_like_rule;
+                assoc = rule.op_assoc;
                 return true;
             }
         }

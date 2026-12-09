@@ -149,6 +149,42 @@ namespace X_ROOT_NS::modules::april {
             }
         }
 
+        // <packages><package><name>modern</name><language>..</language>...</package></packages>
+        if (auto nodes = root.get_child_optional(_T("packages")))
+        {
+            for (auto && it : *nodes)
+            {
+                __ptree_t & node = it.second;
+
+                string_t package_name = __read_string(node, _T("name"));
+                std::vector<string_t> members;
+
+                for (auto && member : node)
+                {
+                    if (member.first == _T("language") || member.first == _T("package"))
+                    {
+                        string_t value = member.second.get_value<string_t>();
+                        if (!value.empty())
+                            members.push_back(value);
+                    }
+                }
+
+                if (!package_name.empty())
+                    this->packages.push_back(std::make_pair(package_name, std::move(members)));
+            }
+        }
+
+        // <usings><using>System.Collections</using></usings>
+        if (auto nodes = root.get_child_optional(_T("usings")))
+        {
+            for (auto && it : *nodes)
+            {
+                string_t value = it.second.get_value<string_t>();
+                if (!value.empty())
+                    this->usings.push_back(value);
+            }
+        }
+
         // <resources><resource><path>..</path><name>..</name></resource></resources>
         if (auto nodes = root.get_child_optional(_T("resources")))
         {

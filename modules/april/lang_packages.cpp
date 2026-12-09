@@ -31,7 +31,8 @@ namespace X_ROOT_NS::modules::april {
         // The packages that every build has: the languages that are built over cs.
         const char * const __default_packages[] = { "c", "lq", "lm" };
 
-        // The path of the library of a package: next to the program, or in ../lib (as the JIT library is looked for).
+        // The path of the library of a package: in the subdirectory languages of the directory of the program, or of ../lib (as the JIT
+        // library is looked for).
         std::string __package_path(const std::string & name)
         {
             std::string exe = os::executable_path();
@@ -42,7 +43,7 @@ namespace X_ROOT_NS::modules::april {
             fs::path dir = fs::path(exe).parent_path();
             std::error_code ec;
 
-            for (const fs::path & candidate : { dir / file, dir / ".." / "lib" / file })
+            for (const fs::path & candidate : { dir / "languages" / file, dir / ".." / "lib" / "languages" / file })
             {
                 if (fs::is_regular_file(candidate, ec))
                     return candidate.lexically_normal().string();
@@ -126,7 +127,7 @@ namespace X_ROOT_NS::modules::april {
             if (path.empty())
             {
                 error = "the library " + os::shared_library_file_name(X_LANG_PACKAGE_LIBRARY_PREFIX + name) + " of the package '" + name
-                        + "' is not next to the program";
+                        + "' is not in the directory languages of the program";
                 return false;
             }
 

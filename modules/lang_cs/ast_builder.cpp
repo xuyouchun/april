@@ -608,6 +608,10 @@ namespace X_ROOT_NS::modules::lang_cs {
             __name = this->__to_name(token);
             __name_token = token;
         }
+        else if (token->value == __TokenValue(k_static))
+        {
+            __static_keyword = true;
+        }
     }
 
     __ApplyAst(local_function_st, node, args)
@@ -659,6 +663,7 @@ namespace X_ROOT_NS::modules::lang_cs {
             lambda->set_child(lambda_ast_node_t::__params__, __params);
 
         lambda->set_child(lambda_ast_node_t::__body__, __body);
+        lambda->static_keyword = __static_keyword;
         if (__attributes != nullptr && __attributes->child_count() > 0)
             lambda->set_child(lambda_ast_node_t::__attributes__, __attributes);
         lambda->on_commit();
@@ -1514,6 +1519,67 @@ namespace X_ROOT_NS::modules::lang_cs {
                 __This->append_name(this->__to_name(token), token);
                 break;
 
+            // int.MaxValue, string.Join(..): the keyword of a type, before a dot, is the name of the type.
+            case __TokenValue(k_sbyte):
+                __This->append_name(this->__to_name(_T("Int8")), token);
+                break;
+
+            case __TokenValue(k_byte):
+                __This->append_name(this->__to_name(_T("UInt8")), token);
+                break;
+
+            case __TokenValue(k_short):
+                __This->append_name(this->__to_name(_T("Int16")), token);
+                break;
+
+            case __TokenValue(k_ushort):
+                __This->append_name(this->__to_name(_T("UInt16")), token);
+                break;
+
+            case __TokenValue(k_int):
+                __This->append_name(this->__to_name(_T("Int32")), token);
+                break;
+
+            case __TokenValue(k_uint):
+                __This->append_name(this->__to_name(_T("UInt32")), token);
+                break;
+
+            case __TokenValue(k_long):
+                __This->append_name(this->__to_name(_T("Int64")), token);
+                break;
+
+            case __TokenValue(k_ulong):
+                __This->append_name(this->__to_name(_T("UInt64")), token);
+                break;
+
+            case __TokenValue(k_char):
+                __This->append_name(this->__to_name(_T("Char")), token);
+                break;
+
+            case __TokenValue(k_string):
+                __This->append_name(this->__to_name(_T("String")), token);
+                break;
+
+            case __TokenValue(k_float):
+                __This->append_name(this->__to_name(_T("Single")), token);
+                break;
+
+            case __TokenValue(k_double):
+                __This->append_name(this->__to_name(_T("Double")), token);
+                break;
+
+            case __TokenValue(k_decimal):
+                __This->append_name(this->__to_name(_T("Decimal")), token);
+                break;
+
+            case __TokenValue(k_bool):
+                __This->append_name(this->__to_name(_T("Boolean")), token);
+                break;
+
+            case __TokenValue(k_object):
+                __This->append_name(this->__to_name(_T("Object")), token);
+                break;
+
             // The condition a ? b : c has a colon for each ?. A colon that is not one of them is that of the name
             // of an item of a tuple: (Number: 1, Str: "2"); the name and the value are one element.
             case __TokenValue(question_mark):
@@ -1930,6 +1996,11 @@ namespace X_ROOT_NS::modules::lang_cs {
 
             case __TokenValue(k_async):
                 __async = true;
+                break;
+
+            // static is not written (a lambda is static when it uses nothing of its method): it is an error told when it is walked.
+            case __TokenValue(k_static):
+                __This->static_keyword = true;
                 break;
         }
     }
@@ -2564,6 +2635,10 @@ namespace X_ROOT_NS::modules::lang_cs {
         {
             case __TokenValue(k_lock):
                 __This->set_lock();
+                break;
+
+            case __TokenValue(k_await):
+                __This->is_await = true;
                 break;
 
             case __TokenValue(name):
@@ -3459,6 +3534,10 @@ namespace X_ROOT_NS::modules::lang_cs {
         {
             case __TokenValue(name):
                 __This->set_alias(this->__to_name(token), token);
+                break;
+
+            case __TokenValue(k_static):
+                __This->is_static = true;
                 break;
         }
     }

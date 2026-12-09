@@ -658,6 +658,10 @@ namespace X_ROOT_NS::modules::compile {
         X_D(tuple_item_name_invalid, _T("\"%1%\" cannot be the name of an item of a tuple"))
         X_D(lambda_param_default, _T("the param \"%1%\" of a lambda cannot have a default value: the params of a lambda are those of its delegate type"))
         X_D(delegate_argument_count, _T("the delegate \"%1%\" takes %2% arguments, %3% are given"))
+        X_D(condition_not_boolean, _T("the condition must be a Boolean, it is of the type \"%1%\""))
+
+        X_D(static_keyword_not_allowed, _T("a lambda and a local function are not written with the keyword static: they are static when ")
+                                        _T("they use no variable of the method and no member of the object"))
 
         // The count of the items of a tuple literal is not that of its type.
         X_D(tuple_item_count_mismatch, _T("a tuple of %1% items cannot be made for type \"%2%\""))
@@ -815,10 +819,10 @@ namespace X_ROOT_NS::modules::compile {
             _T("the items of a params generic parameter \"%1%\" are many arguments, they are ")
             _T("passed with ...: \"%1% ...\""))
 
-        // An object initializer of a type that is not a class.
+        // An object initializer of a type that is not a class or a struct.
         X_D(object_initializer_not_supported,
             _T("the members of an object of the type \"%1%\" cannot be set by an object initializer, ")
-            _T("only the objects of a class can"))
+            _T("only the objects of a class or a struct can"))
 
         // An init only property is set where it cannot be.
         X_D(init_only_property_assigned,
@@ -3930,6 +3934,20 @@ namespace X_ROOT_NS::modules::compile {
         }
     }
 
+    // Finds the conditions of the expressions a ? b : c inside an expression, and tells the ones that are not a Boolean.
+    template<typename check_t>
+    static void __each_condition(expression_t * exp, check_t && check)
+    {
+        if (exp == nullptr)
+            return;
+
+        for (size_t index = 0, count = exp->expression_count(); index < count; index++)
+            __each_condition(exp->expression_at(index), check);
+
+        if (exp->is_condition() && exp->expression_count() == 3)
+            check(exp->expression_at(0));
+    }
+
     // Walks this node.
     bool expression_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
@@ -3958,6 +3976,8 @@ namespace X_ROOT_NS::modules::compile {
                         // The expression has a type, but an operator inside it has none ((x == 1 || 2) ? a : b, F(x == 1 || 2)): nothing told it.
                         if (expression_t * untyped = __find_untyped_operator(exp); untyped != nullptr)
                             this->__log(this, __c_t::invalid_expression, untyped);
+                        else
+                            __each_condition(exp, [this](expression_t * condition) { this->__check_condition(condition, this); });
                     }
                 }
 
@@ -8881,6 +8901,20 @@ namespace X_ROOT_NS::modules::compile {
     // Walks this node.
     bool do_while_st_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
+        switch ((walk_step_t)step)
+        {
+            case walk_step_t::post_analysis:
+                this->__check_condition(this->condition, this);
+                return true;
+
+            case walk_step_t::default_:
+                this->__delay(context, walk_step_t::post_analysis);
+                break;
+
+            default:
+                break;
+        }
+
         this->__check_empty(this->condition, this, __c_t::condition_missing, _T("do while"));
         this->__check_empty(this->body, this, __c_t::body_missing, _T("do while"));
 
@@ -8931,6 +8965,20 @@ namespace X_ROOT_NS::modules::compile {
     // Walks this node.
     bool while_st_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
+        switch ((walk_step_t)step)
+        {
+            case walk_step_t::post_analysis:
+                this->__check_condition(this->condition, this);
+                return true;
+
+            case walk_step_t::default_:
+                this->__delay(context, walk_step_t::post_analysis);
+                break;
+
+            default:
+                break;
+        }
+
         this->__check_empty(this->condition, this, __c_t::condition_missing, _T("while"));
         this->__check_empty(this->body, this, __c_t::body_missing, _T("while"));
 
@@ -8963,6 +9011,20 @@ namespace X_ROOT_NS::modules::compile {
     // Walks this node.
     bool for_st_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
+        switch ((walk_step_t)step)
+        {
+            case walk_step_t::post_analysis:
+                this->__check_condition(this->condition, this);
+                return true;
+
+            case walk_step_t::default_:
+                this->__delay(context, walk_step_t::post_analysis);
+                break;
+
+            default:
+                break;
+        }
+
         this->__check_empty(this->body, this, __c_t::body_missing, _T("while"));
 
         if (this->defination_initialize != nullptr)
@@ -8994,6 +9056,45 @@ namespace X_ROOT_NS::modules::compile {
             this->__log(element, __c_t::constructor_call_ambiguous, type, to_arg_types_str(this->__context, arguments));
             return nullptr;
         }
+    }
+
+    // Returns whether the language of the code takes a number as a condition.
+    bool __utils_t::__integer_conditions()
+    {
+        lang_t * lang = __get_lang();
+        if (lang == nullptr)
+            return false;
+
+        if (lang->integer_conditions())
+            return true;
+
+        global_context_t & global_context = __global_context();
+        if (const std::vector<lang_id_t> * members = global_context.merged_members_of(lang->get_id()); members != nullptr)
+        {
+            for (lang_id_t member : *members)
+            {
+                if (lang_t * member_lang = global_context.lang_of(member); member_lang != nullptr && member_lang->integer_conditions())
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Checks that a condition is a Boolean.
+    void __utils_t::__check_condition(expression_t * condition, __el_t * el)
+    {
+        if (condition == nullptr)
+            return;
+
+        type_t * type = condition->get_type();
+        if (type == nullptr || type->this_vtype() == vtype_t::bool_ || type == uncertain_type_t::instance())
+            return;
+
+        if (__integer_conditions())
+            return;
+
+        this->__log(el, __c_t::condition_not_boolean, type);
     }
 
     // Parses a source text, returns the root node.
@@ -9792,7 +9893,7 @@ namespace X_ROOT_NS::modules::compile {
             return __walk_analysis_lock(context, assign, variable_type);
 
         statement_t * protected_body = this->__make_dispose_try(context, __variable,
-                                                                variable_type, this->body);
+                                                                variable_type, this->body, this->is_await);
         if (protected_body == nullptr)
         {
             this->__log(this, __c_t::using_type_not_disposable, variable_type);
@@ -9885,6 +9986,20 @@ namespace X_ROOT_NS::modules::compile {
     // Walks this node.
     bool if_st_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
+        switch ((walk_step_t)step)
+        {
+            case walk_step_t::post_analysis:
+                this->__check_condition(this->condition, this);
+                return true;
+
+            case walk_step_t::default_:
+                this->__delay(context, walk_step_t::post_analysis);
+                break;
+
+            default:
+                break;
+        }
+
         return __super_t::on_walk(context, step, tag);
     }
 
@@ -11087,7 +11202,7 @@ namespace X_ROOT_NS::modules::compile {
     {
         typedef system_expression_t<binary_expression_t> __binary_t;
 
-        if (type->this_ttype() != ttype_t::class_)
+        if (type->this_ttype() != ttype_t::class_ && type->this_ttype() != ttype_t::struct_)
         {
             this->__log((ast_node_t *)this, __c_t::object_initializer_not_supported, type);
             return;
@@ -11526,7 +11641,12 @@ namespace X_ROOT_NS::modules::compile {
     bool lambda_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
         if ((walk_step_t)step == walk_step_t::default_)
+        {
+            if (this->static_keyword)
+                this->__log((ast_node_t *)this, __c_t::static_keyword_not_allowed);
+
             __walk_default(context);
+        }
         else if ((walk_step_t)step == walk_step_t::analysis)
             analyze_now(context);
         else if ((walk_step_t)step == walk_step_t::end)

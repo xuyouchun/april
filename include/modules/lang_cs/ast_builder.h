@@ -302,6 +302,7 @@ namespace X_ROOT_NS::modules::lang_cs {
         ast_node_t * __params = nullptr;
         ast_node_t * __body = nullptr;
         token_t    * __name_token = nullptr;
+        bool         __static_keyword = false;   // static F() ... (an error)
         name_t       __name;
 
     __EndBuilder

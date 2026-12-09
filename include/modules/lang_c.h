@@ -31,6 +31,9 @@ namespace X_ROOT_NS::modules::lang_c {
 
         static const char_t * const __default_name__;
 
+        // A number or a pointer is a condition, as in C.
+        virtual bool integer_conditions() override { return true; }
+
         X_TO_STRING_IMPL(_T("c_lang_t"))
     };
 

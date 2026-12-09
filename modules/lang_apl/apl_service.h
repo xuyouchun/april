@@ -122,6 +122,7 @@ namespace X_ROOT_NS::modules::lang_apl {
         };
 
         std::vector<__operator_t>   __operators;
+        std::deque<operator_property_t> __owned_operators;     // The properties of the operators that are placed relative to another one (`>`, `<`, left, right).
 
         // The operator of a value of the range, or null.
         const __operator_t * __operator_of(token_value_t value) const;

@@ -43,7 +43,7 @@ $new_array: new $type_name? ( [ | \?[ ) $array_lengths? ] ( [ ,* ] )* $array_ini
 # The params have types, and the lambda uses no variable of the method that has it.
 # The params of a lambda may have no types: (a, b) => a + b , x => x + 1 : the types are
 # those of the delegate that the lambda is converted to.
-$lambda: async? ( \( $params? \) | \( name (, name)* \) | name ) => ($method_body | $expression | throw $expression) ;
+$lambda: static? async? ( \( $params? \) | \( name (, name)* \) | name ) => ($method_body | $expression | throw $expression) ;
 
 # Typeof expression: typeof(T).
 $type_of: typeof \( $type_name \) ;
@@ -85,8 +85,12 @@ $+primary:
       name | $cvalue | base | this
     | $index | $function | $new_array | $new | $type_of
     | $default_value | $checked_exp | $name_unit | $lambda
+    | (char | string | byte | sbyte | short | ushort | int | uint | long | ulong | bool | double | float | decimal | object) . $primary
     | \( (name `\: )? $_expression (, (name `\: )? $_expression)* \)    # a tuple, its items can have names
 ;
+
+# (Above, the alternative of $primary that begins with the keyword of a type: int.MaxValue, string.Join(", ", items), int.TryParse(s, out var n).
+# The keyword is the name of the type (System.Int32) when a dot follows; alone it is not an expression: the cast (int)x and the declaration int x stay.)
 
 # Simple expression: the elements are the public rule $primary.
 $_single_expression: $primary !!? ( (. | \?.) $primary !!? )* ;
@@ -114,7 +118,7 @@ $+binary_operator:
        \+  | -   | \*  | /   | %
     | \+=  | -=  | \*= | /=  | %=
     | =    | ==  | !=  | `>  | >= | `< | <=
-    | <<   | <<= | >>  | >>=
+    | <<   | <<= | >>  | >>=  | >>>  | >>>=
     | &&   | \|\|   | and  | or
     | \|   | ^   | &   | \|= | &= | ^=
     | \?\? | \?\?=
@@ -156,9 +160,10 @@ $namespace:
 # An item of the body of a namespace: the alternatives of the public rule $namespace_item (other languages add theirs).
 $+namespace_item: $namespace | $type | $type_def ;
 
+# Using static: using static System.Math; the static members of the type are names of the code (Abs(x), PI).
 # Using statement: using System; , or the alias of a namespace: using Text = System.Text; . (The alias of a type is a
 # typedef.) Or the name that the file gives to a language that is embedded: using lang lq = System.Compiler.Languages.Linq; .
-$using: using ((name name | name) =)? $mname \; ;
+$using: using static? ((name name | name) =)? $mname \; ;
 
 # Multipy name: System.Text.StringBuilder .
 $mname: name ( . name ) * ;
@@ -395,10 +400,10 @@ $for_each_st:
 # Using statement: using (IDisposable obj = new DisposableObject()) { ... } , or the using
 # declaration: using IDisposable obj = new DisposableObject(); , the object is disposed at the end
 # of the block, the statements that follow the declaration are the body. The object does not need
-# a variable: using (new DisposableObject()) { ... } , using new DisposableObject(); .
+# a variable: using (new DisposableObject()) { ... } , using new DisposableObject(); . await using disposes it with DisposeAsync().
 $using_st:
     (
-        using
+        await? using
         (
             \( ($type_name name = $expression | $expression) \) $statement
           | ($type_name name = $expression | $expression) \;
@@ -460,7 +465,7 @@ $defination_st:
 
 # Local function: int Square(int x) => x * x; , void Log(string message) { ... } . It is a variable that holds a lambda, a delegate that
 # is the type of the function (see the builder, ast_builder.cpp): it has no static, it is static when it uses no variable and no member of the object.
-$local_function_st: $attributes ret:$type_name name \( $params? \) $method_body ;
+$local_function_st: $attributes static? ret:$type_name name \( $params? \) $method_body ;
 
 # Deconstruction that declares variables: (int Number, string Str) = tuple; . Each item has a type (var too) and a name.
 $deconstruct_st: $tuple_args = $expression \; ;

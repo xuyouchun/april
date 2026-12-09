@@ -202,6 +202,8 @@ the others are errors.
 | AP3220 | error | `tuple_item_name_invalid` | "%1%" cannot be the name of an item of a tuple |
 | AP3221 | error | `lambda_param_default` | the param "%1%" of a lambda cannot have a default value: the params of a lambda are those of its delegate type |
 | AP3222 | error | `delegate_argument_count` | the delegate "%1%" takes %2% arguments, %3% are given |
+| AP3223 | error | `condition_not_boolean` | the condition must be a Boolean, it is of the type "%1%" |
+| AP3224 | error | `static_keyword_not_allowed` | a lambda and a local function are not written with the keyword static: they are static when they use no variable of the method and no member of the object |
 | AP3230 | error | `type_not_found` | type "%1%" is not found |
 | AP3231 | error | `label_not_found` | label "%1%" is not found |
 | AP3232 | error | `generic_nesting_too_deep` | the generic type "%1%" is nested more than %2% levels deep: a generic type that makes an instance of itself with a growing argument has no end |
@@ -251,7 +253,7 @@ the others are errors.
 | AP5310 | error | `array_index_count_mismatch` | the array "%1%" cannot be indexed by %2% indices, expected %3% |
 | AP5311 | error | `items_expected` | only the items of a params generic parameter, or a tuple of them, can be passed with "..." |
 | AP5312 | error | `items_without_dots` | the items of a params generic parameter "%1%" are many arguments, they are passed with ...: "%1% ..." |
-| AP5313 | error | `object_initializer_not_supported` | the members of an object of the type "%1%" cannot be set by an object initializer, only the objects of a class can |
+| AP5313 | error | `object_initializer_not_supported` | the members of an object of the type "%1%" cannot be set by an object initializer, only the objects of a class or a struct can |
 | AP5314 | error | `init_only_property_assigned` | the property "%1%" has an init accessor: it is set only in an object initializer, in a constructor of its type, or by its own accessor |
 | AP5315 | error | `switch_string_expected` | the cases of the switch are strings, its value is of the type "%1%" |
 | AP5316 | error | `default_literal_untyped` | the type of "default" is not known here: write default(Type), or assign it to a variable that has a type |

@@ -1,0 +1,32 @@
+// The language c takes a number as a condition, as C does; cs wants a Boolean.
+
+/* EXPECT
+
+if
+loop 3 2 1
+t
+
+*/
+
+import System;
+
+using System;
+using language c;
+
+class Program
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        Int32 x = 1;
+        if (x)
+            Console.WriteLine("if");
+
+        Console.Write("loop");
+        for (Int32 i = 3; i; i--)
+            Console.Write(" " + i);
+
+        Console.WriteLine();
+        Console.WriteLine(x ? "t" : "f");
+    }
+}

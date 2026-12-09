@@ -148,6 +148,11 @@ namespace X_ROOT_NS::modules::compile {
         // that it is like (the priority and the direction of that operator are its own).
         bool operator_of(int kind, string_t & arity, string_t & like) const;
 
+        // How the operator is placed among the others (`name binary > "*" left = "**" ;`): `relation` is = (the same priority as the operator that it is like),
+        // > (tighter) or <  (looser); `like_is_rule` tells that `like` is the name of another operator of the lexicon, not the text of one of C#; `assoc` is
+        // left, right, or empty (the direction of the operator that it is like).
+        bool operator_style_of(int kind, char_t & relation, bool & like_is_rule, string_t & assoc) const;
+
         // Reads all the tokens of the code (the ones of the rules that are skip are left out). False when a character cannot be read: it is told
         // in the error (the tokens that were read are kept).
         bool tokenize(const char_t * code, size_t length, std::vector<lexicon_token_t> & tokens, lexicon_error_t & error) const;

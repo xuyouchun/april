@@ -67,6 +67,8 @@ namespace X_ROOT_NS::modules::core {
         __Op(operator_t::right_shift)           \
         __Op(operator_t::left_shift_assign)     \
         __Op(operator_t::right_shift_assign)    \
+        __Op(operator_t::unsigned_right_shift)  \
+        __Op(operator_t::unsigned_right_shift_assign) \
         __Op(operator_t::bit_and)               \
         __Op(operator_t::bit_or)                \
         __Op(operator_t::bit_xor)               \
@@ -256,6 +258,34 @@ namespace X_ROOT_NS::modules::core {
         __DefineBinaryOp(bit_xor, ^)
         __DefineBinaryOp(left_shift, <<)
         __DefineBinaryOp(right_shift, >>)
+
+        // The shift that fills with zeros, whatever the sign (C# >>>): the operand has the type that it has after the promotion of the
+        // integers (an Int8 is an Int32), and is shifted as an unsigned number.
+        template<> struct __binary_op_t<operator_t::unsigned_right_shift>
+        {
+            template<typename vnum1_t, typename vnum2_t>
+            auto operator()(vnum1_t v1, vnum2_t v2)
+            {
+                if constexpr (std::is_integral<vnum1_t>::value && !std::is_same<vnum1_t, bool>::value)
+                {
+                    typedef decltype(+v1) promoted_t;
+                    return (promoted_t)((std::make_unsigned_t<promoted_t>)(promoted_t)v1 >> v2);
+                }
+                else
+                {
+                    return v1 >> v2;
+                }
+            }
+        };
+
+        template<> struct __binary_op_t<operator_t::unsigned_right_shift_assign>
+        {
+            template<typename vnum1_t, typename vnum2_t>
+            auto operator()(vnum1_t v1, vnum2_t v2)
+            {
+                return (vnum1_t)__binary_op_t<operator_t::unsigned_right_shift>()(v1, v2);
+            }
+        };
 
         __DefineBinaryOp(bit_and_assign, &=)
         __DefineBinaryOp(bit_or_assign, |=)
@@ -627,12 +657,14 @@ namespace X_ROOT_NS::modules::core {
         __BitIntBinaryOps(bit_xor, __use_default_ret)                                       \
         __BitIntBinaryOps(left_shift, __use_default_ret)                                    \
         __BitIntBinaryOps(right_shift, __use_default_ret)                                   \
+        __BitIntBinaryOps(unsigned_right_shift, __use_default_ret)                          \
                                                                                             \
         __BitIntBinaryOps(bit_and_assign, __use_vtype1)                                     \
         __BitIntBinaryOps(bit_or_assign,  __use_vtype1)                                     \
         __BitIntBinaryOps(bit_xor_assign, __use_vtype1)                                     \
         __BitIntBinaryOps(left_shift_assign, __use_vtype1)                                  \
         __BitIntBinaryOps(right_shift_assign, __use_vtype1)                                 \
+        __BitIntBinaryOps(unsigned_right_shift_assign, __use_vtype1)                        \
                                                                                             \
         /* Cmp */                                                                           \
         __CmpIntBinaryOps(greater)                                                          \

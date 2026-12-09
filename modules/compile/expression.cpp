@@ -1652,6 +1652,45 @@ namespace X_ROOT_NS::modules::compile {
         );
     }
 
+    // The xil type that the left operand of an unsigned right shift (>>>) is shifted as: the integers that are smaller than an Int32 are promoted
+    // to it, and the others have the unsigned type of their size.
+    static xil_type_t __unsigned_shift_xil_type(expression_t * exp)
+    {
+        switch (exp->get_vtype())
+        {
+            case vtype_t::int64_: case vtype_t::uint64_:
+                return to_xil_type(vtype_t::uint64_);
+
+            default:
+                return to_xil_type(vtype_t::uint32_);
+        }
+    }
+
+    // Compiles unsigned right shift expression (a >>> b): the bits are shifted as the ones of an unsigned number, the vacated bits are zeros.
+    static void __compile_unsigned_right_shift(__cctx_t & ctx, xil_pool_t & pool,
+                                expression_t * exp1, expression_t * exp2)
+    {
+        exp1->compile(ctx, pool);
+
+        // An integer that is smaller than an Int32 is an Int32 (its sign is kept) before it is shifted.
+        xil_type_t xtype1 = __xil_type(exp1);
+        switch (exp1->get_vtype())
+        {
+            case vtype_t::int8_: case vtype_t::int16_: case vtype_t::uint8_: case vtype_t::uint16_:
+                __try_append_convert_xil(pool, xtype1, xil_type_t::int32);
+                break;
+
+            default:
+                break;
+        }
+
+        exp2->compile(ctx, pool);
+
+        pool.append<x_bit_xil_t>(
+            xil_bit_command_t::right_shift, __unsigned_shift_xil_type(exp1), __xil_type(exp2)
+        );
+    }
+
     // Compiles member point expression.
     static void __compile_member_point(__cctx_t & ctx, xil_pool_t & pool,
                                 expression_t * exp1, expression_t * exp2,
@@ -2428,6 +2467,11 @@ namespace X_ROOT_NS::modules::compile {
             return 1;
 
         if (is_generic_param(target) || is_custom_struct(target))
+            return -1;
+
+        // The size of a pointer is the one of the machine that runs the program (a program is made once, and runs as x86 or x64): it is made by an
+        // instruction, it is not a constant of the compiler.
+        if (target->this_vtype() == vtype_t::ptr_)
             return -1;
 
         vtype_t vtype = target->this_vtype();
@@ -3789,6 +3833,15 @@ namespace X_ROOT_NS::modules::compile {
         __compile_assign_to(ctx, pool, ca, nullptr);
     }
 
+    // Compiles unsigned right shift assign expression.
+    static void __compile_unsigned_right_shift_assign(__cctx_t & ctx, xil_pool_t & pool,
+                                expression_t * exp1, expression_t * exp2)
+    {
+        __compile_assign_t ca = __pre_compile_assign_to(ctx, pool, exp1);
+        __compile_unsigned_right_shift(ctx, pool, exp1, exp2);
+        __compile_assign_to(ctx, pool, ca, nullptr);
+    }
+
     // Returns type if specified expression is name_expression_t or name_unit_expression_t,
     // and it is a type or type_def.
     static type_t * __to_actual_type(expression_t * exp)
@@ -4011,6 +4064,17 @@ namespace X_ROOT_NS::modules::compile {
         __FailedWhenNull(type1, "the type of '%1%' is missing", exp1);
 
         ref_t type_ref = __ref_of(ctx, type);
+
+        // o is var v: v is o, whatever o is (null too), the test is true.
+        if (declaration->declare_var_pattern)
+        {
+            auto * var_exp = __XPool.new_obj<system_expression_t<name_expression_t>>((local_variable_t *)variable);
+            auto * var_assign = __XPool.new_obj<system_expression_t<binary_expression_t>>(operator_t::assign, var_exp, exp1);
+
+            var_assign->compile(ctx, pool, __environment_t::empty);
+            pool.append<x_push_const_xil_t<bool>>(xil_type_t::bool_, tvalue_t(true));
+            return;
+        }
 
         // The value is kept.
         local_variable_t * temp = ctx.define_temp_local(type1);
@@ -5243,12 +5307,14 @@ namespace X_ROOT_NS::modules::compile {
                 __Case(bit_xor)
                 __Case(left_shift)
                 __Case(right_shift)
+                __Case(unsigned_right_shift)
 
                 __Case(bit_and_assign)
                 __Case(bit_or_assign)
                 __Case(bit_xor_assign)
                 __Case(left_shift_assign)
                 __Case(right_shift_assign)
+                __Case(unsigned_right_shift_assign)
 
                 __Case(logic_and)
                 __Case(logic_or)
@@ -7220,6 +7286,48 @@ namespace X_ROOT_NS::modules::compile {
                                             xil_pool_t & pool, type_t * type)
     {
         bool need_call_constructor = __need_call_constructor(this);
+
+        // An object initializer on a struct (new P { X = 1 }): the struct is made in a temp variable, the assignments
+        // set its members there, and the temp variable is the value (copied to the destination that is below).
+        if (!this->init_assigns.empty())
+        {
+            local_variable_t * target = ctx.define_temp_local(type);
+            __compile_local_variable(ctx, pool, target);
+
+            if (!need_call_constructor || (this->constructor != nullptr && this->constructor->param_count() == 0))
+            {
+                if (need_call_constructor)
+                    pool.append<x_push_duplicate_xil_t>();
+
+                pool.append<x_object_copy_xil_t>(__ref_of(ctx, type), xil_copy_kind_t::zero);
+            }
+
+            if (need_call_constructor)
+            {
+                if (this->arguments() != nullptr)
+                    __compile_arguments(ctx, pool, this->arguments(), this->constructor);
+
+                __check_constructor_calltype(type, this->constructor);
+                ref_t method_ref = __search_method_ref(ctx, this->constructor);
+                pool.append<x_method_call_xil_t>(xil_call_type_t::instance, method_ref);
+            }
+
+            ctx.initializer_targets.push_back(target);
+            for (expression_t * assign : this->init_assigns)
+                assign->compile(ctx, pool);
+
+            ctx.initializer_targets.pop_back();
+
+            if (is_effective(ctx, this->parent))
+            {
+                __compile_local_variable(ctx, pool, target);
+
+                if (__need_object_copy(this))
+                    __append_object_copy_xil(ctx, pool, type, xil_copy_kind_t::reverse);
+            }
+
+            return;
+        }
 
         if (need_call_constructor)
         {

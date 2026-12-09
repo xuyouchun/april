@@ -955,6 +955,12 @@ namespace X_ROOT_NS::modules::compile {
         // A delegate is called with a number of arguments that it does not take.
         delegate_argument_count = 3222,
 
+        // The condition of if, while, do, for or ?: is not a Boolean.
+        condition_not_boolean = 3223,
+
+        // The keyword static before a lambda or a local function.
+        static_keyword_not_allowed = 3224,
+
         // ---- AP3300 - AP3399: assemblies.
 
         // A reference of itself.
@@ -1568,6 +1574,12 @@ namespace X_ROOT_NS::modules::compile {
 
             // Parses a source text, returns the root node.
             ast_node_t * __parse_snippet(const string_t & text);
+
+            // Returns whether the language of the code (one of the languages of a file, when it has many) takes a number as a condition.
+            bool __integer_conditions();
+
+            // Checks that a condition (if, while, do, for, ?:) is a Boolean, when the language wants it.
+            void __check_condition(expression_t * condition, __el_t * el);
 
             // Finds the constructor of the arguments; null when there is none or more than one fits (the error of the second is told: the
             // flag ambiguous is true).
@@ -4259,6 +4271,9 @@ namespace X_ROOT_NS::modules::compile {
         // Returns whether this is a lock statement.
         bool is_lock() const { return __is_lock; }
 
+        // await using: the object is disposed by DisposeAsync().
+        bool is_await = false;
+
         // Makes this a using declaration: using T obj = ...; , the group has the statements that
         // follow it in the block.
         void set_declaration(ast_node_t * group);
@@ -5215,6 +5230,9 @@ namespace X_ROOT_NS::modules::compile {
                 variable->function_method_of = [](void * source) -> method_t * { return ((lambda_ast_node_t *)source)->function_method(); };
             }
         }
+
+        // The keyword static was written before the lambda or the local function (it is an error: the compiler decides).
+        bool static_keyword = false;
 
         // Commits this node.
         virtual void on_commit() override;

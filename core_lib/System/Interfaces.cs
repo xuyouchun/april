@@ -16,6 +16,12 @@ public interface IDisposable
     Void Dispose();
 }
 
+// A type that releases its resources by a task: await using calls DisposeAsync() on exit and waits for the task.
+public interface IAsyncDisposable
+{
+    Threading.Tasks.Task DisposeAsync();
+}
+
 ////////// ////////// ////////// ////////// //////////
 
 // A type whose values are ordered.

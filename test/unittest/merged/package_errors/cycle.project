@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<project>
+    <name>package_cycle</name>
+    <packages>
+        <package><name>a</name><package>b</package></package>
+        <package><name>b</name><package>a</package></package>
+    </packages>
+    <languages><language>a</language></languages>
+    <files><file><path>main.cs</path></file></files>
+</project>

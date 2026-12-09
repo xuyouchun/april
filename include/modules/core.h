@@ -200,6 +200,10 @@ namespace X_ROOT_NS::modules::core {
         // language made for a part of it (docs/merged-languages-phase5.md, step 6): a code unit of the made text is told at the code that it is made of.
         // The unit that is returned is of a file that has the text of the user as its source code. By default it is the unit.
         virtual code_unit_t resolve(const code_unit_t & cu) const;
+
+        // The namespaces that the project of the file says that every file uses (<usings> of the project: they are the `using` that the file has
+        // without writing them), or null.
+        virtual const std::vector<string_t> * get_default_usings() const { return nullptr; }
     };
 
     ////////// ////////// ////////// ////////// //////////
@@ -865,6 +869,9 @@ namespace X_ROOT_NS::modules::core {
         null_forgiving,                                                     // x!
 
         as,     is,                                                         // as, is
+
+        // They are after the others: the operators are written in the assemblies by their values.
+        unsigned_right_shift, unsigned_right_shift_assign,                  // >>> >>>=
 
         __inner_end__,
 
@@ -3413,6 +3420,9 @@ namespace X_ROOT_NS::modules::core {
 
         // Alias name.
         name_t     alias = name_t::null;
+
+        // using static System.Math; : `ns` is a type, its static members are names of the code.
+        bool       is_static = false;
 
         // Converts to string.
         operator string_t() const;
@@ -7807,6 +7817,9 @@ namespace X_ROOT_NS::modules::core {
         // The type of the variable that the name declares: out int value, o is string s. The
         // variable is defined in the region of the expression when it is walked.
         type_name_t * declare_type_name = nullptr;
+
+        // o is var v: the variable has the type of o, and the test is always true (also when o is null).
+        bool declare_var_pattern = false;
 
         // Name expression type.
         name_expression_type_t expression_type = name_expression_type_t::__default__;

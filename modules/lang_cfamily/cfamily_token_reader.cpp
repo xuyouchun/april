@@ -557,6 +557,21 @@ namespace X_ROOT_NS::modules::lang_cfamily {
                             __p++;
                             return __Nw(right_shift_assign);
                         }
+                        else if (*__p == _T('>'))               // >>> >>>=
+                        {
+                            if (*++__p == _T('='))              // >>>=
+                            {
+                                __p++;
+                                return __Nw(unsigned_right_shift_assign);
+                            }
+
+                            // Maybe > > > (three right angles) or >>> (unsigned right shift)
+                            token_t * token = __Nws(__Wt(unsigned_right_shift), __Wt(right_angle));
+                            __pending.push_back(__Nws(__Wt(empty), __Wt(right_angle)));
+                            __pending.push_back(__Nws(__Wt(empty), __Wt(right_angle)));
+
+                            return token;
+                        }
                         else                                    // >>
                         {
                             // Maybe > > (two right angles) or >> (right shift)

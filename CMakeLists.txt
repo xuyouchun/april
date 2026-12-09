@@ -309,6 +309,20 @@ if(APRIL_SHARED_MODULES)
         endif()
     endfunction()
 
+    # A language package (include/modules/lang_package.h): its library is in the subdirectory languages of the one of the program, that loads it
+    # when it starts. It finds the libraries that it is built over (april_lang_cs, april_compiler) in the directory of the program.
+    function(april_add_language_package NAME)
+        april_add_shared(${NAME} ${ARGN})
+
+        set_target_properties(${NAME} PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin/languages"
+            LIBRARY_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin/languages")
+
+        if(NOT WIN32)
+            set_target_properties(${NAME} PROPERTIES BUILD_RPATH "$ORIGIN/.." INSTALL_RPATH "$ORIGIN/..")
+        endif()
+    endfunction()
+
     april_add_shared(april_base     global common algorithm arch os lib mm)
     # The compiler is neutral: the analyzer, the semantic tree and the reader of the C family. C# is a language like the others, a library of its own
     # (april_lang_cs) that the compiler does not link; the other languages are built over it: the engine of the languages that are written
@@ -317,9 +331,9 @@ if(APRIL_SHARED_MODULES)
     april_add_shared(april_compiler core compile lang_cfamily)
     april_add_shared(april_lang_cs  lang_cs)
     april_add_shared(april_lang_apl lang_apl lang_dialect)
-    april_add_shared(april_lang_c   lang_c)
-    april_add_shared(april_lang_lq  lang_lq)
-    april_add_shared(april_lang_lm  lang_lm)
+    april_add_language_package(april_lang_c lang_c)
+    april_add_language_package(april_lang_lq lang_lq)
+    april_add_language_package(april_lang_lm lang_lm)
     april_add_shared(april_runtime  rt rtlib)
 
     april_add_shared(april_exec     exec)

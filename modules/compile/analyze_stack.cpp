@@ -120,8 +120,17 @@ namespace X_ROOT_NS::modules::compile {
                                                             token_value_t value)
     {
         const operator_property_t * property = __service_helper.get_operator_property(value);
+        // A system operator has the property of the system, unless a language placed it elsewhere (`binary > "*"`: another priority or direction).
         if (property != nullptr && is_system_operator(property->op))
-            property = get_system_operator_property(property->op);
+        {
+            const operator_property_t * system_property = get_system_operator_property(property->op);
+
+            // The property of a token of cs has the operator only: the rest is the one of the system. A language gives a whole property.
+            bool placed = property->arity >= 1 && (system_property == nullptr || system_property->priority != property->priority
+                                                                              || system_property->direct != property->direct);
+            if (system_property != nullptr && !placed)
+                property = system_property;
+        }
 
         int arity = property->arity, adhere = property->adhere;
         if (!(arity >= 1 && arity <= 2))

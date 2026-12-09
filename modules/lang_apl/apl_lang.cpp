@@ -144,10 +144,38 @@ namespace X_ROOT_NS::modules::lang_apl {
             if (item->data.lexicon->is_literal((int)k) || !item->data.lexicon->operator_of((int)k, arity, like))
                 continue;
 
-            if (apl_operator_like(arity, like) == nullptr)
+            char_t relation = _T('=');
+            bool like_is_rule = false;
+            string_t assoc;
+            item->data.lexicon->operator_style_of((int)k, relation, like_is_rule, assoc);
+
+            // Another operator of the lexicon: it is an operator of it, with the same count of operands side (a loop is not an operator).
+            if (like_is_rule)
+            {
+                int other = item->data.lexicon->kind_of(like);
+                string_t other_arity, other_like;
+
+                if (other < 0 || item->data.lexicon->is_literal(other) || !item->data.lexicon->operator_of(other, other_arity, other_like))
+                {
+                    __throw(def, sprintf(_T("the token \"%1%\" is placed by the operator \"%2%\", and the lexicon has no such operator"), kinds[k], like));
+                }
+
+                continue;
+            }
+
+            const operator_property_t * found = apl_operator_like(arity, like);
+            if (found == nullptr)
             {
                 __throw(def, sprintf(_T("the token \"%1%\" is a %2% operator like \"%3%\", and C# has no such operator"),
                                                     kinds[k], arity, like));
+            }
+
+            // The same priority and another direction: the operators of one level have the same direction (`=` with left or right that is not the one of the operator).
+            if (relation == _T('=') && ((assoc == _T("left") && found->direct != operator_direct_t::left_to_right)
+                                     || (assoc == _T("right") && found->direct != operator_direct_t::right_to_left)))
+            {
+                __throw(def, sprintf(_T("the token \"%1%\" has the priority of \"%2%\" and not its direction (%3%): operators of one level have one direction"),
+                                                    kinds[k], like, assoc));
             }
         }
 

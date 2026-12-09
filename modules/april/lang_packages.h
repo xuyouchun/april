@@ -14,7 +14,7 @@ namespace X_ROOT_NS::modules::april {
     // `explicit_list` tells that the list is the one of the variable (a package of it that cannot be loaded is told to the user).
     std::vector<std::string> language_packages_to_load(bool & explicit_list);
 
-    // Loads a package (the library april_lang_<name> next to the program, or in ../lib) and registers its languages in the factory.
+    // Loads a package (the library april_lang_<name> in the directory languages of the program, or of ../lib) and registers its languages in the factory.
     // False when it cannot, and `error` tells why. A library is loaded once for the process, and stays loaded.
     bool load_language_package(compile::simple_lang_factory_t & factory, const std::string & name, std::string & error);
 

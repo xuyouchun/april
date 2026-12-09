@@ -417,6 +417,14 @@ namespace X_ROOT_NS::modules::compile {
         code_t * code;      // Code
         string_t path;      // Path
 
+        // The namespaces that the project says that all its files use (<usings> of the project).
+        std::vector<string_t> default_usings;
+
+        virtual const std::vector<string_t> * get_default_usings() const override
+        {
+            return default_usings.empty()? nullptr : &default_usings;
+        }
+
         // The text of a file that has parts made by languages (docs/merged-languages-phase5.md, step 6): the code is the made text, the origin tells where
         // its parts are in the text that the user wrote. nullptr for a file that the user wrote as it is.
         code_origin_t * origin = nullptr;
@@ -432,7 +440,8 @@ namespace X_ROOT_NS::modules::compile {
                 memory_t * memory, const lib::path_t & path,
                 const char_t * lang = nullptr, const char_t * name = nullptr,
                 const std::vector<string_t> & languages = std::vector<string_t>(),
-                string_t * preloaded = nullptr);
+                string_t * preloaded = nullptr,
+                const std::vector<string_t> & usings = std::vector<string_t>());
 
         // Returns source code.
         const char_t * source_code() const;
@@ -1383,6 +1392,9 @@ namespace X_ROOT_NS::modules::compile {
 
         // Returns language information.
         virtual const lang_info_t * get_info() = 0;
+
+        // Returns whether a number or a pointer is a condition (if (n), while (p), n ? a : b): the language c says yes, the others want a Boolean.
+        virtual bool integer_conditions() { return false; }
     };
 
     ////////// ////////// ////////// ////////// //////////
@@ -1450,6 +1462,10 @@ namespace X_ROOT_NS::modules::compile {
         // Gives an id and a name to the language of a file that has many languages (`using language`): it is made by the global context
         // (merged_lang_t), the factory does not create it. unknown_lang_id when the factory has no such languages.
         virtual lang_id_t register_merged_lang(const string_t & name) { return unknown_lang_id; }
+
+        // The members of a package of languages: a name that `using language` takes for the languages of its members (`using language modern;`).
+        // A member is the full name of a language, or the name of another package. Null when the name is not a package.
+        virtual const std::vector<string_t> * get_lang_package(const string_t & name) { return nullptr; }
     };
 
     ////////// ////////// ////////// ////////// //////////
@@ -1586,6 +1602,10 @@ namespace X_ROOT_NS::modules::compile {
 
         // Returns the members of a language that was made of many (null for a language of its own).
         const std::vector<lang_id_t> * merged_members_of(lang_id_t lang_id);
+
+        // The names of the languages that the names stand for: a name of a package is replaced by the names of its members (a member that is a package is replaced
+        // in its place too), the first of the names that is repeated stays. A package of itself, or a member that is not a full name, is an error.
+        std::vector<string_t> expand_lang_names(const std::vector<string_t> & names);
 
         // Sets the names of the languages that the file chooses (using lang).
         void set_lang_scope(const code_t * code, lang_scope_t && scope);
@@ -2337,6 +2357,13 @@ namespace X_ROOT_NS::modules::compile {
         // Registers a language creator.
         lang_id_t register_lang(const char_t * name, lang_creator_t * creator);
 
+        // Registers a package of languages (`using language name;` is `using language` of each of its members): the members are the full names of languages,
+        // or names of packages. A package and a language have not the same name.
+        void add_lang_package(const char_t * name, const std::vector<string_t> & members);
+
+        // Returns the members of a package of languages, or null.
+        virtual const std::vector<string_t> * get_lang_package(const string_t & name) override;
+
         // Gives an id and a name to the language of a file that has many languages.
         virtual lang_id_t register_merged_lang(const string_t & name) override;
 
@@ -2369,6 +2396,7 @@ namespace X_ROOT_NS::modules::compile {
         std::map<lang_id_t, string_t> __id_name_map;
         std::map<string_t, lang_id_t> __name_id_map;
         std::set<string_t> __full_names;
+        std::map<string_t, std::vector<string_t>> __packages;
 
         std::mutex  __lock;
         pool_t      __pool;

@@ -45,6 +45,7 @@ namespace X_ROOT_NS::modules::lang_cs {
         __Op(minus) __Op(positive)
 
         __Op(left_shift) __Op(right_shift) __Op(left_shift_assign) __Op(right_shift_assign)
+        __Op(unsigned_right_shift) __Op(unsigned_right_shift_assign)
 
         __Op(bit_and) __Op(bit_or) __Op(bit_not) __Op(bit_xor)
 
