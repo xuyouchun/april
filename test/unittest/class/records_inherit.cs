@@ -18,7 +18,7 @@ True
 import System;
 
 using System;
-using language csharp; using language modern;
+using language modern; using language csharp;
 
 record Person(String Name, Int32 Age);
 

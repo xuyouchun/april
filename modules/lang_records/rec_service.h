@@ -1,0 +1,87 @@
+#ifndef __LANG_RECORDS_SERVICE_H__
+#define __LANG_RECORDS_SERVICE_H__
+
+#include <lang_records.h>
+#include "rec_tree.h"
+#include <modules/lang_cs/services.h>
+
+namespace X_ROOT_NS::modules::lang_records {
+
+    ////////// ////////// ////////// ////////// //////////
+
+    // The token reader of the language: the reader of the C family, and the names that are the keywords of the language are marked (the contextual keywords: the
+    // token has the keyword and the name as its values, the analyzer takes the one that fits). Its probe (a file that has the language) gives the keywords.
+    class records_token_reader_t : public lang_cfamily::cfamily_token_reader_t
+    {
+        typedef lang_cfamily::cfamily_token_reader_t __super_t;
+
+    public:
+        // The keywords must live as long as the reader.
+        records_token_reader_t(token_reader_context_t & context, const contextual_keywords_t & keywords)
+            : __super_t(context, nullptr), __keywords(keywords)
+        { }
+
+        virtual token_enumerator_t * read(const char_t * code, size_t length, const code_file_t * file) override
+        {
+            return new_contextual_keyword_enumerator(__context, __super_t::read(code, length, file), __keywords);
+        }
+
+        virtual token_probe_t * probe(const char_t * code, size_t length, const code_file_t * file) override
+        {
+            return new_contextual_keyword_probe(__context, __keywords, code, length, file);
+        }
+
+    private:
+        const contextual_keywords_t &   __keywords;
+    };
+
+    // The services of the language: the services of cs, with the keyword `record`, the patterns, and the builder of the record.
+    class records_lang_service_t : public lang_service_extension_t
+    {
+        typedef lang_service_extension_t __super_t;
+
+    public:
+        records_lang_service_t(lang_service_base_t * cs_service, lang_id_t lang_id);
+
+        // lang_token_read_service_t
+        virtual token_reader_t * create_token_reader(token_reader_context_t & context) override;
+
+        // It reads the keyword of the language in a file that has it (the probe of records_token_reader_t).
+        virtual bool has_own_lexer() override { return true; }
+
+        // The service of the language over the services of the languages before it in a file, and its patterns as a segment of the patterns of the file.
+        virtual lang_service_base_t * create_merged_service(global_context_t & context, lang_service_base_t * base, lang_id_t lang_id) override;
+
+        virtual void merge_analyze_pattern(global_context_t & context, string_t & pattern) override;
+
+        // lang_token_property_service_t
+        virtual const token_property_t * get_token_property(token_value_t value) override;
+
+        virtual const string_t get_token_string(token_value_t value) override;
+
+        virtual const string_t get_branch_string(analyze_node_value_t value) override;
+
+        // lang_statement_analyze_service_t
+        virtual const string_t get_analyze_pattern(global_context_t & context) override;
+
+        virtual analyze_node_value_t get_node_value(global_context_t & context,
+                        const string_t & name, analyze_node_type_t node_type) override;
+
+        // lang_ast_build_service_t
+        virtual ast_node_t * build_ast(ast_context_t & context,
+                                                    lang_ast_build_args_t & args) override;
+
+        X_TO_STRING_IMPL(_T("records_lang_service_t"))
+
+    private:
+        lang_token_range_t          __range;        // The range of the values of the tokens of the language.
+        lang_branch_range_t         __branches;     // The range of the values of the branches of the language.
+        contextual_keywords_t       __keywords;     // The words that are keywords of the language.
+        bool                        __merged = false;   // Made over the services of other languages, in a file.
+    };
+
+    ////////// ////////// ////////// ////////// //////////
+
+}   // X_ROOT_NS::modules::lang_records
+
+#endif  // __LANG_RECORDS_SERVICE_H__

@@ -7,28 +7,27 @@ __pattern
 
 # The language `records`: a record is a class (or a struct) that is made from its parameters.
 #
-#   record Point(int X, int Y);
+#   record Point(Int32 X, Int32 Y);
 #   public record struct Pair<A, B>(A First, B Second) : IComparable<Pair<A, B>> { members }
-#   record Student(string Name, int Year) : Person(Name);
+#   record Student(String Name, Int32 Year) : Person(Name);
 #
-# The word `record` is a contextual word of the lexicon. The type names, the values of the parameters, the arguments of the base and the members are
-# the code of cs (the public rules): the language reads only the shape of the declaration, and the compiler of the language (records.cpp) writes the class.
+# The word `record` is a contextual word of the language (a name everywhere else). The language reads only the shape of the declaration: the attributes, the
+# modifiers, the generic parameters, the constraints, the parameters (the type names, the values), the arguments of the base and the members are what the
+# public rules give (another language can give them). The nodes of the class are made by the builder of the language (rec_ast.cpp), not text of C#.
 
-$rec_mod: public | internal | private | protected | sealed | abstract | partial | readonly | static ;
-
-$rec_generics: < name (, name)* > ;
-
-$rec_param: $type_name name (= $expression)? ;
-
-$rec_params: \( ($rec_param (, $rec_param)*)? \) ;
+# The parameters of the record: the public rule $parameter.
+$rec_params: \( ($parameter (, $parameter)*)? \) ;
 
 # The types that follow the colon: the base class (it has the arguments of its constructor) and the interfaces.
 $rec_bases: \: $type_name (\( $argument_list? \))? (, $type_name)* ;
 
-$rec_decl: $rec_mod* record (class | struct)? name $rec_generics? $rec_params? $rec_bases? (\; | { $member* }) ;
+$rec_decl:
+    $attribute_list $modifiers record (class | struct)? name $generic_parameters? $rec_params? $rec_bases?
+    $generic_constraint_list (\; | { $member* })
+;
 
-# Where the language starts in a file: an item of a namespace, an item of the file, a member of a type (a record without `class` or `struct` is read as a
-# method by cs there: the first one wins).
+# Where the language starts in a file: an item of a namespace, an item of the file, a member of a type. (A record without `class` or `struct` is read as
+# a method by cs there: the language is before cs in the file, `using language records; using language csharp;`.)
 $+namespace_item: $rec_decl ;
 $+declaration: $rec_decl ;
 $+member: $rec_decl ;

@@ -17,6 +17,7 @@ extern "C" {
     void april_language_package_lq(X_ROOT_NS::modules::compile::simple_lang_factory_t * factory);
     void april_language_package_lm(X_ROOT_NS::modules::compile::simple_lang_factory_t * factory);
     void april_language_package_patterns(X_ROOT_NS::modules::compile::simple_lang_factory_t * factory);
+    void april_language_package_records(X_ROOT_NS::modules::compile::simple_lang_factory_t * factory);
 }
 
 #endif
@@ -30,7 +31,7 @@ namespace X_ROOT_NS::modules::april {
     namespace
     {
         // The packages that every build has: the languages that are built over cs.
-        const char * const __default_packages[] = { "c", "lq", "lm", "patterns" };
+        const char * const __default_packages[] = { "c", "lq", "lm", "patterns", "records" };
 
         // The path of the library of a package: in the subdirectory languages of the directory of the program, or of ../lib (as the JIT
         // library is looked for).
@@ -107,6 +108,8 @@ namespace X_ROOT_NS::modules::april {
             april_language_package_lm(&factory);
         else if (name == "patterns")
             april_language_package_patterns(&factory);
+        else if (name == "records")
+            april_language_package_records(&factory);
         else
         {
             error = "the package '" + name + "' is not one of this build";

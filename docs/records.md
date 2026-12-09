@@ -16,14 +16,16 @@ record Empty;
 
 ## How it works
 
-The language does not make ast nodes of cs: it is a language that is written in C++ (as `dialect`, `modules/lang_dialect`) and **translates its code to C# text**, that
-the compiler reads again with cs (`docs/merged-languages-phase5.md`: the entry kinds `namespace_item`, `declaration`, `member`). The code of cs that the declaration has
-(the types, the values of the parameters, the arguments of the base, the members of the body) is copied with a mark `/*@line:column*/` before each piece, so an error
-in it is told at the code of the user.
+The language is a package written in C++ (`april_lang_records`, loaded from `bin/languages/`, like `patterns`). It **makes the ast nodes of the class by hand**
+(`type_ast_node_t`, `property_ast_node_t`, `method_ast_node_t`, ...): there is no C# text and no second reading. The parts that the user wrote (the attributes, the modifiers,
+the generic parameters and their constraints, the types, the values of the parameters, the arguments of the base, the members of the body) are the nodes that the public
+rules give, so an error in them is told at the code of the user. A type node is shared by the property, the constructor and `Deconstruct`.
 
-- Files: `modules/lang_records/text.src` (the pattern), `records.cpp` (reads the tree, writes the class), `include/modules/lang_records.h`. The language is added by the compiler
-  (`modules/april/compiler.cpp`, next to `dialect`), and it is a member of the package `modern`.
-- The word `record` is a contextual word of the lexicon (`base csharp` + `words record ;`): it is a name everywhere else.
+- Files: `modules/lang_records/text.src` (the pattern), `rec_tree.*` (the tree), `rec_service.*` (the language service), `rec_ast.cpp` (the builder that makes the class),
+  `lang_records.cpp` (the package), `include/modules/lang_records.h`. The package is a member of `modern`; it is a default package of the compiler (`lang_packages.cpp`).
+- The word `record` is a contextual word of the lexicon: it is a name everywhere else.
+- **The order of the languages**: `using language records; using language csharp;` (records first). The language needs a provider of the public rule `$type_name`
+  (and of the expressions of the arguments): cs is the one.
 - A nested record: `record Name(...)` (without `class` or `struct`) is read as a method by cs, the first language of the file wins; `record class Name(...)` and
   `record struct Name(...)` are records.
 
@@ -52,7 +54,7 @@ Two features of the compiler are for records, and they are of any type:
 ## Limits
 
 - Only the positional parameters are in `ToString`, `Equals` and `GetHashCode` (C# has also the public fields and properties that the body declares).
-- No generic constraints (`where T : ...`), no attributes before `record`, no `record` nested without `class`/`struct`.
+- No record in the body of a method (local records).
 - A record that derives from another one needs the base to be a record (the arguments of the base tell it); the interface list after the colon is copied.
 - The properties of the body are not copied by `with` (only the parameters are).
 - A mistake in a type of a parameter is told once for each place where the type is used (the property, the constructor, `Deconstruct`).
