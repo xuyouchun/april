@@ -2,6 +2,11 @@
 #include <compile.h>
 
 namespace X_ROOT_NS::modules::compile {
+    // The members that `with` sets may have an init accessor (utils.h).
+    void mark_with_init_target(const expression_t * destination);
+}
+
+namespace X_ROOT_NS::modules::compile {
 
     typedef common_log_code_t __c_t;
 
@@ -1462,7 +1467,27 @@ namespace X_ROOT_NS::modules::compile {
             if (type == nullptr || type->this_gtype() == gtype_t::uncertain)
                 return;
 
-            if (type->this_ttype() != ttype_t::struct_)
+            // A class is copied by its method __Clone() (a record has it: the language records makes it, it is the copy that C# makes with
+            // its hidden method): t = (Type)source.__Clone().
+            bool is_clone = false;
+
+            if (type->this_ttype() == ttype_t::class_)
+            {
+                atypes_t no_atypes;
+                analyze_member_args_t clone_args(member_type_t::method, __to_name_of(_T("__Clone")), &no_atypes);
+
+                if (type->get_member(clone_args, true) != nullptr)
+                {
+                    auto * function = __new_obj<system_expression_t<function_expression_t>>();
+                    function->set_namex(__new_obj<system_expression_t<name_expression_t>>(__to_name_of(_T("__Clone"))));
+
+                    expression_t * call = __new_obj<__binary_t>(operator_t::member_point, source, function);
+                    source = __new_obj<system_expression_t<type_cast_expression_t>>(__new_obj<type_name_t>(type), call);
+                    is_clone = true;
+                }
+            }
+
+            if (type->this_ttype() != ttype_t::struct_ && !is_clone)
             {
                 ast_log(__cctx, (ast_node_t *)node, __c_t::with_not_struct, type);
                 return;
@@ -1493,7 +1518,12 @@ namespace X_ROOT_NS::modules::compile {
             {
                 expression_t * member = __new_obj<system_expression_t<name_expression_t>>(init->name);
                 expression_t * access = __new_obj<__binary_t>(operator_t::member_point, name_of(), member);
-                sequence->append(__new_obj<__binary_t>(operator_t::assign, access, init->expression));
+                expression_t * assign = __new_obj<__binary_t>(operator_t::assign, access, init->expression);
+
+                // A property that has an init accessor is set here (as in an object initializer).
+                mark_with_init_target(access);
+                mark_with_init_target(assign);
+                sequence->append(assign);
             }
 
             sequence->append(name_of());

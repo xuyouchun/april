@@ -121,7 +121,24 @@ namespace X_ROOT_NS::modules::lang_cfamily {
         __left_given = true;
 
         // The things that the token before says (see next()).
-        __word_pending = left != nullptr && (left->value == __Wt(k_is) || left->value == __Wt(k_and) || left->value == __Wt(k_or) || left->value == __Wt(k_not));
+        // The token before can have more values (`and` that a language of the file also reads as a word): one of them is enough.
+        auto is_word = [&](token_value_t value) {
+            return value == __Wt(k_is) || value == __Wt(k_and) || value == __Wt(k_or) || value == __Wt(k_not);
+        };
+
+        __word_pending = false;
+        if (left != nullptr)
+        {
+            __word_pending = is_word(left->value);
+
+            const token_data_t * data = left->data;
+            if (!__word_pending && data != nullptr && data->possible_values != nullptr)
+            {
+                for (const token_value_t * v = data->possible_values; *v != unknown_token_value && !__word_pending; v++)
+                    __word_pending = is_word(*v);
+            }
+        }
+
         __square_pending = left != nullptr && left->value == __Wt(left_square);
     }
 

@@ -206,6 +206,11 @@ namespace X_ROOT_NS::modules::compile {
     void __push_variable_address(expression_compile_context_t & ctx, xil_pool_t & pool,
         variable_t * variable, expression_t * this_ = nullptr);
 
+    // The members that `with` sets (p with { X = 1 }) may have an init accessor: the destination expression of such an assignment is
+    // marked when `with` is lowered (ast_utils.cpp), and the check of init (expression.cpp) lets it pass.
+    void mark_with_init_target(const expression_t * destination);
+    bool is_with_init_target(const expression_t * destination);
+
     ////////// ////////// ////////// ////////// //////////
 
 }   // namespace X_ROOT_NS::modules::compile

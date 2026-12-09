@@ -1,12 +1,36 @@
 
 #include "utils.h"
 #include <algorithm.h>
+#include <mutex>
+#include <set>
 
 namespace X_ROOT_NS::modules::compile {
 
     typedef compile_error_code_t         __e_t;
     typedef expression_compile_context_t __cctx_t;
     typedef mt_table_index_t             __tidx_t;
+
+    ////////// ////////// ////////// ////////// //////////
+
+    namespace
+    {
+        std::mutex                          __with_init_mutex;
+        std::set<const expression_t *>      __with_init_targets;
+    }
+
+    // Marks the destination of an assignment that `with` makes.
+    void mark_with_init_target(const expression_t * destination)
+    {
+        std::lock_guard<std::mutex> guard(__with_init_mutex);
+        __with_init_targets.insert(destination);
+    }
+
+    // Returns whether the destination of an assignment was marked.
+    bool is_with_init_target(const expression_t * destination)
+    {
+        std::lock_guard<std::mutex> guard(__with_init_mutex);
+        return __with_init_targets.count(destination) > 0;
+    }
 
     ////////// ////////// ////////// ////////// //////////
 

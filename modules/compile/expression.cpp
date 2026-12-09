@@ -1174,9 +1174,13 @@ namespace X_ROOT_NS::modules::compile {
 
     // Checks that a property that has an init accessor is set where it can be: in an object
     // initializer, in a constructor of its type, or by the accessor of it.
-    static void __check_init_only(expression_compile_context_t & ctx, property_t * property)
+    static void __check_init_only(expression_compile_context_t & ctx, property_t * property, const expression_t * destination = nullptr)
     {
         if (!property->is_init_only || !ctx.initializer_targets.empty())
+            return;
+
+        // p with { X = 1 }: the copy is made here.
+        if (destination != nullptr && is_with_init_target(destination))
             return;
 
         method_t * current = ctx.statement_ctx.method;
@@ -3367,7 +3371,7 @@ namespace X_ROOT_NS::modules::compile {
                 if (method == nullptr)
                     __Failed("property '%1%' cannot be write", var);
 
-                __check_init_only(ctx, property);
+                __check_init_only(ctx, property, ca.exp);
                 __validate_set_method(ctx, method);
 
                 // p.Value = s of a struct: s is written at the address that is in the stack.
@@ -5203,6 +5207,100 @@ namespace X_ROOT_NS::modules::compile {
         return true;
     }
 
+    // Whether an expression does something when it is evaluated (a call, ++, --, an assignment): it must not be evaluated twice.
+    static bool __has_effect(expression_t * exp)
+    {
+        if (exp == nullptr)
+            return false;
+
+        switch (exp->this_family())
+        {
+            case expression_family_t::function:
+            case expression_family_t::new_:
+            case expression_family_t::new_array:
+                return true;
+
+            case expression_family_t::unitary: {
+                operator_t op = ((unitary_expression_t *)exp)->op();
+                if (op == operator_t::left_increment || op == operator_t::left_decrement
+                        || op == operator_t::right_increment || op == operator_t::right_decrement)
+                    return true;
+            }   break;
+
+            case expression_family_t::binary: {
+                const operator_property_t * property = get_system_operator_property(((binary_expression_t *)exp)->op());
+                if (property != nullptr && property->is_assign)
+                    return true;
+            }   break;
+
+            default:
+                break;
+        }
+
+        for (size_t index = 0, count = exp->expression_count(); index < count; index++)
+        {
+            if (__has_effect(exp->expression_at(index)))
+                return true;
+        }
+
+        return false;
+    }
+
+    // x[i++] += 1, x[i++]++, x[F()] *= 2: the indices that do something are evaluated once, into temp variables, before the value is read: the value is
+    // read and written at the same item. The arguments of the index are replaced by the temp variables while the expression is compiled, and are restored.
+    class __index_hoist_t
+    {
+    public:
+        __index_hoist_t(__cctx_t & ctx, xil_pool_t & pool, expression_t * target)
+        {
+            if (target == nullptr)
+                return;
+
+            expression_t * r_exp = __is_member_expression(target)? ((binary_expression_t *)target)->exp2() : target;
+            if (r_exp->this_family() != expression_family_t::index)
+                return;
+
+            variable_t * var = __pick_var(r_exp);
+            arguments_t * arguments = nullptr;
+
+            if (var->this_type() == variable_type_t::array_index)
+                arguments = ((array_index_variable_t *)var)->arguments;
+            else if (var->this_type() == variable_type_t::property_index)
+                arguments = ((property_index_variable_t *)var)->arguments;
+
+            if (arguments == nullptr)
+                return;
+
+            for (size_t index = 0, count = arguments->size(); index < count; index++)
+            {
+                argument_t * argument = (*arguments)[index];
+                expression_t * value = argument == nullptr? nullptr : argument->expression;
+
+                if (value == nullptr || value->get_type() == nullptr || !__has_effect(value))
+                    continue;
+
+                local_variable_t * temp = ctx.define_temp_local(value->get_type());
+                compile_assign(ctx, pool, temp, value);
+
+                auto * use = __XPool.new_obj<system_expression_t<name_expression_t>>(temp);
+                use->code_unit = value->code_unit;
+                use->parent = value->parent;
+
+                __saved.push_back(std::make_pair(argument, value));
+                argument->expression = use;
+            }
+        }
+
+        ~__index_hoist_t()
+        {
+            for (auto & item : __saved)
+                item.first->expression = item.second;
+        }
+
+    private:
+        std::vector<std::pair<argument_t *, expression_t *>> __saved;
+    };
+
     // Compiles binary expression.
     void __sys_t<binary_expression_t>::compile(__cctx_t & ctx, xil_pool_t & pool,
                                                        const __environment_t & env)
@@ -5221,6 +5319,9 @@ namespace X_ROOT_NS::modules::compile {
 
         _A(exp1 != nullptr);
         _A(exp2 != nullptr);
+
+        // x[i++] += 1: the index is evaluated once.
+        __index_hoist_t index_hoist(ctx, pool, this->op_property->is_assign && op() != operator_t::assign? exp1 : nullptr);
 
         // Operators overload.
         if (this->overload_method != nullptr)
@@ -5544,6 +5645,9 @@ namespace X_ROOT_NS::modules::compile {
 
         expression_t * exp = expression_at(0);
         _A(exp != nullptr);
+
+        // x[i++]++: the index is evaluated once.
+        __index_hoist_t index_hoist(ctx, pool, this->op_property != nullptr && this->op_property->is_assign? exp : nullptr);
 
         // x! is x.
         if (this->op() == operator_t::null_forgiving)

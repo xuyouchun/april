@@ -1,0 +1,37 @@
+#! tools/text2cpp.py
+
+//-------- ---------- ---------- ---------- ----------
+__pattern
+
+#----------------------------------------
+
+# The language `records`: a record is a class (or a struct) that is made from its parameters.
+#
+#   record Point(int X, int Y);
+#   public record struct Pair<A, B>(A First, B Second) : IComparable<Pair<A, B>> { members }
+#   record Student(string Name, int Year) : Person(Name);
+#
+# The word `record` is a contextual word of the lexicon. The type names, the values of the parameters, the arguments of the base and the members are
+# the code of cs (the public rules): the language reads only the shape of the declaration, and the compiler of the language (records.cpp) writes the class.
+
+$rec_mod: public | internal | private | protected | sealed | abstract | partial | readonly | static ;
+
+$rec_generics: < name (, name)* > ;
+
+$rec_param: $type_name name (= $expression)? ;
+
+$rec_params: \( ($rec_param (, $rec_param)*)? \) ;
+
+# The types that follow the colon: the base class (it has the arguments of its constructor) and the interfaces.
+$rec_bases: \: $type_name (\( $argument_list? \))? (, $type_name)* ;
+
+$rec_decl: $rec_mod* record (class | struct)? name $rec_generics? $rec_params? $rec_bases? (\; | { $member* }) ;
+
+# Where the language starts in a file: an item of a namespace, an item of the file, a member of a type (a record without `class` or `struct` is read as a
+# method by cs there: the first one wins).
+$+namespace_item: $rec_decl ;
+$+declaration: $rec_decl ;
+$+member: $rec_decl ;
+
+# Root, entrypoint of code analyzer.
+$: $rec_decl code_end? ;

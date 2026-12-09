@@ -8369,6 +8369,83 @@ namespace X_ROOT_NS::modules::compile {
     {
         typedef system_expression_t<name_expression_t> __name_t;
 
+        // A value that is not a tuple and has the method Deconstruct (a record, a type of the user): var (a, b) = value; is
+        //   value.Deconstruct(out var t0, out var t1); a = t0; b = t1;
+        // The first item makes the call (its value is t0), the others read the variables.
+        {
+            type_t * source_type = nullptr;
+            int count = 0;
+
+            for (defination_statement_item_t * item : this->items)
+            {
+                if (item->name == var_item->tuple_source && item->variable != nullptr && item->variable->type_name != nullptr)
+                    source_type = item->variable->type_name->type;
+
+                if (item->tuple_source == var_item->tuple_source && item->tuple_index >= 0)
+                    count++;
+            }
+
+            bool tuple_like = source_type == nullptr || is_tuple(source_type)
+                    || (is_generic(source_type) && is_tuple(((generic_type_t *)source_type)->template_));
+
+            bool user_type = !tuple_like && source_type->this_gtype() != gtype_t::uncertain
+                    && (source_type->this_ttype() == ttype_t::class_ || source_type->this_ttype() == ttype_t::struct_);
+
+            if (user_type)
+            {
+                auto hidden = [&](int index) -> name_t {
+                    return __to_name(_F(_T("%1%_d%2%"), _str(var_item->tuple_source), index));
+                };
+
+                expression_t * value;
+
+                if (var_item->tuple_index == 0)
+                {
+                    auto * function = __new_obj<system_expression_t<function_expression_t>>();
+                    function->set_namex(__new_obj<__name_t>(__to_name(_T("Deconstruct"))));
+
+                    auto * arguments = __new_obj<arguments_t>();
+                    for (int k = 0; k < count; k++)
+                    {
+                        auto * declared = __new_obj<__name_t>(hidden(k));
+                        declared->declare_type_name = __new_obj<type_name_t>(uncertain_type_t::instance());
+
+                        auto * argument = __new_obj<argument_t>();
+                        argument->atype = param_type_t::out;
+                        argument->expression = declared;
+                        arguments->push_back(argument);
+                    }
+
+                    function->set_arguments(arguments);
+
+                    auto * call = __new_obj<system_expression_t<binary_expression_t>>(
+                        operator_t::member_point, __new_obj<__name_t>(var_item->tuple_source), function
+                    );
+
+                    auto * sequence = __new_obj<system_expression_t<expressions_t>>();
+                    sequence->append(call);
+                    sequence->append(__new_obj<__name_t>(hidden(0)));
+                    value = sequence;
+                }
+                else
+                    value = __new_obj<__name_t>(hidden(var_item->tuple_index));
+
+                value->code_unit = this->code_unit;
+                var_item->expression = value;
+                walk_expression(this->__context, context, value);
+
+                type_name_t * type_name = var_item->variable->type_name;
+                if (!__is_uncertain(type_name))
+                {
+                    value->parent = __new_obj<system_expression_t<type_cast_expression_t>>(
+                        type_name, (expression_t *)value
+                    );
+                }
+
+                return;
+            }
+        }
+
         auto * source = __new_obj<__name_t>(var_item->tuple_source);
         auto * member = __new_obj<__name_t>(__to_name(_F(_T("Item%1%"), var_item->tuple_index + 1)));
         auto * access = __new_obj<system_expression_t<binary_expression_t>>(
