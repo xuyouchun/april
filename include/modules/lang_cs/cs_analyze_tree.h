@@ -33,6 +33,7 @@ namespace X_ROOT_NS::modules::lang_cs {
     // Returns the patterns of a language that is embedded in cs: those of cs, with the patterns of the language (that have
     // its root).
     const string_t get_embedded_analyze_pattern(const char_t * patterns);
+    const string_t get_embedded_extension_pattern(const char_t * owner, const char_t * patterns);
 
     ////////// ////////// ////////// ////////// //////////
 

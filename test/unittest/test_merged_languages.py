@@ -92,3 +92,39 @@ class TestCsIsALanguage:
     def test_a_package_names_cs_by_the_full_name(self, tmp_path):
         code, output = _april('run', '--interpret', os.path.join('package', 'p.project'))
         assert code == 0, output
+
+
+
+class TestCIsAnExtension:
+    """c adds to the grammar of cs (the pointer type, ->, sizeof, stackalloc, ++ after a chain); where both read the same code the language that is
+    first decides."""
+
+    def _run(self, tmp_path, head, body):
+        source = tmp_path / 'main.cs'
+        source.write_text('import System;\nusing System;\nusing System.Runtime;\n' + head + 'class Program { [EntryPoint] public static void Main() {\n'
+                          + body + '\n} }\n')
+        return _april('run', '--interpret', str(source))
+
+    def test_c_first_reads_the_pointer_type_and_the_postfix_in_c_way(self, tmp_path):
+        code, output = self._run(tmp_path, 'using language c;\nusing language csharp;\n',
+            'Int32 x = 5; Int32* p = &x; *p = 7; Console.WriteLine(x);\n'
+            'Int32* q = (Int32*)NativeMemory.Alloc(8); q[0] = 3; q[1] = 4; Int32* r = q; Int32 a = *r++; Console.WriteLine(a + " " + *r);')
+        assert code == 0, output
+        # *r++ is *(r++): no warning, c is first and wins over cs on purpose.
+        assert output.split() == ['7', '3', '4'], output
+        assert 'AP0008' not in output, output
+
+    def test_cs_first_reads_the_code_as_cs(self, tmp_path):
+        code, output = self._run(tmp_path, 'using language csharp;\nusing language c;\n', 'Int32 x = 5; Int32* p = &x;')
+        assert code != 0
+        assert 'AP3200' in output, output           # `Int32* p = &x;` is a product of two names for cs
+
+    def test_c_without_cs_has_no_type_names(self, tmp_path):
+        code, output = self._run(tmp_path, 'using language c;\n', 'Console.WriteLine(1);')
+        assert code != 0
+        assert '`using language csharp;` adds it' in output, output
+
+    def test_the_public_rules_are_listed(self, tmp_path):
+        code, output = _april('lang', 'rules')
+        assert code == 0, output
+        assert re.search(r'accessor', output), output

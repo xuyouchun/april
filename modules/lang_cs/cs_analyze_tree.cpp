@@ -113,6 +113,14 @@ namespace X_ROOT_NS::modules::lang_cs {
         return pattern + _T("\n") + patterns;
     }
 
+    // Returns the patterns of a language that extends cs and is embedded in it (c): the common patterns, the segment of the language (its
+    // root is the root of the code), then the segment of cs: what the file `using language c; using language csharp;` has, with the root of
+    // the language. The alternatives of the language to the public rules are read where cs has the rule.
+    const string_t get_embedded_extension_pattern(const char_t * owner, const char_t * patterns)
+    {
+        return string_t(get_common_analyze_pattern()) + _T("\n%language ") + owner + _T("\n") + patterns + _T("\n") + get_cs_segment_pattern();
+    }
+
     ////////// ////////// ////////// ////////// //////////
 
     // Cs Branch type.

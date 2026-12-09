@@ -14,7 +14,7 @@ namespace X_ROOT_NS::modules::lang_c {
     // Returns the patterns of the language: those of cs, with the patterns of c (its root is the root of its blocks).
     const string_t get_c_analyze_pattern()
     {
-        return lang_cs::get_embedded_analyze_pattern(__c_pattern);
+        return lang_cs::get_embedded_extension_pattern(c_owner_name, __c_pattern);
     }
 
     // Adds the patterns of c to the patterns of a file that has more languages: a segment of its own, as the other languages have (the root is the

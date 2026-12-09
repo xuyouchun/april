@@ -538,7 +538,7 @@ $+statement:
     $cs_do_while_st | $cs_while_st | $cs_for_st | $cs_for_each_st | $cs_using_st
   | $cs_if_st | $cs_switch_st | $cs_try_st | $cs_empty_st
   | $cs_break_st | $cs_continue_st | $cs_throw_st | $cs_return_st | $cs_goto_st | $cs_label_st | $cs_yield_st
-  | $cs_local_function_st | $cs_deconstruct_assign_st | $cs_deconstruct_var_st | $cs_deconstruct_st | $cs_expression_st | $cs_defination_st | $cs_type_def_st
+  | $cs_local_function_st | !:$cs_deconstruct_assign_st | $cs_deconstruct_var_st | $cs_deconstruct_st | $cs_expression_st | $cs_defination_st | $cs_type_def_st
   | $cs_statement_group_st
 ;
 

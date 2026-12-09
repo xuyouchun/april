@@ -13,6 +13,8 @@ big 3 four
 7 x
 swap 4 3
 ref 5 six
+qualified 7 x
+lambda 7 x
 
 */
 
@@ -58,5 +60,13 @@ class Program
         ITuple<Int32, String> boxed = (5, "six");
         (Int32 id, String name) = boxed;
         Console.WriteLine("ref " + id + " " + name);
+        // The call is qualified (Program.Make()): the statement is a deconstruction, not an assignment to a tuple.
+        Int32 qn = 0; String qs = null;
+        (qn, qs) = Program.Make();
+        Console.WriteLine("qualified " + qn + " " + qs);
+        Action again = () => { (qn, qs) = Program.Make(); };
+        qn = 0;
+        again();
+        Console.WriteLine("lambda " + qn + " " + qs);
     }
 }
