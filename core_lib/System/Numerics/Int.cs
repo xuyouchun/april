@@ -17,7 +17,7 @@ public struct Int<Int32 Size> : IComparable<TSelf>, IEquatable<TSelf>, IEquality
         IMultiplyOperators<TSelf, TSelf, TSelf>, IDivisionOperators<TSelf, TSelf, TSelf>,
         IModulusOperators<TSelf, TSelf, TSelf>, IBitwiseOperators<TSelf, TSelf, TSelf>,
         IUnaryNegationOperators<TSelf, TSelf>, IMinMaxValue<TSelf>
-    where Size >= 1 and Size <= 65536
+    where Size >= 1 && Size <= 65536
 {
     typedef TSelf = Int<Size>;
     typedef TBits = UInt<Size>;
@@ -261,7 +261,7 @@ public struct Int<Int32 Size> : IComparable<TSelf>, IEquatable<TSelf>, IEquality
     }
 
     // The number of another width: sign extended when it is wider, the upper bits are lost when it is narrower.
-    public Int<M> Resize<Int32 M>() where M >= 1 and M <= 65536
+    public Int<M> Resize<Int32 M>() where M >= 1 && M <= 65536
     {
         TBits extended = __bits;
         BitIntHelper.SignExtend(extended.LimbSpan(), Size);
@@ -366,13 +366,13 @@ public struct Int<Int32 Size> : IComparable<TSelf>, IEquatable<TSelf>, IEquality
 public static class IntExtensions
 {
     // The full product: twice the width, it does not wrap.
-    public static Int<(S * 2)> WideMul<Int32 S>(this Int<S> left, Int<S> right) where S >= 1 and S <= 32768
+    public static Int<(S * 2)> WideMul<Int32 S>(this Int<S> left, Int<S> right) where S >= 1 && S <= 32768
     {
         return left.Resize<(S * 2)>() * right.Resize<(S * 2)>();
     }
 
     // The full sum: one bit more, it does not wrap.
-    public static Int<(S + 1)> WideAdd<Int32 S>(this Int<S> left, Int<S> right) where S >= 1 and S <= 65535
+    public static Int<(S + 1)> WideAdd<Int32 S>(this Int<S> left, Int<S> right) where S >= 1 && S <= 65535
     {
         return left.Resize<(S + 1)>() + right.Resize<(S + 1)>();
     }

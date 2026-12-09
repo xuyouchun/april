@@ -36,7 +36,7 @@ public class Paint<Color C>
     public Int32 Number() { return (Int32)C; }
 }
 
-public struct Ring<T, Int32 N> where N >= 0 and N <= 1048576
+public struct Ring<T, Int32 N> where N >= 0 && N <= 1048576
 {
     public T Items[N];
     public Int32 Capacity { get { return N; } }
@@ -45,8 +45,8 @@ public struct Ring<T, Int32 N> where N >= 0 and N <= 1048576
 
 public class Util
 {
-    public static Int32 Len<Int32 N>(Int32[N] a) where N >= 0 and N <= 1048576 { return N; }
-    public static Int32 Total<T, Int32 N>(InlineArray<T, N> a) where N >= 0 and N <= 1048576 { return a.Length * 2; }
+    public static Int32 Len<Int32 N>(Int32[N] a) where N >= 0 && N <= 1048576 { return N; }
+    public static Int32 Total<T, Int32 N>(InlineArray<T, N> a) where N >= 0 && N <= 1048576 { return a.Length * 2; }
 }
 
 public class Program

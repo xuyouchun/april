@@ -23,7 +23,7 @@ class Program
         return value % BigInteger.Pow(2, bits);
     }
 
-    static Int32 Check<Int32 N>(Random rnd, Int32 rounds) where N >= 1 and N <= 32768
+    static Int32 Check<Int32 N>(Random rnd, Int32 rounds) where N >= 1 && N <= 32768
     {
         Int32 bad = 0;
 

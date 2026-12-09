@@ -18,6 +18,7 @@ two
 import System;
 
 using System;
+using language patterns;
 
 class B
 {

@@ -177,4 +177,17 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // A pattern of `is` is replaced by the expressions that test it (see cs_pattern_expression_t::lower): it is not compiled.
+    void cs_pattern_expression_t::compile(__cctx_t & ctx, xil_pool_t & pool, const __environment_t & env)
+    {
+        _A(false);
+    }
+
+    cvalue_t cs_pattern_expression_t::execute()
+    {
+        return cvalue_t::nan;
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+
 }   // namespace X_ROOT_NS::modules::lang_cs

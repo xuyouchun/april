@@ -4,6 +4,7 @@
 #include <modules/lang_cs/cs_analyze_tree.h>
 #include <modules/lang_cs/ast_builder.h>
 #include "expressions.h"
+#include <modules/lang_cs/pattern.h>
 
 namespace X_ROOT_NS::modules::lang_cs {
 
@@ -94,41 +95,17 @@ namespace X_ROOT_NS::modules::lang_cs {
             case cs_token_value_t::k_base:
                 return ctx.create_system_expression<base_expression_t>();
 
-            // x is null, x is not null, x is not T: x == null, x != null, !(x is T).
+            // x is T, x is T name. A pattern of a language that adds them (x is not null, x is > 5) makes the test itself.
             case cs_token_value_t::k_is: {
                 expression_t * object = args.expressions[0], * pattern = args.expressions[1];
 
-                bool negate = false;
-                if (pattern->this_family() == expression_family_t::unitary
-                        && ((unitary_expression_t *)pattern)->op() == operator_t::logic_not)
-                {
-                    negate = true;
-                    pattern = ((unitary_expression_t *)pattern)->exp();
-                }
+                if (auto * pattern_exp = dynamic_cast<cs_pattern_expression_t *>(pattern))
+                    return pattern_exp->lower(ctx, object, args.token);
 
-                expression_t * exp;
-                if (pattern->this_family() == expression_family_t::cvalue)
-                {
-                    exp = ctx.create_system_expression<binary_expression_t>(
-                        negate? operator_t::not_equal : operator_t::equal, object, pattern
-                    );
-
-                    exp->code_unit = combine_all_code_units(ctx.memory, args.token, object, pattern);
-                    return exp;
-                }
-
-                exp = ctx.create_system_expression<binary_expression_t>(
+                expression_t * exp = ctx.create_system_expression<binary_expression_t>(
                     operator_t::is, object, pattern
                 );
                 exp->code_unit = combine_all_code_units(ctx.memory, args.token, object, pattern);
-
-                if (negate)
-                {
-                    exp = ctx.create_system_expression<unitary_expression_t>(
-                        operator_t::logic_not, exp
-                    );
-                    exp->code_unit = combine_all_code_units(ctx.memory, args.token, object, pattern);
-                }
 
                 return exp;
             }

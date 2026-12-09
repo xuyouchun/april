@@ -3,6 +3,10 @@
 <project>
 
     <name>System.ScientificComputing</name>
+
+    <languages>
+        <language>patterns</language>
+    </languages>
     <files>
 
         <file>

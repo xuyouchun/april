@@ -104,7 +104,7 @@ $_expression:
       | \? $throw_exp `\: $_expression
       | \? $_expression `\: $throw_exp
       | as $type_name_exp
-      | is not? ( $declaration_exp | $type_name_exp | $cvalue )
+      | is $is_pattern
       | \? $_expression `\: $_expression
       | $postfix_operator                               # right unary operator
     )*
@@ -119,12 +119,17 @@ $+binary_operator:
     | \+=  | -=  | \*= | /=  | %=
     | =    | ==  | !=  | `>  | >= | `< | <=
     | <<   | <<= | >>  | >>=  | >>>  | >>>=
-    | &&   | \|\|   | and  | or
+    | &&   | \|\|
     | \|   | ^   | &   | \|= | &= | ^=
     | \?\? | \?\?=
 ;
 
-$+prefix_operator: `\+ | `- | `\+\+ | `-- | ! | ~ | not ;
+$+prefix_operator: `\+ | `- | `\+\+ | `-- | ! | ~ ;
+
+# What follows is: a type, with a name or without it. The patterns of the language `patterns` (null, not, and, or, > 5) are added to it.
+$+is_pattern: $type_pattern ;
+$+type_pattern: $declaration_exp | $type_name_exp ;
+$+constant: $cvalue ;
 
 $+postfix_operator: \+\+ | -- ;
 

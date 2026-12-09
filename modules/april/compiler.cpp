@@ -59,6 +59,10 @@ namespace X_ROOT_NS::modules::april {
             }
         }
 
+        // The package `modern`: the languages that add to cs the forms that the newer versions of C# have (`using language modern;`). The members are the full
+        // names of the languages (patterns now; records, collections and ranges follow).
+        __lang_factory.add_lang_package(_T("modern"), { _T("System.Compiler.Languages.Patterns") });
+
         // The language of the .dialect files: the text of a language that is written in April (docs/dialect.md).
         __apl_languages.add(__lang_factory, lang_dialect::dialect_language_def(), nullptr);
 

@@ -15,6 +15,7 @@
 import System;
 
 using System;
+using language patterns;
 
 class Node
 {

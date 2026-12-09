@@ -76,7 +76,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
         token_data_t * __read_number_or_decimal();
 
         token_t * __next_token = nullptr;
-        bool      __is_pending = false;         // The last token is is.
+        bool      __word_pending = false;       // The last token is is, and, or, not (the words of the patterns).
         bool      __square_pending = false;     // The last token is [.
     };
 

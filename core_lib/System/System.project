@@ -3,6 +3,10 @@
 <project>
 
     <name>System</name>
+
+    <languages>
+        <language>patterns</language>
+    </languages>
     <files>
 
         <file>

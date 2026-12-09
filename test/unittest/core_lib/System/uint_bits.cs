@@ -49,7 +49,7 @@ class Program
     }
 
     // The number of the results that are different from the ones of BigInteger.
-    static Int32 Check<Int32 N>(Random rnd, Int32 rounds) where N >= 1 and N <= 65536
+    static Int32 Check<Int32 N>(Random rnd, Int32 rounds) where N >= 1 && N <= 65536
     {
         BigInteger modulus = BigInteger.Pow(2, N);
         Int32 bad = 0;

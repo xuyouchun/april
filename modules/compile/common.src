@@ -64,4 +64,13 @@ $cast_expression: ;
 # The name of a type that is not `var`: int, List<String>, Point, int[] (what a language takes where it adds its own forms of a type, `int*`).
 $plain_type_name: ;
 
+# What follows `is`: x is T, x is T name (cs), and the forms that a language adds (null, not null, > 5, T or U).
+$is_pattern: ;
+
+# A type that is tested, with a name for the variable of the value or without it: T, T name.
+$type_pattern: ;
+
+# A constant: 1, "a", 'c', true, null.
+$constant: ;
+
 %public_end

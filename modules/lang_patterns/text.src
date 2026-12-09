@@ -1,0 +1,38 @@
+#! tools/text2cpp.py
+
+//-------- ---------- ---------- ---------- ----------
+__pattern
+
+#----------------------------------------
+
+# The patterns of the language patterns: the forms that follow `is` (the ones that cs has, `x is T` and `x is T name`, stay in cs).
+# They are added to the public rule $is_pattern (see the common patterns). The words not, and, or are the keywords or the names that the
+# lexer of the C family gives: the grammar takes the one that fits, so a variable can still be called `or`.
+#
+#   x is null            x is not null          x is 1 or 2             x is > 5 and < 10
+#   x is (A or B)        x is not (int or long) x is string s and not null
+
+# A constant, with a sign: 5, -5, "a", null.
+$pat_value: `-? $constant ;
+
+# A comparison: > 5, <= -1.
+$pat_relation: (`> | `< | >= | <=) $pat_value ;
+
+# What a pattern is made of: a group, a comparison, a constant, a type (with a name or without it).
+$pat_primary: \( $pat_or \) | $pat_relation | $pat_value | $type_pattern ;
+
+$pat_not: not* $pat_primary ;
+
+$pat_and: $pat_not (and $pat_not)* ;
+
+$pat_or: $pat_and (or $pat_and)* ;
+
+# The pattern of is: the forms that cs has (T, T name alone) are not here, they are written by the grammar of cs. The tokens of all of it are the elements
+# of one node: the builder reads them (not binds before and, and before or).
+$pat_top:
+      (\( $pat_or \) | $pat_relation | $pat_value | not+ $pat_primary) ((and | or) $pat_not)*
+    | $type_pattern ((and | or) $pat_not)+
+    ;
+
+# Root, entrypoint of code analyzer.
+$: $pat_top code_end? ;

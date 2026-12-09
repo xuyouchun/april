@@ -16,7 +16,7 @@ using System.Numerics;
 
 public struct Vec<T, Int32 N> : IStringable
     where T : INumberBase<T>
-    where N >= 1 and N <= 32
+    where N >= 1 && N <= 32
 {
     typedef TSelf = Vec<T, N>;
 
@@ -176,7 +176,7 @@ public struct Vec<T, Int32 N> : IStringable
 
 public struct Mat<T, Int32 R, Int32 C> : IStringable
     where T : INumberBase<T>
-    where R >= 1 and R <= 32 and C >= 1 and C <= 32
+    where R >= 1 && R <= 32 && C >= 1 && C <= 32
 {
     typedef TSelf = Mat<T, R, C>;
 
@@ -365,7 +365,7 @@ public static class FixedExtensions
 {
     // Mat<R, K> times Mat<K, C> is Mat<R, C>.
     public static Mat<T, R, C> Multiply<T, Int32 R, Int32 K, Int32 C>(this Mat<T, R, K> a, Mat<T, K, C> b) where T : INumberBase<T>
-        where R >= 1 and R <= 32 and K >= 1 and K <= 32 and C >= 1 and C <= 32
+        where R >= 1 && R <= 32 && K >= 1 && K <= 32 && C >= 1 && C <= 32
     {
         Mat<T, R, C> result = new Mat<T, R, C>();
 
@@ -386,7 +386,7 @@ public static class FixedExtensions
 
     // Mat<R, C> times Vec<C> is Vec<R>.
     public static Vec<T, R> Multiply<T, Int32 R, Int32 C>(this Mat<T, R, C> a, Vec<T, C> v) where T : INumberBase<T>
-        where R >= 1 and R <= 32 and C >= 1 and C <= 32
+        where R >= 1 && R <= 32 && C >= 1 && C <= 32
     {
         Vec<T, R> result = new Vec<T, R>();
 

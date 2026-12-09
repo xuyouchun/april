@@ -3,7 +3,7 @@
 // when a program runs. The code is written once: N is the constant of each instance (the three back ends make it from the mapping
 // of the generic params of the instance), and the size of the struct is N times the size of the item (the runtime repeats the field).
 
-public struct InlineArray<T, Int32 N> : InlineArray where N >= 0 and N <= 1048576
+public struct InlineArray<T, Int32 N> : InlineArray where N >= 0 && N <= 1048576
 {
     private T __apItem;
 

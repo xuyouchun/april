@@ -25,24 +25,24 @@ public struct Pair<Int32 A, Int32 B>
     public Int32 Second { get { return B; } }
 }
 
-public struct Next<Int32 N> where N >= 0 and N <= 1000
+public struct Next<Int32 N> where N >= 0 && N <= 1000
 {
     public Pair<N, (N + 1)> P;
     public Pair<N, (1 + N)> Q;
     public Pair<N, (N + 2 - 1)> R;
 }
 
-public struct Twice<Int32 N> where N >= 0 and N <= 1000
+public struct Twice<Int32 N> where N >= 0 && N <= 1000
 {
     public Pair<(N * 2), (2 * N + 0)> P;
     public Pair<(N - N + 1), (N + 1 - 1)> Q;
 }
 
-public struct Half<Int32 N> where N >= 0 and N <= 1000 { public Pair<(N / 2), ((N + 1) / 2)> P; }
+public struct Half<Int32 N> where N >= 0 && N <= 1000 { public Pair<(N / 2), ((N + 1) / 2)> P; }
 
 // An expression in the argument of another: (N + 1) + 1 is N + 2.
-public struct Mid<Int32 M> where M >= 0 and M <= 1000 { public Pair<M, (M + 1)> P; }
-public struct Top<Int32 N> where N >= 0 and N <= 100 { public Mid<(N + 1)> M; public Mid<(N + 2 - 1)> M2; }
+public struct Mid<Int32 M> where M >= 0 && M <= 1000 { public Pair<M, (M + 1)> P; }
+public struct Top<Int32 N> where N >= 0 && N <= 100 { public Mid<(N + 1)> M; public Mid<(N + 2 - 1)> M2; }
 
 public class Program
 {

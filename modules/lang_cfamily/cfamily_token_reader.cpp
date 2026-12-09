@@ -120,8 +120,8 @@ namespace X_ROOT_NS::modules::lang_cfamily {
         __left = left;
         __left_given = true;
 
-        // The two things that the token before says (see next()).
-        __is_pending = left != nullptr && left->value == __Wt(k_is);
+        // The things that the token before says (see next()).
+        __word_pending = left != nullptr && (left->value == __Wt(k_is) || left->value == __Wt(k_and) || left->value == __Wt(k_or) || left->value == __Wt(k_not));
         __square_pending = left != nullptr && left->value == __Wt(left_square);
     }
 
@@ -206,10 +206,11 @@ namespace X_ROOT_NS::modules::lang_cfamily {
         if (!__skip_whitespace())
             return nullptr;
 
-        // The token after is, and after [.
-        bool __after_is = __is_pending;
-        __is_pending = false;
+        // The token after is, and, or, not: not is a keyword there (x is not null, x is int and not long), and not a name.
+        bool __after_word = __word_pending;
+        __word_pending = false;
 
+        // The token after [.
         bool __after_square = __square_pending;
         __square_pending = false;
 
@@ -226,6 +227,9 @@ namespace X_ROOT_NS::modules::lang_cfamily {
                 __Eqk(await);
                 __Eqks(add, __Wt(k_add), __Wt(name));
                 __Eqks(async, __Wt(k_async), __Wt(name));
+                if (__equals_keyword(__p, _S(and)))
+                    __word_pending = true;
+
                 __Eqks(and, __Wt(k_and), __Wt(name));
 
                 // assembly is a keyword in [assembly: Attribute]: after [, and before :.
@@ -305,7 +309,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
                 if (__equals_keyword(__p, _S(is)))
                 {
                     __p += 1;
-                    __is_pending = true;
+                    __word_pending = true;
                     return __new_token(__Wt(k_is), p0, 2, nullptr);
                 }
 
@@ -321,19 +325,18 @@ namespace X_ROOT_NS::modules::lang_cfamily {
                 __Eqk(namespace);
                 __Eqk(new);
 
-                // not is a keyword after is: x is not null, and before a bracket: not (N < 0) (it is the operator, not a call).
-                if (__after_is)
+                // not is a keyword after is, and, or, not (x is not null, x is int and not long): not a name, a type that is declared
+                // (x is not Int32 is not the declaration of Int32 of the type not). Elsewhere it is a keyword or a name, as and, or.
+                if (__equals_keyword(__p, _S(not)))
+                    __word_pending = true;
+
+                if (__after_word)
                 {
                     __Eqk(not);
                 }
-                else if (__equals_keyword(__p, _S(not)))
+                else
                 {
-                    const char_t * q = __p + 2;
-                    while (al::is_whitespace(*q))
-                        q++;
-
-                    if (*q == _T('('))
-                        __Eqk(not);
+                    __Eqks(not, __Wt(k_not), __Wt(name));
                 }
 
                 __Eqk(null);
@@ -344,6 +347,9 @@ namespace X_ROOT_NS::modules::lang_cfamily {
                 __Eqk(operator);
                 __Eqk(out);
                 __Eqk(override);
+                if (__equals_keyword(__p, _S(or)))
+                    __word_pending = true;
+
                 __Eqks(or, __Wt(k_or), __Wt(name));
                 break;
 

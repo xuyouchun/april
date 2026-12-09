@@ -16,7 +16,7 @@ import System;
 
 using System;
 
-public struct W<Int32 N> where N >= 1 and N <= 100
+public struct W<Int32 N> where N >= 1 && N <= 100
 {
     public UInt64 L[(N + 63) / 64];
     public UInt64 A() { W<N> c = this; return c.L[0]; }

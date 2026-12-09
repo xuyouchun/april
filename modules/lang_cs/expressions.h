@@ -2,6 +2,7 @@
 #define __LANG_CS_EXPRESSIONS_H__
 
 #include <modules/lang_cs/services.h>
+#include <modules/lang_cs/pattern.h>
 
 namespace X_ROOT_NS::modules::lang_cs {
 

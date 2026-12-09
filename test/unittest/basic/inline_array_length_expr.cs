@@ -9,7 +9,7 @@
 
 import System;
 using System;
-public struct Wide<Int32 Size> where Size >= 1 and Size <= 65536
+public struct Wide<Int32 Size> where Size >= 1 && Size <= 65536
 {
     public UInt64 Limbs[(Size + 63) / 64];
     public Int32 Count { get { return (Size + 63) / 64; } }

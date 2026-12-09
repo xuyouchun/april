@@ -216,7 +216,7 @@ namespace X_ROOT_NS::modules::compile {
             {
                 if (is_space(code[p]))
                     p++;
-                else if (code[p] == _T('/') && p + 1 < n && code[p + 1] == _T('/'))
+                else if ((code[p] == _T('/') && p + 1 < n && code[p + 1] == _T('/')) || code[p] == _T('#'))   // A comment, or a directive (#nullable enable).
                     while (p < n && code[p] != _T('\n')) p++;
                 else if (code[p] == _T('/') && p + 1 < n && code[p + 1] == _T('*'))
                 {

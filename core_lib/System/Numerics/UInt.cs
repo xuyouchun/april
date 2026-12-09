@@ -17,7 +17,7 @@ public struct UInt<Int32 Size> : IComparable<TSelf>, IEquatable<TSelf>, IEqualit
         IMultiplyOperators<TSelf, TSelf, TSelf>, IDivisionOperators<TSelf, TSelf, TSelf>,
         IModulusOperators<TSelf, TSelf, TSelf>, IBitwiseOperators<TSelf, TSelf, TSelf>,
         IUnaryNegationOperators<TSelf, TSelf>, IMinMaxValue<TSelf>
-    where Size >= 1 and Size <= 65536
+    where Size >= 1 && Size <= 65536
 {
     typedef TSelf = UInt<Size>;
 
@@ -408,7 +408,7 @@ public struct UInt<Int32 Size> : IComparable<TSelf>, IEquatable<TSelf>, IEqualit
     }
 
     // The number of another width: the upper bits are lost, or they are 0.
-    public UInt<M> Resize<Int32 M>() where M >= 1 and M <= 65536
+    public UInt<M> Resize<Int32 M>() where M >= 1 && M <= 65536
     {
         UInt<M> result = new UInt<M>();
         Span<UInt64> target = result.__limbs.AsSpan();
@@ -563,19 +563,19 @@ public struct UInt<Int32 Size> : IComparable<TSelf>, IEquatable<TSelf>, IEqualit
 public static class UIntExtensions
 {
     // The full product: twice the width, it does not wrap.
-    public static UInt<(S * 2)> WideMul<Int32 S>(this UInt<S> left, UInt<S> right) where S >= 1 and S <= 32768
+    public static UInt<(S * 2)> WideMul<Int32 S>(this UInt<S> left, UInt<S> right) where S >= 1 && S <= 32768
     {
         return left.Resize<(S * 2)>() * right.Resize<(S * 2)>();
     }
 
     // The full sum: one bit more, it does not wrap.
-    public static UInt<(S + 1)> WideAdd<Int32 S>(this UInt<S> left, UInt<S> right) where S >= 1 and S <= 65535
+    public static UInt<(S + 1)> WideAdd<Int32 S>(this UInt<S> left, UInt<S> right) where S >= 1 && S <= 65535
     {
         return left.Resize<(S + 1)>() + right.Resize<(S + 1)>();
     }
 
     // The number that has the bits of the first as its upper bits and the bits of the second as its lower ones.
-    public static UInt<(A + B)> Concat<Int32 A, Int32 B>(this UInt<A> upper, UInt<B> lower) where A >= 1 and B >= 1 and A + B <= 65536
+    public static UInt<(A + B)> Concat<Int32 A, Int32 B>(this UInt<A> upper, UInt<B> lower) where A >= 1 && B >= 1 && A + B <= 65536
     {
         return (upper.Resize<(A + B)>() << B) | lower.Resize<(A + B)>();
     }

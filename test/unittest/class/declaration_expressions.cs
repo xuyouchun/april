@@ -24,6 +24,7 @@ two
 
 import System;
 using System;
+using language patterns;
 using System.Collections;
 struct P { public int X; public int Y; }
 class C { public int N; }

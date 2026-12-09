@@ -17,8 +17,8 @@ public struct Pair<Int32 A, Int32 B> { public Int32 Sum { get { return A + B; } 
 
 public static class Ops
 {
-    public static Pair<S, S> K1<Int32 S>() where S >= 1 and S <= 100 { Pair<S, S> p; return p; }
-    public static Pair<S, (S + 1)> K2<Int32 S>() where S >= 1 and S <= 100 { Pair<S, (S + 1)> p; return p; }
+    public static Pair<S, S> K1<Int32 S>() where S >= 1 && S <= 100 { Pair<S, S> p; return p; }
+    public static Pair<S, (S + 1)> K2<Int32 S>() where S >= 1 && S <= 100 { Pair<S, (S + 1)> p; return p; }
 }
 
 class Program
