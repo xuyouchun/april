@@ -676,6 +676,8 @@ namespace X_ROOT_NS::modules::compile {
         std::set<__node_value_t> public_values;
         bool public_end = false;
 
+        __scan_cs_extended();
+
         while (true)
         {
             if (!skip_whitespace(__p))
@@ -761,10 +763,48 @@ namespace X_ROOT_NS::modules::compile {
                             // A rule that is empty (made in the common patterns) is made again where its first alternatives are, as if it was written there:
                             // the place of a rule in the text decides the left cycles (the references that are after the rule go on with it, those before it
                             // do not: see __left_cycle_t) and the order of the matches. The references find the rule by its value, they do not hold it.
+                            //
+                            // The place is where cs puts it, when the file has cs (the segment csharp): the alternatives that a language adds before it are
+                            // read there, before those of cs (they have the priority, as they are first in the file).
                             if (target != root && target->subnodes.size() == 0)
                             {
-                                target = __read_branch(ctx, branch_name, branch_name, 0, false, nullptr);
-                                __build_context->add_branch(target);
+                                if (__owner != _T("csharp") && __cs_extended.count(branch_name) > 0)
+                                {
+                                    __deferred[branch_name].push_back(__deferred_t { __p, __owner, __build_context->language_rank() });
+                                    __skip_rule_text();
+                                    break;
+                                }
+
+                                auto deferred = __deferred.find(branch_name);
+                                if (deferred != __deferred.end())
+                                {
+                                    target = __new_node<analyze_branch_node_t>(__branch_value(branch_name), branch_name, 0, false);
+                                    __build_context->add_branch(target);
+
+                                    const char_t * after = __p;
+                                    string_t owner = __owner;
+                                    uint8_t rank = __build_context->language_rank();
+
+                                    for (const __deferred_t & item : deferred->second)
+                                    {
+                                        __p = item.position;
+                                        __owner = item.owner;
+                                        __build_context->set_language_rank(item.rank);
+                                        __read_branch(ctx, branch_name, branch_name, 0, false, target);
+                                    }
+
+                                    __p = after;
+                                    __owner = owner;
+                                    __build_context->set_language_rank(rank);
+                                    __deferred.erase(deferred);
+
+                                    __read_branch(ctx, branch_name, branch_name, 0, false, target);
+                                }
+                                else
+                                {
+                                    target = __read_branch(ctx, branch_name, branch_name, 0, false, nullptr);
+                                    __build_context->add_branch(target);
+                                }
                             }
                             else
                             {
@@ -1273,6 +1313,68 @@ namespace X_ROOT_NS::modules::compile {
             return value;
 
         });
+    }
+
+    // Finds the public rules that the segment csharp adds to ($+name: at the start of a line, between its %language and the next one).
+    void analyze_tree_builder_t::__scan_cs_extended()
+    {
+        const string_t text = __pattern;
+        const string_t head = _T("\n%language csharp\n");
+
+        auto begin = text.find(head);
+        if (begin == string_t::npos)
+            return;
+
+        begin += head.length();
+        auto end = text.find(_T("\n%language "), begin);
+        if (end == string_t::npos)
+            end = text.length();
+
+        for (auto at = text.find(_T("\n$+"), begin - 1); at != string_t::npos && at < end; at = text.find(_T("\n$+"), at + 1))
+        {
+            auto name_begin = at + 3, name_end = name_begin;
+            while (name_end < end && (std::isalnum((unsigned char)text[name_end]) || text[name_end] == _T('_')))
+                name_end++;
+
+            if (name_end > name_begin)
+                __cs_extended.insert(text.substr(name_begin, name_end - name_begin));
+        }
+    }
+
+    // Skips the text of a rule that is read later: to the ; that ends it (a backslash makes the char after it a char of a name, a # starts a comment).
+    void analyze_tree_builder_t::__skip_rule_text()
+    {
+        int depth = 0;
+
+        while (*__p)
+        {
+            char_t c = *__p++;
+
+            if (c == _T('\\'))
+            {
+                if (*__p)
+                    __p++;
+            }
+            else if (c == _T('#'))
+            {
+                while (*__p && *__p != _T('\n'))
+                    __p++;
+            }
+            else if (c == _T('('))
+            {
+                depth++;
+            }
+            else if (c == _T(')'))
+            {
+                depth--;
+            }
+            else if (c == _T(';') && depth <= 0)
+            {
+                return;
+            }
+        }
+
+        throw __F(_T("format error: the rule is not ended by ;"));
     }
 
     // Returns the name that a rule has in the maps of the values.

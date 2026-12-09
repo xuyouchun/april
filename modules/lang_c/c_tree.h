@@ -17,6 +17,9 @@ namespace X_ROOT_NS::modules::lang_c {
     // Returns the patterns of the language: those of cs, with the patterns of c.
     const string_t get_c_analyze_pattern();
 
+    // The name of c in the patterns of a file that has many languages (the owner of its rules).
+    extern const char_t * const c_owner_name;
+
     // Adds the patterns of c to the patterns of a file that has more languages: the rules of cs that c changes are changed, and the rules of c are
     // added (not its root).
     void merge_c_analyze_pattern(string_t & pattern);

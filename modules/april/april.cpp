@@ -799,7 +799,7 @@ namespace X_ROOT_NS::modules::april {
         parser.add<std::string>("name", 0, "new: the name of the language, 1-16 lowercase letters (default: the class in lowercase)", false, "");
         parser.add<std::string>("kind", 0, "new: dialect (default; a .dialect file) or csharp (a class of Language written in April)", false, "");
         parser.add("force", 0, "new: write the files that are there again");
-        parser.footer("new <Namespace.Class> [--dir d] | list [files ...] | check [files ...] | info <language> [files ...] | document <language> [files ...] | translate|eval|tokens <language> <code> [files ...]");
+        parser.footer("new <Namespace.Class> [--dir d] | list [files ...] | check [files ...] | rules | info <language> [files ...] | document <language> [files ...] | translate|eval|tokens <language> <code> [files ...]");
 
         if (argc == 0)
             return true;
@@ -808,9 +808,9 @@ namespace X_ROOT_NS::modules::april {
             return false;
 
         std::string action = parser.rest().empty()? std::string("list") : parser.rest()[0];
-        if (action != "list" && action != "check" && action != "info" && action != "document" && action != "translate" && action != "eval" && action != "tokens" && action != "new")
+        if (action != "list" && action != "check" && action != "rules" && action != "info" && action != "document" && action != "translate" && action != "eval" && action != "tokens" && action != "new")
         {
-            __report_usage_error(_T("the action of lang is list, check, info, document, translate, eval, tokens or new"));
+            __report_usage_error(_T("the action of lang is list, check, rules, info, document, translate, eval, tokens or new"));
             exit_code = exit_usage;
             return false;
         }
@@ -818,7 +818,7 @@ namespace X_ROOT_NS::modules::april {
         size_t skip = 1;
         std::string name;
 
-        if (action != "list" && action != "check")
+        if (action != "list" && action != "check" && action != "rules")
         {
             if (parser.rest().size() < 2)
             {

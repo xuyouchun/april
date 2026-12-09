@@ -12,6 +12,30 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // The private rules of cs have the prefix cs_ in the patterns (the rules that have no prefix are the public ones, see common.src): `cs_expression` is the
+    // branch `_expression` (the rules that began with an underscore lose it in the patterns).
+    static string_t __branch_name_of_rule(const string_t & name)
+    {
+        static const char_t * const underscored[] = {
+            _T("function_name_expression"), _T("attribute_type_name"), _T("single_expression"), _T("attribute_group"), _T("assembly_group"),
+            _T("enum_fields"), _T("fake_method"), _T("expression"), _T("init_args"), _T("operator"), _T("init_arg"), _T("fields"),
+        };
+
+        if (name.compare(0, 3, _T("cs_")) != 0)
+            return name;
+
+        string_t rest = name.substr(3);
+        string_t head = rest.substr(0, rest.find(_T('.')));
+
+        for (const char_t * item : underscored)
+        {
+            if (head == item)
+                return string_t(_T("_")) + rest;
+        }
+
+        return rest;
+    }
+
     // Returns node value.
     analyze_node_value_t get_node_value(const string_t & name, analyze_node_type_t node_type)
     {
@@ -25,7 +49,7 @@ namespace X_ROOT_NS::modules::lang_cs {
 
             case __node_type_t::branch:
             case __node_type_t::branch_ref:
-                return __NodeKeyOfName(cs_branch_type_t, name);
+                return __NodeKeyOfName(cs_branch_type_t, __branch_name_of_rule(name));
 
             default:
                 return -1;

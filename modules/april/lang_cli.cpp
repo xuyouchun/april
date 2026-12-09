@@ -623,6 +623,64 @@ namespace X_ROOT_NS::modules::april {
             return true;
         }
 
+        // rules: the public rules of the common patterns (modules/compile/common.src): the rules that every language names, and adds alternatives to with
+        // `$+name: ... ;`. The comment before each rule says what it is (the node that it makes, when it has a contract).
+        bool __do_rules(const lang_request_t & request)
+        {
+            struct rule_t { std::string name, text; };
+            std::vector<rule_t> rules;
+
+            std::string text = april_to_utf8(compile::get_common_analyze_pattern()), comment;
+            std::string::size_type position = 0;
+
+            while (position < text.size())
+            {
+                std::string::size_type end = text.find('\n', position);
+                if (end == std::string::npos)
+                    end = text.size();
+
+                std::string line = text.substr(position, end - position);
+                position = end + 1;
+
+                if (!line.empty() && line[0] == '#')
+                {
+                    if (line.size() > 2)
+                        comment += (comment.empty()? "" : " ") + line.substr(2);
+                }
+                else if (line.size() > 1 && line[0] == '$' && line[1] != ':' && line[1] != '+')
+                {
+                    std::string::size_type colon = line.find(':');
+                    if (colon != std::string::npos)
+                        rules.push_back({ line.substr(1, colon - 1), comment });
+
+                    comment.clear();
+                }
+                else
+                {
+                    comment.clear();
+                }
+            }
+
+            if (request.format == "json")
+            {
+                std::cout << "[";
+                for (size_t k = 0; k < rules.size(); k++)
+                    std::cout << (k == 0? "\n" : ",\n") << "  {\"name\": " << __json(rules[k].name) << ", \"description\": " << __json(rules[k].text) << "}";
+
+                std::cout << (rules.empty()? "]" : "\n]") << std::endl;
+                return true;
+            }
+
+            std::cout << "The public rules (modules/compile/common.src). A language names them as $name, and adds its alternatives with $+name: ... ;\n"
+                         "The rules that a language has of its own begin with its prefix (cs_, lq_, rec_, c_ ...) and are private to it.\n\n";
+
+            for (const rule_t & rule : rules)
+                std::cout << "$" << rule.name << "\n    " << rule.text << "\n";
+
+            std::cout.flush();
+            return true;
+        }
+
         // check: the documents that each language declares can be read, are not empty and have a summary. A document that cannot be read is an error (the
         // command fails); a language without document, or a document without a summary, is a warning.
         bool __do_check(const std::vector<lang_entry_t> & languages, const lang_request_t & request, const lang_document_reader_t & reader)
@@ -1100,6 +1158,9 @@ namespace X_ROOT_NS::modules::april {
 
         if (request.action == "check")
             return __do_check(languages, request, reader);
+
+        if (request.action == "rules")
+            return __do_rules(request);
 
         const lang_entry_t * language = __find(languages, request.name);
         if (language == nullptr)

@@ -75,7 +75,7 @@ class TestCsIsALanguage:
 
     def test_the_names_of_cs(self, tmp_path):
         for name in ('csharp', 'cs', 'System.Compiler.Languages.CSharp'):
-            code, output = self._run(tmp_path, 'using language %s;\nusing language c;\n' % name)
+            code, output = self._run(tmp_path, 'using language c;\nusing language %s;\n' % name)
             assert code == 0, (name, output)
             assert output.split() == ['1'], (name, output)
 

@@ -5,24 +5,33 @@ __pattern
 
 #----------------------------------------
 
-# The patterns of the language c are added to the patterns of the language cs: the statements, the expressions and the
-# type names are those of cs, with the syntax of the pointers.
+# The patterns of the language c: the statements, the expressions and the type names are the public rules (those of cs, or of the language that a file
+# has), with the syntax of the pointers. c adds its forms to the public rules, it does not change the rules of cs: where cs and c read the same code
+# differently (*p++ is *(p++) in c, (*p)++ in cs; Point* p; is a pointer in c, a product in cs) the language that is first in the file decides:
+# `using language c; using language csharp;` is C.
 
 # The statement of the code of c: a statement, or a block { ... } of them.
 $c_stmt: $statement ;
 
-# The simple expression of cs has the pointers: *p, &x, sizeof, stackalloc are alternatives of the public rule $primary (below), and
-# p->x is a change of the rule of cs (see c_tree.cpp; the token -> is made by the token reader of c).
+# The simple expression has the pointers: *p, &x, sizeof, stackalloc are alternatives of the public rule $primary (below); p->x is an
+# alternative of the public rule $accessor, and p++, p-- at the end of a chain are alternatives of $chain_suffix (the token -> is made by the token
+# reader of c).
+$+accessor: -> ;
 
-# Pointer type name: int*, Point**, void* (the type name of cs has it, see c_tree.cpp). It is System.Ptr<T>, System.Ptr for void*,
-# one for each *.
-$c_pointer_type_name: $plain_type_name \*+ ;
+$+chain_suffix: \+\+ | -- ;
+
+# Pointer type name: int*, Point**, void*. It is System.Ptr<T>, System.Ptr for void*; Point** is the pointer of a pointer (the rule is a postfix of the
+# type name, as the array type is). It is an alternative of the public rule $type_name, so a pointer type is the type of a variable, of a cast, of a
+# parameter, of sizeof ... Point* p; is the definition of a pointer, not the product Point * p: the alternative has a weight. (The place of the first alternative of a public rule is the place of the rule: the rule is before its postfix, as it is in cs.)
+$+type_name: !:$c_pointer_type_name ;
+
+$c_pointer_type_name: $type_name \* ;
 
 # The size of a type: sizeof(T), sizeof(int*). It is NativeMemory.SizeOf<T>().
-$c_sizeof: sizeof \( ($type_name | $c_pointer_type_name) \) ;
+$c_sizeof: sizeof \( $type_name \) ;
 
 # Memory that lives while the method runs: stackalloc T[n]. It is NativeMemory.StackAlloc<T>(n).
-$c_stackalloc: stackalloc ($type_name | $c_pointer_type_name) [ $expression ] ;
+$c_stackalloc: stackalloc $type_name [ $expression ] ;
 
 # The value that a pointer points to: *p. The operand is what a unary operator of C takes: a simple expression (with its
 # members, indexes, calls, p++; it can be another *x or &x), or a cast: *p++ is *(p++), *(int*)p .

@@ -8,9 +8,12 @@ __pattern
 # The common patterns: the rules that the languages share. They are read before the patterns of the languages (the patterns of cs, and the patterns of
 # a language that is embedded in cs), the end of them is the directive that has the word public_end after a percent sign.
 #
-# A rule here is public: the languages refer to it by its name ($primary), and add alternatives to it with `$+primary: ... ;`. The name of a public rule
-# does not begin with _ (a rule that begins with _ is private to the language that has it, __ is a group inside a rule). The rules here have no
-# alternatives: the languages that are read after them have those.
+# A rule here is public: the languages refer to it by its name ($primary), and add alternatives to it with `$+primary: ... ;`. The rules here have no
+# alternatives: the languages that are read after them have those. `april lang rules` lists them.
+#
+# How to tell a public rule from a private one: the rules that a language has of its own begin with its prefix (cs_ for cs, lq_, lm_, pat_, rec_, c_ ...) and
+# are private to it (another language cannot name them); a name that has no prefix is a public rule, and it is in this file. (A name that begins with _ is
+# not public either, __ is a group inside a rule.)
 
 # The elements of an expression that have no operator: a name, a constant, a call, a new, a lambda, a tuple, ... (x of x.y.z, and y, and z).
 $primary: ;
@@ -75,5 +78,31 @@ $constant: ;
 
 # An import of a file: import a.b; from x import a.b; (the first items of a file, before its declarations).
 $import: ;
+
+# The link of a chain of members: the . of a.b.c (and the ?. of a?.b). A language adds the other marks that link two elements of a chain (c: ->). It has no
+# node of its own: the marks are tokens of the simple expression.
+$accessor: ;
+
+# What a simple expression can have after its last element: nothing in cs; c has x++ and x-- here (*p++ is *(p++): the operator belongs to the chain).
+# It has no node of its own, as the accessor.
+$chain_suffix: ;
+
+# The contract of the rules that follow is the node that they make: the languages that add to them make the same node, so that what reads it (a
+# declaration of a language, a translator) does not need to know which language wrote it.
+
+# A parameter of a method or of a primary constructor: Int32 x, ref String s = null. (The node is a param.)
+$parameter: ;
+
+# The generic parameters of a type or a method: <T, U>. (The node is a generic_params.)
+$generic_parameters: ;
+
+# The constraints on the generic parameters: where T : class. It can be empty. (The node is a generic_constraints.)
+$generic_constraint_list: ;
+
+# The attributes before a declaration: [Serializable] . It can be empty. (The node is an attributes.)
+$attribute_list: ;
+
+# The modifiers of a declaration: public static sealed ... It can be empty. (The node is a decorate.)
+$modifiers: ;
 
 %public_end

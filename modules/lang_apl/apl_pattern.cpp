@@ -374,8 +374,8 @@ namespace X_ROOT_NS::modules::lang_apl {
                 continue;
 
             string_t message = _T("the rule $") + reference.text + _T(" is not defined");
-            message += reference.text[0] == _T('_')?
-                _T(" (a rule of C# that begins with _ is private: a language names the public rules of the common patterns)")
+            message += reference.text.compare(0, 3, _T("cs_")) == 0?
+                _T(" (the rules of C# that begin with cs_ are private to it: a language names the public rules of the common patterns, `april lang rules` lists them)")
               : _T(" (the language does not define it, and it is not a public rule of the common patterns)");
 
             found.push_back({ message, reference.offset });

@@ -955,6 +955,10 @@ namespace X_ROOT_NS::modules::compile {
         // The names of the languages by rank (0: the rules before the first %language).
         std::vector<string_t> language_names = { string_t() };
 
+        // The rank of the nodes that are made now, and its change (a rule that is read later for a language: see the builder, $+name of a language that is before cs).
+        uint8_t language_rank() const { return __language_rank; }
+        void set_language_rank(uint8_t rank) { __language_rank = rank; }
+
         // Creates a new path node.
         template<typename path_node_t, typename ... args_t>
         path_node_t * new_path_node(args_t && ... args)
@@ -1079,6 +1083,19 @@ namespace X_ROOT_NS::modules::compile {
         // is two rules.
         string_t __owner;
         std::set<string_t> __public_names;                  // The names of the public rules.
+
+        // The alternatives of a public rule ($+name) that a language adds before cs (the segment csharp) are read when cs adds its own: the place of the rule
+        // is where cs puts it, the grammar of cs is made of left cycles that need it there (see __left_cycle_t). Where they are in the text, and the owner and
+        // the rank of their language.
+        struct __deferred_t { const char_t * position; string_t owner; uint8_t rank; };
+        std::map<string_t, std::vector<__deferred_t>> __deferred;
+        std::set<string_t> __cs_extended;                   // The public rules that the segment csharp adds to.
+
+        // Finds the public rules that the segment csharp adds to.
+        void __scan_cs_extended();
+
+        // Skips the text of a rule that is read later (to its ;).
+        void __skip_rule_text();
 
         // Returns the name that a rule has in the maps of the values: the name of a public rule, and every name when there is no owner, are
         // as they are, the others have the owner before them.

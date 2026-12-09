@@ -5,8 +5,8 @@
     <name>merged_project</name>
 
     <languages>
-        <language>csharp</language>
         <language>c</language>
+        <language>csharp</language>
     </languages>
 
     <files>

@@ -121,4 +121,16 @@ The grammar of cs is a language of a file as the others are: a segment `%languag
 - What cs gives to all the languages is not a language: the lexer, the expressions and the builders are the lowest service of the file, they are there when `csharp` is not said. Its grammar is not: `$type_name`, `$expression`... have no alternative then, and a syntax error of such a file tells it (`using language csharp;` adds it).
 - The order of the languages is the order of the rules when two of them read the same code (AP0008, the weights `!` work inside one language), cs is one of them: `using language csharp; using language records;` is what the files had before this change.
 - The second reading of a file that has languages that translate (records) has cs in it (the text that they made is C#), at the place it had, or the first one.
-- The language c still changes four rules of cs (see `c_tree.cpp`): it has to come with `csharp` in the file (an error tells it) until it is a language that adds to cs.
+- The language c is a language that adds to the public rules, as the others (see below); it does not change a rule of cs.
+
+## Public rules, and how to tell them (2026-12-09)
+
+- The public rules are in `modules/compile/common.src`, and `april lang rules` lists them with what they are. A language names them (`$expression`) and adds its alternatives to them (`$+type_name: ... ;`).
+- A name that has no prefix is a public rule. The rules that a language has of its own have its prefix and are private to it: `cs_` (the rules of cs: `$cs_param`, `$cs_single_expression`), `lq_`, `lm_`, `pat_`, `rec_`, `c_`. (The names of the branches that the builders know, `_expression`, keep their names: the pattern says `cs_expression`, and the service of cs maps it back, `__branch_name_of_rule`.) A language that names a private rule of cs gets the error "the rules of C# that begin with cs_ are private to it".
+- The contract of a public rule is the node that it makes: `$parameter` is a `param`, `$generic_parameters` a `generic_params`, `$generic_constraint_list` a `generic_constraints`, `$attribute_list` an `attributes`, `$modifiers` a `decorate`. A rule that has no builder of its own (`$accessor`, `$chain_suffix`) is not a node: its tokens are the tokens of the rule that has it (the simple expression), so the builder of that rule reads them.
+- The hooks that c needs are `$accessor` (`.` `?.` in cs, `->` in c: the links of a chain), `$chain_suffix` (nothing in cs, `++` and `--` in c: `*p++` is `*(p++)`) and `$type_name` (the pointer type `Int32*`).
+- The place of a public rule decides its left cycles (see `__left_cycle_t`). It is where cs adds its first alternatives (the segment csharp), whatever the order of the languages is: the alternatives that a language adds before cs are kept and read there, before those of cs (`__deferred` of the tree builder). Without it a language that adds to `$type_name` before cs would move the rule before the array type of cs, and the tree would not end.
+
+## c in a file
+
+`using language c; using language csharp;` is C in the code of C#: `Point* p;` is the definition of a pointer (the pointer type has a weight), `*p++` is `*(p++)`, `p->x`, `sizeof`, `stackalloc`. Where cs and c read the same code differently the language that is first in the file decides, as it does for the other languages; c is not one of the languages that change a rule of cs.

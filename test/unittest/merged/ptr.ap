@@ -4,7 +4,7 @@ import System;
 
 using System;
 using System.Runtime;
-using language csharp; using language c;
+using language c; using language csharp;
 
 class Program
 {

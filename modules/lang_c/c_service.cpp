@@ -53,9 +53,9 @@ namespace X_ROOT_NS::modules::lang_c {
     analyze_node_value_t c_lang_service_t::get_node_value(global_context_t & context,
                                         const string_t & full_name, analyze_node_type_t node_type)
     {
-        // The rules of c are in the segment of cs (see merge_c_analyze_pattern): in a file their names have the one of cs before them.
-        static const string_t cs_prefix = string_t(lang_cs::cs_owner_name) + _T("::");
-        const string_t name = full_name.compare(0, cs_prefix.length(), cs_prefix) == 0? full_name.substr(cs_prefix.length()) : full_name;
+        // In a file the rules and the tokens of the segment of c have its name before them (c::name).
+        static const string_t prefix = string_t(c_owner_name) + _T("::");
+        const string_t name = full_name.compare(0, prefix.length(), prefix) == 0? full_name.substr(prefix.length()) : full_name;
 
         if (node_type == analyze_node_type_t::branch || node_type == analyze_node_type_t::branch_ref)
         {

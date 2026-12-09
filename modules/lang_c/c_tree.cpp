@@ -9,88 +9,24 @@ namespace X_ROOT_NS::modules::lang_c {
 
     ////////// ////////// ////////// ////////// //////////
 
-    // Changes the text in a rule of the patterns (the rule stays where it is: the order of the rules decides which of two
-    // matches that are possible is taken). The rule is from its header to the line that has only its end ( ; ), or to its
-    // own end when it is in one line.
-    static void __patch_rule(string_t & pattern, const char_t * name, const char_t * from, const char_t * to)
-    {
-        string_t header = string_t(_T("\n$")) + name + _T(":");
+    const char_t * const c_owner_name = _T("c");
 
-        auto begin = pattern.find(header);
-        _A(begin != string_t::npos);
-
-        auto end = pattern.find(_T("\n;"), begin + 1);
-        _A(end != string_t::npos);
-
-        auto at = pattern.find(from, begin);
-        _A(at != string_t::npos && at < end);
-
-        pattern.replace(at, string_t(from).length(), to);
-    }
-
-    // Changes the rules of cs that c changes.
-    static void __patch_cs_rules(string_t & pattern)
-    {
-        // The simple expression of cs, with the pointers: *p, &x are alternatives of $primary (see text.src), and p->x.
-        __patch_rule(pattern, _T("_single_expression"), _T("( (. | \\?.) $primary !!? )*"),
-                                                        _T("( (. | \\?. | ->) $primary !!? )* (\\+\\+ | --)?"));
-
-        // The ++ and -- that follow a value are the end of the simple expression (*p++ is *(p++), as in C): the end of an
-        // expression has not them.
-        __patch_rule(pattern, _T("_expression"), _T("| $postfix_operator"), _T(""));
-
-        // The pointer types (int*, Point*, void*) where a type is the type of a variable or of a cast. (They are not an
-        // alternative of the type name: the rule of the type name cannot go on with the * after a type.) Point* p; is the
-        // definition of a pointer, not the product Point * p: the pointer type has a weight.
-        __patch_rule(pattern, _T("defination_st"), _T("(const | ref)? $type_name"),
-                                                   _T("(const | ref)? ($type_name | !:$c_pointer_type_name)"));
-        __patch_rule(pattern, _T("type_cast_exp"), _T("\\( $type_name \\)"),
-                                                   _T("\\( ($type_name | $c_pointer_type_name) \\)"));
-    }
-
-    // Returns the patterns of the language: those of cs, with the patterns of c.
+    // Returns the patterns of the language: those of cs, with the patterns of c (its root is the root of its blocks).
     const string_t get_c_analyze_pattern()
     {
-        string_t pattern = lang_cs::get_analyze_tree_pattern();
-
-        // The root of cs is not the root of c.
-        auto begin = pattern.find(_T("\n$:"));
-        _A(begin != string_t::npos);
-
-        auto end = pattern.find(_T('\n'), begin + 1);
-        _A(end != string_t::npos);
-
-        pattern.erase(begin + 1, end - begin);
-
-        __patch_cs_rules(pattern);
-        return pattern + _T("\n") + __c_pattern;
+        return lang_cs::get_embedded_analyze_pattern(__c_pattern);
     }
 
-    // Adds the patterns of c to the patterns of a file that has more languages (the root is the one of the file: the rule of the root of c is
-    // the one of its blocks).
+    // Adds the patterns of c to the patterns of a file that has more languages: a segment of its own, as the other languages have (the root is the
+    // one of the file: the rule of the root of c is the one of its blocks). The order of the segments is the order of the languages.
     void merge_c_analyze_pattern(string_t & pattern)
     {
-        // c changes the rules of cs (until it is a language of its own, that adds to them), its rules are in the segment of cs: the cs that the file has
-        // (`using language csharp;`, before c or after it) is the one that c changes.
-        const string_t head = string_t(_T("\n%language ")) + lang_cs::cs_owner_name + _T("\n");
-        auto begin = pattern.find(head);
-        if (begin == string_t::npos)
-            throw _E(compile::compile_error_code_t::unknown_lang, _T("language \"c\" changes the grammar of cs: the file has to say `using language csharp;` too"));
-
-        begin += head.length();
-        auto end = pattern.find(_T("\n%language "), begin);
-        if (end == string_t::npos)
-            end = pattern.length();
-
-        string_t segment = pattern.substr(begin, end - begin);
-        __patch_cs_rules(segment);
-
         string_t rules = __c_pattern;
         auto root = rules.find(_T("\n$:"));
         _A(root != string_t::npos);
 
         rules.erase(root);
-        pattern.replace(begin, end - begin, segment + _T("\n") + rules + _T("\n"));
+        pattern += string_t(_T("\n%language ")) + c_owner_name + _T("\n") + rules + _T("\n");
     }
 
     // Returns the branch of c of the name, or c_branch_t::__unknown__ when the name is not one of c.
