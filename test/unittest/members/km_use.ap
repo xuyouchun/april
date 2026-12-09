@@ -1,7 +1,7 @@
 import System;
 
 using System;
-using language km;
+using language csharp; using language km;
 
 class Program
 {

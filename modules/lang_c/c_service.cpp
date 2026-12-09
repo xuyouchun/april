@@ -51,8 +51,12 @@ namespace X_ROOT_NS::modules::lang_c {
 
     // Gets node value.
     analyze_node_value_t c_lang_service_t::get_node_value(global_context_t & context,
-                                        const string_t & name, analyze_node_type_t node_type)
+                                        const string_t & full_name, analyze_node_type_t node_type)
     {
+        // The rules of c are in the segment of cs (see merge_c_analyze_pattern): in a file their names have the one of cs before them.
+        static const string_t cs_prefix = string_t(lang_cs::cs_owner_name) + _T("::");
+        const string_t name = full_name.compare(0, cs_prefix.length(), cs_prefix) == 0? full_name.substr(cs_prefix.length()) : full_name;
+
         if (node_type == analyze_node_type_t::branch || node_type == analyze_node_type_t::branch_ref)
         {
             c_branch_t branch = find_c_branch(name);

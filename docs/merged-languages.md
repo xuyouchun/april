@@ -111,3 +111,14 @@ A **package of languages** is a name that stands for the languages of its member
 
 - `<usings>`: each file of the project has the `using` of the namespaces (they are added to its document, `document_ast_node_t::on_walk`; `code_file_t::get_default_usings`). Positions of the code are not changed (nothing is added to its text).
 - Tests: `test_merged_languages.py` (`merged/package`, `merged/package_errors`).
+
+## cs is a language of the file (2026-12-09)
+
+The grammar of cs is a language of a file as the others are: a segment `%language csharp` of the patterns, in the place that `using language csharp;` has in the list.
+
+- A file that says no language (no `using language`, no `<languages>` in its project) is cs, as ever (the text of its patterns has no segments).
+- A file that says languages has them, and none else, in the order that they are said (those of the project first, then those of the file; a name that is repeated stays at its first place). cs is one of them only when it is said: `csharp`, `cs` and `System.Compiler.Languages.CSharp` are the same name (the members of a package of languages can only be full names).
+- What cs gives to all the languages is not a language: the lexer, the expressions and the builders are the lowest service of the file, they are there when `csharp` is not said. Its grammar is not: `$type_name`, `$expression`... have no alternative then, and a syntax error of such a file tells it (`using language csharp;` adds it).
+- The order of the languages is the order of the rules when two of them read the same code (AP0008, the weights `!` work inside one language), cs is one of them: `using language csharp; using language records;` is what the files had before this change.
+- The second reading of a file that has languages that translate (records) has cs in it (the text that they made is C#), at the place it had, or the first one.
+- The language c still changes four rules of cs (see `c_tree.cpp`): it has to come with `csharp` in the file (an error tells it) until it is a language that adds to cs.

@@ -54,8 +54,16 @@ namespace X_ROOT_NS::modules::lang_cs {
     // The patterns of cs: the common patterns (the public rules, to the line %public_end), and those of cs.
     static const string_t & __get_cs_pattern()
     {
-        static const string_t pattern = string_t(get_common_analyze_pattern()) + _T("\n") + __cs_pattern;
+        static const string_t pattern = string_t(get_common_analyze_pattern()) + _T("\n") + __cs_pattern + _T("\n") + get_file_root_pattern() + _T("\n");
         return pattern;
+    }
+
+    const char_t * const cs_owner_name = _T("csharp");
+
+    // Returns the rules of cs as a segment of the patterns of a file that has many languages.
+    const string_t get_cs_segment_pattern()
+    {
+        return string_t(_T("\n%language ")) + cs_owner_name + _T("\n") + __cs_pattern + _T("\n");
     }
 
     // Returns pattern.

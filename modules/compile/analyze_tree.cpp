@@ -6214,7 +6214,16 @@ namespace X_ROOT_NS::modules::compile {
         if (cu == nullptr)
             cu = element.code_unit();
 
-        logger.log_error(element, code, error);
+        // A file that says its languages has the grammar of cs only when it says it: a mistake of syntax in a file that has none is told with it.
+        string_t message = error;
+        {
+            global_context_t & global_context = __ast_context.compile_context.global_context;
+            const std::vector<lang_id_t> * members = global_context.merged_members_of(__ast_context.lang->get_id());
+            if (members != nullptr && std::find(members->begin(), members->end(), global_context.lang_id_of(_T("cs"))) == members->end())
+                message += _T(" (the languages of the file have no grammar of cs: `using language csharp;` adds it)");
+        }
+
+        logger.log_error(element, code, message);
         output_code_description(__ast_context.logger, element, cu);
     }
 
@@ -6494,6 +6503,11 @@ namespace X_ROOT_NS::modules::compile {
 
         if (!translating)
             return unknown_lang_id;
+
+        // The text that they made is cs: the second reading has the grammar of cs (it is first when the file did not say it).
+        lang_id_t cs_id = global_context.lang_id_of(_T("cs"));
+        if (std::find(kept.begin(), kept.end(), cs_id) == kept.end())
+            kept.insert(kept.begin(), cs_id);
 
         return global_context.merged_lang_id_of(kept);
     }

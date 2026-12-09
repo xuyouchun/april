@@ -1,7 +1,7 @@
 import System;
 
 using System;
-using language entries;
+using language csharp; using language entries;
 
 class Program
 {

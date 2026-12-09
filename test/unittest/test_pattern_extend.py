@@ -127,7 +127,7 @@ class TestPatternText:
         source = tmp_path / 'use.cs'
         source.write_text('import System;\nusing System;\nclass Program { [EntryPoint] public static void Main() { Console.WriteLine(1); } }\n')
 
-        for text in (source.read_text(), source.read_text().replace('using System;\n', 'using System;\nusing language pt;\n', 1)):
+        for text in (source.read_text(), source.read_text().replace('using System;\n', 'using System;\nusing language csharp; using language pt;\n', 1)):
             source.write_text(text)
             code, output = _april('run', '--interpret', str(source), str(tmp_path / 'pt.apl'))
             assert code == 1, output

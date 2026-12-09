@@ -1,7 +1,7 @@
 import System;
 
 using System;
-using language opbad;
+using language csharp; using language opbad;
 
 class Program
 {

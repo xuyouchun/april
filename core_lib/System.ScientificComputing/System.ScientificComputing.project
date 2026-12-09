@@ -5,6 +5,7 @@
     <name>System.ScientificComputing</name>
 
     <languages>
+        <language>csharp</language>
         <language>patterns</language>
     </languages>
     <files>

@@ -5,6 +5,7 @@
 #include <parallel.h>
 #include <rtlib.h>
 #include <lang_tree.h>
+#include <modules/lang_package.h>
 #include <lang_host.h>
 #include <lang_lexicon.h>
 #include "lang_cli.h"
@@ -37,8 +38,11 @@ namespace X_ROOT_NS::modules::april {
                                        method_compile_controller_t * controller)
         : __xheap(_T("april_compiler")), __controller(controller)
     {
-        // The language of a file that has `using language csharp;` (it is cs: the languages of a file are cs, and those that it adds).
-        __lang_factory.add_lang_alias(__lang_factory.register_lang_t<lang_cs::cs_lang_t>(), _T("csharp"));
+        // The names of cs in `using language`: cs, csharp, and the full name (the one that a package of languages names it by). A file that says its
+        // languages has the grammar of cs only when it says it: `using language csharp;`.
+        lang_id_t cs_id = __lang_factory.register_lang_t<lang_cs::cs_lang_t>();
+        __lang_factory.add_lang_alias(cs_id, _T("csharp"));
+        compile::add_lang_full_names(__lang_factory, cs_id, _T("CSharp"));
 
         // The languages that are embedded in the code of another one (c, lq, lm) are in packages, that are libraries of their own: they
         // are loaded now, in this order (the ids of the languages follow it), and each gives its names (<%lq ... %>, <%linq ... %>,

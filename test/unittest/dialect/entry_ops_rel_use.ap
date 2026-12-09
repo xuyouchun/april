@@ -1,7 +1,7 @@
 import System;
 
 using System;
-using language eopsr;
+using language csharp; using language eopsr;
 
 class Program
 {

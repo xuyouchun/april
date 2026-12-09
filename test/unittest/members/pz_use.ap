@@ -1,7 +1,7 @@
 import System;
 
 using System;
-using language pz;
+using language csharp; using language pz;
 
 class Program
 {

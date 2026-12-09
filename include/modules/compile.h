@@ -2540,6 +2540,9 @@ namespace X_ROOT_NS::modules::compile {
     // %public_end. The patterns of a language that has the grammar of cs begin with them.
     const char_t * get_common_analyze_pattern();
 
+    // Returns the root of the patterns of a file (`$: $import* $declaration* ;`): it is after the common patterns, and the rules of the languages.
+    const char_t * get_file_root_pattern();
+
     ////////// ////////// ////////// ////////// //////////
 
     // Property cache.

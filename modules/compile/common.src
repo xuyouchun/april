@@ -73,4 +73,7 @@ $type_pattern: ;
 # A constant: 1, "a", 'c', true, null.
 $constant: ;
 
+# An import of a file: import a.b; from x import a.b; (the first items of a file, before its declarations).
+$import: ;
+
 %public_end

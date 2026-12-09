@@ -178,7 +178,18 @@ namespace X_ROOT_NS::modules::lang_cs {
     analyze_node_value_t cs_lang_service_t::get_node_value(global_context_t & context,
                                         const string_t & name, analyze_node_type_t node_type)
     {
+        // In a file that has many languages the rules and the tokens of the segment of cs have its name before them (csharp::name).
+        static const string_t prefix = string_t(cs_owner_name) + _T("::");
+        if (name.compare(0, prefix.length(), prefix) == 0)
+            return __get_node_value(name.substr(prefix.length()), node_type);
+
         return __get_node_value(name, node_type);
+    }
+
+    // Adds the rules of cs to the patterns of a file that has many languages.
+    void cs_lang_service_t::merge_analyze_pattern(global_context_t & context, string_t & pattern)
+    {
+        pattern += get_cs_segment_pattern();
     }
 
     #define __Builder(name)   AstBuilderName(name)(context, args).build()

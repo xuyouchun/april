@@ -5,8 +5,8 @@ __pattern
 
 #----------------------------------------
 
-# Import statement.
-$import: (from from:$mname)? import import:$mname (as name)? \; ;
+# Import statement (an alternative of the public rule $import).
+$+import: (from from:$mname)? import import:$mname (as name)? \; ;
 
 # Constant values.
 $cvalue: cvalue | true | false | null;
@@ -527,7 +527,5 @@ $+statement:
 # The items of a file: the alternatives of the public rule $declaration (other languages add theirs).
 $+declaration: $using | $namespace | $type | $type_def | $_assembly_group ;
 
-# Root, entrypoint of code analyzer.
-$: $import* $declaration* ;
 
 

@@ -2,7 +2,7 @@ import System;
 
 using System;
 using System.Collections;
-using language kt;
+using language csharp; using language kt;
 
 class Program
 {

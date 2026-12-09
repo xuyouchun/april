@@ -1,7 +1,7 @@
 import System;
 
 using System;
-using language wa;
+using language csharp; using language wa;
 
 class Program
 {

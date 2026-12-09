@@ -70,14 +70,27 @@ namespace X_ROOT_NS::modules::lang_c {
     // the one of its blocks).
     void merge_c_analyze_pattern(string_t & pattern)
     {
-        __patch_cs_rules(pattern);
+        // c changes the rules of cs (until it is a language of its own, that adds to them), its rules are in the segment of cs: the cs that the file has
+        // (`using language csharp;`, before c or after it) is the one that c changes.
+        const string_t head = string_t(_T("\n%language ")) + lang_cs::cs_owner_name + _T("\n");
+        auto begin = pattern.find(head);
+        if (begin == string_t::npos)
+            throw _E(compile::compile_error_code_t::unknown_lang, _T("language \"c\" changes the grammar of cs: the file has to say `using language csharp;` too"));
+
+        begin += head.length();
+        auto end = pattern.find(_T("\n%language "), begin);
+        if (end == string_t::npos)
+            end = pattern.length();
+
+        string_t segment = pattern.substr(begin, end - begin);
+        __patch_cs_rules(segment);
 
         string_t rules = __c_pattern;
         auto root = rules.find(_T("\n$:"));
         _A(root != string_t::npos);
 
         rules.erase(root);
-        pattern += _T("\n") + rules;
+        pattern.replace(begin, end - begin, segment + _T("\n") + rules + _T("\n"));
     }
 
     // Returns the branch of c of the name, or c_branch_t::__unknown__ when the name is not one of c.

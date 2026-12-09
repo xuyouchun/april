@@ -275,11 +275,12 @@ namespace X_ROOT_NS::modules::compile {
         return names;
     }
 
-    // Returns the id of the language of a file of cs that has other languages: the first language is cs, the others are in the order
-    // that they are said (those of the project, then those of the file), without the repeated ones.
-    static lang_id_t __merged_lang_id(global_context_t & global_context, lang_id_t cs_id, const std::vector<string_t> & names)
+    // Returns the id of the language of a file that says its languages (`using language`, the languages of the project): they are in the order that they
+    // are said (those of the project, then those of the file), without the repeated ones. cs is one of them only when it is said (csharp): the files have
+    // the languages that they say, none else.
+    static lang_id_t __merged_lang_id(global_context_t & global_context, const std::vector<string_t> & names)
     {
-        std::vector<lang_id_t> members({ cs_id });
+        std::vector<lang_id_t> members;
         for (const string_t & name : global_context.expand_lang_names(names))
         {
             lang_id_t id = global_context.lang_id_of(name);
@@ -304,8 +305,8 @@ namespace X_ROOT_NS::modules::compile {
         file_t * file = memory_t::new_obj<file_t>(memory, global_context, lib::to_str(path), s_name);
         file->default_usings = usings;
 
-        // The file of cs has the languages that the project says, and those of its head; a file .ap has no language but them (it is cs: the
-        // language of the first one is the syntax of the file, the others add theirs to it).
+        // The file of cs has the languages that the project says, and those of its head: when it says some, they are its languages (the order of them is
+        // the order of the rules; cs is one of them only when it is said, `using language csharp;`); a file that says none is cs.
         lang_id_t lang_id;
         if (s_lang == _T("ap") || s_lang == _T("cs"))
         {
@@ -313,7 +314,7 @@ namespace X_ROOT_NS::modules::compile {
             std::vector<string_t> own = __take_using_languages(code);
             names.insert(names.end(), own.begin(), own.end());
 
-            lang_id = __merged_lang_id(global_context, global_context.lang_id_of(_T("cs")), names);
+            lang_id = names.empty()? global_context.lang_id_of(_T("cs")) : __merged_lang_id(global_context, names);
         }
         else
         {
@@ -556,9 +557,9 @@ namespace X_ROOT_NS::modules::compile {
 
     namespace
     {
-        // The service of a file that has many languages: the services of the languages are one over the other (the first is cs, each
-        // language is made over the ones before it, and says what it has: the others are what the ones before it do). The patterns are the
-        // patterns of cs, with those of each language that is merged into them.
+        // The service of a file that has many languages: the services of the languages are one over the other (the service of cs is the lowest one, it has
+        // what all the languages share: the lexer, the expressions, the builders; each language is made over the ones before it, and says what it has: the
+        // others are what the ones before it do). The patterns are the common ones, with the rules of each language by the order of the languages.
         class __merged_service_t : public lang_service_extension_t
         {
             typedef lang_service_extension_t __super_t;
@@ -571,10 +572,10 @@ namespace X_ROOT_NS::modules::compile {
             // lang_statement_analyze_service_t
             virtual const string_t get_analyze_pattern(global_context_t & context) override
             {
-                // The patterns of cs (the first language), then those of the others by their order.
-                string_t pattern = __members[0]->get_analyze_pattern(context);
-                for (size_t k = 1; k < __members.size(); k++)
-                    __members[k]->merge_analyze_pattern(context, pattern);
+                // The common patterns and the root of the file, then the rules of the languages by their order (cs is one of them, a segment as the others).
+                string_t pattern = string_t(get_common_analyze_pattern()) + _T("\n") + get_file_root_pattern() + _T("\n");
+                for (lang_service_base_t * member : __members)
+                    member->merge_analyze_pattern(context, pattern);
 
                 return pattern;
             }
@@ -616,23 +617,27 @@ namespace X_ROOT_NS::modules::compile {
                                                     const std::vector<lang_id_t> & members)
                 : lang_base_t(lang_id, name.c_str(), name.c_str())
             {
-                _A(members.size() >= 2);
+                _A(members.size() >= 1);
 
-                // The services that are made over each other.
-                std::vector<lang_service_base_t *> services;
-                lang_service_base_t * top = nullptr;
-
-                for (lang_id_t member_id : members)
-                {
-                    auto * member = dynamic_cast<lang_base_t *>(context.lang_of(member_id));
+                auto service_of = [&](lang_id_t id) {
+                    auto * member = dynamic_cast<lang_base_t *>(context.lang_of(id));
                     lang_service_base_t * service = member == nullptr? nullptr : member->get_base_service();
                     _A(service != nullptr);
 
-                    if (top == nullptr)
-                    {
-                        top = service;
-                    }
-                    else
+                    return service;
+                };
+
+                // The services that are made over each other: the one of cs is the lowest (the grammar of cs is a language of the file only when it is
+                // said, but its lexer and its builders are what the others are made on).
+                lang_id_t cs_id = context.lang_id_of(_T("cs"));
+                std::vector<lang_service_base_t *> services;
+                lang_service_base_t * top = service_of(cs_id);
+
+                for (lang_id_t member_id : members)
+                {
+                    lang_service_base_t * service = service_of(member_id);
+
+                    if (member_id != cs_id)
                     {
                         top = service->create_merged_service(context, top, member_id);
                         if (top == nullptr)
@@ -657,8 +662,8 @@ namespace X_ROOT_NS::modules::compile {
     {
         _A(!members.empty());
 
-        // One language: its own.
-        if (members.size() == 1)
+        // cs alone: its own.
+        if (members.size() == 1 && members[0] == lang_id_of(_T("cs")))
             return members[0];
 
         _L(__merged_lock);

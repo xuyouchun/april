@@ -23,6 +23,13 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     const char_t * get_analyze_tree_pattern();
 
+    // Returns the rules of cs as a segment of the patterns of a file that has many languages (the directive %language csharp, then the rules, no root): the
+    // rules of cs are private to it, as those of the other languages.
+    const string_t get_cs_segment_pattern();
+
+    // The name of cs in the patterns of a file that has many languages (the owner of its rules).
+    extern const char_t * const cs_owner_name;
+
     // Returns the patterns of a language that is embedded in cs: those of cs, with the patterns of the language (that have
     // its root).
     const string_t get_embedded_analyze_pattern(const char_t * patterns);

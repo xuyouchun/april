@@ -1,7 +1,7 @@
 import System;
 
 using System;
-using language kd;
+using language csharp; using language kd;
 
 ^First;
 ^Second;

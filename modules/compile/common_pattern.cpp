@@ -12,4 +12,10 @@ namespace X_ROOT_NS::modules::compile {
         return __pattern;
     }
 
+    // Returns the root of the patterns of a file: the imports, then the declarations (they are public rules, the languages of the file add theirs).
+    const char_t * get_file_root_pattern()
+    {
+        return _T("$: $import* $declaration* ;");
+    }
+
 }   // namespace X_ROOT_NS::modules::compile

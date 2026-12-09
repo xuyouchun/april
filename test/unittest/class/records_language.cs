@@ -26,7 +26,7 @@ Empty { }
 import System;
 
 using System;
-using language records;
+using language csharp; using language records;
 
 record Point(Int32 X, Int32 Y);
 

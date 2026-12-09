@@ -20,7 +20,7 @@ HEAD = """import System;
 using System;
 using System.Collections;
 using System.Linq;
-using language lq;
+using language csharp; using language lq;
 
 """
 

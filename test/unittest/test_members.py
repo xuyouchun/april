@@ -182,7 +182,7 @@ class TestMembers:
         code, output = _april('run', '--interpret', 'wt_cross.ap', str(tmp_path / 'lib_wt.apl'))
         assert code == 0, output
         assert output.count('warning AP0008') == 1, output
-        assert 'this code is read as the code of cs, the code of wa can read it too' in output, output
+        assert 'this code is read as the code of csharp, the code of wa can read it too' in output, output
         assert 'wt_cross.ap:11:9' in output and output.split()[-1] == 'end', output
 
         # The language that is first in the file reads it: no tie to tell (the file has the same code and one language that can read it).

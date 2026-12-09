@@ -7,6 +7,7 @@
     <packages>
         <package>
             <name>pointers</name>
+            <language>System.Compiler.Languages.CSharp</language>
             <language>System.Compiler.Languages.C</language>
         </package>
         <package>

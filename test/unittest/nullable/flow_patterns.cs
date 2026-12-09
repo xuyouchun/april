@@ -15,7 +15,7 @@
 import System;
 
 using System;
-using language patterns;
+using language csharp; using language patterns;
 
 class Node
 {

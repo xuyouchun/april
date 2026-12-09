@@ -26,7 +26,7 @@ True
 import System;
 
 using System;
-using language modern;
+using language csharp; using language modern;
 
 class Program
 {

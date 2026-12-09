@@ -1,7 +1,7 @@
 import System;
 
 using System;
-using language po;
+using language csharp; using language po;
 
 class Program
 {
