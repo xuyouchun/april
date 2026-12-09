@@ -200,8 +200,9 @@ namespace X_ROOT_NS::modules::compile {
     ////////// ////////// ////////// ////////// //////////
 
     // Reads the `using language x;` statements that are at the head of the code of a file (after its imports and usings, the comments): the names
-    // of the languages. The statements are made blank in the code (the cs grammar does not have them, the places of the rest are the same).
-    static std::vector<string_t> __take_using_languages(string_t & code)
+    // of the languages. The grammar needs them to be made (the loader reads them before it), and the statements stay in the code: april has the rule of them
+    // (the node does nothing).
+    static std::vector<string_t> __take_using_languages(const string_t & code)
     {
         std::vector<string_t> names;
         size_t p = 0, n = code.length();
@@ -240,7 +241,7 @@ namespace X_ROOT_NS::modules::compile {
             size_t begin = p;
             string_t word = read_word();
 
-            if (word != _T("import") && word != _T("using"))
+            if (word != _T("import") && word != _T("using") && word != _T("from"))
                 break;
 
             size_t end = code.find(_T(';'), p);
@@ -260,11 +261,6 @@ namespace X_ROOT_NS::modules::compile {
                     if (!name.empty() && p == end)
                     {
                         names.push_back(name);
-                        for (size_t k = begin; k <= end; k++)
-                        {
-                            if (code[k] != _T('\n'))
-                                code[k] = _T(' ');
-                        }
                     }
                 }
             }
@@ -574,6 +570,10 @@ namespace X_ROOT_NS::modules::compile {
             {
                 // The common patterns and the root of the file, then the rules of the languages by their order (cs is one of them, a segment as the others).
                 string_t pattern = string_t(get_common_analyze_pattern()) + _T("\n") + get_file_root_pattern() + _T("\n");
+
+                // april is the first language of every file: it is not one of the members (the imports and the usings are its rules), the lowest service gives it.
+                this->merge_head_pattern(context, pattern);
+
                 for (lang_service_base_t * member : __members)
                     member->merge_analyze_pattern(context, pattern);
 

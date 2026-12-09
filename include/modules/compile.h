@@ -1258,6 +1258,10 @@ namespace X_ROOT_NS::modules::compile {
         // Merging: adds the patterns of the language to the patterns of the file (those of the languages that are before it).
         virtual void merge_analyze_pattern(global_context_t & context, string_t & pattern) { }
 
+        // Merging: adds the patterns that every file has, april's (the first segment, before the languages of the file). The lowest service of the file (cs)
+        // gives them: the services over it pass the call down.
+        virtual void merge_head_pattern(global_context_t & context, string_t & pattern) { }
+
         // Merging: the code of an operator that the language has (`name binary "*" = "**" ;` in its lexicon) is an entry of the language in the file: the
         // node that it gets (the tree of the code: the operator and its operands), with the language and the kind of the entry. Null when the operator is
         // not one of the language.
@@ -1289,6 +1293,12 @@ namespace X_ROOT_NS::modules::compile {
         virtual ast_node_t * build_operator_entry(ast_context_t & context, const analyze_operator_site_t & site, lang_id_t & lang, string_t & kind) override
         {
             return __base->build_operator_entry(context, site, lang, kind);
+        }
+
+        // Merging: the patterns that every file has.
+        virtual void merge_head_pattern(global_context_t & context, string_t & pattern) override
+        {
+            __base->merge_head_pattern(context, pattern);
         }
 
         // lang_token_read_service_t

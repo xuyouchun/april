@@ -1,6 +1,7 @@
 
 #include <modules/lang_cs/cs_analyze_tree.h>
 #include <modules/lang_cs/utils.h>
+#include <modules/lang_april.h>
 
 namespace X_ROOT_NS::modules::lang_cs {
 
@@ -21,7 +22,8 @@ namespace X_ROOT_NS::modules::lang_cs {
             _T("enum_fields"), _T("fake_method"), _T("expression"), _T("init_args"), _T("operator"), _T("init_arg"), _T("fields"),
         };
 
-        if (name.compare(0, 3, _T("cs_")) != 0)
+        // The rules of april (ap_using) are built by cs for now.
+        if (name.compare(0, 3, _T("cs_")) != 0 && name.compare(0, 3, _T("ap_")) != 0)
             return name;
 
         string_t rest = name.substr(3);
@@ -78,7 +80,7 @@ namespace X_ROOT_NS::modules::lang_cs {
     // The patterns of cs: the common patterns (the public rules, to the line %public_end), and those of cs.
     static const string_t & __get_cs_pattern()
     {
-        static const string_t pattern = string_t(get_common_analyze_pattern()) + _T("\n") + __cs_pattern + _T("\n") + get_file_root_pattern() + _T("\n");
+        static const string_t pattern = string_t(get_common_analyze_pattern()) + _T("\n") + __cs_pattern + _T("\n") + lang_april::get_april_pattern() + _T("\n") + get_file_root_pattern() + _T("\n");
         return pattern;
     }
 
@@ -118,7 +120,7 @@ namespace X_ROOT_NS::modules::lang_cs {
     // the language. The alternatives of the language to the public rules are read where cs has the rule.
     const string_t get_embedded_extension_pattern(const char_t * owner, const char_t * patterns)
     {
-        return string_t(get_common_analyze_pattern()) + _T("\n%language ") + owner + _T("\n") + patterns + _T("\n") + get_cs_segment_pattern();
+        return string_t(get_common_analyze_pattern()) + lang_april::get_april_segment_pattern() + _T("\n%language ") + owner + _T("\n") + patterns + _T("\n") + get_cs_segment_pattern();
     }
 
     ////////// ////////// ////////// ////////// //////////

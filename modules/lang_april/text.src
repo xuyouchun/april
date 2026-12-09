@@ -1,0 +1,28 @@
+#! tools/text2cpp.py
+
+//-------- ---------- ---------- ---------- ----------
+__pattern
+
+#----------------------------------------
+
+# The patterns of april: the language that every file has (it is not said, `using language` does not name it). It reads the structure of a file that is not
+# of a language: the imports and the usings.
+
+# Import statement (an alternative of the public rule $import).
+$+import: (from from:$mname)? import import:$mname (as name)? \; ;
+
+# Using: using System; , using static System.Math; (the static members of the type are names of the code: Abs(x), PI), or the alias of a namespace:
+# using Text = System.Text; . (The alias of a type is a typedef.) Or the name that the file gives to a language that is embedded:
+# using lang lq = System.Compiler.Languages.Linq; .
+#
+# The second form is the languages of the file: using language csharp; , using language System.Compiler.Languages.Linq; . `language` is a name (it is not a
+# keyword: it is a name everywhere else), the builder tells when it is another word. The loader reads these lines before the grammar (it needs the languages to
+# make the patterns), the node does nothing.
+$ap_using: using static? ((name name | name) =)? $mname \; | using name $mname \; ;
+
+# The usings: in a file, and in the body of a namespace.
+$+using_directive: $ap_using ;
+$+declaration: $ap_using ;
+
+# Multipy name: System.Text.StringBuilder .
+$+mname: name ( . name ) * ;

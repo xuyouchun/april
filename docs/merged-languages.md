@@ -131,6 +131,26 @@ The grammar of cs is a language of a file as the others are: a segment `%languag
 - The hooks that c needs are `$accessor` (`.` `?.` in cs, `->` in c: the links of a chain), `$chain_suffix` (nothing in cs, `++` and `--` in c: `*p++` is `*(p++)`) and `$type_name` (the pointer type `Int32*`).
 - The place of a public rule decides its left cycles (see `__left_cycle_t`). It is where cs adds its first alternatives (the segment csharp), whatever the order of the languages is: the alternatives that a language adds before cs are kept and read there, before those of cs (`__deferred` of the tree builder). Without it a language that adds to `$type_name` before cs would move the rule before the array type of cs, and the tree would not end.
 
+## april is the first language of every file (2026-12-09)
+
+Every file has a language that it does not say: **april** (`modules/lang_april`). Its rules are the first segment of the patterns (`%language april`), before the
+languages of `using language`, so the rank of the nodes of the languages of the file is one more than it was. It is not a member (`using language april;` is not
+needed, and it is not a name that the file can say), and it cannot be taken away: a file that has no grammar of cs still has its imports and its usings.
+
+- april reads the structure of a file: `import a.b;`, `from x import y;`, and the usings (`using System;`, `using static System.Math;`, `using Text = System.Text;`,
+  `using lang x = ...;`, and **`using language x;`**). The rules are `$+import`, `$+using_directive`, `$+declaration` (the usings of a file) and `$+mname` (a dotted name,
+  a public rule: cs uses it for `namespace`), and the private rule `$ap_using`.
+- The body of a namespace has the public rule `$using_directive*` where it had `$cs_using*`; cs has only the `using (...) { }` statement.
+- `using language x;` is code: the loader still reads these lines before the grammar (it needs the languages to make the patterns; it reads `import`, `from` and `using`
+  statements at the head), but it does not make them blank any more: the grammar reads their tokens (`using name mname ;`, `language` is a name, not a keyword) and the node
+  is a `using` that does nothing (`is_language`). Another word in its place is an error at the word (`unexpected using namespace "languages"`).
+- The flat patterns (a file that is cs alone, the languages that are embedded in a block) have the rules of april without a segment: they are rank 0 as the rules of cs.
+- **The code is in `modules/lang_april`** (`include/modules/lang_april.h`): `text.src` (the patterns), `april_pattern.cpp`, `april_ast.cpp` (the builders of the nodes
+  `mname`, `import` and `using`, over the common branch values of the compiler). The library is `april_lang_cs` (it has lang_april and lang_cs): april has no service of its
+  own, the service of cs, that is the lowest one of every file, gives its patterns (`merge_head_pattern`, a virtual that the services over it pass down) and builds its
+  nodes (`build_ast`: `is_april_branch`).
+- `namespace` and `[assembly: ...]` are rules of cs.
+
 ## c in a file
 
 `using language c; using language csharp;` is C in the code of C#: `Point* p;` is the definition of a pointer (the pointer type has a weight), `*p++` is `*(p++)`, `p->x`, `sizeof`, `stackalloc`. Where cs and c read the same code differently the language that is first in the file decides, as it does for the other languages; c is not one of the languages that change a rule of cs.

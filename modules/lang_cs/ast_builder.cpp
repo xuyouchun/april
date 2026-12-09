@@ -78,22 +78,6 @@ namespace X_ROOT_NS::modules::lang_cs {
     __OnCompleted(expression, args) { }
 
     ////////// ////////// ////////// ////////// //////////
-    // mname
-
-    __ApplyToken(mname, token, args)
-    {
-        switch (token->value)
-        {
-            case __TokenValue(name):
-                __node->append_part(this->__to_name(token), token);
-                break;
-        }
-    }
-
-    __ApplyAst(mname, node, args) { }
-    __OnCompleted(mname, args) { }
-
-    ////////// ////////// ////////// ////////// //////////
     // expressions
 
     __ApplyToken(expressions, token, args) { }
@@ -3461,34 +3445,6 @@ namespace X_ROOT_NS::modules::lang_cs {
     __OnCompleted(decorate, args) { }
 
     ////////// ////////// ////////// ////////// //////////
-    // import
-
-    __ApplyToken(import, token, args)
-    {
-        switch (token->value)
-        {
-            case __TokenValue(name):
-                __This->set_alias(this->__to_name(token), token);
-                break;
-        }
-    }
-
-    __ApplyAst(import, node, args)
-    {
-        switch (node->value())
-        {
-            case __AstValue(mname):
-                if (al::starts_with(args.flag, _T("f")))         // from
-                    __This->set_child(__Type::__package__, node);
-                else if (al::starts_with(args.flag, _T("i")))    // import
-                    __This->set_child(__Type::__assembly__, node);
-                break;
-        }
-    }
-
-    __OnCompleted(import, args) { }
-
-    ////////// ////////// ////////// ////////// //////////
     // namespace
 
     __ApplyToken(namespace, token, args)
@@ -3524,35 +3480,6 @@ namespace X_ROOT_NS::modules::lang_cs {
     }
 
     __OnCompleted(namespace, args) { }
-
-    ////////// ////////// ////////// ////////// //////////
-    // using
-
-    __ApplyToken(using, token, args)
-    {
-        switch (token->value)
-        {
-            case __TokenValue(name):
-                __This->set_alias(this->__to_name(token), token);
-                break;
-
-            case __TokenValue(k_static):
-                __This->is_static = true;
-                break;
-        }
-    }
-
-    __ApplyAst(using, node, args)
-    {
-        switch (node->value())
-        {
-            case __AstValue(mname):
-                __This->set_child(__Type::__ns__, node);
-                break;
-        }
-    }
-
-    __OnCompleted(using, args) { }
 
     ////////// ////////// ////////// ////////// //////////
 

@@ -5,9 +5,6 @@ __pattern
 
 #----------------------------------------
 
-# Import statement (an alternative of the public rule $import).
-$+import: (from from:$cs_mname)? import import:$cs_mname (as name)? \; ;
-
 # Constant values.
 $cs_cvalue: cvalue | true | false | null;
 
@@ -155,10 +152,10 @@ $cs_expressions: $expression (, $expression)* ;
 # no body: the types and namespaces that follow it in the file are its members. (The ast
 # factory moves them, the grammar is not ambiguous.)
 $cs_namespace:
-    namespace $cs_mname
+    namespace $mname
     (
         {
-            $cs_using*
+            $using_directive*
             $namespace_item*
         }
       | \;
@@ -167,14 +164,6 @@ $cs_namespace:
 
 # An item of the body of a namespace: the alternatives of the public rule $namespace_item (other languages add theirs).
 $+namespace_item: $cs_namespace | $cs_type | $cs_type_def ;
-
-# Using static: using static System.Math; the static members of the type are names of the code (Abs(x), PI).
-# Using statement: using System; , or the alias of a namespace: using Text = System.Text; . (The alias of a type is a
-# typedef.) Or the name that the file gives to a language that is embedded: using lang lq = System.Compiler.Languages.Linq; .
-$cs_using: using static? ((name name | name) =)? $cs_mname \; ;
-
-# Multipy name: System.Text.StringBuilder .
-$cs_mname: name ( . name ) * ;
 
 # The modifiers of a declaration: the alternative of the public rule $modifiers.
 $+modifiers: $cs_decorate ;
@@ -543,7 +532,7 @@ $+statement:
 ;
 
 # The items of a file: the alternatives of the public rule $declaration (other languages add theirs).
-$+declaration: $cs_using | $cs_namespace | $cs_type | $cs_type_def | $cs_assembly_group ;
+$+declaration: $cs_namespace | $cs_type | $cs_type_def | $cs_assembly_group ;
 
 
 

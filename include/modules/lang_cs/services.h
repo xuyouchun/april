@@ -55,6 +55,9 @@ namespace X_ROOT_NS::modules::lang_cs {
         // Merging: the rules of cs are a segment of the patterns of the file (`%language csharp`), as the rules of the other languages.
         virtual void merge_analyze_pattern(global_context_t & context, string_t & pattern) override;
 
+        // The patterns that every file has: those of april (the language is built on cs for now: its nodes are built by lang_april).
+        virtual void merge_head_pattern(global_context_t & context, string_t & pattern) override;
+
         // lang_ast_build_service_t
         virtual ast_node_t * build_ast(ast_context_t & context,
                                                     lang_ast_build_args_t & args) override;

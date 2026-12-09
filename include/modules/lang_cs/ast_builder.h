@@ -195,11 +195,6 @@ namespace X_ROOT_NS::modules::lang_cs {
     __SimpleBuilder(expression)
 
     ////////// ////////// ////////// ////////// //////////
-    // mname
-
-    __SimpleBuilder(mname)
-
-    ////////// ////////// ////////// ////////// //////////
     // expressions
 
     __SimpleBuilder(expressions)
@@ -749,19 +744,9 @@ namespace X_ROOT_NS::modules::lang_cs {
     __EndBuilder
 
     ////////// ////////// ////////// ////////// //////////
-    // import
-
-    __SimpleBuilder(import)
-
-    ////////// ////////// ////////// ////////// //////////
     // namespace
 
     __SimpleBuilder(namespace)
-
-    ////////// ////////// ////////// ////////// //////////
-    // using
-
-    __SimpleBuilder(using)
 
     ////////// ////////// ////////// ////////// //////////
 

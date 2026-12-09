@@ -213,7 +213,8 @@ namespace X_ROOT_NS::modules::lang_records {
                             if (expression == nullptr)
                                 return;
 
-                            string_t text = expression->to_string();
+                            expression_t * eobject = ((expression_ast_node_t *)expression)->to_eobject();
+                            string_t text = eobject != nullptr? eobject->to_string() : expression->to_string();
                             for (param_ast_node_t * param : __params)
                             {
                                 if (text == (string_t)param->name)

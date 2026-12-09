@@ -1,6 +1,7 @@
 
 #include <modules/lang_cs/services.h>
 #include <modules/lang_cs/utils.h>
+#include <modules/lang_april.h>
 #include <modules/lang_cs/cs_analyze_tree.h>
 #include <modules/lang_cs/ast_builder.h>
 #include "expressions.h"
@@ -179,9 +180,12 @@ namespace X_ROOT_NS::modules::lang_cs {
                                         const string_t & name, analyze_node_type_t node_type)
     {
         // In a file that has many languages the rules and the tokens of the segment of cs have its name before them (csharp::name).
-        static const string_t prefix = string_t(cs_owner_name) + _T("::");
+        // (April has the imports and the usings of the file: its rules are built by cs for now.)
+        static const string_t prefix = string_t(cs_owner_name) + _T("::"), april_prefix = string_t(lang_april::april_owner_name) + _T("::");
         if (name.compare(0, prefix.length(), prefix) == 0)
             return __get_node_value(name.substr(prefix.length()), node_type);
+        if (name.compare(0, april_prefix.length(), april_prefix) == 0)
+            return __get_node_value(name.substr(april_prefix.length()), node_type);
 
         return __get_node_value(name, node_type);
     }
@@ -190,6 +194,12 @@ namespace X_ROOT_NS::modules::lang_cs {
     void cs_lang_service_t::merge_analyze_pattern(global_context_t & context, string_t & pattern)
     {
         pattern += get_cs_segment_pattern();
+    }
+
+    // The patterns that every file has: april's.
+    void cs_lang_service_t::merge_head_pattern(global_context_t & context, string_t & pattern)
+    {
+        pattern += lang_april::get_april_segment_pattern();
     }
 
     #define __Builder(name)   AstBuilderName(name)(context, args).build()
@@ -203,6 +213,10 @@ namespace X_ROOT_NS::modules::lang_cs {
     {
         #define __Case      __BuilderCase
         #define __Case_     __BuilderCase_
+
+        // The names, the imports and the usings are the nodes of april, the language that every file has.
+        if (lang_april::is_april_branch(args.node_value))
+            return lang_april::build_april_ast(context, args);
 
         switch ((cs_branch_type_t)args.node_value)
         {
@@ -251,14 +265,11 @@ namespace X_ROOT_NS::modules::lang_cs {
             __Case(declaration_exp)
             __Case(type_cast_exp)
 
-            __Case(import)
-            __Case_(using_, using)
             __Case_(namespace_, namespace)
 
             __Case(decorate)
             __Case(_decorate_complex)
 
-            __Case(mname)
             __Case(generic_param)
             __Case(generic_params)
             __Case(generic_constraint)

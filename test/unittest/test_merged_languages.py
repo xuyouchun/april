@@ -128,3 +128,43 @@ class TestCIsAnExtension:
         code, output = _april('lang', 'rules')
         assert code == 0, output
         assert re.search(r'accessor', output), output
+
+
+class TestAprilIsFirst:
+    """april is the language that every file has, before the languages that it says (it is not said): it reads the imports and the usings, so a file that
+    has not the grammar of cs can have them."""
+
+    def _run(self, tmp_path, text):
+        source = tmp_path / 'main.cs'
+        source.write_text(text)
+        return _april('run', '--interpret', str(source))
+
+    def test_a_file_without_cs_has_imports_and_usings(self, tmp_path):
+        code, output = self._run(tmp_path, 'import System;\nusing language patterns;\nusing System;\n'
+                                           'using static System.Math;\nusing Text = System.Text;\n')
+        # They are read: the code has no entry, and that is all that the compiler tells.
+        assert 'no executable assembly' in output, output
+        assert 'expected' not in output, output
+
+    def test_using_language_is_a_rule_of_april(self, tmp_path):
+        # `from ... import` is before `using language`: the loader reads it. The statement is code (the grammar reads its tokens), it is not made blank.
+        code, output = self._run(tmp_path, 'import System;\nfrom System import Text;\nusing language patterns;\nusing language csharp;\nusing System;\n'
+                                           'class Program { [EntryPoint] public static void Main() { Console.WriteLine(3); } }\n')
+        # The assembly of the `from` is not there (that is the only error: the code was read with the languages that follow it, a class needs csharp).
+        assert 'AP3302' in output and 'syntax' not in output and 'AP000' not in output, output
+
+    def test_using_with_another_word_is_an_error_at_the_word(self, tmp_path):
+        code, output = self._run(tmp_path, 'import System;\nusing language csharp;\nusing languages patterns;\n')
+        assert code != 0
+        assert 'unexpected using namespace "languages"' in output, output
+        assert 'main.cs:3:' in output, output
+
+    def test_a_language_that_is_not_known_is_told_at_its_line(self, tmp_path):
+        code, output = self._run(tmp_path, 'import System;\nusing language csharp;\nusing language nosuch;\n')
+        assert code != 0
+        assert 'nosuch' in output, output
+
+    def test_the_public_rules_of_april_are_listed(self, tmp_path):
+        code, output = _april('lang', 'rules')
+        assert code == 0, output
+        assert 'using_directive' in output and 'mname' in output, output

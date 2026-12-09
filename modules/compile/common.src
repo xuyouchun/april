@@ -61,6 +61,12 @@ $declaration: ;
 # An item of the body of a namespace: a namespace, a type, a typedef.
 $namespace_item: ;
 
+# A using: using System; using static System.Math; using Text = System.Text; (april has it: the files of the languages that are not cs can have it).
+$using_directive: ;
+
+# A dotted name: System.Text.StringBuilder (the namespace of a file, an import, a using). The node is a mname.
+$mname: ;
+
 # A cast: (T)x, (int)(a + b) (the operand is a simple expression or another cast).
 $cast_expression: ;
 
