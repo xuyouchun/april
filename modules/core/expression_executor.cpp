@@ -271,6 +271,9 @@ namespace X_ROOT_NS::modules::core {
     // Returns vtype of binary expression.
     vtype_t binary_expression_t::get_vtype() const
     {
+        if (lowered != nullptr)
+            return lowered->get_vtype();
+
         vtype_t vtype = __super_t::get_vtype();
         if (vtype != vtype_t::__unknown__)
             return vtype;

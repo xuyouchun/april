@@ -3475,6 +3475,17 @@ namespace X_ROOT_NS::modules::compile {
                 return;
             }
 
+            // x += y of a type that has the instance operator +=: x.op_AddAssign(y).
+            if constexpr (_exp_count == 2)
+            {
+                if (is_compound_assign_operator(op))
+                {
+                    if (auto * binary = dynamic_cast<binary_expression_t *>(exp); binary != nullptr
+                            && __walk_compound_operator(binary, atypes))
+                        return;
+                }
+            }
+
             // Finds method. x += y is x = x + y: the method is that of the operator +.
             const operator_property_t * name_property = exp->op_property;
             switch (op)
@@ -3628,6 +3639,48 @@ namespace X_ROOT_NS::modules::compile {
                     }
                 }
             }
+        }
+
+        // x += y, when the type of x has the operator += as an instance method (public void operator +=(Y y)): the operation is the call x.op_AddAssign(y).
+        bool __walk_compound_operator(binary_expression_t * exp, atypes_t & atypes)
+        {
+            type_t * type = atypes[0].type;
+            if (type == nullptr || !al::in(type->this_ttype(), ttype_t::class_, ttype_t::struct_))
+                return false;
+
+            name_t name = __to_name(_F(_T("op_%1%"), exp->op_property->name));
+
+            atypes_t arg_types;
+            arg_types.push_back(atypes[1]);
+
+            method_t * method = nullptr;
+            try
+            {
+                method = find_method(type, method_trait_t::default_, name, nullptr, &arg_types);
+            }
+            catch (const method_compare_error_t &)
+            {
+                return false;
+            }
+
+            if (method == nullptr || method->is_static())
+                return false;
+
+            auto * function = __new_obj<system_expression_t<function_expression_t>>();
+            function->set_namex(__new_obj<system_expression_t<name_expression_t>>(name));
+
+            arguments_t * arguments = __new_obj<arguments_t>();
+            argument_t * argument = __new_obj<argument_t>();
+            argument->expression = exp->exps[1];
+            arguments->push_back(argument);
+            function->set_arguments(arguments);
+
+            auto * call = __new_obj<system_expression_t<binary_expression_t>>(operator_t::member_point, exp->exps[0], function);
+            call->parent = exp;
+            exp->lowered = call;
+
+            __walk(call);
+            return true;
         }
 
         // The method of the operator, for the operands where one is a nullable (a + 1, a < b of Int32?): it is Invoke of the class
@@ -5735,6 +5788,81 @@ namespace X_ROOT_NS::modules::compile {
 
         expression->parent = value;
         return value;
+    }
+
+    // Returns whether the type is a ref struct (ref struct S { }, it can be a generic instance of one).
+    bool is_ref_struct_type(type_t * type)
+    {
+        if (type == nullptr)
+            return false;
+
+        if (type->this_gtype() == gtype_t::generic)
+            type = ((generic_type_t *)type)->template_;
+
+        if (type == nullptr || type->this_gtype() != gtype_t::general)
+            return false;
+
+        general_type_t * general = (general_type_t *)type;
+        return general->decorate != nullptr && general->decorate->is_ref;
+    }
+
+    // Returns whether the operator is a compound assignment (+=, -=, <<=, ...): a type can declare it as an instance method (operator +=).
+    bool is_compound_assign_operator(operator_t op)
+    {
+        switch (op)
+        {
+            case operator_t::add_assign: case operator_t::sub_assign: case operator_t::mul_assign:
+            case operator_t::div_assign: case operator_t::mod_assign:
+            case operator_t::left_shift_assign: case operator_t::right_shift_assign:
+            case operator_t::bit_and_assign: case operator_t::bit_or_assign: case operator_t::bit_xor_assign:
+                return true;
+
+            default:
+                return false;
+        }
+    }
+
+    // Makes the test of a condition whose type has operator true (T.op_True(condition)), returns nullptr when the type has not it.
+    expression_t * make_user_true_test(ast_context_t & cctx, ast_walk_context_t & wctx, expression_t * condition)
+    {
+        type_t * type = condition->get_type();
+        if (type == nullptr || !al::in(type->this_ttype(), ttype_t::class_, ttype_t::struct_))
+            return nullptr;
+
+        atypes_t atypes;
+        atypes.push_back(type);
+
+        method_t * method = nullptr;
+        try
+        {
+            method = find_method(type, method_trait_t::default_, __XPool.to_name(_T("op_True")), nullptr, &atypes);
+        }
+        catch (const method_compare_error_t &)
+        {
+            return nullptr;
+        }
+
+        if (method == nullptr || !method->is_static() || method->get_type() == nullptr || method->get_type()->this_vtype() != vtype_t::bool_)
+            return nullptr;
+
+        auto * function = __XPool.new_obj<system_expression_t<function_expression_t>>();
+        function->set_namex(__XPool.new_obj<system_expression_t<name_expression_t>>(__XPool.to_name(_T("op_True"))));
+
+        arguments_t * arguments = __XPool.new_obj<arguments_t>();
+        argument_t * argument = __XPool.new_obj<argument_t>();
+        argument->expression = condition;
+        arguments->push_back(argument);
+        function->set_arguments(arguments);
+
+        auto * call = __XPool.new_obj<system_expression_t<binary_expression_t>>(
+            operator_t::member_point, __XPool.new_obj<system_expression_t<name_expression_t>>(type), function
+        );
+
+        call->parent = condition->parent;
+        condition->parent = call;
+        walk_expression(cctx, wctx, call);
+
+        return call;
     }
 
     // Walks expression.

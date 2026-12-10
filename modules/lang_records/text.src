@@ -21,9 +21,12 @@ $rec_params: \( ($parameter (, $parameter)*)? \) ;
 # The types that follow the colon: the base class (it has the arguments of its constructor) and the interfaces.
 $rec_bases: \: $type_name (\( $argument_list? \))? (, $type_name)* ;
 
+# A class (or a struct) that has parameters is one that has a primary constructor: `class Counter(Int32 start) { ... }`. The parameters are the ones of its
+# constructor, and a field of the class has each of them.
 $rec_decl:
-    $attribute_list $modifiers record (class | struct)? name $generic_parameters? $rec_params? $rec_bases?
-    $generic_constraint_list (\; | { $member* })
+    $attribute_list $modifiers
+    (record (class | struct)? name $generic_parameters? $rec_params? | (class | struct) name $generic_parameters? $rec_params)
+    $rec_bases? $generic_constraint_list (\; | { $member* })
 ;
 
 # Where the language starts in a file: an item of a namespace, an item of the file, a member of a type. (A record without `class` or `struct` is read as

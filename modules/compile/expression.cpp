@@ -5309,6 +5309,13 @@ namespace X_ROOT_NS::modules::compile {
     void __sys_t<binary_expression_t>::compile(__cctx_t & ctx, xil_pool_t & pool,
                                                        const __environment_t & env)
     {
+        // x += y of a type that has the instance operator +=: the call of it.
+        if (this->lowered != nullptr)
+        {
+            this->lowered->compile(ctx, pool, env);
+            return;
+        }
+
         if (__try_compile_constant_expression(ctx, pool, this, env))
             return;
 

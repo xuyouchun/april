@@ -667,6 +667,9 @@ namespace X_ROOT_NS::modules::compile {
         X_D(position_not_assignable, _T("%1% cannot be assigned: it is a value that is read"))
         X_D(extension_member_not_supported, _T("%1% is not supported in an extension block: %2%"))
         X_D(dynamic_not_supported, _T("%1% is not supported on a dynamic value"))
+        X_D(ref_modifier_not_struct, _T("the modifier \"ref\" is for a struct (ref struct), \"%1%\" is not one"))
+        X_D(ref_struct_field_not_ref_struct, _T("the field \"%1%\" is of the ref struct \"%2%\": only a ref struct has a field of such a type"))
+        X_D(compound_operator_prototype_error, _T("the operator \"%1%\" of a type is a public instance method that takes one parameter and returns void"))
 
         X_D(static_keyword_not_allowed, _T("a lambda and a local function are not written with the keyword static: they are static when ")
                                         _T("they use no variable of the method and no member of the object"))
@@ -1040,6 +1043,15 @@ namespace X_ROOT_NS::modules::compile {
         // Check duplicate with self class.
         {
             member_t * member1 = type->check_duplicate(member);
+
+            // The declaration of a partial method that has an implementation is not a member (the types merged the parts already).
+            if (member1 != nullptr && member1->this_type() == member_type_t::method)
+            {
+                auto * node1 = dynamic_cast<method_ast_node_t *>(member1);
+                if (node1 != nullptr && node1->is_partial_skipped())
+                    member1 = nullptr;
+            }
+
             if (member1 != nullptr)
             {
                 this->__log(ce, c_t::member_defination_duplicated, type, member1);
@@ -1079,8 +1091,8 @@ namespace X_ROOT_NS::modules::compile {
         // Interfaces.
         if (type->this_ttype() == ttype_t::interface_)
         {
-            // Interfaces cannot contain instance fields.
-            if (al::in(member_type, m_t::field))
+            // Interfaces cannot contain instance fields (a static field is one of the interface, as a static method).
+            if (al::in(member_type, m_t::field) && !member->is_static())
             {
                 this->__log(ce, c_t::interfaces_cannot_contain_instance_fields);
                 return false;
@@ -1093,7 +1105,7 @@ namespace X_ROOT_NS::modules::compile {
             // They are called through the interface (static), or through a generic param that has
             // the interface as a constraint (all). The others have not the modifiers.
             bool static_member = member->is_static()
-                                    && al::in(member_type, m_t::method, m_t::property);
+                                    && al::in(member_type, m_t::method, m_t::property, m_t::field);
 
             // Modifier not valid for interface members.
             const char_t * modifier =
@@ -1102,7 +1114,7 @@ namespace X_ROOT_NS::modules::compile {
                 (member->is_abstract() && !static_member)?  _T("abstract") :
                 member->is_sealed()?    _T("sealed") :
                 member->is_const()?     _T("const") :
-                member->is_readonly()?  _T("readonly") :
+                (member->is_readonly() && member_type != m_t::field)?  _T("readonly") :
                 member->is_extern()?    _T("extern") :
                 (member->has_access_modifier() && !static_member)? _T("access modifier") : nullptr
             ;
@@ -1252,9 +1264,9 @@ namespace X_ROOT_NS::modules::compile {
                 return false;
             }
 
-            // Other modifiers.
+            // Other modifiers. (A member of a struct can be readonly: it does not change the struct.)
             const char_t * modifier = 
-                member->is_readonly()?  _T("readonly") :
+                (member->is_readonly() && type->this_ttype() != ttype_t::struct_)?  _T("readonly") :
                 member->is_const()?     _T("const") : nullptr;
 
             if (modifier != nullptr)
@@ -3555,6 +3567,12 @@ namespace X_ROOT_NS::modules::compile {
         this->__assign(__BitField(this, is_readonly), true, el, _T("readonly"), true);
     }
 
+    // Sets ref (ref struct).
+    void decorate_ast_node_t::set_ref(__el_t * el)
+    {
+        this->__assign(__BitField(this, is_ref), true, el, _T("ref"), true);
+    }
+
     // Sets required.
     void decorate_ast_node_t::set_required(__el_t * el)
     {
@@ -4402,13 +4420,13 @@ namespace X_ROOT_NS::modules::compile {
             // Initialize fields.
             __init_fields(statements, method, false);
 
-            // Appends to method body.
+            // Appends to method body (after the assignments of the parameters of a primary constructor).
             if (statements.size() > 0)
             {
                 if (method.body == nullptr)
                     method.body = __new_obj<method_body_t>(__new_body_region(method));
 
-                method.body->push_front(statements);
+                method.body->push_after(statements, method.primary_assign_count);
             }
 
             /*  // Prints all statements.
@@ -5308,9 +5326,12 @@ namespace X_ROOT_NS::modules::compile {
                 method_t * constructor = *it;
                 if (type->this_ttype() == ttype_t::struct_)
                 {
-                    if (constructor->param_count() == 0)
-                        this->__log(this, __c_t::do_not_need_default_constructor, type);
-                    else
+                    // A parameterless constructor of a struct is the one that `new S()` calls; a struct that has not one gets the generated one.
+                    bool has_default = al::any_of(this->methods, [](method_t * m) {
+                        return m->trait == method_trait_t::constructor && m->param_count() == 0;
+                    });
+
+                    if (!has_default)
                         new_default_constructor = __append_default_constructor(context);
                 }
             }
@@ -5319,7 +5340,7 @@ namespace X_ROOT_NS::modules::compile {
         this->__delay(context, walk_step_t::analysis, (object_t *)new_default_constructor);
 
         // Static fields with initial values need a static constructor.
-        if (al::in(type->this_ttype(), ttype_t::class_, ttype_t::struct_))
+        if (al::in(type->this_ttype(), ttype_t::class_, ttype_t::struct_, ttype_t::interface_))
         {
             bool has_static_ctor = al::any_of(this->methods, [](method_t * m) {
                 return m->trait == method_trait_t::static_constructor;
@@ -6113,6 +6134,10 @@ namespace X_ROOT_NS::modules::compile {
             // Check the abstract members and the interface members are implemented.
             if (circle_type == nullptr)
                 __check_members_implemented();
+
+            // ref struct: only a struct is one.
+            if (this->decorate != nullptr && this->decorate->is_ref && this->this_ttype() != ttype_t::struct_)
+                this->__log(__name_el, __c_t::ref_modifier_not_struct, this->to_full_name());
 
             // Check constraints.
             if (this->constraints != nullptr && this->constraints->size() > 0)
@@ -9077,7 +9102,7 @@ namespace X_ROOT_NS::modules::compile {
         switch ((walk_step_t)step)
         {
             case walk_step_t::post_analysis:
-                this->__check_condition(this->condition, this);
+                this->__check_condition(this->condition, this, &context);
                 return true;
 
             case walk_step_t::default_:
@@ -9141,7 +9166,7 @@ namespace X_ROOT_NS::modules::compile {
         switch ((walk_step_t)step)
         {
             case walk_step_t::post_analysis:
-                this->__check_condition(this->condition, this);
+                this->__check_condition(this->condition, this, &context);
                 return true;
 
             case walk_step_t::default_:
@@ -9187,7 +9212,7 @@ namespace X_ROOT_NS::modules::compile {
         switch ((walk_step_t)step)
         {
             case walk_step_t::post_analysis:
-                this->__check_condition(this->condition, this);
+                this->__check_condition(this->condition, this, &context);
                 return true;
 
             case walk_step_t::default_:
@@ -9255,7 +9280,7 @@ namespace X_ROOT_NS::modules::compile {
     }
 
     // Checks that a condition is a Boolean.
-    void __utils_t::__check_condition(expression_t * condition, __el_t * el)
+    void __utils_t::__check_condition(expression_t *& condition, __el_t * el, ast_walk_context_t * context)
     {
         if (condition == nullptr)
             return;
@@ -9263,6 +9288,16 @@ namespace X_ROOT_NS::modules::compile {
         type_t * type = condition->get_type();
         if (type == nullptr || type->this_vtype() == vtype_t::bool_ || type == uncertain_type_t::instance())
             return;
+
+        // The type has operator true: the condition is T.op_True(condition).
+        if (context != nullptr)
+        {
+            if (expression_t * test = make_user_true_test(this->__context, *context, condition))
+            {
+                condition = test;
+                return;
+            }
+        }
 
         if (__integer_conditions())
             return;
@@ -10162,7 +10197,7 @@ namespace X_ROOT_NS::modules::compile {
         switch ((walk_step_t)step)
         {
             case walk_step_t::post_analysis:
-                this->__check_condition(this->condition, this);
+                this->__check_condition(this->condition, this, &context);
                 return true;
 
             case walk_step_t::default_:
@@ -10292,10 +10327,14 @@ namespace X_ROOT_NS::modules::compile {
                 if (exp->this_family() == expression_family_t::cvalue
                         && execute_expression(exp).value_type == cvalue_type_t::string)
                     return true;
+
+                // A name can be the one of a type (case String:), that is known when the label is analyzed.
+                if (exp->this_family() == expression_family_t::name)
+                    this->__weak_lowering = true;
             }
         }
 
-        return false;
+        return this->__weak_lowering;
     }
 
     // Walks the post analysis step: the statements that make a switch of strings, patterns and conditions are
@@ -10348,6 +10387,57 @@ namespace X_ROOT_NS::modules::compile {
 
         __value->type_name->type = type;
 
+        // Only the names of the labels asked for the lowering: a switch that has no name of a type is the table of the values.
+        if (__weak_lowering)
+        {
+            bool strong = false, has_type = false;
+            for (case_t * c : this->cases)
+            {
+                if (!c->guards.empty())
+                    strong = true;
+
+                for (expression_t * exp : c->constants)
+                {
+                    if (exp == nullptr)
+                        continue;
+
+                    if (dynamic_cast<pattern_expression_t *>(exp) != nullptr)
+                        strong = true;
+                    else if (exp->this_family() == expression_family_t::name)
+                    {
+                        if (((name_expression_t *)exp)->declare_type_name != nullptr)
+                            strong = true;
+                        else
+                        {
+                            if (!exp->walked)
+                                walk_expression(this->__context, context, exp);
+
+                            if (((name_expression_t *)exp)->expression_type == name_expression_type_t::type)
+                                has_type = true;
+                        }
+                    }
+                    else if (exp->this_family() == expression_family_t::cvalue
+                            && execute_expression(exp).value_type == cvalue_type_t::string)
+                        strong = true;
+                }
+            }
+
+            // The table of the values: the switch of the statements is made again to keep the variables of the lowering out of the way.
+            if (!strong && !has_type)
+            {
+                switch_statement_t * table = __new_obj<switch_statement_t>(this->expression);
+                for (case_t * c : this->cases)
+                    table->cases.push_back(c);
+
+                statement_group_t * group = __new_obj<statement_group_t>();
+                group->variable_region = __region;
+                group->push_back(table);
+
+                this->lowered = group;
+                return true;
+            }
+        }
+
         auto name_of = [this](variable_t * variable) -> expression_t * {
             return __new_obj<system_expression_t<name_expression_t>>(variable->get_name());
         };
@@ -10385,6 +10475,10 @@ namespace X_ROOT_NS::modules::compile {
                 bool declares = pattern == nullptr && exp->this_family() == expression_family_t::name
                                     && ((name_expression_t *)exp)->declare_type_name != nullptr;
 
+                // case String: is the test of the type, as case String s: without the variable.
+                bool is_type = pattern == nullptr && !declares && exp->this_family() == expression_family_t::name
+                                    && ((name_expression_t *)exp)->expression_type == name_expression_type_t::type;
+
                 cvalue_t label_value = cvalue_t::nan;
 
                 // value is String s: the variable is assigned when the value is one.
@@ -10402,7 +10496,7 @@ namespace X_ROOT_NS::modules::compile {
                         condition = pattern->lower(pattern_context, name_of(__value), nullptr);
                     }
                 }
-                else if (declares)
+                else if (declares || is_type)
                 {
                     condition = __new_obj<__binary_t>(operator_t::is, name_of(__value), exp);
                 }
@@ -13873,6 +13967,14 @@ namespace X_ROOT_NS::modules::compile {
     {
         this->__check_member(context.current_type(), (field_t *)this, __name_el);
 
+        // The value of a ref struct is in a variable of the stack: a field of it is in a ref struct only.
+        if (type_t * field_type = to_type(this->type_name); field_type != nullptr && is_ref_struct_type(field_type))
+        {
+            type_t * owner = context.current_type();
+            if (owner != nullptr && !is_ref_struct_type(owner))
+                this->__log(__name_el, __c_t::ref_struct_field_not_ref_struct, this->name, field_type);
+        }
+
         // A lambda is converted to the delegate that the field is of: Func<Int32> f = () => 1; (its body is analyzed later).
         if (this->init_value != nullptr)
             bind_lambda_to_type(this->init_value, to_type(this->type_name));
@@ -15082,6 +15184,17 @@ namespace X_ROOT_NS::modules::compile {
         // The members of an interface are public, its operators are static abstract (or virtual).
         type_t * host_type = context.current_type();
         bool in_interface = host_type != nullptr && is_interface(host_type);
+
+        // operator +=: an instance method, one parameter, returns nothing.
+        if (is_compound_assign_operator(__op_property->op))
+        {
+            type_t * ret = ((__w_t<method_t> *)this)->get_type();
+            if (this->is_static() || (!this->is_public() && !in_interface) || this->param_count() != 1
+                    || (ret != nullptr && !is_void_type(ret)))
+                this->__log(this, __c_t::compound_operator_prototype_error, __op_property->op);
+
+            return true;
+        }
 
         if (!this->is_static() || (!this->is_public() && !in_interface))
             this->__log(this, __c_t::operator_overload_prototype_error);

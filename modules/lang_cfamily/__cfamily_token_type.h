@@ -73,7 +73,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
         k_or,
 
         // keywords: w...
-        k_while,        k_where,        k_when,     k_required,     k_with,
+        k_while,        k_where,        k_when,     k_required,     k_with,     k_scoped,
 
         // keywords: y...
         k_yield,

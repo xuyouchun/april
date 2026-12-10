@@ -1143,6 +1143,7 @@ namespace X_ROOT_NS::modules::core {
         __AppStr(new);
         __AppStr(const);
         __AppStr(readonly);
+        __AppStr(ref);
 
         #undef __AppStr
 
@@ -11241,6 +11242,9 @@ namespace X_ROOT_NS::modules::core {
 
     type_t * binary_expression_t::get_type() const
     {
+        if (lowered != nullptr)
+            return lowered->get_type();
+
         type_t * type = __super_t::get_type();
         if (type != nullptr)
             return type;
@@ -11316,6 +11320,9 @@ namespace X_ROOT_NS::modules::core {
     // Returns behaviour.
     expression_behaviour_t binary_expression_t::get_behaviour() const
     {
+        if (lowered != nullptr)
+            return lowered->get_behaviour();
+
         switch (op())
         {
             case operator_t::member_point:

@@ -65,6 +65,38 @@ namespace X_ROOT_NS::modules::lang_cs {
         {
             __argument.name_type = argument_name_type_t::item;
 
+            // [key] = value, when the language of the collections is before cs, is read as the assignment of a value to a collection expression ([key]):
+            // it is the item that sets the indexer, the items of the collection expression are the keys.
+            if (__argument.expression != nullptr && __argument.expression->this_family() == expression_family_t::binary)
+            {
+                auto * assign = (binary_expression_t *)__argument.expression;
+                if (assign->op() == operator_t::assign && assign->exp1() != nullptr
+                        && assign->exp1()->this_family() == expression_family_t::tuple
+                        && ((tuple_expression_t *)assign->exp1())->is_collection)
+                {
+                    auto * keys = (tuple_expression_t *)assign->exp1();
+                    bool plain = true;
+                    for (auto kind : keys->item_kinds)
+                        plain = plain && kind == tuple_expression_t::item_kind_t::value;
+
+                    if (plain)
+                    {
+                        __argument.name_type = argument_name_type_t::index;
+                        __argument.keys.clear();
+                        for (expression_t * key : *keys)
+                            __argument.keys.push_back(key);
+
+                        __argument.expression = assign->exp2();
+
+                        // The node of the expression walks the value: the keys are walked with the indexer.
+                        if (expression_ast_node_t * node = dynamic_cast<expression_ast_node_t *>(this->child_at(__expression__)))
+                            node->set_expression(__argument.expression);
+
+                        return;
+                    }
+                }
+            }
+
             if (this->braced && this->child_count(__more__) > 0)
             {
                 auto * values = __new_obj<system_expression_t<tuple_expression_t>>();

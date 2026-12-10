@@ -107,6 +107,7 @@ namespace X_ROOT_NS::modules::lang_records {
             token_t *                       __record_token = nullptr;
             token_t *                       __name_token = nullptr;
             bool                            __is_struct = false;
+            bool                            __is_record = true;     // false: a class or a struct that has a primary constructor.
             bool                            __has_base_args = false;
 
             ast_node_t *                    __attributes = nullptr;
@@ -135,10 +136,21 @@ namespace X_ROOT_NS::modules::lang_records {
                 if (__tokens.size() < 2)
                     return false;
 
-                __record_token = __tokens[index++];
+                __record_token = __tokens[index];
 
-                if (index < __tokens.size() && (__tokens[index]->value == (token_value_t)__t::k_class || __tokens[index]->value == (token_value_t)__t::k_struct))
-                    __is_struct = __tokens[index++]->value == (token_value_t)__t::k_struct;
+                // class Name(parameters): the first word is class or struct.
+                if (__record_token->value == (token_value_t)__t::k_class || __record_token->value == (token_value_t)__t::k_struct)
+                {
+                    __is_record = false;
+                    __is_struct = __record_token->value == (token_value_t)__t::k_struct;
+                    index++;
+                }
+                else
+                {
+                    index++;
+                    if (index < __tokens.size() && (__tokens[index]->value == (token_value_t)__t::k_class || __tokens[index]->value == (token_value_t)__t::k_struct))
+                        __is_struct = __tokens[index++]->value == (token_value_t)__t::k_struct;
+                }
 
                 if (index >= __tokens.size())
                     return false;
@@ -180,6 +192,14 @@ namespace X_ROOT_NS::modules::lang_records {
 
                         case (element_value_t)__b::field:
                             __declared.push_back(((field_ast_node_t *)node)->name);
+                            break;
+
+                        // Int32 a, b; : the names of the fields of the group.
+                        case (element_value_t)__b::_fields:
+                            ((lang_cs::_fields_ast_node_t *)node)->each_child_node<field_ast_node_t>(
+                                lang_cs::_fields_ast_node_t::__items__,
+                                [this](field_ast_node_t * item) { __declared.push_back(item->name); }
+                            );
                             break;
 
                         case (element_value_t)__b::type:
@@ -609,9 +629,26 @@ namespace X_ROOT_NS::modules::lang_records {
                 return property;
             }
 
+            // The field of a parameter of a primary constructor: private Type name;
+            field_ast_node_t * __field(param_ast_node_t * param)
+            {
+                auto * field = __new<field_ast_node_t>();
+                field->set_name(param->name, param);
+                field->set_child(field_ast_node_t::__type_name__, param->child_at(param_ast_node_t::__type_name__));
+
+                auto * decorate = __new<decorate_ast_node_t>();
+                decorate->set_access(access_value_t::private_, __token(__t::k_private));
+                decorate->on_commit();
+                field->set_child(field_ast_node_t::__decorate__, decorate);
+
+                field->on_commit();
+                return field;
+            }
+
             bool __is_own(param_ast_node_t * param) const
             {
-                return !__has(__inherited, param->name);
+                // The parameters of a class that has a primary constructor are all its own: the body uses them.
+                return !__is_record || !__has(__inherited, param->name);
             }
 
             //-------- ---------- ---------- ---------- ----------
@@ -642,6 +679,23 @@ namespace X_ROOT_NS::modules::lang_records {
                 // The base and the interfaces.
                 for (ast_node_t * base : __bases)
                     type->append_child(type_ast_node_t::__super_type_names__, base);
+
+                // A class that has a primary constructor: a field for each parameter, the constructor, the members of the body.
+                if (!__is_record)
+                {
+                    for (param_ast_node_t * param : __params)
+                    {
+                        if (!__has(__declared, param->name))
+                            type->append_child(type_ast_node_t::__fields__, __field(param));
+                    }
+
+                    __make_constructor(type);
+
+                    for (ast_node_t * member : __members)
+                        __append_member(type, member);
+
+                    return;
+                }
 
                 type->append_child(type_ast_node_t::__super_type_names__, __system_type(_T("IStringable")));
                 type->append_child(type_ast_node_t::__super_type_names__, __system_type(_T("IEquality")));
@@ -720,13 +774,19 @@ namespace X_ROOT_NS::modules::lang_records {
                 std::vector<ast_node_t *> statements;
                 for (param_ast_node_t * param : __params)
                 {
-                    if (__is_own(param))
+                    if (__is_own(param) && (__is_record || !__has(__declared, param->name)))
                         statements.push_back(__assign(__member(__this(), param->name), __name_exp(param->name)));
                 }
 
                 std::vector<ast_node_t *> params(__params.begin(), __params.end());
-                type->append_child(type_ast_node_t::__methods__,
-                    __method(__name_token_name(), __decorate(access_value_t::public_), nullptr, params, statements, __has_base_args? __base_args : nullptr));
+                method_ast_node_t * constructor =
+                    __method(__name_token_name(), __decorate(access_value_t::public_), nullptr, params, statements, __has_base_args? __base_args : nullptr);
+
+                // The parameters of a primary constructor are assigned before the initial values of the fields: they use them.
+                if (!__is_record)
+                    constructor->primary_assign_count = statements.size();
+
+                type->append_child(type_ast_node_t::__methods__, constructor);
             }
 
             // public Void Deconstruct(out Type P, ...) { P = this.P; ... }

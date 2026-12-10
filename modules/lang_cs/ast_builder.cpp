@@ -3036,6 +3036,12 @@ namespace X_ROOT_NS::modules::lang_cs {
         if (__operator_ast_node == nullptr)
             return;
 
+        if (__operator_ast_node->special_name != nullptr)
+        {
+            __This->set_name(this->__to_name(string_t(__operator_ast_node->special_name)), __operator_ast_node);
+            return;
+        }
+
         const operator_property_t * op_property = __operator_ast_node->op_property;
         params_ast_node_t * params_node = (params_ast_node_t *)__This->child_at(__Type::__params__);
 
@@ -3082,6 +3088,13 @@ namespace X_ROOT_NS::modules::lang_cs {
         // The token that follows >> (the second angle of two right angles) is not a part of the operator.
         if ((cs_token_value_t)token->value == cs_token_value_t::empty)
             return;
+
+        // operator true, operator false: the methods op_True and op_False.
+        if ((cs_token_value_t)token->value == cs_token_value_t::k_true || (cs_token_value_t)token->value == cs_token_value_t::k_false)
+        {
+            __This->special_name = (cs_token_value_t)token->value == cs_token_value_t::k_true? _T("op_True") : _T("op_False");
+            return;
+        }
 
         const operator_property_t * property = get_operator_property(
             (cs_token_value_t)token->value
@@ -3167,6 +3180,23 @@ namespace X_ROOT_NS::modules::lang_cs {
             case __TokenValue(k_enum):
                 __This->set_ttype(ttype_t::enum_, token);
                 break;
+
+            // ref struct, ref partial struct: the decorate has the ref.
+            case __TokenValue(k_ref):
+            case __TokenValue(k_partial): {
+                auto * decorate = (decorate_ast_node_t *)__This->child_at(__Type::__decorate__);
+                if (decorate == nullptr)
+                {
+                    decorate = this->template __new_ast<decorate_ast_node_t>();
+                    __This->set_child(__Type::__decorate__, decorate);
+                    decorate->on_commit();
+                }
+
+                if (token->value == __TokenValue(k_ref))
+                    decorate->set_ref(token);
+                else
+                    decorate->set_partial(token);
+            }   break;
         }
     }
 
@@ -3244,7 +3274,12 @@ namespace X_ROOT_NS::modules::lang_cs {
                 break;
 
             case __TokenValue(k_ref):
-                __This->set_param_type(param_type_t::ref, token);
+                __pending_ref = token;
+                break;
+
+            // ref readonly Int32 x: the value is read only, as `in`: it is passed as a value.
+            case __TokenValue(k_readonly):
+                __pending_ref = nullptr;
                 break;
 
             case __TokenValue(k_out):
@@ -3289,6 +3324,12 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     __OnCompleted(param, args)
     {
+        if (__pending_ref != nullptr)
+        {
+            __This->set_param_type(param_type_t::ref, __pending_ref);
+            __pending_ref = nullptr;
+        }
+
         // Int32 x[4][8] is Int32[4][8] x: the node of the first brackets is the innermost of the tree of the type name.
         if (!__lengths.empty() && __This->has_child(__Type::__type_name__))
         {

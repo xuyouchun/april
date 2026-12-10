@@ -472,6 +472,7 @@ namespace X_ROOT_NS::modules::lang_cs {
         __Using(_operator);
 
         const operator_property_t * op_property = nullptr;
+        const char_t * special_name = nullptr;      // operator true, operator false: the name of the method.
     };
 
 

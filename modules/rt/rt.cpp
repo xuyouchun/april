@@ -610,11 +610,21 @@ namespace X_ROOT_NS::modules::rt {
 
         switch (this->get_ttype(env))
         {
-            case ttype_t::interface_:
-                // A value of an interface is a reference (the items of an array of them).
+            case ttype_t::interface_: {
+                // A value of an interface is a reference (the items of an array of them), but an interface that has static fields
+                // has the object that holds them (the layout of its fields).
+                bool has_fields = false;
+                this->each_field(env, [&](ref_t, rt_field_base_t *) { has_fields = true; return false; });
+
+                if (has_fields)
+                {
+                    msize = unknown_msize;
+                    break;
+                }
+
                 al::assign_value(out_storage_type, storage_type_t::ref);
                 msize = rt_ref_size;
-                break;
+            }   break;
 
             case ttype_t::struct_:
                 msize = __size_of_struct(env, this, out_storage_type);

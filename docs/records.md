@@ -59,3 +59,11 @@ Two features of the compiler are for records, and they are of any type:
 - The properties of the body are not copied by `with` (only the parameters are).
 - A mistake in a type of a parameter is told once for each place where the type is used (the property, the constructor, `Deconstruct`).
 - Positional patterns (`p is Point(1, var y)`) are the language patterns, not done yet.
+
+## 主构造函数（primary constructors）
+
+`class`/`struct` 可以在类型名后直接写参数：`class Point(Int32 x, Int32 y) { Int32 Sum() => x + y; }`。
+
+- 参数在整个类型体内可见（字段初始化器、方法里都能用），被用到的参数会生成私有字段。
+- 参数的赋值先于字段初始化器执行（`method_t::primary_assign_count` + `method_body_t::push_after`）。
+- 记录（record）自带的主构造函数语法不变。

@@ -407,6 +407,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
             case _T('s'):
                 __Eqk(sbyte);
                 __Eqk(sealed);
+                __Eqks(scoped, __Wt(k_scoped), __Wt(name));
                 __Eqk(short);
                 __Eqk(sizeof);
                 __Eqk(stackalloc);

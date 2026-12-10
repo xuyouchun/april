@@ -1604,8 +1604,9 @@ namespace X_ROOT_NS::modules::core {
         bool is_extern          : 1;
         bool is_partial         : 1;
         bool is_required        : 1;        // A required member: the creation of the object sets it.
+        bool is_ref             : 1;        // A ref struct (it lives on the stack: no boxing, no field of a class).
 
-        uint32_t    ____reserve : 17;
+        uint32_t    ____reserve : 16;
 
         operator uint32_t() const { return *(uint32_t *)this; }
         operator string_t() const;
@@ -3481,6 +3482,13 @@ namespace X_ROOT_NS::modules::core {
         // Current variable region.
         variable_region_t * variable_region = nullptr;
 
+        // Pushes statements after the first count ones.
+        template<typename _statements_t>
+        void push_after(_statements_t & statements, size_t count)
+        {
+            this->statements.eobjects.insert(statements, count < this->statements.size()? count : this->statements.size());
+        }
+
         // Pushes statements at front.
         template<typename _statements_t>
         void push_front(_statements_t & statements)
@@ -4017,6 +4025,10 @@ namespace X_ROOT_NS::modules::core {
 
         // Method inline type, inline, noinline or default.
         method_inline_type_t inline_type    = method_inline_type_t::default_;
+
+        // The constructor of a class that has a primary constructor: the first statements of the body assign the parameters to the fields, they are before
+        // the initial values of the fields (that use the parameters).
+        size_t primary_assign_count = 0;
 
         // Whether it is the method of a lambda.
         bool is_lambda = false;
@@ -8299,6 +8311,10 @@ namespace X_ROOT_NS::modules::core {
 
         // The item of a tuple that has a name, Number: 1: the expression of the name and the value, it is not an operation.
         bool named_item = false;
+
+        // The call that the operation is: x += y of a type that has the instance operator += is x.op_AddAssign(y). It is what is compiled and what
+        // the type of the expression is told by.
+        expression_t * lowered = nullptr;
 
         // Returns whether this is the member of a chain that has a null conditional member
         // (a?.b.c): when the object of that is null, the whole chain is null.

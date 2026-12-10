@@ -77,6 +77,15 @@ namespace X_ROOT_NS::modules::compile {
     // The value of a dynamic expression: expression.Value (the object that the Dyn holds).
     expression_t * make_dynamic_value(expression_t * expression);
 
+    // Returns whether the type is a ref struct (ref struct S { }, it can be a generic instance of one).
+    bool is_ref_struct_type(type_t * type);
+
+    // Returns whether the operator is a compound assignment (+=, -=, <<=, ...): a type can declare it as an instance method (operator +=).
+    bool is_compound_assign_operator(operator_t op);
+
+    // Makes the test of a condition whose type has operator true (T.op_True(condition)), returns nullptr when the type has not it.
+    expression_t * make_user_true_test(ast_context_t & cctx, ast_walk_context_t & wctx, expression_t * condition);
+
     // Gets expression type.
     type_t * get_expression_type(ast_context_t & cctx, expression_t * expression);
 

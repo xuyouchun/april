@@ -983,6 +983,13 @@ namespace X_ROOT_NS::modules::compile {
         // A form that a dynamic value does not take (a null conditional member, a call with generic arguments).
         dynamic_not_supported = 3234,
 
+        // The operator += of a type is an instance method that takes one value and returns nothing.
+        compound_operator_prototype_error = 3235,
+
+        // ref struct: only a struct is one; the value of one lives in a variable of the stack (no field of another type, no boxing).
+        ref_modifier_not_struct = 3236,
+        ref_struct_field_not_ref_struct = 3237,
+
         // ---- AP3300 - AP3399: assemblies.
 
         // A reference of itself.
@@ -1601,7 +1608,7 @@ namespace X_ROOT_NS::modules::compile {
             bool __integer_conditions();
 
             // Checks that a condition (if, while, do, for, ?:) is a Boolean, when the language wants it.
-            void __check_condition(expression_t * condition, __el_t * el);
+            void __check_condition(expression_t *& condition, __el_t * el, ast_walk_context_t * context = nullptr);
 
             // Finds the constructor of the arguments; null when there is none or more than one fits (the error of the second is told: the
             // flag ambiguous is true).
@@ -3222,6 +3229,9 @@ namespace X_ROOT_NS::modules::compile {
         // Sets required.
         void set_required(__el_t * el);
 
+        // Sets ref (ref struct).
+        void set_ref(__el_t * el);
+
         // Sets const decorate.
         void set_const(__el_t * el);
 
@@ -4406,6 +4416,7 @@ namespace X_ROOT_NS::modules::compile {
         variable_region_t * __region = nullptr;     // The region of the variables (a switch of strings).
         local_variable_t *  __value = nullptr;      // The value of the switch.
         local_variable_t *  __index = nullptr;      // The index of the case.
+        bool                __weak_lowering = false;    // Only a label that is a name decides: it is a test of a type (case String:) when the name is one.
 
         // Returns whether the switch is not made by a table of the values (strings, patterns, conditions).
         bool __needs_lowering();
@@ -5425,6 +5436,7 @@ namespace X_ROOT_NS::modules::compile {
         // The declaration of a partial method that has an implementation in another part: it is
         // not a member of the type, it is not walked.
         void set_partial_skipped() { __partial_skipped = true; }
+        bool is_partial_skipped() const { return __partial_skipped; }
 
         // The declaration of a partial method that has no implementation: its body is empty.
         void set_partial_empty() { __partial_empty = true; }

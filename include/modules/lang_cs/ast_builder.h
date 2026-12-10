@@ -715,6 +715,7 @@ namespace X_ROOT_NS::modules::lang_cs {
     __Builder(param)
 
         std::vector<ast_node_t *> __lengths;    // Int32 x[4][8]: the lengths that follow the name
+        token_t * __pending_ref = nullptr;      // ref Int32 x is a ref param, ref readonly Int32 x is one that is not changed: it is passed as a value.
 
     __EndBuilder
 
