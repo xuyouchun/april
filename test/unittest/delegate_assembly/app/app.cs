@@ -2,6 +2,7 @@ import System;
 import lib;
 
 using System;
+using System.Collections;
 using lib.Calc;
 
 class Program
@@ -22,6 +23,12 @@ class Program
         Console.WriteLine(made(y: 4, x: 1));
 
         Console.WriteLine(Machine.Run((Int32 v, Int32 t) => v * t, 21));
+
+        foreach (var step in Machine.Steps())
+            Console.WriteLine(step(2));
+
+        foreach (var item in Machine.Pair())
+            Console.WriteLine(item(3));
 
         Operation op = Machine.Sub();
         Console.WriteLine(op(25));

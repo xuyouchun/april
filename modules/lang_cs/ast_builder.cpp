@@ -1983,6 +1983,11 @@ namespace X_ROOT_NS::modules::lang_cs {
                 __async = true;
                 break;
 
+            // x => ref expression : the lambda returns the address of a variable.
+            case __TokenValue(k_ref):
+                __This->is_ref = true;
+                break;
+
             // static is not written (a lambda is static when it uses nothing of its method): it is an error told when it is walked.
             case __TokenValue(k_static):
                 __This->static_keyword = true;

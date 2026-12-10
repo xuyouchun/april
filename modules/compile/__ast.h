@@ -5286,6 +5286,9 @@ namespace X_ROOT_NS::modules::compile {
         // The keyword static was written before the lambda or the local function (it is an error: the compiler decides).
         bool static_keyword = false;
 
+        // The body is written  => ref expression  (the lambda returns the address of a variable).
+        bool is_ref = false;
+
         // Commits this node.
         virtual void on_commit() override;
 

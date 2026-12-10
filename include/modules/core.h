@@ -4079,6 +4079,9 @@ namespace X_ROOT_NS::modules::core {
         // returns void.
         bool lambda_no_value = false;
 
+        // The body of the lambda is written  => ref expression .
+        bool lambda_ref_body = false;
+
         // The return type of a lambda that is not converted to a delegate is made from what its
         // returns return: it is the type that all of them are converted to.
         bool lambda_return_inferred = false;

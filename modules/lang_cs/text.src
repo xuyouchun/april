@@ -43,7 +43,7 @@ $cs_new_array: new $type_name? ( [ | \?[ ) $cs_array_lengths? ] ( [ ,* ] )* $cs_
 # The params have types, and the lambda uses no variable of the method that has it.
 # The params of a lambda may have no types: (a, b) => a + b , x => x + 1 : the types are
 # those of the delegate that the lambda is converted to.
-$cs_lambda: static? async? ( \( $cs_params? \) | \( name (, name)* \) | name ) => ($cs_method_body | $expression | throw $expression) ;
+$cs_lambda: static? async? ( \( $cs_params? \) | \( name (, name)* \) | name ) => ($cs_method_body | ref? $expression | throw $expression) ;
 
 # Typeof expression: typeof(T).
 $cs_type_of: typeof \( $type_name \) ;

@@ -57,10 +57,38 @@ Action<Int32 a, String s = "x"> act = (Int32 a, String s) => { };
   was silently positional before).
 * The metadata: the names are in the `item_names` of the member (field, property, method, param, typedef); the defaults are attributes
   `System.DelegateDefaultAttribute(Int32 slot, Object value)` that the compiler writes on the member (`__with_default_attributes` in
-  `assembly_writer.cpp`) and reads back (`__apply_default_attributes` in `assembly_reader.cpp`). Only the type of the member itself has them:
-  not a `List<Delegate<.. = 2>>` (its argument).
-* Not done: `ref` / `out` / `params` params with names (see below), calls of a delegate that is a property or a method result
-  (`obj.Prop(1)` is an error anyway, read it into a variable), `f.Invoke(b: 1)`.
+  `assembly_writer.cpp`) and reads back (`__apply_default_attributes` in `assembly_reader.cpp`). The type of the member can have the delegate type in
+  its generic arguments or as the element of an array (`List<Delegate<.. = 2>>`, `Delegate<..>[]`): like the names of a tuple, which are in the
+  names of the generic arguments, the attribute has the path of the type (`Path`: the indexes of the generic arguments, "" for the type
+  of the member, "0" for its first argument, "1.0" ...).
+* Not done: calls of a delegate that is a property or a method result (`obj.Prop(1)` is an error anyway, read it into a variable),
+  `f.Invoke(b: 1)`.
 
 Tests: `class/delegate_names_defaults.cs`, `errors/delegate_names_*.cs`, `errors/delegate_default_*.cs`, `test_delegate.py`
 (`delegate_assembly/`: a library and a program).
+
+## ref, out, params and ref returns
+
+The generic arguments of `Delegate` keep the keyword of the param (`typex_t`: the type and the `atype`, `generic_arg_type_t::ref/out/params`).
+
+```csharp
+Action<ref Int32> inc = (ref Int32 x) => { x++; };      // Delegate<Void, ref Int32>
+Delegate<Boolean, String, out Int32> tp = (String s, out Int32 o) => { o = s.Length; return true; };
+Delegate<Int32, params Int32[]> sum = Sum;               // sum(), sum(1, 2, 3) and sum(new Int32[] { 4, 5 })
+Delegate<ref Int32, Int32[]> get = Get;                  // the delegate returns the address of a variable
+get(arr) = 7;  get(arr) += 1;  ref Int32 r = ref get(arr);
+Delegate<ref String, String[]> gs = (String[] a) => ref a[1];       // or { return ref a[1]; }
+```
+
+* The keyword is part of the type: `Action<ref Int32>` is not an `Action<Int32>` (AP5302; the message writes `Delegate<Void,ref Int32>`).
+  `Action`, `Func` and the other typedefs keep the keywords of their arguments (`Func<Int32, params Int32[]>`).
+* `ref T` as a type argument is `System.Ref<T>` for the calls (the wrapper of the argument of a call); as the return type (the first
+  argument) it is `Ref<T>` too: a call of such a delegate is a `T` that is a variable (`function_expression_t::get_type` unwraps it for a
+  delegate that is a variable or an expression, as it does for a method). It is compiled as the call of a method that returns `ref T`:
+  `__call_raw_type` (`expression.cpp`) is the declared return type of a call, `__append_delegate_result` reads the value from the address unless
+  the address is wanted (assignment, `+=`, `++`, `ref r = ref f()`); the address that was kept by a compound assignment is not called again.
+* A lambda that is converted to a delegate that returns `ref T` is written `=> ref expression` or has `return ref x;`; one that is not
+  written with `ref` (or the opposite) is an error (AP5327). A lambda whose type is not known (no target delegate) cannot return `ref`.
+* `params`: the call of a delegate whose last argument is `params T[]` takes the arguments one by one or an array; `__compare_argument`
+  (`core.cpp`) does not take the keyword `params` as a difference of the types of a lambda or a method that is converted.
+* Tests: `class/delegate_ref_params.cs`, `errors/delegate_ref_*.cs`, `errors/delegate_params_mismatch.cs`.

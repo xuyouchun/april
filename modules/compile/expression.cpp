@@ -1956,16 +1956,34 @@ namespace X_ROOT_NS::modules::compile {
     static const expression_t * __address_call = nullptr;
 
     // Returns the call of a method that returns ref T that an expression is (M(), o.M()), or null.
+    // The type that a call returns as it is declared: Ref<T> for a method or a delegate that returns ref T.
+    static type_t * __call_raw_type(function_expression_t * call)
+    {
+        switch (call->get_ftype())
+        {
+            case function_expression_type_t::method: {
+                method_base_t * method = call->get_method();
+                return method != nullptr? method->get_type() : nullptr;
+            }
+
+            case function_expression_type_t::variable:
+                return call->get_variable() != nullptr? get_delegate_return_type(call->get_variable()->get_type()) : nullptr;
+
+            default:
+                return call->namex != nullptr && call->namex->get_type() != nullptr? get_delegate_return_type(call->namex->get_type()) : nullptr;
+        }
+    }
+
     static function_expression_t * __ref_call_of(expression_t * exp)
     {
         expression_t * r_exp = __is_member_expression(exp)? ((binary_expression_t *)exp)->exp2() : exp;
 
         function_expression_t * call = dynamic_cast<function_expression_t *>(r_exp);
-        if (call == nullptr || call->get_ftype() != function_expression_type_t::method)
+        if (call == nullptr)
             return nullptr;
 
-        method_base_t * method = call->get_method();
-        return method != nullptr && ref_element_type(method->get_type()) != nullptr? call : nullptr;
+        type_t * type = __call_raw_type(call);
+        return type != nullptr && ref_element_type(type) != nullptr? call : nullptr;
     }
 
     // Whether the left of a chain of members is a struct that is a variable of the method (a local variable, or a param that
@@ -3139,8 +3157,8 @@ namespace X_ROOT_NS::modules::compile {
         // M() = v: the address that the method returns is kept.
         if (function_expression_t * call = __ref_call_of(exp))
         {
-            type_t * element = ref_element_type(call->get_method()->get_type());
-            local_variable_t * addr = ctx.define_temp_local(call->get_method()->get_type());
+            type_t * element = ref_element_type(__call_raw_type(call));
+            local_variable_t * addr = ctx.define_temp_local(__call_raw_type(call));
 
             compile_ref_operand(ctx, pool, exp, false);
             pool.append<x_pop_local_xil_t>(xil_type_t::ptr, addr->identity);
@@ -6310,6 +6328,25 @@ namespace X_ROOT_NS::modules::compile {
             __try_append_convert_xil(pool, xil_type, env.dtype);
     }
 
+    // The result of the call of a delegate: a delegate that returns ref T gives the address of a T, the value is read from it unless the address is wanted.
+    static void __append_delegate_result(__cctx_t & ctx, xil_pool_t & pool, function_expression_t * self, method_t * method,
+                                         generic_type_t * delegate_type, const __environment_t & env)
+    {
+        if (type_t * ref_element = ref_element_type(get_delegate_return_type(delegate_type)))
+        {
+            bool want_address = __address_call == self;
+            if (!want_address && !__try_pop_empty_for_method(ctx, pool, method, self))
+                __append_ref_call_value(ctx, pool, self, ref_element, env);
+
+            return;
+        }
+
+        if (env.dtype != xil_type_t::empty)
+            __try_append_convert_xil(pool, method->get_type(), env);
+        else
+            __try_pop_empty_for_method(ctx, pool, method, self);
+    }
+
     // Compile method calling expression.
     void __sys_t<function_expression_t>::__compile_method(__cctx_t & ctx, xil_pool_t & pool,
                                                           const __environment_t & env)
@@ -6498,6 +6535,24 @@ namespace X_ROOT_NS::modules::compile {
         variable_t * variable = this->get_variable();
         _A(variable != nullptr);
 
+        // A delegate that returns ref T: the address was kept (f() += 1), the delegate is not called again.
+        if (type_t * kept_element = ref_element_type(__call_raw_type(this)))
+        {
+            auto cached = __ref_call_temps.find((const expression_t *)this);
+            if (cached != __ref_call_temps.end())
+            {
+                bool kept_address = __address_call == this;
+                bool kept_effective = is_effective(ctx, this);
+                if (kept_address || kept_effective)
+                    pool.append<x_push_local_xil_t>(xil_type_t::ptr, cached->second->identity);
+
+                if (!kept_address && kept_effective)
+                    __append_ref_call_value(ctx, pool, this, kept_element, env);
+
+                return;
+            }
+        }
+
         // A local function whose lambda has no environment (it uses nothing of the method, it is a static method): the call is a
         // call of the method, not of the delegate.
         if (variable->this_type() == variable_type_t::local && !__is_right_member(this->parent, this))
@@ -6640,10 +6695,7 @@ namespace X_ROOT_NS::modules::compile {
         ref_t method_ref = __search_method_ref(ctx, method);
         pool.append<x_method_call_xil_t>(xil_call_type_t::instance, method_ref);
 
-        if (env.dtype != xil_type_t::empty)
-            __try_append_convert_xil(pool, method->get_type(), env);
-        else
-            __try_pop_empty_for_method(ctx, pool, method, this);
+        __append_delegate_result(ctx, pool, this, method, gtype, env);
     }
 
     // Compile delegate calling expression, for complex namex expressions.
@@ -6677,10 +6729,7 @@ namespace X_ROOT_NS::modules::compile {
         ref_t method_ref = __search_method_ref(ctx, method);
         pool.append<x_method_call_xil_t>(xil_call_type_t::instance, method_ref);
 
-        if (env.dtype != xil_type_t::empty)
-            __try_append_convert_xil(pool, method->get_type(), env);
-        else
-            __try_pop_empty_for_method(ctx, pool, method, this);
+        __append_delegate_result(ctx, pool, this, method, gtype, env);
     }
 
     // Compile delegate calling expression.

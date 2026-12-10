@@ -93,17 +93,22 @@ public class FlagsAttribute : Attribute
 
 // The default value of a param of a delegate type that is written with the names and the defaults of its params
 // (Delegate<Int32, Int32 a, Int32 b = 2>). The compiler writes it on the field, the property, the method (its return type), the param and the
-// typedef that have such a type, so that another assembly can use the defaults: Slot is the index of the type argument (the first one is
-// the return type), Value is the constant.
+// typedef that have such a type, so that another assembly can use the defaults. Path tells the type: it is empty for the type of the member,
+// "1.0" for the first generic argument of its second generic argument (List<Delegate<Int32, Int32 a = 2>> is "0"); Slot is the index of the
+// type argument of the delegate (the first one is the return type), Value is the constant.
 [AttributeUsage]
 public class DelegateDefaultAttribute : Attribute
 {
     // Constructor.
-    public DelegateDefaultAttribute(Int32 slot, Object value)
+    public DelegateDefaultAttribute(String path, Int32 slot, Object value)
     {
+        Path = path;
         Slot = slot;
         Value = value;
     }
+
+    // The place of the delegate type in the type of the member.
+    public String Path { get; set; }
 
     // The index of the type argument.
     public Int32 Slot { get; set; }

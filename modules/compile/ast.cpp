@@ -13236,6 +13236,7 @@ namespace X_ROOT_NS::modules::compile {
         method->checked_mode = context.checked_mode;
         method->lambda_no_value = this->child_at(__body__) != nullptr
                                     && !__has_return_value(this->child_at(__body__));
+        method->lambda_ref_body = this->is_ref;
         method->init_lambda(name, outer->is_static() && !captures, this->child_at(__params__),
             this->child_at(__body__), this->child_at(__expression__),
             __to_eobject<expression_t *>(__expression__), (ast_node_t *)this, untyped_params
@@ -15146,15 +15147,25 @@ namespace X_ROOT_NS::modules::compile {
         }
         else
         {
+            // => ref x : the lambda returns System.Ref<T> (the delegate returns ref T), and only such a lambda is written with ref.
+            type_t * ref_element = ref_element_type(return_type);
+            if ((ref_element != nullptr) != this->lambda_ref_body)
+                this->__log(this->lambda_node, __c_t::method_ref_return_mismatch, (method_t *)this);
+
             type_t * type = exp->get_type();
-            if (type == nullptr || (!is_type_compatible(type, return_type)
-                                    && !is_constant_compatible(exp, return_type)))
+            type_t * expected = ref_element != nullptr? ref_element : return_type;
+            if (type == nullptr || (!is_type_compatible(type, expected)
+                                    && !is_constant_compatible(exp, expected)))
             {
                 this->__log(this->lambda_node, __c_t::method_incompatible_return_value,
                                                                     (method_t *)this);
             }
 
-            body->statements.push_back(__new_obj<return_statement_t>(exp));
+            statement_t * ret = __new_obj<return_statement_t>(exp);
+            if (ref_element != nullptr)
+                mark_ref_return(static_cast<return_statement_t *>(ret));
+
+            body->statements.push_back(ret);
         }
 
         this->body = body;

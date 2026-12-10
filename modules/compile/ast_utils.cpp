@@ -999,20 +999,33 @@ namespace X_ROOT_NS::modules::compile {
                     generic_type_t * generic_type = (generic_type_t *)t;
                     type_collection_t types;
 
+                    size_t arg_index = 0;
                     for (type_t * t0 : generic_type->args)
                     {
-                        // The pack of the alias is all the arguments that follow the ones before it.
+                        arg_index++;
+
+                        // The pack of the alias is all the arguments that follow the ones before it (with their kinds: ref, out, params).
                         if (t0 != nullptr && t0->this_gtype() == gtype_t::type_def_param
                                 && ((type_def_param_t *)t0)->extends)
                         {
                             for (size_t k = ((type_def_param_t *)t0)->index; k < unit->generic_args_count(); k++)
-                                types.push_back(__transform_generic_arg((*unit)[k]));
+                                types.push_back(typex_t(__transform_generic_arg((*unit)[k]), (*unit)[k]->atype));
 
                             break_away = true;
                             continue;
                         }
 
                         type_t * t1 = __assign_type_def_param(t0, unit, host_type);
+
+                        // Func<ref Int32, ..>: the return type of the delegate that the alias names is the param that is ref.
+                        if (arg_index == 1 && t1 != nullptr && t0 != t1 && generic_type->template_ == __XPool.get_delegate_type()
+                                && t0 != nullptr && t0->this_gtype() == gtype_t::type_def_param
+                                && ((type_def_param_t *)t0)->index < unit->generic_args_count()
+                                && (*unit)[((type_def_param_t *)t0)->index]->atype == generic_arg_type_t::ref)
+                        {
+                            t1 = __ref_return_type(t1);
+                        }
+
                         types.push_back(t0 == t1? t0 : (break_away = true, t1));
                     }
 
@@ -1049,7 +1062,23 @@ namespace X_ROOT_NS::modules::compile {
 
             __check_generic_values(template_, types);
 
+            // Delegate<ref Int32, ..>: the delegate returns a reference (Ref<Int32>).
+            if (template_ == __XPool.get_delegate_type() && !types.empty() && types[0].atype() == generic_arg_type_t::ref
+                    && types[0].type() != nullptr)
+            {
+                types[0] = typex_t(__ref_return_type(types[0].type()));
+            }
+
             return __new_generic_type(template_, xtypes, host_type);
+        }
+
+        // The type of a return that is ref: Ref<T>.
+        type_t * __ref_return_type(type_t * element)
+        {
+            type_collection_t args = { element };
+            xtype_collection_t xargs(args);
+
+            return __new_generic_type(__XPool.get_tref_type(), xargs, nullptr);
         }
 
         // The arguments that are constants (InlineArray<Int32, 4>) are for the params that are constants (Int32 N), and are converted to their types:
@@ -4774,7 +4803,10 @@ namespace X_ROOT_NS::modules::compile {
                             for (size_t k = 0; k < generic_delegate->argument_count() && !has_items; k++)
                                 has_items = generic_delegate->type_at(k) != nullptr && is_generic_param(generic_delegate->type_at(k));
 
-                            if (!has_items && generic_delegate->argument_count() > 0 && takes != given)
+                            // The last param is a params (Delegate<Int32, params Int32[]>): it takes any count of arguments.
+                            bool variadic = takes > 0 && generic_delegate->args[takes].atype() == generic_arg_type_t::params;
+
+                            if (!has_items && generic_delegate->argument_count() > 0 && (variadic? given + 1 < takes : takes != given))
                                 ast_log(__cctx, namex_exp, __c_t::delegate_argument_count, name_exp->name, takes, given);
                         }
 

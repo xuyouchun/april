@@ -1407,24 +1407,44 @@ namespace X_ROOT_NS::modules::core {
         void __apply_default_attributes(type_name_t * type_name, attributes_t * attributes)
         {
             general_type_t * attribute_type = __XPool.get_delegate_default_attribute_type();
-            if (attributes == nullptr || attribute_type == nullptr || type_name == nullptr || type_name->item_names.empty())
+            if (attributes == nullptr || attribute_type == nullptr || type_name == nullptr || !type_name->has_item_names())
                 return;
 
             for (attribute_t * attribute : *attributes)
             {
                 if (attribute == nullptr || attribute->type_name == nullptr || attribute->type_name->type != (type_t *)attribute_type
-                        || attribute->arguments == nullptr || attribute->arguments->size() != 2)
+                        || attribute->arguments == nullptr || attribute->arguments->size() != 3)
                     continue;
 
-                cvalue_t slot = attribute->arguments->at(0)->expression->execute();
-                if (!is_number(slot) || (int64_t)slot < 0 || (int64_t)slot > 255)
+                cvalue_t path = attribute->arguments->at(0)->expression->execute();
+                cvalue_t slot = attribute->arguments->at(1)->expression->execute();
+                if (path.value_type != cvalue_type_t::string || !is_number(slot) || (int64_t)slot < 0 || (int64_t)slot > 255)
+                    continue;
+
+                // The type name of the delegate type: the generic arguments that the path goes through (the type names that have names).
+                type_name_t * target = type_name;
+                string_t text(path.string);
+                size_t pos = 0;
+
+                while (target != nullptr && pos < text.size())
+                {
+                    size_t end = text.find(_T('.'), pos);
+                    size_t number = 0;
+                    for (size_t k = pos; k < (end == string_t::npos? text.size() : end); k++)
+                        number = number * 10 + (size_t)(text[k] - _T('0'));
+
+                    target = number < target->arg_type_names.size()? target->arg_type_names[number] : nullptr;
+                    pos = end == string_t::npos? text.size() : end + 1;
+                }
+
+                if (target == nullptr || target->item_names.empty())
                     continue;
 
                 size_t index = (size_t)(int64_t)slot;
-                if (type_name->item_defaults.size() <= index)
-                    type_name->item_defaults.resize(index + 1, nullptr);
+                if (target->item_defaults.size() <= index)
+                    target->item_defaults.resize(index + 1, nullptr);
 
-                type_name->item_defaults[index] = attribute->arguments->at(1)->expression;
+                target->item_defaults[index] = attribute->arguments->at(2)->expression;
             }
         }
 

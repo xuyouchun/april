@@ -422,33 +422,33 @@ namespace X_ROOT_NS::modules::core {
             return __S(__SPool.to_sid(text));
         }
 
-        // The attributes of a member and the default values of the params of its delegate type (Delegate<Int32, Int32 a = 2>): the attributes
-        // DelegateDefaultAttribute(slot, value), made here.
-        attributes_t * __with_default_attributes(attributes_t * attributes, type_name_t * type_name)
+        // Returns whether the type name, or a generic argument of it, has default values of the params of a delegate type.
+        static bool __has_defaults(type_name_t * type_name, int depth)
         {
-            if (type_name == nullptr || type_name->item_defaults.empty())
-                return attributes;
+            if (type_name == nullptr || depth > 8)
+                return false;
 
-            general_type_t * attribute_type = __XPool.get_delegate_default_attribute_type();
-            if (attribute_type == nullptr)
-                return attributes;
-
-            method_t * constructor = nullptr;
-            for (method_t * method : attribute_type->methods)
+            for (expression_t * value : type_name->item_defaults)
             {
-                if (method->trait == method_trait_t::constructor && method->param_count() == 2)
-                    constructor = method;
+                if (value != nullptr)
+                    return true;
             }
 
-            if (constructor == nullptr)
-                return attributes;
-
-            attributes_t * result = __XPool.new_obj<attributes_t>();
-            if (attributes != nullptr)
+            for (size_t index = 0, count = type_name->arg_name_count(); index < count; index++)
             {
-                for (attribute_t * attribute : *attributes)
-                    result->push_back(attribute);
+                if (__has_defaults(type_name->arg_name_at(index), depth + 1))
+                    return true;
             }
+
+            return false;
+        }
+
+        // Adds the attribute of each default value of the type name, and of its generic arguments (the path is the indexes of the arguments).
+        void __add_default_attributes(attributes_t * result, type_name_t * type_name, const string_t & path, general_type_t * attribute_type,
+                                                                                    method_t * constructor, int depth)
+        {
+            if (type_name == nullptr || depth > 8)
+                return;
 
             for (size_t slot = 0; slot < type_name->item_defaults.size(); slot++)
             {
@@ -457,6 +457,13 @@ namespace X_ROOT_NS::modules::core {
                     continue;
 
                 arguments_t * arguments = __XPool.new_obj<arguments_t>();
+
+                // The text is kept by the pool of the strings.
+                name_t path_name(__SPool.to_sid(path));
+
+                argument_t * path_argument = __XPool.new_obj<argument_t>();
+                path_argument->expression = __XPool.get_cvalue_expression(cvalue_t(path_name.c_str()));
+                arguments->push_back(path_argument);
 
                 argument_t * slot_argument = __XPool.new_obj<argument_t>();
                 slot_argument->expression = __XPool.get_cvalue_expression(cvalue_t((int32_t)slot));
@@ -473,6 +480,43 @@ namespace X_ROOT_NS::modules::core {
 
                 result->push_back(attribute);
             }
+
+            for (size_t index = 0, count = type_name->arg_name_count(); index < count; index++)
+            {
+                string_t arg_path = path.empty()? _F(_T("%1%"), index) : _F(_T("%1%.%2%"), path, index);
+                __add_default_attributes(result, type_name->arg_name_at(index), arg_path, attribute_type, constructor, depth + 1);
+            }
+        }
+
+        // The attributes of a member and the default values of the params of its delegate type (Delegate<Int32, Int32 a = 2>): the attributes
+        // DelegateDefaultAttribute(slot, value), made here.
+        attributes_t * __with_default_attributes(attributes_t * attributes, type_name_t * type_name)
+        {
+            if (type_name == nullptr || !__has_defaults(type_name, 0))
+                return attributes;
+
+            general_type_t * attribute_type = __XPool.get_delegate_default_attribute_type();
+            if (attribute_type == nullptr)
+                return attributes;
+
+            method_t * constructor = nullptr;
+            for (method_t * method : attribute_type->methods)
+            {
+                if (method->trait == method_trait_t::constructor && method->param_count() == 3)
+                    constructor = method;
+            }
+
+            if (constructor == nullptr)
+                return attributes;
+
+            attributes_t * result = __XPool.new_obj<attributes_t>();
+            if (attributes != nullptr)
+            {
+                for (attribute_t * attribute : *attributes)
+                    result->push_back(attribute);
+            }
+
+            __add_default_attributes(result, type_name, string_t(), attribute_type, constructor, 0);
 
             return result;
         }

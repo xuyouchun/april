@@ -27,4 +27,4 @@ class TestDelegateAssembly:
 
         code, output = self._run('run', '--interpret', os.path.join(str(tmp_path), 'app.apl'))
         assert code == 0, output
-        assert output.split('\n')[:-1] == ['134', '139', '15', '19', '2', '5', '42', '15', '24'], output
+        assert output.split('\n')[:-1] == ['134', '139', '15', '19', '2', '5', '42', '12', '8', '3007', '15', '24'], output

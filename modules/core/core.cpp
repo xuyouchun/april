@@ -4222,7 +4222,7 @@ namespace X_ROOT_NS::modules::core {
             if (param != nullptr && atype.collection)
             {
                 param_type_t ptype = param->ptype == param_type_t::params? param_type_t::__default__ : param->ptype;
-                if (ptype != atype.ptype)
+                if (ptype != (atype.ptype == param_type_t::params? param_type_t::__default__ : atype.ptype))
                     return __member_compare_t::not_match;
 
                 return __can_be_collection_target(param->get_type())? __member_compare_t::match : __member_compare_t::not_match;
@@ -4235,7 +4235,8 @@ namespace X_ROOT_NS::modules::core {
             param_type_t ptype = param->ptype == param_type_t::params?
                                             param_type_t::__default__ : param->ptype;
 
-            if (ptype != atype.ptype)
+            // The argument that is the one of a params of a delegate type (Delegate<Int32, params Int32[]>) is the array.
+            if (ptype != (atype.ptype == param_type_t::params? param_type_t::__default__ : atype.ptype))
                 return __member_compare_t::not_match;
 
             // A type that is undefined has been reported.
@@ -7067,6 +7068,21 @@ namespace X_ROOT_NS::modules::core {
         return args[index];
     }
 
+    // The keyword of an argument of a delegate type: Delegate<Void, ref Int32, out String, params Int32[]>.
+    static const char_t * __arg_modifier_text(const generic_type_t * type, size_t index)
+    {
+        if (type->template_ != __XPool.get_delegate_type() && type->template_ != __XPool.get_multicast_delegate_type())
+            return _T("");
+
+        switch (type->args[index].atype())
+        {
+            case generic_arg_type_t::ref:    return _T("ref ");
+            case generic_arg_type_t::out:    return _T("out ");
+            case generic_arg_type_t::params: return _T("params ");
+            default:                         return _T("");
+        }
+    }
+
     // Returns a prototype name.
     string_t generic_type_t::to_prototype() const
     {
@@ -7088,6 +7104,7 @@ namespace X_ROOT_NS::modules::core {
 
             // An argument that is not known (the type is not defined, an error is being written).
             type_t * arg_type = args[index];
+            ss << __arg_modifier_text(this, index);
             ss << (arg_type == nullptr? _T("?") : arg_type->to_prototype().c_str());
         }
 
@@ -7155,6 +7172,7 @@ namespace X_ROOT_NS::modules::core {
                     ss << _T(", ");
 
                 type_t * type = args[index];
+                ss << __arg_modifier_text(this, index);
                 if (type != nullptr)
                 {
                     ss << _str(type);
@@ -10592,6 +10610,19 @@ namespace X_ROOT_NS::modules::core {
     }
 
     // Returns type.
+    // A delegate that returns ref T (System.Ref<T>): the call is a T, that is a variable.
+    static type_t * __unwrap_ref_return(type_t * type)
+    {
+        if (type != nullptr && type->this_gtype() == gtype_t::generic)
+        {
+            generic_type_t * generic = (generic_type_t *)type;
+            if (generic->template_ == __XPool.get_tref_type() && generic->args.size() == 1)
+                return (type_t *)generic->args[0];
+        }
+
+        return type;
+    }
+
     type_t * function_expression_t::get_type() const
     {
         switch (get_ftype())
@@ -10612,7 +10643,7 @@ namespace X_ROOT_NS::modules::core {
 
             case __ftype_t::variable: {
                 type_t * type = get_variable()->get_type();
-                return get_delegate_return_type(type);
+                return __unwrap_ref_return(get_delegate_return_type(type));
             }
 
             default: {
@@ -10620,7 +10651,7 @@ namespace X_ROOT_NS::modules::core {
                 if (namex == nullptr || (type = namex->get_type()) == nullptr)
                     return nullptr;
 
-                return get_delegate_return_type(type);
+                return __unwrap_ref_return(get_delegate_return_type(type));
             }
         }
     }
