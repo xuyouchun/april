@@ -3391,6 +3391,13 @@ namespace X_ROOT_NS::modules::core {
         return __is_nullable_reference(type);
     }
 
+    // Returns whether the type is System.Delegate<..> (a struct that is null when it has no method).
+    bool is_delegate_value(type_t * type)
+    {
+        return type != nullptr && type->this_gtype() == gtype_t::generic
+                    && ((generic_type_t *)type)->template_ == __XPool.get_delegate_type();
+    }
+
     // Returns whether the type is an inline array: an instance of System.InlineArray<T, N>.
     bool is_inline_array(type_t * type, uint32_t * out_length, type_t ** out_element)
     {
@@ -3533,7 +3540,7 @@ namespace X_ROOT_NS::modules::core {
         // null is converted to the types that can be null: not to numbers, bools, chars, enums
         // and structs (T? takes it, see above); nothing is converted to the type of null.
         if (from->this_gtype() == gtype_t::null)
-            return __is_nullable_reference(to);
+            return __is_nullable_reference(to) || is_delegate_value(to);
 
         if (to->this_gtype() == gtype_t::null)
             return false;
@@ -3810,7 +3817,10 @@ namespace X_ROOT_NS::modules::core {
                 type_t * real = __to_real_type(last->get_type(), atypes->at(atype_count - 1).type, &rr);
 
                 normal_form = real != nullptr && rr != __member_compare_t::auto_determined_failed
-                                && is_type_compatible(atypes->at(atype_count - 1).type, real);
+                                && (is_type_compatible(atypes->at(atype_count - 1).type, real)
+                                    // params ReadOnlySpan<T>: an array is converted to the span.
+                                    || (last->get_type()->this_gtype() == gtype_t::generic
+                                        && find_user_conversion(atypes->at(atype_count - 1).type, real, false, false) != nullptr));
 
                 __generic_param_map = saved_map;
                 __packs = saved_packs;
@@ -3824,13 +3834,19 @@ namespace X_ROOT_NS::modules::core {
             {
                 // The expanded form: each argument is an element.
                 type_t * array_type = last->get_type();
-                if (array_type->this_gtype() != gtype_t::array)
+                type_t * element_type;
+
+                if (array_type->this_gtype() == gtype_t::array)
+                    element_type = ((array_type_t *)array_type)->element_type;
+                else if (array_type->this_gtype() == gtype_t::generic && ((generic_type_t *)array_type)->args.size() == 1)
+                    element_type = ((generic_type_t *)array_type)->args[0];        // params ReadOnlySpan<T>, List<T>, IEnumerable<T>
+                else
                     return __member_compare_t::not_match;
 
                 // The element may be a generic param (params T[] items): the first argument tells
                 // its type, the others must be compatible with it.
-                type_t * element_type = ((array_type_t *)array_type)->element_type;
                 bool inferred = false;
+                bool all_exact = true;
 
                 for (size_t index = fixed_count; index < atype_count; index++)
                 {
@@ -3847,7 +3863,14 @@ namespace X_ROOT_NS::modules::core {
 
                     if (rr == __member_compare_t::auto_determined)
                         inferred = true;
+
+                    // params List<T>[] of List<Int32> arguments: the generic one takes them as they are.
+                    if (type != real)
+                        all_exact = false;
                 }
+
+                if (all_exact && atype_count > fixed_count && has_generic_params(element_type))
+                    inferred = true;
 
                 // An expanded form is worse than a method that takes the arguments as they are.
                 r = inferred? __member_compare_t::auto_determined : __member_compare_t::match;
@@ -3976,7 +3999,13 @@ namespace X_ROOT_NS::modules::core {
             }
 
             size_t count = al::size_of(atypes);
-            if (count != al::size_of(__params))
+            size_t param_count = al::size_of(__params);
+
+            // The items of the last params (WhenAll<T>(params Task<T>[] tasks) of two Task<Int32>) take their elements as they are.
+            param_t * last = param_count > 0? __params->at(param_count - 1) : nullptr;
+            bool variadic = last != nullptr && last->ptype == param_type_t::params;
+
+            if (count != param_count && !(variadic && count + 1 >= param_count))
                 return false;
 
             auto saved_map = __generic_param_map;
@@ -3985,14 +4014,32 @@ namespace X_ROOT_NS::modules::core {
 
             for (size_t index = 0; index < count && exact; index++)
             {
-                param_t * param = __params->at(index);
+                param_t * param = __params->at(std::min(index, param_count - 1));
                 const atype_t & atype = atypes->at(index);
 
                 type_t * param_type = param->get_type();
-                if (param->ptype == param_type_t::params || param->ptype == param_type_t::extends
-                        || atype.type == nullptr || atype.lambda != nullptr || param_type == nullptr
-                        || __to_real_type(param_type, atype.type) != atype.type)
+                if (atype.type == nullptr || atype.lambda != nullptr || param_type == nullptr
+                        || param->ptype == param_type_t::extends)
+                {
                     exact = false;
+                    continue;
+                }
+
+                if (param->ptype != param_type_t::params)
+                {
+                    exact = __to_real_type(param_type, atype.type) == atype.type;
+                    continue;
+                }
+
+                // An array that is the argument of the params as it is, or one of the items.
+                type_t * element = nullptr;
+                if (param_type->this_gtype() == gtype_t::array)
+                    element = ((array_type_t *)param_type)->element_type;
+                else if (param_type->this_gtype() == gtype_t::generic && ((generic_type_t *)param_type)->args.size() == 1)
+                    element = ((generic_type_t *)param_type)->args[0];
+
+                bool normal = count == param_count && __to_real_type(param_type, atype.type) == atype.type;
+                exact = normal || (element != nullptr && __to_real_type(element, atype.type) == atype.type);
             }
 
             __generic_param_map = saved_map;

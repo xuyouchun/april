@@ -24,7 +24,7 @@ public class KeyNotFoundException : SystemException
 //
 // The keys are compared by the comparer that is given to the constructor, or by the default
 // equality of the type.
-public class Dictionary<TKey, TValue> : IDictionary<TKey, TValue>
+public class Dictionary<TKey, TValue> : IDictionary<TKey, TValue>, IEnumerable
 {
     // Creates a dictionary that compares its keys by the default equality of the type.
     public Dictionary() : this(EqualityComparer<TKey>.Default) { }
@@ -239,6 +239,8 @@ public class Dictionary<TKey, TValue> : IDictionary<TKey, TValue>
     }
 
     // Returns the enumerator of the items, that foreach uses.
+    IEnumerator IEnumerable.GetEnumerator() => new ObjectEnumerator<KeyValuePair<TKey, TValue>>(((IEnumerable<KeyValuePair<TKey, TValue>>)this).GetEnumerator());
+
     public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator()
         => new DictionaryEnumerator<TKey, TValue>(this);
 

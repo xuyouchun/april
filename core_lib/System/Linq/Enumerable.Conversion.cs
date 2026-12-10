@@ -12,6 +12,12 @@ using Collections;
 
 public static partial class Enumerable
 {
+    // An immutable list of the items.
+    public static ImmutableList<T> ToImmutableList<T>(this IEnumerable<T> source) => ImmutableList<T>.CreateRange(source);
+
+    // An immutable array of the items.
+    public static ImmutableArray<T> ToImmutableArray<T>(this IEnumerable<T> source) => ImmutableArray<T>.CreateRange(source);
+
     // A list of the items.
     public static List<T> ToList<T>(this IEnumerable<T> source)
     {

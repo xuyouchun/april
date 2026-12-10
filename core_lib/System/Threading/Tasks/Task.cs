@@ -174,7 +174,7 @@ public class Task
     }
 
     // Waits for the end of all the tasks.
-    public static Void WaitAll(Array<Task> tasks)
+    public static Void WaitAll(Task[] tasks)
     {
         List<Exception> errors = new List<Exception>();
 
@@ -196,7 +196,7 @@ public class Task
     }
 
     // Waits for the end of a task, returns its index.
-    public static Int32 WaitAny(Array<Task> tasks)
+    public static Int32 WaitAny(Task[] tasks)
     {
         Task any = WhenAny(tasks).Result;
 
@@ -315,7 +315,7 @@ public class Task
 
     // A task that ends when all the tasks have ended: ran to completion if they all did, faulted (with the exceptions of all) if
     // one did, canceled if one was.
-    public static Task WhenAll(Array<Task> tasks)
+    public static Task WhenAll(params Task[] tasks)
     {
         Task result = new Task(true);
         if (tasks.Length == 0)
@@ -337,7 +337,7 @@ public class Task
     }
 
     // The same for tasks that have a result: the result is the array of their results, in their order.
-    public static Task<Array<T>> WhenAll<T>(Array<Task<T>> tasks)
+    public static Task<Array<T>> WhenAll<T>(params Task<T>[] tasks)
     {
         Task<Array<T>> result = new Task<Array<T>>(true);
         if (tasks.Length == 0)
@@ -359,7 +359,7 @@ public class Task
     }
 
     // A task that ends when one of the tasks has ended, its result is that task.
-    public static Task<Task> WhenAny(Array<Task> tasks)
+    public static Task<Task> WhenAny(params Task[] tasks)
     {
         Task<Task> result = new Task<Task>(true);
 

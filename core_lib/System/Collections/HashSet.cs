@@ -10,7 +10,7 @@ namespace Collections;
 
 // A set of items that are different (by the equality comparer that is given to the constructor, or by the default equality of the
 // type). The order of the items is not the order that they were added in. Contains, Add and Remove take a constant time.
-public class HashSet<T> : ISet<T>
+public class HashSet<T> : ISet<T>, IEnumerable
 {
     public HashSet() : this(EqualityComparer<T>.Default)
     {
@@ -254,6 +254,8 @@ public class HashSet<T> : ISet<T>
     }
 
     // The enumerator of the items (of the items that the set has when it is called).
+    IEnumerator IEnumerable.GetEnumerator() => new ObjectEnumerator<T>(((IEnumerable<T>)this).GetEnumerator());
+
     public IEnumerator<T> GetEnumerator() => new ArrayEnumerator<T>(ToArray());
 
     private Int32 __find(T item)

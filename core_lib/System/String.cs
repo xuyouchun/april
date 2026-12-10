@@ -17,6 +17,9 @@ public partial class String
 
     public Int32 GetHashCode() => Internal.String_GetHashCode(this);
 
+    // The chars, for foreach (foreach (Char c in text)).
+    public Collections.IEnumerator<Char> GetEnumerator() => new CharEnumerator(this);
+
     public Int32 Length => Internal.String_GetLength(this);
 
     // The characters from the start to the end of the string.
@@ -488,3 +491,36 @@ public partial class String
     }
 
 };
+
+////////// ////////// ////////// ////////// //////////
+
+// Goes through the chars of a string.
+public class CharEnumerator : Collections.IEnumerator<Char>
+{
+    public CharEnumerator(String text)
+    {
+        __text = text;
+        __index = -1;
+    }
+
+    public Boolean MoveNext()
+    {
+        if (__index + 1 >= __text.Length)
+        {
+            __index = __text.Length;
+            return false;
+        }
+
+        __index++;
+        return true;
+    }
+
+    public Char Current => __text[__index];
+
+    public Void Reset() { __index = -1; }
+
+    public Void Dispose() { }
+
+    private String __text;
+    private Int32 __index;
+}

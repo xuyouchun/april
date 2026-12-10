@@ -92,3 +92,15 @@ Delegate<ref String, String[]> gs = (String[] a) => ref a[1];       // or { retu
 * `params`: the call of a delegate whose last argument is `params T[]` takes the arguments one by one or an array; `__compare_argument`
   (`core.cpp`) does not take the keyword `params` as a difference of the types of a lambda or a method that is converted.
 * Tests: `class/delegate_ref_params.cs`, `errors/delegate_ref_*.cs`, `errors/delegate_params_mismatch.cs`.
+
+## Operators, null and events
+
+* Every delegate (not only an `event`) has `+`, `-`, `+=`, `-=`, `==`, `!=`: `Delegate<..>` (core_lib/System/Delegate.cs) has the operators, a
+  combined delegate is a delegate whose object is a `MulticastDelegate` list and whose method is its `Invoke`. A delegate is null when it
+  has no method; `d = null`, `d == null` and `d?.Invoke(...)` work (`is_delegate_value`, `insert_user_conversion`, `__compile_null_conditional`).
+* The `add` / `remove` of an event that is written by hand use the same operators (`__handlers += value`).
+* `params ReadOnlySpan<T>` / `Span<T>` / `List<T>`: the arguments after the fixed ones are the items of a collection expression
+  (`convert_arguments`, `core.cpp __compare_in_order`); an array or a span of the type is the normal form. A generic one (`params ReadOnlySpan<T>`)
+  and a call without any item work. Tests: `class/delegate_operators.cs`, `class/params_span.cs`.
+* A generic method that returns the call of a delegate of its own `T` (`T Run<T>(Func<T> f) { return f(); }`) with a struct `T`: the call writes the
+  struct at the destination of the caller, as a call of a method does (`__is_generic_value_call`).

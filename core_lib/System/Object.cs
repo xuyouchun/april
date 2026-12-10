@@ -58,6 +58,58 @@ public abstract class Enum : ValueType, IStringable
         return text;
     }
 
+    // Whether all the bits of the flag are in the value.
+    public Boolean HasFlag(Enum flag)
+    {
+        Int64 bits = Internal.Enum_GetNumber(flag);
+        return (Internal.Enum_GetNumber(this) & bits) == bits;
+    }
+
+    // The values of the items of an enum, in the order of their declaration (boxes of the enum).
+    public static Object[] GetValues(Type enumType)
+    {
+        if (enumType == null || !enumType.IsEnum)
+            throw new ArgumentException("the type is not an enum");
+
+        Collections.List<Object> values = new Collections.List<Object>();
+        foreach (Field field in enumType.GetFields())
+        {
+            if (field.IsConst)
+                values.Add(field.GetValue(null));
+        }
+
+        return values.ToArray();
+    }
+
+    // The values of the items of the enum T.
+    public static T[] GetValues<T>()
+    {
+        Object[] values = GetValues(typeof(T));
+        T[] result = new T[values.Length];
+        for (Int32 k = 0; k < values.Length; k++)
+            result[k] = (T)values[k];
+
+        return result;
+    }
+
+    // The names of the items of an enum, in the order of their declaration.
+    public static String[] GetNames(Type enumType)
+    {
+        if (enumType == null || !enumType.IsEnum)
+            throw new ArgumentException("the type is not an enum");
+
+        Collections.List<String> names = new Collections.List<String>();
+        foreach (Field field in enumType.GetFields())
+        {
+            if (field.IsConst)
+                names.Add(field.Name);
+        }
+
+        return names.ToArray();
+    }
+
+    public static String[] GetNames<T>() => GetNames(typeof(T));
+
     private static String? __FlagsText(Type type, Int64 number)
     {
         Boolean flagged = false;

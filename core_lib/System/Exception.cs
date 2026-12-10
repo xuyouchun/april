@@ -32,6 +32,10 @@ public class Exception
     // Inner exception that caused this exception.
     public Exception? InnerException => __innerException;
 
+    // The frames of the calls where the exception was thrown. The runtime does not keep them yet: it is empty (it is never null,
+    // a program that prints it, or that looks at its length, works).
+    public String? StackTrace => "";
+
     // Exception message.
     private String? __message;
 

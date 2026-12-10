@@ -6691,6 +6691,9 @@ namespace X_ROOT_NS::modules::compile {
         // The params.
         string_t params_text, ctor_params, ctor_assigns, fields_text, args_text;
 
+        // The values of the params, that a new state object takes when the iterator is enumerated again.
+        string_t copy_args;
+
         // The items of a params generic param (T ... items): the state object keeps them as a tuple,
         // the method that does the work takes them again.
         string_t pack_param_text, pack_tuple_text;
@@ -6723,6 +6726,8 @@ namespace X_ROOT_NS::modules::compile {
                     params_text += pack_param_text;
                     args_text += _T("ITuple.Create(") + name_text + _T(" ...)");
 
+                    copy_args += (copy_args.empty()? string_t() : string_t(_T(", "))) + _T("this.@PACK@");
+
                     ctor_params += _T(", ") + pack_tuple_text + _T(" p_") + name_text;
                     ctor_assigns += _T(" this.@PACK@ = p_") + name_text + _T(";");
                     fields_text += string_t(_T(" public ")) + pack_tuple_text + _T(" @PACK@;");
@@ -6738,6 +6743,7 @@ namespace X_ROOT_NS::modules::compile {
 
                 params_text += type_text + _T(" ") + name_text;
                 args_text += name_text;
+                copy_args += (copy_args.empty()? string_t() : string_t(_T(", "))) + _T("this.") + name_text;
 
                 ctor_params += _T(", ") + type_text + _T(" p_") + name_text;
                 ctor_assigns += _T(" this.") + name_text + _T(" = p_") + name_text + _T(";");
@@ -6766,8 +6772,11 @@ namespace X_ROOT_NS::modules::compile {
             + _T(" ") + G + _T("public Void Dispose() { }")
             + _T(" ") + G + _T("public Void @FINISH@() { @STATE@ = -1; }")
             + _T(" ") + G + _T("public IEnumerator<") + element
-            + _T("> GetEnumerator() { return this; }")
+            + _T("> GetEnumerator() { if (!@TAKEN@) { @TAKEN@ = true; return this; } return new @FRESH@; }")
             + _T(" }");
+
+        // The first enumeration is done by the object itself; the next ones get a new object that starts again.
+        string_t fresh_text;
 
         string_t state_text, methods_text;
 
@@ -6792,7 +6801,11 @@ namespace X_ROOT_NS::modules::compile {
             string_t owner_call = is_static? host_text : string_t(_T("@HOST@"));
 
             // The state class, it calls the method that does the work.
+            fresh_text = state_name + generic_text + _T("(") + (is_static? string_t() : string_t(_T("this.@HOST@")))
+                + (is_static || copy_args.empty()? string_t() : string_t(_T(", "))) + copy_args + _T(")");
+
             state_text = state_head
+                + _T(" ") + G + _T("public Boolean @TAKEN@;")
                 + _T(" ") + G + _T("public Int32 @STATE@; ") + G + _T("public ") + element
                 + _T(" @CURRENT@;") + owner_field + fields_text
                 + _T(" ") + G + _T("public ") + state_name + _T("(") + owner_param
@@ -6826,7 +6839,10 @@ namespace X_ROOT_NS::modules::compile {
         else
         {
             // The state class.
+            fresh_text = state_name + _T("(this.@DELEGATE@") + (copy_args.empty()? string_t() : _T(", ") + copy_args) + _T(")");
+
             state_text = state_head
+                + _T(" ") + G + _T("public Boolean @TAKEN@;")
                 + _T(" ") + G + _T("public Int32 @STATE@; ") + G + _T("public ") + element
                 + _T(" @CURRENT@;")
                 + _T(" ") + G + _T("public Delegate<Boolean, Object> @DELEGATE@;") + fields_text
@@ -6857,8 +6873,12 @@ namespace X_ROOT_NS::modules::compile {
         string_t host_field = __generated_name(_T("host"), string_t(), state_name);
         string_t pack_field = __generated_name(_T("pack"), string_t(), state_name);
 
+        string_t taken_field = __generated_name(_T("taken"), string_t(), state_name);
+
         for (string_t * text : { &state_text, &methods_text })
         {
+            __replace_marks(*text, _T("@FRESH@"), fresh_text);
+            __replace_marks(*text, _T("@TAKEN@"), taken_field);
             __replace_marks(*text, _T("@STATE@"), state_field);
             __replace_marks(*text, _T("@CURRENT@"), current_field);
             __replace_marks(*text, _T("@DELEGATE@"), delegate_field);

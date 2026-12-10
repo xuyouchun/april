@@ -36,7 +36,7 @@ internal sealed class DelayState
 // The state of Task.WhenAll.
 internal sealed class WhenAllState
 {
-    internal Array<Task> Tasks;
+    internal Task[] Tasks;
     internal Int32 Remaining;
     internal Task Result;
 
@@ -78,7 +78,7 @@ internal sealed class WhenAllState
 // The state of Task.WhenAll<T>: the results of the tasks, in their order.
 internal sealed class WhenAllState<T>
 {
-    internal Array<Task<T>> Tasks;
+    internal Task<T>[] Tasks;
     internal Int32 Remaining;
     internal Task<Array<T>> Result;
 
@@ -125,7 +125,7 @@ internal sealed class WhenAllState<T>
 // The state of Task.WhenAny.
 internal sealed class WhenAnyState
 {
-    internal Array<Task> Tasks;
+    internal Task[] Tasks;
     internal Task<Task> Result;
 
     internal Void Done()

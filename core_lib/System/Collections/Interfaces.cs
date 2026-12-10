@@ -12,6 +12,38 @@
 
 namespace Collections;
 
+// Goes through the items of a collection, as objects (the one of .NET that is not generic). The collections of the library
+// implement it; the values are the boxes of the items.
+public interface IEnumerator
+{
+    Boolean MoveNext();
+
+    Object Current { get; }
+
+    Void Reset();
+}
+
+// A collection that foreach goes through, with objects as items. A collection is an IEnumerable<T> first: the collections of
+// the library are also this one.
+public interface IEnumerable
+{
+    IEnumerator GetEnumerator();
+}
+
+// Makes an IEnumerator of an IEnumerator<T>.
+public class ObjectEnumerator<T> : IEnumerator
+{
+    public ObjectEnumerator(IEnumerator<T> source) { __source = source; }
+
+    public Boolean MoveNext() => __source.MoveNext();
+
+    public Object Current => (Object)__source.Current;
+
+    public Void Reset() { __source.Reset(); }
+
+    private IEnumerator<T> __source;
+}
+
 // Goes through the items of a collection.
 public interface IEnumerator<out T> : IDisposable
 {

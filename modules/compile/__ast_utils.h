@@ -129,7 +129,8 @@ namespace X_ROOT_NS::modules::compile {
     // Converts the arguments of a call to the types of the params; a tuple literal is made for the
     // type of the param.
     void convert_arguments(ast_context_t & cctx, ast_walk_context_t & wctx,
-                                        arguments_t * arguments, method_base_t * method);
+                                        arguments_t * arguments, method_base_t * method,
+                                        expression_t * call = nullptr);
 
     // The tuple literal is made for the type: an ITuple is made in the heap, a Tuple is a struct.
     void retarget_tuple(ast_context_t & cctx, ast_walk_context_t & wctx,

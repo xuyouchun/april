@@ -22,3 +22,6 @@ public typedef Comparison<T> = Delegate<Int32, T, T>;
 
 // A delegate that tells whether a value is accepted.
 public typedef Predicate<T> = Delegate<Boolean, T>;
+
+// The pointer-sized integer of .NET: a Ptr.
+public typedef IntPtr = Ptr;

@@ -2829,6 +2829,9 @@ namespace X_ROOT_NS::modules::core {
     // Returns whether a value of the type can be null: a reference (a string, an array too).
     bool can_be_null(type_t * type);
 
+    // Returns whether the type is System.Delegate<..>: a struct that has a null (no method), written null in the code.
+    bool is_delegate_value(type_t * type);
+
     // Set when a source has a directive #nullable, the null states of the methods are analyzed.
     extern bool nullable_directive_seen;
 

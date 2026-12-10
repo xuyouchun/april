@@ -70,6 +70,17 @@ public struct Tuple<TItems ...> : ITuple<TItems ...>, IStringable
         return true;
     }
 
+    // t1 == t2: the items are equal, one by one.
+    public static Boolean operator ==(Tuple<TItems ...> left, Tuple<TItems ...> right)
+    {
+        return left.Equals(right);
+    }
+
+    public static Boolean operator !=(Tuple<TItems ...> left, Tuple<TItems ...> right)
+    {
+        return !left.Equals(right);
+    }
+
     // The hash code is made of the items.
     public Int32 GetHashCode()
     {
@@ -100,3 +111,6 @@ public struct Tuple<TItems ...> : ITuple<TItems ...>, IStringable
         return text + ")";
     }
 }
+
+// The tuples of .NET (ValueTuple<Int32, String>) are the Tuple structs.
+public typedef ValueTuple<TItems ...> = Tuple<TItems ...>;

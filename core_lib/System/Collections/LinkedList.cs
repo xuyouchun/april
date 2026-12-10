@@ -42,7 +42,7 @@ public class LinkedListNode<T>
 
 // A list of items that are added and removed at any place in a constant time (when the node is known); an item is found by
 // walking the list. It is a ring inside, the first node is after the last one.
-public class LinkedList<T> : IReadOnlyCollection<T>
+public class LinkedList<T> : IReadOnlyCollection<T>, IEnumerable
 {
     public LinkedList()
     {
@@ -222,6 +222,8 @@ public class LinkedList<T> : IReadOnlyCollection<T>
 
         return array;
     }
+
+    IEnumerator IEnumerable.GetEnumerator() => new ObjectEnumerator<T>(((IEnumerable<T>)this).GetEnumerator());
 
     public IEnumerator<T> GetEnumerator() => new ArrayEnumerator<T>(ToArray());
 

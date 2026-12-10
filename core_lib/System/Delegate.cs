@@ -42,6 +42,50 @@ public struct Delegate<out TReturn, in TArgs ...>
         return Utilities.ObjectUtility.ReferenceEquals(__instance, other.__instance)
             && Utilities.ObjectUtility.ReferenceEquals(__method, other.__method);
     }
+
+    /// <summary>Gets the object that the method is called on, null for a static method; the list of a delegate that has many.</summary>
+    public Object Target => __instance;
+
+    /// <summary>
+    /// Gets whether the delegate is null: it has no method (<c>Action a = null;</c>, <c>default</c>). The compiler uses it for
+    /// <c>a?.Invoke()</c>.
+    /// </summary>
+    public Boolean IsNull => __method == null;
+
+    /// <summary>
+    /// Makes a delegate that calls the two delegates one after another (<c>a + b</c>, <c>a += b</c>); a null delegate is
+    /// not a part of it. The delegates are not changed.
+    /// </summary>
+    public static Delegate<TReturn, TArgs ...> operator +(Delegate<TReturn, TArgs ...> left, Delegate<TReturn, TArgs ...> right)
+    {
+        if (left.__method == null)
+            return right;
+
+        if (right.__method == null)
+            return left;
+
+        return MulticastDelegate<TReturn, TArgs ...>.Combine(left, right);
+    }
+
+    /// <summary>
+    /// Makes a delegate that is the first one without the last delegate that is equal to the second one (<c>a - b</c>,
+    /// <c>a -= b</c>): the same delegate if it does not have it; null if it has no delegate after it.
+    /// </summary>
+    public static Delegate<TReturn, TArgs ...> operator -(Delegate<TReturn, TArgs ...> left, Delegate<TReturn, TArgs ...> right)
+    {
+        return MulticastDelegate<TReturn, TArgs ...>.Remove(left, right);
+    }
+
+    /// <summary>Gets whether two delegates call the same method of the same object (two null delegates are equal).</summary>
+    public static Boolean operator ==(Delegate<TReturn, TArgs ...> left, Delegate<TReturn, TArgs ...> right)
+    {
+        return left.Equals(right);
+    }
+
+    public static Boolean operator !=(Delegate<TReturn, TArgs ...> left, Delegate<TReturn, TArgs ...> right)
+    {
+        return !left.Equals(right);
+    }
 }
 
 /// <summary>
@@ -129,6 +173,61 @@ public sealed class MulticastDelegate<TReturn, TArgs ...>
             items[k - 1] = list.__delegates[k];
 
         return new Self(items);
+    }
+
+    // The delegates that a delegate calls: its list if it has many, or itself.
+    private static Delegate[] __Items(Delegate value)
+    {
+        Self list = value.Target as Self;
+        if (list != null)
+            return list.__delegates;
+
+        Delegate[] one = new Delegate[1];
+        one[0] = value;
+        return one;
+    }
+
+    // The delegate that calls the delegates of both, in order (neither is null).
+    internal static Delegate Combine(Delegate left, Delegate right)
+    {
+        Delegate[] first = __Items(left);
+        Delegate[] second = __Items(right);
+        Delegate[] items = new Delegate[first.Length + second.Length];
+
+        for (Int32 k = 0; k < first.Length; k++)
+            items[k] = first[k];
+
+        for (Int32 k = 0; k < second.Length; k++)
+            items[first.Length + k] = second[k];
+
+        Self list = new Self(items);
+        Delegate result = list.Invoke;
+        return result;
+    }
+
+    // The delegate that is the first without the last one that is equal to the second (null if nothing is left).
+    internal static Delegate Remove(Delegate left, Delegate right)
+    {
+        Delegate none = default(Delegate);
+        if (left.IsNull)
+            return none;
+
+        Self list = left.Target as Self;
+        if (list == null)
+            return left.Equals(right)? none : left;
+
+        Self rest = list - right;
+        if (rest == null)
+            return none;
+
+        if (Utilities.ObjectUtility.ReferenceEquals(rest, list))
+            return left;
+
+        if (rest.Count == 1)
+            return rest[0];
+
+        Delegate result = rest.Invoke;
+        return result;
     }
 
     /// <summary>

@@ -354,13 +354,13 @@ public static class Par
         return task.Result;
     }
 
-    public static Void JoinAll(Array<Task> tasks)
+    public static Void JoinAll(Task[] tasks)
     {
         Task.WaitAll(tasks);
     }
 
     // The index of the first task that ended.
-    public static Int32 JoinAny(Array<Task> tasks)
+    public static Int32 JoinAny(Task[] tasks)
     {
         return Task.WaitAny(tasks);
     }

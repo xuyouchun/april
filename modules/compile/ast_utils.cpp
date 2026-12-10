@@ -3362,7 +3362,7 @@ namespace X_ROOT_NS::modules::compile {
             if (exp->null_conditional)
             {
                 type_t * type1 = exp1->get_type();
-                if (type1 != nullptr && !can_be_null(type1))
+                if (type1 != nullptr && !can_be_null(type1) && !is_delegate_value(type1))
                 {
                     ast_log(__cctx, exp, __c_t::null_conditional_wrong_type, type1->to_prototype());
                     return;
@@ -3543,14 +3543,19 @@ namespace X_ROOT_NS::modules::compile {
 
             // null types only support equal or not_equal operators. (The operators of strings
             // take null, as a null string.)
-            if (exists_null && !exists_string
+            // (A delegate is null when it has no method: d == null is the operator == of the delegate, with the null delegate.)
+            bool exists_delegate = false;
+            for (atype_t atype : atypes)
+                exists_delegate = exists_delegate || is_delegate_value(atype.type);
+
+            if (exists_null && !exists_string && !exists_delegate
                     && (op == operator_t::equal || op == operator_t::not_equal))
             {
                 // A struct (a delegate, a tuple) is never null: x == null is an error, Delegate<..>? is the type that can be.
                 for (atype_t atype : atypes)
                 {
                     if (atype.type != nullptr && !is_null(atype.type) && is_custom_struct(atype.type)
-                            && get_nullable_underlying(atype.type) == nullptr)
+                            && get_nullable_underlying(atype.type) == nullptr && !is_delegate_value(atype.type))
                     {
                         string_t types = al::join_str(atypes.begin(), atypes.end(), _T(", "));
                         ast_log(__cctx, exp, __c_t::operator_overload_not_defined, op_property->op, types);
@@ -4128,10 +4133,37 @@ namespace X_ROOT_NS::modules::compile {
             if (exp == nullptr)
                 return nullptr;
 
+            // A lambda: the names of the value that it returns are the first argument of its delegate type.
+            if (auto * lambda = dynamic_cast<lambda_ast_node_t *>(exp))
+                return __lambda_names(lambda);
+
             switch (exp->this_family())
             {
-                case expression_family_t::name:
                 case expression_family_t::function:
+                    return __function_result_names((function_expression_t *)exp);
+
+                // A tuple that is written with names, (Id: 1, Name: x): its names, and those of its items.
+                case expression_family_t::tuple: {
+                    tuple_expression_t * tuple = (tuple_expression_t *)exp;
+                    type_t * type = tuple->get_type();
+                    if (type == nullptr)
+                        return nullptr;
+
+                    type_name_t * tuple_names = __new_obj<type_name_t>(type);
+                    tuple_names->item_names = tuple->item_names;
+                    tuple_names->args_known = true;
+
+                    for (size_t k = 0; k < tuple->expression_count(); k++)
+                        tuple_names->arg_type_names.push_back(names_of(tuple->expression_at(k)));
+
+                    return tuple_names->has_item_names()? tuple_names : nullptr;
+                }
+
+                // (a.Select(f)): the names of the only expression.
+                case expression_family_t::expressions:
+                    return exp->expression_count() == 1? names_of(exp->expression_at(0)) : nullptr;
+
+                case expression_family_t::name:
                 case expression_family_t::type_cast:
                     return __declared_type_name(exp);
 
@@ -4159,7 +4191,9 @@ namespace X_ROOT_NS::modules::compile {
                         }
                     }
 
-                    return __substitute_names(__declared_type_name(exp2), owner, owner_type);
+                    type_name_t * declared = exp2->this_family() == expression_family_t::function?
+                                    __function_result_names((function_expression_t *)exp2) : __declared_type_name(exp2);
+                    return __substitute_names(declared, owner, owner_type);
                 }
 
                 // An anonymous type: it has the names of its members.
@@ -4189,6 +4223,258 @@ namespace X_ROOT_NS::modules::compile {
                         return owner->arg_name_at(0);
 
                     return nullptr;
+                }
+
+                default:
+                    return nullptr;
+            }
+        }
+
+        // The type name of the delegate that a lambda is, that has the names of the value that it returns (an expression, or a return).
+        type_name_t * __lambda_names(lambda_ast_node_t * lambda)
+        {
+            method_t * method = lambda->function_method();
+            if (method == nullptr)
+                return nullptr;
+
+            expression_t * result = method->lambda_expression;
+            if (result == nullptr && method->body != nullptr)
+            {
+                for (statement_t * statement : method->body->statements)
+                {
+                    if (auto * ret = dynamic_cast<return_statement_t *>(statement); ret != nullptr && ret->expression != nullptr)
+                    {
+                        result = ret->expression;
+                        break;
+                    }
+                }
+            }
+
+            type_name_t * returned = names_of(result);
+            type_t * type = ((expression_t *)lambda)->get_type();
+            if (returned == nullptr || type == nullptr)
+                return nullptr;
+
+            type_name_t * delegate_names = __new_obj<type_name_t>(type);
+            delegate_names->arg_type_names.push_back(returned);
+            delegate_names->args_known = true;
+            return delegate_names;
+        }
+
+        // The params of a generic method or type that a type has (IEnumerable<T>, Func<T, R>) get the names that the argument has.
+        void __bind_names(type_t * param_type, type_name_t * names, std::map<type_t *, type_name_t *> & bound, int depth)
+        {
+            if (param_type == nullptr || names == nullptr || depth > 8)
+                return;
+
+            if (is_generic_param(param_type))
+            {
+                if (bound.find(param_type) == bound.end())
+                    bound[param_type] = names;
+
+                return;
+            }
+
+            if (param_type->this_gtype() == gtype_t::array)
+            {
+                __bind_names(((array_type_t *)param_type)->element_type, names->arg_name_at(0), bound, depth + 1);
+                return;
+            }
+
+            if (param_type->this_gtype() != gtype_t::generic)
+                return;
+
+            generic_type_t * generic = (generic_type_t *)param_type;
+            for (size_t k = 0; k < generic->argument_count(); k++)
+                __bind_names(generic->type_at(k), names->arg_name_at(k), bound, depth + 1);
+        }
+
+        // The type name that has the names of the params that are bound, in the arguments of a type: IEnumerable<TResult> where TResult has them.
+        type_name_t * __bound_names_of_type(type_t * type, const std::map<type_t *, type_name_t *> & bound, int depth)
+        {
+            if (type == nullptr || depth > 8)
+                return nullptr;
+
+            if (auto it = bound.find(type); it != bound.end())
+                return it->second;
+
+            std::vector<type_name_t *> args;
+
+            if (type->this_gtype() == gtype_t::array)
+                args.push_back(__bound_names_of_type(((array_type_t *)type)->element_type, bound, depth + 1));
+            else if (type->this_gtype() == gtype_t::generic)
+            {
+                generic_type_t * generic = (generic_type_t *)type;
+                for (size_t k = 0; k < generic->argument_count(); k++)
+                    args.push_back(__bound_names_of_type(generic->type_at(k), bound, depth + 1));
+            }
+            else
+                return nullptr;
+
+            bool any = false;
+            for (type_name_t * arg : args)
+                any = any || arg != nullptr;
+
+            if (!any)
+                return nullptr;
+
+            type_name_t * result = __new_obj<type_name_t>(type);
+            result->arg_type_names = args;
+            result->args_known = true;
+            return result;
+        }
+
+        // The params of a lambda that is an argument of a generic method (Where(x => x.Id > 1)) have the names of the items of the
+        // tuple that the type of the param is: the generic params of the method get them from the arguments that are not lambdas.
+        // The names that the generic params of a method get from the arguments that are not lambdas.
+        void __bound_names_of_arguments(method_t * raw, arguments_t * arguments, std::map<type_t *, type_name_t *> & bound)
+        {
+            if (raw->params == nullptr || arguments == nullptr)
+                return;
+
+            size_t count = std::min((size_t)arguments->size(), (size_t)raw->params->size());
+
+            for (size_t k = 0; k < count; k++)
+            {
+                expression_t * argument = arguments->at(k)->expression;
+                type_t * param_type = (*raw->params)[k]->get_type();
+
+                if (param_type != nullptr && has_generic_params(param_type) && get_lambda_method(argument) == nullptr)
+                    __bind_names(param_type, names_of(argument), bound, 0);
+            }
+        }
+
+        void __name_lambda_params(method_t * raw, arguments_t * arguments)
+        {
+            if (raw->params == nullptr)
+                return;
+
+            std::map<type_t *, type_name_t *> bound;
+            size_t count = std::min((size_t)arguments->size(), (size_t)raw->params->size());
+
+            __bound_names_of_arguments(raw, arguments, bound);
+            if (bound.empty())
+                return;
+
+            for (size_t k = 0; k < count; k++)
+            {
+                method_t * lambda = get_lambda_method(arguments->at(k)->expression);
+                type_t * param_type = (*raw->params)[k]->get_type();
+
+                if (lambda == nullptr || lambda->params == nullptr || param_type == nullptr
+                        || param_type->this_gtype() != gtype_t::generic)
+                    continue;
+
+                generic_type_t * delegate_type = (generic_type_t *)param_type;
+                if (delegate_type->template_ != __XPool.get_delegate_type()
+                        || delegate_type->args.size() != lambda->params->size() + 1)
+                    continue;
+
+                for (size_t i = 0; i < lambda->params->size(); i++)
+                {
+                    param_t * param = (*lambda->params)[i];
+                    if (param->type_name == nullptr || !lambda->lambda_implicit)
+                        continue;
+
+                    type_name_t * names = __bound_names_of_type(delegate_type->type_at(i + 1), bound, 0);
+                    if (names != nullptr)
+                        param->type_name->take_item_names(names);
+                }
+            }
+        }
+
+        // The type name where the params that are bound are replaced by their names.
+        type_name_t * __substitute_bound(type_name_t * declared, const std::map<type_t *, type_name_t *> & bound, int depth = 0)
+        {
+            if (declared == nullptr || depth > 8)
+                return declared;
+
+            if (auto it = bound.find(declared->type); it != bound.end())
+                return it->second;
+
+            size_t count = declared->arg_name_count();
+            if (count == 0)
+                return declared;
+
+            std::vector<type_name_t *> args;
+            bool changed = false;
+
+            for (size_t k = 0; k < count; k++)
+            {
+                type_name_t * arg = declared->arg_name_at(k);
+                type_name_t * substituted = __substitute_bound(arg, bound, depth + 1);
+
+                changed = changed || substituted != arg;
+                args.push_back(substituted);
+            }
+
+            if (!changed)
+                return declared;
+
+            type_name_t * result = __new_obj<type_name_t>(declared->type);
+            result->item_names = declared->item_names;
+            result->item_defaults = declared->item_defaults;
+            result->nullable = declared->nullable;
+            result->arg_type_names = args;
+            result->args_known = true;
+            return result;
+        }
+
+        // The names of the type that a call returns: a method whose generic params (T of Select<T, R>) are the arguments of the call
+        // that are tuples or anonymous types, a delegate that returns one.
+        type_name_t * __function_result_names(function_expression_t * call)
+        {
+            switch (call->get_ftype())
+            {
+                case function_expression_type_t::method: {
+                    method_base_t * base = call->get_method();
+                    method_t * method = dynamic_cast<method_t *>(base);
+
+                    // The call of a generic method: the method that has the generic params is the template.
+                    if (method == nullptr)
+                    {
+                        if (auto * generic = dynamic_cast<generic_method_t *>(base))
+                            method = generic->template_;
+                    }
+
+                    if (method == nullptr)
+                        return nullptr;
+
+                    method_t * raw = method;
+                    if (auto * impl = dynamic_cast<impl_method_t *>(method); impl != nullptr && impl->raw != nullptr)
+                        raw = impl->raw;
+
+                    type_name_t * declared = raw->type_name;
+                    arguments_t * arguments = call->arguments();
+                    if (declared == nullptr || arguments == nullptr || raw->params == nullptr)
+                        return declared;
+
+                    std::map<type_t *, type_name_t *> bound;
+                    size_t count = std::min((size_t)arguments->size(), (size_t)raw->params->size());
+
+                    for (size_t k = 0; k < count; k++)
+                    {
+                        type_t * param_type = (*raw->params)[k]->get_type();
+                        if (param_type == nullptr || !has_generic_params(param_type))
+                            continue;
+
+                        __bind_names(param_type, names_of(arguments->at(k)->expression), bound, 0);
+                    }
+
+                    if (bound.empty())
+                        return declared;
+
+                    if (declared->arg_name_count() > 0)
+                        return __substitute_bound(declared, bound);
+
+                    // The type name has no names of its arguments: they are made from the arguments of its type (IEnumerable<TResult>).
+                    type_name_t * made = __bound_names_of_type(declared->type, bound, 0);
+                    return made != nullptr? made : declared;
+                }
+
+                case function_expression_type_t::variable: {
+                    type_name_t * delegate_names = __declared_type_name_of(call->get_variable());
+                    return delegate_names != nullptr? delegate_names->arg_name_at(0) : nullptr;
                 }
 
                 default:
@@ -5295,6 +5581,10 @@ namespace X_ROOT_NS::modules::compile {
             if (arguments == nullptr)
                 return false;
 
+            // The names of the tuples (anonymous types) that the arguments that are not lambdas have: the params of the lambdas have them.
+            std::map<type_t *, type_name_t *> bound_names;
+            __bound_names_of_arguments(method, arguments, bound_names);
+
             for (size_t index = 0, count = std::min((size_t)arguments->size(),
                                         (size_t)method->param_count()); index < count; index++)
             {
@@ -5347,6 +5637,13 @@ namespace X_ROOT_NS::modules::compile {
                         return false;
 
                     lambda_param->type_name->type = arg_type;
+
+                    if (k < fixed_count && !bound_names.empty())
+                    {
+                        type_name_t * names = __bound_names_of_type((type_t *)delegate_type->args[k + 1], bound_names, 0);
+                        if (names != nullptr)
+                            lambda_param->type_name->take_item_names(names);
+                    }
                 }
 
                 // The return type of the lambda is the type of its body.
@@ -5895,6 +6192,10 @@ namespace X_ROOT_NS::modules::compile {
                                             generic_method->param_type_at(index).type());
                     }
                 }
+
+                // The params of the lambdas have the names of the tuples (anonymous types) that the other arguments have.
+                if (arguments != nullptr)
+                    __name_lambda_params(method, arguments);
             }
 
             // The items of a params generic parameter that are given to a parameter that takes
@@ -5920,8 +6221,24 @@ namespace X_ROOT_NS::modules::compile {
                 }
             }
 
+            // A call without arguments of a method that takes params ReadOnlySpan<T>: the collection is empty.
+            if (arguments == nullptr && function_exp->get_method() != nullptr)
+            {
+                method_base_t * chosen = function_exp->get_method();
+                size_t chosen_count = chosen->param_count();
+                param_t * chosen_last = chosen_count == 1? chosen->param_object_at(0) : nullptr;
+                type_t * chosen_type = chosen_last != nullptr? chosen->param_type_at(0).type() : nullptr;
+
+                if (chosen_last != nullptr && chosen_last->ptype == param_type_t::params && chosen_type != nullptr
+                        && chosen_type->this_gtype() == gtype_t::generic)
+                {
+                    arguments = __new_obj<arguments_t>();
+                    function_exp->set_arguments(arguments);
+                }
+            }
+
             // The arguments that an implicit operator converts to the types of the params.
-            convert_arguments(__cctx, __wctx, arguments, function_exp->get_method());
+            convert_arguments(__cctx, __wctx, arguments, function_exp->get_method(), function_exp);
 
             // out var value: the type is that of the param.
             if (arguments != nullptr)
@@ -6139,6 +6456,14 @@ namespace X_ROOT_NS::modules::compile {
         if (from != nullptr && is_null(from) && can_be_null(to))
             return expression;
 
+        // null is the delegate that has no method: Action a = null;
+        if (from != nullptr && is_null(from) && is_delegate_value(to))
+        {
+            auto * zero = __XPool.new_obj<system_expression_t<default_value_expression_t>>(__XPool.to_type_name(to));
+            zero->parent = expression->parent;
+            return zero;
+        }
+
         if (from == nullptr || is_type_compatible(from, to) || is_constant_compatible(expression, to)
                 || (find_user_conversion(from, to, false, false) == nullptr && inline_array_conversion_kind(from, to) == 0))
         {
@@ -6159,12 +6484,67 @@ namespace X_ROOT_NS::modules::compile {
     // Converts the arguments of a call to the types of the params; a tuple literal is made for the
     // type of the param.
     void convert_arguments(ast_context_t & cctx, ast_walk_context_t & wctx,
-                                        arguments_t * arguments, method_base_t * method)
+                                        arguments_t * arguments, method_base_t * method, expression_t * call)
     {
         if (arguments == nullptr || method == nullptr)
             return;
 
         arrange_arguments(arguments, method);
+
+        // params ReadOnlySpan<T> items (a params that is not an array): the arguments after the fixed ones are the items of a
+        // collection expression, that is the argument of the param, as [a, b, c] is.
+        if (size_t param_count = method->param_count(); param_count > 0)
+        {
+            param_t * last = method->param_object_at(param_count - 1);
+            type_t * last_type = method->param_type_at(param_count - 1).type();
+
+            if (last != nullptr && last->ptype == param_type_t::params && last_type != nullptr
+                    && last_type->this_gtype() == gtype_t::generic && !has_generic_params(last_type))
+            {
+                bool normal = false;
+                if (arguments->size() == param_count)
+                {
+                    expression_t * only = arguments->at(param_count - 1)->expression;
+                    type_t * only_type = only != nullptr? only->get_type() : nullptr;
+
+                    normal = only != nullptr && ((only->this_family() == expression_family_t::tuple
+                                                    && ((tuple_expression_t *)only)->is_collection)
+                                                || (only_type != nullptr && (is_type_compatible(only_type, last_type)
+                                                    || find_user_conversion(only_type, last_type, false, false) != nullptr)));
+                }
+
+                if (!normal && arguments->size() >= param_count - 1)
+                {
+                    auto * items = __XPool.new_obj<system_expression_t<tuple_expression_t>>();
+                    items->is_collection = true;
+
+                    expression_t * parent = arguments->size() >= param_count? arguments->at(param_count - 1)->expression->parent : call;
+                    std::vector<argument_t *> all(arguments->begin(), arguments->end());
+                    arguments->eobjects.clear();
+
+                    for (size_t k = 0; k < all.size(); k++)
+                    {
+                        if (k < (size_t)param_count - 1)
+                        {
+                            arguments->push_back(all[k]);
+                            continue;
+                        }
+
+                        all[k]->expression->parent = items;
+                        items->append(all[k]->expression);
+                    }
+
+                    items->parent = parent;
+                    items->walked = true;       // the items are walked, the collection waits for the type of the param
+
+                    argument_t * argument = __XPool.new_obj<argument_t>();
+                    argument->expression = items;
+                    arguments->push_back(argument);
+
+                    retarget_tuple(cctx, wctx, items, last_type);
+                }
+            }
+        }
 
         for (size_t index = 0, count = std::min((size_t)arguments->size(), (size_t)method->param_count());
                                                                                     index < count; index++)

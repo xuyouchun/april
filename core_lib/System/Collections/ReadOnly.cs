@@ -39,7 +39,7 @@ public interface ISet<T> : IReadOnlySet<T>
 ////////// ////////// ////////// ////////// //////////
 
 // A list that cannot be changed through this object: it shows the items of the list that it is made of (it sees the changes of that list).
-public class ReadOnlyCollection<T> : IReadOnlyList<T>
+public class ReadOnlyCollection<T> : IReadOnlyList<T>, IEnumerable
 {
     public ReadOnlyCollection(IList<T> list)
     {
@@ -62,6 +62,8 @@ public class ReadOnlyCollection<T> : IReadOnlyList<T>
         __list.CopyTo(array, arrayIndex);
     }
 
+    IEnumerator IEnumerable.GetEnumerator() => new ObjectEnumerator<T>(((IEnumerable<T>)this).GetEnumerator());
+
     public IEnumerator<T> GetEnumerator() => __list.GetEnumerator();
 
     private IList<T> __list;
@@ -70,7 +72,7 @@ public class ReadOnlyCollection<T> : IReadOnlyList<T>
 ////////// ////////// ////////// ////////// //////////
 
 // A dictionary that cannot be changed through this object: it shows the keys and the values of the dictionary that it is made of.
-public class ReadOnlyDictionary<TKey, TValue> : IReadOnlyDictionary<TKey, TValue>
+public class ReadOnlyDictionary<TKey, TValue> : IReadOnlyDictionary<TKey, TValue>, IEnumerable
 {
     public ReadOnlyDictionary(IReadOnlyDictionary<TKey, TValue> dictionary)
     {
@@ -92,6 +94,8 @@ public class ReadOnlyDictionary<TKey, TValue> : IReadOnlyDictionary<TKey, TValue
 
     public IReadOnlyCollection<TValue> Values => __dictionary.Values;
 
+    IEnumerator IEnumerable.GetEnumerator() => new ObjectEnumerator<KeyValuePair<TKey, TValue>>(((IEnumerable<KeyValuePair<TKey, TValue>>)this).GetEnumerator());
+
     public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator() => __dictionary.GetEnumerator();
 
     private IReadOnlyDictionary<TKey, TValue> __dictionary;
@@ -100,7 +104,7 @@ public class ReadOnlyDictionary<TKey, TValue> : IReadOnlyDictionary<TKey, TValue
 ////////// ////////// ////////// ////////// //////////
 
 // An array that cannot be changed: the methods that change it give another array (the items are copied, so it is as slow as it is to copy them).
-public class ImmutableArray<T> : IReadOnlyList<T>
+public class ImmutableArray<T> : IReadOnlyList<T>, IEnumerable
 {
     private ImmutableArray(T[] items)
     {
@@ -238,6 +242,8 @@ public class ImmutableArray<T> : IReadOnlyList<T>
 
     // The items, they cannot be changed.
     public ReadOnlySpan<T> AsSpan() => new ReadOnlySpan<T>(__items);
+
+    IEnumerator IEnumerable.GetEnumerator() => new ObjectEnumerator<T>(((IEnumerable<T>)this).GetEnumerator());
 
     public IEnumerator<T> GetEnumerator() => new ArrayEnumerator<T>(__items);
 

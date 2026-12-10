@@ -51,3 +51,19 @@ The grammar (`modules/lang_collections/text.src`): `$col_list: [ ... ] ;`, an al
 - `foreach (var x in [1, 2])`, `[1, 2].Length`: no type, an error.
 
 Tests: `test/unittest/class/collections_initializers.cs`, `collections_expressions.cs`, `errors/collections_target_invalid.cs`, `errors/collections_untyped.cs`.
+
+## Library notes (round 5)
+
+* `foreach` over a `String` (`String.GetEnumerator()` gives a `CharEnumerator`).
+* The non-generic `IEnumerable` / `IEnumerator` exist (items are objects). They are not bases of `IEnumerable<T>` (there are no default interface
+  members): the collections of the library (List, Array<T>, Dictionary, HashSet, Queue, Stack, LinkedList, PriorityQueue, Sorted*, ReadOnly*, ImmutableArray/List,
+  BitArray, Concurrent*) implement both with an explicit `IEnumerable.GetEnumerator()` that wraps the generic one in `ObjectEnumerator<T>`. Write the explicit
+  member BEFORE the public `GetEnumerator()`: `foreach` takes the last method of that name.
+* `ImmutableList<T>` (Collections/ImmutableList.cs), `ToImmutableList()`, `ToImmutableArray()`.
+* PLINQ: `AsParallel()` gives a `ParallelQuery<T>` (Linq/ParallelEnumerable.cs, built on `LoomQuery<T>`): Select, Where, SelectMany, Take, Skip, Distinct,
+  OrderBy, ForAll, Any, All, Count, Sum, Min, Max, Aggregate, ToArray, ToList, AsSequential. It is not an `IEnumerable<T>` (the LINQ operators would be ambiguous), it has
+  `GetEnumerator()` for foreach.
+* `Enum.GetValues(Type)`, `GetValues<T>()`, `GetNames`, `HasFlag`; `ValueTuple<..>` is a typedef of `Tuple<..>`, `IntPtr` of `Ptr` (`Ptr.Zero`).
+* `Exception.StackTrace` exists but is empty: the runtime keeps no frames yet.
+* A lazy query (`Select`, `Where` ... an iterator method) can be enumerated again: `GetEnumerator()` of the state object gives itself the first time and a
+  new object that starts again the next times (`ast.cpp`, the iterator lowering).

@@ -12,7 +12,7 @@ namespace Collections.Concurrent;
 
 // The factories that GetOrAdd and AddOrUpdate take run out of the lock, so they can use the dictionary; when another thread
 // added the key meanwhile, its value is the one that is kept.
-public class ConcurrentDictionary<TKey, TValue> : IEnumerable<KeyValuePair<TKey, TValue>>
+public class ConcurrentDictionary<TKey, TValue> : IEnumerable<KeyValuePair<TKey, TValue>>, Collections.IEnumerable
 {
     private Dictionary<TKey, TValue> __items = new Dictionary<TKey, TValue>();
 
@@ -208,6 +208,8 @@ public class ConcurrentDictionary<TKey, TValue> : IEnumerable<KeyValuePair<TKey,
     }
 
     // The enumerator goes through a copy.
+    Collections.IEnumerator Collections.IEnumerable.GetEnumerator() => new Collections.ObjectEnumerator<KeyValuePair<TKey, TValue>>(((Collections.IEnumerable<KeyValuePair<TKey, TValue>>)this).GetEnumerator());
+
     public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator()
     {
         return new ArrayEnumerator<KeyValuePair<TKey, TValue>>(ToArray());

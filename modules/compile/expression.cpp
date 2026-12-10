@@ -2354,6 +2354,18 @@ namespace X_ROOT_NS::modules::compile {
         param_t * last = param_count > 0? param_types->param_object_at(param_count - 1) : nullptr;
 
         bool variadic = last != nullptr && last->ptype == param_type_t::params;
+
+        // params ReadOnlySpan<T> items: the arguments are made a collection by the walk, it is one argument.
+        if (variadic)
+        {
+            type_t * last_type = (type_t *)param_types->param_type_at(param_count - 1);
+            if (last_type == nullptr)
+                last_type = last->get_type();
+
+            if (last_type != nullptr && last_type->this_gtype() != gtype_t::array)
+                variadic = false;
+        }
+
         int fixed_count = variadic? (int)param_count - 1 : (int)param_count;
 
         if (param_types == nullptr || (!variadic && count >= fixed_count))
@@ -5010,13 +5022,27 @@ namespace X_ROOT_NS::modules::compile {
         local_variable_t * temp = ctx.define_temp_local(object_type);
         xil_type_t object_xtype = to_xil_type(object_type);
 
-        object->compile(ctx, pool);
-        pool.append<x_pop_local_xil_t>(object_xtype, temp->identity);
+        if (is_delegate_value(object_type))
+        {
+            // A delegate is a struct: it is null when it has no method (Delegate.IsNull is true).
+            // The struct of the object is copied to the temp variable (the address of it is the destination).
+            __push_variable_address(ctx, pool, temp);
+            object->compile(ctx, pool);
+            __append_object_copy_xil(ctx, pool, object_type, xil_copy_kind_t::reverse);
 
-        // Whether it is not null.
-        pool.append<x_push_local_xil_t>(object_xtype, temp->identity);
-        pool.append<x_push_null_xil_t>();
-        pool.append<x_cmp_xil_t>(xil_cmp_command_t::equal, xil_type_t::object, xil_type_t::object);
+            __push_variable_address(ctx, pool, temp);
+            __call_nullable_getter(ctx, pool, object_type, _T("IsNull"));
+        }
+        else
+        {
+            object->compile(ctx, pool);
+            pool.append<x_pop_local_xil_t>(object_xtype, temp->identity);
+
+            // Whether it is not null.
+            pool.append<x_push_local_xil_t>(object_xtype, temp->identity);
+            pool.append<x_push_null_xil_t>();
+            pool.append<x_cmp_xil_t>(xil_cmp_command_t::equal, xil_type_t::object, xil_type_t::object);
+        }
 
         jmp_xil_t * not_null_jmp_xil = xil::append_jmp_xil(pool, xil_jmp_model_t::false_);
 
@@ -6328,6 +6354,12 @@ namespace X_ROOT_NS::modules::compile {
             __try_append_convert_xil(pool, xil_type, env.dtype);
     }
 
+    // Whether the call of a delegate gives the value of a generic param, that is written at a destination that is below.
+    static bool __is_generic_value_call(method_t * method, const __environment_t & env)
+    {
+        return method != nullptr && is_generic_param(method->get_type()) && env.is_value_mark();
+    }
+
     // The result of the call of a delegate: a delegate that returns ref T gives the address of a T, the value is read from it unless the address is wanted.
     static void __append_delegate_result(__cctx_t & ctx, xil_pool_t & pool, function_expression_t * self, method_t * method,
                                          generic_type_t * delegate_type, const __environment_t & env)
@@ -6337,6 +6369,15 @@ namespace X_ROOT_NS::modules::compile {
             bool want_address = __address_call == self;
             if (!want_address && !__try_pop_empty_for_method(ctx, pool, method, self))
                 __append_ref_call_value(ctx, pool, self, ref_element, env);
+
+            return;
+        }
+
+        // The value of a generic param (return f(), f is a Func<T>): a struct is copied to the destination of the caller.
+        if (__is_generic_value_call(method, env))
+        {
+            if (env.type_mark != type_mark_t::argument)
+                pool.append<x_generic_copy_xil_t>(__ref_of(ctx, method->get_type()), xil_copy_kind_t::call_ret);
 
             return;
         }
@@ -6670,6 +6711,11 @@ namespace X_ROOT_NS::modules::compile {
         method_t * method = (method_t *)gtype->get_member(args, true);
         _A(method != nullptr);
 
+        // The value of a generic param is returned (return f()): when the param is a custom struct, the call writes it at a
+        // destination that is below.
+        if (__is_generic_value_call(method, env))
+            pool.append<x_generic_stack_alloc_xil_t>(__ref_of(ctx, method->get_type()));
+
         // A struct result needs a place to be written.
         __pre_call_method(ctx, pool, this, method->get_type());
 
@@ -6720,6 +6766,9 @@ namespace X_ROOT_NS::modules::compile {
         analyze_member_args_t args(member_type_t::method, __XPool.to_name(_T("Invoke")));
         method_t * method = (method_t *)gtype->get_member(args, true);
         _A(method != nullptr);
+
+        if (__is_generic_value_call(method, env))
+            pool.append<x_generic_stack_alloc_xil_t>(__ref_of(ctx, method->get_type()));
 
         __pre_call_method(ctx, pool, namex, method);
         namex->compile(ctx, pool);

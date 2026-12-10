@@ -124,7 +124,7 @@ public abstract class Array : Object
 // An array is a collection that is read by the interface: it has the count, the indexer by one
 // index, and the enumerator of the items. (The foreach of an array is made by the compiler.)
 [Internal]
-public abstract class Array<T> : Array, Collections.IReadOnlyList<T>
+public abstract class Array<T> : Array, Collections.IReadOnlyList<T>, Collections.IEnumerable
 {
     // Gets/Sets value of specified index.
     public T this[Int32 index]
@@ -143,6 +143,12 @@ public abstract class Array<T> : Array, Collections.IReadOnlyList<T>
     Int32 Collections.IReadOnlyCollection<T>.Count
     {
         get => this.Length;
+    }
+
+    // The enumerator of the items, as objects.
+    Collections.IEnumerator Collections.IEnumerable.GetEnumerator()
+    {
+        return new Collections.ObjectEnumerator<T>(new Collections.ArrayEnumerator<T>(this));
     }
 
     // The enumerator of the items.

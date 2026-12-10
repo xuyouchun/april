@@ -27,6 +27,7 @@ type Host
   method __ap_lambda_0 1
   property Count 1
 type Host.__ap_iterator_0
+  field __ap_taken 1
   field __ap_state 1
   field __ap_current 1
   field __ap_delegate 1
