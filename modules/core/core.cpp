@@ -4611,10 +4611,65 @@ namespace X_ROOT_NS::modules::core {
     static method_t * __constrained_method(method_t * method, generic_param_t * param);
 
     // The method that converts a Dyn to the type: Dyn.Convert<T>(Dyn) of the type T (the same method for the same type).
+    static bool __is_dyn_type(type_t * type)
+    {
+        return type->this_gtype() == gtype_t::general && type->this_ttype() == ttype_t::struct_ && type->to_short_name() == _T("Dyn")
+            && type->to_full_name() == _T("System.Dynamic.Dyn");
+    }
+
+    // A delegate is converted to a dynamic value by Dyn.FromFunc<R, A...>(Func<R, A...>), or Dyn.FromAction<A...>(Action<A...>) when it returns Void: the value is
+    // called as a function (d(1, 2)).
+    static method_t * __find_delegate_to_dynamic(type_t * from, type_t * to)
+    {
+        if (from->this_gtype() != gtype_t::generic)
+            return nullptr;
+
+        auto * delegate_type = (generic_type_t *)from;
+        if (delegate_type->template_ != __XPool.get_delegate_type() || delegate_type->argument_count() == 0)
+            return nullptr;
+
+        static thread_local std::map<type_t *, method_t *> cache;
+        auto it = cache.find(from);
+        if (it != cache.end())
+            return it->second;
+
+        type_t * result = delegate_type->type_at(0);
+        bool is_action = result != nullptr && is_void_type(result);
+
+        size_t first = is_action? 1 : 0;
+        size_t generic_count = delegate_type->argument_count() - first;
+
+        // FromFunc1<R>, FromFunc2<R, A>, ... and FromAction0, FromAction1<A>, ... (the number is the count of the type arguments).
+        name_t name = __XPool.to_name(_F(_T("%1%%2%"), is_action? _T("FromAction") : _T("FromFunc"), generic_count).c_str());
+
+        analyze_members_args_t args(member_type_t::method, name);
+        to->get_members(args);
+
+        for (member_t * member : args.out_members)
+        {
+            method_t * raw = (method_t *)member;
+            if (raw->name != name || !raw->is_static() || raw->param_count() != 1 || raw->generic_param_count() != generic_count)
+                continue;
+
+            auto * impl = __XPool.new_obj<impl_method_t>();
+            type_collection_t types;
+            for (size_t k = first; k < delegate_type->argument_count(); k++)
+                types.push_back(delegate_type->type_at(k));
+
+            impl->build(raw, types);
+            for (size_t k = first; k < delegate_type->argument_count(); k++)
+                impl->args.push_back(delegate_type->type_at(k));
+
+            cache[from] = impl;
+            return impl;
+        }
+
+        return nullptr;
+    }
+
     static method_t * __find_dynamic_conversion(type_t * from, type_t * to)
     {
-        if (from->this_gtype() != gtype_t::general || from->this_ttype() != ttype_t::struct_ || from->to_short_name() != _T("Dyn")
-                || from->to_full_name() != _T("System.Dynamic.Dyn"))
+        if (!__is_dyn_type(from))
             return nullptr;
 
         // Dyn, Object and the types that are not values of a variable have no conversion of it.
@@ -4653,6 +4708,13 @@ namespace X_ROOT_NS::modules::core {
     {
         if (from == nullptr || to == nullptr || from == to)
             return nullptr;
+
+        // A delegate is a function of a dynamic value (before the operator of Object, that would hold the struct as it is).
+        if (__is_dyn_type(to) && !__is_dyn_type(from))
+        {
+            if (method_t * function = __find_delegate_to_dynamic(from, to))
+                return function;
+        }
 
         // The cast between an enum and a number is the one of the language: a conversion that the enum
         // declares is used where it is not cast (Int32 n = color;).
@@ -4732,6 +4794,9 @@ namespace X_ROOT_NS::modules::core {
             return compatible;
 
         // A Dyn is converted to any type by its generic method Convert<T>(Dyn): an assignment, an initial value, a return, a cast.
+        if (__is_dyn_type(to) && !__is_dyn_type(from))
+            return __find_delegate_to_dynamic(from, to);
+
         return __dynamic_conversion_off? nullptr : __find_dynamic_conversion(from, to);
     }
 

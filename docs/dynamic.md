@@ -95,9 +95,17 @@ call, they are values.
   methods, so the binder makes the generic methods of `Math` itself: `Max`, `Min`, `Clamp`, `Abs`, `Sign` of numbers, the result has the type that the numbers are
   promoted to (`Math.Max(21, 30.5)` is a `Double`). The methods of `Math` that have a `Double` parameter (`Sqrt`, `Pow`, ...) take the number as the other calls do. Other
   generic methods are errors when the program runs (`'T' does not contain a method`).
-- `new Foo(d)` does not compile (the node of `new` cannot be replaced by a call); `Dyn.CreateInstance(typeof(Foo), d)` makes the object with the constructor that fits the
-  arguments when the program runs, and gives a dynamic value.
+- `new Foo(d)`, when no constructor takes the dynamic argument, is `Dyn.CreateInstance<Foo>(d)`: the constructor that fits the values is found when the program runs and
+  the object is converted to `Foo` (it has no object initializer: `new Foo(d) { X = 1 }` is the error of the constructor). `Dyn.CreateInstance(typeof(Foo), d)` gives the
+  dynamic value.
 - The code of the tests runs with `--interpret`, `--jit` and `--native` with the same output.
+
+## Delegates and strings
+
+- A delegate (`Func<R, A, B>`, `Action<A>`, `Action`, up to three parameters) that is converted to a dynamic value is a function of it: `dynamic add = add_function;`
+  `add(2, 3)`, or `de.twice = twice_function; de.twice(4)` on an `ExpandoObject` (`Dyn.FromFunc2<R, A>`, `Dyn.FromAction1<A>`, ... in `core/core.cpp`
+  `__find_delegate_to_dynamic`; the arguments are converted to the types of the parameters). A lambda has no type: put it in a variable of a delegate type first.
+- The order of two strings (`<`, `>`, `<=`, `>=`) is that of `String.CompareTo`.
 
 ## Limits
 
@@ -105,7 +113,8 @@ call, they are values.
   generic methods).
 - An overload that takes the arguments as they are is chosen when the program is compiled (a dynamic argument matches `Dyn` and `Object` only); when none does, the
   call is bound when the program runs (phase 3).
-- Generic methods other than the ones of `Math` named above, and `new Foo(d)`, are not bound when the program runs (see phase 4).
+- Generic methods other than the ones of `Math` named above are not bound when the program runs: the reflection of the runtime does not instantiate a generic
+  method, and the native code has only the instances that were made when it was compiled.
 - The caches keep the methods and the members of a type for the life of the program.
 
 ## Diagnostics

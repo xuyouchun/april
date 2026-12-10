@@ -5807,14 +5807,15 @@ namespace X_ROOT_NS::modules::compile {
         convert_arguments(arguments, method);
 
         // The items of a params array: a dynamic value is the value that it holds, not the box of the struct (Dyn.CallMethod(obj, "Add", d)).
-        method_t * plain = dynamic_cast<method_t *>(method);
-        if (plain != nullptr && plain->param_count() > 0 && plain->param_at(plain->param_count() - 1)->ptype == param_type_t::params)
+        size_t param_count = method->param_count();
+        param_t * last = param_count > 0? method->param_object_at(param_count - 1) : nullptr;
+        if (last != nullptr && last->ptype == param_type_t::params)
         {
-            type_t * array_type = plain->param_at(plain->param_count() - 1)->get_type();
+            type_t * array_type = method->param_type_at(param_count - 1).type();
             if (array_type != nullptr && array_type->this_gtype() == gtype_t::array
                     && !is_dynamic_type(((array_type_t *)array_type)->element_type))
             {
-                for (size_t index = plain->param_count() - 1; index < arguments->size(); index++)
+                for (size_t index = param_count - 1; index < arguments->size(); index++)
                 {
                     argument_t * argument = arguments->at(index);
                     if (argument->atype == param_type_t::__default__ && argument->expression != nullptr
@@ -5969,6 +5970,45 @@ namespace X_ROOT_NS::modules::compile {
 
         walk_expression(cctx, wctx, call);
         return nullptr;
+    }
+
+    // new Foo(d), d is dynamic and no constructor takes it: Dyn.CreateInstance<Foo>(d), that finds the constructor when the program runs.
+    bool lower_new_with_dynamic_arguments(ast_context_t & cctx, ast_walk_context_t & wctx, new_expression_t * exp, type_t * type)
+    {
+        arguments_t * arguments = exp->arguments();
+        if (arguments == nullptr || !exp->inits.empty() || type == nullptr)
+            return false;
+
+        type_t * dyn_type = nullptr;
+        for (argument_t * argument : *arguments)
+        {
+            if (argument != nullptr && argument->expression != nullptr && is_dynamic_type(argument->expression->get_type()))
+                dyn_type = argument->expression->get_type();
+        }
+
+        if (dyn_type == nullptr)
+            return false;
+
+        auto * type_exp = cctx.compile_context.new_obj<system_expression_t<name_expression_t>>(dyn_type);
+        auto * name_exp = cctx.compile_context.new_obj<system_expression_t<name_expression_t>>(__to_name(_T("CreateInstance")));
+        auto * member = cctx.compile_context.new_obj<system_expression_t<binary_expression_t>>(
+            operator_t::member_point, type_exp, name_exp
+        );
+
+        auto * call = cctx.compile_context.new_obj<system_expression_t<function_expression_t>>();
+        call->set_namex(member);
+        call->set_arguments(arguments);
+        call->generic_args = cctx.compile_context.new_obj<generic_args_t>();
+
+        generic_arg_t * generic_arg = cctx.compile_context.new_obj<generic_arg_t>();
+        generic_arg->type_name = cctx.compile_context.new_obj<type_name_t>(type);
+        call->generic_args->push_back(generic_arg);
+
+        call->parent = exp;
+        exp->lowered = call;
+
+        walk_expression(cctx, wctx, call);
+        return true;
     }
 
     // The arguments that have names (F(b: 1, a: 5)) are put in the order of the params of the method, and the params that are skipped take

@@ -866,6 +866,18 @@ public static class DynamicBinder
             }
         }
 
+        if (op >= Greater && op <= LessEqual && a is String && b is String)
+        {
+            Int32 order = ((String)a).CompareTo((String)b);
+            switch (op)
+            {
+                case Greater:       return (Object)(order > 0);
+                case GreaterEqual:  return (Object)(order >= 0);
+                case Less:          return (Object)(order < 0);
+                default:            return (Object)(order <= 0);
+            }
+        }
+
         // A number that is ordered against what is not a number is false (`case > 1:` of a string does not match).
         if (op >= Greater && op <= LessEqual && (x != 0 || y != 0))
             return (Object)false;

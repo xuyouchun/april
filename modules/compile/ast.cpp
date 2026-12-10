@@ -11421,6 +11421,13 @@ namespace X_ROOT_NS::modules::compile {
                         (ast_node_t *)this, type, this->arguments(), ambiguous
                     );
 
+                    // A dynamic argument that no constructor takes: the constructor is found when the program runs.
+                    if (this->constructor == nullptr && !ambiguous
+                            && lower_new_with_dynamic_arguments(this->__context, context, this, type))
+                    {
+                        return;
+                    }
+
                     if (this->constructor == nullptr && !ambiguous)
                     {
                         __log((ast_node_t *)this, __c_t::type_constructor_not_match, type,

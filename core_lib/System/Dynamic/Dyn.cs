@@ -111,6 +111,22 @@ public struct Dyn : IStringable
         return new Dyn(DynamicBinder.NewInstance(type, args));
     }
 
+    // new Foo(d), when no constructor takes the dynamic argument: the compiler makes it Dyn.CreateInstance<Foo>(d).
+    public static T CreateInstance<T>(params Object?[] args)
+    {
+        return DynamicBinder.Convert<T>(DynamicBinder.NewInstance(typeof(T), args));
+    }
+
+        // A delegate that is converted to a dynamic value is a function of it (d(1, 2)): the arguments are converted to the types of the parameters.
+    public static Dyn FromFunc1<R>(Func<R> f) => new Dyn(new DynFunc0<R>(f));
+    public static Dyn FromFunc2<R, A>(Func<R, A> f) => new Dyn(new DynFunc1<R, A>(f));
+    public static Dyn FromFunc3<R, A, B>(Func<R, A, B> f) => new Dyn(new DynFunc2<R, A, B>(f));
+    public static Dyn FromFunc4<R, A, B, C>(Func<R, A, B, C> f) => new Dyn(new DynFunc3<R, A, B, C>(f));
+    public static Dyn FromAction0(Action f) => new Dyn(new DynAction0(f));
+    public static Dyn FromAction1<A>(Action<A> f) => new Dyn(new DynAction1<A>(f));
+    public static Dyn FromAction2<A, B>(Action<A, B> f) => new Dyn(new DynAction2<A, B>(f));
+    public static Dyn FromAction3<A, B, C>(Action<A, B, C> f) => new Dyn(new DynAction3<A, B, C>(f));
+
     // foreach (var x in d): the items of an array, a string or an object that has GetEnumerator().
     public DynEnumerator GetEnumerator()
     {
@@ -314,4 +330,135 @@ public class DynEnumerator
     }
 
     public Dyn Current => this.__current;
+}
+
+////////// ////////// ////////// ////////// //////////
+
+// The functions that the delegates are when they are dynamic values (see Dyn.FromFunc1.., Dyn.FromAction0..).
+public class DynFunc0<R> : IDynamicInvoke
+{
+    private Func<R> __f;
+    public DynFunc0(Func<R> f) { this.__f = f; }
+
+    public Boolean TryInvoke(Array<Object?> args, out Object? result)
+    {
+        result = null;
+        if (args.Length != 0)
+            return false;
+
+        result = (Object?)this.__f();
+        return true;
+    }
+}
+
+public class DynFunc1<R, A> : IDynamicInvoke
+{
+    private Func<R, A> __f;
+    public DynFunc1(Func<R, A> f) { this.__f = f; }
+
+    public Boolean TryInvoke(Array<Object?> args, out Object? result)
+    {
+        result = null;
+        if (args.Length != 1)
+            return false;
+
+        result = (Object?)this.__f(DynamicBinder.Convert<A>(args[0]));
+        return true;
+    }
+}
+
+public class DynFunc2<R, A, B> : IDynamicInvoke
+{
+    private Func<R, A, B> __f;
+    public DynFunc2(Func<R, A, B> f) { this.__f = f; }
+
+    public Boolean TryInvoke(Array<Object?> args, out Object? result)
+    {
+        result = null;
+        if (args.Length != 2)
+            return false;
+
+        result = (Object?)this.__f(DynamicBinder.Convert<A>(args[0]), DynamicBinder.Convert<B>(args[1]));
+        return true;
+    }
+}
+
+public class DynFunc3<R, A, B, C> : IDynamicInvoke
+{
+    private Func<R, A, B, C> __f;
+    public DynFunc3(Func<R, A, B, C> f) { this.__f = f; }
+
+    public Boolean TryInvoke(Array<Object?> args, out Object? result)
+    {
+        result = null;
+        if (args.Length != 3)
+            return false;
+
+        result = (Object?)this.__f(DynamicBinder.Convert<A>(args[0]), DynamicBinder.Convert<B>(args[1]), DynamicBinder.Convert<C>(args[2]));
+        return true;
+    }
+}
+
+public class DynAction0 : IDynamicInvoke
+{
+    private Action __f;
+    public DynAction0(Action f) { this.__f = f; }
+
+    public Boolean TryInvoke(Array<Object?> args, out Object? result)
+    {
+        result = null;
+        if (args.Length != 0)
+            return false;
+
+        this.__f();
+        return true;
+    }
+}
+
+public class DynAction1<A> : IDynamicInvoke
+{
+    private Action<A> __f;
+    public DynAction1(Action<A> f) { this.__f = f; }
+
+    public Boolean TryInvoke(Array<Object?> args, out Object? result)
+    {
+        result = null;
+        if (args.Length != 1)
+            return false;
+
+        this.__f(DynamicBinder.Convert<A>(args[0]));
+        return true;
+    }
+}
+
+public class DynAction2<A, B> : IDynamicInvoke
+{
+    private Action<A, B> __f;
+    public DynAction2(Action<A, B> f) { this.__f = f; }
+
+    public Boolean TryInvoke(Array<Object?> args, out Object? result)
+    {
+        result = null;
+        if (args.Length != 2)
+            return false;
+
+        this.__f(DynamicBinder.Convert<A>(args[0]), DynamicBinder.Convert<B>(args[1]));
+        return true;
+    }
+}
+
+public class DynAction3<A, B, C> : IDynamicInvoke
+{
+    private Action<A, B, C> __f;
+    public DynAction3(Action<A, B, C> f) { this.__f = f; }
+
+    public Boolean TryInvoke(Array<Object?> args, out Object? result)
+    {
+        result = null;
+        if (args.Length != 3)
+            return false;
+
+        this.__f(DynamicBinder.Convert<A>(args[0]), DynamicBinder.Convert<B>(args[1]), DynamicBinder.Convert<C>(args[2]));
+        return true;
+    }
 }
