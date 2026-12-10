@@ -666,6 +666,7 @@ namespace X_ROOT_NS::modules::compile {
         X_D(position_evaluated_twice, _T("%1% of an expression that does something is evaluated twice: assign the expression to a variable first"))
         X_D(position_not_assignable, _T("%1% cannot be assigned: it is a value that is read"))
         X_D(extension_member_not_supported, _T("%1% is not supported in an extension block: %2%"))
+        X_D(dynamic_not_supported, _T("%1% is not supported on a dynamic value"))
 
         X_D(static_keyword_not_allowed, _T("a lambda and a local function are not written with the keyword static: they are static when ")
                                         _T("they use no variable of the method and no member of the object"))

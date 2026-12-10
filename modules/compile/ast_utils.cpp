@@ -2902,6 +2902,17 @@ namespace X_ROOT_NS::modules::compile {
                 _A(member->this_type() == member_type_t::property);
                 property_t * property = (property_t *)member;
 
+                // An implicit operator of the types converts an index to the type of the param of the indexer (a[0] of this[Dyn index]).
+                if (arguments != nullptr && property->params != nullptr)
+                {
+                    for (size_t k = 0, count = std::min((size_t)arguments->size(), (size_t)property->params->size()); k < count; k++)
+                    {
+                        type_t * param_type = property->params->at(k)->get_type();
+                        if (param_type != nullptr && !is_generic_param(param_type) && !has_generic_params(param_type) && arguments->at(k)->atype == param_type_t::__default__)
+                            arguments->at(k)->expression = insert_user_conversion(arguments->at(k)->expression, param_type);
+                    }
+                }
+
                 index_exp->variable = __new_obj<property_index_variable_t>(
                     property, arguments
                 );
@@ -3019,6 +3030,127 @@ namespace X_ROOT_NS::modules::compile {
             exp->exps[0] = type_exp;
         }
 
+        // Whether the type is the type of `dynamic` (System.Dynamic.Dyn).
+        static bool __is_dynamic_type(type_t * type)
+        {
+            return type != nullptr && type->this_gtype() == gtype_t::general && type->this_ttype() == ttype_t::struct_
+                && type->to_short_name() == _T("Dyn") && type->to_full_name() == _T("System.Dynamic.Dyn");
+        }
+
+        // A string constant.
+        expression_t * __string_constant(name_t name)
+        {
+            return __new_obj<system_expression_t<cvalue_expression_t>>(__new_obj<cvalue_t>(name.c_str()));
+        }
+
+        // The arguments of a call that has the name of the member first: Invoke("Name", arguments).
+        arguments_t * __named_arguments(name_t name, arguments_t * arguments)
+        {
+            arguments_t * result = __new_obj<arguments_t>();
+
+            argument_t * first = __new_obj<argument_t>();
+            first->expression = __string_constant(name);
+            result->push_back(first);
+
+            if (arguments != nullptr)
+            {
+                for (argument_t * argument : *arguments)
+                    result->push_back(argument);
+            }
+
+            return result;
+        }
+
+        // d.Name of a value of the type Dyn (`dynamic`): the member is found when the program runs. It is read as the call d.GetMember("Name"), and it is
+        // assigned, combined with an operator, incremented as the element d.Members["Name"] (the indexer of the view of the members, that gets and sets).
+        bool __walk_dynamic_member(binary_expression_t * exp, expression_t * exp1, expression_t * exp2)
+        {
+            if (exp2->this_family() != expression_family_t::name)
+                return false;
+
+            type_t * type = get_expression_type(__cctx, exp1);
+            if (!__is_dynamic_type(type))
+                return false;
+
+            name_t name = ((name_expression_t *)exp2)->name;
+            if (name == name_t::null)
+                return false;
+
+            // A member of the type Dyn itself (Members, Value, ...) is not a dynamic one.
+            try
+            {
+                analyze_member_args_t args(member_type_t::all, name);
+                if (type->get_member(args, true) != nullptr)
+                    return false;
+            }
+            catch (const logic_error_t<common_error_code_t> &)
+            {
+                return false;
+            }
+
+            expression_t * parent = exp->parent;
+
+            if (__is_assign_target(exp))
+            {
+                // d.Members
+                auto * members = __new_obj<system_expression_t<binary_expression_t>>(
+                    operator_t::member_point, exp1, __new_obj<system_expression_t<name_expression_t>>(__to_name_of(_T("Members")))
+                );
+                exp1->parent = members;
+
+                // d.Members["Name"]
+                auto * element = __new_obj<system_expression_t<index_expression_t>>();
+                element->set_namex(members);
+                arguments_t * arguments = __new_obj<arguments_t>();
+                argument_t * key = __new_obj<argument_t>();
+                key->expression = __string_constant(name);
+                arguments->push_back(key);
+                element->set_arguments(arguments);
+
+                element->parent = parent;
+                if (parent->this_family() == expression_family_t::binary)
+                {
+                    auto * binary = (binary_expression_t *)parent;
+                    if (binary->exps[0] == exp)
+                        binary->exps[0] = element;
+                }
+                else if (parent->this_family() == expression_family_t::unitary)
+                {
+                    ((unitary_expression_t *)parent)->exps[0] = element;
+                }
+
+                __walk(element);
+                return true;
+            }
+
+            auto * function = __new_obj<system_expression_t<function_expression_t>>();
+            function->set_namex(__new_obj<system_expression_t<name_expression_t>>(__to_name_of(_T("GetMember"))));
+            function->set_arguments(__named_arguments(name, nullptr));
+            function->parent = exp;
+            exp->exps[1] = function;
+
+            __walk_function(function, type);
+            return true;
+        }
+
+        // d.Name(arguments) of a value of the type Dyn: the call d.Invoke("Name", arguments).
+        void __make_dynamic_call(function_expression_t * function_exp)
+        {
+            expression_t * namex = function_exp->namex;
+            if (namex == nullptr || namex->this_family() != expression_family_t::name)
+                return;
+
+            if (function_exp->generic_args_count() > 0)
+            {
+                ast_log(__cctx, function_exp, __c_t::dynamic_not_supported, _T("a call with generic arguments"));
+                return;
+            }
+
+            name_t name = ((name_expression_t *)namex)->name;
+            function_exp->set_arguments(__named_arguments(name, function_exp->arguments()));
+            function_exp->set_namex(__new_obj<system_expression_t<name_expression_t>>(__to_name_of(_T("Invoke"))));
+        }
+
         // obj.Name, when the type of obj has no member Name: the property of an extension block (the method get_Name(this ...) that the language `extensions`
         // makes) is the call obj.get_Name(). The member is changed to the call, and walked as the call of an extension method; it is not changed when no
         // static class has the method.
@@ -3096,6 +3228,9 @@ namespace X_ROOT_NS::modules::compile {
                     return;
                 }
             }
+
+            if (__walk_dynamic_member(exp, exp1, exp2))
+                return;
 
             if (__walk_extension_property(exp, exp1, exp2))
                 return;
@@ -3956,6 +4091,9 @@ namespace X_ROOT_NS::modules::compile {
                     return __walk_fieldx(type, (name_unit_expression_t *)exp2);
 
                 case expression_family_t::function:
+                    if (__is_dynamic_type(type))
+                        __make_dynamic_call((function_expression_t *)exp2);
+
                     __walk_function((function_expression_t *)exp2, type);
                     return __exp2_walked_t::yes;
 

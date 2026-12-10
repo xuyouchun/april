@@ -3614,6 +3614,17 @@ namespace X_ROOT_NS::modules::core {
         return false;
     }
 
+    // The conversions of a Dyn (the type of `dynamic`) to any type are not looked for where the overloads of a call are compared: a Dyn is taken by
+    // a param of the type Dyn or Object, not by every param (F(String), F(Int32), F(Object) of F(d) would all take it).
+    static thread_local bool __dynamic_conversion_off = false;
+
+    struct __no_dynamic_conversion_t
+    {
+        bool saved;
+        __no_dynamic_conversion_t() : saved(__dynamic_conversion_off) { __dynamic_conversion_off = true; }
+        ~__no_dynamic_conversion_t() { __dynamic_conversion_off = saved; }
+    };
+
     // Argument type analyzer.
     class __argument_type_analyzer_t
     {
@@ -4286,6 +4297,7 @@ namespace X_ROOT_NS::modules::core {
             else
             {
                 // An implicit operator of the types converts the argument to the type of the param.
+                __no_dynamic_conversion_t no_dynamic;
                 if (is_type_compatible(argument_type, param_type)
                         || find_user_conversion(argument_type, param_type, false, false) != nullptr)
                     return __member_compare_t::match;
@@ -4598,6 +4610,45 @@ namespace X_ROOT_NS::modules::core {
     // Finds the method of a user conversion.
     static method_t * __constrained_method(method_t * method, generic_param_t * param);
 
+    // The method that converts a Dyn to the type: Dyn.Convert<T>(Dyn) of the type T (the same method for the same type).
+    static method_t * __find_dynamic_conversion(type_t * from, type_t * to)
+    {
+        if (from->this_gtype() != gtype_t::general || from->this_ttype() != ttype_t::struct_ || from->to_short_name() != _T("Dyn")
+                || from->to_full_name() != _T("System.Dynamic.Dyn"))
+            return nullptr;
+
+        // Dyn, Object and the types that are not values of a variable have no conversion of it.
+        if (to->this_gtype() == gtype_t::generic_param || to->this_vtype() == vtype_t::void_)
+            return nullptr;
+
+        static thread_local std::map<type_t *, method_t *> cache;
+        auto it = cache.find(to);
+        if (it != cache.end())
+            return it->second;
+
+        name_t name = __XPool.to_name(_T("Convert"));
+        analyze_members_args_t args(member_type_t::method, name);
+        from->get_members(args);
+
+        for (member_t * member : args.out_members)
+        {
+            method_t * raw = (method_t *)member;
+            if (raw->name != name || !raw->is_static() || raw->param_count() != 1 || raw->generic_param_count() != 1)
+                continue;
+
+            auto * impl = __XPool.new_obj<impl_method_t>();
+            type_collection_t types;
+            types.push_back(to);
+            impl->build(raw, types);
+            impl->args.push_back(to);
+
+            cache[to] = impl;
+            return impl;
+        }
+
+        return nullptr;
+    }
+
     method_t * find_user_conversion(type_t * from, type_t * to, bool explicit_conversion, bool checked)
     {
         if (from == nullptr || to == nullptr || from == to)
@@ -4677,7 +4728,11 @@ namespace X_ROOT_NS::modules::core {
 
         // (The conversion of a type that is compatible comes after all the exact ones: an exact implicit operator (UInt128 from UInt64) is
         // not passed by an explicit one that takes a number that the type is converted to (UInt128 from Double).)
-        return compatible;
+        if (compatible != nullptr)
+            return compatible;
+
+        // A Dyn is converted to any type by its generic method Convert<T>(Dyn): an assignment, an initial value, a return, a cast.
+        return __dynamic_conversion_off? nullptr : __find_dynamic_conversion(from, to);
     }
 
     // Returns the primitive type that an implicit operator of the type converts it to.
@@ -5371,6 +5426,7 @@ namespace X_ROOT_NS::modules::core {
                     // better than F(Complex, Complex) for (c, 1)).
                     if (!a_to_b && !b_to_a)
                     {
+                        __no_dynamic_conversion_t no_dynamic;
                         a_to_b = find_user_conversion(ta, tb, false, false) != nullptr;
                         b_to_a = find_user_conversion(tb, ta, false, false) != nullptr;
                     }

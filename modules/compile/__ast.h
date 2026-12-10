@@ -980,6 +980,9 @@ namespace X_ROOT_NS::modules::compile {
         // initializer, a generic condition on values).
         extension_member_not_supported = 3233,
 
+        // A form that a dynamic value does not take (a null conditional member, a call with generic arguments).
+        dynamic_not_supported = 3234,
+
         // ---- AP3300 - AP3399: assemblies.
 
         // A reference of itself.

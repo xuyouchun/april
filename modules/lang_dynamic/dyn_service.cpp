@@ -1,0 +1,127 @@
+#include "dyn_service.h"
+
+namespace X_ROOT_NS::modules::lang_dynamic {
+
+    using namespace core;
+    using namespace compile;
+
+    typedef lang_cfamily::cfamily_token_value_t __cs_token_t;
+
+    ////////// ////////// ////////// ////////// //////////
+
+    dynamic_lang_service_t::dynamic_lang_service_t(lang_service_base_t * cs_service, lang_id_t lang_id)
+        : __super_t(cs_service), __range(lang_id), __branches(lang_id)
+        , __keywords((token_value_t)__cs_token_t::name)
+    {
+        __keywords.add(_title(dynamic_token_t::k_dynamic), __range.value(dynamic_token_t::k_dynamic));
+    }
+
+    // Returns token reader.
+    token_reader_t * dynamic_lang_service_t::create_token_reader(token_reader_context_t & context)
+    {
+        // In a file the code is read by the readers of the languages before it: the names that are keywords of the language are marked.
+        if (__merged)
+            return context.new_obj<contextual_keyword_reader_t>(context, __super_t::create_token_reader(context), __keywords);
+
+        return context.new_obj<dynamic_token_reader_t>(context, __keywords);
+    }
+
+    // The service of the language over the services of the languages before it in a file.
+    lang_service_base_t * dynamic_lang_service_t::create_merged_service(global_context_t & context, lang_service_base_t * base, lang_id_t lang_id)
+    {
+        auto * service = context.new_obj<dynamic_lang_service_t>(base, lang_id);
+        service->__merged = true;
+
+        return service;
+    }
+
+    // Adds the patterns of the language to the patterns of a file.
+    void dynamic_lang_service_t::merge_analyze_pattern(global_context_t & context, string_t & pattern)
+    {
+        merge_dynamic_analyze_pattern(pattern);
+    }
+
+    // The keyword is not an operator, it is seen.
+    static const token_property_t __keyword_property = { false, false, false };
+
+    // Returns token property.
+    const token_property_t * dynamic_lang_service_t::get_token_property(token_value_t value)
+    {
+        if (__range.contains(value))
+            return &__keyword_property;
+
+        return __super_t::get_token_property(value);
+    }
+
+    // Returns string description of a token.
+    const string_t dynamic_lang_service_t::get_token_string(token_value_t value)
+    {
+        if (__range.contains(value))
+            return _title((dynamic_token_t)__range.code(value));
+
+        return __super_t::get_token_string(value);
+    }
+
+    // Returns string description of branch.
+    const string_t dynamic_lang_service_t::get_branch_string(analyze_node_value_t value)
+    {
+        if (__branches.contains(value))
+            return _title((dynamic_branch_t)__branches.code(value));
+
+        return __super_t::get_branch_string(value);
+    }
+
+    // Returns analyze pattern.
+    const string_t dynamic_lang_service_t::get_analyze_pattern(global_context_t & context)
+    {
+        return get_dynamic_analyze_pattern();
+    }
+
+    // Gets node value.
+    analyze_node_value_t dynamic_lang_service_t::get_node_value(global_context_t & context,
+                                        const string_t & name, analyze_node_type_t node_type)
+    {
+        // In a file the rules and the tokens of the segment of the language have its name before them (owner::name); the names that have no owner are those of
+        // the languages before it, and the names of other owners are not ours.
+        string_t own = name;
+        bool mine = !__merged;
+
+        if (__merged)
+        {
+            string_t prefix = string_t(dynamic_owner_name) + _T("::");
+            if (name.compare(0, prefix.length(), prefix) == 0)
+            {
+                own = name.substr(prefix.length());
+                mine = true;
+            }
+        }
+
+        if (mine && (node_type == analyze_node_type_t::branch || node_type == analyze_node_type_t::branch_ref))
+        {
+            dynamic_branch_t branch = find_dynamic_branch(own);
+            if (branch != dynamic_branch_t::__unknown__)
+                return (analyze_node_value_t)__branches.value(branch);
+        }
+
+        if (mine && node_type == analyze_node_type_t::token)
+        {
+            dynamic_token_t token = find_dynamic_token(own);
+            if (token != dynamic_token_t::__unknown__)
+                return (analyze_node_value_t)__range.value(token);
+        }
+
+        return __super_t::get_node_value(context, own, node_type);
+    }
+
+    // Builds ast node.
+    ast_node_t * dynamic_lang_service_t::build_ast(ast_context_t & context, lang_ast_build_args_t & args)
+    {
+        if (__branches.contains(args.node_value))
+            return build_dynamic_ast(context, args);
+
+        return __super_t::build_ast(context, args);
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+
+}   // X_ROOT_NS::modules::lang_dynamic

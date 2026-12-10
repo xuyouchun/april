@@ -35,6 +35,10 @@
         </file>
 
         <file>
+            <path>Dynamic/*.cs</path>
+        </file>
+
+        <file>
             <path>Collections/*.cs</path>
         </file>
 

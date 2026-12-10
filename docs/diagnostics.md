@@ -213,6 +213,7 @@ the others are errors.
 | AP3231 | error | `label_not_found` | label "%1%" is not found |
 | AP3232 | error | `generic_nesting_too_deep` | the generic type "%1%" is nested more than %2% levels deep: a generic type that makes an instance of itself with a growing argument has no end |
 | AP3233 | error | `extension_member_not_supported` | %1% is not supported in an extension block: %2% |
+| AP3234 | error | `dynamic_not_supported` | %1% is not supported on a dynamic value |
 | AP3300 | error | `assembly_reference_itself` | assembly "%1%" references itself |
 | AP3301 | error | `assembly_circular_reference` | assembly "%1%" has a circular reference |
 | AP3302 | error | `assembly_not_found` | assembly "%1%" is not found |
