@@ -345,6 +345,7 @@ namespace X_ROOT_NS::modules::core {
             mt->name       = __S(generic_param->name);
             mt->attributes = __W->__commit_attributes(generic_param->attributes);
             mt->param_type = generic_param->param_type;
+            mt->pack_variance = generic_param->pack_variance;
             mt->value_type = generic_param->value_type_name == nullptr? ref_t::null
                            : __W->__commit_type(to_type(generic_param->value_type_name));
         }

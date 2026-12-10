@@ -1423,6 +1423,7 @@ namespace X_ROOT_NS::modules::core {
         ref_t           attributes;         // Param attributes.
         __param_type_t  param_type;         // Param type.
         ref_t           value_type;         // The type of the value of a param that is a constant (Int32 N), null for a type.
+        __param_type_t  pack_variance;      // The variance (in, out) of a pack: its param_type is params.
 
     __EndDefineMt(generic_param)
 

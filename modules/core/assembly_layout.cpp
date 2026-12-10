@@ -785,7 +785,7 @@ namespace X_ROOT_NS::modules::core {
 
     // Metadata: Generic param.
     __DefineEntityIOFunctions
-        __M(name), __M(attributes), __M(param_type), __M(value_type), __V(1),
+        __M(name), __M(attributes), __M(param_type), __M(value_type), __M(pack_variance), __V(1),
     __EndDefineEntityIOFunctions
 
     #undef __Mt

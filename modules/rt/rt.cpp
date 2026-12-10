@@ -1126,6 +1126,7 @@ namespace X_ROOT_NS::modules::rt {
 
         assembly_analyzer_t analyzer(env, this->template_->get_assembly());
 
+        size_t param_count = this->template_->mt->generic_params.count;
         bool variant = false;
         for (int index = 0, count = this->atype_count(); index < count; index++)
         {
@@ -1133,12 +1134,21 @@ namespace X_ROOT_NS::modules::rt {
             if (from == to)
                 continue;
 
+            // The args of a pack (in TArgs ...) are those of its param, the last one.
+            if (param_count == 0)
+                return false;
+
             rt_generic_param_t * gp = analyzer.get_generic_param(
-                this->template_->mt->generic_params[index]
+                this->template_->mt->generic_params[(size_t)index < param_count? index : param_count - 1]
             );
             _A(gp != nullptr);
 
-            switch ((generic_param_type_t)(*gp)->param_type)
+            generic_param_type_t gp_type = (generic_param_type_t)(*gp)->param_type;
+            if ((size_t)index >= param_count && gp_type != generic_param_type_t::params)
+                return false;
+
+            switch (gp_type == generic_param_type_t::params?
+                                    (generic_param_type_t)(*gp)->pack_variance : gp_type)
             {
                 case generic_param_type_t::out:
                     if (!__is_ref_compatible(env, from, to))

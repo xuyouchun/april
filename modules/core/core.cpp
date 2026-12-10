@@ -3299,14 +3299,22 @@ namespace X_ROOT_NS::modules::core {
         }
 
         generic_params_t * params = from->template_->params;
+        size_t param_count = params->size();
         bool variant = false;
 
-        for (size_t index = 0, count = from->args.size(); index < count && index < params->size();
-                                                                                        index++)
+        for (size_t index = 0, count = from->args.size(); index < count; index++)
         {
             type_t * a = from->args[index].type(), * b = to->args[index].type();
             if (a == b)
                 continue;
+
+            // The args of a pack (in TArgs ...) are those of its param, the last one.
+            if (param_count == 0)
+                return false;
+
+            generic_param_t * gp = (*params)[index < param_count? index : param_count - 1];
+            if (index >= param_count && gp->param_type != generic_param_type_t::params)
+                return false;
 
             if (a == nullptr || b == nullptr || !__is_class_or_interface(a)
                                              || !__is_class_or_interface(b))
@@ -3314,7 +3322,7 @@ namespace X_ROOT_NS::modules::core {
                 return false;
             }
 
-            switch ((*params)[index]->param_type)
+            switch (gp->variance())
             {
                 case generic_param_type_t::out:
                     if (!is_type_compatible(a, b))
@@ -3499,6 +3507,16 @@ namespace X_ROOT_NS::modules::core {
                 if (same)
                     return true;
             }
+        }
+
+        // A delegate is converted to the delegate of a type that is the same by the variance: the return type is out, the
+        // types of the params are in (they are references). The delegates have the same layout.
+        if (from->this_gtype() == gtype_t::generic && to->this_gtype() == gtype_t::generic
+                && ((generic_type_t *)from)->template_ == __XPool.get_delegate_type()
+                && ((generic_type_t *)to)->template_ == __XPool.get_delegate_type()
+                && __is_variant_of((generic_type_t *)from, (generic_type_t *)to))
+        {
+            return true;
         }
 
         // T is converted to T?, and null.

@@ -3069,6 +3069,15 @@ namespace X_ROOT_NS::modules::core {
         // Generic param type.
         generic_param_type_t param_type = generic_param_type_t::__default__;
 
+        // The variance (in, out) of a pack (in TArgs ...): its param_type is params. The other params have it as param_type.
+        generic_param_type_t pack_variance = generic_param_type_t::__default__;
+
+        // Returns the variance of the param: in, out, or default (invariant).
+        generic_param_type_t variance() const
+        {
+            return param_type == generic_param_type_t::params? pack_variance : param_type;
+        }
+
         // The type of the value of a param that is a constant (Int32 N of InlineArray<T, Int32 N>); null for the params that are types.
         type_name_t * value_type_name = nullptr;
 

@@ -64,6 +64,16 @@ namespace X_ROOT_NS::modules::compile {
 
     // Returns whether the expression is a variable (a param, a local, a field) whose value is
     // a generic param: it is the address of the value.
+    // Returns whether a delegate (from) is used as another delegate (to) by the variance of its params: the same layout, it is copied.
+    static bool __is_variant_delegate(type_t * from, type_t * to)
+    {
+        return from != nullptr && to != nullptr && from->this_gtype() == gtype_t::generic
+            && to->this_gtype() == gtype_t::generic
+            && ((generic_type_t *)from)->template_ == __XPool.get_delegate_type()
+            && ((generic_type_t *)to)->template_ == __XPool.get_delegate_type()
+            && is_type_compatible(from, to);
+    }
+
     // Box<T> (the instance whose args are the params of the template) and the template Box<T> are the same type.
     static bool __is_instance_of_itself(type_t * instance, type_t * template_type)
     {
@@ -3635,7 +3645,8 @@ namespace X_ROOT_NS::modules::compile {
                 else
                 {
                     // The type of this in a generic type is the template, the type that is written is the instance that has its own params: the same.
-                    if (type1 != type2 && !__is_instance_of_itself(type1, type2))
+                    if (type1 != type2 && !__is_instance_of_itself(type1, type2)
+                            && !__is_variant_delegate(type2, type1))
                     {
                         __Failed("Custom struct assign failed, cannot assign '%1%' to '%2%'",
                                                                             type2, type1);

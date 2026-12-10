@@ -1518,6 +1518,7 @@ namespace X_ROOT_NS::modules::core {
             generic_param->name       = __to_name(mt.name);
             generic_param->attributes = __to_attributes(mt.attributes, generic_param);
             generic_param->param_type = mt.param_type;
+            generic_param->pack_variance = mt.pack_variance;
 
             if (mt.value_type != ref_t::null)
                 generic_param->value_type_name = __to_type_name(mt.value_type);

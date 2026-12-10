@@ -10,7 +10,7 @@ using Reflection;
 
 // Delegate<TReturn, TArgs ...>
 [Internal]
-public struct Delegate<TReturn, TArgs ...>
+public struct Delegate<out TReturn, in TArgs ...>
 {
     // Constructor.
     private Delegate(Object instance, Method method)

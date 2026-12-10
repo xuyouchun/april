@@ -7315,6 +7315,15 @@ namespace X_ROOT_NS::modules::compile {
     // Sets param type.
     void generic_param_ast_node_t::set_param_type(generic_param_type_t type, __el_t * el)
     {
+        // in TArgs ... : the pack has a variance.
+        if (type == generic_param_type_t::params && (this->param_type == generic_param_type_t::in
+                                                    || this->param_type == generic_param_type_t::out))
+        {
+            this->pack_variance = this->param_type;
+            this->param_type = generic_param_type_t::params;
+            return;
+        }
+
         this->__assign(this->param_type, type, el, _T("generic param type"));
     }
 
