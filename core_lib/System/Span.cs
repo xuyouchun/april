@@ -104,6 +104,18 @@ public struct Span<T>
         return new Span<T>(__array, __start + start, length);
     }
 
+    // The span of the items that a range tells: span[1..3].
+    public Span<T> this[Range range]
+    {
+        get
+        {
+            Int32 offset, count;
+            range.GetOffsetAndLength(__length, out offset, out count);
+
+            return Slice(offset, count);
+        }
+    }
+
     // A new array with the items.
     public T[] ToArray()
     {
@@ -287,6 +299,18 @@ public struct ReadOnlySpan<T>
             return new ReadOnlySpan<T>(Ptr.FromInt64(__address).ElementAt<T>(start), length);
 
         return new ReadOnlySpan<T>(__array, __start + start, length);
+    }
+
+    // The span of the items that a range tells: span[1..3].
+    public ReadOnlySpan<T> this[Range range]
+    {
+        get
+        {
+            Int32 offset, count;
+            range.GetOffsetAndLength(__length, out offset, out count);
+
+            return Slice(offset, count);
+        }
     }
 
     public T[] ToArray()

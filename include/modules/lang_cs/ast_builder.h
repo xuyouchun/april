@@ -538,16 +538,6 @@ namespace X_ROOT_NS::modules::lang_cs {
     __SimpleBuilder(throw_exp)
 
     ////////// ////////// ////////// ////////// //////////
-    // index_range
-
-    __Builder(index_range)
-
-        bool __hat = false;         // ^ is written before the next expression.
-        bool __dots = false;        // .. is written.
-
-    __EndBuilder
-
-    ////////// ////////// ////////// ////////// //////////
     // statements
 
     __SimpleBuilder(statements)

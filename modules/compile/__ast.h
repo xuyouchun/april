@@ -967,6 +967,15 @@ namespace X_ROOT_NS::modules::compile {
         // A collection expression has no type that it is made for.
         collection_untyped = 3226,
 
+        // An index from the end (a[^1]), or a range (a[1..3]), of a type that has no way to take it.
+        position_not_supported = 3227,
+
+        // An index from the end, or a range, of an expression that does something (a call): it is evaluated twice.
+        position_evaluated_twice = 3228,
+
+        // An index from the end, or a range, of a value that is not a variable is assigned.
+        position_not_assignable = 3229,
+
         // ---- AP3300 - AP3399: assemblies.
 
         // A reference of itself.
@@ -3352,6 +3361,9 @@ namespace X_ROOT_NS::modules::compile {
         virtual bool on_walk(ast_walk_context_t & context, int step, void * tag) override;
 
     private:
+        // 1..^k: the operator ^ after a range that has no end is the position that the end of the range is counted from.
+        void __join_range_ends();
+
         __es_t __es;
         expression_t * __expression = nullptr;
         bool         __named_item   = false;        // A name that has a colon is the last element.
@@ -4767,9 +4779,6 @@ namespace X_ROOT_NS::modules::compile {
         // Arguments.
         __arguments__,
 
-        // The range, or the index from the end: a[1..3], a[^1].
-        __range__,
-
     EndAst(index)
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -4793,8 +4802,6 @@ namespace X_ROOT_NS::modules::compile {
         // Walks this node.
         virtual bool on_walk(ast_walk_context_t & context, int step, void * tag) override;
 
-    private:
-        expression_t * __lowered = nullptr;     // The call that a[1..3] and a[^1] are.
     };
 
     ////////// ////////// ////////// ////////// //////////
@@ -5056,8 +5063,8 @@ namespace X_ROOT_NS::modules::compile {
     ////////// ////////// ////////// ////////// //////////
     // index_range
 
-    // A range (1..3, ..2, 1.., ^3..), or an index counted from the end (^1): it is the call System.Range.Of(...) or
-    // System.Index.FromEnd(...).
+    // A range (1..3, ..2, 1.., ^3..), or an index counted from the end (^1): it is the call System.RangeHelper.Of(...) or
+    // System.RangeHelper.FromEnd(...). The language `ranges` makes it.
     Ast(index_range, __xcvalue_t::index_range)
 
         // The start.
@@ -5083,6 +5090,12 @@ namespace X_ROOT_NS::modules::compile {
         bool to_hat = false;        // ..^1
         bool dots = false;          // It is a range (1..3), not an index (^1).
 
+        // Whether the end is written (1..3, ..^1), or not (1.., ..).
+        bool has_end() const;
+
+        // Sets the end that is written after the range: 1..^k is read by the grammar as (1..) ^ k, the operator ^ of the bits.
+        void set_end(expression_t * end, bool hat);
+
         // Commits this node.
         virtual void on_commit() override;
 
@@ -5091,6 +5104,9 @@ namespace X_ROOT_NS::modules::compile {
 
         // Walks this node.
         virtual bool on_walk(ast_walk_context_t & context, int step, void * tag) override;
+
+    private:
+        expression_t * __end = nullptr;     // The end that set_end gives.
     };
 
     ////////// ////////// ////////// ////////// //////////

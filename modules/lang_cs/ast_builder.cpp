@@ -1758,9 +1758,6 @@ namespace X_ROOT_NS::modules::lang_cs {
                 __This->set_child(__Type::__arguments__, node);
                 break;
 
-            case __AstValue(index_range):
-                __This->set_child(__Type::__range__, node);
-                break;
         }
     }
 
@@ -2129,47 +2126,6 @@ namespace X_ROOT_NS::modules::lang_cs {
     }
 
     __OnCompleted(await_exp, args) { }
-
-    ////////// ////////// ////////// ////////// //////////
-    // index_range
-
-    __ApplyToken(index_range, token, args)
-    {
-        switch (token->value)
-        {
-            case __TokenValue(bit_xor):
-                __hat = true;
-                break;
-
-            case __TokenValue(dot_dot):
-                __dots = true;
-                __This->dots = true;
-                break;
-        }
-    }
-
-    __ApplyAst(index_range, node, args)
-    {
-        switch (node->value())
-        {
-            case __AstValue(expression):
-                if (!__dots)
-                {
-                    __This->set_child(__Type::__from__, node);
-                    __This->from_hat = __hat;
-                }
-                else
-                {
-                    __This->set_child(__Type::__to__, node);
-                    __This->to_hat = __hat;
-                }
-
-                __hat = false;
-                break;
-        }
-    }
-
-    __OnCompleted(index_range, args) { }
 
     ////////// ////////// ////////// ////////// //////////
     // throw_exp

@@ -8669,6 +8669,10 @@ namespace X_ROOT_NS::modules::core {
     public:
         variable_t *   variable = nullptr;
 
+        // The call that the index is, when it is not an indexer: a[1..3] is System.RangeHelper.Slice(a, 1..3), a[^1] of a call is At(f(), ^1).
+        // It is read only (a variable has none).
+        expression_t * lowered = nullptr;
+
         // Whether it is a member that is accessed only when the object is not null: a?[0]
         bool null_conditional = false;
 
@@ -8714,7 +8718,7 @@ namespace X_ROOT_NS::modules::core {
         // Returns whether it is a variable expression.
         virtual bool is_variable_expression() const override
         {
-            return true;
+            return lowered == nullptr;
         }
 
         // Returns variable expression.

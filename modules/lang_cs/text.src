@@ -8,11 +8,9 @@ __pattern
 # Constant values.
 $cs_cvalue: cvalue | true | false | null;
 
-# An index counted from the end (^1), and a range of the items (1..3, ..2, 1.., ^3..): the brackets of an index have it.
-$cs_index_range: (\^? $expression)? \.\. (\^? $expression)? | \^ $expression ;
-
-# Array index or Property index.
-$cs_index:  $cs_single_expression ( [ | \?[ ) ($cs_arguments | $cs_index_range) ] ;
+# Array index or Property index. An index counted from the end (a[^1]) and a range of the items (a[1..3]) are the arguments of it: the language `ranges`
+# has the operands ^1 and 1..3 (of the types System.Index and System.Range), and the compiler takes them by their types.
+$cs_index:  $cs_single_expression ( [ | \?[ ) $cs_arguments ] ;
 
 # Function name, Can be a real name or any expressions.
 # A lambda in brackets is called at once: ((Int32 x) => x + 1)(2) .

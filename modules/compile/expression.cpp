@@ -189,6 +189,10 @@ namespace X_ROOT_NS::modules::compile {
                 return __is_property_name(exp);
 
             case expression_family_t::index: {
+                // a[1..3]: the call that it is.
+                if (((index_expression_t *)exp)->lowered != nullptr)
+                    return __is_generic_call_result(((index_expression_t *)exp)->lowered);
+
                 variable_expression_t * var_exp = as_variable_expression(exp);
                 variable_t * variable = var_exp != nullptr? var_exp->get_variable() : nullptr;
                 return variable != nullptr && variable->this_type() == variable_type_t::property_index;
@@ -7034,6 +7038,13 @@ namespace X_ROOT_NS::modules::compile {
         expression_t * namex = this->namex();
         if (namex == nullptr)
             __Failed("index main expression missing");
+
+        // a[1..3]: the call that it is.
+        if (this->lowered != nullptr)
+        {
+            this->lowered->compile(ctx, pool, env);
+            return;
+        }
 
         // A chain that has a member of ?[
         if (this->is_null_conditional_chain_top())

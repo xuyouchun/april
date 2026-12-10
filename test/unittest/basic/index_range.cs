@@ -24,7 +24,7 @@ range text ^2..3
 import System;
 
 using System;
-using System.Collections;
+using System.Collections; using language ranges; using language csharp;
 
 class Program
 {

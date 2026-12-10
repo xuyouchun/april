@@ -662,6 +662,9 @@ namespace X_ROOT_NS::modules::compile {
 
         X_D(collection_target_invalid, _T("a collection expression cannot be made for the type \"%1%\": %2%"))
         X_D(collection_untyped, _T("a collection expression has no type of its own: the type of a variable, a parameter or a return value tells it"))
+        X_D(position_not_supported, _T("the type \"%1%\" cannot be taken by %2%: %3%"))
+        X_D(position_evaluated_twice, _T("%1% of an expression that does something is evaluated twice: assign the expression to a variable first"))
+        X_D(position_not_assignable, _T("%1% cannot be assigned: it is a value that is read"))
 
         X_D(static_keyword_not_allowed, _T("a lambda and a local function are not written with the keyword static: they are static when ")
                                         _T("they use no variable of the method and no member of the object"))
@@ -3846,9 +3849,69 @@ namespace X_ROOT_NS::modules::compile {
         );
     }
 
+    // 1..^k: the operator ^ after a range that has no end is the position that the end of the range is counted from (the grammar can read it as
+    // (1..) ^ k, the operator of the bits, and a range is never an operand of it).
+    void expression_ast_node_t::__join_range_ends()
+    {
+        bool found = false;
+        for (size_t index = 0; index + 2 < __es.size() && !found; index++)
+        {
+            auto * range = __es[index].type == analyze_stack_element_type_t::expression?
+                                dynamic_cast<index_range_ast_node_t *>(__es[index].expression) : nullptr;
+
+            found = range != nullptr && range->dots && !range->has_end()
+                    && __es[index + 1].type == analyze_stack_element_type_t::token && _str(__es[index + 1].token) == _T("^");
+        }
+
+        if (!found)
+            return;
+
+        std::vector<__el_t> joined;
+        for (size_t index = 0; index < __es.size(); index++)
+        {
+            auto * range = __es[index].type == analyze_stack_element_type_t::expression?
+                                dynamic_cast<index_range_ast_node_t *>(__es[index].expression) : nullptr;
+
+            if (range != nullptr && range->dots && !range->has_end() && index + 2 < __es.size()
+                    && __es[index + 1].type == analyze_stack_element_type_t::token && _str(__es[index + 1].token) == _T("^"))
+            {
+                __el_t & operand = __es[index + 2];
+                expression_t * end = nullptr;
+
+                if (operand.type == analyze_stack_element_type_t::expression)
+                {
+                    end = operand.expression;
+                }
+                else if (operand.type == analyze_stack_element_type_t::name)
+                {
+                    end = __new_wexp<name_expression_t>(operand.name);
+                    end->code_unit = (const code_unit_t *)*operand.token;
+                }
+
+                if (end != nullptr)
+                {
+                    range->set_end(end, true);
+                    joined.push_back(__es[index]);
+                    index += 2;
+                    continue;
+                }
+            }
+
+            joined.push_back(__es[index]);
+        }
+
+        while (__es.size() > 0)
+            __es.pop_back();
+
+        for (const __el_t & element : joined)
+            __es.push_back(element);
+    }
+
     // Commits this node.
     void expression_ast_node_t::on_commit()
     {
+        __join_range_ends();
+
         // Prints this expression.
         // _PP( __join_es(__es) );
 
@@ -10946,7 +11009,7 @@ namespace X_ROOT_NS::modules::compile {
         };
 
         expression_t * from = __to_eobject<expression_t *>(__from__);
-        expression_t * to   = __to_eobject<expression_t *>(__to__);
+        expression_t * to   = __end != nullptr? __end : __to_eobject<expression_t *>(__to__);
 
         arguments_t * arguments = __new_obj<arguments_t>();
         auto add = [&](expression_t * exp) {
@@ -10972,6 +11035,21 @@ namespace X_ROOT_NS::modules::compile {
         }
 
         this->set_arguments(arguments);
+    }
+
+    // Whether the end is written (1..3, ..^1), or not (1.., ..).
+    bool index_range_ast_node_t::has_end() const
+    {
+        return __end != nullptr || this->child_at(__to__) != nullptr;
+    }
+
+    // Sets the end that is written after the range: 1..^k is read by the grammar as (1..) ^ k, the operator ^ of the bits.
+    void index_range_ast_node_t::set_end(expression_t * end, bool hat)
+    {
+        __end = end;
+        this->to_hat = hat;
+
+        this->on_commit();
     }
 
     // Returns this eobject.
@@ -11190,34 +11268,12 @@ namespace X_ROOT_NS::modules::compile {
     {
         this->set_namex(__to_eobject<expression_t *>(__namex__));
         this->set_arguments(__to_eobject<arguments_t *>(__arguments__));
-
-        // a[1..3] is System.RangeHelper.Slice(a, range), a[^1] is System.RangeHelper.At(a, index).
-        expression_t * range = __to_eobject<expression_t *>(__range__);
-        if (range != nullptr)
-        {
-            index_range_ast_node_t * range_node = dynamic_cast<index_range_ast_node_t *>(range);
-            bool slice = range_node != nullptr && range_node->dots;
-
-            auto * call = __new_obj<system_expression_t<function_expression_t>>();
-            call->set_namex(__system_member(this->__context, _T("RangeHelper"), slice? _T("Slice") : _T("At")));
-
-            arguments_t * arguments = __new_obj<arguments_t>();
-            for (expression_t * exp : { this->namex(), range })
-            {
-                argument_t * argument = __new_obj<argument_t>();
-                argument->expression = exp;
-                arguments->push_back(argument);
-            }
-
-            call->set_arguments(arguments);
-            __lowered = call;
-        }
     }
 
     // Returns this eobject.
     expression_t * index_ast_node_t::to_eobject()
     {
-        return __lowered != nullptr? __lowered : (expression_t *)this;
+        return this;
     }
 
     // Walks this node.

@@ -1727,7 +1727,10 @@ namespace X_ROOT_NS::modules::compile {
             auto * call = __new_obj<system_expression_t<function_expression_t>>();
             call->set_namex(member);
             call->set_arguments(arguments);
-            call->generic_args = __new_obj<generic_args_t>();
+
+            // (The types are inferred when none is given.)
+            if (!generics.empty())
+                call->generic_args = __new_obj<generic_args_t>();
 
             for (type_t * generic : generics)
             {
@@ -2498,6 +2501,342 @@ namespace X_ROOT_NS::modules::compile {
                 ((iterator_info_t *)current->iterator_info)->refs.push_back(name_exp);
         }
 
+        // ---- a[^1], a[i], a[1..3], a[r]: the position of an item (System.Index) or of the items (System.Range). The syntax is that of the language
+        // `ranges`; the compiler tells what it is by the types.
+
+        // Returns the type System.<name>, null when it is not in the library.
+        type_t * __system_type_of(const char_t * name)
+        {
+            general_type_name_t type_name;
+            name_unit_t system_unit(__to_name_of(_T("System")), nullptr);
+            name_unit_t class_unit(__to_name_of(name), nullptr);
+            type_name.units.push_back(&system_unit);
+            type_name.units.push_back(&class_unit);
+
+            return ::april::modules::compile::__ascertain_type(__cctx, __wctx, &type_name);
+        }
+
+        // What the type is: 1 is System.Index, 2 is System.Range, 0 is any other type.
+        int __position_kind(type_t * type)
+        {
+            if (type == nullptr || type->this_gtype() != gtype_t::general)
+                return 0;
+
+            if (type == __system_type_of(_T("Index")))
+                return 1;
+
+            if (type == __system_type_of(_T("Range")))
+                return 2;
+
+            return 0;
+        }
+
+        // Whether an expression can be evaluated twice: it does nothing when it is evaluated (a name, a constant, a member, an index, an
+        // operator that is not an assignment, and the range 1..3 that is a call that makes a value).
+        bool __is_pure(expression_t * exp)
+        {
+            if (exp == nullptr)
+                return true;
+
+            switch (exp->this_family())
+            {
+                case expression_family_t::name:
+                case expression_family_t::cvalue:
+                case expression_family_t::this_:
+                    return true;
+
+                case expression_family_t::unitary: {
+                    operator_t op = ((unitary_expression_t *)exp)->op();
+                    if (op == operator_t::left_increment || op == operator_t::left_decrement
+                            || op == operator_t::right_increment || op == operator_t::right_decrement)
+                        return false;
+                }   break;
+
+                case expression_family_t::binary: {
+                    const operator_property_t * property = get_system_operator_property(((binary_expression_t *)exp)->op());
+                    if (property != nullptr && property->is_assign)
+                        return false;
+                }   break;
+
+                case expression_family_t::index:
+                    break;
+
+                case expression_family_t::function: {
+                    // 1..3, ^k.
+                    if (dynamic_cast<index_range_ast_node_t *>(exp) == nullptr)
+                        return false;
+
+                    arguments_t * arguments = ((function_expression_t *)exp)->arguments();
+                    if (arguments != nullptr)
+                    {
+                        for (argument_t * argument : *arguments)
+                        {
+                            if (argument != nullptr && !__is_pure(argument->expression))
+                                return false;
+                        }
+                    }
+
+                    return true;
+                }
+
+                default:
+                    return false;
+            }
+
+            for (size_t index = 0, count = exp->expression_count(); index < count; index++)
+            {
+                if (!__is_pure(exp->expression_at(index)))
+                    return false;
+            }
+
+            return true;
+        }
+
+        // Whether the compiler has the functions of System.RangeHelper for the type (they evaluate the object once): an array, a string, a list, a Span.
+        bool __is_position_builtin(type_t * type)
+        {
+            if (is_array(type))
+                return true;
+
+            xpool_t & xpool = __XPool;
+            if (type == xpool.get_string_type())
+                return true;
+
+            if (type->this_gtype() != gtype_t::generic)
+                return false;
+
+            generic_type_t * generic = (generic_type_t *)type;
+            if (generic->args.size() != 1)
+                return false;
+
+            name_t template_name = generic->template_->get_name();
+            return generic->template_ == xpool.get_list_type()
+                || template_name == __to_name_of(_T("Span")) || template_name == __to_name_of(_T("ReadOnlySpan"));
+        }
+
+        // The name of the member that tells how many items an object has (Length, or Count): null when it has neither.
+        name_t __count_member_of(type_t * type)
+        {
+            // (An array has Length, its Count is that of an interface that is not public.)
+            if (is_array(type))
+                return __to_name_of(_T("Length"));
+
+            for (const char_t * text : { _T("Length"), _T("Count") })
+            {
+                name_t name = __to_name_of(text);
+
+                analyze_member_args_t args(member_type_t::property, name);
+                if (type->get_member(args, true) != nullptr)
+                    return name;
+            }
+
+            return name_t::null;
+        }
+
+        // Whether the object has a method of the name.
+        bool __has_method(type_t * type, name_t name)
+        {
+            analyze_members_args_t args(member_type_t::method, name);
+            type->get_members(args);
+
+            return !args.out_members.empty();
+        }
+
+        // Whether the expression is what an assignment, or ++, or -- changes.
+        bool __is_assign_target(expression_t * exp)
+        {
+            expression_t * parent = exp->parent;
+            if (parent == nullptr)
+                return false;
+
+            if (parent->this_family() == expression_family_t::binary)
+            {
+                binary_expression_t * binary = (binary_expression_t *)parent;
+                const operator_property_t * property = get_system_operator_property(binary->op());
+                return property != nullptr && property->is_assign && binary->exp1() == exp;
+            }
+
+            if (parent->this_family() == expression_family_t::unitary)
+            {
+                operator_t op = ((unitary_expression_t *)parent)->op();
+                return op == operator_t::left_increment || op == operator_t::left_decrement
+                    || op == operator_t::right_increment || op == operator_t::right_decrement;
+            }
+
+            return false;
+        }
+
+        // The member of an object: object.name .
+        expression_t * __member_of(expression_t * object, expression_t * member)
+        {
+            return __new_obj<system_expression_t<binary_expression_t>>(operator_t::member_point, object, member);
+        }
+
+        // The call of a method of an object: object.name(values) .
+        expression_t * __method_call_of(expression_t * object, const char_t * name, const std::vector<expression_t *> & values)
+        {
+            arguments_t * arguments = __new_obj<arguments_t>();
+            for (expression_t * value : values)
+            {
+                argument_t * argument = __new_obj<argument_t>();
+                argument->expression = value;
+                arguments->push_back(argument);
+            }
+
+            auto * call = __new_obj<system_expression_t<function_expression_t>>();
+            call->set_namex(__new_obj<system_expression_t<name_expression_t>>(__to_name_of(name)));
+            call->set_arguments(arguments);
+
+            return __member_of(object, call);
+        }
+
+        // Walks an index that has a position as its argument: a[^1], a[1..3], a[i] (i is an Index), a[r] (r is a Range). Returns false when the
+        // index is an ordinary one: the type has an indexer that takes the position (this[Index], this[Range]).
+        //
+        //   a[^k]    a[i]  ->  a[RangeHelper.Offset(i, a.Length)]      an indexer of Int32 that the type has (Length, or Count, tells how many items)
+        //   a[1..3]  a[r]  ->  RangeHelper.Slice(a, r)                 an array, a string, a list, a Span
+        //                      a.Slice(RangeHelper.Start(r, a.Length), RangeHelper.Count(r, a.Length))     a type that has the method Slice(start, count)
+        // The object, and the range, are evaluated twice by the second forms of a type of the code: they must not do anything.
+        bool __walk_position_index(index_expression_t * index_exp, expression_t * body_exp, type_t * body_type, arguments_t * arguments)
+        {
+            if (arguments == nullptr || arguments->size() != 1)
+                return false;
+
+            argument_t * argument = (*arguments)[0];
+            if (argument == nullptr || argument->expression == nullptr || argument->atype != param_type_t::__default__)
+                return false;
+
+            expression_t * position = argument->expression;
+            int kind = __position_kind(position->get_type());
+            if (kind == 0)
+                return false;
+
+            // The type takes the position itself: this[Index], this[Range].
+            if (!is_array(body_type))
+            {
+                atypes_t atypes;
+                __fill_atypes(__cctx, atypes, arguments);
+
+                analyze_member_args_t args(member_type_t::property, name_t::null, &atypes);
+                if (body_type->get_member(args, true) != nullptr)
+                    return false;
+            }
+
+            const char_t * what = kind == 1? _T("an index from the end") : _T("a range");
+            type_t * helper = __system_type_of(_T("RangeHelper"));
+            if (helper == nullptr)
+            {
+                ast_log(__cctx, index_exp, __c_t::type_undefined, _T("System.RangeHelper"));
+                return true;
+            }
+
+            bool built_in = __is_position_builtin(body_type);
+            bool pure = __is_pure(body_exp);
+
+            expression_t * body_parent = body_exp->parent;
+            expression_t * position_parent = position->parent;
+
+            auto restore = [&]() {
+                body_exp->parent = body_parent;
+                position->parent = position_parent;
+            };
+
+            // The expression that tells how many items the object has.
+            auto count_of = [&](name_t member) -> expression_t * {
+                return __member_of(body_exp, __new_obj<system_expression_t<name_expression_t>>(member));
+            };
+
+            if (kind == 2)
+            {
+                if (built_in)
+                {
+                    index_exp->lowered = __collection_call(helper, _T("Slice"), {}, { body_exp, position });
+                }
+                else
+                {
+                    name_t count_name = __count_member_of(body_type);
+                    if (count_name == name_t::null || !__has_method(body_type, __to_name_of(_T("Slice"))))
+                    {
+                        ast_log(__cctx, index_exp, __c_t::position_not_supported, body_type->to_prototype(), what,
+                                _T("it has no indexer of a Range, or no method Slice(start, count) with Length or Count"));
+                        return true;
+                    }
+
+                    if (!pure || !__is_pure(position))
+                    {
+                        ast_log(__cctx, index_exp, __c_t::position_evaluated_twice, what);
+                        return true;
+                    }
+
+                    expression_t * start = __collection_call(helper, _T("Start"), {}, { position, count_of(count_name) });
+                    expression_t * count = __collection_call(helper, _T("Count"), {}, { position, count_of(count_name) });
+                    index_exp->lowered = __method_call_of(body_exp, _T("Slice"), { start, count });
+                }
+
+                if (__is_assign_target(index_exp))
+                {
+                    ast_log(__cctx, index_exp, __c_t::position_not_assignable, what);
+                    restore();
+                    return true;
+                }
+            }
+            else if (!pure)
+            {
+                // A call, or any other expression that does something: it is evaluated once, by the functions of the compiler (they only read).
+                if (!built_in)
+                {
+                    ast_log(__cctx, index_exp, __c_t::position_evaluated_twice, what);
+                    return true;
+                }
+
+                index_exp->lowered = __collection_call(helper, _T("At"), {}, { body_exp, position });
+
+                if (__is_assign_target(index_exp))
+                {
+                    ast_log(__cctx, index_exp, __c_t::position_not_assignable, what);
+                    restore();
+                    return true;
+                }
+            }
+            else
+            {
+                name_t count_name = __count_member_of(body_type);
+                if (count_name == name_t::null)
+                {
+                    ast_log(__cctx, index_exp, __c_t::position_not_supported, body_type->to_prototype(), what,
+                            _T("it has no indexer of an Index, and no Length or Count"));
+                    return true;
+                }
+
+                // a[i] is a[RangeHelper.Offset(i, a.Length)]: the object is that of the index, an array is indexed by the offset.
+                expression_t * offset = __collection_call(helper, _T("Offset"), {}, { position, count_of(count_name) });
+                argument->expression = offset;
+                offset->parent = index_exp;
+
+                __walk(offset);
+                body_exp->parent = body_parent;
+
+                return false;
+            }
+
+            expression_t * lowered = index_exp->lowered;
+            lowered->parent = index_exp;
+            __walk(lowered);
+
+            restore();
+
+            // The items of a struct are those of a call that is the object of a member (a[1..3].Count): the struct is not made as an object of the member
+            // of an index, the type has an indexer of a Range for it.
+            type_t * result = lowered->get_type();
+            if (kind == 2 && result != nullptr && !is_ref_type(result))
+            {
+                ast_log(__cctx, index_exp, __c_t::position_not_supported, body_type->to_prototype(), what,
+                        _T("the result of Slice is a struct: the type has an indexer of a Range (this[Range]) for it"));
+            }
+
+            return true;
+        }
+
         // Walks index expression.
         void __walk_index(index_expression_t * index_exp)
         {
@@ -2519,6 +2858,10 @@ namespace X_ROOT_NS::modules::compile {
 
             arguments_t * arguments = index_exp->arguments();
             __walk_arguments(arguments);
+
+            // a[^1], a[1..3]
+            if (__walk_position_index(index_exp, body_exp, body_type, arguments))
+                return;
 
             if (is_array(body_type)) // array index
             {

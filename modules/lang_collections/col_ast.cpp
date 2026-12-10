@@ -203,6 +203,22 @@ namespace X_ROOT_NS::modules::lang_collections {
                 if (item == nullptr)
                     return;
 
+                // [..a] is a spread of a: the grammar of the language ranges can read the item as the range ..a, that is not what it means here (write
+                // [(..a)] for a range as an item).
+                if (!__pair)
+                {
+                    auto * range = dynamic_cast<index_range_ast_node_t *>(item->to_eobject());
+                    ast_node_t * end = range == nullptr? nullptr : range->child_at(index_range_ast_node_t::__to__);
+
+                    if (end != nullptr && range->dots && !range->to_hat && range->child_at(index_range_ast_node_t::__from__) == nullptr
+                            && dynamic_cast<expression_ast_t *>(end) != nullptr)
+                    {
+                        node = end;
+                        item = dynamic_cast<expression_ast_t *>(end);
+                        __spread = true;
+                    }
+                }
+
                 __node->append_expression(node);
 
                 tuple_expression_t * tuple = __node->tuple;

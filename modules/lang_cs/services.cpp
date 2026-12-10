@@ -259,7 +259,6 @@ namespace X_ROOT_NS::modules::lang_cs {
             __Case(checked_exp)
             __Case(await_exp)
             __Case(throw_exp)
-            __Case(index_range)
             __Case(lambda)
             __Case(type_name_exp)
             __Case(declaration_exp)

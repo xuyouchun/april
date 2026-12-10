@@ -10604,6 +10604,9 @@ namespace X_ROOT_NS::modules::core {
     // Returns vtype of a index expression.
     vtype_t index_expression_t::get_vtype() const
     {
+        if (lowered != nullptr)
+            return lowered->get_vtype();
+
         if (variable == nullptr)
             return vtype_t::__unknown__;
 
@@ -10620,6 +10623,9 @@ namespace X_ROOT_NS::modules::core {
     // Returns type of a index expression.
     type_t * index_expression_t::get_type() const
     {
+        if (lowered != nullptr)
+            return lowered->get_type();
+
         if (variable == nullptr)
             return nullptr;
 
