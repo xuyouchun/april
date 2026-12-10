@@ -1272,7 +1272,14 @@ namespace X_ROOT_NS::modules::compile {
                             __walk_member((binary_expression_t *)exp);
                             return;
 
+                        case operator_t::as:
+                            __unwrap_dynamic_operand((binary_expression_t *)exp);
+                            __each(exp);
+                            __walk_op_expression((binary_expression_t *)exp);
+                            break;
+
                         case operator_t::is:
+                            __unwrap_dynamic_operand((binary_expression_t *)exp);
                             __walk_is_var((binary_expression_t *)exp);
                             __each(exp);
                             __walk_op_expression((binary_expression_t *)exp);
@@ -3033,8 +3040,7 @@ namespace X_ROOT_NS::modules::compile {
         // Whether the type is the type of `dynamic` (System.Dynamic.Dyn).
         static bool __is_dynamic_type(type_t * type)
         {
-            return type != nullptr && type->this_gtype() == gtype_t::general && type->this_ttype() == ttype_t::struct_
-                && type->to_short_name() == _T("Dyn") && type->to_full_name() == _T("System.Dynamic.Dyn");
+            return is_dynamic_type(type);
         }
 
         // A string constant.
@@ -3133,12 +3139,51 @@ namespace X_ROOT_NS::modules::compile {
             return true;
         }
 
+        // d is T, d as T, a switch on d: the type is tested on the value that d holds (d.Value), not on the struct Dyn.
+        expression_t * __dynamic_value_of(expression_t * exp)
+        {
+            return make_dynamic_value(exp);
+        }
+
+        void __unwrap_dynamic_operand(binary_expression_t * exp)
+        {
+            expression_t * left = exp->exp1();
+            __walk(left);
+
+            if (!__is_dynamic_type(get_expression_type(__cctx, left)))
+                return;
+
+            // d is var v (the hidden variable of the patterns): v is dynamic too, the tests about it (> 3, { X: 5 }) are those of a dynamic value.
+            expression_t * right = exp->exp2();
+            if (exp->op() == operator_t::is && right != nullptr && right->this_family() == expression_family_t::name
+                    && ((name_expression_t *)right)->declare_type_name != nullptr
+                    && ((name_expression_t *)right)->declare_type_name->type != nullptr
+                    && ((name_expression_t *)right)->declare_type_name->type->this_gtype() == gtype_t::uncertain)
+                return;
+
+            expression_t * value = __dynamic_value_of(left);
+            left->parent = value;
+            value->parent = exp;
+            exp->exps[0] = value;
+        }
+
         // d.Name(arguments) of a value of the type Dyn: the call d.Invoke("Name", arguments).
-        void __make_dynamic_call(function_expression_t * function_exp)
+        void __make_dynamic_call(type_t * type, function_expression_t * function_exp)
         {
             expression_t * namex = function_exp->namex;
             if (namex == nullptr || namex->this_family() != expression_family_t::name)
                 return;
+
+            // A method of the type Dyn itself (Invoke, Call, GetEnumerator, To<T>, ...) is not a dynamic one.
+            try
+            {
+                analyze_member_args_t args(member_type_t::method, ((name_expression_t *)namex)->name);
+                if (type->get_member(args, true) != nullptr)
+                    return;
+            }
+            catch (const logic_error_t<common_error_code_t> &)
+            {
+            }
 
             if (function_exp->generic_args_count() > 0)
             {
@@ -3376,6 +3421,26 @@ namespace X_ROOT_NS::modules::compile {
                     exists_custom_type = true;       // x % y of floating point numbers: the operator of the type (Double.op_Mod).
 
                 atypes.push_back(arg_type);
+            }
+
+            // d == null, d != null of a dynamic value: the value that it holds is compared.
+            if (exists_null && (op == operator_t::equal || op == operator_t::not_equal))
+            {
+                bool changed = false;
+                for (size_t k = 0; k < atypes.size() && k < exp->expression_count(); k++)
+                {
+                    if (is_dynamic_type(atypes[k].type))
+                    {
+                        expression_t * value = make_dynamic_value(exp->exps[k]);
+                        value->parent = exp;
+                        exp->exps[k] = value;
+                        walk_expression(__cctx, __wctx, value);
+                        changed = true;
+                    }
+                }
+
+                if (changed)
+                    return;
             }
 
             if (!exists_custom_type)
@@ -4092,7 +4157,7 @@ namespace X_ROOT_NS::modules::compile {
 
                 case expression_family_t::function:
                     if (__is_dynamic_type(type))
-                        __make_dynamic_call((function_expression_t *)exp2);
+                        __make_dynamic_call(type, (function_expression_t *)exp2);
 
                     __walk_function((function_expression_t *)exp2, type);
                     return __exp2_walked_t::yes;
@@ -4500,6 +4565,36 @@ namespace X_ROOT_NS::modules::compile {
                     __avoid_walk(namex_exp);
                     name_expression_t * name_exp = (name_expression_t *)namex_exp;
                     variable_t * variable;
+
+                    // d(args), d holds a dynamic value: the call d.Call(args).
+                    if (type == nullptr && __region != nullptr && (variable = __region->get(name_exp->name)) != nullptr
+                            && variable->this_type() != variable_type_t::method && variable->this_type() != variable_type_t::event
+                            && __is_dynamic_type(variable->get_type()))
+                    {
+                        // The target is the first argument of the static method Dyn.Call(target, arguments).
+                        auto * callee = __new_obj<system_expression_t<binary_expression_t>>(
+                            operator_t::member_point,
+                            __new_obj<system_expression_t<name_expression_t>>(variable->get_type()),
+                            __new_obj<system_expression_t<name_expression_t>>(__to_name_of(_T("Call")))
+                        );
+
+                        arguments_t * arguments = __new_obj<arguments_t>();
+                        argument_t * target = __new_obj<argument_t>();
+                        target->expression = __new_obj<system_expression_t<name_expression_t>>(name_exp->name);
+                        arguments->push_back(target);
+
+                        if (function_exp->arguments() != nullptr)
+                        {
+                            for (argument_t * argument : *function_exp->arguments())
+                                arguments->push_back(argument);
+                        }
+
+                        callee->parent = function_exp;
+                        function_exp->set_namex(callee);
+                        function_exp->set_arguments(arguments);
+                        __walk_function(function_exp, nullptr);
+                        return;
+                    }
 
                     // (A call that is a member of a type, Double.IsNaN(x), obj.Min(), is not the one of a name that the scope has: the
                     // member of the scope with the same name, a property of the type that is walked, is not the one that is called.)
@@ -5252,6 +5347,104 @@ namespace X_ROOT_NS::modules::compile {
         }
 
         // Walks methods.
+        // A call that has a dynamic argument and that no overload takes (the type Dyn matches only Dyn and Object): it is chosen when the program runs.
+        //   obj.Add(d)      ->  Dyn.CallMethod(obj, "Add", d)
+        //   Math.Max(d, 1)  ->  Dyn.CallStatic(typeof(Math), "Max", d, 1)
+        //   Add(d)          ->  Dyn.CallMethod(this, "Add", d)       (typeof(Current) in a static method)
+        // The result is a dynamic value. The new call is walked as a call of the static method of Dyn.
+        bool __walk_dynamic_method_call(type_t * type, name_t name, function_expression_t * function_exp, atypes_t & atypes)
+        {
+            type_t * dyn_type = nullptr;
+            for (const atype_t & atype : atypes)
+            {
+                if (is_dynamic_type(atype.type))
+                {
+                    dyn_type = atype.type;
+                    break;
+                }
+            }
+
+            if (dyn_type == nullptr || is_dynamic_type(type))
+                return false;
+
+            if (function_exp->generic_args != nullptr)
+            {
+                ast_log(__cctx, function_exp, __c_t::dynamic_not_supported, _T("a call with generic arguments"));
+                return true;
+            }
+
+            auto type_of = [this](type_t * t) -> expression_t * {
+                auto * exp = __new_obj<system_expression_t<type_of_expression_t>>();
+                exp->type_name = __new_obj<type_name_t>(t);
+                return exp;
+            };
+
+            expression_t * parent = function_exp->parent;
+            bool has_receiver = parent != nullptr && parent->this_family() == expression_family_t::binary
+                && ((binary_expression_t *)parent)->op() == operator_t::member_point
+                && ((binary_expression_t *)parent)->exp2() == function_exp;
+
+            expression_t * target = nullptr;
+            bool is_static = false;
+
+            if (has_receiver)
+            {
+                target = ((binary_expression_t *)parent)->exp1();
+                if (target->this_family() == expression_family_t::name
+                        && ((name_expression_t *)target)->expression_type == name_expression_type_t::type)
+                {
+                    is_static = true;
+                    target = type_of(((name_expression_t *)target)->type);
+                }
+            }
+            else
+            {
+                method_t * current = __wctx.current_method();
+                if (current == nullptr || current->is_static())
+                {
+                    is_static = true;
+                    target = type_of(type);
+                }
+                else
+                {
+                    auto * this_exp = __new_obj<system_expression_t<this_expression_t>>();
+                    this_exp->set_type(__wctx.current_type());
+                    target = this_exp;
+                }
+            }
+
+            arguments_t * arguments = __new_obj<arguments_t>();
+
+            argument_t * first = __new_obj<argument_t>();
+            first->expression = target;
+            arguments->push_back(first);
+
+            argument_t * second = __new_obj<argument_t>();
+            second->expression = __string_constant(name);
+            arguments->push_back(second);
+
+            if (function_exp->arguments() != nullptr)
+            {
+                for (argument_t * argument : *function_exp->arguments())
+                    arguments->push_back(argument);
+            }
+
+            name_t call_name = __to_name_of(is_static? _T("CallStatic") : _T("CallMethod"));
+
+            if (has_receiver)
+            {
+                auto * dyn_name = __new_obj<system_expression_t<name_expression_t>>(dyn_type);
+                dyn_name->parent = parent;
+                ((binary_expression_t *)parent)->exps[0] = dyn_name;
+            }
+
+            function_exp->set_arguments(arguments);
+            function_exp->set_namex(__new_obj<system_expression_t<name_expression_t>>(call_name));
+
+            __walk_method(dyn_type, call_name, function_exp);
+            return true;
+        }
+
         void __walk_method(type_t * type, name_t name, function_expression_t * function_exp)
         {
             // _PF(_T("type: %1%, name: %2%, function_exp: %3%"), type, name, function_exp);
@@ -5305,6 +5498,10 @@ namespace X_ROOT_NS::modules::compile {
                         if (unqualified && __walk_static_using_method(name, function_exp))
                             return;
 
+                        // Or a call that has a dynamic argument: it is chosen when the program runs.
+                        if (__walk_dynamic_method_call(type, name, function_exp, atypes))
+                            return;
+
                         // An argument has no type because of an error that is told: the call
                         // cannot match for that reason, and it is not an error of its own.
                         if (__cctx.compile_context.error_count() > 0
@@ -5352,6 +5549,12 @@ namespace X_ROOT_NS::modules::compile {
                 al::copy(inferred, std::back_inserter(tc));
             else
                 fill_type_collection(tc, function_exp->generic_args);
+
+            // A generic method whose type argument is inferred from a dynamic argument (Math.Max(d, 1)): it is bound when the program runs.
+            if (function_exp->generic_args == nullptr && !tc.empty()
+                    && al::any_of(tc, [](const typex_t & t) { return is_dynamic_type(t.type()); })
+                    && __walk_dynamic_method_call(type, name, function_exp, atypes))
+                return;
 
             // The lambdas that are arguments are converted to the types of the params.
             if (arguments != nullptr && tc.empty() && method->generic_params == nullptr)
@@ -5515,6 +5718,25 @@ namespace X_ROOT_NS::modules::compile {
             context.run_pending((ast_walk_context_t::pending_t *)method->lambda_pending);
     }
 
+    // Whether the type is the type of `dynamic` (System.Dynamic.Dyn).
+    bool is_dynamic_type(type_t * type)
+    {
+        return type != nullptr && type->this_gtype() == gtype_t::general && type->this_ttype() == ttype_t::struct_
+            && type->to_short_name() == _T("Dyn") && type->to_full_name() == _T("System.Dynamic.Dyn");
+    }
+
+    // The value of a dynamic expression: expression.Value (the object that the Dyn holds).
+    expression_t * make_dynamic_value(expression_t * expression)
+    {
+        auto * value = __XPool.new_obj<system_expression_t<binary_expression_t>>(
+            operator_t::member_point, expression,
+            __XPool.new_obj<system_expression_t<name_expression_t>>(__XPool.to_name(_T("Value")))
+        );
+
+        expression->parent = value;
+        return value;
+    }
+
     // Walks expression.
     void walk_expression(ast_context_t & cctx, ast_walk_context_t & wctx,
                                                 expression_t * expression)
@@ -5583,6 +5805,29 @@ namespace X_ROOT_NS::modules::compile {
         }
 
         convert_arguments(arguments, method);
+
+        // The items of a params array: a dynamic value is the value that it holds, not the box of the struct (Dyn.CallMethod(obj, "Add", d)).
+        method_t * plain = dynamic_cast<method_t *>(method);
+        if (plain != nullptr && plain->param_count() > 0 && plain->param_at(plain->param_count() - 1)->ptype == param_type_t::params)
+        {
+            type_t * array_type = plain->param_at(plain->param_count() - 1)->get_type();
+            if (array_type != nullptr && array_type->this_gtype() == gtype_t::array
+                    && !is_dynamic_type(((array_type_t *)array_type)->element_type))
+            {
+                for (size_t index = plain->param_count() - 1; index < arguments->size(); index++)
+                {
+                    argument_t * argument = arguments->at(index);
+                    if (argument->atype == param_type_t::__default__ && argument->expression != nullptr
+                            && is_dynamic_type(argument->expression->get_type()))
+                    {
+                        expression_t * owner = argument->expression->parent;
+                        argument->expression = make_dynamic_value(argument->expression);
+                        argument->expression->parent = owner;
+                        walk_expression(cctx, wctx, argument->expression);
+                    }
+                }
+            }
+        }
     }
 
     // The tuple literal is made for the type: an ITuple is made in the heap, a Tuple is a struct.
@@ -5813,6 +6058,11 @@ namespace X_ROOT_NS::modules::compile {
 
             type_t * param_type = method->param_type_at(index).type();
             if (param_type == nullptr || is_generic_param(param_type) || has_generic_params(param_type))
+                continue;
+
+            // A dynamic value that is the first item of a params array is an item (Dyn.CallMethod(obj, "Add", d)), not the array.
+            if (param_type->this_gtype() == gtype_t::array && argument->expression != nullptr
+                    && is_dynamic_type(argument->expression->get_type()))
                 continue;
 
             argument->expression = insert_user_conversion(argument->expression, param_type);

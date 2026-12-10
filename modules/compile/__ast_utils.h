@@ -67,6 +67,12 @@ namespace X_ROOT_NS::modules::compile {
     void walk_expression(ast_context_t & cctx, ast_walk_context_t & wctx,
                                             expression_t * expression);
 
+    // Whether the type is the type of `dynamic` (System.Dynamic.Dyn).
+    bool is_dynamic_type(type_t * type);
+
+    // The value of a dynamic expression: expression.Value (the object that the Dyn holds).
+    expression_t * make_dynamic_value(expression_t * expression);
+
     // Gets expression type.
     type_t * get_expression_type(ast_context_t & cctx, expression_t * expression);
 

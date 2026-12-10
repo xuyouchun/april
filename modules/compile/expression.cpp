@@ -6822,7 +6822,7 @@ namespace X_ROOT_NS::modules::compile {
 
         // null is not a value: a struct (a delegate too) has none, only a nullable type (Int32?) does.
         if (exp_type->this_gtype() == gtype_t::null && is_value_type(type) && !is_generic_param(type) && get_nullable_underlying(type) == nullptr
-                && type->this_vtype() == vtype_t::mobject_)
+                && type->this_vtype() == vtype_t::mobject_ && !is_dynamic_type(type))
         {
             __Failed("cannot convert null to the type \"%1%\": it is a struct, it has no null", type);
         }

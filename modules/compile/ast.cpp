@@ -10317,6 +10317,9 @@ namespace X_ROOT_NS::modules::compile {
             walk_expression(this->__context, context, this->expression);
 
         type_t * type = this->expression->get_type();
+
+        // (A dynamic value stays dynamic: the labels are tests about it, `value is Int32 n` tests the value that it holds, `value > 3` is its operator.)
+
         if (type == nullptr)
         {
             // It follows the error that was told when the expression was analyzed.

@@ -38,6 +38,32 @@ public interface IDynamicMembers
 
 ////////// ////////// ////////// ////////// //////////
 
+// An object that is called as a function (d(1, 2) of a dynamic value; a member of an ExpandoObject that holds one is called by d.Name(1, 2)).
+public interface IDynamicInvoke
+{
+    // Calls the object: false when it cannot be called with the arguments.
+    Boolean TryInvoke(Array<Object?> args, out Object? result);
+}
+
+// A function that is a value of a dynamic variable: dynamic d = new DynamicFunction(args => args[0]);
+public class DynamicFunction : IDynamicInvoke
+{
+    private Func<Object?, Array<Object?>> __body;
+
+    public DynamicFunction(Func<Object?, Array<Object?>> body)
+    {
+        this.__body = body;
+    }
+
+    public Boolean TryInvoke(Array<Object?> args, out Object? result)
+    {
+        result = this.__body(args);
+        return true;
+    }
+}
+
+////////// ////////// ////////// ////////// //////////
+
 // The binder. The members are found by the reflection (the properties, the fields and the methods that the type of the object declares, and those of its base
 // types), the operators of the numbers, the strings and the booleans are made here, those of the classes are the methods op_Add, op_Equal, ... that they have. The
 // values are boxed, as the reflection takes them (Method.Invoke: the arguments of a number are the box of exactly the type of the parameter, so the numbers are
@@ -207,16 +233,12 @@ public static class DynamicBinder
                 return result;
         }
 
-        for (Type? type = Type.GetType(target); type != null; type = type.BaseType)
-        {
-            Property? property = type.GetProperty(name);
-            if (property != null && property.CanRead)
-                return property.GetValue(target);
+        Object? found = __FindMember(Type.GetType(target), name, false);
+        if (found is Property property)
+            return property.GetValue(target);
 
-            Field? field = type.GetField(name);
-            if (field != null)
-                return field.GetValue(target);
-        }
+        if (found is Field field)
+            return field.GetValue(target);
 
         throw __NoMember(target, name);
     }
@@ -231,24 +253,63 @@ public static class DynamicBinder
                 return;
         }
 
-        for (Type? type = Type.GetType(target); type != null; type = type.BaseType)
+        Object? found = __FindMember(Type.GetType(target), name, true);
+        if (found is Property property)
         {
-            Property? property = type.GetProperty(name);
-            if (property != null && property.SetMethod != null)
-            {
-                property.SetValue(target, __CoerceTo(value, property.MemberType));
-                return;
-            }
+            property.SetValue(target, __CoerceTo(value, property.MemberType));
+            return;
+        }
 
-            Field? field = type.GetField(name);
-            if (field != null)
-            {
-                field.SetValue(target, __CoerceTo(value, field.MemberType));
-                return;
-            }
+        if (found is Field field)
+        {
+            field.SetValue(target, __CoerceTo(value, field.MemberType));
+            return;
         }
 
         throw __NoMember(target, name);
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // The caches of the sites: what the reflection finds for a type and a name does not change, so it is found once (the arguments are scored at each call, they are
+    // values).
+
+    private static Object __cacheLock = new Object();
+    private static Dictionary<String, Object?> __memberCache = new Dictionary<String, Object?>();
+    private static Dictionary<String, List<Method>> __methodCache = new Dictionary<String, List<Method>>();
+
+    // The property or the field of the name that the type or a base type declares (the first one that can be read, or written): null when there is none.
+    private static Object? __FindMember(Type type, String name, Boolean write)
+    {
+        String key = (write? "w:" : "r:") + type.FullName + "|" + name;
+
+        lock (__cacheLock)
+        {
+            Object? cached;
+            if (__memberCache.TryGetValue(key, out cached))
+                return cached;
+        }
+
+        Object? found = null;
+        for (Type? t = type; t != null && found == null; t = t.BaseType)
+        {
+            Property? property = t.GetProperty(name);
+            if (property != null && (write? property.SetMethod != null : property.CanRead))
+            {
+                found = property;
+                break;
+            }
+
+            Field? field = t.GetField(name);
+            if (field != null)
+                found = field;
+        }
+
+        lock (__cacheLock)
+        {
+            __memberCache[key] = found;
+        }
+
+        return found;
     }
 
     // The value as a member of the type takes it: a number is converted to the type of the member.
@@ -267,6 +328,15 @@ public static class DynamicBinder
     // The methods of a name that the type and its base types declare, the ones of the type first.
     private static List<Method> __MethodsOf(Type type, String name)
     {
+        String key = type.FullName + "|" + name;
+
+        lock (__cacheLock)
+        {
+            List<Method>? cached;
+            if (__methodCache.TryGetValue(key, out cached))
+                return cached;
+        }
+
         List<Method> methods = new List<Method>();
 
         for (Type? t = type; t != null; t = t.BaseType)
@@ -274,6 +344,11 @@ public static class DynamicBinder
             Array<Method> declared = t.GetMethods(name);
             for (Int32 k = 0; k < declared.Length; k++)
                 methods.Add(declared[k]);
+        }
+
+        lock (__cacheLock)
+        {
+            __methodCache[key] = methods;
         }
 
         return methods;
@@ -321,9 +396,25 @@ public static class DynamicBinder
         return converted;
     }
 
+    // The arguments that are dynamic values (a Dyn that was boxed as an item of a params array) are the values that they hold.
+    private static Array<Object?> __Unwrap(Array<Object?> args)
+    {
+        for (Int32 k = 0; k < args.Length; k++)
+        {
+            if (args[k] is Dyn)
+            {
+                Dyn inner = (Dyn)args[k];
+                args[k] = inner.Value;
+            }
+        }
+
+        return args;
+    }
+
     public static Object? Invoke(Object? target, String name, Array<Object?> args)
     {
         __CheckTarget(target);
+        args = __Unwrap(args);
 
         if (target is IDynamicMembers members)
         {
@@ -336,12 +427,134 @@ public static class DynamicBinder
         if (target is Boolean || __NumberClass(target) != 0)
             return __InvokeValue(target, name, args);
 
+        return __InvokeIn(Type.GetType(target), target, name, args);
+    }
+
+    // The call of a static method of a type (Math.Max(d, 1) with a dynamic argument).
+    public static Object? InvokeStatic(Type type, String name, Array<Object?> args)
+    {
+        return __InvokeIn(type, null, name, __Unwrap(args));
+    }
+
+    // The object that the constructor that fits the arguments best makes (new Foo(d) with a dynamic argument).
+    public static Object NewInstance(Type type, Array<Object?> args)
+    {
+        return (Object)__InvokeIn(type, null, null, __Unwrap(args));
+    }
+
+    // The constructors of a class (not the static one).
+    private static List<Method> __ConstructorsOf(Type type)
+    {
+        String key = type.FullName + "|.ctor";
+
+        lock (__cacheLock)
+        {
+            List<Method>? cached;
+            if (__methodCache.TryGetValue(key, out cached))
+                return cached;
+        }
+
+        List<Method> constructors = new List<Method>();
+        Array<Method> all = type.GetMethods();
+        for (Int32 k = 0; k < all.Length; k++)
+        {
+            if (all[k].IsConstructor && !all[k].IsStaticConstructor)
+                constructors.Add(all[k]);
+        }
+
+        lock (__cacheLock)
+        {
+            __methodCache[key] = constructors;
+        }
+
+        return constructors;
+    }
+
+    // The generic methods of Math, that the reflection cannot call: Max, Min, Clamp, Abs and Sign of numbers (the type of the result is the type that the numbers
+    // are promoted to, as the type argument of the method is).
+    private static Boolean __TryMath(String name, Array<Object?> args, out Object? result)
+    {
+        result = null;
+
+        for (Int32 k = 0; k < args.Length; k++)
+        {
+            if (__NumberClass(args[k]) == 0)
+                return false;
+        }
+
+        switch (name)
+        {
+            case "Max":
+            case "Min":
+                if (args.Length != 2)
+                    return false;
+
+                Boolean first = (Boolean)Binary(name == "Max"? Greater : Less, args[0], args[1]);
+                result = __Promote(first? args[0] : args[1], args);
+                return true;
+
+            case "Clamp":
+                if (args.Length != 3)
+                    return false;
+
+                Object? low = (Boolean)Binary(Less, args[0], args[1])? args[1] : args[0];
+                Object? clamped = (Boolean)Binary(Greater, low, args[2])? args[2] : low;
+                result = __Promote(clamped, args);
+                return true;
+
+            case "Abs":
+                if (args.Length != 1)
+                    return false;
+
+                result = (Boolean)Binary(Less, args[0], (Object?)0)? Unary(Minus, args[0]) : args[0];
+                return true;
+
+            case "Sign":
+                if (args.Length != 1)
+                    return false;
+
+                result = (Object)((Boolean)Binary(Less, args[0], (Object?)0)? -1 : (Boolean)Binary(Greater, args[0], (Object?)0)? 1 : 0);
+                return true;
+        }
+
+        return false;
+    }
+
+    // The number as the number class that the arguments are promoted to.
+    private static Object? __Promote(Object? value, Array<Object?> args)
+    {
+        Int32 widest = 0;
+        for (Int32 k = 0; k < args.Length; k++)
+        {
+            Int32 one = __NumberClass(args[k]);
+            if (one > widest)
+                widest = one;
+        }
+
+        switch (widest)
+        {
+            case 1: return __BoxNumber(value, "Int32");
+            case 2: return __BoxNumber(value, "UInt32");
+            case 3: return __BoxNumber(value, "Int64");
+            case 4: return __BoxNumber(value, "UInt64");
+            case 5: return __BoxNumber(value, "Single");
+            default: return __BoxNumber(value, "Double");
+        }
+    }
+
+    // The call of the method of the name that fits the arguments best (the target is null for a static method); a null name is the constructors of the type.
+    private static Object? __InvokeIn(Type type, Object? target, String? name, Array<Object?> args)
+    {
+        Object? math;
+        if (name != null && type.FullName == "Math" && __TryMath(name, args, out math))
+            return math;
+
         List<Method> candidates = new List<Method>();
         List<Int32> scores = new List<Int32>();
 
-        foreach (Method method in __MethodsOf(Type.GetType(target), name))
+        foreach (Method method in (name == null? __ConstructorsOf(type) : __MethodsOf(type, name)))
         {
-            if (method.IsGenericMethod || method.IsConstructor)
+            if (method.IsGenericMethod || (name != null && method.IsConstructor))
                 continue;
 
             Array<Parameter> parameters = method.GetParameters();
@@ -378,6 +591,9 @@ public static class DynamicBinder
 
             try
             {
+                if (name == null)
+                    return method.NewInstance(__Convert(args, method.GetParameters()));
+
                 return method.Invoke(target, __Convert(args, method.GetParameters()));
             }
             catch (InvalidCastException)
@@ -387,7 +603,7 @@ public static class DynamicBinder
             }
         }
 
-        throw new RuntimeBinderException("'" + __TypeName(target) + "' does not contain a method '" + name + "' that takes " + args.Length + " arguments");
+        throw new RuntimeBinderException("'" + type.FullName + "' does not contain " + (name == null? "a constructor" : "a method '" + name + "'") + " that takes " + args.Length + " arguments");
     }
 
     // The methods of the values that every type has.
@@ -424,6 +640,22 @@ public static class DynamicBinder
         }
 
         throw new RuntimeBinderException("'" + __TypeName(target) + "' does not contain a method '" + name + "' that takes " + args.Length + " arguments");
+    }
+
+    // d(args): the value is an object that is called.
+    public static Object? Call(Object? target, Array<Object?> args)
+    {
+        __CheckTarget(target);
+        args = __Unwrap(args);
+
+        if (target is IDynamicInvoke function)
+        {
+            Object? result;
+            if (function.TryInvoke(args, out result))
+                return result;
+        }
+
+        throw new RuntimeBinderException("'" + __TypeName(target) + "' cannot be called as a function with " + args.Length + " arguments");
     }
 
     ////////// ////////// ////////// ////////// //////////
@@ -590,6 +822,10 @@ public static class DynamicBinder
 
         Int32 x = __NumberClass(a), y = __NumberClass(b);
 
+        // An ordering that has a null is false (`d is > 3`, `case < 0:` of a value that is null do not match).
+        if (op >= Greater && op <= LessEqual && (a == null || b == null))
+            return (Object)false;
+
         if (op == Equal || op == NotEqual)
         {
             Boolean same;
@@ -629,6 +865,10 @@ public static class DynamicBinder
                 case BitXor:    return (Object)(left ^ right);
             }
         }
+
+        // A number that is ordered against what is not a number is false (`case > 1:` of a string does not match).
+        if (op >= Greater && op <= LessEqual && (x != 0 || y != 0))
+            return (Object)false;
 
         throw __NoOperator(op, a, b);
     }

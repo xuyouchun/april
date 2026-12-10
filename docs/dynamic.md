@@ -53,14 +53,60 @@ A `Dyn` is converted to any type in an assignment, an initial value, a return an
 parameters (`Console.WriteLine(d)` takes the `Object` overload and writes the value), so a dynamic argument never makes an overload ambiguous; to pass it to a
 parameter of another type, convert it (`Foo.Add((Int32)d)`).
 
-## Limits (phase 1)
+## Phase 2: foreach, calls, tests of the type
 
-- The mode is `--interpret`; the native code and the AOT are not tried.
-- `d?.Name`, a call with generic arguments (`d.Get<Int32>()`) are errors (`d?.Name` is the error of cs: a struct cannot be null; the call is AP3234).
-- `foreach` over a dynamic value, `d(args)` (a delegate that is called), `is` / `as` / patterns on a dynamic value are not made.
-- The overload of a call of a method of a static type is chosen when the program is compiled, a dynamic argument is not converted by it (see above); the
-  overload of a call of a dynamic value is chosen when the program runs, by the values of the arguments.
-- No cache of the call sites: each member is searched again at each access.
+| code | what happens |
+|------|--------------|
+| `foreach (var x in d)`, `foreach (Int32 x in d)` | `d.GetEnumerator()` (`DynEnumerator`): an array, a string, or an object that has `GetEnumerator()`; `var` is a `dynamic` item, a typed variable converts it |
+| `d(1, 2)` | `Dyn.Call(d, 1, 2)`: the value must be an `IDynamicInvoke` (`DynamicFunction` wraps a `Func<Object?, Array<Object?>>`) |
+| `d.f(1)` on an `ExpandoObject` that holds an `IDynamicInvoke` as `f` | the function is called |
+| `d is T`, `d is T x`, `d as T` | the type is tested on `d.Value` (the object that the Dyn holds), not on the struct |
+| `switch (d) { case Int32 n: ... case String s: ... }` | the switch is on `d.Value` |
+| `d == null`, `d != null` | `d.Value == null` |
+
+A delegate (`Func<..>`) cannot be a callable value yet: the reflection of the runtime has no calls of structs, so a delegate is wrapped by a `DynamicFunction`.
+
+## Phase 3: calls that are chosen when the program runs
+
+A call that has a dynamic argument and that no overload takes (a `Dyn` matches only `Dyn` and `Object`) is bound when the program runs, by the values of the arguments
+(the same scoring as `d.Name(args)`: the type itself, a base type, a number that is widened, `Object`). The result is a dynamic value.
+
+| code | what happens |
+|------|--------------|
+| `obj.Twice(d)` | `Dyn.CallMethod(obj, "Twice", d)` |
+| `Calc.Sq(d)` | `Dyn.CallStatic(typeof(Calc), "Sq", d)` |
+| `Two(d)`, in a class that has the static or instance method `Two` | `Dyn.CallStatic(typeof(Current), "Two", d)`, or `Dyn.CallMethod(this, "Two", d)` |
+| `list.Add(d)` | `Dyn.CallMethod(list, "Add", d)`: the value is converted to the type of the parameter by the binder (numbers are widened) |
+
+A call that an overload takes keeps that overload (`Console.WriteLine(d)` writes the value through `WriteLine(Object)`), so the existing programs do not change. An
+error of the binder (no method fits) is a `RuntimeBinderException` when the program runs, as in C#. The binder keeps in caches what the reflection finds for a type and a
+name (the methods of a name, the property or the field of a member), so the second call of a site does not search the type again; the arguments are scored at each
+call, they are values.
+
+## Phase 4: patterns, null, generic methods, constructors
+
+- A dynamic value stays dynamic in the patterns of the language `patterns` (`d is var v` and the hidden variable of a pattern are `dynamic`): `d is > 3 and < 9` is
+  the operators of `Dyn`, `d is { X: 5 }` reads the member `X` when the program runs, `d is P { X: 5 }` and `case Int32 n:` test the type of the value that it holds.
+  The labels of a `switch (d)` are tests about the dynamic value in the same way. An ordering (`>`, `<`, `>=`, `<=`) that has a `null`, or a number against what is not a
+  number, is `false` (it is not an error, so `case > 1:` does not match a string or null); put the labels of the other types before it when the value can be an object
+  that has no operator.
+- `null` is a dynamic value (`F(null)` of `F(dynamic d)`, `dynamic d = null;`).
+- A generic method whose type argument would be `dynamic` (`Math.Max(d, 30)`) is bound when the program runs. The reflection of the runtime does not call generic
+  methods, so the binder makes the generic methods of `Math` itself: `Max`, `Min`, `Clamp`, `Abs`, `Sign` of numbers, the result has the type that the numbers are
+  promoted to (`Math.Max(21, 30.5)` is a `Double`). The methods of `Math` that have a `Double` parameter (`Sqrt`, `Pow`, ...) take the number as the other calls do. Other
+  generic methods are errors when the program runs (`'T' does not contain a method`).
+- `new Foo(d)` does not compile (the node of `new` cannot be replaced by a call); `Dyn.CreateInstance(typeof(Foo), d)` makes the object with the constructor that fits the
+  arguments when the program runs, and gives a dynamic value.
+- The code of the tests runs with `--interpret`, `--jit` and `--native` with the same output.
+
+## Limits
+
+- `d?.Name` is the error of cs (a struct cannot be null); a call with generic arguments (`d.Get<Int32>()`) is AP3234 (the reflection of the runtime does not call
+  generic methods).
+- An overload that takes the arguments as they are is chosen when the program is compiled (a dynamic argument matches `Dyn` and `Object` only); when none does, the
+  call is bound when the program runs (phase 3).
+- Generic methods other than the ones of `Math` named above, and `new Foo(d)`, are not bound when the program runs (see phase 4).
+- The caches keep the methods and the members of a type for the life of the program.
 
 ## Diagnostics
 

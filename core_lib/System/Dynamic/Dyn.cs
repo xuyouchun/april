@@ -86,6 +86,37 @@ public struct Dyn : IStringable
         return new Dyn(DynamicBinder.Invoke(this.Value, name, args));
     }
 
+    // The call d(arguments) of a value that is called as a function is Dyn.Call(d, arguments).
+    public static Dyn Call(Dyn target, params Object?[] args)
+    {
+        return new Dyn(DynamicBinder.Call(target.Value, args));
+    }
+
+    // The call of a method of an object that has a dynamic argument (obj.Add(d), chosen when the program runs by the values of the arguments): the compiler makes
+    // it of a call that no overload takes.
+    public static Dyn CallMethod(Object? target, String name, params Object?[] args)
+    {
+        return new Dyn(DynamicBinder.Invoke(target, name, args));
+    }
+
+    // The same for a static method (Math.Max(d, 1)).
+    public static Dyn CallStatic(Reflection.Type type, String name, params Object?[] args)
+    {
+        return new Dyn(DynamicBinder.InvokeStatic(type, name, args));
+    }
+
+    // The new object of a class made by the constructor that fits the dynamic arguments (new Foo(d) does not compile: Dyn.CreateInstance(typeof(Foo), d)).
+    public static Dyn CreateInstance(Reflection.Type type, params Object?[] args)
+    {
+        return new Dyn(DynamicBinder.NewInstance(type, args));
+    }
+
+    // foreach (var x in d): the items of an array, a string or an object that has GetEnumerator().
+    public DynEnumerator GetEnumerator()
+    {
+        return new DynEnumerator(this.Value);
+    }
+
     public Dyn this[Dyn index]
     {
         get
@@ -146,6 +177,8 @@ public struct Dyn : IStringable
     public static Boolean operator ==(Dyn a, Dyn b) => (Boolean)DynamicBinder.Binary(DynamicBinder.Equal, a.Value, b.Value);
 
     public static Boolean operator !=(Dyn a, Dyn b) => (Boolean)DynamicBinder.Binary(DynamicBinder.NotEqual, a.Value, b.Value);
+    public static Boolean operator ==(Dyn a, Object? b) => (Boolean)DynamicBinder.Binary(DynamicBinder.Equal, a.Value, b);
+    public static Boolean operator !=(Dyn a, Object? b) => (Boolean)DynamicBinder.Binary(DynamicBinder.NotEqual, a.Value, b);
 
     public static Boolean operator <(Dyn a, Dyn b) => (Boolean)DynamicBinder.Binary(DynamicBinder.Less, a.Value, b.Value);
 
@@ -205,6 +238,10 @@ public class ExpandoObject : IDynamicMembers
 
     public Boolean TryInvokeMember(String name, Array<Object?> args, out Object? result)
     {
+        Object? value;
+        if (__values.TryGetValue(name, out value) && value is IDynamicInvoke function)
+            return function.TryInvoke(args, out result);
+
         result = null;
         return false;
     }
@@ -220,4 +257,61 @@ public class ExpandoObject : IDynamicMembers
     public Boolean Remove(String name) => __values.Remove(name);
 
     public Int32 Count => __values.Count;
+}
+
+////////// ////////// ////////// ////////// //////////
+
+// The enumerator of foreach over a dynamic value: an array (the items by their index), a string (the characters), or the object that has GetEnumerator() with
+// MoveNext() and Current (the members are bound when the program runs).
+public class DynEnumerator
+{
+    private Object? __source;
+    private Object? __enumerator;
+    private Int32 __index = -1;
+    private Int32 __count = -1;
+    private Dyn __current;
+
+    public DynEnumerator(Object? source)
+    {
+        this.__source = source;
+
+        if (source is Array)
+        {
+            this.__count = ((Array)source).Length;
+            return;
+        }
+
+        if (source is String)
+        {
+            this.__count = ((String)source).Length;
+            return;
+        }
+
+        this.__enumerator = DynamicBinder.Invoke(source, "GetEnumerator", new Object?[0]);
+    }
+
+    public Boolean MoveNext()
+    {
+        if (this.__enumerator != null)
+        {
+            if (!(Boolean)DynamicBinder.Invoke(this.__enumerator, "MoveNext", new Object?[0]))
+                return false;
+
+            this.__current = new Dyn(DynamicBinder.GetMember(this.__enumerator, "Current"));
+            return true;
+        }
+
+        this.__index++;
+        if (this.__index >= this.__count)
+            return false;
+
+        if (this.__source is Array)
+            this.__current = new Dyn(((Array)this.__source).GetValue(this.__index));
+        else
+            this.__current = new Dyn(((String)this.__source)[this.__index]);
+
+        return true;
+    }
+
+    public Dyn Current => this.__current;
 }
