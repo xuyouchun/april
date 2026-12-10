@@ -12,7 +12,7 @@ namespace Collections.Concurrent;
 ////////// ////////// ////////// ////////// //////////
 
 // A queue: first in, first out.
-public class ConcurrentQueue<T> : IReadOnlyCollection<T>, Collections.IEnumerable
+public class ConcurrentQueue<T> : IReadOnlyCollection<T>
 {
     private Queue<T> __items = new Queue<T>();
 
@@ -83,8 +83,6 @@ public class ConcurrentQueue<T> : IReadOnlyCollection<T>, Collections.IEnumerabl
     }
 
     // The enumerator goes through a copy.
-    Collections.IEnumerator Collections.IEnumerable.GetEnumerator() => new Collections.ObjectEnumerator<T>(((Collections.IEnumerable<T>)this).GetEnumerator());
-
     public IEnumerator<T> GetEnumerator()
     {
         return new ArrayEnumerator<T>(ToArray());
@@ -94,7 +92,7 @@ public class ConcurrentQueue<T> : IReadOnlyCollection<T>, Collections.IEnumerabl
 ////////// ////////// ////////// ////////// //////////
 
 // A stack: last in, first out.
-public class ConcurrentStack<T> : IReadOnlyCollection<T>, Collections.IEnumerable
+public class ConcurrentStack<T> : IReadOnlyCollection<T>
 {
     private Stack<T> __items = new Stack<T>();
 
@@ -173,8 +171,6 @@ public class ConcurrentStack<T> : IReadOnlyCollection<T>, Collections.IEnumerabl
             return __items.ToArray();
     }
 
-    Collections.IEnumerator Collections.IEnumerable.GetEnumerator() => new Collections.ObjectEnumerator<T>(((Collections.IEnumerable<T>)this).GetEnumerator());
-
     public IEnumerator<T> GetEnumerator()
     {
         return new ArrayEnumerator<T>(ToArray());
@@ -184,7 +180,7 @@ public class ConcurrentStack<T> : IReadOnlyCollection<T>, Collections.IEnumerabl
 ////////// ////////// ////////// ////////// //////////
 
 // A bag of items that have no order (the last one that was added is taken first).
-public class ConcurrentBag<T> : IReadOnlyCollection<T>, Collections.IEnumerable
+public class ConcurrentBag<T> : IReadOnlyCollection<T>
 {
     private List<T> __items = new List<T>();
 
@@ -245,8 +241,6 @@ public class ConcurrentBag<T> : IReadOnlyCollection<T>, Collections.IEnumerable
         lock (this)
             return __items.ToArray();
     }
-
-    Collections.IEnumerator Collections.IEnumerable.GetEnumerator() => new Collections.ObjectEnumerator<T>(((Collections.IEnumerable<T>)this).GetEnumerator());
 
     public IEnumerator<T> GetEnumerator()
     {

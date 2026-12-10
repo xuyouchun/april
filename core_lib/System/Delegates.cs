@@ -11,17 +11,14 @@
 
 
 // A delegate that returns nothing: Action, Action<T>, Action<T1, T2> ...
-public typedef Action<TArgs ...> = Delegate<Void, TArgs ...>;
+public typedef Action<TArgs ...> = Delegate<Void, TArgs arg ...>;
 
 // A delegate that returns a value: Func<TRet>, Func<TRet, T>, Func<TRet, T1, T2> ... (the first argument is the one that it returns).
-public typedef Func<TRet, TArgs ...> = Delegate<TRet, TArgs ...>;
+public typedef Func<TRet, TArgs ...> = Delegate<TRet, TArgs arg ...>;
 
 // A delegate that orders two values: a negative number if the first one is before the second one, zero if they are equal, a positive
 // number otherwise.
-public typedef Comparison<T> = Delegate<Int32, T, T>;
+public typedef Comparison<T> = Delegate<Int32, T x, T y>;
 
 // A delegate that tells whether a value is accepted.
-public typedef Predicate<T> = Delegate<Boolean, T>;
-
-// The pointer-sized integer of .NET: a Ptr.
-public typedef IntPtr = Ptr;
+public typedef Predicate<T> = Delegate<Boolean, T obj>;

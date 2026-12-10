@@ -63,7 +63,7 @@ Tests: `test/unittest/class/collections_initializers.cs`, `collections_expressio
 * PLINQ: `AsParallel()` gives a `ParallelQuery<T>` (Linq/ParallelEnumerable.cs, built on `LoomQuery<T>`): Select, Where, SelectMany, Take, Skip, Distinct,
   OrderBy, ForAll, Any, All, Count, Sum, Min, Max, Aggregate, ToArray, ToList, AsSequential. It is not an `IEnumerable<T>` (the LINQ operators would be ambiguous), it has
   `GetEnumerator()` for foreach.
-* `Enum.GetValues(Type)`, `GetValues<T>()`, `GetNames`, `HasFlag`; `ValueTuple<..>` is a typedef of `Tuple<..>`, `IntPtr` of `Ptr` (`Ptr.Zero`).
+* `Enum.GetValues(Type)`, `GetValues<T>()`, `GetNames`, `HasFlag`; `ValueTuple<..>` is a typedef of `Tuple<..>` (there is no `IntPtr`: use `Ptr`).
 * `Exception.StackTrace` exists but is empty: the runtime keeps no frames yet.
 * A lazy query (`Select`, `Where` ... an iterator method) can be enumerated again: `GetEnumerator()` of the state object gives itself the first time and a
   new object that starts again the next times (`ast.cpp`, the iterator lowering).

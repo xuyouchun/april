@@ -9,7 +9,7 @@ namespace Collections;
 ////////// ////////// ////////// ////////// //////////
 
 // A last-in first-out collection.
-public class Stack<T> : IReadOnlyCollection<T>, IEnumerable
+public class Stack<T> : IReadOnlyCollection<T>
 {
     public Stack()
     {
@@ -78,8 +78,6 @@ public class Stack<T> : IReadOnlyCollection<T>, IEnumerable
     }
 
     // Returns the enumerator of a copy of the items, from the top.
-    IEnumerator IEnumerable.GetEnumerator() => new ObjectEnumerator<T>(((IEnumerable<T>)this).GetEnumerator());
-
     public IEnumerator<T> GetEnumerator() => new ArrayEnumerator<T>(ToArray());
 
     private T[] __items;

@@ -17,9 +17,6 @@ public partial struct Ptr
     // The pointer that points to nothing.
     public static Ptr Null => Internal.Ptr_FromInt64(0);
 
-    // The same as Null (IntPtr.Zero of .NET).
-    public static Ptr Zero => Internal.Ptr_FromInt64(0);
-
     // The pointer to an address.
     public static Ptr FromInt64(Int64 address) => Internal.Ptr_FromInt64(address);
 

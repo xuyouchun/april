@@ -1,4 +1,4 @@
-// foreach over a String, Enum.GetValues / GetNames / HasFlag, Exception.StackTrace, ValueTuple, IntPtr, the IEnumerable that is
+// foreach over a String, Enum.GetValues / GetNames / HasFlag, Exception.StackTrace, ValueTuple, the IEnumerable that is
 // not generic, ImmutableList, PLINQ (AsParallel), and a query that is enumerated twice.
 
 /* EXPECT
@@ -15,7 +15,6 @@ False
 True
 True
 (1, a)
-True
 1
 2
 7
@@ -78,9 +77,6 @@ class Program
 
         ValueTuple<Int32, String> v = new ValueTuple<Int32, String>(1, "a");
         Console.WriteLine(v);
-
-        IntPtr p = IntPtr.Zero;
-        Console.WriteLine(p == IntPtr.Zero);
 
         List<Int32> list = new List<Int32> { 1, 2 };
         Show(list);

@@ -311,7 +311,7 @@ internal class AvlTree<TKey, TValue>
 
 // A dictionary whose keys are in order (the order of the comparer that is given to the constructor, or the default order of the
 // type): the keys, the values and the enumerator go in it. Add, Remove and the search take a time of log(n).
-public class SortedDictionary<TKey, TValue> : IDictionary<TKey, TValue>, IEnumerable
+public class SortedDictionary<TKey, TValue> : IDictionary<TKey, TValue>
 {
     public SortedDictionary() : this(Comparer<TKey>.Default)
     {
@@ -439,8 +439,6 @@ public class SortedDictionary<TKey, TValue> : IDictionary<TKey, TValue>, IEnumer
     public Boolean TryGetCeiling(TKey key, out TKey foundKey, out TValue value)
         => __Found(__tree.Ceiling(key), out foundKey, out value);
 
-    IEnumerator IEnumerable.GetEnumerator() => new ObjectEnumerator<KeyValuePair<TKey, TValue>>(((IEnumerable<KeyValuePair<TKey, TValue>>)this).GetEnumerator());
-
     public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator()
     {
         AvlNode<TKey, TValue>[] nodes = __tree.Nodes();
@@ -475,7 +473,7 @@ public class SortedDictionary<TKey, TValue> : IDictionary<TKey, TValue>, IEnumer
 
 // A set of items that are different, in order (the order of the comparer that is given to the constructor, or the default order of
 // the type). Add, Remove and Contains take a time of log(n).
-public class SortedSet<T> : ISet<T>, IEnumerable
+public class SortedSet<T> : ISet<T>
 {
     public SortedSet() : this(Comparer<T>.Default)
     {
@@ -649,8 +647,6 @@ public class SortedSet<T> : ISet<T>, IEnumerable
 
         return array;
     }
-
-    IEnumerator IEnumerable.GetEnumerator() => new ObjectEnumerator<T>(((IEnumerable<T>)this).GetEnumerator());
 
     public IEnumerator<T> GetEnumerator() => new ArrayEnumerator<T>(ToArray());
 

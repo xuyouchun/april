@@ -9,7 +9,7 @@ namespace Collections;
 ////////// ////////// ////////// ////////// //////////
 
 // A list that cannot be changed: the methods that change it give another list (the items are copied, so it is as slow as it is to copy them).
-public class ImmutableList<T> : IReadOnlyList<T>, IEnumerable
+public class ImmutableList<T> : IReadOnlyList<T>
 {
     private ImmutableList(T[] items)
     {
@@ -147,8 +147,6 @@ public class ImmutableList<T> : IReadOnlyList<T>, IEnumerable
 
     // The items, they cannot be changed.
     public ReadOnlySpan<T> AsSpan() => new ReadOnlySpan<T>(__items);
-
-    IEnumerator IEnumerable.GetEnumerator() => new ObjectEnumerator<T>(((IEnumerable<T>)this).GetEnumerator());
 
     public IEnumerator<T> GetEnumerator() => new ArrayEnumerator<T>(__items);
 

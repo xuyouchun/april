@@ -11,7 +11,7 @@ namespace Collections;
 // A queue of elements with priorities (a binary heap): Dequeue gives the element that has the smallest priority; the elements that
 // have the same priority come out in no particular order. The priorities are ordered by the comparer that is given to the
 // constructor, or by the default order of the type. Enqueue and Dequeue take a time of log(n), Peek a constant one.
-public class PriorityQueue<TElement, TPriority> : IReadOnlyCollection<TElement>, IEnumerable
+public class PriorityQueue<TElement, TPriority> : IReadOnlyCollection<TElement>
 {
     public PriorityQueue() : this(Comparer<TPriority>.Default)
     {
@@ -129,8 +129,6 @@ public class PriorityQueue<TElement, TPriority> : IReadOnlyCollection<TElement>,
 
         return array;
     }
-
-    IEnumerator IEnumerable.GetEnumerator() => new ObjectEnumerator<TElement>(((IEnumerable<TElement>)this).GetEnumerator());
 
     public IEnumerator<TElement> GetEnumerator() => new ArrayEnumerator<TElement>(ToArray());
 

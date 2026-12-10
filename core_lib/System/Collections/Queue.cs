@@ -9,7 +9,7 @@ namespace Collections;
 ////////// ////////// ////////// ////////// //////////
 
 // A first-in first-out collection.
-public class Queue<T> : IReadOnlyCollection<T>, IEnumerable
+public class Queue<T> : IReadOnlyCollection<T>
 {
     public Queue()
     {
@@ -83,8 +83,6 @@ public class Queue<T> : IReadOnlyCollection<T>, IEnumerable
     }
 
     // Returns the enumerator of a copy of the items, from the front.
-    IEnumerator IEnumerable.GetEnumerator() => new ObjectEnumerator<T>(((IEnumerable<T>)this).GetEnumerator());
-
     public IEnumerator<T> GetEnumerator() => new ArrayEnumerator<T>(ToArray());
 
     private T[] __items;

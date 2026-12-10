@@ -9,7 +9,7 @@ namespace Collections;
 ////////// ////////// ////////// ////////// //////////
 
 // A fixed number of bits, each of them is a Boolean. The operations of two arrays (And, Or, Xor) need the same length.
-public class BitArray : IReadOnlyCollection<Boolean>, IEnumerable
+public class BitArray : IReadOnlyCollection<Boolean>
 {
     // The array of the length, all the bits are the value.
     public BitArray(Int32 length, Boolean value)
@@ -160,8 +160,6 @@ public class BitArray : IReadOnlyCollection<Boolean>, IEnumerable
 
         return array;
     }
-
-    IEnumerator IEnumerable.GetEnumerator() => new ObjectEnumerator<Boolean>(((IEnumerable<Boolean>)this).GetEnumerator());
 
     public IEnumerator<Boolean> GetEnumerator() => new ArrayEnumerator<Boolean>(ToArray());
 

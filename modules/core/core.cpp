@@ -4771,6 +4771,74 @@ namespace X_ROOT_NS::modules::core {
         return nullptr;
     }
 
+    // A generic conversion that the target declares: static IEnumerable op_Implicit<T>(IEnumerable<T> source) converts any
+    // IEnumerable<X> (the type itself, or one of the interfaces and base types of the source) to IEnumerable; T is the X.
+    static method_t * __find_generic_conversion(type_t * from, type_t * to)
+    {
+        if (to->this_gtype() != gtype_t::general && to->this_gtype() != gtype_t::generic)
+            return nullptr;
+
+        static thread_local std::map<std::pair<type_t *, type_t *>, method_t *> cache;
+        auto key = std::make_pair(from, to);
+        auto it = cache.find(key);
+        if (it != cache.end())
+            return it->second;
+
+        method_t * result = nullptr;
+        name_t name = __XPool.to_name(_T("op_Implicit"));
+
+        analyze_members_args_t args(member_type_t::method, name);
+        to->get_members(args);
+
+        for (member_t * member : args.out_members)
+        {
+            method_t * raw = (method_t *)member;
+            if (raw->name != name || !raw->is_static() || raw->param_count() != 1 || raw->generic_param_count() != 1
+                    || raw->get_type() != to)
+                continue;
+
+            type_t * param_type = raw->param_at(0)->get_type();
+            if (param_type == nullptr || param_type->this_gtype() != gtype_t::generic)
+                continue;
+
+            generic_type_t * param_generic = (generic_type_t *)param_type;
+            if (param_generic->argument_count() != 1 || !is_generic_param(param_generic->type_at(0)))
+                continue;
+
+            // The type that the source is, or has, of the template of the param.
+            type_t * element = nullptr;
+            std::set<type_t *> visited;
+            std::function<void(type_t *)> look = [&](type_t * type) {
+                if (type == nullptr || element != nullptr || !visited.insert(type).second)
+                    return;
+
+                if (type->this_gtype() == gtype_t::generic && ((generic_type_t *)type)->template_ == param_generic->template_)
+                {
+                    element = ((generic_type_t *)type)->type_at(0);
+                    return;
+                }
+
+                type->each_super_type([&](type_t * super_type) { look(super_type); return element == nullptr; });
+            };
+
+            look(from);
+            if (element == nullptr)
+                continue;
+
+            auto * impl = __XPool.new_obj<impl_method_t>();
+            type_collection_t types;
+            types.push_back(element);
+            impl->build(raw, types);
+            impl->args.push_back(element);
+
+            result = impl;
+            break;
+        }
+
+        cache[key] = result;
+        return result;
+    }
+
     method_t * find_user_conversion(type_t * from, type_t * to, bool explicit_conversion, bool checked)
     {
         if (from == nullptr || to == nullptr || from == to)
@@ -4863,6 +4931,9 @@ namespace X_ROOT_NS::modules::core {
         // A Dyn is converted to any type by its generic method Convert<T>(Dyn): an assignment, an initial value, a return, a cast.
         if (__is_dyn_type(to) && !__is_dyn_type(from))
             return __find_delegate_to_dynamic(from, to);
+
+        if (method_t * generic = __find_generic_conversion(from, to))
+            return generic;
 
         return __dynamic_conversion_off? nullptr : __find_dynamic_conversion(from, to);
     }

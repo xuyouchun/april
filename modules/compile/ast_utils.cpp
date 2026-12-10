@@ -665,6 +665,42 @@ namespace X_ROOT_NS::modules::compile {
                 __type_name->item_defaults = defaults;
         }
 
+        // The typedef names its pack (typedef Action<TArgs ...> = Delegate<Void, TArgs arg ...>): the items of the pack are arg1, arg2 ... of the
+        // count that the use has. The names of the typedef are those of the slots of the type that it names, the one of the pack is the prefix.
+        void __name_pack_items(type_def_t * type_def, name_unit_t * unit)
+        {
+            type_t * named = type_def->type_name->type;
+            if (named == nullptr || named->this_gtype() != gtype_t::generic || type_def->params == nullptr)
+                return;
+
+            generic_type_t * named_generic = (generic_type_t *)named;
+            size_t param_count = type_def->params->size();
+            size_t use_count = unit->args != nullptr? unit->args->size() : 0;
+            size_t pack_count = use_count >= param_count - 1? use_count - (param_count - 1) : 0;
+
+            const std::vector<name_t> body_names = __type_name->item_names;
+            std::vector<name_t> names;
+
+            for (size_t index = 0, count = named_generic->argument_count(); index < count; index++)
+            {
+                name_t body = index < body_names.size()? body_names[index] : name_t::null;
+
+                if (named_generic->type_at(index) != (type_t *)(*type_def->params)[param_count - 1])
+                {
+                    names.push_back(body);
+                    continue;
+                }
+
+                for (size_t k = 1; k <= pack_count; k++)
+                {
+                    names.push_back(body == name_t::null? name_t::null : __to_name(_F(_T("%1%%2%"), body, k)));
+                }
+            }
+
+            __type_name->item_names = names;
+            __type_name->item_defaults.clear();
+        }
+
         // The type that an alias names, with the args of the name (M<String> of M<T> = List<T>).
         type_t * __expand_type_def(type_def_t * type_def, name_unit_t * unit, type_t * host_type)
         {
@@ -683,6 +719,7 @@ namespace X_ROOT_NS::modules::compile {
             if (type == nullptr)
                 throw _E(ascertain_type_error_t::type_def_unsolved);
 
+            fprintf(stderr, "DBGX typedef %d tn=%p names=%d units=%d\n", (int)type_def->params->size(), (void *)type_def->type_name, type_def->type_name? (int)type_def->type_name->item_names.size() : -1, (int)__type_name->units.size());
             // The names of the items of a tuple that the typedef names, and those in its generic arguments.
             if (type_def->type_name != nullptr
                     && !__type_name->units.empty() && __type_name->units[__type_name->units.size() - 1] == unit)
@@ -695,8 +732,17 @@ namespace X_ROOT_NS::modules::compile {
 
                 // Func<Int32 ret, Int32 a = 2>: the typedef has no names, the use of it has them: they are put at the place of the arguments
                 // that they are for in the type that the typedef names (Action<Int32 a> is Delegate<Void, Int32 a>).
-                if (__type_name->item_names.empty() && !use_names.empty())
+                bool pack_named = type_def->has_pack() && !__type_name->item_names.empty();
+
+                if ((__type_name->item_names.empty() || pack_named) && !use_names.empty())
+                {
+                    __type_name->item_names.clear();
                     __map_names_of_use(type_def, use_names, use_defaults);
+                }
+                else if (pack_named)
+                {
+                    __name_pack_items(type_def, unit);
+                }
 
                 // The arguments of the name are not those of the type that it names: a param of the typedef is the
                 // argument that the name is given.

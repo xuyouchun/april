@@ -12,7 +12,7 @@ namespace Collections;
 //
 // Contains, IndexOf and Remove compare the items by the comparer that is given to the
 // constructor, or by the default equality of the type.
-public class List<T> : IList<T>, IReadOnlyList<T>, IEnumerable
+public class List<T> : IList<T>, IReadOnlyList<T>
 {
     public List()
     {
@@ -301,9 +301,6 @@ public class List<T> : IList<T>, IReadOnlyList<T>, IEnumerable
     }
 
     // Returns the enumerator of the items, that foreach uses.
-    // The enumerator of the items as objects (the explicit member is before the other one: foreach takes the last).
-    IEnumerator IEnumerable.GetEnumerator() => new ObjectEnumerator<T>(new ListEnumerator<T>(this));
-
     public IEnumerator<T> GetEnumerator() => new ListEnumerator<T>(this);
 
     private IEqualityComparer<T> __GetComparer()

@@ -23,11 +23,24 @@ public interface IEnumerator
     Void Reset();
 }
 
-// A collection that foreach goes through, with objects as items. A collection is an IEnumerable<T> first: the collections of
-// the library are also this one.
+// A collection that foreach goes through, with objects as items. It is not a base of IEnumerable<T>: every IEnumerable<T> is
+// converted to it by the implicit conversion op_Implicit<T> (the compiler finds the T of the source: IEnumerable e = list;).
 public interface IEnumerable
 {
     IEnumerator GetEnumerator();
+
+    // The conversion of an IEnumerable<T>: the items are the boxes of those of the source.
+    static IEnumerable op_Implicit<T>(IEnumerable<T> source) { return new ObjectEnumerable<T>(source); }
+}
+
+// An IEnumerable that goes through the items of an IEnumerable<T> as objects.
+public class ObjectEnumerable<T> : IEnumerable
+{
+    public ObjectEnumerable(IEnumerable<T> source) { __source = source; }
+
+    public IEnumerator GetEnumerator() => new ObjectEnumerator<T>(__source.GetEnumerator());
+
+    private IEnumerable<T> __source;
 }
 
 // Makes an IEnumerator of an IEnumerator<T>.
