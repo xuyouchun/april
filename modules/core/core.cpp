@@ -8600,6 +8600,19 @@ namespace X_ROOT_NS::modules::core {
         return __language_class_attribute_type;
     }
 
+    // Returns System.DelegateDefaultAttribute type.
+    general_type_t * xpool_t::get_delegate_default_attribute_type()
+    {
+        if (__delegate_default_attribute_type == nullptr)
+        {
+            auto it = __new_system_type_dict.find(spool.to_sid(__CoreTypeName(CoreType_DelegateDefaultAttribute)));
+            if (it != __new_system_type_dict.end())
+                __delegate_default_attribute_type = it->second;
+        }
+
+        return __delegate_default_attribute_type;
+    }
+
     // Returns System.Runtime.CompilerServices.CompilerGeneratedAttribute type.
     general_type_t * xpool_t::get_compiler_generated_attribute_type()
     {
@@ -11416,6 +11429,7 @@ namespace X_ROOT_NS::modules::core {
             return;
 
         item_names = from->item_names;
+        item_defaults = from->item_defaults;
         arg_type_names.clear();
 
         for (size_t index = 0, count = from->arg_name_count(); index < count; index++)

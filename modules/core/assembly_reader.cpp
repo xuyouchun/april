@@ -1402,6 +1402,32 @@ namespace X_ROOT_NS::modules::core {
             type->dimension    = mt.dimension;
         }
 
+        // The default values of the params of a delegate type (Delegate<Int32, Int32 a = 2>) are the attributes DelegateDefaultAttribute(slot, value)
+        // of the member that has the type: they are put in its type name (that has its own names).
+        void __apply_default_attributes(type_name_t * type_name, attributes_t * attributes)
+        {
+            general_type_t * attribute_type = __XPool.get_delegate_default_attribute_type();
+            if (attributes == nullptr || attribute_type == nullptr || type_name == nullptr || type_name->item_names.empty())
+                return;
+
+            for (attribute_t * attribute : *attributes)
+            {
+                if (attribute == nullptr || attribute->type_name == nullptr || attribute->type_name->type != (type_t *)attribute_type
+                        || attribute->arguments == nullptr || attribute->arguments->size() != 2)
+                    continue;
+
+                cvalue_t slot = attribute->arguments->at(0)->expression->execute();
+                if (!is_number(slot) || (int64_t)slot < 0 || (int64_t)slot > 255)
+                    continue;
+
+                size_t index = (size_t)(int64_t)slot;
+                if (type_name->item_defaults.size() <= index)
+                    type_name->item_defaults.resize(index + 1, nullptr);
+
+                type_name->item_defaults[index] = attribute->arguments->at(1)->expression;
+            }
+        }
+
         // Builds filed.
         void __build_field(mt_field_t & mt, field_t * field)
         {
@@ -1410,6 +1436,7 @@ namespace X_ROOT_NS::modules::core {
 
             field->type_name        = __to_type_name(mt.type, mt.nullable != 0, mt.item_names);
             field->attributes       = __to_attributes(mt.attributes, field);
+            __apply_default_attributes(field->type_name, field->attributes);
             field->init_value       = __get_constant(mt.init_value);
 
             field->variable         = __new_obj<field_variable_t>(field);
@@ -1428,6 +1455,7 @@ namespace X_ROOT_NS::modules::core {
             method->params          = __to_params(mt.params);
             method->trait           = mt.trait;
             method->attributes      = __to_attributes(mt.attributes, method);
+            __apply_default_attributes(method->type_name, method->attributes);
 
             method->variable        = __new_obj<method_variable_t>(method);
         }
@@ -1440,6 +1468,7 @@ namespace X_ROOT_NS::modules::core {
 
             property->type_name     = __to_type_name(mt.type, mt.nullable != 0, mt.item_names);
             property->attributes    = __to_attributes(mt.attributes, property);
+            __apply_default_attributes(property->type_name, property->attributes);
             property->params        = __to_params(mt.params);
 
             property->get_method    = __get_method(mt.get_method);
@@ -1471,6 +1500,8 @@ namespace X_ROOT_NS::modules::core {
             type_def->decorate      = __to_decorate(mt.decorate);
 
             type_def->type_name     = __to_type_name(mt.type, false, mt.item_names);
+            type_def->attributes    = __to_attributes(mt.attributes, type_def);
+            __apply_default_attributes(type_def->type_name, type_def->attributes);
             type_def->params        = __to_type_def_params(mt.params);
             type_def->namespace_    = __to_namespace(mt.namespace_);
         }
@@ -1489,6 +1520,7 @@ namespace X_ROOT_NS::modules::core {
             param->name             = __to_name(mt.name);
             param->attributes       = __to_attributes(mt.attributes, param);
             param->type_name        = __to_type_name(mt.type, mt.nullable != 0, mt.item_names);
+            __apply_default_attributes(param->type_name, param->attributes);
             param->ptype            = mt.param_type;
             param->default_value    = __get_constant(mt.default_value);
         }

@@ -608,6 +608,63 @@ namespace X_ROOT_NS::modules::compile {
             return nullptr;
         }
 
+        // The names (and the default values) that a use of a typedef gives to its arguments, at the place of the arguments of the type that the
+        // typedef names: the param of the typedef that an argument of that type is, is the one that has the name; the params of a pack
+        // (TArgs ...) have the names of all the arguments that are left.
+        void __map_names_of_use(type_def_t * type_def, const std::vector<name_t> & use_names,
+                                                       const std::vector<expression_t *> & use_defaults)
+        {
+            std::vector<name_t> names;
+            std::vector<expression_t *> defaults;
+            bool any_default = false;
+
+            auto push = [&](size_t index) {
+                names.push_back(index < use_names.size()? use_names[index] : name_t::null);
+                expression_t * value = index < use_defaults.size()? use_defaults[index] : nullptr;
+                any_default = any_default || value != nullptr;
+                defaults.push_back(value);
+            };
+
+            type_t * named = type_def->type_name != nullptr? type_def->type_name->type : nullptr;
+            if (named == nullptr || named->this_gtype() != gtype_t::generic)
+                return;
+
+            generic_type_t * named_generic = (generic_type_t *)named;
+            size_t param_count = type_def->params != nullptr? type_def->params->size() : 0;
+
+            for (size_t index = 0, count = named_generic->argument_count(); index < count; index++)
+            {
+                int found = -1;
+                for (size_t k = 0; k < param_count; k++)
+                {
+                    if ((type_t *)(*type_def->params)[k] == named_generic->type_at(index))
+                        found = (int)k;
+                }
+
+                if (found < 0)
+                {
+                    push(use_names.size());     // The type is not an argument of the use: no name.
+                    continue;
+                }
+
+                if (type_def->has_pack() && (size_t)found == param_count - 1)
+                {
+                    for (size_t k = found; k < use_names.size(); k++)
+                        push(k);
+                }
+                else
+                {
+                    push((size_t)found);
+                }
+            }
+
+            __type_name->item_names = names;
+            __type_name->item_defaults.clear();
+
+            if (any_default)
+                __type_name->item_defaults = defaults;
+        }
+
         // The type that an alias names, with the args of the name (M<String> of M<T> = List<T>).
         type_t * __expand_type_def(type_def_t * type_def, name_unit_t * unit, type_t * host_type)
         {
@@ -630,7 +687,16 @@ namespace X_ROOT_NS::modules::compile {
             if (type_def->type_name != nullptr
                     && !__type_name->units.empty() && __type_name->units[__type_name->units.size() - 1] == unit)
             {
+                std::vector<name_t> use_names = __type_name->item_names;
+                std::vector<expression_t *> use_defaults = __type_name->item_defaults;
+
                 __type_name->item_names = type_def->type_name->item_names;
+                __type_name->item_defaults = type_def->type_name->item_defaults;
+
+                // Func<Int32 ret, Int32 a = 2>: the typedef has no names, the use of it has them: they are put at the place of the arguments
+                // that they are for in the type that the typedef names (Action<Int32 a> is Delegate<Void, Int32 a>).
+                if (__type_name->item_names.empty() && !use_names.empty())
+                    __map_names_of_use(type_def, use_names, use_defaults);
 
                 // The arguments of the name are not those of the type that it names: a param of the typedef is the
                 // argument that the name is given.
@@ -3904,6 +3970,30 @@ namespace X_ROOT_NS::modules::compile {
 
         // The declared type name of the expression, that has the names of the items of a tuple: of a
         // variable, a field, a property, a method that is called, a member of them, a cast.
+        static type_name_t * __declared_type_name_of(variable_t * variable)
+        {
+            if (variable == nullptr)
+                return nullptr;
+
+            switch (variable->this_type())
+            {
+                case variable_type_t::local:
+                    return ((local_variable_t *)variable)->type_name;
+
+                case variable_type_t::param:
+                    return ((param_variable_t *)variable)->param->type_name;
+
+                case variable_type_t::field:
+                    return __raw_type_name(((field_variable_t *)variable)->field);
+
+                case variable_type_t::property:
+                    return __raw_type_name(((property_variable_t *)variable)->property);
+
+                default:
+                    return nullptr;
+            }
+        }
+
         static type_name_t * __declared_type_name(expression_t * exp)
         {
             if (exp == nullptr)
@@ -3911,29 +4001,8 @@ namespace X_ROOT_NS::modules::compile {
 
             switch (exp->this_family())
             {
-                case expression_family_t::name: {
-                    variable_t * variable = ((name_expression_t *)exp)->variable;
-                    if (variable == nullptr)
-                        return nullptr;
-
-                    switch (variable->this_type())
-                    {
-                        case variable_type_t::local:
-                            return ((local_variable_t *)variable)->type_name;
-
-                        case variable_type_t::param:
-                            return ((param_variable_t *)variable)->param->type_name;
-
-                        case variable_type_t::field:
-                            return __raw_type_name(((field_variable_t *)variable)->field);
-
-                        case variable_type_t::property:
-                            return __raw_type_name(((property_variable_t *)variable)->property);
-
-                        default:
-                            return nullptr;
-                    }
-                }
+                case expression_family_t::name:
+                    return __declared_type_name_of(((name_expression_t *)exp)->variable);
 
                 case expression_family_t::binary:
                     if (((binary_expression_t *)exp)->op() == operator_t::member_point)
@@ -4013,6 +4082,7 @@ namespace X_ROOT_NS::modules::compile {
 
             type_name_t * result = __new_obj<type_name_t>(declared->type);
             result->item_names = declared->item_names;
+            result->item_defaults = declared->item_defaults;
             result->nullable = declared->nullable;
             result->arg_type_names = args;
             result->args_known = true;
@@ -4691,6 +4761,9 @@ namespace X_ROOT_NS::modules::compile {
                         }
                         else if (type_t * delegate_type = variable->get_type(); delegate_type != nullptr)
                         {
+                            // F(b: 1, a: 5), F(1) of a delegate whose type has the names and the default values of its params.
+                            __arrange_delegate_arguments(function_exp, __declared_type_name_of(variable), delegate_type, name_exp->name);
+
                             // The number of the arguments is the one of the params of the delegate type (its first type is the result).
                             // A delegate that has a params of a generic parameter (its items) is not counted.
                             auto * generic_delegate = (generic_type_t *)delegate_type;
@@ -4833,9 +4906,153 @@ namespace X_ROOT_NS::modules::compile {
                 return false;
 
             function_exp->set_variable(variable);
+            __arrange_delegate_arguments(function_exp, ((field_t *)member)->type_name, ((field_t *)member)->get_type(), name);
             __walk_arguments(function_exp->arguments());
 
             return true;
+        }
+
+        // The arguments of a call of a delegate that has the names and the default values of its params in its type (declared:
+        // Delegate<Int32 ret, Int32 a, Int32 b = 2>): the arguments that have names (F(b: 1, a: 5)) are put in the order of the params,
+        // and the params that have no argument take their default values (constants). The names are cleared, so it is done once.
+        void __arrange_delegate_arguments(function_expression_t * function_exp, type_name_t * declared, type_t * delegate_type,
+                                                                                                    name_t delegate_name)
+        {
+            if (delegate_type == nullptr || delegate_type->this_gtype() != gtype_t::generic || !__is_delegate_type(delegate_type))
+                return;
+
+            generic_type_t * generic = (generic_type_t *)delegate_type;
+            if (generic->argument_count() == 0)
+                return;
+
+            size_t takes = generic->argument_count() - 1;
+            expression_t * at = function_exp->namex != nullptr? function_exp->namex : (expression_t *)function_exp;
+            arguments_t * arguments = function_exp->arguments();
+
+            static const std::vector<name_t> no_names;
+            static const std::vector<expression_t *> no_defaults;
+            const std::vector<name_t> & names = declared != nullptr? declared->item_names : no_names;
+            const std::vector<expression_t *> & defaults = declared != nullptr? declared->item_defaults : no_defaults;
+
+            auto name_of = [](argument_t * argument) {
+                return argument->name_type == argument_name_type_t::param? argument->name : name_t::null;
+            };
+
+            bool named = false;
+            if (arguments != nullptr)
+            {
+                for (argument_t * argument : *arguments)
+                    named = named || name_of(argument) != name_t::null;
+            }
+
+            bool has_defaults = false;
+            for (size_t slot = 1; slot <= takes && slot < defaults.size(); slot++)
+                has_defaults = has_defaults || defaults[slot] != nullptr;
+
+            size_t given = arguments == nullptr? 0 : arguments->size();
+            if (!named && (!has_defaults || given >= takes))
+                return;
+
+            // The argument that has the default value of the param (a constant): null if the param has none.
+            auto default_argument = [&](size_t slot) -> argument_t * {
+                expression_t * value = slot < defaults.size()? defaults[slot] : nullptr;
+                if (value == nullptr)
+                    return nullptr;
+
+                cvalue_t cv;
+                try
+                {
+                    cv = value->execute();
+                }
+                catch (logic_error_t<expression_execute_error_code_t> & e)
+                {
+                    ast_log(__cctx, value, __c_t::delegate_type_default_error, e.get_message());
+                    return nullptr;
+                }
+
+                if (is_nan(cv))
+                {
+                    ast_log(__cctx, value, __c_t::delegate_type_default_error, _T("the default value of a param is not a constant"));
+                    return nullptr;
+                }
+
+                argument_t * argument = __new_obj<argument_t>();
+                argument->expression = __new_obj<system_expression_t<cvalue_expression_t>>(__new_obj<cvalue_t>(cv));
+                argument->expression->parent = function_exp;
+                return argument;
+            };
+
+            if (arguments == nullptr)
+            {
+                arguments = __new_obj<arguments_t>();
+                function_exp->set_arguments(arguments);
+            }
+
+            if (named)
+            {
+                bool has_names = false;
+                for (size_t slot = 1; slot <= takes && slot < names.size(); slot++)
+                    has_names = has_names || names[slot] != name_t::null;
+
+                if (!has_names)
+                {
+                    ast_log(__cctx, at, __c_t::delegate_argument_name_error,
+                            _F(_T("the type of the delegate \"%1%\" has no names of its params: the arguments cannot have names"), delegate_name));
+                    return;
+                }
+
+                std::vector<param_t *> params;
+                for (size_t k = 0; k < takes; k++)
+                {
+                    param_t * param = __new_obj<param_t>();
+                    param->name = k + 1 < names.size()? names[k + 1] : name_t::null;
+                    param->default_value = k + 1 < defaults.size()? defaults[k + 1] : nullptr;
+                    params.push_back(param);
+                }
+
+                std::vector<name_t> argument_names;
+                for (argument_t * argument : *arguments)
+                    argument_names.push_back(name_of(argument));
+
+                std::vector<size_t> order;
+                if (!arrange_named_arguments(argument_names, params, order))
+                {
+                    ast_log(__cctx, at, __c_t::delegate_argument_name_error,
+                            _F(_T("the names of the arguments of the call of the delegate \"%1%\" do not match the names of its params"),
+                               delegate_name));
+                    return;
+                }
+
+                size_t used = 0;
+                for (size_t index = 0; index < order.size(); index++)
+                {
+                    if (order[index] != (size_t)-1)
+                        used = index + 1;
+                }
+
+                std::vector<argument_t *> items(arguments->begin(), arguments->end());
+                arguments->eobjects.clear();
+
+                for (size_t index = 0; index < used; index++)
+                {
+                    argument_t * argument = order[index] != (size_t)-1? items[order[index]] : default_argument(index + 1);
+                    if (argument == nullptr)
+                        return;
+
+                    argument->name = name_t::null;
+                    arguments->push_back(argument);
+                }
+            }
+
+            // The params that follow the last argument take their default values.
+            for (size_t index = arguments->size(); index < takes; index++)
+            {
+                argument_t * argument = default_argument(index + 1);
+                if (argument == nullptr)
+                    break;
+
+                arguments->push_back(argument);
+            }
         }
 
         // Walks a lambda that is called at once: ((Int32 x) => x + 1)(2). It has no delegate that

@@ -267,7 +267,7 @@ $+generic_constraint_list: $cs_generic_constraints ;
 $cs_generic_constraints: $cs_generic_constraint * ;
 
 # Generic argument.
-$cs_generic_arg: (out | ref | params)? ($type_name name? | `-? $cs_cvalue | \( $expression \));
+$cs_generic_arg: (out | ref | params)? ($type_name (name (= $expression)?)? | `-? $cs_cvalue | \( $expression \));
 
 # Generic arguments: MyClass<int, long>.
 $cs_generic_args: < $cs_generic_arg? (, $cs_generic_arg?) * ...? !:> ;

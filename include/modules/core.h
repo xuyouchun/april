@@ -105,6 +105,7 @@ namespace X_ROOT_NS::modules::core {
     #define CoreType_ThreadStaticAttribute _T("ThreadStaticAttribute")
     #define CoreType_LanguageAttribute  _T("Compiler.Languages.LanguageAttribute")
     #define CoreType_LanguageClassAttribute _T("Compiler.Languages.LanguageClassAttribute")
+    #define CoreType_DelegateDefaultAttribute _T("DelegateDefaultAttribute")
     #define CoreType_CompilerGeneratedAttribute                                 _T("Runtime.CompilerServices.CompilerGeneratedAttribute")
 
     // Collections.
@@ -1966,6 +1967,10 @@ namespace X_ROOT_NS::modules::core {
         // or a typedef of it. An item that has no name is name_t::null.
         std::vector<name_t> item_names;
 
+        // The default values of the params of a delegate type that is written with them: Delegate<Int32, Int32 a, Int32 b = 2>, by the
+        // positions of item_names (the first one is the return type, it has none); null for a param that has none. They are constants.
+        std::vector<expression_t *> item_defaults;
+
         // The type names of the generic arguments (of the element, for an array), that tell the names of the items of
         // the tuples that are in them: List<(Int32 A, Int32 B)>. A type name that has units tells them by its units; the
         // others (the type of a var, a typedef, what a library has) keep them here, args_known marks that.
@@ -3160,6 +3165,9 @@ namespace X_ROOT_NS::modules::core {
 
         // The name of the item, when the arguments are the items of a tuple type: (Int32 Number, String Str).
         name_t name = name_t::null;
+
+        // The default value of the param, when the arguments are the types of the params of a delegate type: Delegate<Int32, Int32 a = 2>.
+        expression_t * default_value = nullptr;
 
         // Returns type of the generic argument.
         type_t * get_type() const { return type_name? type_name->type : nullptr; }
@@ -5800,6 +5808,9 @@ namespace X_ROOT_NS::modules::core {
         general_type_t * get_language_attribute_type();
         general_type_t * get_language_class_attribute_type();
 
+        // Returns System.DelegateDefaultAttribute: the default value of a param of a delegate type (null when the core assembly has not it).
+        general_type_t * get_delegate_default_attribute_type();
+
         // Returns System.Runtime.CompilerServices.CompilerGeneratedAttribute type, that marks what
         // the compiler makes.
         general_type_t * get_compiler_generated_attribute_type();
@@ -5907,6 +5918,7 @@ namespace X_ROOT_NS::modules::core {
         general_type_t * __thread_static_attribute_type = nullptr;
         general_type_t * __language_attribute_type = nullptr;
         general_type_t * __language_class_attribute_type = nullptr;
+        general_type_t * __delegate_default_attribute_type = nullptr;
         general_type_t * __compiler_generated_attribute_type = nullptr;
 
         general_type_t * __reflection_info_type = nullptr;

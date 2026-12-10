@@ -558,9 +558,13 @@ namespace X_ROOT_NS::modules::lang_cs {
                 __This->set_constant(*((cvalue_ast_node_t *)node)->to_eobject());
                 break;
 
-            // Foo<(2 + 2)>: the argument is an expression that has a constant value.
+            // Foo<(2 + 2)>: the argument is an expression that has a constant value; Delegate<Int32, Int32 a = 2>: after a type and a name
+            // it is the default value of the param.
             case __AstValue(expression):
-                __This->set_child(__Type::__expression__, node);
+                if (__This->child_count(__Type::__type_name__) > 0)
+                    __This->set_child(__Type::__default_value__, node);
+                else
+                    __This->set_child(__Type::__expression__, node);
                 break;
         }
     }

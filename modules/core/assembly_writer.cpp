@@ -422,6 +422,61 @@ namespace X_ROOT_NS::modules::core {
             return __S(__SPool.to_sid(text));
         }
 
+        // The attributes of a member and the default values of the params of its delegate type (Delegate<Int32, Int32 a = 2>): the attributes
+        // DelegateDefaultAttribute(slot, value), made here.
+        attributes_t * __with_default_attributes(attributes_t * attributes, type_name_t * type_name)
+        {
+            if (type_name == nullptr || type_name->item_defaults.empty())
+                return attributes;
+
+            general_type_t * attribute_type = __XPool.get_delegate_default_attribute_type();
+            if (attribute_type == nullptr)
+                return attributes;
+
+            method_t * constructor = nullptr;
+            for (method_t * method : attribute_type->methods)
+            {
+                if (method->trait == method_trait_t::constructor && method->param_count() == 2)
+                    constructor = method;
+            }
+
+            if (constructor == nullptr)
+                return attributes;
+
+            attributes_t * result = __XPool.new_obj<attributes_t>();
+            if (attributes != nullptr)
+            {
+                for (attribute_t * attribute : *attributes)
+                    result->push_back(attribute);
+            }
+
+            for (size_t slot = 0; slot < type_name->item_defaults.size(); slot++)
+            {
+                expression_t * value = type_name->item_defaults[slot];
+                if (value == nullptr)
+                    continue;
+
+                arguments_t * arguments = __XPool.new_obj<arguments_t>();
+
+                argument_t * slot_argument = __XPool.new_obj<argument_t>();
+                slot_argument->expression = __XPool.get_cvalue_expression(cvalue_t((int32_t)slot));
+                arguments->push_back(slot_argument);
+
+                argument_t * value_argument = __XPool.new_obj<argument_t>();
+                value_argument->expression = value;
+                arguments->push_back(value_argument);
+
+                attribute_t * attribute = __XPool.new_obj<attribute_t>();
+                attribute->type_name   = __XPool.new_obj<type_name_t>((type_t *)attribute_type);
+                attribute->constructor = constructor;
+                attribute->arguments   = arguments;
+
+                result->push_back(attribute);
+            }
+
+            return result;
+        }
+
         // Assigns method metadata.
         void __assign_mt(mt_method_t * mt, method_t * method)
         {
@@ -447,7 +502,7 @@ namespace X_ROOT_NS::modules::core {
             mt->type  = __W->__commit_type(method_type);
             mt->owner = __W->__commit_type(to_type(method->owner_type_name));
 
-            mt->attributes = __W->__commit_attributes(method->attributes);
+            mt->attributes = __W->__commit_attributes(__with_default_attributes(method->attributes, method->type_name));
             mt->params     = __W->__commit_params(method->params);
             mt->body       = res_t::null;
 
@@ -499,7 +554,7 @@ namespace X_ROOT_NS::modules::core {
             mt->nullable      = param->type_name != nullptr && param->type_name->nullable;
             mt->item_names    = __item_names(param->type_name);
             mt->default_value = __W->__commit_constant(param->default_value, param_type);
-            mt->attributes    = __W->__commit_attributes(param->attributes);
+            mt->attributes    = __W->__commit_attributes(__with_default_attributes(param->attributes, param->type_name));
         }
 
         // Assigns property metadata.
@@ -516,7 +571,7 @@ namespace X_ROOT_NS::modules::core {
             mt->type  = __W->__commit_type(property_type);
             mt->owner = __W->__commit_type(to_type(property->owner_type_name));
 
-            mt->attributes = __W->__commit_attributes(property->attributes);
+            mt->attributes = __W->__commit_attributes(__with_default_attributes(property->attributes, property->type_name));
             mt->nullable   = property->type_name != nullptr && property->type_name->nullable;
             mt->item_names = __item_names(property->type_name);
             mt->params     = __W->__commit_params(property->params);
@@ -539,7 +594,7 @@ namespace X_ROOT_NS::modules::core {
             mt->type       = __W->__commit_type(field_type);
             mt->nullable   = field->type_name != nullptr && field->type_name->nullable;
             mt->item_names = __item_names(field->type_name);
-            mt->attributes = __W->__commit_attributes(field->attributes);
+            mt->attributes = __W->__commit_attributes(__with_default_attributes(field->attributes, field->type_name));
 
             // The value that is not a constant (new Int32[] { 1 }, F()) is made by the constructor:
             // the metadata has none.
@@ -600,6 +655,7 @@ namespace X_ROOT_NS::modules::core {
             mt->type   = __W->__commit_type(type);
             mt->name   = __S(type_def->name);
             mt->item_names = __item_names(type_def->type_name);
+            mt->attributes = __W->__commit_attributes(__with_default_attributes(type_def->attributes, type_def->type_name));
 
             if (type_def->namespace_ != nullptr)
                 mt->namespace_ = __S(type_def->namespace_->full_name->sid);

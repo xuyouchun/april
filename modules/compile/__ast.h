@@ -990,6 +990,10 @@ namespace X_ROOT_NS::modules::compile {
         ref_modifier_not_struct = 3236,
         ref_struct_field_not_ref_struct = 3237,
 
+        // Delegate<Int32 ret, Int32 a, Int32 b = 2>: the names and the default values of the params of a delegate type.
+        delegate_type_default_error = 3238,
+        delegate_argument_name_error = 3239,
+
         // ---- AP3300 - AP3399: assemblies.
 
         // A reference of itself.
@@ -2978,6 +2982,9 @@ namespace X_ROOT_NS::modules::compile {
 
         // The constant that is the argument: Foo<(2 + 2)>.
         __expression__,
+
+        // The default value of the param of a delegate type: Delegate<Int32, Int32 a = 2>.
+        __default_value__,
 
     EndAst(generic_arg)
 

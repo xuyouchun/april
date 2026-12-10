@@ -668,6 +668,8 @@ namespace X_ROOT_NS::modules::compile {
         X_D(extension_member_not_supported, _T("%1% is not supported in an extension block: %2%"))
         X_D(dynamic_not_supported, _T("%1% is not supported on a dynamic value"))
         X_D(ref_modifier_not_struct, _T("the modifier \"ref\" is for a struct (ref struct), \"%1%\" is not one"))
+        X_D(delegate_type_default_error, _T("%1%"))
+        X_D(delegate_argument_name_error, _T("%1%"))
         X_D(ref_struct_field_not_ref_struct, _T("the field \"%1%\" is of the ref struct \"%2%\": only a ref struct has a field of such a type"))
         X_D(compound_operator_prototype_error, _T("the operator \"%1%\" of a type is a public instance method that takes one parameter and returns void"))
 
@@ -1719,6 +1721,21 @@ namespace X_ROOT_NS::modules::compile {
                     if (invalid)
                         this->__log(this, __c_t::tuple_item_name_invalid, name);
                 }
+
+                // Delegate<Int32 ret, Int32 a, Int32 b = 2>: the default values of the params.
+                bool defaulted = false;
+                for (generic_arg_t * arg : *this->units[this->units.size() - 1]->args)
+                    defaulted = defaulted || (arg != nullptr && arg->default_value != nullptr);
+
+                if (defaulted)
+                {
+                    for (generic_arg_t * arg : *this->units[this->units.size() - 1]->args)
+                        this->item_defaults.push_back(arg == nullptr? nullptr : arg->default_value);
+
+                    if (this->item_defaults[0] != nullptr)
+                        this->__log(this->item_defaults[0], __c_t::delegate_type_default_error,
+                                    _T("the return type of a delegate type has no default value"));
+                }
             }
         }
     }
@@ -2653,6 +2670,33 @@ namespace X_ROOT_NS::modules::compile {
         // Check access modifier.
         this->__check_access(context, type, (general_type_name_t *)this);
 
+        // The default values of the params are those of a delegate type, they are constants: Delegate<Int32, Int32 a = 2>.
+        if (!this->item_defaults.empty())
+        {
+            if (!is_generic(type) || ((generic_type_t *)type)->template_ != __XPool.get_delegate_type())
+            {
+                this->__log(this, __c_t::delegate_type_default_error,
+                            _T("only the params of a delegate type (Delegate<..>, Func<..>, Action<..>) have default values"));
+            }
+            else
+            {
+                for (expression_t * exp : this->item_defaults)
+                {
+                    if (exp == nullptr)
+                        continue;
+
+                    try
+                    {
+                        if (is_nan(this->__execute_expression(exp)))
+                            this->__log(exp, __c_t::delegate_type_default_error, _T("the default value of a param is not a constant"));
+                    }
+                    catch (logic_error_t<expression_execute_error_code_t> & e)
+                    {
+                        this->__log(exp, __c_t::delegate_type_default_error, e.get_message());
+                    }
+                }
+            }
+        }
 
         // Check 
         if (is_generic(type))
@@ -7525,6 +7569,7 @@ namespace X_ROOT_NS::modules::compile {
 
         this->type_name = __to_eobject<type_name_t *>(__type_name__);
         __value_exp = __to_eobject<expression_t *>(__expression__);
+        this->default_value = __to_eobject<expression_t *>(__default_value__);
     }
 
     // Returns this eobject.

@@ -88,3 +88,26 @@ public class FlagsAttribute : Attribute
 {
     // Empty.
 }
+
+////////// ////////// ////////// ////////// //////////
+
+// The default value of a param of a delegate type that is written with the names and the defaults of its params
+// (Delegate<Int32, Int32 a, Int32 b = 2>). The compiler writes it on the field, the property, the method (its return type), the param and the
+// typedef that have such a type, so that another assembly can use the defaults: Slot is the index of the type argument (the first one is
+// the return type), Value is the constant.
+[AttributeUsage]
+public class DelegateDefaultAttribute : Attribute
+{
+    // Constructor.
+    public DelegateDefaultAttribute(Int32 slot, Object value)
+    {
+        Slot = slot;
+        Value = value;
+    }
+
+    // The index of the type argument.
+    public Int32 Slot { get; set; }
+
+    // The default value.
+    public Object Value { get; set; }
+}

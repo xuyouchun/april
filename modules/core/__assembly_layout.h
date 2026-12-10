@@ -1317,6 +1317,7 @@ namespace X_ROOT_NS::modules::core {
         ref_t           params;             // Params
         res_t           namespace_;         // Namespace
         res_t           item_names;         // The names of the items of a tuple type: "Number,Str".
+        ref_t           attributes;         // Attributes: the default values of the params of a delegate type.
 
     __EndDefineMt(type_def)
 
