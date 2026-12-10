@@ -1,0 +1,24 @@
+#! tools/text2cpp.py
+
+//-------- ---------- ---------- ---------- ----------
+__pattern
+
+#----------------------------------------
+
+# The language `extensions`: the extension block of C# 14, a member of a static class.
+#
+#   extension(String s) { public Boolean IsEmpty() => s.Length == 0; public Int32 Len => s.Length; }
+#   extension<T>(List<T> list) where T : struct { public T First() => list[0]; }
+#
+# The word `extension` is a contextual word of the language (a name everywhere else). The language reads only the shape of the block: the generic parameters,
+# the receiver (the public rule $parameter), the constraints and the members are what the public rules give. The members are made the members of the class
+# by the builder of the language (ext_ast.cpp).
+
+$ext_decl: extension $generic_parameters? \( $parameter \) $generic_constraint_list { $member* } ;
+
+# Where the language starts in a file: a member of a type. (cs reads `extension(...) { }` as a constructor there: the language is before cs in the file,
+# `using language extensions; using language csharp;`.)
+$+member: $ext_decl ;
+
+# Root, entrypoint of code analyzer.
+$: $ext_decl code_end? ;

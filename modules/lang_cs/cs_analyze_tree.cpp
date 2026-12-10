@@ -160,6 +160,7 @@ namespace X_ROOT_NS::modules::lang_cs {
         X_C(_function_name_expression,  _T("_function_name_expression"), _T("function name"))
 
         X_C(_operator,                  _T("_operator"), _T("operator"))
+        X_C(_members,                   _T("_members"))
 
     X_BRANCH_ENUM_INFO_END
 

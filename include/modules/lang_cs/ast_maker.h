@@ -31,6 +31,23 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // The ast node of a group of members that a language makes from one declaration (the members of an extension block): the type that has it takes
+    // each of its members as if they were written in the type, one by one.
+    class cs_members_node_t : public asts_node_t<(element_value_t)xbranch_value_t::asts>
+    {
+        typedef asts_node_t<(element_value_t)xbranch_value_t::asts> __super_t;
+
+    public:
+        using __super_t::__super_t;
+
+        virtual ast_value_t value() const override
+        {
+            return (ast_value_t)cs_branch_type_t::_members;
+        }
+    };
+
+    ////////// ////////// ////////// ////////// //////////
+
     // Makes the nodes of cs for the languages that are embedded in it (lq, lm): names, calls, lambdas. The nodes take the
     // position of the node that they are made for.
     class cs_node_maker_t

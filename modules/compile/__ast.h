@@ -976,6 +976,10 @@ namespace X_ROOT_NS::modules::compile {
         // An index from the end, or a range, of a value that is not a variable is assigned.
         position_not_assignable = 3229,
 
+        // A member of an extension block that the language does not make (a field, a static member, a setter, a nested type, a property with an
+        // initializer, a generic condition on values).
+        extension_member_not_supported = 3233,
+
         // ---- AP3300 - AP3399: assemblies.
 
         // A reference of itself.

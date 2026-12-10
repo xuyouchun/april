@@ -93,6 +93,8 @@ namespace X_ROOT_NS::modules::lang_cs {
 
         _operator,
 
+        _members,
+
     X_BRANCH_ENUM_END
 
     ////////// ////////// ////////// ////////// //////////

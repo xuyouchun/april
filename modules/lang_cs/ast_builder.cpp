@@ -3221,6 +3221,12 @@ namespace X_ROOT_NS::modules::lang_cs {
             case __AstValue(generic_constraints):
                 __This->set_child(__Type::__generic_constraints__, node);
                 break;
+
+            // The members that a language makes from one declaration (an extension block): each is a member of the type.
+            case __AstValue(_members):
+                for (size_t index = 0, count = node->child_count(); index < count; index++)
+                    this->apply_ast(node->child_at(index), args);
+                break;
         }
     }
 

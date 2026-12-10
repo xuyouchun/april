@@ -3019,6 +3019,47 @@ namespace X_ROOT_NS::modules::compile {
             exp->exps[0] = type_exp;
         }
 
+        // obj.Name, when the type of obj has no member Name: the property of an extension block (the method get_Name(this ...) that the language `extensions`
+        // makes) is the call obj.get_Name(). The member is changed to the call, and walked as the call of an extension method; it is not changed when no
+        // static class has the method.
+        bool __walk_extension_property(binary_expression_t * exp, expression_t * exp1, expression_t * exp2)
+        {
+            if (exp->null_conditional || exp2->this_family() != expression_family_t::name)
+                return false;
+
+            auto * name_exp = (name_expression_t *)exp2;
+            if (name_exp->name == name_t::null)
+                return false;
+
+            type_t * type = get_expression_type(__cctx, exp1);
+            if (type == nullptr || __is_tuple_type(type))
+                return false;
+
+            try
+            {
+                analyze_member_args_t args(member_type_t::all, name_exp->name);
+                if (type->get_member(args, true) != nullptr)
+                    return false;
+            }
+            catch (const logic_error_t<common_error_code_t> &)
+            {
+                return false;
+            }
+
+            name_t getter = __to_name(_F(_T("get_%1%"), name_exp->name));
+
+            auto * function = __new_obj<system_expression_t<function_expression_t>>();
+            function->set_namex(__new_obj<system_expression_t<name_expression_t>>(getter));
+            function->parent = exp;
+            exp->exps[1] = function;
+
+            if (__walk_extension_method(getter, function))
+                return true;
+
+            exp->exps[1] = name_exp;
+            return false;
+        }
+
         // Walks Binary expression member.
         void __walk_member(binary_expression_t * exp)
         {
@@ -3055,6 +3096,9 @@ namespace X_ROOT_NS::modules::compile {
                     return;
                 }
             }
+
+            if (__walk_extension_property(exp, exp1, exp2))
+                return;
 
             if (__walk_member(exp1, exp2) != __exp2_walked_t::yes)
                 __walk(exp2);
