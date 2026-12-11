@@ -210,10 +210,6 @@ namespace X_ROOT_NS::modules::core {
 
         X_C(double_,        _T("double"))
 
-        X_C(char_,          _T("char"))
-
-        X_C(string,         _T("string"))
-
         X_C(object,         _T("object"))
 
         X_C(arch_int,       _T("arch_int"))
@@ -260,8 +256,8 @@ namespace X_ROOT_NS::modules::core {
             case vtype_t::bool_:
                 return xil_type_t::int8;
 
-            case vtype_t::char_:
-                return xil_type_t::char_;
+            case vtype_t::char_:        // A Char is an uint16 for the virtual machine.
+                return xil_type_t::uint16;
 
             case vtype_t::arch_int_:
                 return xil_type_t::arch_int;
@@ -275,8 +271,8 @@ namespace X_ROOT_NS::modules::core {
             case vtype_t::ptr_:
                 return xil_type_t::arch_uint;
 
-            case vtype_t::string_:
-                return xil_type_t::string;
+            case vtype_t::string_:      // A string is a reference for the virtual machine.
+                return xil_type_t::object;
 
             case vtype_t::void_:
                 return xil_type_t::empty;
@@ -571,12 +567,6 @@ namespace X_ROOT_NS::modules::core {
             case xil_type_t::double_:
                 return __ToStr(double);
 
-            case xil_type_t::char_:
-                return __ToStr(rt_char_t);
-
-            case xil_type_t::string:
-                return _T("<STRING>");
-
             default:
                 return _T("?");
         }
@@ -669,6 +659,9 @@ namespace X_ROOT_NS::modules::core {
 
             case xil_storage_type_t::tuple_values:
                 return _FT("push tuple values {%1%}", get_ref());
+
+            case xil_storage_type_t::string:
+                return _FT("push string {%1%}", get_extra<res_t>());
 
             case xil_storage_type_t::type_size:
                 return _FT("push type_size {%1%}", get_ref());

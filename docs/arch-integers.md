@@ -57,15 +57,15 @@ The `sizeof` of other types (a name, a struct, a pointer, `nint`, `nuint`) is an
 ## In the xil and in the runtime
 
 The xil types (`include/modules/core.h`, `modules/core/__xil.h`) are 4 bits wide where the commands keep them, so the list of them was reduced to fit:
-`bool` is gone (a Boolean is an `int8`: 0 or 1; the explicit conversion of a number to Boolean is `!= 0`), and the two new ones are
+`bool`, `char_` and `string` are gone (a Boolean is an `int8`: 0 or 1; the explicit conversion of a number to Boolean is `!= 0`; a Char is an `uint16`, the compiler tells it
+from an `UInt16` by the vtype of the expression; a string is an `object`, the compiler tells it from an Object by the type of the place, `__is_object_target`;
+a string constant is a push of the storage type `xil_storage_type_t::string`), and the two new ones are
 
 | xil type | value | is |
 |---|---|---|
-| `char_` | 11 | the characters |
-| `arch_int` | 12 | `NInt` |
-| `arch_uint` | 13 | `NUInt`, and `Ptr`, `Ptr<T>` (the address is the unsigned integer of the machine) |
-| `object` | 14 | the references |
-| `string` | 15 | the strings |
+| `arch_int` | 11 | `NInt` |
+| `arch_uint` | 12 | `NUInt`, and `Ptr`, `Ptr<T>` (the address is the unsigned integer of the machine) |
+| `object` | 13 | the references |
 
 `vtype_t` has `arch_int_` and `arch_uint_` beside `ptr_`; a `Ptr` keeps its own vtype (the source language sees a pointer, the arithmetic of it is
 made by the compiler), but the interpreter, the JIT and the FFI treat the three as the integer of the width of the pointer.

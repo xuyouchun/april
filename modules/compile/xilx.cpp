@@ -227,9 +227,9 @@ namespace X_ROOT_NS::modules::compile {
                     __Case(double_, double_)
 
                     __Case(bool_, int8)
-                    __Case(char_, char_)
+                    __Case(char_, uint16)
                     
-                    __Case(string_, string)
+                    __Case(string_, object)
                     __Case(mobject_, object)
 
                     __Case(ptr_, arch_uint)
@@ -317,9 +317,9 @@ namespace X_ROOT_NS::modules::compile {
                     __Case(double_, double_)
 
                     __Case(bool_, int8)
-                    __Case(char_, char_)
+                    __Case(char_, uint16)
 
-                    __Case(string_, string)
+                    __Case(string_, object)
                     __Case(mobject_, object)
 
                     __Case(ptr_, arch_uint)

@@ -181,7 +181,7 @@ System.apl 默认包含，不能在命令行里指定（找不到时设置 `APRI
 | `call` | `virtual_`、`instance`、`static_`、`internal`、`command`（`delegate_init` / `delegate_init_with_call_type` / `delegate_invoke`） | static/instance 直接调用；virtual 走 vtable；internal 走 rtlib 适配器；command 为委托内建 | 中到高 |
 | `jmp` | near/far；`true_`、`false_`、`switch_`、`leave` | `br` / `switch`；`leave` 与异常配合 | 低 |
 | `smp` | `label`、`ret`、`throw_`、`rethrow`、`end_finally` | label/ret 直接；后三个属于异常 | ret 低，其余高 |
-| `al` / `cmp` / `logic` / `bit` | 8 / 7 / 4 / 7 个操作，对 16 种 xil_type（int8~uint64、float、double、bool、char、ptr、object、string） | 逐一映射到 LLVM 整数/浮点指令（注意有符号与无符号除法、移位） | 低 |
+| `al` / `cmp` / `logic` / `bit` | 8 / 7 / 4 / 7 个操作，对 16 种 xil_type（int8~uint64、float、double、bool、char、ptr、object、string（现已去掉 bool、char 的独立类型）） | 逐一映射到 LLVM 整数/浮点指令（注意有符号与无符号除法、移位） | 低 |
 | `cast` | 数值转换 + 类型检查（`is`/`as`/强转） | 数值转换直接；类型检查调 runtime 的子类型判断（需要 `rt_type_t`） | 中 |
 | `new_` | `default_`、`array`、`generic`、`stack_alloc`、`stack_allocs` | 调 runtime `new_obj`/`new_array`；`stack_alloc` 用 `alloca`；`generic` 单态化后等同 default | 中 |
 | `copy` | `object_copy`、`generic_copy`；kind：`default_`、`reverse`、`zero`、`ret` | `memcpy`/`memset`，注意 struct 按值语义 | 中 |

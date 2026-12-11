@@ -200,17 +200,15 @@ namespace X_ROOT_NS::modules::core {
 
         // (A Boolean is an int8, 0 or 1: it has no xil type of its own.)
 
-        char_           = 11,
+        // (A Char is an uint16: it has no xil type of its own. The compiler knows from the vtype that a value is a Char.)
 
         // The integers of the width of the machine that runs the program (32 or 64 bits): signed (NInt), and unsigned (NUInt, and the
         // pointers: Ptr, Ptr<T>). The program is made once, so the size is not a constant of the compiler.
-        arch_int        = 12,
+        arch_int        = 11,
 
-        arch_uint       = 13,
+        arch_uint       = 12,
 
-        object          = 14,
-
-        string          = 15,
+        object          = 13,
 
     __EnumEnd
 
@@ -223,7 +221,7 @@ namespace X_ROOT_NS::modules::core {
     // Returns whether it maybe a ref type.
     X_INLINE bool maybe_ref_type(xil_type_t type) _NE
     {
-        return type == xil_type_t::object || type == xil_type_t::string;
+        return type == xil_type_t::object;
     }
 
     // Returns whether it maybe a value type.
@@ -378,6 +376,8 @@ namespace X_ROOT_NS::modules::core {
 
         type_size       = 25,       // Pushes the size of the type (the ref), an int64: sizeof(T), the type of
                                     // a generic param is that of the instance.
+
+        string          = 27,       // Pushes a string constant (the res of the characters): the value is a reference (dtype is object).
 
         type_value      = 26,       // Pushes the value (an int64) of a type that is a constant (the ref): N of InlineArray<T, N>, the type of a
                                     // generic param is that of the instance.
@@ -831,7 +831,6 @@ namespace X_ROOT_NS::modules::core {
 
             case xil_type_t::int16:
             case xil_type_t::uint16:
-            case xil_type_t::char_:
                 return 2;
 
             case xil_type_t::int32:
@@ -847,9 +846,6 @@ namespace X_ROOT_NS::modules::core {
             case xil_type_t::object:
             case xil_type_t::arch_uint:
                 return sizeof(__ref_t);
-
-            case xil_type_t::string:
-                return sizeof(__res_t);
 
             default:
                 return 0;
@@ -1027,6 +1023,10 @@ namespace X_ROOT_NS::modules::core {
                     size += sizeof(__ref_t);            // generic type ref
                 else
                     size += size_of(xil.dtype());
+                break;
+
+            case xil_storage_type_t::string:
+                size += sizeof(__res_t);                // the resource of the characters
                 break;
 
             case xil_storage_type_t::duplicate:

@@ -613,7 +613,7 @@ namespace X_ROOT_NS::modules::compile {
         typedef xil_extra_t<push_xil_t> __super_t;
 
         x_push_string_xil_t(res_t res)
-            : __super_t(xil_storage_type_t::constant, xil_type_t::string)
+            : __super_t(xil_storage_type_t::string, xil_type_t::object)
         {
             this->set_extra(res);
         }

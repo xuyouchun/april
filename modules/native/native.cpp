@@ -262,22 +262,10 @@ namespace X_ROOT_NS::modules::native {
                           v, nt.ll);
         }
 
-        // Numeric properties for conversions: like __num_of, with char.
+        // Numeric properties for conversions (a Char is an uint16 for the virtual machine).
         __num_t __conv_num_of(xil_type_t xt)
         {
-            __num_t n = __num_of(xt);
-            if (n.valid)
-                return n;
-
-            n.valid = true;
-            n.bits = (int)sizeof(rt_char_t) * 8;
-            n.is_signed = xt == xil_type_t::char_ && std::is_signed<rt_char_t>::value;
-            n.ll = n.bits == 32? "i32" : "i16";
-
-            if (xt != xil_type_t::char_)
-                n.valid = false;
-
-            return n;
+            return __num_of(xt);
         }
 
         // Converts between numeric types (like static_cast), also char.
@@ -755,11 +743,11 @@ namespace X_ROOT_NS::modules::native {
                 case vtype_t::float_:   return xil_type_t::float_;
                 case vtype_t::double_:  return xil_type_t::double_;
                 case vtype_t::bool_:    return xil_type_t::int8;
-                case vtype_t::char_:    return xil_type_t::char_;
+                case vtype_t::char_:    return xil_type_t::uint16;
                 case vtype_t::arch_int_:    return xil_type_t::arch_int;
                 case vtype_t::arch_uint_:   return xil_type_t::arch_uint;
                 case vtype_t::ptr_:     return xil_type_t::arch_uint;
-                case vtype_t::string_:  return xil_type_t::string;
+                case vtype_t::string_:  return xil_type_t::object;
                 case vtype_t::mobject_: return xil_type_t::object;
                 default:                return xil_type_t::empty;
             }
@@ -2301,19 +2289,10 @@ namespace X_ROOT_NS::modules::native {
                                     __Const(uint32, uint32_t, llb::const_int("i32", (int32_t)v))
                                     __Const(int64,  int64_t,  llb::const_int("i64", v))
                                     __Const(uint64, uint64_t, llb::const_int("i64", (int64_t)v))
-                                    __Const(char_,  rt_char_t, llb::const_int("i16", (int64_t)v))
                                     __Const(float_, float,    llb::const_float(v))
                                     __Const(double_,double,   llb::const_double(v))
 
                                     #undef __Const
-
-                                    case xil_type_t::string: {
-                                        std::u32string chars = __units_of_string(analyzer.to_cstr(
-                                            push->get_extra<res_t>()
-                                        ));
-
-                                        stack.push_back(__module.add_wstring(chars, 16, true));
-                                    }   break;
 
                                     case xil_type_t::object:        // The null constant.
                                         stack.push_back(llb::const_null());
@@ -2383,6 +2362,14 @@ namespace X_ROOT_NS::modules::native {
                                     throw _ED(__e_t::unsupported_type, _T("(the type of the value is not found)"));
 
                                 stack.push_back(llb::const_int("i64", rt_inline_query(constant_type, push->get_value_query())));
+                            }   break;
+
+                            case xil_storage_type_t::string: {
+                                std::u32string chars = __units_of_string(analyzer.to_cstr(
+                                    push->get_extra<res_t>()
+                                ));
+
+                                stack.push_back(__module.add_wstring(chars, 16, true));
                             }   break;
 
                             case xil_storage_type_t::type_size: {
@@ -4527,8 +4514,7 @@ namespace X_ROOT_NS::modules::native {
                                 r = f.icmp(cond, a, b);
                             }
                         }
-                        else if (t1 == t2 && (t1 == xil_type_t::char_
-                                           || t1 == xil_type_t::object || t1 == xil_type_t::arch_uint))
+                        else if (t1 == t2 && (t1 == xil_type_t::object || t1 == xil_type_t::arch_uint))
                         {
                             // Chars are unsigned.
                             std::string cond = icond;

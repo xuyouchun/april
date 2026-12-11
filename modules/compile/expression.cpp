@@ -383,6 +383,13 @@ namespace X_ROOT_NS::modules::compile {
         return to_xil_type(vtype);
     }
 
+    // Returns whether a value is taken as an Object (it is boxed): the xil type of a String is the one of an Object (a reference),
+    // the type of the place tells them.
+    static bool __is_object_target(const __environment_t & env)
+    {
+        return env.dtype == xil_type_t::object && (env.type == nullptr || env.type->this_vtype() != vtype_t::string_);
+    }
+
     // Returns xil type of type_name.
     static xil_type_t __xil_type(type_name_t * type_name)
     {
@@ -984,7 +991,6 @@ namespace X_ROOT_NS::modules::compile {
             case xil_type_t::uint64:    pool.append<x_push_const_xil_t<uint64_t>>(xt, tvalue_t((uint64_t)0)); break;
             case xil_type_t::float_:    pool.append<x_push_const_xil_t<float>>(xt, tvalue_t(0.0f)); break;
             case xil_type_t::double_:   pool.append<x_push_const_xil_t<double>>(xt, tvalue_t(0.0)); break;
-            case xil_type_t::char_:     pool.append<x_push_const_xil_t<rt_char_t>>(xt, tvalue_t((rt_char_t)0)); break;
             default:                    X_UNEXPECTED_F("unexpected xil type '%1%'", xt);
         }
 
@@ -1448,14 +1454,16 @@ namespace X_ROOT_NS::modules::compile {
     static bool __compile_char_arithmetic(__cctx_t & ctx, xil_pool_t & pool, xil_al_command_t cmd,
                                           operator_t op, expression_t * exp1, expression_t * exp2, bool to_char = false)
     {
-        xil_type_t xtype1 = __xil_type(exp1), xtype2 = __xil_type(exp2);
-        if (xtype1 != xil_type_t::char_ && xtype2 != xil_type_t::char_)
+        // A Char is an uint16 of the virtual machine: it is known to be a Char by its vtype.
+        vtype_t vtype1 = exp1->get_vtype(), vtype2 = exp2->get_vtype();
+        if (vtype1 != vtype_t::char_ && vtype2 != vtype_t::char_)
             return false;
 
-        vtype_t result = (to_char && xtype1 == xil_type_t::char_)? vtype_t::char_ : get_binary_vtype(op, to_vtype(xtype1), to_vtype(xtype2));
+        xil_type_t xtype1 = to_xil_type(vtype1), xtype2 = to_xil_type(vtype2);
+        vtype_t result = (to_char && vtype1 == vtype_t::char_)? vtype_t::char_ : get_binary_vtype(op, vtype1, vtype2);
 
-        xil_type_t wide1 = xtype1 == xil_type_t::char_? xil_type_t::int32 : xtype1;
-        xil_type_t wide2 = xtype2 == xil_type_t::char_? xil_type_t::int32 : xtype2;
+        xil_type_t wide1 = vtype1 == vtype_t::char_? xil_type_t::int32 : xtype1;
+        xil_type_t wide2 = vtype2 == vtype_t::char_? xil_type_t::int32 : xtype2;
 
         exp1->compile(ctx, pool);
         __try_append_convert_xil(pool, xtype1, wide1);
@@ -1468,7 +1476,7 @@ namespace X_ROOT_NS::modules::compile {
         if (result == vtype_t::char_)
         {
             __try_append_convert_xil(pool, get_binary_vtype(op, to_vtype(wide1), to_vtype(wide2)),
-                                                                            xil_type_t::char_);
+                                                                            xil_type_t::uint16);
         }
 
         return true;
@@ -1871,26 +1879,27 @@ namespace X_ROOT_NS::modules::compile {
     static void __compile_compare(__cctx_t & ctx, xil_pool_t & pool, xil_cmp_command_t command,
                                   expression_t * exp1, expression_t * exp2)
     {
-        xil_type_t xtype1 = __xil_type(exp1), xtype2 = __xil_type(exp2);
+        // A Char is an uint16 of the virtual machine: it is known to be a Char by its vtype.
+        vtype_t vtype1 = exp1->get_vtype(), vtype2 = exp2->get_vtype();
+        xil_type_t xtype1 = to_xil_type(vtype1), xtype2 = to_xil_type(vtype2);
 
-        auto number = [](xil_type_t xtype) {
-            vtype_t vtype = to_vtype(xtype);
-            return xtype != xil_type_t::char_ && (is_integer_vtype(vtype) || is_float_vtype(vtype));
+        auto number = [](vtype_t vtype) {
+            return vtype != vtype_t::char_ && (is_integer_vtype(vtype) || is_float_vtype(vtype));
         };
 
         exp1->compile(ctx, pool);
 
-        if (xtype1 == xil_type_t::char_ && number(xtype2))
+        if (vtype1 == vtype_t::char_ && number(vtype2))
         {
-            __try_append_convert_xil(pool, xil_type_t::char_, xil_type_t::int32);
+            __try_append_convert_xil(pool, xil_type_t::uint16, xil_type_t::int32);
             xtype1 = xil_type_t::int32;
         }
 
         exp2->compile(ctx, pool);
 
-        if (xtype2 == xil_type_t::char_ && number(xtype1))
+        if (vtype2 == vtype_t::char_ && number(vtype1))
         {
-            __try_append_convert_xil(pool, xil_type_t::char_, xil_type_t::int32);
+            __try_append_convert_xil(pool, xil_type_t::uint16, xil_type_t::int32);
             xtype2 = xil_type_t::int32;
         }
 
@@ -3416,7 +3425,7 @@ namespace X_ROOT_NS::modules::compile {
             {
                 xil_type_t ref_xil = to_xil_type(ca.ref_type);
                 if (ref_xil == xil_type_t::int8 || ref_xil == xil_type_t::uint8 || ref_xil == xil_type_t::int16
-                        || ref_xil == xil_type_t::uint16 || ref_xil == xil_type_t::char_)
+                        || ref_xil == xil_type_t::uint16)
                 {
                     __try_append_convert_xil(pool, xil_type_t::int32, ref_xil);
                 }
@@ -4307,7 +4316,7 @@ namespace X_ROOT_NS::modules::compile {
         xil_type_t xtype = __xil_type(exp);
 
         // The numbers that are smaller than an Int32 are added as Int32 and cut again (the value that is stored has the type of the variable).
-        bool is_small = xtype == xil_type_t::char_ || xtype == xil_type_t::int8 || xtype == xil_type_t::uint8
+        bool is_small = xtype == xil_type_t::int8 || xtype == xil_type_t::uint8
                             || xtype == xil_type_t::int16 || xtype == xil_type_t::uint16;
         xil_type_t wide = is_small? xil_type_t::int32 : xtype;
 
@@ -5478,7 +5487,7 @@ namespace X_ROOT_NS::modules::compile {
                 if (__try_compile_string_concat(ctx, pool, this))
                 {
                     // The text that is taken as an Object (Object o = a + b + c, F(a + b + c) of a param Object) is boxed.
-                    if (env.dtype == xil_type_t::object && is_effective(ctx, this))
+                    if (__is_object_target(env) && is_effective(ctx, this))
                         pool.append<x_push_box_xil_t>(__ref_of(ctx, this->overload_method->get_type()));
 
                     return;
@@ -5704,7 +5713,7 @@ namespace X_ROOT_NS::modules::compile {
         // A value that an operator returns (a number) and that is taken as an Object (Object o = a + "x") is boxed, as the
         // value of a method is.
         type_t * operator_type = method->get_type();
-        if (!pop_result && env.dtype == xil_type_t::object && operator_type != nullptr && !is_generic_param(operator_type)
+        if (!pop_result && __is_object_target(env) && operator_type != nullptr && !is_generic_param(operator_type)
                 && operator_type->this_vtype() != vtype_t::void_
                 && is_system_value_type(operator_type->this_vtype()))
         {
@@ -5914,7 +5923,7 @@ namespace X_ROOT_NS::modules::compile {
         // A value that an operator returns (a number) and that is taken as an Object (Object o = a + "x") is boxed, as the
         // value of a method is.
         type_t * operator_type = method->get_type();
-        if (!pop_result && env.dtype == xil_type_t::object && operator_type != nullptr && !is_generic_param(operator_type)
+        if (!pop_result && __is_object_target(env) && operator_type != nullptr && !is_generic_param(operator_type)
                 && operator_type->this_vtype() != vtype_t::void_
                 && is_system_value_type(operator_type->this_vtype()))
         {
@@ -6190,7 +6199,7 @@ namespace X_ROOT_NS::modules::compile {
                 break;
 
             case value_type_t::char_:
-                pool.append<x_push_const_xil_t<rt_char_t>>(xil_type_t::char_, value);
+                pool.append<x_push_const_xil_t<rt_char_t>>(xil_type_t::uint16, value);
                 break;
 
             default:
@@ -6626,7 +6635,7 @@ namespace X_ROOT_NS::modules::compile {
 
                 // A value that a method returns (a number, a string; T = Int32 of a generic method) is used as an Object: it is
                 // boxed, like (Object)Method().
-                if (env.dtype == xil_type_t::object && ret_type != nullptr && ret_type->this_vtype() != vtype_t::void_
+                if (__is_object_target(env) && ret_type != nullptr && ret_type->this_vtype() != vtype_t::void_
                         && is_system_value_type(ret_type->this_vtype()))
                 {
                     pool.append<x_push_box_xil_t>(__ref_of(ctx, ret_type));
@@ -7298,7 +7307,7 @@ namespace X_ROOT_NS::modules::compile {
         }
     }
 
-    // Returns whether the xil type is a number (not a bool, a char or a reference).
+    // Returns whether the xil type is a number (not a reference).
     static bool __is_number_xil_type(xil_type_t type)
     {
         switch (type)
@@ -7388,13 +7397,13 @@ namespace X_ROOT_NS::modules::compile {
             // A Char is read as a number too ((Int32)chars[0]): the native programs need the value of the
             // type of the variable that takes it.
             xil_type_t dtype = __to_xil_type(element_type);
-            if (__is_number_xil_type(env.dtype) && (__is_number_xil_type(dtype) || dtype == xil_type_t::char_))
+            if (__is_number_xil_type(env.dtype) && __is_number_xil_type(dtype))
                 dtype = env.dtype;
 
             pool.append<x_push_array_element_xil_t>(dtype, array_type_ref);
 
             // A number that is taken as an object (Object o = items[k], items[k].GetType()) is boxed.
-            if (env.dtype == xil_type_t::object && __is_boxed_number(element_type))
+            if (__is_object_target(env) && __is_boxed_number(element_type))
                 pool.append<x_push_box_xil_t>(__ref_of(ctx, element_type));
         }
     }
@@ -7450,7 +7459,7 @@ namespace X_ROOT_NS::modules::compile {
                 bool is_number = vtype != vtype_t::void_ && vtype != vtype_t::__default__ && vtype != vtype_t::__unknown__
                                     && to_xil_type(vtype) != xil_type_t::object;
 
-                if (env.dtype == xil_type_t::object && is_number)
+                if (__is_object_target(env) && is_number)
                     pool.append<x_push_box_xil_t>(__ref_of(ctx, type));
                 else if (ref_element == nullptr)
                     __try_append_convert_xil(pool, type, env.dtype);
@@ -8021,8 +8030,8 @@ namespace X_ROOT_NS::modules::compile {
 
         if (vtype == vtype_t::string_)
         {
-            // A string is a pointer to its characters, not an object.
-            pool.append<x_push_this_xil_t>(xil_type_t::string);
+            // A string is a pointer to its characters, it is a reference for the virtual machine.
+            pool.append<x_push_this_xil_t>(xil_type_t::object);
         }
         else if (__is_left_member(this->parent, this))
         {

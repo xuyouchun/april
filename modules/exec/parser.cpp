@@ -226,7 +226,7 @@ namespace X_ROOT_NS::modules::exec {
             case vtype_t::float_:   return xil_type_t::float_;
             case vtype_t::double_:  return xil_type_t::double_;
             case vtype_t::bool_:    return xil_type_t::int8;
-            case vtype_t::char_:    return xil_type_t::char_;
+            case vtype_t::char_:    return xil_type_t::uint16;
             case vtype_t::arch_int_:    return xil_type_t::arch_int;
             case vtype_t::arch_uint_:   return xil_type_t::arch_uint;
             default:                return xil_type_t::empty;
@@ -728,7 +728,7 @@ namespace X_ROOT_NS::modules::exec {
                 else if (push->stype() == xil_storage_type_t::local_addr)
                     kind = 2;
                 else if (push->stype() == xil_storage_type_t::constant && push->dtype() != xil_type_t::empty
-                            && push->dtype() != xil_type_t::string && push->dtype() != xil_type_t::object && push->dtype() != xil_type_t::arch_uint)
+                            && push->dtype() != xil_type_t::object && push->dtype() != xil_type_t::arch_uint)
                     kind = 3;     // The numbers and the booleans only: a string or a type of the constant is made with the context of the callee.
 
                 if (kind == 0)

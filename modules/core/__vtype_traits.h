@@ -950,12 +950,6 @@ namespace X_ROOT_NS::modules::core {
             case xil_type_t::double_:
                 return vtype_t::double_;
 
-            case xil_type_t::char_:
-                return vtype_t::char_;
-
-            case xil_type_t::string:
-                return vtype_t::string_;
-
             case xil_type_t::object:
                 return vtype_t::mobject_;
 
