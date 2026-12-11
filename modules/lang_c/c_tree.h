@@ -46,6 +46,8 @@ namespace X_ROOT_NS::modules::lang_c {
 
         c_stackalloc,
 
+        c_arch_type_name,
+
     X_ENUM_END
 
     // Returns the branch of c of the name, or c_branch_t::__unknown__ when the name is not one of c.

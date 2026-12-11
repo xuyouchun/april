@@ -8,8 +8,8 @@ class Program
     [EntryPoint]
     public static void Main()
     {
-        // Func<..> that is written without the names of its params has none.
-        Func<Int32, Int32, Int32> f = (Int32 a, Int32 b) => a - b;
+        // A Delegate<..> that is written without the names of its params has none.
+        Delegate<Int32, Int32, Int32> f = (Int32 a, Int32 b) => a - b;
         Console.WriteLine(f(b: 1, a: 5));
     }
 }

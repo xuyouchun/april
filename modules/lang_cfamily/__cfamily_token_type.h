@@ -45,6 +45,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
         
         // keywords: n...
         k_namespace,    k_new,      k_not,      k_null,
+        k_nint,         k_nuint,        // contextual: the types NInt, NUInt of the language c (names otherwise)
         
         // keywords: o...
         k_object,       k_operator, k_out,      k_override,

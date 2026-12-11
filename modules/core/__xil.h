@@ -198,11 +198,15 @@ namespace X_ROOT_NS::modules::core {
 
         double_         = 10,
 
-        bool_           = 11,
+        // (A Boolean is an int8, 0 or 1: it has no xil type of its own.)
 
-        char_           = 12,
+        char_           = 11,
 
-        ptr             = 13,
+        // The integers of the width of the machine that runs the program (32 or 64 bits): signed (NInt), and unsigned (NUInt, and the
+        // pointers: Ptr, Ptr<T>). The program is made once, so the size is not a constant of the compiler.
+        arch_int        = 12,
+
+        arch_uint       = 13,
 
         object          = 14,
 
@@ -225,7 +229,7 @@ namespace X_ROOT_NS::modules::core {
     // Returns whether it maybe a value type.
     X_INLINE bool maybe_value_type(xil_type_t type) _NE
     {
-        return type >= xil_type_t::int8 || type <= xil_type_t::ptr;
+        return type >= xil_type_t::int8 || type <= xil_type_t::arch_uint;
     }
 
     //-------- ---------- ---------- ---------- ----------
@@ -823,7 +827,6 @@ namespace X_ROOT_NS::modules::core {
         {
             case xil_type_t::int8:
             case xil_type_t::uint8:
-            case xil_type_t::bool_:
                 return 1;
 
             case xil_type_t::int16:
@@ -842,7 +845,7 @@ namespace X_ROOT_NS::modules::core {
                 return 8;
 
             case xil_type_t::object:
-            case xil_type_t::ptr:
+            case xil_type_t::arch_uint:
                 return sizeof(__ref_t);
 
             case xil_type_t::string:

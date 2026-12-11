@@ -245,9 +245,12 @@ namespace X_ROOT_NS::modules::exec {
     template<xil_type_t _xil_type>
     constexpr auto __vnum_type()
     {
-        if constexpr (_xil_type == xil_type_t::string || _xil_type == xil_type_t::object
-                                                      || _xil_type == xil_type_t::ptr)
+        if constexpr (_xil_type == xil_type_t::string || _xil_type == xil_type_t::object)
             return std::type_identity<rt_ref_t>();
+        else if constexpr (_xil_type == xil_type_t::arch_int)
+            return std::type_identity<arch_int_t>();
+        else if constexpr (_xil_type == xil_type_t::arch_uint)
+            return std::type_identity<arch_uint_t>();
         else
             return std::type_identity<vnum_t<to_vtype(_xil_type)>>();
     }
@@ -441,7 +444,8 @@ namespace X_ROOT_NS::modules::exec {
         __CaseXilTypePair( _xt1, float_ )                                               \
         __CaseXilTypePair( _xt1, double_ )                                              \
         __CaseXilTypePair( _xt1, char_ )                                                \
-        __CaseXilTypePair( _xt1, bool_ )
+        __CaseXilTypePair( _xt1, arch_int )                                             \
+        __CaseXilTypePair( _xt1, arch_uint )
 
     #define __EachXilTypePairs()                                                        \
         __EachXilTypePair( int8 )                                                       \
@@ -455,11 +459,11 @@ namespace X_ROOT_NS::modules::exec {
         __EachXilTypePair( float_ )                                                     \
         __EachXilTypePair( double_ )                                                    \
         __EachXilTypePair( char_ )                                                      \
-        __EachXilTypePair( bool_ )                                                      \
+        __EachXilTypePair( arch_int )                                                   \
+        __EachXilTypePair( arch_uint )                                                  \
                                                                                         \
         __CaseXilTypePair( object, object )                                             \
-        __CaseXilTypePair( string, string )                                             \
-        __CaseXilTypePair( ptr, ptr )
+        __CaseXilTypePair( string, string )
 
 
     #define __EachDimensionXilTypePair_(_xt1, _dimension)                               \
@@ -474,7 +478,8 @@ namespace X_ROOT_NS::modules::exec {
         __CaseDimensionXilTypePair( _xt1, float_,  _dimension )                         \
         __CaseDimensionXilTypePair( _xt1, double_, _dimension )                         \
         __CaseDimensionXilTypePair( _xt1, char_,   _dimension )                         \
-        __CaseDimensionXilTypePair( _xt1, bool_,   _dimension )
+        __CaseDimensionXilTypePair( _xt1, arch_int,  _dimension )                       \
+        __CaseDimensionXilTypePair( _xt1, arch_uint, _dimension )
 
     #define __EachDimensionXilTypePairs_(_dimension)                                    \
         __EachDimensionXilTypePair_( int8,   _dimension )                               \
@@ -488,11 +493,11 @@ namespace X_ROOT_NS::modules::exec {
         __EachDimensionXilTypePair_( float_, _dimension )                               \
         __EachDimensionXilTypePair_( double_,_dimension )                               \
         __EachDimensionXilTypePair_( char_,  _dimension )                               \
-        __EachDimensionXilTypePair_( bool_,  _dimension )                               \
+        __EachDimensionXilTypePair_( arch_int,  _dimension )                            \
+        __EachDimensionXilTypePair_( arch_uint, _dimension )                            \
                                                                                         \
         __CaseDimensionXilTypePair( object, object, _dimension )                        \
-        __CaseDimensionXilTypePair( string, string, _dimension )                        \
-        __CaseDimensionXilTypePair( ptr, ptr, _dimension )
+        __CaseDimensionXilTypePair( string, string, _dimension )
 
     #define __EachDimensionXilTypePairs()                                               \
         __EachDimensionXilTypePairs_(0)                                                 \
@@ -621,7 +626,7 @@ namespace X_ROOT_NS::modules::exec {
         rt_type_t * type = ctx.params_layout.type_at(identity, nullptr, &param_type);
 
         if (is_addr_param(param_type))
-            return xil_type_t::ptr;
+            return xil_type_t::arch_uint;
 
         return __xil_type_of(ctx, type);
     }
@@ -745,8 +750,9 @@ namespace X_ROOT_NS::modules::exec {
         __CasePtrContent( int32 )   __CasePtrContent( uint32 )                          \
         __CasePtrContent( int64 )   __CasePtrContent( uint64 )                          \
         __CasePtrContent( float_ )  __CasePtrContent( double_ )                         \
-        __CasePtrContent( char_ )   __CasePtrContent( bool_ )                           \
-        __CasePtrContent( ptr )
+        __CasePtrContent( char_ )                                                       \
+        __CasePtrContent( arch_int )                                                    \
+        __CasePtrContent( arch_uint )
 
     #define __CasePtrContent( _xt )                                                     \
         __DefineStCmdValue(push, ptr_content, _xt, _xt)                                 \
@@ -755,10 +761,6 @@ namespace X_ROOT_NS::modules::exec {
     #undef __CasePtrContent
 
     // The conversions between a pointer and an integer: the same bits.
-    __DefineStCmdValue(push, convert, ptr,    int64)
-    __DefineStCmdValue(push, convert, int64,  ptr)
-    __DefineStCmdValue(push, convert, ptr,    uint64)
-    __DefineStCmdValue(push, convert, uint64, ptr)
 
     //-------- ---------- ---------- ---------- ----------
     // Push field commands.
@@ -2050,7 +2052,7 @@ namespace X_ROOT_NS::modules::exec {
     /*
         need_content_type: used when it's ref/out argument.
             when pop a value from stack to an argument variable, should use content type.
-            when push address into stack, should use ptr type.
+            when push address into stack, should use arch_uint type.
     */
     template<typename _xil_t>
     void __analyze_xil_types(__context_t & ctx, const _xil_t & xil,
@@ -2073,8 +2075,8 @@ namespace X_ROOT_NS::modules::exec {
                 uint16_t identity = xil.get_identity();
                 if (identity == XIL_CALLING_BOTTOM_IDENTITY)
                 {
-                    *out_dtype1 = xil_type_t::ptr;
-                    *out_dtype2 = xil_type_t::ptr;
+                    *out_dtype1 = xil_type_t::arch_uint;
+                    *out_dtype2 = xil_type_t::arch_uint;
                 }
                 else
                 {
@@ -2272,6 +2274,9 @@ namespace X_ROOT_NS::modules::exec {
 
         __DefineConstantCommandManagerT(bool)
         __DefineConstantCommandManagerT(char)
+
+        __DefineConstantCommandManagerT(arch_int)
+        __DefineConstantCommandManagerT(arch_uint)
 
         static __CommandManagerT(const rt_char_t *) __string_push_command_manager;
         static __CommandManagerT(void *)            __object_push_command_manager;
@@ -2523,9 +2528,9 @@ namespace X_ROOT_NS::modules::exec {
         // The this of a struct is pushed as a pointer: an argument of an object type is the same
         // stack unit.
         if (stype == xil_storage_type_t::argument && xt1 == xil_type_t::object
-                                                  && xt2 == xil_type_t::ptr)
+                                                  && xt2 == xil_type_t::arch_uint)
         {
-            xt1 = xil_type_t::ptr;
+            xt1 = xil_type_t::arch_uint;
         }
 
         switch (__V(stype, xt1, xt2))
@@ -2566,8 +2571,9 @@ namespace X_ROOT_NS::modules::exec {
                 __CaseConstant(uint64,  uint64,  _xt2)                                  \
                 __CaseConstant(float,   float_,  _xt2)                                  \
                 __CaseConstant(double,  double_, _xt2)                                  \
-                __CaseConstant(bool,    bool_,   _xt2)                                  \
-                __CaseConstant(char,    char_,   _xt2)
+                __CaseConstant(char,    char_,   _xt2)                                  \
+                __CaseConstant(arch_int,    arch_int,   _xt2)                         \
+                __CaseConstant(arch_uint,    arch_uint,   _xt2)
 
 
             __CaseConstants(int8)
@@ -2580,8 +2586,9 @@ namespace X_ROOT_NS::modules::exec {
             __CaseConstants(uint64)
             __CaseConstants(float_)
             __CaseConstants(double_)
-            __CaseConstants(bool_)
             __CaseConstants(char_)
+            __CaseConstants(arch_int)
+            __CaseConstants(arch_uint)
 
             #undef __CaseConstant
             #undef __CaseConstants
@@ -2608,7 +2615,8 @@ namespace X_ROOT_NS::modules::exec {
                 __CaseLocal(float_,     _xt2)                                           \
                 __CaseLocal(double_,    _xt2)                                           \
                 __CaseLocal(char_,      _xt2)                                           \
-                __CaseLocal(bool_,      _xt2)
+                __CaseLocal(arch_int,      _xt2)                                        \
+                __CaseLocal(arch_uint,      _xt2)
 
 
             __CaseLocals(int8)
@@ -2622,16 +2630,16 @@ namespace X_ROOT_NS::modules::exec {
             __CaseLocals(float_)
             __CaseLocals(double_)
             __CaseLocals(char_)
-            __CaseLocals(bool_)
+            __CaseLocals(arch_int)
+            __CaseLocals(arch_uint)
             __CaseLocal(object, object)
             __CaseLocal(string, string)
-            __CaseLocal(ptr,    ptr)
 
             // The address of a ref local variable (ref P p = ref o.Pt;) that is the object of a struct: the pointer is the object.
-            case __V(xil_storage_type_t::local, xil_type_t::ptr, xil_type_t::object):
+            case __V(xil_storage_type_t::local, xil_type_t::arch_uint, xil_type_t::object):
                 return __command_manager.template get_command<
-                    __StCmd(push, local, ptr, ptr),
-                    xil_storage_type_t::local, xil_type_t::ptr, xil_type_t::ptr
+                    __StCmd(push, local, arch_uint, arch_uint),
+                    xil_storage_type_t::local, xil_type_t::arch_uint, xil_type_t::arch_uint
                 >(args.local.offset);
 
             #undef __CaseLocal
@@ -2660,7 +2668,8 @@ namespace X_ROOT_NS::modules::exec {
                 __CaseArgument(float_,  _xt2)                                           \
                 __CaseArgument(double_, _xt2)                                           \
                 __CaseArgument(char_,   _xt2)                                           \
-                __CaseArgument(bool_,   _xt2)
+                __CaseArgument(arch_int,   _xt2)                                        \
+                __CaseArgument(arch_uint,   _xt2)
 
             __CaseArguments(int8)
             __CaseArguments(uint8)
@@ -2673,10 +2682,10 @@ namespace X_ROOT_NS::modules::exec {
             __CaseArguments(float_)
             __CaseArguments(double_)
             __CaseArguments(char_)
-            __CaseArguments(bool_)
+            __CaseArguments(arch_int)
+            __CaseArguments(arch_uint)
             __CaseArgument(object,  object)
             __CaseArgument(string,  string)
-            __CaseArgument(ptr,     ptr)
 
             #undef __CaseArgument
             #undef __CaseArguments
@@ -2704,7 +2713,8 @@ namespace X_ROOT_NS::modules::exec {
                 __CaseArgumentContent(float_,  _xt2)                                    \
                 __CaseArgumentContent(double_, _xt2)                                    \
                 __CaseArgumentContent(char_,   _xt2)                                    \
-                __CaseArgumentContent(bool_,   _xt2)
+                __CaseArgumentContent(arch_int,   _xt2)                                 \
+                __CaseArgumentContent(arch_uint,   _xt2)
 
             __CaseArgumentContents(int8)
             __CaseArgumentContents(uint8)
@@ -2717,10 +2727,10 @@ namespace X_ROOT_NS::modules::exec {
             __CaseArgumentContents(float_)
             __CaseArgumentContents(double_)
             __CaseArgumentContents(char_)
-            __CaseArgumentContents(bool_)
+            __CaseArgumentContents(arch_int)
+            __CaseArgumentContents(arch_uint)
             __CaseArgumentContent(object,  object)
             __CaseArgumentContent(string,  string)
-            __CaseArgumentContent(ptr,     ptr)
 
             #undef __CaseArgumentContent
             #undef __CaseArgumentContents
@@ -2761,7 +2771,8 @@ namespace X_ROOT_NS::modules::exec {
                 __CaseField(float_,     _xt2)                                           \
                 __CaseField(double_,    _xt2)                                           \
                 __CaseField(char_,      _xt2)                                           \
-                __CaseField(bool_,      _xt2)
+                __CaseField(arch_int,      _xt2)                                        \
+                __CaseField(arch_uint,      _xt2)
 
 
             __CaseFields(int8)
@@ -2775,11 +2786,11 @@ namespace X_ROOT_NS::modules::exec {
             __CaseFields(float_)
             __CaseFields(double_)
             __CaseFields(char_)
-            __CaseFields(bool_)
+            __CaseFields(arch_int)
+            __CaseFields(arch_uint)
 
             __CaseField(object,     object)
             __CaseField(string,     string)
-            __CaseField(ptr,        ptr)
 
             #undef __CaseField
             #undef __CaseFields
@@ -2823,7 +2834,8 @@ namespace X_ROOT_NS::modules::exec {
                 __CaseArrayElement(float_,  _xt2)                                       \
                 __CaseArrayElement(double_, _xt2)                                       \
                 __CaseArrayElement(char_,   _xt2)                                       \
-                __CaseArrayElement(bool_,   _xt2)
+                __CaseArrayElement(arch_int,   _xt2)                                    \
+                __CaseArrayElement(arch_uint,   _xt2)
 
             __CaseArrayElements(int8)
             __CaseArrayElements(uint8)
@@ -2836,10 +2848,10 @@ namespace X_ROOT_NS::modules::exec {
             __CaseArrayElements(float_)
             __CaseArrayElements(double_)
             __CaseArrayElements(char_)
-            __CaseArrayElements(bool_)
+            __CaseArrayElements(arch_int)
+            __CaseArrayElements(arch_uint)
             __CaseArrayElement(object,  object)
             __CaseArrayElement(string,  string)
-            __CaseArrayElement(ptr,     ptr)
 
             #undef __CaseArrayElement
             #undef __CaseArrayElements
@@ -2867,7 +2879,8 @@ namespace X_ROOT_NS::modules::exec {
                 __CaseConvert(float_,     _xt2)                                         \
                 __CaseConvert(double_,    _xt2)                                         \
                 __CaseConvert(char_,      _xt2)                                         \
-                __CaseConvert(bool_,      _xt2)
+                __CaseConvert(arch_int,      _xt2)                                      \
+                __CaseConvert(arch_uint,      _xt2)
 
             __CaseConverts(int8)
             __CaseConverts(uint8)
@@ -2880,10 +2893,10 @@ namespace X_ROOT_NS::modules::exec {
             __CaseConverts(float_)
             __CaseConverts(double_)
             __CaseConverts(char_)
-            __CaseConverts(bool_)
+            __CaseConverts(arch_int)
+            __CaseConverts(arch_uint)
             __CaseConvert(object, object)
             __CaseConvert(string, string)
-            __CaseConvert(ptr,    ptr)
 
             // A String is an object: the value is the same (the conversion of one reference to another).
             case __V(xil_storage_type_t::convert, xil_type_t::string, xil_type_t::object):
@@ -2893,10 +2906,6 @@ namespace X_ROOT_NS::modules::exec {
                     xil_type_t::object, xil_type_t::object
                 >();
 
-            __CaseConvert(ptr,    int64)
-            __CaseConvert(int64,  ptr)
-            __CaseConvert(ptr,    uint64)
-            __CaseConvert(uint64, ptr)
 
             // Push Checked Convert
 
@@ -2919,7 +2928,8 @@ namespace X_ROOT_NS::modules::exec {
                 __CaseCheckedConvert(float_,     _xt2)                                  \
                 __CaseCheckedConvert(double_,    _xt2)                                  \
                 __CaseCheckedConvert(char_,      _xt2)                                  \
-                __CaseCheckedConvert(bool_,      _xt2)
+                __CaseCheckedConvert(arch_int,      _xt2)                               \
+                __CaseCheckedConvert(arch_uint,      _xt2)
 
             __CaseCheckedConverts(int8)
             __CaseCheckedConverts(uint8)
@@ -2932,10 +2942,10 @@ namespace X_ROOT_NS::modules::exec {
             __CaseCheckedConverts(float_)
             __CaseCheckedConverts(double_)
             __CaseCheckedConverts(char_)
-            __CaseCheckedConverts(bool_)
+            __CaseCheckedConverts(arch_int)
+            __CaseCheckedConverts(arch_uint)
             __CaseCheckedConvert(object, object)
             __CaseCheckedConvert(string, string)
-            __CaseCheckedConvert(ptr,    ptr)
 
             // - - - - - - - - - - - - - - - - - - - - - - - - - -
 
@@ -3407,7 +3417,8 @@ namespace X_ROOT_NS::modules::exec {
                 __CaseLocal(float_,     _xt2)                                           \
                 __CaseLocal(double_,    _xt2)                                           \
                 __CaseLocal(char_,      _xt2)                                           \
-                __CaseLocal(bool_,      _xt2)
+                __CaseLocal(arch_int,      _xt2)                                        \
+                __CaseLocal(arch_uint,      _xt2)
 
             __CaseLocals(int8)
             __CaseLocals(uint8)
@@ -3420,10 +3431,10 @@ namespace X_ROOT_NS::modules::exec {
             __CaseLocals(float_)
             __CaseLocals(double_)
             __CaseLocals(char_)
-            __CaseLocals(bool_)
+            __CaseLocals(arch_int)
+            __CaseLocals(arch_uint)
             __CaseLocal(object, object)
             __CaseLocal(string, string)
-            __CaseLocal(ptr,    ptr)
 
             #undef __CaseLocal
             #undef __CaseLocals
@@ -3450,7 +3461,8 @@ namespace X_ROOT_NS::modules::exec {
                 __CaseArgument(float_,  _xt2)                                           \
                 __CaseArgument(double_, _xt2)                                           \
                 __CaseArgument(char_,   _xt2)                                           \
-                __CaseArgument(bool_,   _xt2)
+                __CaseArgument(arch_int,   _xt2)                                        \
+                __CaseArgument(arch_uint,   _xt2)
 
             __CaseArguments(int8)
             __CaseArguments(uint8)
@@ -3463,10 +3475,10 @@ namespace X_ROOT_NS::modules::exec {
             __CaseArguments(float_)
             __CaseArguments(double_)
             __CaseArguments(char_)
-            __CaseArguments(bool_)
+            __CaseArguments(arch_int)
+            __CaseArguments(arch_uint)
             __CaseArgument(object,  object)
             __CaseArgument(string,  string)
-            __CaseArgument(ptr,     ptr)
 
             #undef __CaseArgument
             #undef __CaseArguments
@@ -3493,7 +3505,8 @@ namespace X_ROOT_NS::modules::exec {
                 __CaseArgumentAddr(float_,  _xt2)                                       \
                 __CaseArgumentAddr(double_, _xt2)                                       \
                 __CaseArgumentAddr(char_,   _xt2)                                       \
-                __CaseArgumentAddr(bool_,   _xt2)
+                __CaseArgumentAddr(arch_int,   _xt2)                                    \
+                __CaseArgumentAddr(arch_uint,   _xt2)
 
             __CaseArgumentAddrs(int8)
             __CaseArgumentAddrs(uint8)
@@ -3506,10 +3519,10 @@ namespace X_ROOT_NS::modules::exec {
             __CaseArgumentAddrs(float_)
             __CaseArgumentAddrs(double_)
             __CaseArgumentAddrs(char_)
-            __CaseArgumentAddrs(bool_)
+            __CaseArgumentAddrs(arch_int)
+            __CaseArgumentAddrs(arch_uint)
             __CaseArgumentAddr(object,  object)
             __CaseArgumentAddr(string,  string)
-            __CaseArgumentAddr(ptr,     ptr)
 
             #undef __CaseArgumentAddr
             #undef __CaseArgumentAddrs
@@ -3536,7 +3549,8 @@ namespace X_ROOT_NS::modules::exec {
                 __CaseField(float_,     _xt2)                                           \
                 __CaseField(double_,    _xt2)                                           \
                 __CaseField(char_,      _xt2)                                           \
-                __CaseField(bool_,      _xt2)
+                __CaseField(arch_int,      _xt2)                                        \
+                __CaseField(arch_uint,      _xt2)
 
             __CaseFields(int8)
             __CaseFields(uint8)
@@ -3549,10 +3563,10 @@ namespace X_ROOT_NS::modules::exec {
             __CaseFields(float_)
             __CaseFields(double_)
             __CaseFields(char_)
-            __CaseFields(bool_)
+            __CaseFields(arch_int)
+            __CaseFields(arch_uint)
             __CaseField(object, object)
             __CaseField(string, string)
-            __CaseField(ptr,    ptr)
 
             #undef __CaseField
             #undef __CaseFields
@@ -3596,7 +3610,8 @@ namespace X_ROOT_NS::modules::exec {
                 __CaseArrayElement(float_,  _xt2)                                       \
                 __CaseArrayElement(double_, _xt2)                                       \
                 __CaseArrayElement(char_,   _xt2)                                       \
-                __CaseArrayElement(bool_,   _xt2)
+                __CaseArrayElement(arch_int,   _xt2)                                    \
+                __CaseArrayElement(arch_uint,   _xt2)
 
             __CaseArrayElements(int8)
             __CaseArrayElements(uint8)
@@ -3609,10 +3624,10 @@ namespace X_ROOT_NS::modules::exec {
             __CaseArrayElements(float_)
             __CaseArrayElements(double_)
             __CaseArrayElements(char_)
-            __CaseArrayElements(bool_)
+            __CaseArrayElements(arch_int)
+            __CaseArrayElements(arch_uint)
             __CaseArrayElement(object,  object)
             __CaseArrayElement(string,  string)
-            __CaseArrayElement(ptr,     ptr)
 
             #undef __CaseArrayElement
             #undef __CaseArrayElements
@@ -3763,7 +3778,8 @@ namespace X_ROOT_NS::modules::exec {
                 __CaseLocal(float_,     _xt2)                                           \
                 __CaseLocal(double_,    _xt2)                                           \
                 __CaseLocal(char_,      _xt2)                                           \
-                __CaseLocal(bool_,      _xt2)
+                __CaseLocal(arch_int,      _xt2)                                        \
+                __CaseLocal(arch_uint,      _xt2)
 
 
             __CaseLocals(int8)
@@ -3777,10 +3793,10 @@ namespace X_ROOT_NS::modules::exec {
             __CaseLocals(float_)
             __CaseLocals(double_)
             __CaseLocals(char_)
-            __CaseLocals(bool_)
+            __CaseLocals(arch_int)
+            __CaseLocals(arch_uint)
             __CaseLocal(object, object)
             __CaseLocal(string, string)
-            __CaseLocal(ptr,    ptr)
 
             #undef __CaseLocal
             #undef __CaseLocals
@@ -3807,7 +3823,8 @@ namespace X_ROOT_NS::modules::exec {
                 __CaseArgument(float_,  _xt2)                                           \
                 __CaseArgument(double_, _xt2)                                           \
                 __CaseArgument(char_,   _xt2)                                           \
-                __CaseArgument(bool_,   _xt2)
+                __CaseArgument(arch_int,   _xt2)                                        \
+                __CaseArgument(arch_uint,   _xt2)
 
             __CaseArguments(int8)
             __CaseArguments(uint8)
@@ -3820,10 +3837,10 @@ namespace X_ROOT_NS::modules::exec {
             __CaseArguments(float_)
             __CaseArguments(double_)
             __CaseArguments(char_)
-            __CaseArguments(bool_)
+            __CaseArguments(arch_int)
+            __CaseArguments(arch_uint)
             __CaseArgument(object,  object)
             __CaseArgument(string,  string)
-            __CaseArgument(ptr,     ptr)
 
             #undef __CaseArgument
             #undef __CaseArguments
@@ -3850,7 +3867,8 @@ namespace X_ROOT_NS::modules::exec {
                 __CaseField(float_,     _xt2)                                           \
                 __CaseField(double_,    _xt2)                                           \
                 __CaseField(char_,      _xt2)                                           \
-                __CaseField(bool_,      _xt2)
+                __CaseField(arch_int,      _xt2)                                        \
+                __CaseField(arch_uint,      _xt2)
 
             __CaseFields(int8)
             __CaseFields(uint8)
@@ -3863,10 +3881,10 @@ namespace X_ROOT_NS::modules::exec {
             __CaseFields(float_)
             __CaseFields(double_)
             __CaseFields(char_)
-            __CaseFields(bool_)
+            __CaseFields(arch_int)
+            __CaseFields(arch_uint)
             __CaseField(object, object)
             __CaseField(string, string)
-            __CaseField(ptr,    ptr)
 
             #undef __CaseField
             #undef __CaseFields
@@ -3910,7 +3928,8 @@ namespace X_ROOT_NS::modules::exec {
                 __CaseArrayElement(float_,  _xt2)                                       \
                 __CaseArrayElement(double_, _xt2)                                       \
                 __CaseArrayElement(char_,   _xt2)                                       \
-                __CaseArrayElement(bool_,   _xt2)
+                __CaseArrayElement(arch_int,   _xt2)                                    \
+                __CaseArrayElement(arch_uint,   _xt2)
 
             __CaseArrayElements(int8)
             __CaseArrayElements(uint8)
@@ -3923,10 +3942,10 @@ namespace X_ROOT_NS::modules::exec {
             __CaseArrayElements(float_)
             __CaseArrayElements(double_)
             __CaseArrayElements(char_)
-            __CaseArrayElements(bool_)
+            __CaseArrayElements(arch_int)
+            __CaseArrayElements(arch_uint)
             __CaseArrayElement(object,  object)
             __CaseArrayElement(string,  string)
-            __CaseArrayElement(ptr,     ptr)
 
             #undef __CaseArrayElement
             #undef __CaseArrayElements
@@ -4224,7 +4243,7 @@ namespace X_ROOT_NS::modules::exec {
     // kind 1: push this, push field, ret. kind 2: push value, push this, pop field, ret. See analyze_trivial_method.
     #define __TRIVIAL_TYPES(_m)                                                             \
         _m(int8) _m(uint8) _m(int16) _m(uint16) _m(int32) _m(uint32) _m(int64) _m(uint64)   \
-        _m(float_) _m(double_) _m(char_) _m(bool_) _m(object) _m(string)
+        _m(float_) _m(double_) _m(char_) _m(object) _m(string)
 
     #if EXEC_EXECUTE_MODEL == EXEC_EXECUTE_MODEL_VIRTUAL
 
@@ -5665,7 +5684,23 @@ namespace X_ROOT_NS::modules::exec {
         __CaseBinary2(_op, uint64,  int32)                                              \
         __CaseBinary2(_op, uint64,  uint32)                                             \
         __CaseBinary2(_op, uint64,  int64)                                              \
-        __CaseBinary1(_op, uint64,  uint64)
+        __CaseBinary1(_op, uint64,  uint64)                                             \
+        __CaseBinary1(_op, arch_int,  arch_int)                                         \
+        __CaseBinary2(_op, arch_int,  int8)                                             \
+        __CaseBinary2(_op, arch_int,  uint8)                                            \
+        __CaseBinary2(_op, arch_int,  int16)                                            \
+        __CaseBinary2(_op, arch_int,  uint16)                                           \
+        __CaseBinary2(_op, arch_int,  int32)                                            \
+        __CaseBinary2(_op, arch_int,  uint32)                                           \
+        __CaseBinary2(_op, arch_int,  int64)                                            \
+        __CaseBinary1(_op, arch_uint, arch_uint)                                        \
+        __CaseBinary2(_op, arch_uint, uint8)                                            \
+        __CaseBinary2(_op, arch_uint, uint16)                                           \
+        __CaseBinary2(_op, arch_uint, uint32)                                           \
+        __CaseBinary2(_op, arch_uint, int8)                                             \
+        __CaseBinary2(_op, arch_uint, int16)                                            \
+        __CaseBinary2(_op, arch_uint, int32)                                            \
+        __CaseBinary2(_op, arch_uint, uint64)
 
     #define __CaseFloatBinaries(_op)                                                    \
         __CaseBinary2(_op, float_,  int8)                                               \
@@ -5687,7 +5722,11 @@ namespace X_ROOT_NS::modules::exec {
         __CaseBinary2(_op, double_,  int64)                                             \
         __CaseBinary1(_op, double_,  uint64)                                            \
         __CaseBinary2(_op, double_,  float_)                                            \
-        __CaseBinary1(_op, double_,  double_)
+        __CaseBinary1(_op, double_,  double_)                                           \
+        __CaseBinary2(_op, float_,  arch_int)                                           \
+        __CaseBinary2(_op, float_,  arch_uint)                                          \
+        __CaseBinary2(_op, double_, arch_int)                                           \
+        __CaseBinary2(_op, double_, arch_uint)
 
         // Unitary operators defination.
         #define __C(_op, _xt)    __CaseUnitary(_op, _xt)
@@ -5700,12 +5739,24 @@ namespace X_ROOT_NS::modules::exec {
             __CaseUnitary(_op, int32)                                                   \
             __CaseUnitary(_op, uint32)                                                  \
             __CaseUnitary(_op, int64)                                                   \
-            __CaseUnitary(_op, uint64)
+            __CaseUnitary(_op, uint64)                                                  \
+            __CaseUnitary(_op, arch_int)                                                \
+            __CaseUnitary(_op, arch_uint)
 
         #define __CaseFloatUnitaries(_op)                                               \
             __CaseUnitary(_op, float_)                                                  \
             __CaseUnitary(_op, double_)
 
+
+    // The vtype of the operand of a command: a logic command (&&, ||, !) is about booleans, that are int8 in the xil (0 or 1).
+    template<typename _op_t>
+    constexpr vtype_t __operand_vtype(xil_type_t xt)
+    {
+        if constexpr (std::is_same<_op_t, xil_logic_command_t>::value)
+            return vtype_t::bool_;
+        else
+            return to_vtype(xt);
+    }
 
     template<command_value_t _cv, typename _op_t, _op_t _op, xil_type_t _xt1, xil_type_t _xt2>
     class __binary_command_t : public __command_base_t<_cv>
@@ -5715,8 +5766,8 @@ namespace X_ROOT_NS::modules::exec {
     public:
         __BeginExecute(ctx)
 
-            const vtype_t vtype1 = to_vtype(_xt1);
-            const vtype_t vtype2 = to_vtype(_xt2);
+            const vtype_t vtype1 = __operand_vtype<_op_t>(_xt1);
+            const vtype_t vtype2 = __operand_vtype<_op_t>(_xt2);
 
             typedef vnum_t<vtype1> t1;
             typedef vnum_t<vtype2> t2;
@@ -5817,9 +5868,9 @@ namespace X_ROOT_NS::modules::exec {
 
     #undef __CaseBinary
 
-    __DefineCmdValue_(__BinaryCmd(logic, and_, bool_, bool_))
-    __DefineCmdValue_(__BinaryCmd(logic, or_, bool_, bool_))
-    __DefineCmdValue_(__UnitaryCmd(logic, not_, bool_))
+    __DefineCmdValue_(__BinaryCmd(logic, and_, int8, int8))
+    __DefineCmdValue_(__BinaryCmd(logic, or_, int8, int8))
+    __DefineCmdValue_(__UnitaryCmd(logic, not_, int8))
 
     #define __CaseBinary(_op, _xt1, _xt2)   __DefineCmdValue_(__BinaryCmd(cmp, _op, _xt1, _xt2))
 
@@ -5836,8 +5887,6 @@ namespace X_ROOT_NS::modules::exec {
     __CaseBinaries(not_equal)
     __CaseFloatBinaries(not_equal);
 
-    __CaseBinary(equal, bool_, bool_)
-    __CaseBinary(not_equal, bool_, bool_)
     __CaseBinary(equal, char_, char_)
     __CaseBinary(not_equal, char_, char_)
     __CaseBinary(greater, char_, char_)
@@ -5848,8 +5897,6 @@ namespace X_ROOT_NS::modules::exec {
     __CaseBinary(equal, object, object)
     __CaseBinary(not_equal, object, object)
 
-    __CaseBinary(equal, ptr, ptr)
-    __CaseBinary(not_equal, ptr, ptr)
 
     #undef __CaseBinary
 
@@ -5883,7 +5930,7 @@ namespace X_ROOT_NS::modules::exec {
     public:
         __BeginExecute(ctx)
 
-            const vtype_t vtype = to_vtype(_xt);
+            const vtype_t vtype = __operand_vtype<_op_t>(_xt);
 
             typedef vnum_t<vtype> t;
             t v = ctx.stack.pop<t>();
@@ -6082,20 +6129,20 @@ namespace X_ROOT_NS::modules::exec {
         {
             case xil_logic_command_t::and_:
                 return __binary_command_manager.template get_command<
-                    __BinaryCmd(logic, and_, bool_, bool_),
-                    xil_logic_command_t::and_, xil_type_t::bool_, xil_type_t::bool_
+                    __BinaryCmd(logic, and_, int8, int8),
+                    xil_logic_command_t::and_, xil_type_t::int8, xil_type_t::int8
                 >();
 
             case xil_logic_command_t::or_:
                 return __binary_command_manager.template get_command<
-                    __BinaryCmd(logic, or_, bool_, bool_),
-                    xil_logic_command_t::or_, xil_type_t::bool_, xil_type_t::bool_
+                    __BinaryCmd(logic, or_, int8, int8),
+                    xil_logic_command_t::or_, xil_type_t::int8, xil_type_t::int8
                 >();
 
             case xil_logic_command_t::not_:
                 return __unitary_command_manager.template get_command<
-                    __UnitaryCmd(logic, not_, bool_),
-                    xil_logic_command_t::not_, xil_type_t::bool_
+                    __UnitaryCmd(logic, not_, int8),
+                    xil_logic_command_t::not_, xil_type_t::int8
                 >();
 
             default:
@@ -6136,8 +6183,6 @@ namespace X_ROOT_NS::modules::exec {
             __CaseBinaries(not_equal)
             __CaseFloatBinaries(not_equal);
 
-            __CaseBinary(equal, bool_, bool_)
-            __CaseBinary(not_equal, bool_, bool_)
             __CaseBinary(equal, char_, char_)
             __CaseBinary(not_equal, char_, char_)
             __CaseBinary(greater, char_, char_)
@@ -6148,9 +6193,7 @@ namespace X_ROOT_NS::modules::exec {
             __CaseBinary(equal, object, object)
             __CaseBinary(not_equal, object, object)
 
-            __CaseBinary(equal, ptr, ptr)
-            __CaseBinary(not_equal, ptr, ptr)
-
+                
             #undef __CaseBinary
 
             default:
@@ -7973,7 +8016,7 @@ namespace X_ROOT_NS::modules::exec {
         }
 
         // References are runtime addresses: the size in an assembly is that of a metadata ref.
-        if (al::in(xil.dtype(), xil_type_t::object, xil_type_t::string, xil_type_t::ptr))
+        if (al::in(xil.dtype(), xil_type_t::object, xil_type_t::string, xil_type_t::arch_uint))
             return rt_ref_size;
 
         // A char of the runtime is 16 bits, as the elements of the arrays that are read and written by
@@ -8043,7 +8086,7 @@ namespace X_ROOT_NS::modules::exec {
 
     // The values of the commands of the superinstructions: from a number that the other commands do not reach (it is checked at the end of
     // the file), by the form, the operator and the types. The switch of the INLINE model needs a value for each class.
-    constexpr command_value_t __SuperBase = 7800;
+    constexpr command_value_t __SuperBase = 10000;
 
     constexpr int __sc_type_index(xil_type_t x)
     {
@@ -8097,7 +8140,7 @@ namespace X_ROOT_NS::modules::exec {
     {
         return x == xil_type_t::int8? 0 : x == xil_type_t::uint8? 1 : x == xil_type_t::int16? 2 : x == xil_type_t::uint16? 3
              : x == xil_type_t::int32? 4 : x == xil_type_t::uint32? 5 : x == xil_type_t::int64? 6 : x == xil_type_t::uint64? 7
-             : x == xil_type_t::float_? 8 : x == xil_type_t::double_? 9 : x == xil_type_t::char_? 10 : x == xil_type_t::bool_? 11
+             : x == xil_type_t::float_? 8 : x == xil_type_t::double_? 9 : x == xil_type_t::char_? 10
              : x == xil_type_t::object? 12 : 13;
     }
 
@@ -8676,7 +8719,7 @@ namespace X_ROOT_NS::modules::exec {
 
     #define __SC_ATYPES(_m)                                                                 \
         _m(int8) _m(uint8) _m(int16) _m(uint16) _m(int32) _m(uint32) _m(int64) _m(uint64)   \
-        _m(float_) _m(double_) _m(char_) _m(bool_) _m(object) _m(string)
+        _m(float_) _m(double_) _m(char_) _m(object) _m(string)
 
     static command_t * __sc_dispatch_push_ret(xil_type_t x, const __sk_operand_t & value, int32_t total)
     {
@@ -9676,7 +9719,7 @@ namespace X_ROOT_NS::modules::exec {
             {
                 case xil_type_t::int8: case xil_type_t::uint8: case xil_type_t::int16: case xil_type_t::uint16:
                 case xil_type_t::int32: case xil_type_t::uint32: case xil_type_t::int64: case xil_type_t::uint64:
-                case xil_type_t::float_: case xil_type_t::double_: case xil_type_t::char_: case xil_type_t::bool_:
+                case xil_type_t::float_: case xil_type_t::double_: case xil_type_t::char_:
                 case xil_type_t::object: case xil_type_t::string:
                     return true;
 
@@ -10286,8 +10329,8 @@ namespace X_ROOT_NS::modules::exec {
                 {
                     __new_push_command_args_t bottom_args {
                         .stype = xil_storage_type_t::argument,
-                        .xt1   = xil_type_t::ptr,
-                        .xt2   = xil_type_t::ptr,
+                        .xt1   = xil_type_t::arch_uint,
+                        .xt2   = xil_type_t::arch_uint,
                         .argument.offset = __offset_of_argument(ctx, cmd->identity),
                     };
 
@@ -10330,8 +10373,8 @@ namespace X_ROOT_NS::modules::exec {
 
                 __new_push_command_args_t args {
                     .stype = xil_storage_type_t::field_addr,
-                    .xt1   = xil_type_t::ptr,
-                    .xt2   = xil_type_t::ptr,
+                    .xt1   = xil_type_t::arch_uint,
+                    .xt2   = xil_type_t::arch_uint,
                     .field.offset = cmd->field->offset,
                 };
 
@@ -10626,7 +10669,8 @@ namespace X_ROOT_NS::modules::exec {
         __SwitchCommands_CaseSt(_cmd, _st, _xt1, float_)                                \
         __SwitchCommands_CaseSt(_cmd, _st, _xt1, double_)                               \
         __SwitchCommands_CaseSt(_cmd, _st, _xt1, char_)                                 \
-        __SwitchCommands_CaseSt(_cmd, _st, _xt1, bool_)
+        __SwitchCommands_CaseSt(_cmd, _st, _xt1, arch_int)                              \
+        __SwitchCommands_CaseSt(_cmd, _st, _xt1, arch_uint)
 
     #define __SwitchCommands_CaseSts(_cmd, _st)                                         \
         __SwitchCommands_CaseSts_(_cmd, _st, int8)                                      \
@@ -10640,10 +10684,10 @@ namespace X_ROOT_NS::modules::exec {
         __SwitchCommands_CaseSts_(_cmd, _st, float_)                                    \
         __SwitchCommands_CaseSts_(_cmd, _st, double_)                                   \
         __SwitchCommands_CaseSts_(_cmd, _st, char_)                                     \
-        __SwitchCommands_CaseSts_(_cmd, _st, bool_)                                     \
+        __SwitchCommands_CaseSts_(_cmd, _st, arch_int)                                  \
+        __SwitchCommands_CaseSts_(_cmd, _st, arch_uint)                                 \
         __SwitchCommands_CaseSt(_cmd, _st, object, object)                              \
-        __SwitchCommands_CaseSt(_cmd, _st, string, string)                              \
-        __SwitchCommands_CaseSt(_cmd, _st, ptr, ptr)
+        __SwitchCommands_CaseSt(_cmd, _st, string, string)
 
     #define __SwitchCommands_CaseArray(_cmd, _xt1, _xt2, _dimension)                    \
         __Case( __##_cmd##_array_element_command_t<                                     \
@@ -10662,7 +10706,8 @@ namespace X_ROOT_NS::modules::exec {
         __SwitchCommands_CaseArray(_cmd, _xt1, float_,  _dimension)                     \
         __SwitchCommands_CaseArray(_cmd, _xt1, double_, _dimension)                     \
         __SwitchCommands_CaseArray(_cmd, _xt1, char_,   _dimension)                     \
-        __SwitchCommands_CaseArray(_cmd, _xt1, bool_,   _dimension)
+        __SwitchCommands_CaseArray(_cmd, _xt1, arch_int,   _dimension)                  \
+        __SwitchCommands_CaseArray(_cmd, _xt1, arch_uint,   _dimension)
 
     // Push/Pick/Pop Array commands.
     #define __SwitchCommands_CaseArrays(_cmd, _dimension)                               \
@@ -10677,10 +10722,10 @@ namespace X_ROOT_NS::modules::exec {
         __SwitchCommands_CaseArrays_(_cmd, float_,  _dimension)                         \
         __SwitchCommands_CaseArrays_(_cmd, double_, _dimension)                         \
         __SwitchCommands_CaseArrays_(_cmd, char_,   _dimension)                         \
-        __SwitchCommands_CaseArrays_(_cmd, bool_,   _dimension)                         \
+        __SwitchCommands_CaseArrays_(_cmd, arch_int,   _dimension)                      \
+        __SwitchCommands_CaseArrays_(_cmd, arch_uint,   _dimension)                     \
         __SwitchCommands_CaseArray(_cmd, object, object, _dimension)                    \
-        __SwitchCommands_CaseArray(_cmd, string, string, _dimension)                    \
-        __SwitchCommands_CaseArray(_cmd, ptr, ptr, _dimension)
+        __SwitchCommands_CaseArray(_cmd, string, string, _dimension)
 
     // Push Constants.
 
@@ -10701,7 +10746,8 @@ namespace X_ROOT_NS::modules::exec {
         __SwitchCommands_CaseConstant(_xt1, float_)                                     \
         __SwitchCommands_CaseConstant(_xt1, double_)                                    \
         __SwitchCommands_CaseConstant(_xt1, char_)                                      \
-        __SwitchCommands_CaseConstant(_xt1, bool_)
+        __SwitchCommands_CaseConstant(_xt1, arch_int)                                   \
+        __SwitchCommands_CaseConstant(_xt1, arch_uint)
 
     #define __SwitchCommands_CaseConstants()                                            \
         __SwitchCommands_CaseConstants_(int8)                                           \
@@ -10715,10 +10761,10 @@ namespace X_ROOT_NS::modules::exec {
         __SwitchCommands_CaseConstants_(float_)                                         \
         __SwitchCommands_CaseConstants_(double_)                                        \
         __SwitchCommands_CaseConstants_(char_)                                          \
-        __SwitchCommands_CaseConstants_(bool_)                                          \
+        __SwitchCommands_CaseConstants_(arch_int)                                       \
+        __SwitchCommands_CaseConstants_(arch_uint)                                      \
         __SwitchCommands_CaseConstant(object, object)                                   \
-        __SwitchCommands_CaseConstant(string, string)                                   \
-        __SwitchCommands_CaseConstant(ptr, ptr)
+        __SwitchCommands_CaseConstant(string, string)
 
     #define __SwitchCommands_CaseAddress(_st)                                           \
         __Case( __push_address_command_t<xil_storage_type_t::_st> )
@@ -10788,7 +10834,23 @@ namespace X_ROOT_NS::modules::exec {
             __SwitchCommands_CaseBinary_2(_cmd, _op, uint64,  int32)                    \
             __SwitchCommands_CaseBinary_2(_cmd, _op, uint64,  uint32)                   \
             __SwitchCommands_CaseBinary_2(_cmd, _op, uint64,  int64)                    \
-            __SwitchCommands_CaseBinary_1(_cmd, _op, uint64,  uint64)
+            __SwitchCommands_CaseBinary_1(_cmd, _op, uint64,  uint64)                   \
+            __SwitchCommands_CaseBinary_1(_cmd, _op, arch_int,  arch_int)               \
+            __SwitchCommands_CaseBinary_2(_cmd, _op, arch_int,  int8)                   \
+            __SwitchCommands_CaseBinary_2(_cmd, _op, arch_int,  uint8)                  \
+            __SwitchCommands_CaseBinary_2(_cmd, _op, arch_int,  int16)                  \
+            __SwitchCommands_CaseBinary_2(_cmd, _op, arch_int,  uint16)                 \
+            __SwitchCommands_CaseBinary_2(_cmd, _op, arch_int,  int32)                  \
+            __SwitchCommands_CaseBinary_2(_cmd, _op, arch_int,  uint32)                 \
+            __SwitchCommands_CaseBinary_2(_cmd, _op, arch_int,  int64)                  \
+            __SwitchCommands_CaseBinary_1(_cmd, _op, arch_uint, arch_uint)              \
+            __SwitchCommands_CaseBinary_2(_cmd, _op, arch_uint, uint8)                  \
+            __SwitchCommands_CaseBinary_2(_cmd, _op, arch_uint, uint16)                 \
+            __SwitchCommands_CaseBinary_2(_cmd, _op, arch_uint, uint32)                 \
+            __SwitchCommands_CaseBinary_2(_cmd, _op, arch_uint, int8)                   \
+            __SwitchCommands_CaseBinary_2(_cmd, _op, arch_uint, int16)                  \
+            __SwitchCommands_CaseBinary_2(_cmd, _op, arch_uint, int32)                  \
+            __SwitchCommands_CaseBinary_2(_cmd, _op, arch_uint, uint64)
 
         #define __SwitchCommands_CaseFloatBinaries(_cmd, _op)                           \
             __SwitchCommands_CaseBinary_2(_cmd, _op, float_,  int8)                     \
@@ -10810,7 +10872,11 @@ namespace X_ROOT_NS::modules::exec {
             __SwitchCommands_CaseBinary_2(_cmd, _op, double_,  int64)                   \
             __SwitchCommands_CaseBinary_1(_cmd, _op, double_,  uint64)                  \
             __SwitchCommands_CaseBinary_2(_cmd, _op, double_,  float_)                  \
-            __SwitchCommands_CaseBinary_1(_cmd, _op, double_,  double_)
+            __SwitchCommands_CaseBinary_1(_cmd, _op, double_,  double_)                 \
+            __SwitchCommands_CaseBinary_2(_cmd, _op, float_,  arch_int)                 \
+            __SwitchCommands_CaseBinary_2(_cmd, _op, float_,  arch_uint)                \
+            __SwitchCommands_CaseBinary_2(_cmd, _op, double_, arch_int)                 \
+            __SwitchCommands_CaseBinary_2(_cmd, _op, double_, arch_uint)
 
         #define __SwitchCommands_CaseUnitaries(_cmd, _op)                               \
             __SwitchCommands_CaseUnitary(_cmd, _op, int8)                               \
@@ -10820,7 +10886,9 @@ namespace X_ROOT_NS::modules::exec {
             __SwitchCommands_CaseUnitary(_cmd, _op, int32)                              \
             __SwitchCommands_CaseUnitary(_cmd, _op, uint32)                             \
             __SwitchCommands_CaseUnitary(_cmd, _op, int64)                              \
-            __SwitchCommands_CaseUnitary(_cmd, _op, uint64)
+            __SwitchCommands_CaseUnitary(_cmd, _op, uint64)                             \
+            __SwitchCommands_CaseUnitary(_cmd, _op, arch_int)                           \
+            __SwitchCommands_CaseUnitary(_cmd, _op, arch_uint)
 
         #define __SwitchCommands_CaseFloatUnitaries(_cmd, _op)                          \
             __SwitchCommands_CaseUnitary(_cmd, _op, float_)                             \
@@ -10859,8 +10927,8 @@ namespace X_ROOT_NS::modules::exec {
         __SC_PTR_CONTENT(int8)   __SC_PTR_CONTENT(uint8)  __SC_PTR_CONTENT(int16)       \
         __SC_PTR_CONTENT(uint16) __SC_PTR_CONTENT(int32)  __SC_PTR_CONTENT(uint32)      \
         __SC_PTR_CONTENT(int64)  __SC_PTR_CONTENT(uint64) __SC_PTR_CONTENT(float_)      \
-        __SC_PTR_CONTENT(double_) __SC_PTR_CONTENT(char_) __SC_PTR_CONTENT(bool_)       \
-        __SC_PTR_CONTENT(ptr)
+        __SC_PTR_CONTENT(double_) __SC_PTR_CONTENT(char_) __SC_PTR_CONTENT(arch_int)    \
+        __SC_PTR_CONTENT(arch_uint)
 
     #define __SC_CONVERT_PTR(_a, _b)                                                    \
         __Case( __push_command_t<__StCmd(push, convert, _a, _b),                        \
@@ -10887,8 +10955,6 @@ namespace X_ROOT_NS::modules::exec {
         __SwitchCommands_CaseSts(push, argument_content)                                \
         __SwitchCommands_CaseSts(pop, argument_addr)                                    \
         __SC_PTR_CONTENTS                                                               \
-        __SC_CONVERT_PTR(ptr, int64) __SC_CONVERT_PTR(int64, ptr)                       \
-        __SC_CONVERT_PTR(ptr, uint64) __SC_CONVERT_PTR(uint64, ptr)                     \
         __SC_BOXES(0) __SC_BOXES(1) __SC_BOXES(2) __SC_BOXES(4) __SC_BOXES(8)           \
         __SC_BOXES(__CustomStructSize)                                                  \
         __SC_UNBOXES(0) __SC_UNBOXES(1) __SC_UNBOXES(2) __SC_UNBOXES(4) __SC_UNBOXES(8) \
@@ -11058,9 +11124,9 @@ namespace X_ROOT_NS::modules::exec {
             __SwitchCommands_CaseUnitaries(bit, bit_not)                                \
                                                                                         \
             /* logic */                                                                 \
-            __SwitchCommands_CaseBinary(logic, and_, bool_, bool_)                      \
-            __SwitchCommands_CaseBinary(logic, or_, bool_, bool_)                       \
-            __SwitchCommands_CaseUnitary(logic, not_, bool_)                            \
+            __SwitchCommands_CaseBinary(logic, and_, int8, int8)                      \
+            __SwitchCommands_CaseBinary(logic, or_, int8, int8)                       \
+            __SwitchCommands_CaseUnitary(logic, not_, int8)                            \
                                                                                         \
             /* cmp */                                                                   \
             __SwitchCommands_CaseBinaries(cmp, greater)                                 \
@@ -11075,8 +11141,6 @@ namespace X_ROOT_NS::modules::exec {
             __SwitchCommands_CaseFloatBinaries(cmp, equal)                              \
             __SwitchCommands_CaseBinaries(cmp, not_equal)                               \
             __SwitchCommands_CaseFloatBinaries(cmp, not_equal)                          \
-            __SwitchCommands_CaseBinary(cmp, equal, bool_, bool_)                       \
-            __SwitchCommands_CaseBinary(cmp, not_equal, bool_, bool_)                   \
             __SwitchCommands_CaseBinary(cmp, equal, char_, char_)                       \
             __SwitchCommands_CaseBinary(cmp, not_equal, char_, char_)                   \
             __SwitchCommands_CaseBinary(cmp, greater, char_, char_)                     \
@@ -11085,8 +11149,6 @@ namespace X_ROOT_NS::modules::exec {
             __SwitchCommands_CaseBinary(cmp, less_equal, char_, char_)                  \
             __SwitchCommands_CaseBinary(cmp, equal, object, object)                     \
             __SwitchCommands_CaseBinary(cmp, not_equal, object, object)                 \
-            __SwitchCommands_CaseBinary(cmp, equal, ptr, ptr)                           \
-            __SwitchCommands_CaseBinary(cmp, not_equal, ptr, ptr)                       \
                                                                                         \
             /* cast */                                                                  \
             __CaseC( __cast_command_t<__CastDefaultCmd, xil_cast_command_t::default_, false> ) \

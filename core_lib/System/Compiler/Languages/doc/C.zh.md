@@ -44,7 +44,8 @@ Console.WriteLine(total);
 | `&x`、`&a[i]`、`&o.f`、`&*p`、`&p[i]` | `System.Ptr.AddressOf(ref x)`；`*p` 和 `p[i]` 的地址是 `p`、`p + i` |
 | `(int*)q`、`*(int*)raw` | 指针的类型转换，以及它的值 |
 | `p + n`、`p - n`、`p - q`、`p++`、`p--`、`p += n`、`p < q` | `Ptr<T>` 的运算符（`void*`：按字节） |
-| `sizeof(T)` | `NativeMemory.SizeOf<T>()` |
+| `nint`, `nuint` | `System.NInt`、`System.NUInt`：和指针等宽的整数（是类型名：`nint x`、`(nuint)y`、`nint*`） |
+| `sizeof(T)` | `NativeMemory.SizeOf<T>()`；关键字写的数值类型（`int`、`long`、`double` 等）得到常量 Int32（`const int n = sizeof(int); int buf[n];`），其它类型在程序运行时才读出 |
 | `stackalloc T[n]` | `NativeMemory.StackAlloc<T>(n)` |
 
 `T*` 作为类型，只出现在变量的定义（`int* p = ...;`、`for (int* p = ...; ...)`）和类型转换里。其他地方（泛型参数、形参）写 `Ptr<T>`。

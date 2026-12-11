@@ -685,7 +685,8 @@ namespace X_ROOT_NS::modules::core {
 
     // Metadata: Typedef.
     __DefineEntityIOFunctions
-        __M(name), __M(decorate), __M(type), __M(params), __M(namespace_), __V(1),
+        __M(name), __M(decorate), __M(type), __M(params), __M(namespace_),
+        __M(item_names), __M(attributes), __V(1),
     __EndDefineEntityIOFunctions
 
     #undef __Mt

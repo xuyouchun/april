@@ -46,6 +46,7 @@ namespace X_ROOT_NS::modules::lang_c {
         X_C(c_pointer_type_name, _T("c_pointer_type_name"), _T("type name"))
         X_C(c_sizeof,       _T("c_sizeof"),     _T("expression"))
         X_C(c_stackalloc,   _T("c_stackalloc"), _T("expression"))
+        X_C(c_arch_type_name, _T("c_arch_type_name"), _T("type name"))
 
     X_ENUM_INFO_END
 

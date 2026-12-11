@@ -66,6 +66,20 @@ internal static class Primitives
     public static Int32 Hash(UInt64 x) => (Int32)(x & 2147483647);
 
 
+    public static Int32 Compare(NInt x, NInt y) => x < y? -1 : (x > y? 1 : 0);
+
+    public static Boolean Same(NInt x, NInt y) => x == y;
+
+    public static Int32 Hash(NInt x) => (Int32)((Int64)x & 2147483647);
+
+
+    public static Int32 Compare(NUInt x, NUInt y) => x < y? -1 : (x > y? 1 : 0);
+
+    public static Boolean Same(NUInt x, NUInt y) => x == y;
+
+    public static Int32 Hash(NUInt x) => (Int32)((UInt64)x & 2147483647);
+
+
     public static Int32 Compare(Char x, Char y) => (Int32)x < (Int32)y? -1 : ((Int32)x > (Int32)y? 1 : 0);
 
     public static Boolean Same(Char x, Char y) => (Int32)x == (Int32)y;

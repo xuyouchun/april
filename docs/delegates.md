@@ -55,6 +55,10 @@ Action<Int32 a, String s = "x"> act = (Int32 a, String s) => { };
   of the params and adds the defaults (their constant values). Errors: AP3238 (a default value of a type that is not a delegate, of the
   return type, not a constant), AP3239 (names that do not match, or a type that has no names: a call of `Func<Int32, Int32>` with `f(a: 1)`
   was silently positional before).
+* The System typedefs have names: `Action<TArgs ...>` and `Func<TRet, TArgs ...>` name the pack with `TArgs arg ...` (the arguments are `arg1`, `arg2`, ...
+  as many as the use has: `f(arg2: 1, arg1: 10)`; `__name_pack_items` in `ast_utils.cpp`), `Comparison<T>` has `x`, `y` and `Predicate<T>` has `obj`.
+  Names written at the use (`Func<Int32 result, Int32 a, Int32 b = 7>`) replace them. A typedef declared with `TArgs name ...` is the way to give names to
+  your own pack typedefs. The names and the defaults of a namespace-level typedef are in the metadata too (`item_names`, `attributes` of `mt_type_def_t`).
 * The metadata: the names are in the `item_names` of the member (field, property, method, param, typedef); the defaults are attributes
   `System.DelegateDefaultAttribute(Int32 slot, Object value)` that the compiler writes on the member (`__with_default_attributes` in
   `assembly_writer.cpp`) and reads back (`__apply_default_attributes` in `assembly_reader.cpp`). The type of the member can have the delegate type in

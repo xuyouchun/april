@@ -280,7 +280,7 @@ namespace X_ROOT_NS::modules::compile {
         typedef x_push_variable_xil_t __super_t;
 
         x_push_this_val_xil_t()
-            : __super_t(xil_storage_type_t::argument, xil_type_t::ptr, 0)
+            : __super_t(xil_storage_type_t::argument, xil_type_t::arch_uint, 0)
         { }
     };
 
@@ -360,7 +360,7 @@ namespace X_ROOT_NS::modules::compile {
         typedef x_push_variable_xil_t __super_t;
 
         x_push_local_addr_xil_t(msize_t identity)
-            : __super_t(xil_storage_type_t::local_addr, xil_type_t::ptr, identity)
+            : __super_t(xil_storage_type_t::local_addr, xil_type_t::arch_uint, identity)
         { }
     };
 
@@ -371,7 +371,7 @@ namespace X_ROOT_NS::modules::compile {
         typedef x_push_variable_xil_t __super_t;
 
         x_push_argument_addr_xil_t(msize_t identity)
-            : __super_t(xil_storage_type_t::argument_addr, xil_type_t::ptr, identity)
+            : __super_t(xil_storage_type_t::argument_addr, xil_type_t::arch_uint, identity)
         { }
     };
 
@@ -381,7 +381,7 @@ namespace X_ROOT_NS::modules::compile {
         typedef xil_extra_t<push_xil_t> __super_t;
 
         x_push_field_addr_xil_t(ref_t field_ref)
-            : __super_t(xil_storage_type_t::field_addr, xil_type_t::ptr)
+            : __super_t(xil_storage_type_t::field_addr, xil_type_t::arch_uint)
         {
             this->set_ref(field_ref);
         }
@@ -393,7 +393,7 @@ namespace X_ROOT_NS::modules::compile {
         typedef xil_extra_t<push_xil_t> __super_t;
 
         x_push_array_element_addr_xil_t(ref_t array_type_ref)
-            : __super_t(xil_storage_type_t::array_element_addr, xil_type_t::ptr)
+            : __super_t(xil_storage_type_t::array_element_addr, xil_type_t::arch_uint)
         {
             this->set_ref(array_type_ref);
         }
@@ -467,7 +467,7 @@ namespace X_ROOT_NS::modules::compile {
         typedef x_push_variable_xil_t __super_t;
 
         x_push_calling_bottom_xil_t()
-            : __super_t(xil_storage_type_t::argument, xil_type_t::ptr, XIL_CALLING_BOTTOM_IDENTITY)
+            : __super_t(xil_storage_type_t::argument, xil_type_t::arch_uint, XIL_CALLING_BOTTOM_IDENTITY)
         { }
     };
 

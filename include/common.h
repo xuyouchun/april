@@ -639,6 +639,8 @@ namespace X_ROOT_NS {
     #define __X_NUMERIC_char        rt_char_t
     #define __X_NUMERIC_mobject      mobject_t
     #define __X_NUMERIC_ptr          ptr_t
+    #define __X_NUMERIC_arch_int    arch_int_t      // The integers of the width of the machine.
+    #define __X_NUMERIC_arch_uint   arch_uint_t
     #define __X_NUMERIC(type)       __X_NUMERIC_##type
 
     #define __X_EACH_TYPES                                                              \

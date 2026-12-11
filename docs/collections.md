@@ -55,10 +55,11 @@ Tests: `test/unittest/class/collections_initializers.cs`, `collections_expressio
 ## Library notes (round 5)
 
 * `foreach` over a `String` (`String.GetEnumerator()` gives a `CharEnumerator`).
-* The non-generic `IEnumerable` / `IEnumerator` exist (items are objects). They are not bases of `IEnumerable<T>` (there are no default interface
-  members): the collections of the library (List, Array<T>, Dictionary, HashSet, Queue, Stack, LinkedList, PriorityQueue, Sorted*, ReadOnly*, ImmutableArray/List,
-  BitArray, Concurrent*) implement both with an explicit `IEnumerable.GetEnumerator()` that wraps the generic one in `ObjectEnumerator<T>`. Write the explicit
-  member BEFORE the public `GetEnumerator()`: `foreach` takes the last method of that name.
+* The non-generic `IEnumerable` / `IEnumerator` exist (items are objects). They are not bases of `IEnumerable<T>`; instead `IEnumerable<T>` converts
+  implicitly to `IEnumerable` by a generic conversion operator that is declared on the target: `static IEnumerable op_Implicit<T>(IEnumerable<T> source)`
+  (a generic method named `op_Implicit`; `implicit operator` syntax cannot carry generic params). It wraps the source in `ObjectEnumerable<T>` /
+  `ObjectEnumerator<T>`. So every collection of the library (it is an `IEnumerable<T>`) can be passed where an `IEnumerable` is expected, and the
+  collections do not implement the non-generic interface themselves. The lookup is `__find_generic_conversion` in `core.cpp`.
 * `ImmutableList<T>` (Collections/ImmutableList.cs), `ToImmutableList()`, `ToImmutableArray()`.
 * PLINQ: `AsParallel()` gives a `ParallelQuery<T>` (Linq/ParallelEnumerable.cs, built on `LoomQuery<T>`): Select, Where, SelectMany, Take, Skip, Distinct,
   OrderBy, ForAll, Any, All, Count, Sum, Min, Max, Aggregate, ToArray, ToList, AsSequential. It is not an `IEnumerable<T>` (the LINQ operators would be ambiguous), it has

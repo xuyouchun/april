@@ -214,6 +214,11 @@ the others are errors.
 | AP3232 | error | `generic_nesting_too_deep` | the generic type "%1%" is nested more than %2% levels deep: a generic type that makes an instance of itself with a growing argument has no end |
 | AP3233 | error | `extension_member_not_supported` | %1% is not supported in an extension block: %2% |
 | AP3234 | error | `dynamic_not_supported` | %1% is not supported on a dynamic value |
+| AP3235 | error | `compound_operator_prototype_error` | the operator "%1%" of a type is a public instance method that takes one parameter and returns void |
+| AP3236 | error | `ref_modifier_not_struct` | the modifier "ref" is for a struct (ref struct), "%1%" is not one |
+| AP3237 | error | `ref_struct_field_not_ref_struct` | the field "%1%" is of the ref struct "%2%": only a ref struct has a field of such a type |
+| AP3238 | error | `delegate_type_default_error` | %1% |
+| AP3239 | error | `delegate_argument_name_error` | %1% |
 | AP3300 | error | `assembly_reference_itself` | assembly "%1%" references itself |
 | AP3301 | error | `assembly_circular_reference` | assembly "%1%" has a circular reference |
 | AP3302 | error | `assembly_not_found` | assembly "%1%" is not found |

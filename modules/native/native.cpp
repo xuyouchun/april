@@ -118,6 +118,11 @@ namespace X_ROOT_NS::modules::native {
             const char *ll = "";
         };
 
+        // The integers of the width of the machine (NInt, NUInt, and a pointer when it is used as a number) have the width of the pointer of the
+        // machine that runs the program.
+        constexpr int           __host_bits = (int)sizeof(void *) * 8;
+        constexpr const char *  __host_ll   = __host_bits == 64? "i64" : "i32";
+
         __num_t __num_of(xil_type_t xt)
         {
             __num_t n;
@@ -133,6 +138,9 @@ namespace X_ROOT_NS::modules::native {
                 case xil_type_t::uint32:                       n.bits = 32; n.ll = "i32"; break;
                 case xil_type_t::int64:   n.is_signed = true;  n.bits = 64; n.ll = "i64"; break;
                 case xil_type_t::uint64:                       n.bits = 64; n.ll = "i64"; break;
+
+                case xil_type_t::arch_int:  n.is_signed = true;  n.bits = __host_bits; n.ll = __host_ll; break;
+                case xil_type_t::arch_uint:                      n.bits = __host_bits; n.ll = __host_ll; break;
 
                 case xil_type_t::float_:
                     n.is_float = true; n.is_signed = true; n.bits = 32; n.ll = "float";
@@ -169,6 +177,17 @@ namespace X_ROOT_NS::modules::native {
             if (t1 == xil_type_t::int64 || t2 == xil_type_t::int64)
                 return xil_type_t::int64;
 
+            // The integers of the width of the machine (see the tables of core/__vtype_traits.h): NUInt with the smaller integers is NUInt, NInt with
+            // them is NInt, but with a UInt32 it is an Int64.
+            if (t1 == xil_type_t::arch_uint || t2 == xil_type_t::arch_uint)
+                return xil_type_t::arch_uint;
+
+            if (t1 == xil_type_t::arch_int || t2 == xil_type_t::arch_int)
+            {
+                xil_type_t other = t1 == xil_type_t::arch_int? t2 : t1;
+                return other == xil_type_t::uint32? xil_type_t::int64 : xil_type_t::arch_int;
+            }
+
             if (t1 == xil_type_t::uint32 || t2 == xil_type_t::uint32)
             {
                 xil_type_t other = t1 == xil_type_t::uint32? t2 : t1;
@@ -192,6 +211,8 @@ namespace X_ROOT_NS::modules::native {
 
                 case xil_type_t::int64:
                 case xil_type_t::uint64:
+                case xil_type_t::arch_int:
+                case xil_type_t::arch_uint:
                 case xil_type_t::float_:
                 case xil_type_t::double_:
                     return t;
@@ -199,6 +220,22 @@ namespace X_ROOT_NS::modules::native {
                 default:
                     return xil_type_t::int32;
             }
+        }
+
+        // A pointer and an integer of the width of the pointer are the same value (a Ptr and a NUInt are the same xil type): the value is given where
+        // the other kind is taken.
+        llb::value_t __fit_to(llb::function_t & f, const llb::value_t & v, const std::string & ll)
+        {
+            if (v.type == ll)
+                return v;
+
+            if (v.type == "ptr" && ll == __host_ll)
+                return f.cast("ptrtoint", v, ll);
+
+            if (v.type == __host_ll && ll == "ptr")
+                return f.cast("inttoptr", v, ll);
+
+            return v;
         }
 
         // Converts a numeric value from a xil type to another one.
@@ -225,7 +262,7 @@ namespace X_ROOT_NS::modules::native {
                           v, nt.ll);
         }
 
-        // Numeric properties for conversions: like __num_of, with bool and char.
+        // Numeric properties for conversions: like __num_of, with char.
         __num_t __conv_num_of(xil_type_t xt)
         {
             __num_t n = __num_of(xt);
@@ -233,17 +270,17 @@ namespace X_ROOT_NS::modules::native {
                 return n;
 
             n.valid = true;
-            n.bits = xt == xil_type_t::bool_? 8 : (int)sizeof(rt_char_t) * 8;
+            n.bits = (int)sizeof(rt_char_t) * 8;
             n.is_signed = xt == xil_type_t::char_ && std::is_signed<rt_char_t>::value;
-            n.ll = xt == xil_type_t::bool_? "i8" : (n.bits == 32? "i32" : "i16");
+            n.ll = n.bits == 32? "i32" : "i16";
 
-            if (xt != xil_type_t::bool_ && xt != xil_type_t::char_)
+            if (xt != xil_type_t::char_)
                 n.valid = false;
 
             return n;
         }
 
-        // Converts between numeric types (like static_cast), also bool and char.
+        // Converts between numeric types (like static_cast), also char.
         // Returns an invalid value if the types are not supported.
         llb::value_t __convert_any(llb::function_t & f, const llb::value_t & v,
                                                         xil_type_t from, xil_type_t to)
@@ -257,16 +294,6 @@ namespace X_ROOT_NS::modules::native {
 
             if (from == to)
                 return v;
-
-            // To bool: not zero.
-            if (to == xil_type_t::bool_)
-            {
-                llb::value_t c = nf.is_float?
-                    f.fcmp("une", v, nf.bits == 32? llb::const_float(0.0f) : llb::const_double(0.0))
-                  : f.icmp("ne", v, llb::const_int(nf.ll, 0));
-
-                return f.cast("zext", c, "i8");
-            }
 
             if (nf.is_float)
             {
@@ -290,7 +317,7 @@ namespace X_ROOT_NS::modules::native {
         // The LLVM type of a xil type that is a value of an unmanaged type (the content of a pointer), empty if it is not.
         std::string __ll_of_content(xil_type_t xt)
         {
-            if (xt == xil_type_t::ptr)
+            if (xt == xil_type_t::arch_uint)
                 return "ptr";
 
             __num_t n = __conv_num_of(xt);
@@ -673,6 +700,8 @@ namespace X_ROOT_NS::modules::native {
                 case vtype_t::double_:  return "double";
                 case vtype_t::bool_:    return "i8";
                 case vtype_t::char_:    return "i16";
+                case vtype_t::arch_int_:
+                case vtype_t::arch_uint_:   return __host_ll;
                 case vtype_t::ptr_:
                 case vtype_t::string_:  return "ptr";       // A string is a const char_t *.
                 case vtype_t::void_:    return "void";
@@ -725,9 +754,11 @@ namespace X_ROOT_NS::modules::native {
                 case vtype_t::uint64_:  return xil_type_t::uint64;
                 case vtype_t::float_:   return xil_type_t::float_;
                 case vtype_t::double_:  return xil_type_t::double_;
-                case vtype_t::bool_:    return xil_type_t::bool_;
+                case vtype_t::bool_:    return xil_type_t::int8;
                 case vtype_t::char_:    return xil_type_t::char_;
-                case vtype_t::ptr_:     return xil_type_t::ptr;
+                case vtype_t::arch_int_:    return xil_type_t::arch_int;
+                case vtype_t::arch_uint_:   return xil_type_t::arch_uint;
+                case vtype_t::ptr_:     return xil_type_t::arch_uint;
                 case vtype_t::string_:  return xil_type_t::string;
                 case vtype_t::mobject_: return xil_type_t::object;
                 default:                return xil_type_t::empty;
@@ -1578,7 +1609,8 @@ namespace X_ROOT_NS::modules::native {
             // Checks that a stack value has the LLVM type of a numeric xil type.
             auto expect = [&](llb::value_t v, xil_type_t xt) {
                 // A pointer is a 64 bits integer for the arithmetic and the compares of the pointers.
-                if (v.type == "ptr" && (xt == xil_type_t::int64 || xt == xil_type_t::uint64))
+                if (v.type == "ptr" && (xt == xil_type_t::int64 || xt == xil_type_t::uint64
+                                        || xt == xil_type_t::arch_int || xt == xil_type_t::arch_uint))
                     v = f.cast("ptrtoint", v, "i64");
 
                 if (__num_of(xt).valid && v.type != __num_of(xt).ll)
@@ -2018,6 +2050,7 @@ namespace X_ROOT_NS::modules::native {
                 if (fn.ret_type != "void")
                 {
                     v = pop_value("return value");
+                    v = __fit_to(f, v, fn.ret_type);
                     if (v.type != fn.ret_type)
                     {
                         throw _ED(__e_t::bad_stack, fn.display, _F(
@@ -2268,7 +2301,6 @@ namespace X_ROOT_NS::modules::native {
                                     __Const(uint32, uint32_t, llb::const_int("i32", (int32_t)v))
                                     __Const(int64,  int64_t,  llb::const_int("i64", v))
                                     __Const(uint64, uint64_t, llb::const_int("i64", (int64_t)v))
-                                    __Const(bool_,  bool,     llb::const_int("i8",  v? 1 : 0))
                                     __Const(char_,  rt_char_t, llb::const_int("i16", (int64_t)v))
                                     __Const(float_, float,    llb::const_float(v))
                                     __Const(double_,double,   llb::const_double(v))
@@ -2734,9 +2766,14 @@ namespace X_ROOT_NS::modules::native {
                                 llb::value_t v = pop_value("convert");
 
                                 // A pointer and an integer of 64 bits: the same bits.
-                                if (push->dtype() == xil_type_t::ptr || push->dtype2() == xil_type_t::ptr)
+                                auto is_wide = [](xil_type_t t) {
+                                    return t == xil_type_t::int64 || t == xil_type_t::uint64 || t == xil_type_t::arch_uint;
+                                };
+
+                                if ((push->dtype() == xil_type_t::arch_uint || push->dtype2() == xil_type_t::arch_uint)
+                                    && is_wide(push->dtype()) && is_wide(push->dtype2()))
                                 {
-                                    if (push->dtype2() == xil_type_t::ptr)
+                                    if (push->dtype2() == xil_type_t::arch_uint)
                                     {
                                         if (v.type != "ptr")
                                             v = f.cast("inttoptr", v, "ptr");
@@ -2749,6 +2786,10 @@ namespace X_ROOT_NS::modules::native {
                                     stack.push_back(v);
                                     break;
                                 }
+
+                                // A pointer that is a NInt, a NUInt: its number.
+                                if (v.type == "ptr" && (push->dtype() == xil_type_t::arch_int || push->dtype() == xil_type_t::arch_uint))
+                                    v = f.cast("ptrtoint", v, __host_ll);
 
                                 // The interpreter reads the top of the stack as the source
                                 // type, whatever was pushed (e.g. an int64 constant followed
@@ -2768,8 +2809,6 @@ namespace X_ROOT_NS::modules::native {
 
                                 if (push->stype() == xil_storage_type_t::checked_convert
                                     && cf.valid && ct.valid && v.type == cf.ll
-                                    && push->dtype() != xil_type_t::bool_
-                                    && push->dtype2() != xil_type_t::bool_
                                     && push->dtype() != push->dtype2() && !ct.is_float)
                                 {
                                     llb::value_t fail;
@@ -2927,6 +2966,7 @@ namespace X_ROOT_NS::modules::native {
                                 // x += y, x++ of a UInt32: the number was made as an Int64, the variable keeps its low bits (as the
                                 // interpreter does).
                                 v = __narrow_integer(f, v, slots[id].type);
+                                v = __fit_to(f, v, slots[id].type);
 
                                 if (v.type != slots[id].type)
                                 {
@@ -2973,6 +3013,7 @@ namespace X_ROOT_NS::modules::native {
                                     v = __convert_any(f, v, pop->dtype(), xt);
                                 }
 
+                                v = __fit_to(f, v, ll);
                                 if (v.type != ll)
                                 {
                                     throw _ED(__e_t::bad_stack, fn.display, _F(
@@ -3003,6 +3044,7 @@ namespace X_ROOT_NS::modules::native {
                                     v = __convert_any(f, v, pop->dtype(), xt);
                                 }
 
+                                v = __fit_to(f, v, ll);
                                 if (v.type != ll)
                                 {
                                     throw _ED(__e_t::bad_stack, fn.display, _F(
@@ -3025,8 +3067,7 @@ namespace X_ROOT_NS::modules::native {
                                 if (ll.empty())
                                     throw _ED(__e_t::unsupported_xil, _F(_T("pop ptr_content %1%"), pop->dtype()));
 
-                                if (v.type != ll && ll == "ptr")
-                                    v = f.cast("inttoptr", v, "ptr");
+                                v = __fit_to(f, v, ll);
 
                                 if (v.type != ll)
                                 {
@@ -3057,6 +3098,7 @@ namespace X_ROOT_NS::modules::native {
                                 }
 
                                 v = __narrow_integer(f, v, __ll_type_of(info.type));
+                                v = __fit_to(f, v, __ll_type_of(info.type));
 
                                 if (v.type != __ll_type_of(info.type))
                                 {
@@ -3480,6 +3522,8 @@ namespace X_ROOT_NS::modules::native {
                             // (Char)bytes[k]: a byte that is a Char has the 16 bits of it.
                             if (call_args[k].type == "i8" && callee->param_types[k] == "i16")
                                 call_args[k] = f.cast("zext", call_args[k], "i16");
+
+                            call_args[k] = __fit_to(f, call_args[k], callee->param_types[k]);
 
                             if (call_args[k].type != callee->param_types[k])
                             {
@@ -4483,8 +4527,8 @@ namespace X_ROOT_NS::modules::native {
                                 r = f.icmp(cond, a, b);
                             }
                         }
-                        else if (t1 == t2 && (t1 == xil_type_t::bool_ || t1 == xil_type_t::char_
-                                           || t1 == xil_type_t::object || t1 == xil_type_t::ptr))
+                        else if (t1 == t2 && (t1 == xil_type_t::char_
+                                           || t1 == xil_type_t::object || t1 == xil_type_t::arch_uint))
                         {
                             // Chars are unsigned.
                             std::string cond = icond;

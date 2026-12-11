@@ -628,6 +628,36 @@ namespace X_ROOT_NS::modules::core {
 
     //-------- ---------- ---------- ---------- ----------
 
+    // Impl for System.NInt: an integer of the width of the machine that runs the program.
+    class __nint_type_impl_t : public __tcore_type_impl_t<vtype_t::arch_int_>
+    {
+        typedef __tcore_type_impl_t<vtype_t::arch_int_> __super_t;
+
+    public:
+        using __super_t::__super_t;
+
+        static const char_t type_name[];
+    };
+
+    const char_t __nint_type_impl_t::type_name[] = __CoreTypeName(CoreType_NInt);
+
+    //-------- ---------- ---------- ---------- ----------
+
+    // Impl for System.NUInt: an integer of the width of the machine that runs the program.
+    class __nuint_type_impl_t : public __tcore_type_impl_t<vtype_t::arch_uint_>
+    {
+        typedef __tcore_type_impl_t<vtype_t::arch_uint_> __super_t;
+
+    public:
+        using __super_t::__super_t;
+
+        static const char_t type_name[];
+    };
+
+    const char_t __nuint_type_impl_t::type_name[] = __CoreTypeName(CoreType_NUInt);
+
+    //-------- ---------- ---------- ---------- ----------
+
     // Impl for System.Boolean.
     class __bool_type_impl_t : public __tcore_type_impl_t<vtype_t::bool_>
     {
@@ -941,6 +971,8 @@ namespace X_ROOT_NS::modules::core {
             __impls.append<__uint32_type_impl_t>();
             __impls.append<__int64_type_impl_t>();
             __impls.append<__uint64_type_impl_t>();
+            __impls.append<__nint_type_impl_t>();
+            __impls.append<__nuint_type_impl_t>();
             __impls.append<__bool_type_impl_t>();
             __impls.append<__char_type_impl_t>();
             __impls.append<__string_type_impl_t>();

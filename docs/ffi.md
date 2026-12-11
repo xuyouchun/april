@@ -35,6 +35,7 @@ class Native
 | april | C |
 |---|---|
 | `Int8` ... `Int64`, `UInt8` ... `UInt64`, `Single`, `Double` | the same numbers |
+| `NInt`, `NUInt` | `intptr_t`, `uintptr_t`: the integer of the width of the pointer (`Ptr` is the pointer itself) |
 | `Boolean` | one byte (`bool` of C99; a `BOOL` of Windows is an `Int32`) |
 | `Char` | 16 bits |
 | an enum | the number that it is |

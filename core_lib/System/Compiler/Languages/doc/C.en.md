@@ -44,7 +44,8 @@ The rest of the code is the code of the language that has it (C#): the statement
 | `&x`, `&a[i]`, `&o.f`, `&*p`, `&p[i]` | `System.Ptr.AddressOf(ref x)`; of `*p` and `p[i]`: `p`, `p + i` |
 | `(int*)q`, `*(int*)raw` | the cast of a pointer, the value of it |
 | `p + n`, `p - n`, `p - q`, `p++`, `p--`, `p += n`, `p < q` | the operators of `Ptr<T>` (`void*`: bytes) |
-| `sizeof(T)` | `NativeMemory.SizeOf<T>()` |
+| `nint`, `nuint` | `System.NInt`, `System.NUInt`: the integers of the width of the pointer (a type name: `nint x`, `(nuint)y`, `nint*`) |
+| `sizeof(T)` | `NativeMemory.SizeOf<T>()`; for a number type that a keyword names (`int`, `long`, `double` ...) it is a constant Int32 (`const int n = sizeof(int); int buf[n];`), for the others it is read when the program runs |
 | `stackalloc T[n]` | `NativeMemory.StackAlloc<T>(n)` |
 
 `T*` as a type is in the definition of a variable (`int* p = ...;`, `for (int* p = ...; ...)`) and in a cast. Elsewhere (a generic argument, a parameter) write `Ptr<T>`.

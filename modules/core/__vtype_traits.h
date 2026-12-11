@@ -49,6 +49,12 @@ namespace X_ROOT_NS::modules::core {
         __VType(mobject)                \
         __VType(ptr)
 
+    // The vtypes that have a numeric type of C++ that is the type of another vtype on some machine (arch_int_t is int64_t on a machine of 64
+    // bits): they have no reverse trait.
+    #define __EachArchVTypes            \
+        __VType(arch_int)               \
+        __VType(arch_uint)
+
     ////////// ////////// ////////// ////////// //////////
 
     // Defines binary operations.
@@ -118,6 +124,7 @@ namespace X_ROOT_NS::modules::core {
 
         #define __VType __DefineVTypeTrait
         __EachVTypes
+        __EachArchVTypes
         #undef __VType
 
         template<vtype_t vtype>
@@ -354,6 +361,8 @@ namespace X_ROOT_NS::modules::core {
             __U1(op, __VT(uint32),  uint32)                                                 \
             __U1(op, __VT(int64),   int64)                                                  \
             __U1(op, __VT(uint64),  uint64)                                                 \
+            __U1(op, __VT(arch_int),  arch_int)                                             \
+            __U1(op, __VT(arch_uint), arch_uint)                                            \
             __U1(op, __VT(float),   float)                                                  \
             __U1(op, __VT(double),  double)                                                 \
             __U1(op, __VT(char),    char)                                                   \
@@ -370,6 +379,9 @@ namespace X_ROOT_NS::modules::core {
             __U1(positive,  __VT(uint64),   uint64)                                         \
             __U1(positive,  __VT(float),    float)                                          \
             __U1(positive,  __VT(double),   double)                                         \
+            __U1(positive,  __VT(arch_int), arch_int)                                       \
+            __U1(positive,  __VT(arch_uint), arch_uint)                                     \
+            __U1(minus,     __VT(arch_int), arch_int)                                       \
                                                                                             \
             __U1(minus,     __VT(int32),    int8)                                           \
             __U1(minus,     __VT(int32),    uint8)                                          \
@@ -391,6 +403,8 @@ namespace X_ROOT_NS::modules::core {
             __U1(bit_not,  __VT(uint64),   uint64)                                          \
             __U1(bit_not,  __VT(float),    float)                                           \
             __U1(bit_not,  __VT(double),   double)                                          \
+            __U1(bit_not,  __VT(arch_int),  arch_int)                                       \
+            __U1(bit_not,  __VT(arch_uint), arch_uint)                                      \
                                                                                             \
             __U1(logic_not, __VT(bool),   bool)                                             \
                                                                                             \
@@ -547,7 +561,27 @@ namespace X_ROOT_NS::modules::core {
             __B2(op, __PickVType(r, uint64), uint64,  int32)                                \
             __B2(op, __PickVType(r, uint64), uint64,  uint32)                               \
             __B2(op, __PickVType(r, uint64), uint64,  int64)                                \
-            __B1(op, __PickVType(r, uint64), uint64,  uint64)
+            __B1(op, __PickVType(r, uint64), uint64,  uint64)                               \
+                                                                                            \
+            /* The integers of the width of the machine: an integer that fits in 32 bits  */   \
+            /* (as C# does) gives the same type; a wider one gives its own. */                 \
+            __B1(op, __PickVType(r, arch_int), arch_int,  arch_int)                         \
+            __B2(op, __PickVType(r, arch_int), arch_int,  int8)                             \
+            __B2(op, __PickVType(r, arch_int), arch_int,  uint8)                            \
+            __B2(op, __PickVType(r, arch_int), arch_int,  int16)                            \
+            __B2(op, __PickVType(r, arch_int), arch_int,  uint16)                           \
+            __B2(op, __PickVType(r, arch_int), arch_int,  int32)                            \
+            __B2(op, __PickVType(r, int64),    arch_int,  uint32)                           \
+            __B2(op, __PickVType(r, int64),    arch_int,  int64)                            \
+                                                                                            \
+            __B1(op, __PickVType(r, arch_uint), arch_uint, arch_uint)                       \
+            __B2(op, __PickVType(r, arch_uint), arch_uint, uint8)                           \
+            __B2(op, __PickVType(r, arch_uint), arch_uint, uint16)                          \
+            __B2(op, __PickVType(r, arch_uint), arch_uint, uint32)                          \
+            __B2(op, __PickVType(r, arch_uint), arch_uint, int8)                            \
+            __B2(op, __PickVType(r, arch_uint), arch_uint, int16)                           \
+            __B2(op, __PickVType(r, arch_uint), arch_uint, int32)                           \
+            __B2(op, __PickVType(r, uint64),    arch_uint, uint64)
 
         #define __FloatOps(op, r)                                                           \
             __B2(op, __PickVType(r, float), float,  int8)                                   \
@@ -558,6 +592,8 @@ namespace X_ROOT_NS::modules::core {
             __B2(op, __PickVType(r, float), float,  uint32)                                 \
             __B2(op, __PickVType(r, float), float,  int64)                                  \
             __B2(op, __PickVType(r, float), float,  uint64)                                 \
+            __B2(op, __PickVType(r, float), float,  arch_int)                               \
+            __B2(op, __PickVType(r, float), float,  arch_uint)                              \
             __B1(op, __PickVType(r, float), float,  float)                                  \
                                                                                             \
             __B2(op, __PickVType(r, double), double,  int8)                                 \
@@ -568,6 +604,8 @@ namespace X_ROOT_NS::modules::core {
             __B2(op, __PickVType(r, double), double,  uint32)                               \
             __B2(op, __PickVType(r, double), double,  int64)                                \
             __B2(op, __PickVType(r, double), double,  uint64)                               \
+            __B2(op, __PickVType(r, double), double,  arch_int)                             \
+            __B2(op, __PickVType(r, double), double,  arch_uint)                            \
             __B2(op, __PickVType(r, double), double,  float)                                \
             __B1(op, __PickVType(r, double), double,  double)
 
@@ -912,9 +950,6 @@ namespace X_ROOT_NS::modules::core {
             case xil_type_t::double_:
                 return vtype_t::double_;
 
-            case xil_type_t::bool_:
-                return vtype_t::bool_;
-
             case xil_type_t::char_:
                 return vtype_t::char_;
 
@@ -924,8 +959,11 @@ namespace X_ROOT_NS::modules::core {
             case xil_type_t::object:
                 return vtype_t::mobject_;
 
-            case xil_type_t::ptr:
-                return vtype_t::ptr_;
+            case xil_type_t::arch_int:
+                return vtype_t::arch_int_;
+
+            case xil_type_t::arch_uint:
+                return vtype_t::arch_uint_;
 
             default:
                 return vtype_t::__unknown__;

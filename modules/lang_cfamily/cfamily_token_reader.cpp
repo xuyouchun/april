@@ -341,6 +341,8 @@ namespace X_ROOT_NS::modules::lang_cfamily {
             case _T('n'):
                 __Eqk(namespace);
                 __Eqk(new);
+                __Eqks(nuint, __Wt(k_nuint), __Wt(name));
+                __Eqks(nint, __Wt(k_nint), __Wt(name));
 
                 // not is a keyword after is, and, or, not (x is not null, x is int and not long): not a name, a type that is declared
                 // (x is not Int32 is not the declaration of Int32 of the type not). Elsewhere it is a keyword or a name, as and, or.

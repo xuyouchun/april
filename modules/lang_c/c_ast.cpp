@@ -253,6 +253,61 @@ namespace X_ROOT_NS::modules::lang_c {
 
         //-------- ---------- ---------- ---------- ----------
 
+        // Builder of the type names nint and nuint: the type System.NInt, System.NUInt, written as a global name (global::System.NInt) so that no name
+        // of the user hides it.
+        class __arch_type_builder_t : public tast_builder_t<type_name_ast_node_t>
+        {
+            typedef tast_builder_t<type_name_ast_node_t> __super_t;
+
+        public:
+            using __super_t::__super_t;
+
+            // Applies token: the word.
+            virtual void apply_token(token_t * token, __apply_token_args_t & args) override
+            {
+                if (__word == nullptr)
+                    __word = token;
+            }
+
+            // Build completed.
+            virtual void completed(__completed_args_t & args) override
+            {
+                if (__word == nullptr)
+                    throw _E(__e_t::format_error, _T("nint or nuint is expected"));
+
+                string_t text(__word->code_unit.s, __word->code_unit.length);
+                const char_t * type_name = text == _T("nuint")? _T("NUInt") : _T("NInt");
+
+                __nodes_t nodes(__context, __node);
+                __node->code_unit = &__word->code_unit;
+
+                auto * general = nodes.make<general_type_name_ast_node_t>();
+                nodes.at(general);
+                general->code_unit = &__word->code_unit;
+
+                for (const char_t * unit_name : { _T("System"), type_name })
+                {
+                    auto * unit = nodes.make<name_unit_ast_node_t>();
+                    unit->set_name(nodes.name(unit_name), nullptr);
+                    unit->code_unit = &__word->code_unit;
+                    unit->on_commit();
+
+                    general->append_child(general_type_name_ast_node_t::__units__, unit);
+                }
+
+                general->set_global_type(global_type_t::global);
+                general->on_commit();
+
+                __node->set_child(type_name_ast_node_t::__underlying__, general);
+                __node->on_commit();
+            }
+
+        private:
+            token_t * __word = nullptr;
+        };
+
+        //-------- ---------- ---------- ---------- ----------
+
         // Builder of sizeof(T) and stackalloc T[n]: the call of NativeMemory.SizeOf<T>() and NativeMemory.StackAlloc<T>(n).
         class __call_builder_t : public tast_builder_t<lang_cs::_single_expression_ast_node_t>
         {
@@ -282,6 +337,25 @@ namespace X_ROOT_NS::modules::lang_c {
 
                 __nodes_t nodes(__context, __type);
 
+                // sizeof of a type that a keyword names (int, byte, double ...): its size is known by the word, it is a constant (an Int32) that can
+                // be the value of a const and the length of an inline array. The others (the pointers, the structs, nint, nuint, the names) are made by an
+                // instruction: the size depends on the machine that runs the program, or on the fields of the type.
+                if (__branch == c_branch_t::c_sizeof)
+                {
+                    int size = __keyword_size(__type->code_unit);
+                    if (size > 0)
+                    {
+                        auto * literal = nodes.make<cvalue_ast_node_t>();
+                        literal->set_value(cvalue_t((int32_t)size));
+                        nodes.at(literal);
+                        literal->on_commit();
+
+                        __node->append_cvalue(literal);
+                        __node->on_commit();
+                        return;
+                    }
+                }
+
                 // System.Runtime.NativeMemory.
                 __node->append_name(nodes.name(_T("System")), nodes.token(__cs_token_t::name));
                 __node->append_token(nodes.token(__cs_token_t::member_point));
@@ -299,6 +373,27 @@ namespace X_ROOT_NS::modules::lang_c {
             }
 
         private:
+            // The size of the type that a keyword names, 0 if the text is not one.
+            static int __keyword_size(const code_unit_t * cu)
+            {
+                if (cu == nullptr)
+                    return 0;
+
+                static const struct { const char_t * name; int size; } keywords[] = {
+                    { _T("sbyte"), 1 }, { _T("byte"), 1 }, { _T("bool"), 1 }, { _T("short"), 2 }, { _T("ushort"), 2 }, { _T("char"), 2 },
+                    { _T("int"), 4 }, { _T("uint"), 4 }, { _T("float"), 4 }, { _T("long"), 8 }, { _T("ulong"), 8 }, { _T("double"), 8 },
+                };
+
+                string_t text(cu->s, cu->length);
+                for (const auto & keyword : keywords)
+                {
+                    if (text == keyword.name)
+                        return keyword.size;
+                }
+
+                return 0;
+            }
+
             c_branch_t __branch;
             ast_node_t *    __type = nullptr;
             ast_node_t *    __count = nullptr;
@@ -425,6 +520,9 @@ namespace X_ROOT_NS::modules::lang_c {
 
             case c_branch_t::c_pointer_type_name:
                 return __pointer_type_builder_t(context, args).build();
+
+            case c_branch_t::c_arch_type_name:
+                return __arch_type_builder_t(context, args).build();
 
             case c_branch_t::c_sizeof:
             case c_branch_t::c_stackalloc:

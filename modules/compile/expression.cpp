@@ -259,6 +259,32 @@ namespace X_ROOT_NS::modules::compile {
         pool.append<x_generic_copy_xil_t>(__ref_of(ctx, exp->get_type()), xil_copy_kind_t::box);
     }
 
+    // A value of a generic param that is taken as a reference (return Value; in a method that returns Object): the object it is, made by the copy
+    // of the value (a boxed value, or the reference). Returns false when the expression is not that.
+    bool compile_generic_as_object(__cctx_t & ctx, xil_pool_t & pool, expression_t * exp, type_t * target)
+    {
+        type_t * type = exp == nullptr? nullptr : exp->get_type();
+        if (type == nullptr || target == nullptr || !is_generic_param(type) || !is_ref_type(target) || is_generic_param(target))
+            return false;
+
+        if (__is_generic_value_variable(exp))
+        {
+            __compile_variable(ctx, pool, ((name_expression_t *)exp)->variable, __environment_t::empty, exp);
+            pool.append<x_generic_copy_xil_t>(__ref_of(ctx, type), xil_copy_kind_t::box);
+        }
+        else if (__is_generic_value_field(exp))
+        {
+            __compile_generic_field(ctx, pool, exp);
+            pool.append<x_generic_copy_xil_t>(__ref_of(ctx, type), xil_copy_kind_t::box);
+        }
+        else
+        {
+            __compile_generic_call_as_object(ctx, pool, exp);
+        }
+
+        return true;
+    }
+
     // Compiles the object of a call of a member of a generic param (t.ToString(), T.Zero.ToString()): the
     // object is a reference, a value, or the address of a struct. A variable is its address. The value that a
     // call returned (T.Zero, T.Abs(a), (a + b)) is held in a local variable first, as the variable is: the
@@ -830,7 +856,7 @@ namespace X_ROOT_NS::modules::compile {
     {
         vtype_t vtype = element->this_vtype();
         return (vtype == vtype_t::mobject_ || vtype == vtype_t::string_ || vtype == vtype_t::ptr_)?
-                    xil_type_t::ptr : to_xil_type(vtype);
+                    xil_type_t::arch_uint : to_xil_type(vtype);
     }
 
     // The T of the getter of a property that returns ref T and has no setter (o.P, o[i] can be assigned), or null.
@@ -858,7 +884,7 @@ namespace X_ROOT_NS::modules::compile {
             case variable_type_t::local:
                 if (local_variable_t * addr = __ref_local_addr_of(variable))
                 {
-                    pool.append<x_push_local_xil_t>(xil_type_t::ptr, addr->identity);
+                    pool.append<x_push_local_xil_t>(xil_type_t::arch_uint, addr->identity);
                     break;
                 }
 
@@ -871,7 +897,7 @@ namespace X_ROOT_NS::modules::compile {
                 if (__is_addr(variable))
                 {
                     pool.append<x_push_argument_xil_t>(
-                        xil_type_t::ptr,
+                        xil_type_t::arch_uint,
                         __param_index(ctx, (param_variable_t *)variable)
                     );
                 }
@@ -935,6 +961,34 @@ namespace X_ROOT_NS::modules::compile {
             return true;
 
         return is_effective(exp->parent);
+    }
+
+    // Whether the vtype is a number or a char.
+    static bool __is_numeric_or_char(vtype_t vtype)
+    {
+        return is_numberic_vtype(vtype) || vtype == vtype_t::char_;
+    }
+
+    // The test of the number that is at the top of the stack: it is not zero (the boolean is 0 or 1).
+    static void __append_not_zero(xil_pool_t & pool, xil_type_t xt)
+    {
+        switch (xt)
+        {
+            case xil_type_t::int8:      pool.append<x_push_const_xil_t<int8_t>>(xt, tvalue_t((int8_t)0)); break;
+            case xil_type_t::uint8:     pool.append<x_push_const_xil_t<uint8_t>>(xt, tvalue_t((uint8_t)0)); break;
+            case xil_type_t::int16:     pool.append<x_push_const_xil_t<int16_t>>(xt, tvalue_t((int16_t)0)); break;
+            case xil_type_t::uint16:    pool.append<x_push_const_xil_t<uint16_t>>(xt, tvalue_t((uint16_t)0)); break;
+            case xil_type_t::int32:     pool.append<x_push_const_xil_t<int32_t>>(xt, tvalue_t((int32_t)0)); break;
+            case xil_type_t::uint32:    pool.append<x_push_const_xil_t<uint32_t>>(xt, tvalue_t((uint32_t)0)); break;
+            case xil_type_t::int64:     pool.append<x_push_const_xil_t<int64_t>>(xt, tvalue_t((int64_t)0)); break;
+            case xil_type_t::uint64:    pool.append<x_push_const_xil_t<uint64_t>>(xt, tvalue_t((uint64_t)0)); break;
+            case xil_type_t::float_:    pool.append<x_push_const_xil_t<float>>(xt, tvalue_t(0.0f)); break;
+            case xil_type_t::double_:   pool.append<x_push_const_xil_t<double>>(xt, tvalue_t(0.0)); break;
+            case xil_type_t::char_:     pool.append<x_push_const_xil_t<rt_char_t>>(xt, tvalue_t((rt_char_t)0)); break;
+            default:                    X_UNEXPECTED_F("unexpected xil type '%1%'", xt);
+        }
+
+        pool.append<x_cmp_xil_t>(xil_cmp_command_t::not_equal, xt, xt);
     }
 
     // Try to append a push convert xil.
@@ -1618,7 +1672,7 @@ namespace X_ROOT_NS::modules::compile {
         if (exp1->get_vtype() == vtype_t::bool_ && exp2->get_vtype() == vtype_t::bool_)
         {
             pool.append<x_cmp_xil_t>(
-                xil_cmp_command_t::not_equal, xil_type_t::bool_, xil_type_t::bool_
+                xil_cmp_command_t::not_equal, xil_type_t::int8, xil_type_t::int8
             );
             return;
         }
@@ -1678,6 +1732,9 @@ namespace X_ROOT_NS::modules::compile {
         {
             case vtype_t::int64_: case vtype_t::uint64_:
                 return to_xil_type(vtype_t::uint64_);
+
+            case vtype_t::arch_int_: case vtype_t::arch_uint_:
+                return to_xil_type(vtype_t::arch_uint_);
 
             default:
                 return to_xil_type(vtype_t::uint32_);
@@ -2079,7 +2136,7 @@ namespace X_ROOT_NS::modules::compile {
         }
 
         if (__is_addr(variable))
-            __compile_variable(ctx, pool, variable, xil_type_t::ptr, exp);
+            __compile_variable(ctx, pool, variable, xil_type_t::arch_uint, exp);
         else
             __push_variable_address(ctx, pool, variable, this_exp);
     }
@@ -2607,7 +2664,7 @@ namespace X_ROOT_NS::modules::compile {
 
         pool.append<x_al_xil_t>(add? xil_al_command_t::add : xil_al_command_t::sub,
                                 xil_type_t::int64, xil_type_t::int64);
-        pool.append<x_push_convert_xil_t>(xil_type_t::int64, xil_type_t::ptr);
+        pool.append<x_push_convert_xil_t>(xil_type_t::int64, xil_type_t::arch_uint);
     }
 
     // [address] => [address + size] (or - size): ++p, --p.
@@ -2617,7 +2674,7 @@ namespace X_ROOT_NS::modules::compile {
         __push_pointer_target_size(ctx, pool, pointer_type, exp);
         pool.append<x_al_xil_t>(add? xil_al_command_t::add : xil_al_command_t::sub,
                                 xil_type_t::int64, xil_type_t::int64);
-        pool.append<x_push_convert_xil_t>(xil_type_t::int64, xil_type_t::ptr);
+        pool.append<x_push_convert_xil_t>(xil_type_t::int64, xil_type_t::arch_uint);
     }
 
     // Returns whether the value of p.Value, p[i] is the object of a member (p.Value.X, p[i].X): the member is of the value that is
@@ -2680,7 +2737,7 @@ namespace X_ROOT_NS::modules::compile {
         pool.append<x_push_type_size_xil_t>(__ref_of(ctx, element));
         pool.append<x_al_xil_t>(xil_al_command_t::mul, xil_type_t::int64, xil_type_t::int64);
         pool.append<x_al_xil_t>(xil_al_command_t::add, xil_type_t::int64, xil_type_t::int64);
-        pool.append<x_push_convert_xil_t>(xil_type_t::int64, xil_type_t::ptr);
+        pool.append<x_push_convert_xil_t>(xil_type_t::int64, xil_type_t::arch_uint);
 
         xil::append_label_xil(sctx, pool, end_jmp_xil);
         return true;
@@ -3000,7 +3057,7 @@ namespace X_ROOT_NS::modules::compile {
         pool.append<x_push_type_size_xil_t>(__ref_of(ctx, generic_method->args[0]));
         pool.append<x_al_xil_t>(xil_al_command_t::mul, xil_type_t::int64, xil_type_t::int64);
         pool.append<x_al_xil_t>(xil_al_command_t::add, xil_type_t::int64, xil_type_t::int64);
-        pool.append<x_push_convert_xil_t>(xil_type_t::int64, xil_type_t::ptr);
+        pool.append<x_push_convert_xil_t>(xil_type_t::int64, xil_type_t::arch_uint);
         return true;
     }
 
@@ -3173,7 +3230,7 @@ namespace X_ROOT_NS::modules::compile {
             local_variable_t * addr = ctx.define_temp_local(__call_raw_type(call));
 
             compile_ref_operand(ctx, pool, exp, false);
-            pool.append<x_pop_local_xil_t>(xil_type_t::ptr, addr->identity);
+            pool.append<x_pop_local_xil_t>(xil_type_t::arch_uint, addr->identity);
 
             __ref_call_temps[(expression_t *)call] = addr;
 
@@ -3202,7 +3259,7 @@ namespace X_ROOT_NS::modules::compile {
             local_variable_t * addr = ctx.define_temp_local(__XPool.get_ptr_type());
 
             compile_ref_operand(ctx, pool, exp, false);
-            pool.append<x_pop_local_xil_t>(xil_type_t::ptr, addr->identity);
+            pool.append<x_pop_local_xil_t>(xil_type_t::arch_uint, addr->identity);
 
             __ref_call_temps[r_exp] = addr;
 
@@ -3368,7 +3425,7 @@ namespace X_ROOT_NS::modules::compile {
             local_variable_t * value = ctx.define_temp_local(ca.ref_type);
             pool.append<x_pop_local_xil_t>(to_xil_type(ca.ref_type), value->identity);
 
-            pool.append<x_push_local_xil_t>(xil_type_t::ptr, ca.ref_addr->identity);
+            pool.append<x_push_local_xil_t>(xil_type_t::arch_uint, ca.ref_addr->identity);
             pool.append<x_push_local_xil_t>(to_xil_type(ca.ref_type), value->identity);
             pool.append<x_pop_ptr_content_xil_t>(__content_xil_type(ca.ref_type));
 
@@ -3579,7 +3636,7 @@ namespace X_ROOT_NS::modules::compile {
                         && ca.exp->parent != nullptr && ca.exp->parent->parent != nullptr
                         && is_effective(ctx, ca.exp->parent->parent);
 
-                pool.append<x_push_local_xil_t>(xil_type_t::ptr, ca.ref_addr->identity);
+                pool.append<x_push_local_xil_t>(xil_type_t::arch_uint, ca.ref_addr->identity);
 
                 if (keep)
                     pool.append<x_push_duplicate_xil_t>();
@@ -3732,7 +3789,7 @@ namespace X_ROOT_NS::modules::compile {
 
             local_variable_t * addr = ctx.define_temp_local(__XPool.get_ptr_type());
             compile_ref_operand(ctx, pool, exp, false);
-            pool.append<x_pop_local_xil_t>(xil_type_t::ptr, addr->identity);
+            pool.append<x_pop_local_xil_t>(xil_type_t::arch_uint, addr->identity);
 
             __ref_local_addrs[var] = addr;
             return;
@@ -4121,7 +4178,7 @@ namespace X_ROOT_NS::modules::compile {
             auto * var_assign = __XPool.new_obj<system_expression_t<binary_expression_t>>(operator_t::assign, var_exp, exp1);
 
             var_assign->compile(ctx, pool, __environment_t::empty);
-            pool.append<x_push_const_xil_t<bool>>(xil_type_t::bool_, tvalue_t(true));
+            pool.append<x_push_const_xil_t<bool>>(xil_type_t::int8, tvalue_t(true));
             return;
         }
 
@@ -4172,7 +4229,7 @@ namespace X_ROOT_NS::modules::compile {
         // false: it is the value of the expression.
         pool.append<x_push_duplicate_xil_t>();
         jmp_xil_t * end_jmp_xil = xil::append_jmp_xil(pool, xil_jmp_model_t::false_);
-        pool.append<x_pop_empty_xil_t>(xil_type_t::bool_);
+        pool.append<x_pop_empty_xil_t>(xil_type_t::int8);
 
         // true: s = (string)o
         auto * temp_exp = __XPool.new_obj<system_expression_t<name_expression_t>>(temp);
@@ -4190,7 +4247,7 @@ namespace X_ROOT_NS::modules::compile {
 
         assign_exp->compile(ctx, pool, __environment_t::empty);
 
-        pool.append<x_push_const_xil_t<bool>>(xil_type_t::bool_, tvalue_t(true));
+        pool.append<x_push_const_xil_t<bool>>(xil_type_t::int8, tvalue_t(true));
 
         xil::append_label_xil(sctx, pool, end_jmp_xil);
     }
@@ -4368,7 +4425,7 @@ namespace X_ROOT_NS::modules::compile {
             // A ref local variable that keeps an address: the value is read from it, a struct is the address.
             if (local_variable_t * addr = __ref_local_addr_of(variable))
             {
-                pool.append<x_push_local_xil_t>(xil_type_t::ptr, addr->identity);
+                pool.append<x_push_local_xil_t>(xil_type_t::arch_uint, addr->identity);
 
                 if (!__is_custom_struct_like(type))
                     pool.append<x_push_ptr_content_xil_t>(__content_xil_type(type));
@@ -4397,10 +4454,10 @@ namespace X_ROOT_NS::modules::compile {
 
         if (__is_addr(variable))    // ref, out param
         {
-            if (dtype == xil_type_t::ptr)
-                pool.append<x_push_argument_xil_t>(xil_type_t::ptr, index);
+            if (dtype == xil_type_t::arch_uint)
+                pool.append<x_push_argument_xil_t>(xil_type_t::arch_uint, index);
             else if (__is_custom_struct_like(type))
-                pool.append<x_push_argument_xil_t>(xil_type_t::ptr, index);
+                pool.append<x_push_argument_xil_t>(xil_type_t::arch_uint, index);
             else
                 pool.append<x_push_argument_content_xil_t>(__to_xil_type(ctx, variable), index);
         }
@@ -4593,7 +4650,7 @@ namespace X_ROOT_NS::modules::compile {
         bool effective = is_effective(ctx, owner_exp);
 
         if (want_address || effective)
-            pool.append<x_push_local_xil_t>(xil_type_t::ptr, kept->second->identity);
+            pool.append<x_push_local_xil_t>(xil_type_t::arch_uint, kept->second->identity);
 
         if (!want_address && effective)
             __append_ref_call_value(ctx, pool, owner_exp, element, env);
@@ -4955,8 +5012,12 @@ namespace X_ROOT_NS::modules::compile {
         {
             if (env.dtype != xil_type_t::empty && is_value_type(__ExpType))
             {
-                xil_type_t xil_type = to_xil_type(exp_type);
-                __try_append_convert_xil(pool, xil_type, env.dtype);
+                // (Boolean)number: the boolean of the xil is an int8 (0 or 1), so a number is not converted to it, it is tested: number != 0.
+                // (Only the explicit cast has it: a number is not converted to a Boolean by the other conversions.)
+                if (type->this_vtype() == vtype_t::bool_ && __is_numeric_or_char(exp_type->this_vtype()))
+                    __append_not_zero(pool, to_xil_type(exp_type));
+                else
+                    __try_append_convert_xil(pool, to_xil_type(exp_type), env.dtype);
             }
         }
 
@@ -6125,7 +6186,7 @@ namespace X_ROOT_NS::modules::compile {
                 break;
 
             case value_type_t::bool_:
-                pool.append<x_push_const_xil_t<bool>>(xil_type_t::bool_, value);
+                pool.append<x_push_const_xil_t<bool>>(xil_type_t::int8, value);
                 break;
 
             case value_type_t::char_:
@@ -6222,6 +6283,25 @@ namespace X_ROOT_NS::modules::compile {
     // Executes function expression.
     cvalue_t __sys_t<function_expression_t>::execute()
     {
+        // NativeMemory.SizeOf<T>() (sizeof(T) of the language c) is a constant when the size of the type is known when the program is made: the
+        // numbers. The size of a pointer, of NInt, of NUInt is the one of the machine that runs the program, the one of a struct depends on
+        // its fields, so they are made by an instruction (see __try_compile_size_of).
+        generic_method_t * generic_method = this->get_ftype() == function_expression_type_t::method?
+                                dynamic_cast<generic_method_t *>(this->get_method()) : nullptr;
+        if (generic_method != nullptr && generic_method->args.size() == 1 && generic_method->get_name() == _T("SizeOf"))
+        {
+            type_t * host = generic_method->get_host_type();
+            type_t * target = generic_method->args[0];
+
+            if (host != nullptr && host->to_identity().find(_T("NativeMemory")) != string_t::npos
+                && target != nullptr && target->this_gtype() == gtype_t::general)
+            {
+                vtype_t vtype = target->this_vtype();
+                if (vtype >= vtype_t::int8_ && vtype <= vtype_t::char_ && vtype != vtype_t::ptr_)
+                    return cvalue_t((int64_t)get_vtype_size(vtype));
+            }
+        }
+
         return __super_t::execute();
     }
     
@@ -6343,14 +6423,14 @@ namespace X_ROOT_NS::modules::compile {
         // The content of the address: a reference or a string is a pointer.
         vtype_t vtype = element->this_vtype();
         xil_type_t xil_type = (vtype == vtype_t::mobject_ || vtype == vtype_t::string_ || vtype == vtype_t::ptr_)?
-                                    xil_type_t::ptr : to_xil_type(vtype);
+                                    xil_type_t::arch_uint : to_xil_type(vtype);
 
         pool.append<x_push_ptr_content_xil_t>(xil_type);
 
         // A number that is taken as an object (Object o = s[k], s[k].GetType()) is not converted: the box is made by the one who takes
         // it, as it is for the value of a variable.
         // (A reference or a string is a pointer: there is nothing to convert.)
-        if (env.dtype != xil_type_t::empty && env.dtype != xil_type_t::object && xil_type != xil_type_t::ptr)
+        if (env.dtype != xil_type_t::empty && env.dtype != xil_type_t::object && xil_type != xil_type_t::arch_uint)
             __try_append_convert_xil(pool, xil_type, env.dtype);
     }
 
@@ -6414,7 +6494,7 @@ namespace X_ROOT_NS::modules::compile {
             if (cached != __ref_call_temps.end())
             {
                 if (want_address || effective)
-                    pool.append<x_push_local_xil_t>(xil_type_t::ptr, cached->second->identity);
+                    pool.append<x_push_local_xil_t>(xil_type_t::arch_uint, cached->second->identity);
 
                 if (!want_address && effective)
                     __append_ref_call_value(ctx, pool, this, ref_element, env);
@@ -6585,7 +6665,7 @@ namespace X_ROOT_NS::modules::compile {
                 bool kept_address = __address_call == this;
                 bool kept_effective = is_effective(ctx, this);
                 if (kept_address || kept_effective)
-                    pool.append<x_push_local_xil_t>(xil_type_t::ptr, cached->second->identity);
+                    pool.append<x_push_local_xil_t>(xil_type_t::arch_uint, cached->second->identity);
 
                 if (!kept_address && kept_effective)
                     __append_ref_call_value(ctx, pool, this, kept_element, env);
@@ -6734,7 +6814,7 @@ namespace X_ROOT_NS::modules::compile {
                 exp1->compile(ctx, pool);
         }
 
-        __compile_variable(ctx, pool, variable, xil_type_t::ptr, this);
+        __compile_variable(ctx, pool, variable, xil_type_t::arch_uint, this);
 
         __compile_arguments(ctx, pool, this->arguments(), method);
 
@@ -7959,7 +8039,7 @@ namespace X_ROOT_NS::modules::compile {
             }
             else if (__is_custom_struct_like(method->host_type))
             {
-                pool.append<x_push_this_xil_t>(xil_type_t::ptr);
+                pool.append<x_push_this_xil_t>(xil_type_t::arch_uint);
 
                 // The struct that this is is used as a value (Sum(this), (Int64)this, return this): it is copied to the destination
                 // that is below, as the value of a variable is.

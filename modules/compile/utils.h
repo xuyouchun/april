@@ -195,6 +195,10 @@ namespace X_ROOT_NS::modules::compile {
     // variable, nor a param that is not a ref.
     void compile_ref_operand(__cctx_t & ctx, xil_pool_t & pool, expression_t * exp, bool returned = false);
 
+    // A value of a generic param taken as a reference (return Value; where the method returns Object): the object it is.
+    // Returns false (and compiles nothing) when the expression and the target type are not that.
+    bool compile_generic_as_object(__cctx_t & ctx, xil_pool_t & pool, expression_t * exp, type_t * target);
+
     void compile_assign(__cctx_t & ctx, xil_pool_t & pool, local_variable_t * var,
                                                            expression_t * exp);
 

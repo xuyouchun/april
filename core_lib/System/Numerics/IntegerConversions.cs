@@ -61,6 +61,15 @@ public static class IntegerConversions
             return true;
         }
 
+        if (boxed is NInt)
+            return __Signed((Int64)(NInt)boxed, out negative, out magnitude);
+
+        if (boxed is NUInt)
+        {
+            magnitude = (UInt64)(NUInt)boxed;
+            return true;
+        }
+
         return false;
     }
 

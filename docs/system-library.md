@@ -12,6 +12,7 @@ ref-returns.md). Each item has a test in `test/unittest/core_lib/System/` (or `c
 | `Half` | 16 bit floating point (`(Half)1.5f`, `(Single)h`), the operators and the comparison, `FromBits`/`ToBits` |
 | `Complex` | two Doubles: the operators, `Exp Log Pow Sqrt Sin Cos Tan Sinh ... Asin Acos Atan`, `FromPolarCoordinates` |
 | `BigInteger` | any size: `+ - * / % << >> & \| ^ ~`, `DivRem`, `Pow`, `ModPow`, `GreatestCommonDivisor`, `Parse`, `ToString("D" / "X")`, bytes; Karatsuba and Knuth D |
+| `NInt`, `NUInt` | integers of the width of the machine that runs the program (32 or 64 bits), `nint` / `nuint` in `c`, the operators and the generic math like the other integers, `Size`, `Parse`, `ToString`: see [arch-integers.md](arch-integers.md) |
 | `Int128`, `UInt128` | 128 bit integers (they wrap), the same operators, `Parse`, `ToString("X")`, bits |
 | `Int256`, `UInt256` | 256 bit integers made of two `UInt128` (they wrap), the same operators and functions as the 128 bit ones |
 | `Int<Size>`, `UInt<Size>` (`System.Numerics`) | integers of any width from 1 to 65536 bits (`Int<24>`, `UInt<100>`), made of 64 bit limbs (they wrap), the operators of the other integers, `Resize<M>()`, `AddWithOverflow`, `Parse`, `ToString("D" / "X" / "B")`, bits: see [bit-integers.md](bit-integers.md) |

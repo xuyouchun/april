@@ -2586,6 +2586,10 @@ namespace X_ROOT_NS::modules::core {
 
         X_C(char_,      _T("char"))
 
+        X_C(arch_int_,  _T("arch_int"))
+
+        X_C(arch_uint_, _T("arch_uint"))
+
         X_C(string_,    _T("string"))
 
         X_C(void_,      _T("void"))
@@ -2664,6 +2668,20 @@ namespace X_ROOT_NS::modules::core {
         if (!is_numberic_vtype(from) || !is_numberic_vtype(to))
             return false;
 
+        // The integers of the width of the machine (NInt, NUInt) are of 32 or 64 bits, so an integer converts to them only when
+        // it fits in 32 bits (as C# does), and they convert to the integers that hold all their values on every machine.
+        if (to == vtype_t::arch_int_)
+            return al::in(from, vtype_t::int8_, vtype_t::uint8_, vtype_t::int16_, vtype_t::uint16_, vtype_t::int32_);
+
+        if (to == vtype_t::arch_uint_)
+            return al::in(from, vtype_t::uint8_, vtype_t::uint16_, vtype_t::uint32_);
+
+        if (from == vtype_t::arch_int_)
+            return to == vtype_t::int64_ || is_float_vtype(to);
+
+        if (from == vtype_t::arch_uint_)
+            return to == vtype_t::uint64_ || is_float_vtype(to);
+
         if (is_float_vtype(from))
             return is_float_vtype(to) && (int)to >= (int)from;
 
@@ -2688,7 +2706,7 @@ namespace X_ROOT_NS::modules::core {
     // Returns whether a vtype is a integer type.
     bool is_integer_vtype(vtype_t vtype) _NE
     {
-        return __between(vtype, vtype_t::int8_, vtype_t::uint64_);
+        return __between(vtype, vtype_t::int8_, vtype_t::uint64_) || vtype == vtype_t::arch_int_ || vtype == vtype_t::arch_uint_;
     }
 
     // Returns whether a vtype is a float type.
@@ -2700,20 +2718,21 @@ namespace X_ROOT_NS::modules::core {
     // Returns whether a vtype is a numberic.
     bool is_numberic_vtype(vtype_t vtype) _NE
     {
-        return __between(vtype, vtype_t::int8_, vtype_t::double_);
+        return __between(vtype, vtype_t::int8_, vtype_t::double_) || vtype == vtype_t::arch_int_ || vtype == vtype_t::arch_uint_;
     }
 
     // Returns whether a vtype is signed.
     bool is_signed_vtype(vtype_t vtype) _NE
     {
-        return is_float_vtype(vtype) ||
-            (is_integer_vtype(vtype) && (int)vtype % 2 == (int)vtype_t::int8_ % 2);
+        return is_float_vtype(vtype) || vtype == vtype_t::arch_int_ ||
+            (__between(vtype, vtype_t::int8_, vtype_t::uint64_) && (int)vtype % 2 == (int)vtype_t::int8_ % 2);
     }
 
     // Returns whether a vtype is unsigned.
     bool is_unsigned_vtype(vtype_t vtype) _NE
     {
-        return is_integer_vtype(vtype) && (int)vtype % 2 == (int)vtype_t::uint8_ % 2;
+        return vtype == vtype_t::arch_uint_ ||
+            (__between(vtype, vtype_t::int8_, vtype_t::uint64_) && (int)vtype % 2 == (int)vtype_t::uint8_ % 2);
     }
 
     // Returns default value of a vtype.
@@ -2744,6 +2763,11 @@ namespace X_ROOT_NS::modules::core {
 
             case vtype_t::uint64_:
                 return cvalue_t((uint64_t)0);
+
+            // The integers of the width of the machine: the value that is made is an Int32, converted when it is used.
+            case vtype_t::arch_int_:
+            case vtype_t::arch_uint_:
+                return cvalue_t((int32_t)0);
 
             case vtype_t::float_:
                 return cvalue_t((float)0);

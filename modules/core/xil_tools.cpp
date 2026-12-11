@@ -346,7 +346,7 @@ namespace X_ROOT_NS::modules::core {
                 xil_t * next = pool[k + 1];
 
                 // push constant (bool), jmp true / false
-                if (push->dtype() == xil_type_t::bool_ && command_of(next) == xil_command_t::jmp && __joined(pool, labels, k, 2))
+                if (push->dtype() == xil_type_t::int8 && command_of(next) == xil_command_t::jmp && __joined(pool, labels, k, 2))
                 {
                     jmp_xil_t * jmp = (jmp_xil_t *)next;
                     bool value = push->get_extra<uint8_t>() != 0;

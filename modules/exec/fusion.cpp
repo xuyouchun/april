@@ -215,7 +215,7 @@ namespace X_ROOT_NS::modules::exec {
             {
                 case xil_type_t::int8: case xil_type_t::uint8: case xil_type_t::int16: case xil_type_t::uint16:
                 case xil_type_t::int32: case xil_type_t::uint32: case xil_type_t::int64: case xil_type_t::uint64:
-                case xil_type_t::float_: case xil_type_t::double_: case xil_type_t::char_: case xil_type_t::bool_:
+                case xil_type_t::float_: case xil_type_t::double_: case xil_type_t::char_:
                 case xil_type_t::object: case xil_type_t::string:
                     return true;
 

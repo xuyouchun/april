@@ -159,7 +159,7 @@ namespace X_ROOT_NS::modules::compile {
                 break;
 
             case gtype_t::generic:
-                __Write(__is_generic_ptr(type)? xil_type_t::ptr : xil_type_t::object);  // TODO: struct?
+                __Write(__is_generic_ptr(type)? xil_type_t::arch_uint : xil_type_t::object);  // TODO: struct?
                 break;
 
             default:
@@ -226,13 +226,15 @@ namespace X_ROOT_NS::modules::compile {
                     __Case(float_, float_)
                     __Case(double_, double_)
 
-                    __Case(bool_, bool_)
+                    __Case(bool_, int8)
                     __Case(char_, char_)
                     
                     __Case(string_, string)
                     __Case(mobject_, object)
 
-                    __Case(ptr_, ptr)
+                    __Case(ptr_, arch_uint)
+                    __Case(arch_int_, arch_int)
+                    __Case(arch_uint_, arch_uint)
 
                     default:
                         X_UNEXPECTED();
@@ -248,7 +250,7 @@ namespace X_ROOT_NS::modules::compile {
                 break;
 
             case gtype_t::generic:
-                if (__is_generic_ptr(type)) { __Write(ptr) }
+                if (__is_generic_ptr(type)) { __Write(arch_uint) }
                 else { __Write(object) }     // TODO: struct
                 break;
 
@@ -314,13 +316,15 @@ namespace X_ROOT_NS::modules::compile {
                     __Case(float_, float_)
                     __Case(double_, double_)
 
-                    __Case(bool_, bool_)
+                    __Case(bool_, int8)
                     __Case(char_, char_)
 
                     __Case(string_, string)
                     __Case(mobject_, object)
 
-                    __Case(ptr_, ptr)
+                    __Case(ptr_, arch_uint)
+                    __Case(arch_int_, arch_int)
+                    __Case(arch_uint_, arch_uint)
 
                     default:
                         X_UNEXPECTED();
@@ -336,7 +340,7 @@ namespace X_ROOT_NS::modules::compile {
                 break;
 
             case gtype_t::generic:
-                if (__is_generic_ptr(type)) { __Write(ptr) }
+                if (__is_generic_ptr(type)) { __Write(arch_uint) }
                 else { __Write(object) }     // TODO: struct
                 break;
 
@@ -513,7 +517,10 @@ namespace X_ROOT_NS::modules::compile {
             }
             else
             {
-                __compile_expression(ctx, pool, expression, type);
+                // return Value; (a T) from a method that returns Object: the object that the value is.
+                expression_compile_context_t cctx(ctx);
+                if (!compile_generic_as_object(cctx, pool, expression, type))
+                    __compile_expression(ctx, pool, expression, type);
             }
         }
 

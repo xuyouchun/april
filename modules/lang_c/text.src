@@ -27,6 +27,12 @@ $+type_name: !:$c_pointer_type_name ;
 
 $c_pointer_type_name: $type_name \* ;
 
+# The integers of the width of the machine: nint, nuint are System.NInt, System.NUInt (contextual words: names everywhere else). They are type names, so
+# nint* is a pointer to one and (nuint)x is a cast.
+$+type_name: $c_arch_type_name ;
+
+$c_arch_type_name: nint | nuint ;
+
 # The size of a type: sizeof(T), sizeof(int*). It is NativeMemory.SizeOf<T>().
 $c_sizeof: sizeof \( $type_name \) ;
 

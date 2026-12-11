@@ -146,6 +146,10 @@ namespace X_ROOT_NS::modules::rtlib {
                 case vtype_t::bool_:    return kind_t::boolean;
                 case vtype_t::char_:    return kind_t::character;
                 case vtype_t::ptr_:     return kind_t::pointer;
+
+                // The integers of the width of the machine (NInt, NUInt): the integer of the pointer of the machine that runs the program.
+                case vtype_t::arch_int_:    return sizeof(void *) == 8? kind_t::int64 : kind_t::int32;
+                case vtype_t::arch_uint_:   return sizeof(void *) == 8? kind_t::uint64 : kind_t::uint32;
                 case vtype_t::string_:  return kind_t::string;
                 default:                return kind_t::unsupported;
             }

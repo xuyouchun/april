@@ -70,6 +70,21 @@ public partial struct UInt64 : IComparable<UInt64>, IEquatable<UInt64>, IEqualit
 
 ////////// ////////// ////////// ////////// //////////
 
+// An integer of the width of the machine that runs the program (32 or 64 bits), the width is known when the program runs.
+[Internal]
+public partial struct NInt : IComparable<NInt>, IEquatable<NInt>, IEquality, IStringable, IFormattable, Numerics.IBinaryInteger<NInt>, IMinMaxValue<NInt>, Numerics.ISignedNumber<NInt>
+{
+};
+
+////////// ////////// ////////// ////////// //////////
+
+[Internal]
+public partial struct NUInt : IComparable<NUInt>, IEquatable<NUInt>, IEquality, IStringable, IFormattable, Numerics.IBinaryInteger<NUInt>, IMinMaxValue<NUInt>, Numerics.IUnsignedNumber<NUInt>
+{
+};
+
+////////// ////////// ////////// ////////// //////////
+
 [Internal]
 public partial class String : IComparable<String>, IEquatable<String>, IEquality, IStringable, Numerics.IComparisonOperators<String, String, Boolean>
 {

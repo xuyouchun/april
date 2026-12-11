@@ -43,6 +43,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
         
         // keywords: n...
         __K(namespace)   __K(new)     __K(not)    __K(null)
+        __K(nint)        __K(nuint)
         
         // keywords: o...
         __K(object)      __K(operator) __K(out)     __K(override)

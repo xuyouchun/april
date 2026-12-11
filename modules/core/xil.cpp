@@ -210,15 +210,15 @@ namespace X_ROOT_NS::modules::core {
 
         X_C(double_,        _T("double"))
 
-        X_C(bool_,          _T("bool"))
-
         X_C(char_,          _T("char"))
 
         X_C(string,         _T("string"))
 
         X_C(object,         _T("object"))
 
-        X_C(ptr,            _T("ptr"))
+        X_C(arch_int,       _T("arch_int"))
+
+        X_C(arch_uint,      _T("arch_uint"))
 
     X_ENUM_INFO_END
 
@@ -258,16 +258,22 @@ namespace X_ROOT_NS::modules::core {
                 return xil_type_t::double_;
 
             case vtype_t::bool_:
-                return xil_type_t::bool_;
+                return xil_type_t::int8;
 
             case vtype_t::char_:
                 return xil_type_t::char_;
+
+            case vtype_t::arch_int_:
+                return xil_type_t::arch_int;
+
+            case vtype_t::arch_uint_:
+                return xil_type_t::arch_uint;
 
             case vtype_t::mobject_:
                 return xil_type_t::object;
 
             case vtype_t::ptr_:
-                return xil_type_t::ptr;
+                return xil_type_t::arch_uint;
 
             case vtype_t::string_:
                 return xil_type_t::string;
@@ -564,9 +570,6 @@ namespace X_ROOT_NS::modules::core {
 
             case xil_type_t::double_:
                 return __ToStr(double);
-
-            case xil_type_t::bool_:
-                return __ToStr(bool);
 
             case xil_type_t::char_:
                 return __ToStr(rt_char_t);

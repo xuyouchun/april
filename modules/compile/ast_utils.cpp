@@ -719,7 +719,6 @@ namespace X_ROOT_NS::modules::compile {
             if (type == nullptr)
                 throw _E(ascertain_type_error_t::type_def_unsolved);
 
-            fprintf(stderr, "DBGX typedef %d tn=%p names=%d units=%d\n", (int)type_def->params->size(), (void *)type_def->type_name, type_def->type_name? (int)type_def->type_name->item_names.size() : -1, (int)__type_name->units.size());
             // The names of the items of a tuple that the typedef names, and those in its generic arguments.
             if (type_def->type_name != nullptr
                     && !__type_name->units.empty() && __type_name->units[__type_name->units.size() - 1] == unit)

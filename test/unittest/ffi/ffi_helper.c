@@ -68,3 +68,16 @@ EXPORT const char * ffi_greeting(const char * name)
     strncat(__text, name == NULL? "nobody" : name, 40);
     return __text;
 }
+
+/* The integers of the width of the pointer: NInt, NUInt. */
+EXPORT intptr_t ffi_nint_add(intptr_t a, intptr_t b) { return a + b; }
+
+EXPORT uintptr_t ffi_nuint_shift(uintptr_t a, int32_t n) { return a << n; }
+
+EXPORT void ffi_nint_out(intptr_t * result, uintptr_t * unsigned_result)
+{
+    *result = -(intptr_t)sizeof(intptr_t);
+    *unsigned_result = (uintptr_t)sizeof(uintptr_t) * 3;
+}
+
+EXPORT intptr_t ffi_nint_size(void) { return (intptr_t)sizeof(intptr_t); }

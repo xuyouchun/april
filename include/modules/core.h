@@ -74,6 +74,8 @@ namespace X_ROOT_NS::modules::core {
     #define CoreType_UInt32       _T("UInt32")
     #define CoreType_Int64        _T("Int64")
     #define CoreType_UInt64       _T("UInt64")
+    #define CoreType_NInt         _T("NInt")
+    #define CoreType_NUInt        _T("NUInt")
     #define CoreType_Boolean      _T("Boolean")
     #define CoreType_Char         _T("Char")
     #define CoreType_String       _T("String")
@@ -705,6 +707,11 @@ namespace X_ROOT_NS::modules::core {
 
         __TTypeItem(char_),
 
+        // The integers of the width of the machine that runs the program (NInt, NUInt): 32 or 64 bits, it is not known when the code is compiled.
+        arch_int_,
+
+        arch_uint_,
+
         ptr_,
 
         string_,
@@ -728,19 +735,19 @@ namespace X_ROOT_NS::modules::core {
     // Returns whether it's a signed int value.
     X_INLINE bool is_signed_integer(vtype_t vtype) _NE
     {
-        return al::in(vtype, vtype_t::int8_, vtype_t::int16_, vtype_t::int32_, vtype_t::int64_);
+        return al::in(vtype, vtype_t::int8_, vtype_t::int16_, vtype_t::int32_, vtype_t::int64_, vtype_t::arch_int_);
     }
 
     // Returns whether it's a unsigned int value.
     X_INLINE bool is_unsigned_integer(vtype_t vtype) _NE
     {
-        return al::in(vtype, vtype_t::uint8_, vtype_t::uint16_, vtype_t::uint32_, vtype_t::uint64_);
+        return al::in(vtype, vtype_t::uint8_, vtype_t::uint16_, vtype_t::uint32_, vtype_t::uint64_, vtype_t::arch_uint_);
     }
 
     // Returns whether it's a int (signed or unsigned) value.
     X_INLINE bool is_integer(vtype_t vtype) _NE
     {
-        return vtype >= vtype_t::int8_ && vtype <= vtype_t::uint64_;
+        return (vtype >= vtype_t::int8_ && vtype <= vtype_t::uint64_) || vtype == vtype_t::arch_int_ || vtype == vtype_t::arch_uint_;
     }
 
     // Returns whether it's a float value. (float or double)
@@ -2257,6 +2264,9 @@ namespace X_ROOT_NS::modules::core {
             case vtype_t::double_:
                 return 8;
 
+            // The integers of the width of the machine.
+            case vtype_t::arch_int_:
+            case vtype_t::arch_uint_:
             case vtype_t::ptr_:
             case vtype_t::mobject_:
             case vtype_t::string_:

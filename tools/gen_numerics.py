@@ -464,12 +464,404 @@ def update_types_file():
     open(path, 'w', encoding='utf-8', newline='').write(text)
 
 
+# The integers of the width of the machine that runs the program (NInt, NUInt): the width (32 or 64 bits) is known when the
+# program runs, so the limits and the bits are computed from sizeof(T) and the bit methods work on a UInt64 that holds the
+# value zero-extended.
+ARCH_TYPES = [('NInt', True), ('NUInt', False)]
+
+ARCH_TEMPLATE = r'''
+    // The bits of the type: 32 or 64, known when the program runs.
+    private static Int32 __Bits => (Int32)Runtime.NativeMemory.SizeOf<@T@>() * 8;
+
+    public static @T@ operator +(@T@ left, @T@ right) => (@T@)(left + right);
+
+    public static @T@ operator -(@T@ left, @T@ right) => (@T@)(left - right);
+
+    public static @T@ operator *(@T@ left, @T@ right) => (@T@)(left * right);
+
+    public static @T@ operator /(@T@ left, @T@ right) => (@T@)(left / right);
+
+    public static @T@ operator %(@T@ left, @T@ right) => (@T@)(left % right);
+
+    public static @T@ operator +(@T@ value) => value;
+
+    public static @T@ operator -(@T@ value) => @NEG@;
+
+    public static @T@ operator ++(@T@ value) => (@T@)(value + (@T@)1);
+
+    public static @T@ operator --(@T@ value) => (@T@)(value - (@T@)1);
+
+    public static @T@ operator &(@T@ left, @T@ right) => (@T@)(left & right);
+
+    public static @T@ operator |(@T@ left, @T@ right) => (@T@)(left | right);
+
+    public static @T@ operator ^(@T@ left, @T@ right) => (@T@)(left ^ right);
+
+    public static @T@ operator ~(@T@ value) => (@T@)(~value);
+
+    public static @T@ operator <<(@T@ value, Int32 shiftAmount) => (@T@)(value << (shiftAmount & (__Bits - 1)));
+
+    public static @T@ operator >>(@T@ value, Int32 shiftAmount) => (@T@)(value >> (shiftAmount & (__Bits - 1)));
+
+    public static Boolean operator ==(@T@ left, @T@ right) => left == right;
+
+    public static Boolean operator !=(@T@ left, @T@ right) => left != right;
+
+    public static Boolean operator <(@T@ left, @T@ right) => left < right;
+
+    public static Boolean operator >(@T@ left, @T@ right) => left > right;
+
+    public static Boolean operator <=(@T@ left, @T@ right) => left <= right;
+
+    public static Boolean operator >=(@T@ left, @T@ right) => left >= right;
+
+    public static @T@ operator checked +(@T@ left, @T@ right) => checked((@T@)(left + right));
+
+    public static @T@ operator checked -(@T@ left, @T@ right) => checked((@T@)(left - right));
+
+    public static @T@ operator checked *(@T@ left, @T@ right) => checked((@T@)(left * right));
+
+    public static @T@ operator checked /(@T@ left, @T@ right) => checked((@T@)(left / right));
+
+    public static @T@ operator checked -(@T@ value) => checked((@T@)(@CNEG@));
+
+    public static @T@ operator checked ++(@T@ value) => checked((@T@)(value + (@T@)1));
+
+    public static @T@ operator checked --(@T@ value) => checked((@T@)(value - (@T@)1));
+
+    public static @T@ MinValue => @MIN@;
+
+    public static @T@ MaxValue => @MAX@;
+
+    public static @T@ Zero => (@T@)0;
+
+    public static @T@ One => (@T@)1;
+
+    public static Int32 Radix => 2;
+
+    public static @T@ AdditiveIdentity => (@T@)0;
+
+    public static @T@ MultiplicativeIdentity => (@T@)1;
+
+    public static @T@ AllBitsSet => @ALL@;
+@SIGNED_ONLY@
+    public static Boolean IsCanonical(@T@ value) => true;
+
+    public static Boolean IsComplexNumber(@T@ value) => false;
+
+    public static Boolean IsEvenInteger(@T@ value) => (value & (@T@)1) == (@T@)0;
+
+    public static Boolean IsFinite(@T@ value) => true;
+
+    public static Boolean IsImaginaryNumber(@T@ value) => false;
+
+    public static Boolean IsInfinity(@T@ value) => false;
+
+    public static Boolean IsInteger(@T@ value) => true;
+
+    public static Boolean IsNaN(@T@ value) => false;
+
+    public static Boolean IsNegative(@T@ value) => @ISNEG@;
+
+    public static Boolean IsNegativeInfinity(@T@ value) => false;
+
+    public static Boolean IsNormal(@T@ value) => value != (@T@)0;
+
+    public static Boolean IsOddInteger(@T@ value) => (value & (@T@)1) != (@T@)0;
+
+    public static Boolean IsPositive(@T@ value) => @ISPOS@;
+
+    public static Boolean IsPositiveInfinity(@T@ value) => false;
+
+    public static Boolean IsRealNumber(@T@ value) => true;
+
+    public static Boolean IsSubnormal(@T@ value) => false;
+
+    public static Boolean IsZero(@T@ value) => value == (@T@)0;
+@MAGNITUDE@
+    public static Boolean IsPow2(@T@ value) => @POW2@value != (@T@)0 && (value & (value - (@T@)1)) == (@T@)0;
+@LOG2@
+    public static Tuple<@T@, @T@> DivRem(@T@ left, @T@ right) =>
+        new Tuple<@T@, @T@>((@T@)(left / right), (@T@)(left % right));
+
+    public static @T@ LeadingZeroCount(@T@ value)
+    {
+        UInt64 bits = @UBITS@;
+        Int32 count = 0;
+
+        for (Int32 bit = __Bits - 1; bit >= 0; bit--)
+        {
+            if ((UInt64)((UInt64)(bits >> bit) & (UInt64)1) != (UInt64)0)
+                break;
+
+            count++;
+        }
+
+        return (@T@)count;
+    }
+
+    public static @T@ PopCount(@T@ value)
+    {
+        UInt64 bits = @UBITS@;
+        Int32 count = 0;
+
+        while (bits != (UInt64)0)
+        {
+            bits = (UInt64)(bits & (UInt64)(bits - (UInt64)1));
+            count++;
+        }
+
+        return (@T@)count;
+    }
+
+    public static @T@ TrailingZeroCount(@T@ value)
+    {
+        UInt64 bits = @UBITS@;
+        if (bits == (UInt64)0)
+            return (@T@)__Bits;
+
+        Int32 count = 0;
+        while ((UInt64)((UInt64)(bits >> count) & (UInt64)1) == (UInt64)0)
+            count++;
+
+        return (@T@)count;
+    }
+
+    public static @T@ RotateLeft(@T@ value, Int32 rotateAmount)
+    {
+        Int32 n = rotateAmount & (__Bits - 1);
+        if (n == 0)
+            return value;
+
+        UInt64 bits = @UBITS@;
+        UInt64 mask = __Bits == 64? (UInt64)18446744073709551615 : (UInt64)4294967295;
+        UInt64 rotated = (UInt64)(((UInt64)(bits << n) | (UInt64)(bits >> (__Bits - n))) & mask);
+
+        return @FROMBITS@;
+    }
+
+    public static @T@ RotateRight(@T@ value, Int32 rotateAmount)
+    {
+        Int32 n = rotateAmount & (__Bits - 1);
+        if (n == 0)
+            return value;
+
+        UInt64 bits = @UBITS@;
+        UInt64 mask = __Bits == 64? (UInt64)18446744073709551615 : (UInt64)4294967295;
+        UInt64 rotated = (UInt64)(((UInt64)(bits >> n) | (UInt64)(bits << (__Bits - n))) & mask);
+
+        return @FROMBITS@;
+    }
+
+    public Int32 GetByteCount() => __Bits / 8;
+@SHORTEST@
+@CONVERT@'''
+
+
+def arch_members(name, signed):
+    T = name
+    s = ARCH_TEMPLATE
+
+    if signed:
+        neg = '(NInt)(-value)'
+        cneg = '-value'
+        mn = '__Bits == 64? (NInt)(-9223372036854775807 - 1) : (NInt)(-2147483647 - 1)'
+        mx = '__Bits == 64? (NInt)9223372036854775807 : (NInt)2147483647'
+        al = '(NInt)(-1)'
+        signed_only = '''
+    public static NInt NegativeOne => (NInt)(-1);
+
+    public static NInt Abs(NInt value)
+    {
+        if (value < (NInt)0)
+        {
+            NInt result = (NInt)(-value);
+            if (result < (NInt)0)
+                throw new OverflowException();
+
+            return result;
+        }
+
+        return value;
+    }
+'''
+        isneg, ispos = 'value < (NInt)0', 'value >= (NInt)0'
+        magnitude = '''
+    public static NInt MaxMagnitude(NInt x, NInt y)
+    {
+        NInt ax = x, ay = y;
+
+        if (x < (NInt)0)
+        {
+            ax = (NInt)(-x);
+            if (ax < (NInt)0)
+                return x;
+        }
+
+        if (y < (NInt)0)
+        {
+            ay = (NInt)(-y);
+            if (ay < (NInt)0)
+                return y;
+        }
+
+        if (ax > ay)
+            return x;
+
+        if (ax == ay)
+            return x < (NInt)0? y : x;
+
+        return y;
+    }
+
+    public static NInt MaxMagnitudeNumber(NInt x, NInt y) => MaxMagnitude(x, y);
+
+    public static NInt MinMagnitude(NInt x, NInt y)
+    {
+        NInt ax = x, ay = y;
+
+        if (x < (NInt)0)
+        {
+            ax = (NInt)(-x);
+            if (ax < (NInt)0)
+                return y;
+        }
+
+        if (y < (NInt)0)
+        {
+            ay = (NInt)(-y);
+            if (ay < (NInt)0)
+                return x;
+        }
+
+        if (ax < ay)
+            return x;
+
+        if (ax == ay)
+            return x < (NInt)0? x : y;
+
+        return y;
+    }
+
+    public static NInt MinMagnitudeNumber(NInt x, NInt y) => MinMagnitude(x, y);
+
+    public static Int32 Sign(NInt value) => value < (NInt)0? -1 : (value > (NInt)0? 1 : 0);
+'''
+        pow2 = 'value > (NInt)0 && '
+        log2 = '''
+    public static NInt Log2(NInt value)
+    {
+        if (value < (NInt)0)
+            throw new OverflowException();
+
+        return (NInt)(__Bits - 1 - (Int32)LeadingZeroCount((NInt)(value | (NInt)1)));
+    }
+'''
+        ubits = '(UInt64)(NUInt)value'
+        frombits = '(NInt)(Int64)rotated'
+        shortest = '''
+    public Int32 GetShortestBitLength()
+    {
+        NInt value = this;
+
+        if (value >= (NInt)0)
+            return __Bits - (Int32)LeadingZeroCount(value);
+
+        return __Bits + 1 - (Int32)LeadingZeroCount((NInt)(~value));
+    }
+'''
+        cast = '(NInt)(Int64)bits'
+    else:
+        neg = '(NUInt)(~value + (NUInt)1)'
+        cneg = '(NUInt)0 - value'
+        mn = '(NUInt)0'
+        mx = '__Bits == 64? (NUInt)18446744073709551615 : (NUInt)4294967295'
+        al = '__Bits == 64? (NUInt)18446744073709551615 : (NUInt)4294967295'
+        signed_only = '''
+    public static NUInt Abs(NUInt value) => value;
+'''
+        isneg, ispos = 'false', 'true'
+        magnitude = '''
+    public static NUInt MaxMagnitude(NUInt x, NUInt y) => x > y? x : y;
+
+    public static NUInt MaxMagnitudeNumber(NUInt x, NUInt y) => x > y? x : y;
+
+    public static NUInt MinMagnitude(NUInt x, NUInt y) => x < y? x : y;
+
+    public static NUInt MinMagnitudeNumber(NUInt x, NUInt y) => x < y? x : y;
+
+    public static Int32 Sign(NUInt value) => value == (NUInt)0? 0 : 1;
+'''
+        pow2 = ''
+        log2 = '''
+    public static NUInt Log2(NUInt value) => (NUInt)(__Bits - 1 - (Int32)LeadingZeroCount((NUInt)(value | (NUInt)1)));
+'''
+        ubits = '(UInt64)value'
+        frombits = '(NUInt)rotated'
+        shortest = '''
+    public Int32 GetShortestBitLength() => __Bits - (Int32)LeadingZeroCount(this);
+'''
+        cast = '(NUInt)bits'
+
+    convert = []
+    for mode in ('Checked', 'Saturating', 'Truncating'):
+        if mode == 'Checked':
+            body = '''        if (!Numerics.IntegerConversions.Fits(negative, magnitude, __Bits, @SIGNED@))
+            throw new OverflowException();
+
+        UInt64 bits = Numerics.IntegerConversions.Truncate(negative, magnitude);'''
+        elif mode == 'Saturating':
+            body = '''        UInt64 bits = Numerics.IntegerConversions.Saturate(negative, magnitude, __Bits, @SIGNED@);'''
+        else:
+            body = '''        UInt64 bits = Numerics.IntegerConversions.Truncate(negative, magnitude);'''
+
+        body = body.replace('@SIGNED@', 'true' if signed else 'false')
+        convert.append(('''
+    public static Boolean TryConvertFrom@MODE@<TOther>(TOther value, out @T@ result)
+        where TOther : Numerics.INumberBase<TOther>
+    {
+        Boolean negative;
+        UInt64 magnitude;
+
+        if (!Numerics.IntegerConversions.TryRead(value, out negative, out magnitude))
+        {
+            result = (@T@)0;
+            return false;
+        }
+
+''' + body + '''
+
+        result = @CAST@;
+        return true;
+    }
+
+    public static Boolean TryConvertTo@MODE@<TTarget>(@T@ value, out TTarget result)
+        where TTarget : Numerics.INumberBase<TTarget> => TTarget.TryConvertFrom@MODE@<@T@>(value, out result);''')
+                       .replace('@MODE@', mode).replace('@CAST@', cast))
+
+    for key, value in (('@NEG@', neg), ('@CNEG@', cneg), ('@MIN@', mn), ('@MAX@', mx), ('@ALL@', al),
+                       ('@SIGNED_ONLY@', signed_only), ('@ISNEG@', isneg), ('@ISPOS@', ispos),
+                       ('@MAGNITUDE@', magnitude), ('@POW2@', pow2), ('@LOG2@', log2), ('@UBITS@', ubits),
+                       ('@FROMBITS@', frombits), ('@SHORTEST@', shortest), ('@CONVERT@', '\n'.join(convert))):
+        s = s.replace(key, value)
+
+    return s.replace('@T@', T).strip('\n')
+
+
+def arch_make(name, signed):
+    # The same signature as the other makers: (name, bits, signed, ...).
+    return arch_members(name, signed)
+
+
 if __name__ == '__main__':
     for spec in TYPES:
         update_type_file(spec)
 
     for spec in FLOAT_TYPES:
         update_type_file(spec, float_members)
+
+    for spec in ARCH_TYPES:
+        update_type_file(spec, arch_make)
 
     update_types_file()
     print('done')
