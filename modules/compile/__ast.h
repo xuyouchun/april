@@ -534,6 +534,9 @@ namespace X_ROOT_NS::modules::compile {
         // The condition on the values of the generic params (where N > 5 and N < 3) is not satisfied by any values.
         generic_value_constraint_unsatisfiable = 4012,
 
+        // A member or a type that is marked [Obsolete] is used.
+        obsolete_used = 4013,
+
         __error__           = 7000,
 
         // ---- AP0100 - AP0199: malformed code (names, missing parts, things that are not allowed there).
@@ -993,6 +996,15 @@ namespace X_ROOT_NS::modules::compile {
         // Delegate<Int32 ret, Int32 a, Int32 b = 2>: the names and the default values of the params of a delegate type.
         delegate_type_default_error = 3238,
         delegate_argument_name_error = 3239,
+
+        // An attribute is put on something that its AttributeUsage does not allow.
+        attribute_target_invalid = 3240,
+
+        // An attribute that does not allow multiple is put twice on the same thing.
+        attribute_duplicated = 3241,
+
+        // A member or a type that is marked [Obsolete(message, true)] is used.
+        obsolete_error = 3242,
 
         // ---- AP3300 - AP3399: assemblies.
 
@@ -3111,9 +3123,15 @@ namespace X_ROOT_NS::modules::compile {
         // Walks this node.
         virtual bool on_walk(ast_walk_context_t & context, int step, void * tag) override;
 
+        // True for [assembly: X]: the attribute is the one of the assembly (it has no owner object).
+        bool assembly_target = false;
+
     private:
         // Returns compile time attribute.
         attribute_t * __get_compile_time_attribute();
+
+        // Checks the attribute against the AttributeUsage of its class: where it is put, and that it is not repeated.
+        void __check_attribute_usage(ast_walk_context_t & context, type_t * attribute_type);
 
         // Analyze attribute constructor.
         bool __analyze_attribute_constructor();
@@ -3387,6 +3405,9 @@ namespace X_ROOT_NS::modules::compile {
     private:
         // 1..^k: the operator ^ after a range that has no end is the position that the end of the range is counted from.
         void __join_range_ends();
+
+        // Warns of the members that the expression uses and that are marked [Obsolete] (an error when it says so).
+        void __check_obsolete(expression_t * exp);
 
         __es_t __es;
         expression_t * __expression = nullptr;

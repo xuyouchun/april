@@ -151,7 +151,7 @@ public class JsonSerializerOptions
 ////////// ////////// ////////// ////////// //////////
 
 // The name that a property has in the JSON.
-[AttributeUsage]
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
 public class JsonPropertyNameAttribute : Attribute
 {
     public JsonPropertyNameAttribute(String name)
@@ -163,7 +163,7 @@ public class JsonPropertyNameAttribute : Attribute
 }
 
 // The property is not written and not read.
-[AttributeUsage]
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
 public class JsonIgnoreAttribute : Attribute
 {
     public JsonIgnoreAttribute() { }
@@ -172,14 +172,14 @@ public class JsonIgnoreAttribute : Attribute
 }
 
 // A field or a property that is not public is a property of the JSON.
-[AttributeUsage]
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
 public class JsonIncludeAttribute : Attribute
 {
     public JsonIncludeAttribute() { }
 }
 
 // The place of a property among the others (the smaller first, the default is 0).
-[AttributeUsage]
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
 public class JsonPropertyOrderAttribute : Attribute
 {
     public JsonPropertyOrderAttribute(Int32 order)
@@ -191,7 +191,7 @@ public class JsonPropertyOrderAttribute : Attribute
 }
 
 // The converter of a type or of a property: the type of a class that derives from JsonConverter, that has a constructor without params.
-[AttributeUsage]
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Enum | AttributeTargets.Interface | AttributeTargets.Property | AttributeTargets.Field)]
 public class JsonConverterAttribute : Attribute
 {
     public JsonConverterAttribute(Type converterType)

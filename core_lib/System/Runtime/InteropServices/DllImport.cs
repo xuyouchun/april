@@ -27,7 +27,7 @@ public enum CharSet
 
 ////////// ////////// ////////// ////////// //////////
 
-[AttributeUsage]
+[AttributeUsage(AttributeTargets.Method)]
 public class DllImportAttribute : Attribute
 {
     // The name of the library: a path, or a name that is searched ("openblas", "libm.so.6"); the extension of the system is added when there is none.

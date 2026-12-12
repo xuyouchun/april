@@ -25,7 +25,7 @@ namespace Compiler.Languages;
 ////////// ////////// ////////// ////////// //////////
 
 // Marks a class that is a language: <%name ... %> blocks are given to it.
-[AttributeUsage]
+[AttributeUsage(AttributeTargets.Class)]
 public class LanguageAttribute : Attribute
 {
     // The name: one word of lowercase letters (it can be empty: the language has its full name, and its aliases).
@@ -48,7 +48,7 @@ public class LanguageAttribute : Attribute
 
 // Marks an assembly that has a language, with its class. The compiler writes it for every class that has LanguageAttribute: it is quick to know
 // that an assembly has languages, and which ones, without looking at all its types (a program cannot list them).
-[AttributeUsage]
+[AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
 public class LanguageClassAttribute : Attribute
 {
     // The class.

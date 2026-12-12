@@ -233,6 +233,7 @@ namespace X_ROOT_NS::modules::lang_cs {
     bool _assembly_group_item_ast_node_t::on_walk(ast_walk_context_t & context, int step,
                                                                                  void * tag)
     {
+        this->assembly_target = true;
         return __super_t::on_walk(context, step, tag);
     }
 
@@ -264,6 +265,19 @@ namespace X_ROOT_NS::modules::lang_cs {
         if (type_name != nullptr)
         {
             e_t e;
+
+            // The arguments of a generic attribute ([Range<Int32>(1, 5)]) are known first: this node is confirmed before them.
+            for (name_unit_t * unit : type_name->units)
+            {
+                if (unit == nullptr || unit->args == nullptr)
+                    continue;
+
+                for (generic_arg_t * arg : *unit->args)
+                {
+                    if (arg != nullptr && arg->type_name != nullptr)
+                        arg->type_name->resolve(context);
+                }
+            }
 
             if (!__try_resolve_with_postfix(context, type_name) &&
                 (e = __ascertain_type(context, type_name)) != e_t::__default__)

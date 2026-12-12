@@ -295,11 +295,13 @@ namespace X_ROOT_NS::modules::core {
             type_t * attr_type = to_type(attr->type_name);
             __CheckEmptyV(attr, attr_type, "attribute", "type");
 
-            if (attr_type->this_gtype() != gtype_t::general ||
-                    ((general_type_t *)attr_type)->is_generic())
+            // The type of an attribute is a class, or a generic class with its arguments (a generic attribute: [Range<Int32>(1, 5)]).
+            gtype_t gtype = attr_type->this_gtype();
+            if ((gtype != gtype_t::general && gtype != gtype_t::generic)
+                    || (gtype == gtype_t::general && ((general_type_t *)attr_type)->is_generic()))
             {
                 throw _ED(__e_t::unexpected_attribute_type,
-                        _T("generic, array type is not supported"));
+                        _T("array type, or a generic type that has no arguments, is not supported"));
             }
 
             __CheckEmpty(attr, constructor, "attribute", "constructor");
@@ -1039,6 +1041,21 @@ namespace X_ROOT_NS::modules::core {
             });
         }
 
+        // The type of a param or of a member of a generic attribute (Range<Int32>): the generic params of the attribute (T) are its arguments (Int32).
+        static type_t * __attribute_member_type(type_t * attribute_type, type_t * type)
+        {
+            if (type != nullptr && type->this_gtype() == gtype_t::generic_param && attribute_type->this_gtype() == gtype_t::generic)
+            {
+                generic_type_t * generic_type = (generic_type_t *)attribute_type;
+                size_t index = ((generic_param_t *)type)->index;
+
+                if (index < generic_type->argument_count())
+                    return generic_type->type_at(index);
+            }
+
+            return type;
+        }
+
         // Commits attribute arguments.
         ref_t __commit_attribute_arguments(arguments_t * arguments, method_t * method,
                                                                     type_t * attribute_type)
@@ -1089,7 +1106,7 @@ namespace X_ROOT_NS::modules::core {
                     }
 
                     __CheckEmptyV(arg, member_type, "attribute argument", "member type");
-                    __enque_assign(__tidx_t::attribute_argument, mt_arg, arg, member_type);
+                    __enque_assign(__tidx_t::attribute_argument, mt_arg, arg, __attribute_member_type(attribute_type, member_type));
                     return;
                 }
 
@@ -1099,7 +1116,7 @@ namespace X_ROOT_NS::modules::core {
                 type_t * param_type = param->get_type();
                 __CheckEmptyV(method, param_type, "method", "param_type");
 
-                __enque_assign(__tidx_t::attribute_argument, mt_arg, arg, param_type);
+                __enque_assign(__tidx_t::attribute_argument, mt_arg, arg, __attribute_member_type(attribute_type, param_type));
             });
         }
 

@@ -34,7 +34,7 @@ public enum LayoutKind
 ////////// ////////// ////////// ////////// //////////
 
 // The layout of a struct.
-[AttributeUsage]
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct)]
 public class StructLayoutAttribute : Attribute
 {
     // The kind of the layout.
@@ -52,7 +52,7 @@ public class StructLayoutAttribute : Attribute
 ////////// ////////// ////////// ////////// //////////
 
 // The offset of a field of a struct that has the layout Explicit.
-[AttributeUsage]
+[AttributeUsage(AttributeTargets.Field)]
 public class FieldOffsetAttribute : Attribute
 {
     public Int32 Value;

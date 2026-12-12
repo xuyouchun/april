@@ -126,6 +126,13 @@ namespace X_ROOT_NS::modules::compile {
     // The same for the arguments of a call: each one that is converted to the type of its param.
     void convert_arguments(arguments_t * arguments, method_base_t * method);
 
+    // Whether the call is left out: the method has [Conditional("X")] and X is not defined for the file of the call.
+    bool call_is_conditional_omitted(expression_t * call, method_base_t * method);
+
+    // Whether a param of the method has a caller attribute (CallerMemberName, CallerFilePath, CallerLineNumber): the call needs
+    // the arguments (that can be empty) to fill them.
+    bool method_has_caller_params(method_base_t * method);
+
     // Converts the arguments of a call to the types of the params; a tuple literal is made for the
     // type of the param.
     void convert_arguments(ast_context_t & cctx, ast_walk_context_t & wctx,

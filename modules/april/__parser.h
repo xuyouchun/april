@@ -125,6 +125,9 @@ namespace X_ROOT_NS::modules::april {
         // <nullable>enable</nullable>: the null states of the references are analyzed.
         bool nullable = false;
 
+        // <defines><define>DEBUG</define></defines>: the symbols that are defined for the files of the project.
+        std::vector<string_t> defines;
+
         X_TO_STRING_IMPL(_T("project_config_t"))
 
     protected:

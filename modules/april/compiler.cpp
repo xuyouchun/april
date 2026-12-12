@@ -521,6 +521,8 @@ namespace X_ROOT_NS::modules::april {
         hasher.add(string_convert<char_t, char>(__options.execute_assembly));
         hasher.add((uint64_t)__options.native_no_pie);
         hasher.add((uint64_t)__options.nullable);
+        for (const string_t & define : __options.defines)
+            hasher.add(define.c_str(), define.size() * sizeof(char_t));
         hasher.add(string_convert<char_t, char>(__options.native_clang));
         hasher.add(string_convert<char_t, char>(__options.native_libs));
 
@@ -1980,6 +1982,19 @@ namespace X_ROOT_NS::modules::april {
             core::enable_nullable_by_default(static_cast<const code_file_t *>(file));
     }
 
+    // Defines the symbols of the project and of the option -D for the files of the project.
+    void april_xcompiler_t::__define_symbols(project_t * project, const std::vector<string_t> & project_defines)
+    {
+        if (project_defines.empty() && __options.defines.empty())
+            return;
+
+        for (file_t * file : project->files())
+        {
+            core::define_symbols(static_cast<const code_file_t *>(file), project_defines);
+            core::define_symbols(static_cast<const code_file_t *>(file), __options.defines);
+        }
+    }
+
     // Compile solutions.
     bool april_xcompiler_t::__compile_solutions()
     {
@@ -2078,6 +2093,7 @@ namespace X_ROOT_NS::modules::april {
             compiler.commit_project();
             __add_resources(project, project_config);
             __enable_nullable(project, project_config->nullable);
+            __define_symbols(project, project_config->defines);
             cas.push_back(__record_project(project));
         }
 
@@ -2143,6 +2159,7 @@ namespace X_ROOT_NS::modules::april {
         compiler.commit_project();
         __add_resources(project, project_config);
         __enable_nullable(project, project_config->nullable);
+        __define_symbols(project, project_config->defines);
         return __record_project(project);
     }
 
@@ -2200,6 +2217,7 @@ namespace X_ROOT_NS::modules::april {
 
         compiler.commit_project();
         __enable_nullable(project, false);
+        __define_symbols(project, std::vector<string_t>());
         __project_cassembly_t * ca = __record_project(project);
 
         bool r;

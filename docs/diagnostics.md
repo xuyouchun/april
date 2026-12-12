@@ -219,6 +219,9 @@ the others are errors.
 | AP3237 | error | `ref_struct_field_not_ref_struct` | the field "%1%" is of the ref struct "%2%": only a ref struct has a field of such a type |
 | AP3238 | error | `delegate_type_default_error` | %1% |
 | AP3239 | error | `delegate_argument_name_error` | %1% |
+| AP3240 | error | `attribute_target_invalid` | attribute "%1%" is not valid on %2%: it is valid on %3% |
+| AP3241 | error | `attribute_duplicated` | attribute "%1%" is put more than once on %2%: its AttributeUsage does not allow multiple |
+| AP3242 | error | `obsolete_error` | "%1%" is obsolete%2% |
 | AP3300 | error | `assembly_reference_itself` | assembly "%1%" references itself |
 | AP3301 | error | `assembly_circular_reference` | assembly "%1%" has a circular reference |
 | AP3302 | error | `assembly_not_found` | assembly "%1%" is not found |
@@ -234,6 +237,7 @@ the others are errors.
 | AP4010 | warning | `nullable_constraint` | the nullable type "%1%" cannot be used as type parameter "%2%" of "%3%", which cannot be null |
 | AP4011 | warning | `type_def_param_unused` | the param "%1%" of the typedef "%2%" is not used by the type that it names |
 | AP4012 | warning | `generic_value_constraint_unsatisfiable` | no values satisfy the condition on the values of the generic params (where %1%): nothing can be instantiated from the declaration |
+| AP4013 | warning | `obsolete_used` | "%1%" is obsolete%2% |
 | AP4030 | warning | `embedded_translate_warning` | %1% |
 | AP5100 | error | `method_no_return` | method "%1%": not all code paths return a value |
 | AP5101 | error | `method_unexpected_return_value` | method "%1%": "return" cannot be followed by an expression in a void method |

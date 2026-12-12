@@ -6420,6 +6420,10 @@ namespace X_ROOT_NS::modules::compile {
     void __sys_t<function_expression_t>::compile(__cctx_t & ctx, xil_pool_t & pool,
                                                     const __environment_t & env)
     {
+        // [Conditional("X")] with X not defined: the call is not made.
+        if (this->omitted)
+            return;
+
         type_t * type = this->get_type();
         if (__is_ref_type(env.type) && __is_custom_struct_like(type))
         {

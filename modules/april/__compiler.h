@@ -112,6 +112,9 @@ namespace X_ROOT_NS::modules::april {
         // Enables the analysis of the null states for the files of the project.
         void __enable_nullable(project_t * project, bool project_nullable);
 
+        // Defines the symbols of the project and of the option -D for the files of the project.
+        void __define_symbols(project_t * project, const std::vector<string_t> & project_defines);
+
         // Compiles, returns true if succeed: the assemblies are made in the output directory.
         bool compile();
 

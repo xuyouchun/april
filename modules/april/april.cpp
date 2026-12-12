@@ -1013,6 +1013,7 @@ namespace X_ROOT_NS::modules::april {
         parser.add<std::string>("libs", 0, "directory of april static libraries", false, "");
         parser.add("no-pie", 0, "link native executables with -no-pie");
         parser.add("nullable", 0, "analyze the null states of the references, as #nullable enable");
+        parser.add<std::string>("define", 'D', "symbols that are defined for the files, separated by , or ; (the calls of [Conditional(\"DEBUG\")] methods are kept)", false, "");
         parser.add("verbose", 'v', "tell why a program is not run native, show the commands of the build");
     }
 
@@ -1038,6 +1039,26 @@ namespace X_ROOT_NS::modules::april {
         options.native_no_pie    = parser.exist("no-pie");
         options.verbose          = parser.exist("verbose");
         options.nullable         = parser.exist("nullable");
+
+        {
+            string_t defined = __read_string(parser, "define") + _T(",");
+            string_t current;
+
+            for (char_t c : defined)
+            {
+                if (c == _T(',') || c == _T(';'))
+                {
+                    if (!current.empty())
+                        options.defines.push_back(current);
+
+                    current.clear();
+                }
+                else if (c != _T(' '))
+                {
+                    current.push_back(c);
+                }
+            }
+        }
         options.native_clang     = __read_string(parser, "clang");
         options.native_libs      = __read_string(parser, "libs");
 

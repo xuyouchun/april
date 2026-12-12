@@ -18,7 +18,7 @@ using Threading.Tasks;
 
 // A derived type of a type that is written with a discriminator: [JsonDerivedType(typeof(Dog), "dog")] on Animal. The discriminator is a string or a
 // number; a derived type that has none is written without it (and cannot be read back).
-[AttributeUsage]
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Interface, AllowMultiple = true, Inherited = false)]
 public class JsonDerivedTypeAttribute : Attribute
 {
     public JsonDerivedTypeAttribute(Type derivedType)
@@ -55,7 +55,7 @@ public enum JsonUnknownDerivedTypeHandling : Int32
 
 // The settings of the polymorphism of a type: the name of the property of the discriminator ("$type"), what is done with an object of a type that
 // is not listed, and with a discriminator that is not known.
-[AttributeUsage]
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Interface, Inherited = false)]
 public class JsonPolymorphicAttribute : Attribute
 {
     public JsonPolymorphicAttribute() { }

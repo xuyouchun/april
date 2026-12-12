@@ -1860,6 +1860,22 @@ namespace X_ROOT_NS::modules::core {
         return __nullable_files.find(file) != __nullable_files.end();
     }
 
+    static std::map<const code_file_t *, std::set<string_t>> __defined_symbols;
+
+    // The symbols that are defined for the file.
+    void define_symbols(const code_file_t * file, const std::vector<string_t> & symbols)
+    {
+        for (const string_t & symbol : symbols)
+            __defined_symbols[file].insert(symbol);
+    }
+
+    // Returns whether the symbol is defined for the file.
+    bool is_symbol_defined(const code_file_t * file, const string_t & symbol)
+    {
+        auto it = __defined_symbols.find(file);
+        return it != __defined_symbols.end() && it->second.find(symbol) != it->second.end();
+    }
+
     void method_t::compile(method_compile_context_t & mctx)
     {
         if (body == nullptr)
@@ -8757,6 +8773,65 @@ namespace X_ROOT_NS::modules::core {
         }
 
         return __thread_static_attribute_type;
+    }
+
+    // Returns System.AttributeUsageAttribute type.
+    general_type_t * xpool_t::get_attribute_usage_type()
+    {
+        if (__attribute_usage_type == nullptr)
+        {
+            auto it = __new_system_type_dict.find(spool.to_sid(__CoreTypeName(CoreType_AttributeUsageAttribute)));
+            if (it != __new_system_type_dict.end())
+                __attribute_usage_type = it->second;
+        }
+
+        return __attribute_usage_type;
+    }
+
+    // Returns System.ObsoleteAttribute type.
+    general_type_t * xpool_t::get_obsolete_attribute_type()
+    {
+        if (__obsolete_attribute_type == nullptr)
+        {
+            auto it = __new_system_type_dict.find(spool.to_sid(__CoreTypeName(CoreType_ObsoleteAttribute)));
+            if (it != __new_system_type_dict.end())
+                __obsolete_attribute_type = it->second;
+        }
+
+        return __obsolete_attribute_type;
+    }
+
+    // Returns System.Diagnostics.ConditionalAttribute type.
+    general_type_t * xpool_t::get_conditional_attribute_type()
+    {
+        if (__conditional_attribute_type == nullptr)
+        {
+            auto it = __new_system_type_dict.find(spool.to_sid(__CoreTypeName(CoreType_ConditionalAttribute)));
+            if (it != __new_system_type_dict.end())
+                __conditional_attribute_type = it->second;
+        }
+
+        return __conditional_attribute_type;
+    }
+
+    // Returns the caller attribute type.
+    general_type_t * xpool_t::get_caller_attribute_type(int kind)
+    {
+        if (kind < 0 || kind > 2)
+            return nullptr;
+
+        if (__caller_attribute_types[kind] == nullptr)
+        {
+            const char_t * name = kind == 0? __CoreTypeName(CoreType_CallerMemberNameAttribute)
+                                : kind == 1? __CoreTypeName(CoreType_CallerFilePathAttribute)
+                                : __CoreTypeName(CoreType_CallerLineNumberAttribute);
+
+            auto it = __new_system_type_dict.find(spool.to_sid(name));
+            if (it != __new_system_type_dict.end())
+                __caller_attribute_types[kind] = it->second;
+        }
+
+        return __caller_attribute_types[kind];
     }
 
     // Returns whether the field is a static field that each thread has its own copy of ([ThreadStatic]).

@@ -105,6 +105,12 @@ namespace X_ROOT_NS::modules::core {
     #define CoreType_TraceAttribute     _T("Diagnostics.TraceAttribute")
     #define CoreType_ExtensionAttribute _T("Runtime.CompilerServices.ExtensionAttribute")
     #define CoreType_ThreadStaticAttribute _T("ThreadStaticAttribute")
+    #define CoreType_AttributeUsageAttribute _T("AttributeUsageAttribute")
+    #define CoreType_ObsoleteAttribute _T("ObsoleteAttribute")
+    #define CoreType_ConditionalAttribute _T("Diagnostics.ConditionalAttribute")
+    #define CoreType_CallerMemberNameAttribute _T("Runtime.CompilerServices.CallerMemberNameAttribute")
+    #define CoreType_CallerFilePathAttribute _T("Runtime.CompilerServices.CallerFilePathAttribute")
+    #define CoreType_CallerLineNumberAttribute _T("Runtime.CompilerServices.CallerLineNumberAttribute")
     #define CoreType_LanguageAttribute  _T("Compiler.Languages.LanguageAttribute")
     #define CoreType_LanguageClassAttribute _T("Compiler.Languages.LanguageClassAttribute")
     #define CoreType_DelegateDefaultAttribute _T("DelegateDefaultAttribute")
@@ -2855,6 +2861,13 @@ namespace X_ROOT_NS::modules::core {
 
     // Returns whether the analysis is enabled for the file by default.
     bool is_nullable_enabled_by_default(const code_file_t * file);
+
+    // The symbols that are defined for the file (the option -D, <defines> of the project): [Conditional("DEBUG")] calls are kept
+    // when the symbol is defined.
+    void define_symbols(const code_file_t * file, const std::vector<string_t> & symbols);
+
+    // Returns whether the symbol is defined for the file.
+    bool is_symbol_defined(const code_file_t * file, const string_t & symbol);
 
     // Analyzes the null states of a method, and warns (see #nullable enable). The analyzer
     // is that of the compiler, that sets it: the programs have no compiler.
@@ -5815,6 +5828,19 @@ namespace X_ROOT_NS::modules::core {
         // Returns System.ThreadStaticAttribute type, null when the core library does not have it.
         general_type_t * get_thread_static_attribute_type();
 
+        // Returns System.AttributeUsageAttribute type, null when the core library does not have it.
+        general_type_t * get_attribute_usage_type();
+
+        // Returns System.ObsoleteAttribute type, null when the core library does not have it.
+        general_type_t * get_obsolete_attribute_type();
+
+        // Returns System.Diagnostics.ConditionalAttribute type, null when the core library does not have it.
+        general_type_t * get_conditional_attribute_type();
+
+        // Returns the caller attribute type: 0 CallerMemberNameAttribute, 1 CallerFilePathAttribute,
+        // 2 CallerLineNumberAttribute (System.Runtime.CompilerServices); null when the core library does not have it.
+        general_type_t * get_caller_attribute_type(int kind);
+
         // Returns System.Runtime.CompilerServices.ExtensionAttribute type, that marks the
         // extension methods, the classes that have them and the assemblies that have the classes.
         // It is null when the core assembly has not the type.
@@ -5933,6 +5959,10 @@ namespace X_ROOT_NS::modules::core {
         general_type_t * __trace_attribute_type = nullptr;
         general_type_t * __extension_attribute_type = nullptr;
         general_type_t * __thread_static_attribute_type = nullptr;
+        general_type_t * __attribute_usage_type = nullptr;
+        general_type_t * __obsolete_attribute_type = nullptr;
+        general_type_t * __conditional_attribute_type = nullptr;
+        general_type_t * __caller_attribute_types[3] = { nullptr, nullptr, nullptr };
         general_type_t * __language_attribute_type = nullptr;
         general_type_t * __language_class_attribute_type = nullptr;
         general_type_t * __delegate_default_attribute_type = nullptr;
@@ -8652,6 +8682,9 @@ namespace X_ROOT_NS::modules::core {
 
         // The call of a local function before its declaration (the method is called, with the environment that is made here).
         bool              forward_local_call = false;
+
+        // The call is left out: the method has [Conditional("X")] and X is not defined for the file. Its arguments are checked, not run.
+        bool              omitted = false;
 
         // Sets namex, namex maybe a name or an expression.
         void set_namex(expression_t * namex) _NE;

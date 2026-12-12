@@ -685,6 +685,16 @@ namespace X_ROOT_NS::modules::compile {
         // The field or the property of an attribute is not found.
         X_D(attribute_named_argument_not_found, _T("attribute \"%1%\" has no field or property \"%2%\" to assign"))
 
+        // An obsolete member or type is used.
+        X_D(obsolete_error, _T("\"%1%\" is obsolete%2%"))
+        X_D(obsolete_used, _T("\"%1%\" is obsolete%2%"))
+
+        // An attribute is not valid on what it is put on.
+        X_D(attribute_target_invalid, _T("attribute \"%1%\" is not valid on %2%: it is valid on %3%"))
+
+        // An attribute is put twice, and does not allow it.
+        X_D(attribute_duplicated, _T("attribute \"%1%\" is put more than once on %2%: its AttributeUsage does not allow multiple"))
+
         // Type consturctor not matched.
         X_D(type_constructor_not_match, _T("no constructor of type \"%1%\" matches (%2%)"))
 
@@ -1746,6 +1756,120 @@ namespace X_ROOT_NS::modules::compile {
         return this;
     }
 
+    // [Obsolete]: what the attribute of a type or of a member says.
+    namespace
+    {
+        // The general type that a type is (the template of a generic type).
+        general_type_t * __general_of(type_t * type)
+        {
+            if (type == nullptr)
+                return nullptr;
+
+            if (type->this_gtype() == gtype_t::generic)
+                return ((generic_type_t *)type)->template_;
+
+            return type->this_gtype() == gtype_t::general? (general_type_t *)type : nullptr;
+        }
+
+        struct __obsolete_t
+        {
+            bool    found   = false;
+            bool    error   = false;
+            string_t message;
+        };
+
+        // The method that a method of a generic type, or of a generic method, stands for.
+        method_t * __raw_method_of(method_base_t * method)
+        {
+            for (int depth = 0; method != nullptr && depth < 8; depth++)
+            {
+                switch (method->this_family())
+                {
+                    case member_family_t::generic:  method = ((generic_method_t *)method)->template_; break;
+                    case member_family_t::impl:     method = ((impl_method_t *)method)->raw; break;
+                    case member_family_t::general:   return (method_t *)method;
+                    default:                        return nullptr;
+                }
+            }
+
+            return nullptr;
+        }
+
+        // The member that an impl of the member of a generic type stands for.
+        member_t * __raw_member_of(member_t * member)
+        {
+            for (int depth = 0; member != nullptr && depth < 8; depth++)
+            {
+                if (auto * field = dynamic_cast<impl_field_t *>(member))            member = field->raw;
+                else if (auto * property = dynamic_cast<impl_property_t *>(member)) member = property->raw;
+                else if (auto * event = dynamic_cast<impl_event_t *>(member))       member = event->raw;
+                else if (auto * method = dynamic_cast<impl_method_t *>(member))     member = (member_t *)method->raw;
+                else return member;
+            }
+
+            return nullptr;
+        }
+
+        // The text that tells a method: its name, the type for a constructor.
+        string_t __method_display(method_t * method)
+        {
+            if (method->trait == method_trait_t::constructor && method->host_type != nullptr)
+                return method->host_type->to_string();
+
+            return _F(_T("%1%"), method->name);
+        }
+
+        // What [Obsolete] of an object that has attributes says.
+        __obsolete_t __obsolete_of(with_attributes_object_t * object)
+        {
+            __obsolete_t result;
+            general_type_t * obsolete_type = __XPool.get_obsolete_attribute_type();
+
+            if (object == nullptr || obsolete_type == nullptr)
+                return result;
+
+            attribute_t * attribute = object->get_attribute(obsolete_type);
+            if (attribute == nullptr)
+                return result;
+
+            result.found = true;
+
+            if (attribute->arguments != nullptr)
+            {
+                size_t index = 0;
+                for (argument_t * argument : *attribute->arguments)
+                {
+                    if (argument->name_type == argument_name_type_t::field || argument->expression == nullptr)
+                        continue;
+
+                    try
+                    {
+                        cvalue_t value = argument->expression->execute();
+
+                        if (index == 0 && value.value_type == cvalue_type_t::string)
+                            result.message = string_t(value.string, value.get_string_length());
+                        else if (index == 1 && value.value_type == cvalue_type_t::number)
+                            result.error = (int64_t)value.number != 0;
+                    }
+                    catch (const error_t &)
+                    {
+                    }
+
+                    index++;
+                }
+            }
+
+            return result;
+        }
+
+        // What [Obsolete] of a type says (the template of a generic type).
+        __obsolete_t __obsolete_of_type(type_t * type)
+        {
+            general_type_t * general = __general_of(type);
+            return __obsolete_of(general);
+        }
+    }
+
     // Walks this node.
     bool general_type_name_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
@@ -1808,6 +1932,17 @@ namespace X_ROOT_NS::modules::compile {
         if (this->type == nullptr)
         {
             this->type = __ascertain_type(context, (general_type_name_t *)this);
+
+            // [Obsolete] type.
+            if (this->type != nullptr && __XPool.get_obsolete_attribute_type() != nullptr)
+            {
+                __obsolete_t info = __obsolete_of_type(this->type);
+                if (info.found)
+                {
+                    string_t text = info.message.empty()? string_t() : (string_t(_T(": ")) + info.message);
+                    this->__log(this, info.error? __c_t::obsolete_error : __c_t::obsolete_used, this->type, text);
+                }
+            }
 
             // T? of a reference is the type that can be null, it is the type.
             if (__nullable && this->type != nullptr
@@ -4083,6 +4218,79 @@ namespace X_ROOT_NS::modules::compile {
                 && ((tuple_expression_t *)exp)->is_collection && ((tuple_expression_t *)exp)->lowered == nullptr;
     }
 
+    // Warns of the members that the expression uses and that are marked [Obsolete] (an error when it says so).
+    void expression_ast_node_t::__check_obsolete(expression_t * exp)
+    {
+        if (__XPool.get_obsolete_attribute_type() == nullptr)
+            return;
+
+        auto report = [this](expression_t * at, const string_t & name, const __obsolete_t & info) {
+            code_element_t * element = as<code_element_t *>(at);
+            if (element == nullptr)
+                element = this;
+
+            string_t text = info.message.empty()? string_t() : (string_t(_T(": ")) + info.message);
+
+            if (info.error)
+                this->__log(element, __c_t::obsolete_error, name, text);
+            else
+                this->__log(element, __c_t::obsolete_used, name, text);
+        };
+
+        auto check = [&](expression_t * e) {
+            if (e == nullptr)
+                return;
+
+            member_t * member = nullptr;
+            string_t name;
+
+            if (auto * call = as<function_expression_t *>(e))
+            {
+                method_t * method = call->get_ftype() == function_expression_type_t::method? __raw_method_of(call->get_method()) : nullptr;
+                if (method != nullptr)
+                {
+                    __obsolete_t info = __obsolete_of(method);
+                    if (info.found)
+                        report(e, __method_display(method), info);
+                }
+
+                return;
+            }
+
+            if (auto * name_exp = as<name_expression_t *>(e))
+            {
+                if (name_exp->expression_type == name_expression_type_t::variable && name_exp->variable != nullptr)
+                    member = name_exp->variable->get_relation_member();
+            }
+
+            member = __raw_member_of(member);
+            if (member == nullptr)
+                return;
+
+            if (auto * field = dynamic_cast<field_t *>(member))
+            {
+                name = _F(_T("%1%"), field->name);
+                __obsolete_t info = __obsolete_of(field);
+                if (info.found) report(e, name, info);
+            }
+            else if (auto * property = dynamic_cast<property_t *>(member))
+            {
+                name = _F(_T("%1%"), property->name);
+                __obsolete_t info = __obsolete_of(property);
+                if (info.found) report(e, name, info);
+            }
+            else if (auto * event = dynamic_cast<event_t *>(member))
+            {
+                name = _F(_T("%1%"), event->name);
+                __obsolete_t info = __obsolete_of(event);
+                if (info.found) report(e, name, info);
+            }
+        };
+
+        check(exp);
+        each_expression(exp, [&](expression_t * sub) { check(sub); return true; }, true);
+    }
+
     // Walks this node.
     bool expression_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
@@ -4118,6 +4326,8 @@ namespace X_ROOT_NS::modules::compile {
                             this->__log(this, __c_t::invalid_expression, untyped);
                         else
                             __each_condition(exp, [this](expression_t * condition) { this->__check_condition(condition, this); });
+
+                        __check_obsolete(exp);
                     }
                 }
 
@@ -8087,6 +8297,8 @@ namespace X_ROOT_NS::modules::compile {
 
             case walk_step_t::analysis: {
                 bool analyzed = __analyze_attribute_constructor();
+                if (this->to_eobject()->constructor != nullptr)
+                    __check_attribute_usage(context, this->type_name != nullptr? this->type_name->type : nullptr);
                 __mark_language_class(context);
                 return analyzed;
             }
@@ -8236,6 +8448,222 @@ namespace X_ROOT_NS::modules::compile {
         this->to_eobject()->constructor = method;
 
         return true;
+    }
+
+    // What an AttributeUsage says: the targets (AttributeTargets), whether the attribute can be repeated, whether it is inherited.
+    namespace
+    {
+        enum { __target_assembly = 1, __target_class = 4, __target_struct = 8, __target_enum = 16, __target_constructor = 32, __target_method = 64,
+               __target_property = 128, __target_field = 256, __target_event = 512, __target_interface = 1024, __target_parameter = 2048,
+               __target_delegate = 4096, __target_generic_param = 16384, __target_all = 32767 };
+
+        struct __attribute_usage_t
+        {
+            int64_t valid_on        = __target_all;
+            bool    allow_multiple  = false;
+            bool    inherited       = true;
+            bool    found           = false;
+        };
+
+        // The value that an argument of an attribute is (the right side of Name = value).
+        bool __argument_number(argument_t * argument, int64_t & value)
+        {
+            expression_t * exp = argument->expression;
+            if (binary_expression_t * assign = as<binary_expression_t *>(exp))
+            {
+                if (assign->op() == operator_t::assign)
+                    exp = assign->exp2();
+            }
+
+            if (exp == nullptr)
+                return false;
+
+            try
+            {
+                cvalue_t result = exp->execute();
+                if (result.value_type != cvalue_type_t::number)
+                    return false;
+
+                value = (int64_t)result.number;
+                return true;
+            }
+            catch (const error_t &)
+            {
+                return false;
+            }
+        }
+
+        // The AttributeUsage of an attribute class: its own, or the one of the nearest class that it derives from.
+        __attribute_usage_t __usage_of(type_t * attribute_type)
+        {
+            __attribute_usage_t usage;
+            general_type_t * usage_type = __XPool.get_attribute_usage_type();
+            if (usage_type == nullptr)
+                return usage;
+
+            name_t allow_multiple = __XPool.to_name(_T("AllowMultiple"));
+            name_t inherited      = __XPool.to_name(_T("Inherited"));
+
+            general_type_t * type = __general_of(attribute_type);
+            for (int depth = 0; type != nullptr && depth < 64; depth++)
+            {
+                attribute_t * attribute = type->get_attribute(usage_type);
+                if (attribute != nullptr)
+                {
+                    usage.found = true;
+
+                    if (attribute->arguments != nullptr)
+                    {
+                        for (argument_t * argument : *attribute->arguments)
+                        {
+                            int64_t value;
+
+                            if (argument->name_type != argument_name_type_t::field)
+                            {
+                                if (__argument_number(argument, value))
+                                    usage.valid_on = value;
+                            }
+                            else if (argument->name == allow_multiple)
+                            {
+                                if (__argument_number(argument, value))
+                                    usage.allow_multiple = value != 0;
+                            }
+                            else if (argument->name == inherited)
+                            {
+                                if (__argument_number(argument, value))
+                                    usage.inherited = value != 0;
+                            }
+                        }
+                    }
+
+                    return usage;
+                }
+
+                type = __general_of(type->get_base_type());
+            }
+
+            return usage;
+        }
+
+        // The AttributeTargets bit of what an attribute is put on, and the noun that names it: 0 when it is not known.
+        int64_t __target_of(eobject_t * owner, string_t & noun)
+        {
+            if (general_type_t * type = dynamic_cast<general_type_t *>(owner))
+            {
+                switch (type->this_ttype())
+                {
+                    case ttype_t::struct_:      noun = _T("struct");        return __target_struct;
+                    case ttype_t::interface_:   noun = _T("interface");     return __target_interface;
+                    case ttype_t::enum_:        noun = _T("enum");          return __target_enum;
+                    default:
+                        noun = _T("class");
+                        return is_delegate_value(type)? (__target_class | __target_delegate) : __target_class;
+                }
+            }
+
+            if (method_t * method = dynamic_cast<method_t *>(owner))
+            {
+                if (method->trait == method_trait_t::constructor || method->trait == method_trait_t::static_constructor)
+                {
+                    noun = _T("constructor");
+                    return __target_constructor;
+                }
+
+                noun = _T("method");
+                return __target_method;
+            }
+
+            if (dynamic_cast<property_t *>(owner))      { noun = _T("property");        return __target_property; }
+            if (dynamic_cast<field_t *>(owner))         { noun = _T("field");           return __target_field; }
+            if (dynamic_cast<event_t *>(owner))         { noun = _T("event");           return __target_event; }
+            if (dynamic_cast<param_t *>(owner))         { noun = _T("parameter");       return __target_parameter; }
+            if (dynamic_cast<generic_param_t *>(owner)) { noun = _T("generic param");   return __target_generic_param; }
+
+            return 0;
+        }
+
+        // "a class", "an enum".
+        string_t __with_article(const string_t & noun)
+        {
+            bool vowel = !noun.empty() && (noun[0] == _T('a') || noun[0] == _T('e') || noun[0] == _T('i') || noun[0] == _T('o') || noun[0] == _T('u'));
+            return string_t(vowel? _T("an ") : _T("a ")) + noun;
+        }
+
+        // The names of the targets that a mask has.
+        string_t __target_names(int64_t mask)
+        {
+            static const struct { int64_t bit; const char_t * name; } items[] = {
+                { __target_assembly, _T("assemblies") }, { __target_class, _T("classes") }, { __target_struct, _T("structs") },
+                { __target_enum, _T("enums") }, { __target_constructor, _T("constructors") }, { __target_method, _T("methods") },
+                { __target_property, _T("properties") }, { __target_field, _T("fields") }, { __target_event, _T("events") },
+                { __target_interface, _T("interfaces") }, { __target_parameter, _T("parameters") }, { __target_delegate, _T("delegates") },
+                { __target_generic_param, _T("generic params") },
+            };
+
+            string_t text;
+            for (auto & item : items)
+            {
+                if ((mask & item.bit) == 0)
+                    continue;
+
+                if (!text.empty())
+                    text += _T(", ");
+
+                text += item.name;
+            }
+
+            return text.empty()? string_t(_T("nothing")) : text;
+        }
+    }
+
+    // Checks the attribute against the AttributeUsage of its class: where it is put, and that it is not repeated.
+    void attribute_ast_node_t::__check_attribute_usage(ast_walk_context_t & context, type_t * attribute_type)
+    {
+        if (attribute_type == nullptr || __is_compile_time_attribute(this))
+            return;
+
+        __attribute_usage_t usage = __usage_of(attribute_type);
+        if (!usage.found)
+            return;
+
+        // The target.
+        string_t noun = _T("assembly");
+        int64_t target = this->assembly_target? (int64_t)__target_assembly : 0;
+
+        if (!this->assembly_target && this->bind_object != nullptr)
+            target = __target_of(this->bind_object, noun);
+
+        if (target != 0 && (usage.valid_on & target) == 0)
+        {
+            __log(this, __c_t::attribute_target_invalid, attribute_type, __with_article(noun), __target_names(usage.valid_on));
+            return;
+        }
+
+        // Repeated.
+        if (usage.allow_multiple)
+            return;
+
+        attributes_t * siblings = nullptr;
+        if (this->assembly_target)
+            siblings = context.assembly.attributes;
+        else if (with_attributes_object_t * owner = dynamic_cast<with_attributes_object_t *>(this->bind_object))
+            siblings = owner->attributes;
+
+        if (siblings == nullptr)
+            return;
+
+        attribute_t * self = this->to_eobject();
+        for (attribute_t * other : *siblings)
+        {
+            if (other == self)
+                return;
+
+            if (other->type_name != nullptr && other->type_name->type == attribute_type)
+            {
+                __log(this, __c_t::attribute_duplicated, attribute_type, target != 0? __with_article(noun) : string_t(_T("the same thing")));
+                return;
+            }
+        }
     }
 
     ////////// ////////// ////////// ////////// //////////
@@ -11608,8 +12036,11 @@ namespace X_ROOT_NS::modules::compile {
                     else
                     {
                         // The arguments that an implicit operator converts to the types of the params.
+                        if (this->arguments() == nullptr && method_has_caller_params(this->constructor))
+                            this->set_arguments(__new_obj<arguments_t>());
+
                         convert_arguments(this->__context, context, this->arguments(),
-                                                                    this->constructor);
+                                                                    this->constructor, this);
 
                         // The lambdas that are arguments are converted to the types of the params (new Progress<Int32>(v => ...)).
                         if (this->arguments() != nullptr)
@@ -11638,6 +12069,19 @@ namespace X_ROOT_NS::modules::compile {
 
                 if (type != nullptr && !is_generic_param(type) && this->constructor != nullptr)
                     __check_required(type);
+
+                // [Obsolete] constructor.
+                if (this->constructor != nullptr && __XPool.get_obsolete_attribute_type() != nullptr)
+                {
+                    method_t * raw = __raw_method_of(this->constructor);
+                    __obsolete_t info = raw == nullptr? __obsolete_t() : __obsolete_of(raw);
+
+                    if (info.found)
+                    {
+                        string_t text = info.message.empty()? string_t() : (string_t(_T(": ")) + info.message);
+                        __log((ast_node_t *)this, info.error? __c_t::obsolete_error : __c_t::obsolete_used, __method_display(raw), text);
+                    }
+                }
 
                 if (type != nullptr && !this->inits.empty())
                     __walk_inits(context, type);

@@ -174,6 +174,17 @@ namespace X_ROOT_NS::modules::april {
             }
         }
 
+        // <defines><define>DEBUG</define></defines>
+        if (auto nodes = root.get_child_optional(_T("defines")))
+        {
+            for (auto && it : *nodes)
+            {
+                string_t value = it.second.get_value<string_t>();
+                if (!value.empty())
+                    this->defines.push_back(value);
+            }
+        }
+
         // <usings><using>System.Collections</using></usings>
         if (auto nodes = root.get_child_optional(_T("usings")))
         {

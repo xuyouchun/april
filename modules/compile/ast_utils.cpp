@@ -6282,6 +6282,23 @@ namespace X_ROOT_NS::modules::compile {
                 }
             }
 
+            // [Conditional("X")] with X not defined: the call is left out.
+            if (function_exp->get_ftype() == function_expression_type_t::method && function_exp->get_method() != nullptr
+                    && to_general(function_exp->get_method()) != nullptr
+                    && to_general(function_exp->get_method())->trait == method_trait_t::normal
+                    && is_void_type(function_exp->get_type())
+                    && call_is_conditional_omitted(function_exp, function_exp->get_method()))
+            {
+                function_exp->omitted = true;
+            }
+
+            // A call without arguments of a method that has caller attributes: the arguments are made for them.
+            if (arguments == nullptr && method_has_caller_params(function_exp->get_method()))
+            {
+                arguments = __new_obj<arguments_t>();
+                function_exp->set_arguments(arguments);
+            }
+
             // The arguments that an implicit operator converts to the types of the params.
             convert_arguments(__cctx, __wctx, arguments, function_exp->get_method(), function_exp);
 
@@ -6526,15 +6543,237 @@ namespace X_ROOT_NS::modules::compile {
         return cast;
     }
 
+    namespace
+    {
+        // Which caller attribute the param has: 0 CallerMemberName, 1 CallerFilePath, 2 CallerLineNumber; -1 if none.
+        int __caller_kind_of(param_t * param)
+        {
+            if (param == nullptr || param->default_value == nullptr)
+                return -1;
+
+            for (int kind = 0; kind < 3; kind++)
+            {
+                general_type_t * type = __XPool.get_caller_attribute_type(kind);
+                if (type != nullptr && param->get_attribute(type) != nullptr)
+                    return kind;
+            }
+
+            return -1;
+        }
+
+        // The place of the call as the user wrote it: the path of the file and the line (the first is 1).
+        bool __caller_place(expression_t * call, string_t & path, int32_t & line)
+        {
+            // The position of the call, or of the one that has it.
+            const code_unit_t * cu = nullptr;
+            for (expression_t * at = call; at != nullptr && cu == nullptr; at = at->parent)
+            {
+                code_element_t * ce = as<code_element_t *>(at);
+                const code_unit_t * unit = ce != nullptr? ce->get_code_unit() : nullptr;
+                if (unit != nullptr && unit->s != nullptr && unit->file != nullptr)
+                    cu = unit;
+            }
+
+            if (cu == nullptr)
+                return false;
+
+            code_unit_t resolved = cu->file->resolve(*cu);
+            const code_file_t * file = resolved.file != nullptr? resolved.file : cu->file;
+            const char_t * source = file->get_source_code();
+
+            path = file->get_file_path();
+            line = 0;
+
+            if (source != nullptr && resolved.s >= source)
+            {
+                line = 1;
+                for (const char_t * p = source; p < resolved.s && *p != _T('\0'); p++)
+                {
+                    if (*p == _T('\n'))
+                        line++;
+                }
+            }
+
+            return true;
+        }
+
+    }
+
+    // The conditions that the method has ([Conditional("DEBUG")]); a call is kept when any of them is defined for the file of the call.
+    bool call_is_conditional_omitted(expression_t * call, method_base_t * method)
+    {
+        {
+            general_type_t * conditional_type = __XPool.get_conditional_attribute_type();
+            method_t * general = method != nullptr && conditional_type != nullptr? to_general(method) : nullptr;
+            if (general == nullptr)
+                return false;
+
+            with_attributes_object_t::output_attributes_t attributes;
+            general->get_attributes(attributes, conditional_type);
+
+            if (attributes.empty())
+                return false;
+
+            // The file of the call.
+            const code_unit_t * cu = nullptr;
+            for (expression_t * at = call; at != nullptr && cu == nullptr; at = at->parent)
+            {
+                code_element_t * ce = as<code_element_t *>(at);
+                const code_unit_t * unit = ce != nullptr? ce->get_code_unit() : nullptr;
+                if (unit != nullptr && unit->s != nullptr && unit->file != nullptr)
+                    cu = unit;
+            }
+
+            if (cu == nullptr)
+                return false;
+
+            code_unit_t resolved = cu->file->resolve(*cu);
+
+            for (attribute_t * attribute : attributes)
+            {
+                if (attribute->arguments == nullptr || attribute->arguments->size() == 0
+                        || attribute->arguments->at(0)->expression == nullptr)
+                    continue;
+
+                try
+                {
+                    cvalue_t value = attribute->arguments->at(0)->expression->execute();
+                    if (value.value_type != cvalue_type_t::string)
+                        continue;
+
+                    string_t symbol(value.string, value.get_string_length());
+                    if (is_symbol_defined(cu->file, symbol) || (resolved.file != nullptr && is_symbol_defined(resolved.file, symbol)))
+                        return false;
+                }
+                catch (const error_t &)
+                {
+                }
+            }
+
+            return true;
+        }
+    }
+
+    // Whether a param of the method has a caller attribute: the call needs the arguments for them.
+    bool method_has_caller_params(method_base_t * method)
+    {
+        if (method == nullptr)
+            return false;
+
+        for (size_t index = 0, count = method->param_count(); index < count; index++)
+        {
+            if (__caller_kind_of(method->param_object_at(index)) >= 0)
+                return true;
+        }
+
+        return false;
+    }
+
+    // The arguments that a call does not give for the params that have a caller attribute (CallerMemberName, CallerFilePath,
+    // CallerLineNumber): the member that calls, the file and the line of the call. An argument that was skipped by a named argument takes
+    // the value too; a value that the call gives is kept.
+    static void __fill_caller_arguments(ast_walk_context_t & wctx, arguments_t * arguments,
+                                            method_base_t * method, expression_t * call)
+    {
+        size_t param_count = method->param_count();
+        int last = -1;
+        std::vector<int> kinds(param_count, -1);
+
+        for (size_t index = 0; index < param_count; index++)
+        {
+            kinds[index] = __caller_kind_of(method->param_object_at(index));
+            if (kinds[index] >= 0)
+                last = (int)index;
+        }
+
+        if (last < 0)
+            return;
+
+        auto make_argument = [&](int kind) -> argument_t * {
+            expression_t * value = nullptr;
+
+            if (kind == 0)
+            {
+                method_t * current = wctx.current_method();
+                string_t member = current != nullptr? (string_t)current->name : string_t();
+
+                if (current != nullptr && current->trait == method_trait_t::constructor)
+                    member = _T(".ctor");
+                else if (current != nullptr && current->trait == method_trait_t::static_constructor)
+                    member = _T(".cctor");
+
+                value = __XPool.new_obj<system_expression_t<cvalue_expression_t>>(
+                    __XPool.new_obj<cvalue_t>(__XPool.spool.to_sid(member).c_str())
+                );
+            }
+            else
+            {
+                string_t path;
+                int32_t line = 0;
+                __caller_place(call, path, line);
+
+                if (kind == 1)
+                    value = __XPool.new_obj<system_expression_t<cvalue_expression_t>>(
+                        __XPool.new_obj<cvalue_t>(__XPool.spool.to_sid(path).c_str())
+                    );
+                else
+                    value = __XPool.new_obj<system_expression_t<cvalue_expression_t>>(
+                        __XPool.new_obj<cvalue_t>(line)
+                    );
+            }
+
+            argument_t * argument = __XPool.new_obj<argument_t>();
+            argument->expression = value;
+            value->parent = call;
+            return argument;
+        };
+
+        // A value that a named argument skipped.
+        for (size_t index = 0; index < (size_t)arguments->size() && index < param_count; index++)
+        {
+            argument_t * argument = arguments->at(index);
+            if (argument->is_default && kinds[index] >= 0)
+            {
+                argument_t * made = make_argument(kinds[index]);
+                argument->expression = made->expression;
+                argument->is_default = false;
+            }
+        }
+
+        // The params after the last argument, up to the last one that has the attribute.
+        for (size_t index = arguments->size(); index <= (size_t)last; index++)
+        {
+            if (kinds[index] >= 0)
+            {
+                arguments->push_back(make_argument(kinds[index]));
+                continue;
+            }
+
+            param_t * param = method->param_object_at(index);
+            if (param == nullptr || param->default_value == nullptr)
+                return;
+
+            argument_t * argument = __XPool.new_obj<argument_t>();
+            argument->expression = param->default_value;
+            argument->is_default = true;
+            arguments->push_back(argument);
+        }
+    }
+
     // Converts the arguments of a call to the types of the params; a tuple literal is made for the
     // type of the param.
     void convert_arguments(ast_context_t & cctx, ast_walk_context_t & wctx,
                                         arguments_t * arguments, method_base_t * method, expression_t * call)
     {
-        if (arguments == nullptr || method == nullptr)
+        if (method == nullptr)
+            return;
+
+        // A call without arguments can have the arguments that the caller attributes make.
+        if (arguments == nullptr)
             return;
 
         arrange_arguments(arguments, method);
+        __fill_caller_arguments(wctx, arguments, method, call);
 
         // params ReadOnlySpan<T> items (a params that is not an array): the arguments after the fixed ones are the items of a
         // collection expression, that is the argument of the param, as [a, b, c] is.

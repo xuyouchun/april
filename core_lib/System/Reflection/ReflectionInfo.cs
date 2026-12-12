@@ -139,6 +139,96 @@ public abstract class ReflectionInfo : IStringable
         return result;
     }
 
+    /// <summary>
+    /// Gets the attributes of the object, and, for a type, those of the types that it derives from when their AttributeUsage says that they are inherited
+    /// (<c>Inherited</c>, true by default): an attribute that does not allow multiple is not repeated when the type has it already.
+    /// </summary>
+    /// <param name="inherit">Whether the attributes of the base types are taken.</param>
+    /// <returns>The attributes of the type, then those of its base type, and so on.</returns>
+    public Array<Attribute> GetAttributes(Boolean inherit)
+    {
+        Array<Attribute> own = this.GetAttributes();
+        if (!inherit || !(this is Type))
+            return own;
+
+        Collections.List<Attribute> result = new Collections.List<Attribute>();
+        for (Int32 k = 0; k < own.Length; k++)
+            result.Add(own[k]);
+
+        for (Type? b = ((Type)this).BaseType; b != null; b = b.BaseType)
+        {
+            Array<Attribute> inherited = b.GetAttributes();
+            for (Int32 k = 0; k < inherited.Length; k++)
+            {
+                Type attributeType = Type.GetType(inherited[k]);
+                AttributeUsageAttribute? usage = __UsageOf(attributeType);
+
+                if (usage != null && !usage.Inherited)
+                    continue;
+
+                if ((usage == null || !usage.AllowMultiple) && __Has(result, attributeType))
+                    continue;
+
+                result.Add(inherited[k]);
+            }
+        }
+
+        Attribute[] array = new Attribute[result.Count];
+        for (Int32 k = 0; k < array.Length; k++)
+            array[k] = result[k];
+
+        return array;
+    }
+
+    /// <summary>
+    /// Gets the attributes of the object that are of a type (or of a type that is derived from it), with those that a type inherits when inherit is true.
+    /// </summary>
+    public Array<Attribute> GetAttributes(Type attributeType, Boolean inherit)
+    {
+        Array<Attribute> attributes = this.GetAttributes(inherit);
+        Collections.List<Attribute> result = new Collections.List<Attribute>();
+
+        for (Int32 k = 0; k < attributes.Length; k++)
+        {
+            if (__IsOfType(attributes[k], attributeType))
+                result.Add(attributes[k]);
+        }
+
+        Attribute[] array = new Attribute[result.Count];
+        for (Int32 k = 0; k < array.Length; k++)
+            array[k] = result[k];
+
+        return array;
+    }
+
+    // The AttributeUsage of an attribute class: its own, or the one of the nearest class that it derives from (null: there is none).
+    private static AttributeUsageAttribute? __UsageOf(Type attributeType)
+    {
+        for (Type? t = attributeType; t != null; t = t.BaseType)
+        {
+            Array<Attribute> own = t.GetAttributes();
+            for (Int32 k = 0; k < own.Length; k++)
+            {
+                AttributeUsageAttribute? usage = own[k] as AttributeUsageAttribute;
+                if (usage != null)
+                    return usage;
+            }
+        }
+
+        return null;
+    }
+
+    private static Boolean __Has(Collections.List<Attribute> attributes, Type attributeType)
+    {
+        for (Int32 k = 0; k < attributes.Count; k++)
+        {
+            if (Type.GetType(attributes[k]).Equals(attributeType))
+                return true;
+        }
+
+        return false;
+    }
+
     private static Boolean __IsOfType(Object obj, Type type)
     {
         for (Type? t = Type.GetType(obj); t != null; t = t.BaseType)
