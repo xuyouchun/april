@@ -1538,10 +1538,63 @@ namespace X_ROOT_NS::modules::compile {
                     __check_generic_cast((type_cast_expression_t *)exp);
                     break;
 
+                case expression_family_t::expressions:
+                    if (auto * late = dynamic_cast<late_expression_t *>(exp))
+                        __walk_late(late);
+                    else
+                        __each(exp);
+
+                    break;
+
                 default:
                     __each(exp);
                     break;
             }
+        }
+
+        // The context that a late expression builds with (the memory is the one of the compiler).
+        struct __late_context_t : lang_expression_build_context_t
+        {
+            using lang_expression_build_context_t::lang_expression_build_context_t;
+
+            virtual expression_t * create_default_expression(const lang_expression_build_args_t & args) override
+            {
+                throw _E(__c_t::invalid_expression, _T("unexpected expression of a late expression"));
+            }
+        };
+
+        // Walks an expression that is made for the type of its value: the value, then the expression that is made for it.
+        void __walk_late(late_expression_t * late)
+        {
+            _A(late->expression_count() > 0);
+
+            expression_t * value = late->expression_at(0);
+            __walk(value);
+
+            if (late->resolved)
+                return;
+
+            late->resolved = true;
+
+            type_t * type = value->get_type();
+            if (type == nullptr)
+                return;
+
+            __late_context_t ctx(__cctx.get_memory());
+            expression_t * made = late->resolve(ctx, type);
+
+            if (made == nullptr)
+            {
+                if (late->wrong_count >= 0)
+                    ast_log(__cctx, late, __c_t::positional_pattern_count, late->wanted_count, late->wrong_count);
+                else
+                    ast_log(__cctx, late, __c_t::positional_pattern_value, type->to_prototype());
+
+                return;
+            }
+
+            late->append(made);
+            __walk(made);
         }
 
         // (Int32)x where x is of a generic param: C# does not allow it (the param is not known to be a number), and the code that is made reads

@@ -1142,6 +1142,36 @@ namespace X_ROOT_NS::modules::compile {
 
     //-------- ---------- ---------- ---------- ----------
 
+    // An expression that a language writes before the type of a value is known: what it does depends on the type (`(a, b)` of a positional
+    // pattern is `value.Item1`, `value.Item2` for a tuple, and `value.Deconstruct(out a, out b)` for a type that has the method). Its first
+    // expression is the value. The walker walks it, then asks `resolve` for the expression that is made for its type, appends it (it is the last
+    // expression: the value and the type of this one are those of it) and walks it. Only the last one is compiled.
+    class late_expression_t : public expressions_t
+    {
+        typedef expressions_t __super_t;
+
+    public:
+        using __super_t::__super_t;
+
+        // Makes the expression for the type of the value, or null when the type is not accepted (an error is told).
+        virtual expression_t * resolve(lang_expression_build_context_t & ctx, type_t * value_type) = 0;
+
+        // Whether it was resolved.
+        bool resolved = false;
+
+        // `resolve` returns null and sets it when the type is a tuple of this count of items, and the expression wants another count.
+        int wrong_count = -1;
+        int wanted_count = 0;
+
+        // Compiles the last expression.
+        virtual void compile(expression_compile_context_t & ctx, xil_pool_t & pool,
+                                            const expression_compile_environment_t & env) override;
+
+        virtual cvalue_t execute() override { return cvalue_t::nan; }
+    };
+
+    //-------- ---------- ---------- ---------- ----------
+
     // Interface for building expression.
     X_INTERFACE lang_expression_build_service_t
         : public tlang_service_t<lang_service_type_t::expression_build>

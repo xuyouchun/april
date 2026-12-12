@@ -41,6 +41,8 @@ namespace X_ROOT_NS::modules::lang_patterns {
                 or_,                // x is P or Q
                 discard,            // x is _:                          true
                 props,              // x is T { A: p } name:            x is T and (x as T).A is p, with the variable `name`
+                positional,         // x is T(p, q) name:               x is T and the items of its deconstruction (Item1..., Deconstruct) match p, q
+                list,               // x is [p, .., q]:                 x has the count of items, and each item (from the start, and from the end) matches
             };
 
             kind_t          kind;
@@ -51,12 +53,252 @@ namespace X_ROOT_NS::modules::lang_patterns {
             __pat_t *       right = nullptr;
             std::vector<__member_t> members;                    // props.
             name_t          variable = name_t::null;            // props: the name after the braces.
+            std::vector<__pat_t *> items;                       // positional: the pattern of each item.
+            std::vector<name_t> names;                          // positional: the hidden variable of each item.
+            std::vector<name_t> item_names;                     // positional: Item1, Item2...
+            name_t          deconstruct = name_t::null;         // positional: Deconstruct.
+            size_t          prefix = 0;                         // list: the count of the patterns before the slice (all of them when there is none).
+            bool            slice = false;                      // list: it has `..`.
+            __pat_t *       slice_pattern = nullptr;            // list: the pattern after `..`: [1, .. var rest].
+            name_t          system_name = name_t::null;         // list: System, RangeHelper, Slice, Of: the call that makes the slice.
+            name_t          helper_name = name_t::null;
+            name_t          slice_name = name_t::null;
+            name_t          of_name = name_t::null;
+            name_t          length_name = name_t::null;         // list: Length.
+            name_t          count_name = name_t::null;          // list: Count.
         };
 
         //-------- ---------- ---------- ---------- ----------
 
         // The counter of the names of the hidden variables (one for each pattern that has to keep the value that it tests).
         static std::atomic<int> __hidden_counter { 0 };
+
+        // The context that stays (it is made in the memory of the compiler).
+        static lang_expression_build_context_t * __keep_of(lang_expression_build_context_t & ctx);
+
+        // The context that the tests of a pattern are made with: it stays while the compiler is (the late expressions of a pattern use the memory
+        // of it when the type of the value is known).
+        class __keep_context_t : public lang_expression_build_context_t
+        {
+        public:
+            __keep_context_t(memory_t * memory) : lang_expression_build_context_t(memory) { }
+
+            virtual expression_t * create_default_expression(const lang_expression_build_args_t & args) override
+            {
+                throw _E(__e_t::format_error, _T("unexpected expression of a pattern"));
+            }
+        };
+
+        static lang_expression_build_context_t * __keep_of(lang_expression_build_context_t & ctx)
+        {
+            void * buffer = ctx.memory->alloc(sizeof(__keep_context_t));
+            return new (buffer) __keep_context_t(ctx.memory);
+        }
+
+        // The deconstruction of the value of a positional pattern: it declares a variable for each item. A tuple has the items `Item1`...
+        // (`value.Item1 is var d0 && ...`), a type that has the method Deconstruct is called (`(value.Deconstruct(out var d0, ...), true)`), and
+        // which one it is told by the type of the value, that is not known before the analysis.
+        class __deconstruct_late_t : public late_expression_t
+        {
+        public:
+            typedef std::function<expression_t * ()> __value_t;
+
+            __deconstruct_late_t(const __pat_t * pattern, __value_t value, code_unit_t * unit)
+                : __names(pattern->names), __item_names(pattern->item_names), __deconstruct(pattern->deconstruct)
+                , __value(std::move(value)), __unit(unit)
+            {
+                this->code_unit = unit;
+                this->append(__value());
+            }
+
+            virtual const string_t to_string() const override { return _T("[deconstruction]"); }
+
+            virtual expression_t * resolve(lang_expression_build_context_t & ctx, type_t * type) override
+            {
+                bool tuple_like = is_tuple(type) || (is_generic(type) && is_tuple(((generic_type_t *)type)->template_));
+
+                if (tuple_like)
+                {
+                    if (is_generic(type))
+                    {
+                        size_t count = ((generic_type_t *)type)->args.size();
+                        if (count != __names.size())
+                        {
+                            wanted_count = (int)__names.size();
+                            wrong_count = (int)count;
+                            return nullptr;
+                        }
+                    }
+
+                    expression_t * result = nullptr;
+                    for (size_t k = 0; k < __names.size(); k++)
+                    {
+                        auto * item = ctx.create_system_expression<name_expression_t>(__item_names[k]);
+                        item->code_unit = __unit;
+
+                        expression_t * access = __binary(ctx, operator_t::member_point, __value(), item);
+                        expression_t * keep = __binary(ctx, operator_t::is, access, __declare(ctx, __names[k]));
+
+                        result = result == nullptr? keep : __binary(ctx, operator_t::logic_and, result, keep);
+                    }
+
+                    return result;
+                }
+
+                bool user_type = type->this_gtype() != gtype_t::uncertain
+                    && (type->this_ttype() == ttype_t::class_ || type->this_ttype() == ttype_t::struct_);
+
+                if (!user_type)
+                    return nullptr;
+
+                // value.Deconstruct(out var d0, out var d1), true
+                auto * function = ctx.create_system_expression<function_expression_t>();
+                auto * method = ctx.create_system_expression<name_expression_t>(__deconstruct);
+                method->code_unit = __unit;
+                function->set_namex(method);
+
+                auto * arguments = ctx.create_expression<arguments_t>();
+                for (name_t name : __names)
+                {
+                    auto * argument = ctx.create_expression<argument_t>();
+                    argument->atype = param_type_t::out;
+                    argument->expression = __declare(ctx, name);
+                    arguments->push_back(argument);
+                }
+
+                function->set_arguments(arguments);
+                function->code_unit = __unit;
+
+                auto * sequence = ctx.create_system_expression<expressions_t>();
+                sequence->append(__binary(ctx, operator_t::member_point, __value(), function));
+
+                auto * yes = ctx.create_system_expression<cvalue_expression_t>(ctx.create_expression<cvalue_t>(true));
+                yes->code_unit = __unit;
+                sequence->append(yes);
+                sequence->code_unit = __unit;
+
+                // A value that is a reference can be null: it does not match.
+                if (type->this_ttype() == ttype_t::class_)
+                {
+                    auto * null_value = ctx.create_system_expression<cvalue_expression_t>(ctx.create_expression<cvalue_t>(nullptr));
+                    null_value->code_unit = __unit;
+
+                    return __binary(ctx, operator_t::logic_and,
+                        __binary(ctx, operator_t::not_equal, __value(), null_value), sequence
+                    );
+                }
+
+                return sequence;
+            }
+
+        private:
+            std::vector<name_t> __names, __item_names;
+            name_t              __deconstruct;
+            __value_t           __value;
+            code_unit_t *       __unit;
+
+            expression_t * __binary(lang_expression_build_context_t & ctx, operator_t op, expression_t * left, expression_t * right)
+            {
+                expression_t * exp = ctx.create_system_expression<binary_expression_t>(op, left, right);
+                exp->code_unit = __unit;
+                return exp;
+            }
+
+            // The name that declares a variable of the type of the value: `value is var name`.
+            expression_t * __declare(lang_expression_build_context_t & ctx, name_t name)
+            {
+                auto * declared = ctx.create_system_expression<name_expression_t>(name);
+                declared->declare_type_name = ctx.create_expression<type_name_t>((type_t *)uncertain_type_t::instance());
+                declared->code_unit = __unit;
+                return declared;
+            }
+        };
+
+        //-------- ---------- ---------- ---------- ----------
+
+        // What a list pattern asks about the count of the items of the value: it is `Length` for an array and a type that has it, `Count` for the others, and
+        // that is told by the type of the value (that is not known before the analysis). It is the count (`value.Length`), or the test of it
+        // (`value != null && value.Length == 3`, `>= 2` when the pattern has a slice).
+        class __count_late_t : public late_expression_t
+        {
+        public:
+            typedef std::function<expression_t * ()> __value_t;
+
+            // `test` tells that it is the test that the pattern makes: `count` of the items, equal (or at least when `slice`).
+            __count_late_t(const __pat_t * pattern, __value_t value, code_unit_t * unit, bool test)
+                : __length(pattern->length_name), __count_name(pattern->count_name), __value(std::move(value)), __unit(unit)
+                , __test(test), __count(pattern->items.size()), __slice(pattern->slice)
+            {
+                this->code_unit = unit;
+                this->append(__value());
+            }
+
+            virtual const string_t to_string() const override { return _T("[count]"); }
+
+            virtual expression_t * resolve(lang_expression_build_context_t & ctx, type_t * type) override
+            {
+                if (type->this_gtype() == gtype_t::uncertain)
+                    return nullptr;
+
+                name_t member = name_t::null;
+                if (is_array(type))
+                    member = __length;
+                else
+                {
+                    for (name_t name : { __length, __count_name })
+                    {
+                        analyze_member_args_t args(member_type_t::property, name);
+                        if (type->get_member(args, true) != nullptr)
+                        {
+                            member = name;
+                            break;
+                        }
+                    }
+                }
+
+                if (member == name_t::null)
+                    return nullptr;
+
+                auto * count_member = ctx.create_system_expression<name_expression_t>(member);
+                count_member->code_unit = __unit;
+                expression_t * count = __binary(ctx, operator_t::member_point, __value(), count_member);
+
+                if (!__test)
+                    return count;
+
+                auto * number = ctx.create_system_expression<cvalue_expression_t>(ctx.create_expression<cvalue_t>((int)__count));
+                number->code_unit = __unit;
+                expression_t * compare = __binary(ctx, __slice? operator_t::greater_equal : operator_t::equal, count, number);
+
+                // A value that is not a struct can be null: it does not match.
+                if (type->this_ttype() != ttype_t::struct_)
+                {
+                    auto * null_value = ctx.create_system_expression<cvalue_expression_t>(ctx.create_expression<cvalue_t>(nullptr));
+                    null_value->code_unit = __unit;
+
+                    return __binary(ctx, operator_t::logic_and, __binary(ctx, operator_t::not_equal, __value(), null_value), compare);
+                }
+
+                return compare;
+            }
+
+        private:
+            name_t              __length, __count_name;
+            __value_t           __value;
+            code_unit_t *       __unit;
+            bool                __test;
+            size_t              __count;
+            bool                __slice;
+
+            expression_t * __binary(lang_expression_build_context_t & ctx, operator_t op, expression_t * left, expression_t * right)
+            {
+                expression_t * exp = ctx.create_system_expression<binary_expression_t>(op, left, right);
+                exp->code_unit = __unit;
+                return exp;
+            }
+        };
+
+        //-------- ---------- ---------- ---------- ----------
 
         // The pattern that follows `is`. The operator `is` of cs asks it for the expressions that test it (lower).
         class __pattern_expression_t : public lang_cs::cs_pattern_expression_t
@@ -82,9 +324,12 @@ namespace X_ROOT_NS::modules::lang_patterns {
             __pat_t * root = nullptr;
 
             // Makes the expression of `object is <this pattern>`.
-            virtual expression_t * lower(lang_expression_build_context_t & ctx, expression_t * object, token_t * is_token) override
+            virtual expression_t * lower(lang_expression_build_context_t & ctx_in, expression_t * object, token_t * is_token) override
             {
                 _A(root != nullptr);
+
+                // The tests keep the context (a late expression makes its expressions with it).
+                lang_expression_build_context_t & ctx = *__keep_of(ctx_in);
 
                 code_unit_t * unit = combine_all_code_units(ctx.memory, is_token, object, (expression_t *)this);
 
@@ -110,9 +355,11 @@ namespace X_ROOT_NS::modules::lang_patterns {
             virtual const string_t to_string() const override { return _T("[pattern]"); }
 
             // The test of the pattern about a variable (the value of a switch is kept in one).
-            expression_t * test_on(lang_expression_build_context_t & ctx, code_unit_t * unit, name_t variable)
+            expression_t * test_on(lang_expression_build_context_t & ctx_in, code_unit_t * unit, name_t variable)
             {
                 _A(root != nullptr);
+
+                lang_expression_build_context_t & ctx = *__keep_of(ctx_in);
                 return __test(ctx, unit, root, __use_of(ctx, unit, variable));
             }
 
@@ -189,6 +436,17 @@ namespace X_ROOT_NS::modules::lang_patterns {
                         return __narrowed(ctx, unit, p->right, __narrowed(ctx, unit, p->left, subject));
 
                     case __pat_t::props: {
+                        __subject_t typed = subject;
+                        if (auto * type_exp = dynamic_cast<type_name_expression_t *>(p->exp))
+                            typed = __cast_of(ctx, unit, type_exp->type_name, subject);
+
+                        if (p->variable != name_t::null)
+                            return __use_of(ctx, unit, p->variable);
+
+                        return typed;
+                    }
+
+                    case __pat_t::positional: {
                         __subject_t typed = subject;
                         if (auto * type_exp = dynamic_cast<type_name_expression_t *>(p->exp))
                             typed = __cast_of(ctx, unit, type_exp->type_name, subject);
@@ -287,6 +545,146 @@ namespace X_ROOT_NS::modules::lang_patterns {
                 return result;
             }
 
+            // The test of a positional pattern: the type (when it has one), the variable, the deconstruction (late: it is made for the type that the value
+            // has), the pattern of each item about its variable.
+            expression_t * __test_positional(lang_expression_build_context_t & ctx, code_unit_t * unit, const __pat_t * p, const __subject_t & subject)
+            {
+                std::vector<expression_t *> tests;
+                __subject_t typed = subject;
+
+                if (auto * type_exp = dynamic_cast<type_name_expression_t *>(p->exp))
+                {
+                    tests.push_back(__binary(ctx, unit, operator_t::is, subject(), type_exp));
+                    typed = __cast_of(ctx, unit, type_exp->type_name, subject);
+                }
+
+                __subject_t current = typed;
+                if (p->variable != name_t::null)
+                {
+                    tests.push_back(__binary(ctx, unit, operator_t::is, typed(), __declare(ctx, unit, p->variable)));
+                    current = __use_of(ctx, unit, p->variable);
+                }
+
+                tests.push_back(ctx.create_expression<__deconstruct_late_t>(p, current, unit));
+
+                for (size_t k = 0; k < p->items.size(); k++)
+                {
+                    if (p->items[k]->kind == __pat_t::discard)
+                        continue;
+
+                    tests.push_back(__test(ctx, unit, p->items[k], __use_of(ctx, unit, p->names[k])));
+                }
+
+                expression_t * result = tests[0];
+                for (size_t k = 1; k < tests.size(); k++)
+                    result = __binary(ctx, unit, operator_t::logic_and, result, tests[k]);
+
+                return result;
+            }
+
+            // The item of the value at the index: value[index].
+            expression_t * __item_at(lang_expression_build_context_t & ctx, code_unit_t * unit, expression_t * value, expression_t * index)
+            {
+                auto * arguments = ctx.create_expression<arguments_t>();
+                auto * argument = ctx.create_expression<argument_t>();
+                argument->expression = index;
+                arguments->push_back(argument);
+
+                auto * element = ctx.create_system_expression<index_expression_t>();
+                element->set_namex(value);
+                element->set_arguments(arguments);
+                element->code_unit = unit;
+                return element;
+            }
+
+            expression_t * __number(lang_expression_build_context_t & ctx, code_unit_t * unit, int value)
+            {
+                auto * number = ctx.create_system_expression<cvalue_expression_t>(ctx.create_expression<cvalue_t>(value));
+                number->code_unit = unit;
+                return number;
+            }
+
+            // The test of a list pattern: the count (and not null), then each item, the ones after the slice are counted from the end (value[count - 2]).
+            expression_t * __test_list(lang_expression_build_context_t & ctx, code_unit_t * unit, const __pat_t * p, const __subject_t & subject)
+            {
+                std::vector<expression_t *> tests;
+                tests.push_back(ctx.create_expression<__count_late_t>(p, subject, unit, true));
+
+                for (size_t k = 0; k < p->items.size(); k++)
+                {
+                    if (p->items[k]->kind == __pat_t::discard)
+                        continue;
+
+                    size_t index = k, from_end = p->items.size() - k;
+                    bool after_slice = p->slice && k >= p->prefix;
+
+                    __subject_t item = [this, &ctx, unit, p, subject, index, from_end, after_slice]() -> expression_t * {
+                        if (!after_slice)
+                            return __item_at(ctx, unit, subject(), __number(ctx, unit, (int)index));
+
+                        expression_t * count = ctx.create_expression<__count_late_t>(p, subject, unit, false);
+                        return __item_at(ctx, unit, subject(),
+                            __binary(ctx, unit, operator_t::sub, count, __number(ctx, unit, (int)from_end))
+                        );
+                    };
+
+                    tests.push_back(__test(ctx, unit, p->items[k], item));
+                }
+
+                if (p->slice_pattern != nullptr && p->slice_pattern->kind != __pat_t::discard)
+                {
+                    // System.RangeHelper.Slice(value, System.RangeHelper.Of(prefix, false, suffix, true)): the items between the ones that are tested.
+                    __subject_t slice = [this, &ctx, unit, p, subject]() -> expression_t * {
+                        auto call = [&](name_t type_name, name_t method, std::vector<expression_t *> values) -> expression_t * {
+                            auto * system = ctx.create_system_expression<name_expression_t>(p->system_name);
+                            system->code_unit = unit;
+                            auto * type_member = ctx.create_system_expression<name_expression_t>(type_name);
+                            type_member->code_unit = unit;
+
+                            auto * function = ctx.create_system_expression<function_expression_t>();
+                            auto * method_name = ctx.create_system_expression<name_expression_t>(method);
+                            method_name->code_unit = unit;
+                            function->set_namex(method_name);
+
+                            auto * arguments = ctx.create_expression<arguments_t>();
+                            for (expression_t * value : values)
+                            {
+                                auto * argument = ctx.create_expression<argument_t>();
+                                argument->expression = value;
+                                arguments->push_back(argument);
+                            }
+
+                            function->set_arguments(arguments);
+                            function->code_unit = unit;
+
+                            expression_t * type_exp = __binary(ctx, unit, operator_t::member_point, system, type_member);
+                            return __binary(ctx, unit, operator_t::member_point, type_exp, function);
+                        };
+
+                        auto flag = [&](bool value) -> expression_t * {
+                            auto * exp = ctx.create_system_expression<cvalue_expression_t>(ctx.create_expression<cvalue_t>(value));
+                            exp->code_unit = unit;
+                            return exp;
+                        };
+
+                        expression_t * range = call(p->helper_name, p->of_name, {
+                            __number(ctx, unit, (int)p->prefix), flag(false),
+                            __number(ctx, unit, (int)(p->items.size() - p->prefix)), flag(true)
+                        });
+
+                        return call(p->helper_name, p->slice_name, { subject(), range });
+                    };
+
+                    tests.push_back(__test(ctx, unit, p->slice_pattern, slice));
+                }
+
+                expression_t * result = tests[0];
+                for (size_t k = 1; k < tests.size(); k++)
+                    result = __binary(ctx, unit, operator_t::logic_and, result, tests[k]);
+
+                return result;
+            }
+
             expression_t * __binary(lang_expression_build_context_t & ctx, code_unit_t * unit, operator_t op,
                                                                     expression_t * left, expression_t * right)
             {
@@ -340,6 +738,12 @@ namespace X_ROOT_NS::modules::lang_patterns {
 
                     case __pat_t::props:
                         return __test_props(ctx, unit, p, subject);
+
+                    case __pat_t::positional:
+                        return __test_positional(ctx, unit, p, subject);
+
+                    case __pat_t::list:
+                        return __test_list(ctx, unit, p, subject);
 
                     default:
                         throw _E(__e_t::format_error, _T("unexpected pattern"));
@@ -538,6 +942,10 @@ namespace X_ROOT_NS::modules::lang_patterns {
                     __pos++;
                     __pat_t * inner = __parse_or();
 
+                    // (p, q): a positional pattern without a type.
+                    if (__is(__cs_token_t::comma))
+                        return __parse_positional(nullptr, inner);
+
                     if (!__is(__cs_token_t::right_bracket))
                         __fail(_T("')' is expected"));
 
@@ -555,6 +963,9 @@ namespace X_ROOT_NS::modules::lang_patterns {
 
                 if (__is(__cs_token_t::left_brace))
                     return __parse_props(nullptr);
+
+                if (__is(__cs_token_t::left_square))
+                    return __parse_list();
 
                 if (__is_node(__cs_branch_t::type_name_exp) || __is_node(__cs_branch_t::declaration_exp))
                 {
@@ -577,10 +988,95 @@ namespace X_ROOT_NS::modules::lang_patterns {
                     if (!declaration && __is(__cs_token_t::left_brace))
                         return __parse_props(exp);
 
+                    // T(p, q) name
+                    if (!declaration && __is(__cs_token_t::left_bracket))
+                    {
+                        __pos++;
+                        return __parse_positional(exp, __parse_or());
+                    }
+
                     return __exp->make(declaration? __pat_t::declaration : __pat_t::type, exp);
                 }
 
                 return __exp->make(__pat_t::constant, __parse_value());
+            }
+
+            // [p, .., q] : the patterns of the items, and the slice (it is at most one, and it has no pattern).
+            __pat_t * __parse_list()
+            {
+                __pat_t * p = __exp->make(__pat_t::list);
+                __pos++;        // [
+
+                while (!__is(__cs_token_t::right_square))
+                {
+                    if (__is(__cs_token_t::dot_dot))
+                    {
+                        if (p->slice)
+                            __fail(_T("a list pattern has one `..`"));
+
+                        __pos++;
+                        p->slice = true;
+                        p->prefix = p->items.size();
+
+                        if (!__is(__cs_token_t::comma) && !__is(__cs_token_t::right_square))
+                            p->slice_pattern = __parse_or();
+                    }
+                    else
+                        p->items.push_back(__parse_or());
+
+                    if (__is(__cs_token_t::comma))
+                        __pos++;
+                    else if (!__is(__cs_token_t::right_square))
+                        __fail(_T("',' or ']' is expected"));
+                }
+
+                __pos++;        // ]
+
+                if (!p->slice)
+                    p->prefix = p->items.size();
+
+                lang_cs::cs_node_maker_t maker(__context);
+                p->length_name = maker.to_name(_T("Length"));
+                p->count_name = maker.to_name(_T("Count"));
+                p->system_name = maker.to_name(_T("System"));
+                p->helper_name = maker.to_name(_T("RangeHelper"));
+                p->slice_name = maker.to_name(_T("Slice"));
+                p->of_name = maker.to_name(_T("Of"));
+                return p;
+            }
+
+            // (p, q) name : the patterns of the items (after the first one, that is read); the closing bracket. `type` is the type before it. A name
+            // after the bracket is a variable that has the value (only when there is a type: a group that has a name is not a pattern).
+            __pat_t * __parse_positional(expression_t * type, __pat_t * first)
+            {
+                __pat_t * p = __exp->make(__pat_t::positional, type);
+                p->items.push_back(first);
+
+                while (__is(__cs_token_t::comma))
+                {
+                    __pos++;
+                    p->items.push_back(__parse_or());
+                }
+
+                if (!__is(__cs_token_t::right_bracket))
+                    __fail(_T("')' is expected"));
+
+                __pos++;
+
+                if (type != nullptr && __is(__cs_token_t::name))
+                    p->variable = __name_of(__items[__pos++].token);
+
+                lang_cs::cs_node_maker_t maker(__context);
+                int number = ++__hidden_counter;
+
+                for (size_t k = 0; k < p->items.size(); k++)
+                {
+                    p->names.push_back(maker.to_name(_F(_T("__pat_p%1%_%2%"), number, k)));
+                    p->item_names.push_back(maker.to_name(_F(_T("Item%1%"), k + 1)));
+                }
+
+                p->deconstruct = maker.to_name(_T("Deconstruct"));
+                return p;
             }
 
             // { A: p, B.C: q } name : the members, the pattern of each one, and the name of a variable that has the value. `type` is the type before the braces.

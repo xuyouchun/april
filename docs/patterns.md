@@ -1,6 +1,6 @@
 # The language `patterns` (`pat`)
 
-Status: v1 done (2026-12-09); v2 (property patterns, `_`, `var`, `switch` expressions, patterns in `case` labels) done 2026-12-10. It is the first of the languages of the package `modern` (`patterns`, `records`, `collections`, `ranges`: the forms that the newer versions of C# have, written as languages that are added to cs; see `docs/merged-languages.md`).
+Status: v1 done (2026-12-09); v2 (property patterns, `_`, `var`, `switch` expressions, patterns in `case` labels) done 2026-12-10; v3 (positional patterns, tuple switch, list patterns) done 2026-12-13. It is the first of the languages of the package `modern` (`patterns`, `records`, `collections`, `ranges`: the forms that the newer versions of C# have, written as languages that are added to cs; see `docs/merged-languages.md`).
 
 ```csharp
 using language patterns;        // or: using language modern;
@@ -32,6 +32,8 @@ cs has `x is T` and `x is T name` (a type, with a variable or without it) and no
 | `_` | the discard: always true |
 | `var name` | declares `name` of the type of the value: always true |
 | `{ A: p, B.C: q }`, `T { A: p } name` | the property pattern: the value is not null (and is a `T`), and each member matches its pattern (`B.C` is the extended form: `B: { C: q }`) |
+| `(p, q)`, `T(p, q) name` | the positional pattern: the items of a tuple (`Item1`, `Item2`...), or of the `Deconstruct` of a type, match `p`, `q` (`T` and `name` as in a property pattern) |
+| `[p, q]`, `[p, .., q]`, `[p, ..r]` | the list pattern: the value has that count of items (at least that count with `..`) and each item matches; the ones after `..` are counted from the end; `..r` is a pattern about the items between (a slice) |
 
 Example (v2):
 
@@ -58,8 +60,38 @@ The value that is tested is evaluated once. A pattern of one test (`is null`, `i
 
 `case > 5:`, `case 1 or 2:`, `case String s when s.Length > 1:`, `case Item { Size: 3 }:`. The rule `$case_label` is public (common.src): cs gives it `$cs_declaration_exp | $expression`, and `patterns` adds `$pat_case`. The label is a `pattern_expression_t` (`include/modules/compile.h`); a switch that has one is lowered as a switch of strings is (the value in a hidden variable, a chain of tests that give an index). The test of a pattern is made and walked by its case, in the analysis step after the expression of the switch (`case_ast_node_t::__lower_patterns`): the variables that the pattern declares are defined in the region of the case before the condition (`when`) and the statements are analyzed. `switch (v) { case var x: }` is not the form of this (the variable has the type of the value).
 
+## Positional patterns and list patterns
+
+```csharp
+if (t is (1, "a")) ...                                  // a tuple
+if (p is Point(0, var y)) ...                           // a type that has Deconstruct(out, out)
+String d = (a, b) switch { (1, 2) => "x", (> 5, _) => "y", _ => "z" };
+if (numbers is [1, .., 5]) ...                          // an array, a List<T>, a String: Length or Count, and an indexer
+if (numbers is [var first, .. var rest]) ...            // rest is a copy of the items between (System.RangeHelper.Slice)
+```
+
+What a positional pattern does depends on the type of the value, that is not known when the pattern is made (the lowering is made while the code is read). The
+pattern makes a **late expression** (`late_expression_t`, `include/modules/compile.h`): its first expression is the value, and the walker (`__walk_late`,
+`modules/compile/ast_utils.cpp`) walks it, asks `resolve(ctx, type)` for the expression that is made for the type, appends it (it is the one that is compiled and
+the one that gives the type of the expression) and walks it. `lang_patterns` has two of them:
+
+| class | for | made |
+|---|---|---|
+| `__deconstruct_late_t` | positional | a tuple: `value.Item1 is var d0 && value.Item2 is var d1`; a class or a struct: `(value.Deconstruct(out var d0, out var d1), true)` (a class is first tested `value != null`) |
+| `__count_late_t` | list | `value.Length` for an array and a type that has it, `value.Count` for the others; or the test of it (`value != null && value.Length == 3`, `>= 2` with `..`) |
+
+The hidden variables `d0`, `d1`... (`__pat_pN_k`) are the subjects of the patterns of the items. The names of a tuple type are not seen (the items are read as `ItemN`: the variable that has the value is
+declared by `is var`, that has none). A list item is `value[i]`, an item after `..` is `value[value.Length - k]`; a slice pattern is `RangeHelper.Slice(value, RangeHelper.Of(a, false, b, true))`.
+
+The tests keep the context that makes them (`__keep_context_t`, made in the memory of the compiler): the closures of the late expression make their expressions when the type is known.
+
+Errors: AP5340 (the type is not a tuple and has no class or struct form, or a list pattern of a type that has no `Length` or `Count`), AP5341 (the count of the items of a tuple, `(1, 2, 3)` of a pair); a type that has no
+method `Deconstruct` is AP3207 as a call of it is.
+
 ## Left
 
-Positional patterns (`(1, 2)`, `Point(x, y)`) and list patterns (`[1, .., 5]`): a tuple with named items exposes only the names (not `Item1`...), and `Deconstruct` returns `void`, so it cannot be a part of a chain of tests. `is` in a `where` of a generic, the decimal constant (`x is 1.5m`).
+- `case Point(0, 0):` (a typed positional pattern, with no name after it, as the label of a `case`) is read by cs as the call of a method, whatever the order of the languages is: write the name, `case Point(0, 0) p:` (the forms `is`, `switch` arms, and `case (1, 2):` are not ambiguous).
+- A list pattern has no designation (`[1, 2] name`), and a positional pattern that has no type has none; a list is a type that has `Length` or `Count` and an indexer of `Int32` (a `Span`, a type that is only an `IEnumerable<T>` has no pattern).
+- `is` in a `where` of a generic, the decimal constant (`x is 1.5m`).
 
-Tests: `test/unittest/class/patterns_language.cs`, `patterns_properties.cs`, `patterns_switch.cs`, `patterns_case.cs`, `is_patterns.cs`, `declaration_expressions.cs`, `nullable/flow_patterns.cs`.
+Tests: `test/unittest/class/patterns_language.cs`, `patterns_properties.cs`, `patterns_positional.cs`, `patterns_list.cs`, `patterns_switch.cs`, `patterns_case.cs`, `errors/patterns_positional_*.cs`, `errors/patterns_list_type.cs`, `is_patterns.cs`, `declaration_expressions.cs`, `nullable/flow_patterns.cs`.

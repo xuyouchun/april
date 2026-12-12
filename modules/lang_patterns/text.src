@@ -25,8 +25,21 @@ $pat_member: name (. name)* \: $pat_or ;
 # The type is $type_pattern, the builder takes it as a type only: `T name {` is not a pattern.
 $pat_props: $type_pattern? { ($pat_member (, $pat_member)* ,?)? } name? ;
 
-# What a pattern is made of: a group, a comparison, a constant, a property pattern, a type (with a name or without it).
-$pat_primary: \( $pat_or \) | $pat_relation | $pat_value | $pat_props | $type_pattern ;
+# A positional pattern: Point(1, var y) name , (1, 2) . The first form has a type before the brackets (and a name after them), the second one is
+# a tuple (a group of one pattern, `(p)`, is the group of the patterns: the builder tells them by the comma).
+$pat_pos: $type_pattern \( $pat_or (, $pat_or)* \) name? ;
+
+# A list pattern: [1, 2, 3], [var first, .., var last], [] . The slice `..` stands for any count of items.
+$pat_list: \[ (($pat_or | $pat_slice) (, ($pat_or | $pat_slice))* ,?)? \] ;
+
+# The slice of a list pattern: any count of items, that can have a pattern (the list of them): .. , ..var rest , ..[1, 2].
+$pat_slice: \.\. $pat_or? ;
+
+# A group, or the patterns of the items of a tuple.
+$pat_group: \( $pat_or (, $pat_or)* \) ;
+
+# What a pattern is made of: a group, a comparison, a constant, a property pattern, a positional pattern, a type (with a name or without it).
+$pat_primary: $pat_group | $pat_list | $pat_relation | $pat_value | $pat_props | $pat_pos | $type_pattern ;
 
 $pat_not: not* $pat_primary ;
 
@@ -37,7 +50,7 @@ $pat_or: $pat_and (or $pat_and)* ;
 # The pattern of is: the forms that cs has (T, T name alone) are not here, they are written by the grammar of cs. The tokens of all of it are the elements
 # of one node: the builder reads them (not binds before and, and before or).
 $pat_top:
-      (\( $pat_or \) | $pat_relation | $pat_value | $pat_props | not+ $pat_primary) ((and | or) $pat_not)*
+      ($pat_group | $pat_list | $pat_relation | $pat_value | $pat_props | $pat_pos | not+ $pat_primary) ((and | or) $pat_not)*
     | $type_pattern ((and | or) $pat_not)+
     ;
 
@@ -52,7 +65,7 @@ $+operand: $pat_switch ;
 # The label of a case: the forms that cs has (a constant, a type with a name) are the ones of cs, the others are here (case > 5: , case { Size: 3 }: ,
 # case String s and not null:). Where a form is a constant or a type alone cs has it.
 $pat_case:
-      (\( $pat_or \) | $pat_relation | $pat_props | not+ $pat_primary) ((and | or) $pat_not)*
+      ($pat_group | $pat_list | $pat_relation | $pat_props | $pat_pos | not+ $pat_primary) ((and | or) $pat_not)*
     | ($pat_value | $type_pattern) ((and | or) $pat_not)+
     ;
 

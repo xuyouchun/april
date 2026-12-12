@@ -1201,6 +1201,12 @@ namespace X_ROOT_NS::modules::compile {
         // A value of a generic param is cast to a number, and the param has no conversion to it: (Int32)x of T x.
         invalid_generic_cast = 5339,
 
+        // The value of a positional pattern is not a tuple, and has no method Deconstruct (or the one of a list pattern has no Length or Count).
+        positional_pattern_value = 5340,
+
+        // A positional pattern has a count of items that is not the one of the tuple.
+        positional_pattern_count = 5341,
+
         // ---- AP6100 - AP6199: generics and constraints.
 
         // Class1<T>' does not define type parameter 'K'

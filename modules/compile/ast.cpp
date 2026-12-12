@@ -941,6 +941,12 @@ namespace X_ROOT_NS::modules::compile {
         // A value of a generic param is cast to a number, and the param has no conversion to it.
         X_D(invalid_generic_cast, _T("cannot convert the generic type \"%1%\" to \"%2%\": it has no conversion to it"))
 
+        // The value of a positional or list pattern is of a type that has no such items.
+        X_D(positional_pattern_value, _T("the type \"%1%\" cannot be matched by this pattern: a positional pattern needs a tuple or a type that has Deconstruct, a list pattern a type that has Length or Count"))
+
+        // A positional pattern has a count of items that is not the one of the tuple.
+        X_D(positional_pattern_count, _T("a positional pattern has %1% items, and the tuple has %2%"))
+
         // A throw expression is where the type of its value is not known.
         X_D(throw_expression_untyped,
             _T("a throw expression is the right operand of ??, or a branch of ?: whose other branch has a type"))

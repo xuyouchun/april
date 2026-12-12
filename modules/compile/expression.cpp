@@ -7006,6 +7006,13 @@ namespace X_ROOT_NS::modules::compile {
         this->expression_at(this->expression_count() - 1)->compile(ctx, pool, env);
     }
 
+    // An expression that is made for the type of its value: the last expression is the one that is compiled (the first is the value).
+    void late_expression_t::compile(__cctx_t & ctx, xil_pool_t & pool, const __environment_t & env)
+    {
+        _A(this->expression_count() > 1);
+        this->expression_at(this->expression_count() - 1)->compile(ctx, pool, env);
+    }
+
     // The expressions that the parser made (a++, b++ of a for statement): the same as the sequence above.
     cvalue_t expressions_ast_node_t::execute()
     {
