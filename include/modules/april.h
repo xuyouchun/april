@@ -9,9 +9,7 @@
 #include <modules/compile.h>
 #include <modules/rt.h>
 #include <modules/mm.h>
-#include <modules/lang_cs.h>
-#include <modules/lang_apl.h>
-#include <modules/lang_dialect.h>
+#include <modules/lang_apl_api.h>
 #include <modules/exec.h>
 #include <modules/native.h>
 

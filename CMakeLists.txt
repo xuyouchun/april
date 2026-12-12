@@ -317,7 +317,7 @@ if(APRIL_SHARED_MODULES)
     endfunction()
 
     # A language package (include/modules/lang_package.h): its library is in the subdirectory languages of the one of the program, that loads it
-    # when it starts. It finds the libraries that it is built over (april_lang_cs, april_compiler) in the directory of the program.
+    # when it starts. It is built over april_compiler only (the base of the C family comes from the package of cs, loaded first: compile.h cfamily_base_t).
     function(april_add_language_package NAME)
         april_add_shared(${NAME} ${ARGN})
 
@@ -333,11 +333,11 @@ if(APRIL_SHARED_MODULES)
     april_add_shared(april_base     global common algorithm arch os lib mm)
     # The compiler is neutral: the analyzer, the semantic tree and the reader of the C family. C# is a language like the others, a library of its own
     # (april_lang_cs) that the compiler does not link; the other languages are built over it: the engine of the languages that are written
-    # in April (april_lang_apl: lang_apl, lang_dialect, linked by the program), and the language packages (april_lang_c, april_lang_lq,
-    # april_lang_lm), that the program loads when it starts (modules/april/lang_packages.cpp) and does not link.
+    # in April (april_lang_apl: lang_apl, lang_dialect), and the languages that are built over cs (april_lang_c, april_lang_lq, april_lang_lm ...).
+    # They are all packages that the program loads when it starts (modules/april/lang_packages.cpp), cs and apl first, and does not link.
     april_add_shared(april_compiler core compile lang_cfamily)
-    april_add_shared(april_lang_cs  lang_april lang_cs)
-    april_add_shared(april_lang_apl lang_apl lang_dialect)
+    april_add_language_package(april_lang_cs  lang_april lang_cs)
+    april_add_language_package(april_lang_apl lang_apl lang_dialect)
     april_add_language_package(april_lang_c lang_c)
     april_add_language_package(april_lang_lq lang_lq)
     april_add_language_package(april_lang_lm lang_lm)
@@ -357,16 +357,16 @@ if(APRIL_SHARED_MODULES)
 
     target_link_libraries(april_compiler PUBLIC april_base)
     target_link_libraries(april_lang_cs  PUBLIC april_compiler)
-    target_link_libraries(april_lang_apl PUBLIC april_lang_cs)
-    target_link_libraries(april_lang_c   PUBLIC april_lang_cs)
-    target_link_libraries(april_lang_lq  PUBLIC april_lang_cs)
-    target_link_libraries(april_lang_lm   PUBLIC april_lang_cs)
-    target_link_libraries(april_lang_patterns PUBLIC april_lang_cs)
-    target_link_libraries(april_lang_records PUBLIC april_lang_cs)
-    target_link_libraries(april_lang_collections PUBLIC april_lang_cs)
-    target_link_libraries(april_lang_ranges PUBLIC april_lang_cs)
-    target_link_libraries(april_lang_extensions PUBLIC april_lang_cs)
-    target_link_libraries(april_lang_dynamic PUBLIC april_lang_cs)
+    target_link_libraries(april_lang_apl PUBLIC april_compiler)
+    target_link_libraries(april_lang_c PUBLIC april_compiler)
+    target_link_libraries(april_lang_lq PUBLIC april_compiler)
+    target_link_libraries(april_lang_lm PUBLIC april_compiler)
+    target_link_libraries(april_lang_patterns PUBLIC april_compiler)
+    target_link_libraries(april_lang_records PUBLIC april_compiler)
+    target_link_libraries(april_lang_collections PUBLIC april_compiler)
+    target_link_libraries(april_lang_ranges PUBLIC april_compiler)
+    target_link_libraries(april_lang_extensions PUBLIC april_compiler)
+    target_link_libraries(april_lang_dynamic PUBLIC april_compiler)
     target_link_libraries(april_runtime  PUBLIC april_compiler)
     target_link_libraries(april_runtime  PUBLIC ${APRIL_FFI_LIBRARY})
     target_link_libraries(april_exec     PUBLIC april_runtime)
@@ -376,10 +376,10 @@ endif()
 function(april_link_modules TARGET)
     if(APRIL_SHARED_MODULES)
         target_link_libraries(${TARGET} PRIVATE
-            april_exec april_native april_runtime april_lang_apl april_lang_cs april_compiler april_base)
+            april_exec april_native april_runtime april_compiler april_base)
 
         # The language packages are loaded by the program, not linked: they are built with it.
-        add_dependencies(${TARGET} april_lang_c april_lang_lq april_lang_lm april_lang_patterns april_lang_records april_lang_collections april_lang_ranges april_lang_extensions april_lang_dynamic)
+        add_dependencies(${TARGET} april_lang_cs april_lang_apl april_lang_c april_lang_lq april_lang_lm april_lang_patterns april_lang_records april_lang_collections april_lang_ranges april_lang_extensions april_lang_dynamic)
         target_link_libraries(${TARGET} PRIVATE ${CMAKE_DL_LIBS})
         return()
     endif()

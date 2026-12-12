@@ -13,6 +13,8 @@
 
 // The build that links the languages in the program (no shared libraries): the packages are not loaded, their functions are called.
 extern "C" {
+    void april_language_package_cs(X_ROOT_NS::modules::compile::simple_lang_factory_t * factory);
+    void april_language_package_apl(X_ROOT_NS::modules::compile::simple_lang_factory_t * factory);
     void april_language_package_c(X_ROOT_NS::modules::compile::simple_lang_factory_t * factory);
     void april_language_package_lq(X_ROOT_NS::modules::compile::simple_lang_factory_t * factory);
     void april_language_package_lm(X_ROOT_NS::modules::compile::simple_lang_factory_t * factory);
@@ -63,6 +65,13 @@ namespace X_ROOT_NS::modules::april {
         std::map<std::string, os::library_t>    __libraries;
     }
 
+    // The packages that are the base of the others: cs (the lexer and the builders of the C family) and apl (the languages that are written in
+    // April). They come first, always: the other packages are built over them, and the ids of the languages follow the order of the loading.
+    std::vector<std::string> mandatory_language_packages()
+    {
+        return { "cs", "apl" };
+    }
+
     // The packages to load.
     std::vector<std::string> language_packages_to_load(bool & explicit_list)
     {
@@ -83,7 +92,7 @@ namespace X_ROOT_NS::modules::april {
         {
             if (*p == 0 || *p == ',' || *p == ';')
             {
-                if (!current.empty())
+                if (!current.empty() && current != "cs" && current != "apl")     // cs and apl are loaded always, first
                     names.push_back(current);
 
                 current.clear();
@@ -104,7 +113,11 @@ namespace X_ROOT_NS::modules::april {
     bool load_language_package(compile::simple_lang_factory_t & factory, const std::string & name, std::string & error)
     {
     #ifdef APRIL_STATIC_LANGUAGES
-        if (name == "c")
+        if (name == "cs")
+            april_language_package_cs(&factory);
+        else if (name == "apl")
+            april_language_package_apl(&factory);
+        else if (name == "c")
             april_language_package_c(&factory);
         else if (name == "lq")
             april_language_package_lq(&factory);

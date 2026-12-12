@@ -271,17 +271,53 @@ namespace X_ROOT_NS::modules::compile {
         return names;
     }
 
-    // Returns the id of the language of a file that says its languages (`using language`, the languages of the project): they are in the order that they
-    // are said (those of the project, then those of the file), without the repeated ones. cs is one of them only when it is said (csharp): the files have
-    // the languages that they say, none else.
-    static lang_id_t __merged_lang_id(global_context_t & global_context, const std::vector<string_t> & names)
+    // The ids of the languages that the names stand for (the packages are expanded), without the repeated ones.
+    static std::vector<lang_id_t> __lang_ids_of(global_context_t & global_context, const std::vector<string_t> & names)
     {
-        std::vector<lang_id_t> members;
+        std::vector<lang_id_t> ids;
         for (const string_t & name : global_context.expand_lang_names(names))
         {
             lang_id_t id = global_context.lang_id_of(name);
-            if (std::find(members.begin(), members.end(), id) == members.end())
+            if (std::find(ids.begin(), ids.end(), id) == ids.end())
+                ids.push_back(id);
+        }
+
+        return ids;
+    }
+
+    // Returns the id of the language of a file, from the languages of its project, those that it says (`using language`) and its extension. The order of
+    // the languages is their priority (the first one wins where two of them read the same code):
+    //
+    //   1. the languages of the project that the file does not say (in the order of the project): a language of the project, c for example, is not
+    //      taken from the front by the languages of a file;
+    //   2. the languages that the file says (in its order): a language that the file says is as if the project did not have it, so the file puts it
+    //      where it wants;
+    //   3. the language of the extension (`.cs` has cs), at the end, when none of the lists has it. A list that has it (`csharp`) gives its place.
+    //
+    // cs is a language as the others: a file has it only when its extension says it, or when it is said. A file of the extension `.ap` has no
+    // language of its own (april reads its imports and its usings).
+    static lang_id_t __file_lang_id(global_context_t & global_context, const std::vector<string_t> & project_names,
+                                    const std::vector<string_t> & file_names, bool extension_has_cs)
+    {
+        std::vector<lang_id_t> project = __lang_ids_of(global_context, project_names);
+        std::vector<lang_id_t> own     = __lang_ids_of(global_context, file_names);
+
+        std::vector<lang_id_t> members;
+        auto has = [](const std::vector<lang_id_t> & ids, lang_id_t id) { return std::find(ids.begin(), ids.end(), id) != ids.end(); };
+
+        for (lang_id_t id : project)
+        {
+            if (!has(own, id))
                 members.push_back(id);
+        }
+
+        members.insert(members.end(), own.begin(), own.end());
+
+        if (extension_has_cs)
+        {
+            lang_id_t cs_id = global_context.lang_id_of(_T("cs"));
+            if (!has(members, cs_id))
+                members.push_back(cs_id);
         }
 
         return global_context.merged_lang_id_of(members);
@@ -301,17 +337,11 @@ namespace X_ROOT_NS::modules::compile {
         file_t * file = memory_t::new_obj<file_t>(memory, global_context, lib::to_str(path), s_name);
         file->default_usings = usings;
 
-        // The file of cs has the languages that the project says, and those of its head: when it says some, they are its languages (the order of them is
-        // the order of the rules; cs is one of them only when it is said, `using language csharp;`); a file that says none is cs.
+        // The file of cs (`.cs`) or of april (`.ap`) has the languages that the project says, those of its head, and cs when it is a `.cs` (the order is the
+        // one of __file_lang_id).
         lang_id_t lang_id;
         if (s_lang == _T("ap") || s_lang == _T("cs"))
-        {
-            std::vector<string_t> names = languages;
-            std::vector<string_t> own = __take_using_languages(code);
-            names.insert(names.end(), own.begin(), own.end());
-
-            lang_id = names.empty()? global_context.lang_id_of(_T("cs")) : __merged_lang_id(global_context, names);
-        }
+            lang_id = __file_lang_id(global_context, languages, __take_using_languages(code), s_lang == _T("cs"));
         else
         {
             lang_id = global_context.lang_id_of(s_lang);
@@ -617,8 +647,6 @@ namespace X_ROOT_NS::modules::compile {
                                                     const std::vector<lang_id_t> & members)
                 : lang_base_t(lang_id, name.c_str(), name.c_str())
             {
-                _A(members.size() >= 1);
-
                 auto service_of = [&](lang_id_t id) {
                     auto * member = dynamic_cast<lang_base_t *>(context.lang_of(id));
                     lang_service_base_t * service = member == nullptr? nullptr : member->get_base_service();
@@ -660,9 +688,7 @@ namespace X_ROOT_NS::modules::compile {
     // Returns the id of the language of a file that has the languages.
     lang_id_t global_context_t::merged_lang_id_of(const std::vector<lang_id_t> & members)
     {
-        _A(!members.empty());
-
-        // cs alone: its own.
+        // cs alone: its own. (A file that has no language, a `.ap` that says none, has the rules of april only.)
         if (members.size() == 1 && members[0] == lang_id_of(_T("cs")))
             return members[0];
 
@@ -1855,6 +1881,23 @@ namespace X_ROOT_NS::modules::compile {
 
         auto it = __packages.find(name);
         return it == __packages.end()? nullptr : &it->second;
+    }
+
+    // Sets an extension of the factory (what a package gives besides its languages).
+    void simple_lang_factory_t::set_extension(const string_t & name, std::shared_ptr<void> extension)
+    {
+        _L(__lock);
+
+        __extensions[name] = std::move(extension);
+    }
+
+    // Returns an extension of the factory.
+    void * simple_lang_factory_t::get_extension(const string_t & name)
+    {
+        _L(__lock);
+
+        auto it = __extensions.find(name);
+        return it == __extensions.end()? nullptr : it->second.get();
     }
 
     // Returns the names of a language that are not full names.

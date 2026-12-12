@@ -5,6 +5,7 @@
 #include <lang_lexicon.h>
 #include <lang_host.h>
 #include <modules/lang_cs.h>
+#include <modules/lang_apl_api.h>
 #include <set>
 #include <functional>
 #include <memory>
@@ -33,68 +34,7 @@ namespace X_ROOT_NS::modules::lang_apl {
 
     ////////// ////////// ////////// ////////// //////////
 
-    // The syntax tree of the code of a block, as the pattern of the language matched it: a language that is written in C++ (the dialect) reads it
-    // to make its translation. The offsets are in the code of the block.
-    struct apl_syntax_t
-    {
-        struct element_t
-        {
-            bool                            token = false;
-            string_t                        kind;       // A token: the rule of the lexicon (the text of a literal).
-            string_t                        text;       // A token: its text.
-            size_t                          offset = 0;
-            size_t                          length = 0;
-            std::shared_ptr<apl_syntax_t>   node;       // A node.
-        };
-
-        string_t                    rule;               // The name of the branch of the pattern (empty: the root).
-        size_t                      offset = 0;
-        size_t                      length = 0;
-        std::vector<element_t>      elements;
-    };
-
-    // The translation of a language that is written in C++: the code of the block and its tree give the C# text; false when there are errors.
-    typedef std::function<bool (const apl_syntax_t & root, const string_t & code, const apl_translate_info_t & info, string_t & text, lang_translate_error_t & error)> apl_native_translate_t;
-
-    // A language that was found: its names, and the texts that it gives.
-    struct apl_language_def_t
-    {
-        string_t                    full_name;      // The namespace and the name of the class: System.ScientificComputing.Scientific.
-        string_t                    name;           // One word of lowercase letters.
-        std::vector<string_t>       aliases;        // The abbreviations.
-        string_t                    info;           // The details (XML).
-        string_t                    pattern;        // The grammar.
-        string_t                    lexicon;        // The lexicon (lang_lexicon.h), or `base csharp`.
-        int                         host_index = -1;    // The number in the host (lang_host.h), for the translation.
-        apl_native_translate_t      native_translate;   // The translation when the language is written in C++ (it has no host).
-    };
-
-    //-------- ---------- ---------- ---------- ----------
-
-    // What the pattern of a language has, the names that its lexicon needs.
-    // A name of a pattern (a rule that is used, defined or extended), or a problem of its text, with the place in the text.
-    struct apl_pattern_note_t
-    {
-        string_t    text;
-        size_t      offset = 0;
-        string_t    owner;      // The language of the segment (%language) that has it.
-    };
-
-    struct apl_pattern_info_t
-    {
-        std::vector<apl_pattern_note_t> references;     // The rules that the pattern uses ($name), without the groups that have a name.
-        std::vector<apl_pattern_note_t> definitions;    // The rules that the pattern defines ($name: ... ;), the root has the name "".
-        std::vector<apl_pattern_note_t> extensions;     // The public rules that the pattern adds to ($+name: ... ;).
-        bool                    has_owners = false;     // The pattern has the directive %language: the rules are private to the owner, the builder looks for them.
-        bool                    has_public_end = false; // The pattern has the directive %public_end: the rules before it are its own public rules (a pattern that is complete).
-        size_t                  own_public_count = 0;   // How many of the definitions are before it.
-        std::vector<apl_pattern_note_t> problems;      // What is wrong in the text: a bracket that is not closed, a rule that has no end.
-
-        std::vector<string_t>   literals;       // The tokens that are not branches: the rules and the punctuators and the keywords.
-        std::set<string_t>      branches;       // The branches that the pattern has, and the groups that have a name (branch.group).
-        bool                    public_rules = false;   // The pattern names the public rules of the file ($expression ...) or adds to them ($+primary): it is read with the rules of cs.
-        std::map<string_t, string_t> entries;   // The rules that a `$+public: $rule` names, with the public rule: where the language starts in a file.
-    };
+    // (The data that the program gives to the engine, and the interface of the engine, are in lang_apl_api.h.)
 
     // Reads the names of a pattern (the syntax is that of analyze_tree.cpp): `code_end` and `flag_start` are not tokens of the lexicon: the end of the code, and the start of the code of a flag (core.h).
     void scan_apl_pattern(const string_t & pattern, apl_pattern_info_t & info);

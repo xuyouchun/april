@@ -467,36 +467,21 @@ namespace X_ROOT_NS::modules::lang_c {
 
     namespace
     {
-        // Builder of a simple expression of cs, with the token -> of c: p->x is p.Value.x.
-        class __single_expression_builder_t : public lang_cs::_single_expression_ast_builder_t
+        // The token -> of c in a simple expression of cs: p->x is p.Value.x. The builder is the one of cs (it is given by the base of the C family).
+        class __ptr_member_hook_t : public cfamily_token_hook_t
         {
-            typedef lang_cs::_single_expression_ast_builder_t __super_t;
-
         public:
-            using __super_t::__super_t;
-
-            // Applies token.
-            virtual void apply_token(token_t * token, ast_builder_apply_token_args_t & args) override
+            virtual bool apply_token(token_t * token, cfamily_expression_sink_t & sink) override
             {
                 // The tokens of cs are below the ranges of the languages (their owner is 0).
                 lang_id_t owner = lang_token_range_t::owner_of(token->value);
                 if (owner == 0 || token->value != lang_token_range_t(owner).value(c_ptr_member_token_code))
-                {
-                    __super_t::apply_token(token, args);
-                    return;
-                }
+                    return false;
 
-                const code_unit_t & cu = token->code_unit;
-
-                auto make = [&](__cs_token_t value) {
-                    return this->__context.compile_context.template new_obj<token_t>(
-                        (token_value_t)value, cu.s, (int32_t)cu.length, cu.file
-                    );
-                };
-
-                (*this)->append_token(make(__cs_token_t::member_point));
-                (*this)->append_name(this->__to_name(string_t(_T("Value"))), make(__cs_token_t::name));
-                (*this)->append_token(make(__cs_token_t::member_point));
+                sink.append_token((token_value_t)__cs_token_t::member_point, token);
+                sink.append_name(_T("Value"), (token_value_t)__cs_token_t::name, token);
+                sink.append_token((token_value_t)__cs_token_t::member_point, token);
+                return true;
             }
         };
     }
@@ -504,7 +489,8 @@ namespace X_ROOT_NS::modules::lang_c {
     // Builds the ast node of a simple expression of cs.
     ast_node_t * build_c_single_expression(ast_context_t & context, lang_ast_build_args_t & args)
     {
-        return __single_expression_builder_t(context, args).build();
+        __ptr_member_hook_t hook;
+        return compile::get_cfamily_base()->build_single_expression(context, args, &hook);
     }
 
     ////////// ////////// ////////// ////////// //////////

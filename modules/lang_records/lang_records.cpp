@@ -13,8 +13,7 @@ namespace X_ROOT_NS::modules::lang_records {
     records_lang_t::records_lang_t(const lang_create_args_t & args)
         : lang_base_t(args.lang_id, _T("records"), __default_name__)
     {
-        auto * cs_lang = new_obj<lang_cs::cs_lang_t>(args);
-        set_service(new_obj<records_lang_service_t>(new_obj<lang_cs::cs_lang_service_t>(cs_lang), args.lang_id));
+        set_service(new_obj<records_lang_service_t>(new_cfamily_service(args), args.lang_id));
     }
 
     const char_t * const records_lang_t::__default_name__ = _T("rec");

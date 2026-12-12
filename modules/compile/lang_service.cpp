@@ -64,4 +64,45 @@ namespace X_ROOT_NS::modules::compile {
 
     ////////// ////////// ////////// ////////// //////////
 
+    namespace
+    {
+        cfamily_base_t * __cfamily_base = nullptr;
+    }
+
+    void set_cfamily_base(cfamily_base_t * base)
+    {
+        __cfamily_base = base;
+    }
+
+    cfamily_base_t * get_cfamily_base()
+    {
+        return __cfamily_base;
+    }
+
+    static cfamily_base_t & __require_cfamily_base()
+    {
+        if (__cfamily_base == nullptr)
+            throw _E(compile_error_code_t::unknown_lang, _T("the package of the language cs is not loaded: the languages that are built over it need it"));
+
+        return *__cfamily_base;
+    }
+
+    const string_t get_cfamily_embedded_analyze_pattern(const char_t * patterns)
+    {
+        return __require_cfamily_base().embedded_analyze_pattern(patterns);
+    }
+
+    const string_t get_cfamily_embedded_extension_pattern(const char_t * owner, const char_t * patterns)
+    {
+        return __require_cfamily_base().embedded_extension_pattern(owner, patterns);
+    }
+
+    // Creates the service of the C family for a language built over it.
+    lang_service_base_t * lang_base_t::new_cfamily_service(const lang_create_args_t & args)
+    {
+        return __require_cfamily_base().create_service(&__pool, args);
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+
 }   // namespace X_ROOT_NS::modules::compile

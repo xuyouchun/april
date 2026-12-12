@@ -68,8 +68,8 @@ class TestCsIsALanguage:
 
     PROGRAM = 'class Program { [EntryPoint] public static void Main() { Console.WriteLine(%d); } }\n'
 
-    def _run(self, tmp_path, head, body=None):
-        source = tmp_path / 'main.cs'
+    def _run(self, tmp_path, head, body=None, extension='cs'):
+        source = tmp_path / ('main.' + extension)
         source.write_text('import System;\nusing System;\n' + head + (body or self.PROGRAM % 1))
         return _april('run', '--interpret', str(source))
 
@@ -79,8 +79,9 @@ class TestCsIsALanguage:
             assert code == 0, (name, output)
             assert output.split() == ['1'], (name, output)
 
-    def test_cs_that_is_not_said_is_not_there(self, tmp_path):
-        code, output = self._run(tmp_path, 'using language patterns;\n')
+    def test_cs_that_is_not_said_is_not_in_a_file_of_april(self, tmp_path):
+        # The extension `.ap` has no language of its own: a file that does not say `csharp` has no grammar of cs.
+        code, output = self._run(tmp_path, 'using language patterns;\n', extension='ap')
         assert code != 0
         assert '`using language csharp;` adds it' in output, output
 
@@ -120,7 +121,10 @@ class TestCIsAnExtension:
         assert 'AP3200' in output, output           # `Int32* p = &x;` is a product of two names for cs
 
     def test_c_without_cs_has_no_type_names(self, tmp_path):
-        code, output = self._run(tmp_path, 'using language c;\n', 'Console.WriteLine(1);')
+        source = tmp_path / 'main.ap'
+        source.write_text('import System;\nusing System;\nusing System.Runtime;\nusing language c;\nclass Program { [EntryPoint] public static void Main() {\n'
+                          'Console.WriteLine(1);\n} }\n')
+        code, output = _april('run', '--interpret', str(source))
         assert code != 0
         assert '`using language csharp;` adds it' in output, output
 
@@ -168,3 +172,85 @@ class TestAprilIsFirst:
         code, output = _april('lang', 'rules')
         assert code == 0, output
         assert 'using_directive' in output and 'mname' in output, output
+
+
+class TestOrderOfTheLanguages:
+    """The order of the languages of a file is their priority (the first one wins where two of them read the same code):
+    the languages of the project that the file does not say, then those that the file says, then cs when the extension is `.cs` and nobody said it.
+    A language that the file says is as if the project did not have it. The project is first, because it can have c (c must win over cs)."""
+
+    POINTER = 'Int32 x = 5; Int32* p = &x; *p = 7; Console.WriteLine(x);'
+    PATTERN = 'Int32 n = 5; Console.WriteLine(n is > 3);'
+
+    def _program(self, body):
+        return 'class Program { [EntryPoint] public static void Main() {\n' + body + '\n} }\n'
+
+    def _file(self, tmp_path, head, body, extension='cs'):
+        source = tmp_path / ('main.' + extension)
+        source.write_text('import System;\nusing System;\n' + head + self._program(body))
+        return _april('run', '--interpret', str(source))
+
+    def _project(self, tmp_path, languages, head, body):
+        (tmp_path / 'main.cs').write_text('import System;\nusing System;\n' + head + self._program(body))
+        items = ''.join('<language>%s</language>' % name for name in languages)
+        project = tmp_path / 'p.project'
+        project.write_text('<?xml version="1.0" encoding="utf-8" ?><project><name>order</name><languages>%s</languages>'
+                           '<files><file><path>main.cs</path></file></files></project>' % items)
+        return _april('run', '--interpret', str(project))
+
+    def test_a_file_cs_has_cs_after_the_languages_that_it_says(self, tmp_path):
+        # Only c is said: cs is the last one, so c reads `Int32* p` (it would be a product for cs).
+        code, output = self._file(tmp_path, 'using language c;\n', self.POINTER)
+        assert code == 0, output
+        assert output.split() == ['7'], output
+
+    def test_cs_that_is_said_is_where_it_is_said(self, tmp_path):
+        code, output = self._file(tmp_path, 'using language csharp;\nusing language c;\n', self.POINTER)
+        assert code != 0
+        assert 'AP3200' in output, output
+
+        code, output = self._file(tmp_path, 'using language c;\nusing language csharp;\n', self.POINTER)
+        assert code == 0, output
+        assert output.split() == ['7'], output
+
+    def test_a_file_cs_that_says_a_language_that_is_not_c_has_cs(self, tmp_path):
+        # Before, a file that said languages had cs only when it said it.
+        code, output = self._file(tmp_path, 'using language patterns;\n', self.PATTERN)
+        assert code == 0, output
+        assert output.split() == ['True'], output
+
+    def test_a_file_cs_without_languages_is_cs(self, tmp_path):
+        code, output = self._file(tmp_path, '', 'Console.WriteLine(1);')
+        assert code == 0, output
+        assert output.split() == ['1'], output
+
+    def test_a_file_ap_has_no_language(self, tmp_path):
+        code, output = self._file(tmp_path, '', 'Console.WriteLine(1);', extension='ap')
+        assert code != 0
+        assert '`using language csharp;` adds it' in output, output
+
+    def test_the_languages_of_the_project_are_before_cs(self, tmp_path):
+        # The project has c and the file says nothing: c is first, cs is last.
+        code, output = self._project(tmp_path, ['c'], '', self.POINTER)
+        assert code == 0, output
+        assert output.split() == ['7'], output
+
+    def test_the_project_is_before_the_languages_of_the_file(self, tmp_path):
+        code, output = self._project(tmp_path, ['c'], 'using language patterns;\n', self.POINTER + self.PATTERN)
+        assert code == 0, output
+        assert output.split() == ['7', 'True'], output
+
+    def test_a_language_that_the_file_says_is_not_the_one_of_the_project(self, tmp_path):
+        # The project has c; the file says csharp, then c: the order is the one of the file, cs wins.
+        code, output = self._project(tmp_path, ['c'], 'using language csharp;\nusing language c;\n', self.POINTER)
+        assert code != 0
+        assert 'AP3200' in output, output
+
+    def test_cs_in_the_project_is_where_the_project_says_it(self, tmp_path):
+        code, output = self._project(tmp_path, ['csharp', 'c'], '', self.POINTER)
+        assert code != 0
+        assert 'AP3200' in output, output
+
+        code, output = self._project(tmp_path, ['c', 'csharp'], '', self.POINTER)
+        assert code == 0, output
+        assert output.split() == ['7'], output

@@ -67,13 +67,15 @@ namespace X_ROOT_NS::modules::april {
         xheap_t                 __xheap;            // Memory management.
         compiler_t *            __compiler;         // Compiler.
         simple_lang_factory_t   __lang_factory;     // Language factory.
-        lang_apl::apl_languages_t __apl_languages;  // The languages that are written in April.
         solution_t *            __solution;         // Solution.
         project_t *             __current_project = nullptr;    // Current project.
         std::vector<string_t>   __project_languages;            // The languages that the project says.
         std::vector<string_t>   __project_usings;               // The namespaces that the project says that every file uses.
 
         method_compile_controller_t * __controller; // Method compile controller.
+
+        // The engine of the languages that are written in April (the package apl gives it to the factory).
+        lang_apl::apl_engine_t & __apl_engine();
 
         // Returns global context.
         global_context_t & __global_context() { return __compiler->get_context(); }

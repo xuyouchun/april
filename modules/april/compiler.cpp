@@ -38,16 +38,22 @@ namespace X_ROOT_NS::modules::april {
                                        method_compile_controller_t * controller)
         : __xheap(_T("april_compiler")), __controller(controller)
     {
-        // The names of cs in `using language`: cs, csharp, and the full name (the one that a package of languages names it by). A file that says its
-        // languages has the grammar of cs only when it says it: `using language csharp;`.
-        lang_id_t cs_id = __lang_factory.register_lang_t<lang_cs::cs_lang_t>();
-        __lang_factory.add_lang_alias(cs_id, _T("csharp"));
-        compile::add_lang_full_names(__lang_factory, cs_id, _T("CSharp"));
+        // The languages are in packages, that are libraries of their own (the directory languages of the program). C# is one of them, as the others
+        // are: it comes first, then the engine of the languages that are written in April, then the languages that are built over cs (c, lq, lm ...); the
+        // ids of the languages follow the order of the loading. Each package gives the names of its languages (<%lq ... %>, <%linq ... %>,
+        // <%System.Compiler.Languages.Linq ... %>). A package of the default list that is not there is skipped (its languages are then unknown);
+        // one that the user asked for (APRIL_LANG_PACKAGES) and cannot be loaded is told. cs and apl are the base of the others: the compiler does not
+        // work without them.
+        for (const std::string & package : mandatory_language_packages())
+        {
+            std::string error;
+            if (!load_language_package(__lang_factory, package, error))
+            {
+                throw _E(compile::compile_error_code_t::unknown_lang,
+                    sprintf(_T("the language package \"%1%\" cannot be loaded: %2%"), string_convert<char, char_t>(package), string_convert<char, char_t>(error)));
+            }
+        }
 
-        // The languages that are embedded in the code of another one (c, lq, lm) are in packages, that are libraries of their own: they
-        // are loaded now, in this order (the ids of the languages follow it), and each gives its names (<%lq ... %>, <%linq ... %>,
-        // <%System.Compiler.Languages.Linq ... %>). A default package that is not there is skipped (its languages are then unknown);
-        // one that the user asked for (APRIL_LANG_PACKAGES) and cannot be loaded is told.
         bool explicit_list = false;
         static std::mutex told_mutex;
         static std::set<std::string> told;      // A package is told once for the process (a build makes more than one compiler).
@@ -64,7 +70,7 @@ namespace X_ROOT_NS::modules::april {
         }
 
         // The language of the .dialect files: the text of a language that is written in April (docs/dialect.md).
-        __apl_languages.add(__lang_factory, lang_dialect::dialect_language_def(), nullptr);
+        __apl_engine().add_builtin(__lang_factory);
 
         // The package `modern`: the languages that add to cs the forms that the newer versions of C# have (`using language modern;`). The members are the full
         // names of the languages (patterns, records, collections and ranges now).
@@ -180,7 +186,42 @@ namespace X_ROOT_NS::modules::april {
     lang_id_t april_compiler_t::add_apl_language(const lang_apl::apl_language_def_t & def,
                                                         core::apl_language_host_t * host)
     {
-        return __apl_languages.add(__lang_factory, def, host);
+        return __apl_engine().add(__lang_factory, def, host);
+    }
+
+    // The engine of the languages that are written in April: the package apl gives it to the factory.
+    lang_apl::apl_engine_t & april_compiler_t::__apl_engine()
+    {
+        auto * engine = static_cast<lang_apl::apl_engine_t *>(__lang_factory.get_extension(lang_apl::apl_engine_t::extension_name()));
+        _A(engine != nullptr);
+
+        return *engine;
+    }
+
+    // Reads the names of a pattern: the engine of the languages that are written in April does it (it has no state: the one of a factory of its own,
+    // that is made once and is not freed, serves).
+    static void __scan_apl_pattern(const string_t & pattern, lang_apl::apl_pattern_info_t & info)
+    {
+        static simple_lang_factory_t * factory = nullptr;
+        static std::mutex mutex;
+
+        std::lock_guard<std::mutex> guard(mutex);
+        if (factory == nullptr)
+        {
+            factory = new simple_lang_factory_t();
+            for (const std::string & package : mandatory_language_packages())
+            {
+                std::string error;
+                if (!load_language_package(*factory, package, error))
+                    throw _E(compile::compile_error_code_t::unknown_lang, sprintf(_T("the language package \"%1%\" cannot be loaded: %2%"),
+                                                                            string_convert<char, char_t>(package), string_convert<char, char_t>(error)));
+            }
+        }
+
+        auto * engine = static_cast<lang_apl::apl_engine_t *>(factory->get_extension(lang_apl::apl_engine_t::extension_name()));
+        _A(engine != nullptr);
+
+        engine->scan_pattern(pattern, info);
     }
 
     // Adds assembly.
@@ -990,7 +1031,7 @@ namespace X_ROOT_NS::modules::april {
             return true;
 
         lang_apl::apl_pattern_info_t info;
-        lang_apl::scan_apl_pattern(pattern, info);
+        __scan_apl_pattern(pattern, info);
 
         compile::lexicon_error_t lexicon_error;
         auto lexicon = compile::lexicon_t::parse(lexicon_text, info.literals, lexicon_error);

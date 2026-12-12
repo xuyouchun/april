@@ -25,9 +25,12 @@ namespace X_ROOT_NS::modules::lang_cs {
 
         // It is not compiled (it is replaced when the expression is made).
         virtual void compile(expression_compile_context_t & ctx, xil_pool_t & pool,
-                                            const expression_compile_environment_t & env) override;
+                                            const expression_compile_environment_t & env) override
+        {
+            _A(false);
+        }
 
-        virtual cvalue_t execute() override;
+        virtual cvalue_t execute() override { return cvalue_t::nan; }
     };
 
     ////////// ////////// ////////// ////////// //////////

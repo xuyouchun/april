@@ -11,10 +11,7 @@ namespace X_ROOT_NS::modules::lang_apl {
     apl_lang_t::apl_lang_t(const lang_create_args_t & args, const apl_language_data_t * data)
         : lang_base_t(args.lang_id, data->def.full_name.c_str(), (data->def.name.empty()? data->def.full_name : data->def.name).c_str()), __data(data)
     {
-        auto * cs_lang = new_obj<lang_cs::cs_lang_t>(args);
-        set_service(new_obj<apl_lang_service_t>(
-            new_obj<lang_cs::cs_lang_service_t>(cs_lang), args.lang_id, data
-        ));
+        set_service(new_obj<apl_lang_service_t>(new_cfamily_service(args), args.lang_id, data));
     }
 
     ////////// ////////// ////////// ////////// //////////

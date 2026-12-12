@@ -12,7 +12,7 @@ namespace X_ROOT_NS::modules::lang_collections {
     // Returns the patterns of the language: those of cs, with the patterns of the language.
     const string_t get_collections_analyze_pattern()
     {
-        return lang_cs::get_embedded_analyze_pattern(__collections_pattern);
+        return compile::get_cfamily_embedded_analyze_pattern(__collections_pattern);
     }
 
     const char_t * const collections_owner_name = _T("collections");

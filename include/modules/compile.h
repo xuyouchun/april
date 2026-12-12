@@ -1425,6 +1425,57 @@ namespace X_ROOT_NS::modules::compile {
 
     ////////// ////////// ////////// ////////// //////////
 
+    struct lang_create_args_t;
+
+    // The simple expression (a name, a path, a call ...) that the builder of cs makes, as a language that is built over cs sees it: it adds what its
+    // token means (c: `p->x` is `p.Value.x`), in the place of the token.
+    class cfamily_expression_sink_t
+    {
+    public:
+        // Adds a token of cs (its value is one of the tokens of cs) that has the text and the place of `place`.
+        virtual void append_token(token_value_t value, const token_t * place) = 0;
+
+        // Adds a name, with a token of cs (`name`) that has the text and the place of `place`.
+        virtual void append_name(const string_t & name, token_value_t value, const token_t * place) = 0;
+    };
+
+    // A language that is built over cs, and takes a token of a simple expression before the builder of cs does.
+    class cfamily_token_hook_t
+    {
+    public:
+        // True when the token was taken (the builder of cs does nothing more with it).
+        virtual bool apply_token(token_t * token, cfamily_expression_sink_t & sink) = 0;
+    };
+
+    // The base of the languages that are built over the C family: the service that they wrap (the lexer, the properties of the tokens and of the
+    // operators, the builders of the expressions and of the ast) and the patterns that they extend. It is the one of cs, and the package of cs gives
+    // it (set_cfamily_base): the other packages do not link the library of cs, they ask the compiler for it. cs has to be loaded before them.
+    class cfamily_base_t
+    {
+    public:
+        virtual ~cfamily_base_t() { }
+
+        // Creates the service for a language, in the memory (a pool of the language).
+        virtual lang_service_base_t * create_service(memory_t * memory, const lang_create_args_t & args) = 0;
+
+        // The patterns of a language that is embedded in the C family: the patterns of cs, with those of the language.
+        virtual const string_t embedded_analyze_pattern(const char_t * patterns) = 0;
+
+        // Builds the ast node of a simple expression of cs; the hook (if any) sees each token before the builder does.
+        virtual ast_node_t * build_single_expression(ast_context_t & context, lang_ast_build_args_t & args, cfamily_token_hook_t * hook) = 0;
+
+        // The patterns of a language that extends cs and is embedded in it (c).
+        virtual const string_t embedded_extension_pattern(const char_t * owner, const char_t * patterns) = 0;
+    };
+
+    // The base of the C family: set by the package of cs, once (null: it is not loaded).
+    void set_cfamily_base(cfamily_base_t * base);
+    cfamily_base_t * get_cfamily_base();
+
+    // The patterns of a language that is embedded in the C family, through the base (it is an error when cs is not loaded).
+    const string_t get_cfamily_embedded_analyze_pattern(const char_t * patterns);
+    const string_t get_cfamily_embedded_extension_pattern(const char_t * owner, const char_t * patterns);
+
     // The base of a language: its id, its information, and the service that it gives for each type of service (one
     // object that has all of them).
     class lang_base_t : public object_t, public lang_t
@@ -1457,6 +1508,9 @@ namespace X_ROOT_NS::modules::compile {
         {
             return memory_t::new_obj<t>(&__pool, std::forward<args_t>(args) ...);
         }
+
+        // Creates the service of the C family (the one of cs) that a language built over it wraps; it lives as long as the language.
+        lang_service_base_t * new_cfamily_service(const lang_create_args_t & args);
 
     private:
         lang_id_t               __lang_id;
@@ -2402,6 +2456,14 @@ namespace X_ROOT_NS::modules::compile {
         // Returns the names of a language that are not full names.
         virtual std::vector<string_t> get_lang_short_names(lang_id_t lang_id) override;
 
+        // The things that a language package gives to the program besides its languages (the engine of the languages that are written in April): they
+        // have a name, the factory keeps them for as long as it lives. The program takes them by the name, and knows their type (it does not link the
+        // library of the package).
+        void set_extension(const string_t & name, std::shared_ptr<void> extension);
+
+        // Returns an extension of the factory, or null.
+        void * get_extension(const string_t & name);
+
         // Registers a language creator.
         template<typename _lang_t>
         lang_id_t register_lang_t(const char_t * name)
@@ -2423,6 +2485,7 @@ namespace X_ROOT_NS::modules::compile {
         std::map<string_t, lang_id_t> __name_id_map;
         std::set<string_t> __full_names;
         std::map<string_t, std::vector<string_t>> __packages;
+        std::map<string_t, std::shared_ptr<void>> __extensions;
 
         std::mutex  __lock;
         pool_t      __pool;

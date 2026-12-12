@@ -14,8 +14,17 @@ class Program { ... int* p = &x; ... }
 ```
 
 - The statements are at the head of the file, with the `import` and `using` ones (the comments are skipped), and they are not part of the code that cs reads (they are made blank: the places of the rest do not change).
-- A file `.ap` is a file of cs that has the languages that it says, a file `.cs` can say them too. `using language csharp;` is cs, it is always the first language.
-- The order of the statements is the priority of the languages: when two of them match the same code, the first wins. The languages that are not said do not take part.
+- C# is a language like the others (`using language csharp;`), nothing has it without saying so, except a file `.cs`: its extension says that it is C# (see the order below). A file `.ap` has no language by default.
+- The order is the priority of the languages: when two of them match the same code, the first wins. The languages that are not said do not take part.
+
+### The order of the languages of a file
+
+1. `april` itself, always the first (its rules are those of the language of the file).
+2. The languages of the project (`<languages>`) that the file does not say, in the order of the project.
+3. The languages that the file says (`using language`), in the order of the file. A language that the file says and the project has too is the one of the file: it counts as not in the project, so a file can put a language of the project where it wants.
+4. `csharp`, last, only when the file is `.cs` and does not say it. If the file says `using language csharp;` it is where it is said.
+
+Packages of languages are expanded before the order is made. A file `.ap` that has no language at all (neither the project's nor its own) is an error that tells to add `using language csharp;`.
 - `<%x ... %>` and ``` ``x ``` stay as they are: they say the language of their code, which is not merged with the one around it.
 
 ## The project
@@ -60,16 +69,16 @@ C# is a language like the others: its module `lang_cs` is a shared library of it
 |---|---|---|
 | `april_base` | global common algorithm arch os lib mm | |
 | `april_compiler` | core compile lang_cfamily | `april_base` |
-| `april_lang_cs` | lang_cs | `april_compiler` |
-| `april_lang_apl` | lang_apl lang_dialect | `april_lang_cs` |
-| `april_lang_c`, `april_lang_lq`, `april_lang_lm` | lang_c, lang_lq, lang_lm (the language packages) | `april_lang_cs` |
+| `april_lang_cs` | lang_april, lang_cs (a package: `languages/`) | `april_compiler` |
+| `april_lang_apl` | lang_apl lang_dialect (a package: `languages/`; the engine of the languages that are written in April) | `april_compiler` |
+| `april_lang_c`, `april_lang_lq`, `april_lang_lm` ... | lang_c, lang_lq, lang_lm ... (the language packages) | `april_compiler` |
 | `april_runtime`, `april_exec`, `april_native` | as before | `april_compiler` |
 
 The languages over cs make a service of cs as the one that theirs are over, and build nodes of cs. What they use of cs is the public interface in `include/modules/lang_cs/` (2026-12-08): `ast.h`, `ast_builder.h`, `ast_maker.h`, `cs_analyze_tree.h`, `services.h`, `utils.h`, `__cs_token_type.h` (they were in `modules/lang_cs/`, and were included as `../lang_cs/x.h`). A language that is built over cs includes `<modules/lang_cs/x.h>` only, and no other file of `modules/lang_cs/`.
 
 ## Language packages (phase 6, step 2: 2026-12-08)
 
-`lq`, `lm` and `c` are libraries of their own, `april_lang_lq`, `april_lang_lm`, `april_lang_c`: a language package (`include/modules/lang_package.h`). The `april` program does not link them: when it starts it loads them, in this order (the ids of the languages follow it): `c`, `lq`, `lm` (`modules/april/lang_packages.cpp`, `april_compiler_t`). A package exports one function, `april_language_package_<name>`, made with `X_LANG_PACKAGE(<name>)`, that registers its languages and their names in the factory:
+`lq`, `lm` and `c` are libraries of their own, `april_lang_lq`, `april_lang_lm`, `april_lang_c`: a language package (`include/modules/lang_package.h`). The `april` program does not link them: when it starts it loads them, in this order (the ids of the languages follow it): `cs`, `apl`, `c`, `lq`, `lm` (`modules/april/lang_packages.cpp`, `april_compiler_t`). A package exports one function, `april_language_package_<name>`, made with `X_LANG_PACKAGE(<name>)`, that registers its languages and their names in the factory:
 
 ```cpp
 X_LANG_PACKAGE(lq)
@@ -82,10 +91,10 @@ X_LANG_PACKAGE(lq)
 
 - The library is looked for in the subdirectory `languages` of the directory of the program (`languages/april_lang_<name>.dll`, `languages/libapril_lang_<name>.so`), then in `../lib/languages`. A default package that is not there is skipped: its language is then unknown (`<%lq ... %>` is an error as a language that does not exist).
 - `APRIL_LANG_PACKAGES=c,lq` (names separated by `,` or `;`) is the list that is loaded instead of the default one; a package of it that cannot be loaded is told on the standard error.
-- `april_lang_cs` and `april_lang_apl` (the engine of the languages that are written in April, with `dialect`) are linked by the program, as before.
+- `april_lang_cs` and `april_lang_apl` are packages too (2026-12-12), the first two, and the program does not link them: `cs` (C#) and `apl` (the engine of the languages that are written in April, `dialect` with them) are loaded before the others, always (`mandatory_language_packages`), and the program does not start without them. The engine of `apl` is given to the factory as an extension (`simple_lang_factory_t::set_extension` / `get_extension`, the interface `lang_apl::apl_engine_t` of `include/modules/lang_apl_api.h`): the program adds languages and scans patterns through it. The library of `cs` is loaded first by its path, so the others find it by its name. `APRIL_LANG_PACKAGES` does not name them. The languages ids follow the order of the loading: cs, apl, then the list.
 - The build with no shared libraries (`APRIL_SHARED_MODULES=OFF`) links the packages and calls their functions (`APRIL_STATIC_LANGUAGES`).
 
-Left: the languages that are written in April are not packages yet (they are in `System.apl`); `cs` itself is registered by the program.
+The packages do not link `april_lang_cs` (2026-12-12): each of them links `april_compiler` only. The base of the C family (the service of cs that a language wraps, the patterns of cs that it extends, the builder of a simple expression of cs) is given by the package of cs to the compiler (`compile::cfamily_base_t`, `set_cfamily_base`), and the language asks for it: `lang_base_t::new_cfamily_service(args)`, `compile::get_cfamily_embedded_analyze_pattern`, `get_cfamily_embedded_extension_pattern`, `get_cfamily_base()->build_single_expression(context, args, hook)` (the hook `cfamily_token_hook_t` is how c reads `->` in a simple expression). cs must be loaded before the others (it is: `mandatory_language_packages`); a language that is created without it is an error. The headers of `include/modules/lang_cs/` are still used by the packages (the ast nodes, the branch and token values: header only, no symbol of the library). Left: moving those headers into `lang_cfamily` (`cs_token_value_t` -> `cfamily_token_value_t`), with the split of the common service (option B).
 
 ## Packages of languages and the usings of a project (2026-12-09)
 

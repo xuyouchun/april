@@ -12,7 +12,7 @@ namespace X_ROOT_NS::modules::lang_lm {
     // Returns the patterns of the language: those of cs, with the patterns of lm.
     const string_t get_lm_analyze_pattern()
     {
-        return lang_cs::get_embedded_analyze_pattern(__lm_pattern);
+        return compile::get_cfamily_embedded_analyze_pattern(__lm_pattern);
     }
 
     const char_t * const lm_owner_name = _T("lm");

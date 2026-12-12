@@ -18,9 +18,9 @@ namespace X_ROOT_NS::modules::lang_collections {
 
         // The ast node of an item of the initializer of an object, that has a form that cs has not: it is a node of cs (a new_assign, the one of
         // `A = 1`), whose argument has the keys of the indexer or the items of the member.
-        class __init_node_t : public lang_cs::new_assign_ast_node_t
+        class __init_node_t : public lang_cs::__AstName(new_assign), public argument_ast_t
         {
-            typedef lang_cs::new_assign_ast_node_t __super_t;
+            typedef lang_cs::__AstName(new_assign) __super_t;
 
         public:
             using __super_t::__super_t;

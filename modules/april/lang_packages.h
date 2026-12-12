@@ -9,6 +9,9 @@ namespace X_ROOT_NS::modules::april {
 
     ////////// ////////// ////////// ////////// /////////
 
+    // The packages cs and apl: the base of the others, loaded first, and the compiler does not work without them.
+    std::vector<std::string> mandatory_language_packages();
+
     // The language packages (include/modules/lang_package.h) that the program loads when it starts, in the order of the ids of their
     // languages: those of the environment variable APRIL_LANG_PACKAGES (the names, separated by , or ;), else the default ones.
     // `explicit_list` tells that the list is the one of the variable (a package of it that cannot be loaded is told to the user).
