@@ -108,3 +108,34 @@ class TestForks:
         assert code == 0, output
         assert self._results(output) == ['name semi']
         assert 'warning AP0007' in output and 'is read as a comment, it can be read as the tokens "#" "b" too' in output, output
+
+
+class TestUnreadable:
+    """A character that no language of the code reads: the languages append nothing, the merged reader makes the token of the error (and the analyzer tells
+    it as an unexpected token)."""
+
+    @staticmethod
+    def _lib(tmp_path):
+        code, output = _april('build', 'lib.cs', '-o', str(tmp_path))
+        assert code == 0, output
+
+    def test_in_a_file_of_languages_the_code_goes_on(self, tmp_path):
+        self._lib(tmp_path)
+
+        code, output = _april('run', '--interpret', 'unreadable_merged.ap', str(tmp_path / 'lib.apl'))
+        assert code != 0, output
+        assert 'unexpected token "`"' in output, output
+        assert output.count('error AP') == 2, output
+
+    def test_a_lexicon_alone_stops_at_the_character(self, tmp_path):
+        code, output = self._run_fork(tmp_path, 'unreadable_block.cs')
+        assert code != 0, output
+        assert 'unexpected token "??"' in output, output
+        assert output.count('error AP') == 1, output
+
+    @staticmethod
+    def _run_fork(tmp_path, source):
+        code, output = _april('build', 'fork_lib.cs', '-o', str(tmp_path))
+        assert code == 0, output
+
+        return _april('run', '--interpret', source, str(tmp_path / 'fork_lib.apl'))

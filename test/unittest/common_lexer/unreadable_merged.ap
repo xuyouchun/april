@@ -1,0 +1,13 @@
+import System;
+
+using language csharp;
+using language lx;
+
+class Program
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        x1 (12) ` y2
+    }
+}

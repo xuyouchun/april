@@ -142,14 +142,25 @@ namespace X_ROOT_NS::modules::lang_apl {
                         continue;
                     }
 
+                    // A character that no rule fits: the language does not read here (the merged reader makes the token of the error, when no
+                    // other language reads the place).
+                    if (read.unreadable)
+                        return;
+
                     __append(read, false, candidates);
 
                     for (const lexicon_read_t & other : read.others)
-                        __append(other, true, candidates);
+                    {
+                        if (!other.unreadable)
+                            __append(other, true, candidates);
+                    }
 
                     return;
                 }
             }
+
+            // A lexicon stops at its first error (as `tokenize` does).
+            virtual bool stops_at_unreadable() override { return true; }
 
             X_TO_STRING_IMPL(_T("apl_token_probe_t"))
 
@@ -169,22 +180,10 @@ namespace X_ROOT_NS::modules::lang_apl {
                     // A comment that is a reading of the place: it has no token, the grammar does not see it.
                     candidate.trivia = true;
                 }
-                else if (read.unreadable || read.unclosed)
+                else if (read.unclosed)
                 {
                     token_data_t * data = __datas.new_obj();
-
-                    if (read.unclosed)
-                    {
-                        data->error = __errors.new_obj(token_error_code_t::comment_end_missing, (const char_t *)nullptr);
-                    }
-                    else
-                    {
-                        string_t message = string_t(_T("the character '")) + __code[read.begin] + _T("' cannot be read");
-                        char_t * text = __strings.acquire(message.length() + 1);
-                        std::char_traits<char_t>::copy(text, message.c_str(), message.length() + 1);
-
-                        data->error = __errors.new_obj(token_error_code_t::unknown_token, text);
-                    }
+                    data->error = __errors.new_obj(token_error_code_t::comment_end_missing, (const char_t *)nullptr);
 
                     candidate.unknown = true;
                     candidate.ends_code = true;

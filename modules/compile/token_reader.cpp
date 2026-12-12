@@ -712,6 +712,7 @@ namespace X_ROOT_NS::modules::compile {
 
             al::heap_t<token_t>                 __tokens;
             al::heap_t<token_data_t>            __datas;
+            al::heap_t<token_error_t>           __errors;
             al::heap_t<token_value_t[]>         __values;
             std::deque<std::vector<std::vector<token_t *>>> __fork_lanes;   // The lanes of the fork tokens.
 
@@ -787,6 +788,36 @@ namespace X_ROOT_NS::modules::compile {
             std::vector<__item_t>           __items_buffer, __alternatives_buffer, __group_buffer;
             __read_t                        __current;
 
+            // The token of a character that no language reads: the character and the ones after it that are the same or are of a word (as the reader
+            // of C reads an unknown token). False when only spaces are left.
+            bool __unreadable(const char_t * place, const std::vector<const token_t *> & lefts, __read_t & out)
+            {
+                const char_t * begin = place;
+                while (begin < __end && al::is_whitespace(*begin))
+                    begin++;
+
+                if (begin >= __end)
+                    return false;
+
+                const char_t * end = begin + 1;
+                while (end < __end && (*end == *begin || al::is_word(*end)))
+                    end++;
+
+                token_data_t * data = __datas.new_obj();
+                data->error = __errors.new_obj(token_error_code_t::unknown_token, (const char_t *)nullptr);
+
+                out.tokens = token_chain_t();
+                out.tokens.push_back(__tokens.new_obj(unreadable_token_value, begin, (int32_t)(end - begin), data, __file));
+                out.begin = begin;
+                out.end = end;
+                out.ends_code = __probes.size() == 1 && __probes[0]->stops_at_unreadable();
+                out.trivia = false;
+                out.lefts.assign(lefts.size(), nullptr);
+                out.alternatives.clear();
+
+                return true;
+            }
+
             // Reads at a place, with the tokens that the languages read before it. False when there is nothing to read.
             bool __read(const char_t * place, const std::vector<const token_t *> & lefts, bool with_alternatives, __read_t & out)
             {
@@ -807,10 +838,12 @@ namespace X_ROOT_NS::modules::compile {
                     }
                 }
 
-                if (items.empty())      // Only spaces are left.
-                    return false;
+                // No language reads the place: only spaces are left, or it is a character that no language can read (the token of the error is
+                // made here, not by the languages: most of them cannot read most of the places).
+                if (items.empty())
+                    return __unreadable(place, lefts, out);
 
-                // What a language cannot read is taken when no language reads it (only when there are more candidates).
+                // A reading that is an error of a language (a comment that is not closed) loses to the readings that are not.
                 if (items.size() > 1 || !alternatives.empty())
                 {
                     auto is_unknown = [](const __item_t & item) { return item.candidate.unknown; };

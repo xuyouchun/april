@@ -56,6 +56,8 @@ A **candidate** is a chain of tokens (almost always one token) that has an exten
 
 Nothing else. What a string is, what escapes it has, how a raw string counts its quotes, where a comment ends, are inside the reader; the common layer does not see them. A language that has more forms of a string has more rules (or a longer function) in *its* reader, and chooses among them by itself (the longest wins, or the order of the rules, as now). The common layer only sees what that language reads at that place.
 
+**What a language does not read.** A reader appends nothing when it does not read at the place (the end of the code, a character that no rule has): there is no "unknown" candidate. When no language reads a place that is not spaces, the merged reader makes the token itself (`unreadable_token_value`, the error `unknown_token`; it is the character and the ones after it that are the same or are of a word); the analyzer tells it as an unexpected token. A lexicon that is the only language of the code stops there (`token_probe_t::stops_at_unreadable`, as `tokenize` does). A reading that is an error of the language (a comment that is not closed) is still a candidate (`unknown` flag): the others win over it.
+
 ### 3.2 The readers that exist
 
 - **C#**: the function that exists with the three things of the left side put in the interface (`last value`, `after is`, `after [` are given, not remembered by the enumerator; `__last()` of the heap goes away from the logic); the chain is `{ the token } + __next_token + __pending`. `core::nullable_directive_seen` must be set when the token is *taken* (a path that is dropped must not set it): the reader says it in the candidate (a flag) and the analyzer does it at the commit (section 6).

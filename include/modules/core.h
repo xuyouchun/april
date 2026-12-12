@@ -547,6 +547,10 @@ namespace X_ROOT_NS::modules::core {
     // chain of tokens that ends where the others end. The element reader turns it into a fork element and the analyzer follows every lane.
     const token_value_t   fork_token_value    = -7;
 
+    // The token of a character that no language of the code reads (an error: the data has it): the merged reader makes it, no grammar has it, so the syntax
+    // tells it as an unexpected token.
+    const token_value_t   unreadable_token_value = -8;
+
     const element_value_t document_ast_value  = -2;
     const element_value_t module_ast_value    = -3;
 

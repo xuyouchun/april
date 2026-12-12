@@ -1967,6 +1967,12 @@ namespace X_ROOT_NS::modules::compile {
         if (value == code_end_token_value)
             return &code_end_property;
 
+        // The token of a character that no language reads: it is not an operator and it is seen; the syntax tells it.
+        static const token_property_t unreadable_property = { false, false, false };
+
+        if (value == unreadable_token_value)
+            return &unreadable_property;
+
         return __RequireService(token_property)->get_token_property(value);
     }
 
@@ -1975,6 +1981,9 @@ namespace X_ROOT_NS::modules::compile {
     {
         if (value == code_end_token_value)
             return _T("the end of the code");
+
+        if (value == unreadable_token_value)
+            return _T("an unknown character");
 
         return __RequireService(token_property)->get_token_string(value);
     }

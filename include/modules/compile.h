@@ -214,7 +214,8 @@ namespace X_ROOT_NS::modules::compile {
         // The length of what the chain read (28 bits: 268 million characters) and four flags are one 32-bit word.
         uint32_t                length : 28 = 0;        // From `begin` to the end of the last character that the chain read.
         uint32_t                trivia : 1 = false;     // A comment: the grammar does not see it.
-        uint32_t                unknown : 1 = false;    // What the language cannot read (a character that no rule has): a candidate that another one wins over.
+        uint32_t                unknown : 1 = false;    // A reading that is an error of the language (a comment that is not closed): a candidate that another one wins over.
+                                                        // A character that the language cannot read is no candidate: nothing is appended (the merged reader makes the token).
         uint32_t                ends_code : 1 = false;  // The language reads nothing after it (a lexicon stops at its first error): when it is the only language of the code, the code ends.
         uint32_t                alternative : 1 = false;// Another reading of the same place, that goes with the first one of the language (it is given after it): the code is read both ways (a fork).
 
@@ -228,8 +229,13 @@ namespace X_ROOT_NS::modules::compile {
     // that it read before, on the path of the analyzer: null when there is none), not on what the reader read before.
     X_INTERFACE token_probe_t
     {
-        // Appends what the language reads at the place (the spaces before it are skipped). Nothing is appended at the end of the code, or when no rule fits.
+        // Appends what the language reads at the place (the spaces before it are skipped). Nothing is appended at the end of the code, or when no rule fits:
+        // that is "the language does not read here", the same for a character that it cannot read. When no language reads a place that is not spaces, the
+        // merged reader makes the token of the unknown character (an error), the languages do not.
         virtual void read_at(const char_t * place, const token_t * left, token_candidates_t & candidates) = 0;
+
+        // Whether the code is not read after a character that the language cannot read, when it is the only language of the code (a lexicon stops at its first error).
+        virtual bool stops_at_unreadable() { return false; }
     };
 
     // Interface for token reader.

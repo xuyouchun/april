@@ -432,10 +432,13 @@ namespace X_ROOT_NS::modules::lang_cfamily {
         if (token == nullptr)       // Only spaces are left.
             return;
 
+        // A character that the language cannot read: it does not read here (the merged reader makes the token of the error when no one reads it).
+        if (cfamily_token_enumerator_t::is_unknown(token))
+            return;
+
         token_candidate_t candidate;
         candidate.begin = token->code_unit.s;
         candidate.trivia = token->value == __Wt(comment);
-        candidate.unknown = cfamily_token_enumerator_t::is_unknown(token);
         candidate.tokens.push_back(token);
 
         while (token_t * more = __enumerator->next_in_chain())
