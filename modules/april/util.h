@@ -119,7 +119,7 @@ namespace X_ROOT_NS::modules::april {
     std::filesystem::path cache_root();
 
     // The path of System.apl, that every program uses: it is not given to april. The first of
-    // $APRIL_SYSTEM, <april dir>/System.apl, <april dir>/../System.apl, <april dir>/../lib/System.apl,
+    // $APRIL_SYSTEM, <april dir>/lib/System.apl, <april dir>/System.apl, <april dir>/../System.apl, <april dir>/../lib/System.apl,
     // ./System.apl. Throws if there is none.
     std::filesystem::path find_system_assembly();
 

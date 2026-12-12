@@ -187,6 +187,7 @@ namespace X_ROOT_NS::modules::april {
         if (!exe.empty())
         {
             fs::path dir = fs::path(exe).parent_path();
+            candidates.push_back(dir / "lib" / "System.apl");
             candidates.push_back(dir / "System.apl");
             candidates.push_back(dir / ".." / "System.apl");
             candidates.push_back(dir / ".." / "lib" / "System.apl");
