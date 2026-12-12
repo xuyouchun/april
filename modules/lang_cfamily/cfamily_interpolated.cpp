@@ -193,6 +193,10 @@ namespace X_ROOT_NS::modules::lang_cfamily {
     // __p is at the first quote: `dollars` is the number of $, `verbatim` is @ (not a raw string), the quotes are counted here.
     token_t * cfamily_token_enumerator_t::__read_interpolated(const char_t * p0, int dollars, bool verbatim)
     {
+        // The tag of the string (json"""..."""), for this string only.
+        const cfamily_tag_t * tag = __tag;
+        __tag = nullptr;
+
         // The quotes that open the string.
         int quotes = 0;
         while (*__p == _T('"'))
@@ -710,7 +714,35 @@ namespace X_ROOT_NS::modules::lang_cfamily {
             return result;
         };
 
-        if (error_code != e_t::__default__ || holes == 0)
+        // A string that has a tag: its text is checked now, and the program gets the template that the check makes.
+        string_t checked;
+
+        if (tag != nullptr && error_code == e_t::__default__)
+        {
+            string_t joined, error;
+
+            for (const __part_t & part : parts)
+            {
+                if (part.hole)
+                {
+                    if (!part.alignment.empty() || !part.format.empty())
+                        fail(_T("a hole of a string that has a tag has neither alignment nor format"));
+
+                    joined += (char_t)0xE000;
+                    continue;
+                }
+
+                if (std::any_of(part.text.begin(), part.text.end(), [](char_t ch) { return ch == (char_t)0xE000 || ch == (char_t)0xE001; }))
+                    fail(_T("the characters U+E000 and U+E001 are not allowed in a string that has a tag"));
+
+                joined += part.text;
+            }
+
+            if (error_code == e_t::__default__ && !tag->check(joined, checked, error))
+                fail(__new_string(string_t(tag->name) + _T(" literal: ") + error));
+        }
+
+        if (error_code != e_t::__default__ || (holes == 0 && tag == nullptr))
         {
             token_data_t * data = __new_token_data(text_of(false), error_code, error_message);
             return __new_token(__Wt(cvalue), p0, __p - p0, data);
@@ -735,6 +767,48 @@ namespace X_ROOT_NS::modules::lang_cfamily {
         auto punctuation = [&](cfamily_token_value_t value, const char_t * text) {
             tokens.push_back(__new_token_with_text(__Wt_of(value), p0, length, text));
         };
+
+        // Type . Of ( "template" , ( expression ) ... )
+        if (tag != nullptr)
+        {
+            // The name of the type has dots: a name, a point, a name, a point ...
+            const char_t * begin = tag->type;
+            for (const char_t * q = begin; ; q++)
+            {
+                if (*q != _T('.') && *q != _T('\0'))
+                    continue;
+
+                tokens.push_back(__new_token_with_text(__Wt(name), p0, length, __new_string(string_t(begin, q - begin))));
+                punctuation(cfamily_token_value_t::member_point, _T("."));
+
+                if (*q == _T('\0'))
+                    break;
+
+                begin = q + 1;
+            }
+
+            tokens.push_back(__new_token_with_text(__Wt(name), p0, length, _T("Of")));
+            punctuation(cfamily_token_value_t::left_bracket, _T("("));
+            tokens.push_back(__new_token(__Wt(cvalue), p0, length, __new_token_data(checked)));
+
+            for (const __part_t & part : parts)
+            {
+                if (!part.hole)
+                    continue;
+
+                punctuation(cfamily_token_value_t::comma, _T(","));
+                punctuation(cfamily_token_value_t::left_bracket, _T("("));
+                expression_tokens(part);
+                punctuation(cfamily_token_value_t::right_bracket, _T(")"));
+            }
+
+            punctuation(cfamily_token_value_t::right_bracket, _T(")"));
+
+            for (size_t k = 1; k < tokens.size(); k++)
+                __pending.push_back(tokens[k]);
+
+            return tokens[0];
+        }
 
         // A chain of + of strings when the alignments are numbers: ("a" + (x) + "b" + StringHelper.Part((y), "F2", 5)). The holes that have
         // neither alignment nor format are operands of the +, the others are the text that StringHelper.Part makes (the compiler joins

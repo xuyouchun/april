@@ -107,3 +107,30 @@ Without the language these forms are AP0013.
 
 `\xHH` (exactly two hexadecimal digits: `"\x41"` is `A`) and `\e` (the character 27) are escapes of strings and characters in a file that has the
 language. Without it they are `unknown escape sequence`.
+
+## json and xml
+
+A raw string that has a tag is a document of a language that the compiler checks and builds:
+
+```csharp
+JsonNode? a = json"""{ "name": "Ann", "tags": ["a", "b"] }""";
+JsonNode? b = json$$"""{ "name": "{{name}}", "id": {{id}}, "tags": {{tags}} }""";   // holes
+XElement  e = xml$"""<item id="{n}"><name>{t}</name>{child}</item>""";
+```
+
+The tag is the word `json` or `xml`, then the `$` of the holes (as in a raw string: the number of `$` is the number of braces of a hole), then the three
+quotes, with nothing between. The text is the one of a raw string (the lines between the quotes, without the indentation of the closing quotes).
+
+- **Check.** The text is checked when the code is compiled (`modules/lang_literals/literal_check.cpp`); an error is AP0011 with the line and the column of
+  the text. JSON is the strict one (no comments, no trailing commas, the depth is up to 512). XML is well formed: one root element, the end tags match,
+  no declaration `<?xml ?>` and no `<!DOCTYPE>`, the entities are `&lt; &gt; &amp; &quot; &apos;` and the numeric ones, an attribute is once in an
+  element.
+- **Holes.** A hole is an expression with neither alignment nor format. In JSON it is where a value is (`{{x}}`), or in a string (`"a{{x}}b"`, the value is
+  escaped); it cannot be the name of a property but it can be in the string of the name. In XML it is in the content of an element (a node is put as it is,
+  any other value is text, escaped) or in the value of an attribute (text); it cannot be in a name, a comment, a CDATA section or an instruction.
+  The characters U+E000 and U+E001 are not allowed in the text (they mark the holes).
+- **Result.** `System.Text.Json.JsonLiteral.Of(template, holes...)` gives a `JsonNode?` (a value of a hole is written as `JsonNode.ToJsonString()` for nodes,
+  `JsonSerializer.Serialize` for the others, `null` for null), `System.Text.Xml.Linq.XmlLiteral.Of(template, holes...)` gives an `XElement`. The template is
+  the text with U+E000 where a hole is a value (or a content) and U+E001 where it is in a string (or in the value of an attribute): the compiler makes it.
+- **The reader.** The tags are a table of the reader of the family (`cfamily_tag_t`: the name, the type, the checker): `literals` gives it with its
+  reader. Another language that wants a tag gives its own table; no tag means that the word is a name and the string is a raw string.

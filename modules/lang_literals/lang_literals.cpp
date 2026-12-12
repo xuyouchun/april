@@ -1,6 +1,7 @@
 #include <lang_literals.h>
 #include <lang_cfamily.h>
 #include <modules/lang_package.h>
+#include "literal_check.h"
 
 namespace X_ROOT_NS::modules::lang_literals {
 
@@ -33,6 +34,7 @@ namespace X_ROOT_NS::modules::lang_literals {
             {
                 lang_cfamily::cfamily_reader_options_t options;
                 options.forms = lang_cfamily::cfamily_forms_t::only;
+                options.tags = &literal_tags();
 
                 return options;
             }

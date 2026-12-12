@@ -26,10 +26,23 @@ namespace X_ROOT_NS::modules::lang_cfamily {
     // has the reader of the forms (it leaves them); only is that reader (it reads the forms and nothing else).
     enum class cfamily_forms_t { by_file, none, only };
 
+    // A tag of a raw string (json"""...""" xml"""...""", the language literals gives them): the reader checks the text of the string when the code is compiled
+    // (`check` is given the text, with the character U+E000 for each hole; it tells the template that the program gets, or the error), and makes the call
+    // `type.Of("template", holes ...)`: `type` is a name with dots.
+    struct cfamily_tag_t
+    {
+        const char_t *  name;
+        const char_t *  type;
+        bool            (*check)(const string_t & text, string_t & checked, string_t & error);
+    };
+
+    typedef std::vector<cfamily_tag_t> cfamily_tags_t;
+
     // What a language of the family adds to the reading of C#: each language that uses the reader says it (docs/common-lexer.md, L6).
     struct cfamily_reader_options_t
     {
         cfamily_forms_t forms = cfamily_forms_t::by_file;
+        const cfamily_tags_t * tags = nullptr;          // The tags of the raw strings that the forms have (null: none).
         token_value_t   arrow = unknown_token_value;    // The value of the token `->` (C): the characters - and > that are together; none: they are two tokens.
     };
 
@@ -67,6 +80,9 @@ namespace X_ROOT_NS::modules::lang_cfamily {
         // Whether a form of the language literals was read since `restart` (the reader that has the forms only: what else it reads is not its own).
         bool form_read() const { return __form_read; }
 
+        // Whether a raw string that has a tag (json"""...""") starts at the place.
+        const cfamily_tag_t * tag_at(const char_t * p) const { return __tag_at(p); }
+
         X_TO_STRING_IMPL(_T("cfamily_token_enumerator_t"))
 
     private:
@@ -80,6 +96,11 @@ namespace X_ROOT_NS::modules::lang_cfamily {
 
         // Reads a string that has holes ($"..{x}.."), or a raw string ("""...""").
         token_t * __read_interpolated(const char_t * p0, int dollars, bool verbatim);
+
+        // The tag that a raw string has at the place (json"""..."""): null when it has none. Reads it when it has (the tag is `__tag` while it is read).
+        const cfamily_tag_t * __tag_at(const char_t * p) const;
+        const cfamily_tag_t * __tag = nullptr;
+        token_t * __read_tagged(const char_t * p0, const cfamily_tag_t * tag);
 
         // Reads a here document (<<END, the lines, END) when the code has one at the place (__p is at the second <): null when it has not.
         token_data_t * __read_here_document();

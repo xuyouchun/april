@@ -442,7 +442,8 @@ namespace X_ROOT_NS::modules::lang_cfamily {
                 return;
 
             char_t c = *p;
-            if (!(c == _T('"') || c == _T('@') || c == _T('$') || c == _T('<') || c == _T('+') || c == _T('-') || is_numeric_prefix(c)))
+            if (!(c == _T('"') || c == _T('@') || c == _T('$') || c == _T('<') || c == _T('+') || c == _T('-') || is_numeric_prefix(c)
+                    || __enumerator->tag_at(p) != nullptr))
                 return;
 
             left = this->previous;
@@ -473,6 +474,51 @@ namespace X_ROOT_NS::modules::lang_cfamily {
 
         candidate.length = (uint32_t)(__enumerator->position() - candidate.begin);
         candidates.push_back(std::move(candidate));
+    }
+
+    // The tag of a raw string at the place: the name of a tag, then the $ of the holes, then three quotes (no space between).
+    const cfamily_tag_t * cfamily_token_enumerator_t::__tag_at(const char_t * p) const
+    {
+        if (options.tags == nullptr || !__forms_on())
+            return nullptr;
+
+        for (const cfamily_tag_t & tag : *options.tags)
+        {
+            size_t length = 0;
+            while (tag.name[length] != _T('\0') && p[length] == tag.name[length])
+                length++;
+
+            if (tag.name[length] != _T('\0'))
+                continue;
+
+            const char_t * q = p + length;
+            while (*q == _T('$'))
+                q++;
+
+            if (q[0] == _T('"') && q[1] == _T('"') && q[2] == _T('"'))
+                return &tag;
+        }
+
+        return nullptr;
+    }
+
+    // Reads the raw string that has a tag: p0 is at the name.
+    token_t * cfamily_token_enumerator_t::__read_tagged(const char_t * p0, const cfamily_tag_t * tag)
+    {
+        __p = p0 + std::char_traits<char_t>::length(tag->name);
+
+        int dollars = 0;
+        while (*__p == _T('$'))
+        {
+            dollars++;
+            __p++;
+        }
+
+        __tag = tag;
+        token_t * token = __read_interpolated(p0, dollars, false);
+        __form_read = true;
+
+        return token;
     }
 
     // Whether this reader reads the forms of the language literals.
@@ -543,6 +589,13 @@ namespace X_ROOT_NS::modules::lang_cfamily {
         token_data_t * d;
         const __cptr_t p0 = __p;
         cfamily_token_value_t value;
+
+        // json"""...""" and the other tags of the raw strings.
+        if (options.tags != nullptr)
+        {
+            if (const cfamily_tag_t * tag = __tag_at(p0))
+                return __read_tagged(p0, tag);
+        }
 
         switch ((c = *__p++))
         {
