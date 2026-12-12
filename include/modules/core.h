@@ -4107,6 +4107,11 @@ namespace X_ROOT_NS::modules::core {
         // the lambda shares the variables of that method that it modifies (see lambda_ast_node_t).
         method_t * lambda_state_method = nullptr;
 
+        // The method that is a local function that has type params (T Id<T>(T x) => x;): the name that it has in the code, and the names of the variables
+        // and the params of the method that has it (it cannot use them: it is a method of the type).
+        name_t                 generic_local_name = name_t::null;
+        std::vector<name_t> *  generic_local_outer = nullptr;
+
         // The variable of the method is not defined when the method is walked: the lambda
         // is walked where the variables of the method that has it are seen.
         bool lambda_walk_inside = false;

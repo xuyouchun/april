@@ -257,6 +257,7 @@ the others are errors.
 | AP5207 | error | `yield_outside_iterator` | "yield" can only be used in a method that returns IEnumerable<T> or IEnumerator<T> |
 | AP5208 | error | `await_not_supported` | the await of "%1%" is not supported: %2% |
 | AP5209 | error | `local_function_called_early` | the local function "%1%" is called before its declaration, in a lambda of an iterator or of a method that awaits: it has to be declared before the lambda |
+| AP5210 | error | `generic_local_function_uses_variable` | the local function "%1%" has type params, it is a method of the type: it cannot use the variable "%2%" of its method |
 | AP5300 | error | `unexpected_expression` | unexpected expression "%1%" |
 | AP5301 | error | `invalid_expression` | invalid expression "%1%" |
 | AP5302 | error | `invalid_type_cast` | cannot implicitly convert type "%1%" to "%2%" |

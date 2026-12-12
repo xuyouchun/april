@@ -485,7 +485,8 @@ $cs_defination_st:
 
 # Local function: int Square(int x) => x * x; , void Log(string message) { ... } . It is a variable that holds a lambda, a delegate that
 # is the type of the function (see the builder, ast_builder.cpp): it has no static, it is static when it uses no variable and no member of the object.
-$cs_local_function_st: $cs_attributes static? ret:$type_name name \( $cs_params? \) $cs_method_body ;
+# A function that has type params (T Id<T>(T x) => x;) is no variable: the builder makes a static generic method of it, that the type has (type_ast_node_t::__lower_generic_local_functions).
+$cs_local_function_st: $cs_attributes static? ret:$type_name name $cs_generic_params? \( $cs_params? \) $cs_generic_constraints $cs_method_body ;
 
 # Deconstruction that declares variables: (int Number, string Str) = tuple; . Each item has a type (var too) and a name.
 $cs_deconstruct_st: $cs_tuple_args = $expression \; ;

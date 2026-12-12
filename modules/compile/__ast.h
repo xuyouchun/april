@@ -1075,6 +1075,9 @@ namespace X_ROOT_NS::modules::compile {
         // A local function is called before its declaration, in a lambda of an iterator or of a method that awaits.
         local_function_called_early = 5209,
 
+        // A local function that has type params uses a variable of its method.
+        generic_local_function_uses_variable = 5210,
+
         // ---- AP5300 - AP5399: expressions.
 
         // Unexpected expression.
@@ -3723,6 +3726,9 @@ namespace X_ROOT_NS::modules::compile {
         // Makes the iterators of the methods that have yield statements.
         void __lower_iterators(ast_walk_context_t & context);
 
+        // The local functions that have type params are generic methods of the type: the names of the calls are those of the methods.
+        void __lower_generic_local_functions(ast_walk_context_t & context);
+
         // Makes the iterator of a method: a class for the state, and a method that does the work.
         void __lower_iterator(ast_walk_context_t & context, method_ast_node_t * method, int id);
 
@@ -3843,6 +3849,11 @@ namespace X_ROOT_NS::modules::compile {
 
         // A local function (see the builder): the variable is defined before the lambda is walked, the lambda can call the function.
         bool is_local_function = false;
+
+        // A local function that has type params (the builder): the generic method that the type gets (type_ast_node_t::__lower_generic_local_functions);
+        // the statement itself has nothing.
+        ast_node_t * generic_local_method = nullptr;
+        bool generic_local = false;
 
         // Defines the variables of a local function (the block does it before it walks its statements, so that the calls before the
         // declaration see the function). The variables are pending until the declaration is walked.

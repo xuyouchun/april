@@ -791,6 +791,9 @@ namespace X_ROOT_NS::modules::compile {
         // A local function is called before its declaration, in an iterator or a method that awaits.
         X_D(local_function_called_early, _T("the local function \"%1%\" is called before its declaration, in a lambda of an iterator or of a method that awaits: it has to be declared before the lambda"))
 
+        // A local function that has type params is a method of the type: it does not see the variables of the method that has it.
+        X_D(generic_local_function_uses_variable, _T("the local function \"%1%\" has type params, it is a method of the type: it cannot use the variable \"%2%\" of its method"))
+
         X_D(await_not_supported, _T("the await of \"%1%\" is not supported: %2%"))
 
         // ---- AP5300 - AP5399: expressions.
@@ -6716,9 +6719,178 @@ namespace X_ROOT_NS::modules::compile {
         return has_args || returns_int;
     }
 
+    static void __collect_expressions(ast_node_t * node, std::vector<expression_t *> & expressions, bool deep);
+
+    // A statement of a local function that has type params, with the blocks that have it (the outermost first).
+    struct __generic_local_t
+    {
+        defination_st_ast_node_t *  statement;
+        std::vector<ast_node_t *>   blocks;
+    };
+
+    // The variables that the blocks declare (the statements of the blocks, not those of a for or a foreach).
+    struct __block_variable_t
+    {
+        ast_node_t *    block;
+        name_t          name;
+    };
+
+    // Finds the statements of the local functions that have type params (they are in the lambdas too). `in_block` is true when the node is a statement
+    // of a block (the statements are in nodes that only hold them).
+    static void __find_generic_local_functions(ast_node_t * node, std::vector<ast_node_t *> & blocks, std::vector<__generic_local_t> & found,
+                                               std::vector<__block_variable_t> & variables, bool in_block = false)
+    {
+        if (node == nullptr)
+            return;
+
+        ast_value_t value = node->value();
+
+        if (value == (ast_value_t)__xcvalue_t::defination_st)
+        {
+            auto * statement = dynamic_cast<defination_st_ast_node_t *>(node);
+            if (statement != nullptr && statement->generic_local_method != nullptr)
+            {
+                found.push_back(__generic_local_t { statement, blocks });
+            }
+            else if (statement != nullptr && in_block && !blocks.empty())
+            {
+                for (defination_statement_item_t * item : statement->items)
+                    variables.push_back(__block_variable_t { blocks.back(), item->name });
+            }
+        }
+
+        bool block = value == (ast_value_t)__xcvalue_t::statement_group_st || value == (ast_value_t)__xcvalue_t::method_body;
+        if (block)
+            blocks.push_back(node);
+
+        // The nodes that only hold the statements of the block.
+        bool holder = value == (ast_value_t)__cvalue_t::statement || value == (ast_value_t)__xcvalue_t::asts;
+
+        for (size_t index = 0, count = node->child_count(); index < count; index++)
+            __find_generic_local_functions(node->child_at(index), blocks, found, variables, block || (holder && in_block));
+
+        if (block)
+            blocks.pop_back();
+    }
+
+    // The names of the calls of a local function that has type params are the name of its method (what the function is called in the code is its name
+    // in the block that has it).
+    static void __rename_local_function(ast_node_t * node, name_t from, name_t to)
+    {
+        std::vector<expression_t *> exps;
+        __collect_expressions(node, exps, true);
+
+        for (expression_t * exp : exps)
+        {
+            if (exp->this_family() != expression_family_t::name)
+                continue;
+
+            auto * name_exp = (name_expression_t *)exp;
+            if (name_exp->name != from)
+                continue;
+
+            // x.F is a member of x.
+            binary_expression_t * binary = dynamic_cast<binary_expression_t *>(exp->parent);
+            if (binary != nullptr && binary->op() == operator_t::member_point && binary->exp2() == exp)
+                continue;
+
+            name_exp->name = to;
+        }
+    }
+
+    // The local functions that have type params, T Id<T>(T x) => x; , are static generic methods of the type that has the method: the builder
+    // keeps the method (the statement has nothing), the type takes it with a name that is made for it, and the names of its calls (in the block that has it,
+    // and in the functions of the block) are the name of the method. It has no variable of the method: the names that it uses are those of the type.
+    void type_ast_node_t::__lower_generic_local_functions(ast_walk_context_t & context)
+    {
+        std::vector<method_ast_node_t *> work;
+        this->each_child_node<method_ast_node_t>(__methods__, [&](method_ast_node_t * method) {
+            if (method != nullptr)
+                work.push_back(method);
+        });
+
+        // (The methods that are made are walked too: a function in a function.)
+        for (size_t index = 0; index < work.size(); index++)
+        {
+            method_ast_node_t * owner = work[index];
+
+            std::vector<__generic_local_t> found;
+            std::vector<ast_node_t *> blocks;
+            std::vector<__block_variable_t> variables;
+            __find_generic_local_functions(owner->child_at(method_ast_node_t::__body__), blocks, found, variables);
+
+            if (found.empty())
+                continue;
+
+            string_t owner_text = __generated_owner(this->to_full_name(), (method_t *)owner);
+            std::vector<method_ast_node_t *> hoisted;
+
+            for (size_t k = 0; k < found.size(); k++)
+            {
+                auto * method = (method_ast_node_t *)found[k].statement->generic_local_method;
+                hoisted.push_back(method);
+
+                name_t local_name = method->name;
+                name_t method_name = __to_name(__generated_name(_T("local_function"), string_t(_str(local_name)) + _T("_") + _F(_T("%1%"), (int)k), owner_text));
+
+                // The block that has the function, and the functions of that block that are made (they call it too).
+                ast_node_t * scope = found[k].blocks.empty()? owner->child_at(method_ast_node_t::__body__) : found[k].blocks.back();
+                __rename_local_function(scope, local_name, method_name);
+
+                for (size_t j = 0; j < found.size(); j++)
+                {
+                    if (std::find(found[j].blocks.begin(), found[j].blocks.end(), scope) != found[j].blocks.end())
+                        __rename_local_function(found[j].statement->generic_local_method, local_name, method_name);
+                }
+
+                method->name = method_name;
+
+                // The names that the function does not see: the params of the method, the variables of the blocks that have the function.
+                auto * outer_names = new std::vector<name_t>();
+                if (((method_t *)owner)->params != nullptr)
+                {
+                    for (param_t * param : *((method_t *)owner)->params)
+                        outer_names->push_back(param->name);
+                }
+
+                for (const __block_variable_t & variable : variables)
+                {
+                    if (std::find(found[k].blocks.begin(), found[k].blocks.end(), variable.block) != found[k].blocks.end())
+                        outer_names->push_back(variable.name);
+                }
+
+                ((method_t *)method)->generic_local_name = local_name;
+                ((method_t *)method)->generic_local_outer = outer_names;
+            }
+
+            for (size_t k = 0; k < found.size(); k++)
+            {
+                method_ast_node_t * method = hoisted[k];
+                found[k].statement->generic_local_method = nullptr;
+
+                method->on_commit();
+                method->trait = method_trait_t::normal;
+
+                decorate_value_t dv = decorate_value_t::default_value;
+                dv.is_static = true;
+                dv.access = access_value_t::private_;
+                method->decorate = __new_obj<decorate_t>(dv);
+
+                this->append_child(__methods__, method);
+                this->methods.push_back((method_t *)method);
+
+                this->__mark_generated(context, (method_t *)method, (method_t *)method);
+                work.push_back(method);
+            }
+        }
+    }
+
     // Makes the iterators of the methods that have yield statements.
     void type_ast_node_t::__lower_iterators(ast_walk_context_t & context)
     {
+        // The local functions that have type params.
+        __lower_generic_local_functions(context);
+
         static int iterator_count = 0;
 
         // The methods are found first: the iterators change the members.
@@ -8856,6 +9028,10 @@ namespace X_ROOT_NS::modules::compile {
     // Walks this node.
     bool defination_st_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
+        // The local function that has type params is a method of the type, the statement has nothing.
+        if (this->generic_local)
+            return true;
+
         switch ((walk_step_t)step)
         {
             case walk_step_t::default_:

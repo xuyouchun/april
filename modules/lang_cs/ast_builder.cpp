@@ -621,12 +621,46 @@ namespace X_ROOT_NS::modules::lang_cs {
             case __AstValue(method_body):
                 __body = node;
                 break;
+
+            case __AstValue(generic_params):
+                __generic_params = node;
+                break;
+
+            case __AstValue(generic_constraints):
+                __generic_constraints = node;
+                break;
         }
     }
 
     __OnCompleted(local_function_st, args)
     {
         _A(__ret != nullptr && __body != nullptr);
+
+        // A function that has type params: a static generic method, that the type that has the method gets (the statement is empty).
+        if (__generic_params != nullptr)
+        {
+            auto * method = this->template __new_ast<method_ast_node_t>();
+            method->set_name(__name, __name_token);
+
+            method->set_child(method_ast_node_t::__type_name__, __ret);
+            method->set_child(method_ast_node_t::__generic_params__, __generic_params);
+
+            if (__params != nullptr)
+                method->set_child(method_ast_node_t::__params__, __params);
+
+            if (__generic_constraints != nullptr)
+                method->set_child(method_ast_node_t::__generic_constraints__, __generic_constraints);
+
+            if (__attributes != nullptr && __attributes->child_count() > 0)
+                method->set_child(method_ast_node_t::__attributes__, __attributes);
+
+            method->set_child(method_ast_node_t::__body__, __body);
+
+            // (The method is committed when the type takes it.)
+            __This->generic_local_method = method;
+            __This->generic_local = true;
+            return;
+        }
 
         // The type of the variable: Delegate<T, P1, P2>.
         std::vector<ast_node_t *> types;

@@ -2342,7 +2342,17 @@ namespace X_ROOT_NS::modules::compile {
             else
             {
                 if (!__walk_inherited_field(name_exp) && !__walk_type(name_exp) && !__walk_static_using_member(name_exp))
-                    ast_log(__cctx, name_exp, __c_t::variable_undefined, name);
+                {
+                    // A local function that has type params is a method of the type: the variables of its method are not seen.
+                    method_t * current = __wctx.current_method();
+                    bool outer = current != nullptr && current->generic_local_outer != nullptr
+                        && std::find(current->generic_local_outer->begin(), current->generic_local_outer->end(), name) != current->generic_local_outer->end();
+
+                    if (outer)
+                        ast_log(__cctx, name_exp, __c_t::generic_local_function_uses_variable, current->generic_local_name, name);
+                    else
+                        ast_log(__cctx, name_exp, __c_t::variable_undefined, name);
+                }
             }
         }
 
