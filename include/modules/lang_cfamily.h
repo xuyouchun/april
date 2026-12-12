@@ -80,7 +80,13 @@ namespace X_ROOT_NS::modules::lang_cfamily {
         token_t * __literal_form(token_t * token);
 
         // Reads a number, or a decimal: the number that ends with m (1.5m) is the text of it, the character 1 is its first one.
+        // The forms of the language literals (1.5f16, 2i, 123i128, 123u128, 123n) are a text too: the character 2, the suffix, the character 2,
+        // the value (the compiler writes the call of a method of NumberLiteral: append_cvalue in modules/compile/ast.cpp).
         token_data_t * __read_number_or_decimal();
+
+        // The suffix after a string ("abc"u8): when the token is a string and a suffix of the language literals follows, the token that
+        // has the text of the literal (the character 2, the suffix, the character 2, the text of the string). Else the token.
+        token_t * __string_suffix(token_t * token);
 
         token_t * __next_token = nullptr;
         bool      __word_pending = false;       // The last token is is, and, or, not (the words of the patterns).

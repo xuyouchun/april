@@ -253,6 +253,35 @@ namespace X_ROOT_NS::modules::compile {
                 *out_c2 = (char_t)(0xDC00 + (value & 0x3FF));
             }   break;
 
+            // The escapes of the language literals: \xHH (two hexadecimal digits) and \e (the character 27, escape).
+            case _T('x'): {
+                if (__file != nullptr && !__file->has_literal_forms())
+                    return false;
+
+                uint32_t value = 0;
+                for (int k = 0; k < 2; k++, __p++)
+                {
+                    char_t h = *__p;
+                    uint32_t d;
+
+                    if (h >= _T('0') && h <= _T('9'))       d = h - _T('0');
+                    else if (h >= _T('a') && h <= _T('f'))  d = h - _T('a') + 10;
+                    else if (h >= _T('A') && h <= _T('F'))  d = h - _T('A') + 10;
+                    else                                    return false;
+
+                    value = (value << 4) | d;
+                }
+
+                *out_c = (char_t)value;
+            }   break;
+
+            case _T('e'):
+                if (__file != nullptr && !__file->has_literal_forms())
+                    return false;
+
+                *out_c = (char_t)27;
+                break;
+
             case _T('n'):
                 *out_c = _T('\n');
                 break;

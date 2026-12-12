@@ -29,6 +29,5 @@ class Program
         Console.WriteLine(S);
         Console.WriteLine(W);
         Console.WriteLine(Raw);
-        Old();
     }
 }

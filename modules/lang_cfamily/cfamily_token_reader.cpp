@@ -50,6 +50,183 @@ namespace X_ROOT_NS::modules::lang_cfamily {
         } while (false)
 
 
+    namespace
+    {
+        // Parses the digits as a number of 128 bits (the two halves): false when it does not fit.
+        bool __parse_u128(const string_t & digits, uint64_t & upper, uint64_t & lower)
+        {
+            upper = lower = 0;
+            for (char_t c : digits)
+            {
+                uint64_t low_part  = (lower & 0xFFFFFFFFull) * 10 + (uint64_t)(c - _T('0'));
+                uint64_t high_part = (lower >> 32) * 10 + (low_part >> 32);
+                uint64_t carry = high_part >> 32;
+
+                if (upper > (UINT64_MAX - carry) / 10)
+                    return false;
+
+                upper = upper * 10 + carry;
+                lower = (high_part << 32) | (low_part & 0xFFFFFFFFull);
+            }
+
+            return true;
+        }
+
+        bool __is_hex(char_t c)
+        {
+            return (c >= _T('0') && c <= _T('9')) || (c >= _T('a') && c <= _T('f')) || (c >= _T('A') && c <= _T('F'));
+        }
+
+        // "0aff"hex: an even count of hexadecimal digits.
+        bool __valid_hex(const string_t & s)
+        {
+            if (s.length() % 2 != 0)
+                return false;
+
+            for (char_t c : s)
+            {
+                if (!__is_hex(c))
+                    return false;
+            }
+
+            return true;
+        }
+
+        // "AQID"b64: groups of four, = only at the end (one or two).
+        bool __valid_base64(const string_t & s)
+        {
+            if (s.length() % 4 != 0)
+                return false;
+
+            size_t padding = 0;
+            for (size_t k = 0; k < s.length(); k++)
+            {
+                char_t c = s[k];
+                if (c == _T('='))
+                {
+                    if (k + 2 < s.length() || ++padding > 2)
+                        return false;
+
+                    continue;
+                }
+
+                if (padding > 0)
+                    return false;
+
+                if (!(al::is_digit(c) || (c >= _T('a') && c <= _T('z')) || (c >= _T('A') && c <= _T('Z')) || c == _T('+') || c == _T('/')))
+                    return false;
+            }
+
+            return true;
+        }
+
+        // "6f9619ff-8b86-d011-b42d-00c04fc964ff"guid: 32 digits, or the groups of 8-4-4-4-12, in braces or parentheses or not.
+        bool __valid_guid(string_t s)
+        {
+            while (!s.empty() && al::is_whitespace(s.front()))
+                s.erase(s.begin());
+
+            while (!s.empty() && al::is_whitespace(s.back()))
+                s.pop_back();
+
+            if (s.length() >= 2 && ((s.front() == _T('{') && s.back() == _T('}')) || (s.front() == _T('(') && s.back() == _T(')'))))
+                s = s.substr(1, s.length() - 2);
+
+            if (s.length() == 36)
+            {
+                if (s[8] != _T('-') || s[13] != _T('-') || s[18] != _T('-') || s[23] != _T('-'))
+                    return false;
+
+                s.erase(23, 1);
+                s.erase(18, 1);
+                s.erase(13, 1);
+                s.erase(8, 1);
+            }
+
+            return s.length() == 32 && __valid_hex(s);
+        }
+
+        // "1.2.3"v: two to four numbers that are separated by points.
+        bool __valid_version(const string_t & s)
+        {
+            int parts = 1, digits = 0;
+            for (char_t c : s)
+            {
+                if (c == _T('.'))
+                {
+                    if (digits == 0)
+                        return false;
+
+                    parts++;
+                    digits = 0;
+                }
+                else if (al::is_digit(c))
+                {
+                    if (++digits > 9)
+                        return false;
+                }
+                else
+                {
+                    return false;
+                }
+            }
+
+            return digits > 0 && parts >= 2 && parts <= 4;
+        }
+    }
+
+    // The suffix after a string ("abc"u8, "0aff"hex): the token has the text of the literal, the character 2, the suffix, the character 2, and the string.
+    token_t * cfamily_token_enumerator_t::__string_suffix(token_t * token)
+    {
+        if (token == nullptr || __file == nullptr || !__file->has_literal_forms() || token->value != __Wt(cvalue))
+            return token;
+
+        token_data_t * data = token->data;
+        if (data == nullptr || data->error != nullptr || data->value_type != cvalue_type_t::string || data->value == nullptr || !is_name_prefix(*__p))
+            return token;
+
+        const char_t * q = __p;
+        while (al::is_word(*q))
+            q++;
+
+        string_t suffix(__p, (size_t)(q - __p));
+        static const char_t * const suffixes[] = {
+            _T("u8"), _T("d"), _T("t"), _T("ts"), _T("dt"), _T("guid"), _T("v"), _T("uri"), _T("hex"), _T("b64"), _T("re"),
+        };
+
+        bool known = false;
+        for (const char_t * s : suffixes)
+            known = known || suffix == s;
+
+        // A word that is not a suffix is what it is (a name after a string is a mistake of the grammar, not of the lexer).
+        if (!known)
+            return token;
+
+        string_t text = data->string_length == (size_t)-1?
+                            string_t((const char_t *)data->value) : string_t((const char_t *)data->value, data->string_length);
+
+        const char_t * error = nullptr;
+        if (suffix == _T("guid") && !__valid_guid(text))
+            error = _T("the text is not a guid");
+        else if (suffix == _T("hex") && !__valid_hex(text))
+            error = _T("the text is not an even count of hexadecimal digits");
+        else if (suffix == _T("b64") && !__valid_base64(text))
+            error = _T("the text is not in base 64");
+        else if (suffix == _T("v") && !__valid_version(text))
+            error = _T("the text is not a version (two to four numbers that are separated by points)");
+
+        string_t result(1, (char_t)2);
+        result += suffix;
+        result += (char_t)2;
+        result += text;
+
+        const char_t * begin = token->code_unit.s;
+        __p = q;
+
+        token_data_t * suffixed = __new_token_data(result, error != nullptr? e_t::string_format_error : e_t::__default__, error);
+        return __new_token(__Wt(cvalue), begin, (int32_t)(__p - begin), suffixed);
+    }
+
     // Reads a number, or a decimal (1.5m, 2m, 1e3m): the data is the text, with the character 1 before it.
     token_data_t * cfamily_token_enumerator_t::__read_number_or_decimal()
     {
@@ -72,8 +249,10 @@ namespace X_ROOT_NS::modules::lang_cfamily {
             q++;
         }
 
+        bool integer = true;
         if (*q == _T('.') && al::is_digit(q[1]))
         {
+            integer = false;
             q++;
             while (al::is_digit(*q) || *q == _T('_'))
                 q++;
@@ -87,10 +266,81 @@ namespace X_ROOT_NS::modules::lang_cfamily {
 
             if (al::is_digit(*r))
             {
+                integer = false;
                 while (al::is_digit(*r))
                     r++;
 
                 q = r;
+            }
+        }
+
+        // The forms of the language literals: 1.5f16 (Half), 2i (imaginary), 123i128 and 123u128 (Int128, UInt128), 123n (BigInteger).
+        if (digits > 0 && __file != nullptr && __file->has_literal_forms())
+        {
+            string_t form;
+            if (q[0] == _T('f') && q[1] == _T('1') && q[2] == _T('6'))
+                form = _T("f16");
+            else if (integer && (q[0] == _T('i') || q[0] == _T('u')) && q[1] == _T('1') && q[2] == _T('2') && q[3] == _T('8'))
+                form = string_t(q, 4);
+            else if (integer && q[0] == _T('n'))
+                form = _T("n");
+            else if (q[0] == _T('i'))
+                form = _T("i");
+
+            if (!form.empty() && !al::is_word(q[form.length()]))
+            {
+                string_t text;
+                for (const char_t * c = start; c < q; c++)
+                {
+                    if (*c != _T('_'))
+                        text += *c;
+                }
+
+                e_t error_code = e_t::__default__;
+                string_t value = text;
+
+                // The integers of 128 bits are given as the two halves of 64 bits (the call of the library has no number of 128 bits).
+                if (form == _T("i128") || form == _T("u128"))
+                {
+                    bool negative = text[0] == _T('-');
+                    string_t digits_text = (text[0] == _T('-') || text[0] == _T('+'))? text.substr(1) : text;
+
+                    uint64_t upper = 0, lower = 0;
+                    bool fits = __parse_u128(digits_text, upper, lower);
+
+                    if (form == _T("u128"))
+                    {
+                        if (negative)
+                            error_code = e_t::numeric_format_error;
+                        else if (!fits)
+                            error_code = e_t::numeric_overflow;
+                    }
+                    else
+                    {
+                        // The largest is 2^127 - 1, and the smallest is -2^127.
+                        const uint64_t sign_bit = (uint64_t)1 << 63;
+                        if (!fits || upper > sign_bit || (upper == sign_bit && (lower != 0 || !negative)))
+                            error_code = e_t::numeric_overflow;
+                        else if (negative)
+                        {
+                            lower = ~lower + 1;
+                            upper = ~upper + (lower == 0? 1 : 0);
+                        }
+                    }
+
+                    std::string upper_text = std::to_string(upper), lower_text = std::to_string(lower);
+                    value = string_t(upper_text.begin(), upper_text.end());
+                    value += _T(',');
+                    value += string_t(lower_text.begin(), lower_text.end());
+                }
+
+                string_t result(1, (char_t)2);
+                result += form;
+                result += (char_t)2;
+                result += value;
+
+                __p += (q + form.length() - start);
+                return __new_token_data(result, error_code);
             }
         }
 
@@ -742,10 +992,10 @@ namespace X_ROOT_NS::modules::lang_cfamily {
                 if (__p[0] == _T('"') && __p[1] == _T('"'))
                 {
                     __p--;
-                    return __literal_form(__read_interpolated(p0, 0, false));
+                    return __string_suffix(__literal_form(__read_interpolated(p0, 0, false)));
                 }
 
-                return __Nw_(cvalue, __read_string());
+                return __string_suffix(__Nw_(cvalue, __read_string()));
 
             case _T('$'): {     // $"..{x}.."   $@"..."   $"""..{x}.."""   $$"""..{{x}}..""", or the token $
                 int dollars = 1, read = 0;
@@ -784,7 +1034,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
                 if (*__p == _T('"'))
                 {
                     __p++;
-                    return __literal_form(__Nw_(cvalue, __read_multiline_string()));
+                    return __string_suffix(__literal_form(__Nw_(cvalue, __read_multiline_string())));
                 }
                 else if (is_name_prefix(*__p))
                 {

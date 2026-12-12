@@ -148,6 +148,117 @@ public struct TimeSpan : IComparable<TimeSpan>, IEquatable<TimeSpan>, IEquality,
         return s;
     }
 
+    // The length of a text in the constant format: [-][d.]hh:mm[:ss[.fffffff]], or only the days (the literal "1.02:03:04"ts).
+    // FormatException when the text does not have the format.
+    public static TimeSpan Parse(String text)
+    {
+        TimeSpan result;
+        if (!TryParse(text, out result))
+            throw new FormatException();
+
+        return result;
+    }
+
+    public static Boolean TryParse(String? text, out TimeSpan result)
+    {
+        result = new TimeSpan(0);
+        if (text == null)
+            return false;
+
+        String s = text.Trim();
+        Boolean negative = false;
+        if (s.Length > 0 && s[0] == '-')
+        {
+            negative = true;
+            s = s.Substring(1);
+        }
+
+        if (s.Length == 0)
+            return false;
+
+        String[] parts = s.Split(':');
+        Int32 days = 0, hours = 0, minutes = 0, seconds = 0;
+        Int64 fraction = 0;
+
+        if (parts.Length == 1)
+        {
+            if (!__Digits(parts[0], 1, 8) || !Int32.TryParse(parts[0], out days))
+                return false;
+        }
+        else if (parts.Length == 2 || parts.Length == 3)
+        {
+            String first = parts[0];
+            Int32 dot = first.IndexOf('.');
+            if (dot >= 0)
+            {
+                String d = first.Substring(0, dot);
+                if (!__Digits(d, 1, 8) || !Int32.TryParse(d, out days))
+                    return false;
+
+                first = first.Substring(dot + 1);
+            }
+
+            if (!__Digits(first, 1, 2) || !Int32.TryParse(first, out hours) || hours > 23)
+                return false;
+
+            if (!__Digits(parts[1], 1, 2) || !Int32.TryParse(parts[1], out minutes) || minutes > 59)
+                return false;
+
+            if (parts.Length == 3)
+            {
+                String sec = parts[2];
+                Int32 point = sec.IndexOf('.');
+                if (point >= 0)
+                {
+                    String f = sec.Substring(point + 1);
+                    if (!__Digits(f, 1, 7))
+                        return false;
+
+                    while (f.Length < 7)
+                        f += "0";
+
+                    Int32 f32;
+                    if (!Int32.TryParse(f, out f32))
+                        return false;
+
+                    fraction = (Int64)f32;
+                    sec = sec.Substring(0, point);
+                }
+
+                if (!__Digits(sec, 1, 2) || !Int32.TryParse(sec, out seconds) || seconds > 59)
+                    return false;
+            }
+        }
+        else
+        {
+            return false;
+        }
+
+        if (days > 10675199)
+            return false;
+
+        Int64 ticks = (Int64)days * TicksPerDay + (Int64)hours * TicksPerHour + (Int64)minutes * TicksPerMinute
+                        + (Int64)seconds * TicksPerSecond + fraction;
+
+        result = new TimeSpan(negative? -ticks : ticks);
+        return true;
+    }
+
+    // Whether the text has only digits, in a count in the range.
+    private static Boolean __Digits(String s, Int32 min, Int32 max)
+    {
+        if (s.Length < min || s.Length > max)
+            return false;
+
+        for (Int32 k = 0; k < s.Length; k++)
+        {
+            if (s[k] < '0' || s[k] > '9')
+                return false;
+        }
+
+        return true;
+    }
+
     public static TimeSpan operator +(TimeSpan left, TimeSpan right) => left.Add(right);
 
     public static TimeSpan operator -(TimeSpan left, TimeSpan right) => left.Subtract(right);

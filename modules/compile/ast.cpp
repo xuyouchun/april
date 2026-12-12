@@ -4028,6 +4028,84 @@ namespace X_ROOT_NS::modules::compile {
             return;
         }
 
+        // A literal of the language literals ("abc"u8, 1.5f16, 123n): the lexer gives the character 2, the suffix, the character 2 and the value.
+        // It is the call of a method of StringLiteral or NumberLiteral (core_lib/System/Literals.cs).
+        if (value->value_type == cvalue_type_t::string && value->string != nullptr && value->string[0] == (char_t)2)
+        {
+            enum { text_argument, number_argument, halves_argument };
+            static const struct { const char_t * suffix; const char_t * type; const char_t * method; int argument; } forms[] = {
+                { _T("u8"),   _T("StringLiteral"), _T("OfUtf8"),       text_argument },
+                { _T("d"),    _T("StringLiteral"), _T("OfDate"),       text_argument },
+                { _T("t"),    _T("StringLiteral"), _T("OfTime"),       text_argument },
+                { _T("ts"),   _T("StringLiteral"), _T("OfTimeSpan"),   text_argument },
+                { _T("dt"),   _T("StringLiteral"), _T("OfDateTime"),   text_argument },
+                { _T("guid"), _T("StringLiteral"), _T("OfGuid"),       text_argument },
+                { _T("v"),    _T("StringLiteral"), _T("OfVersion"),    text_argument },
+                { _T("uri"),  _T("StringLiteral"), _T("OfUri"),        text_argument },
+                { _T("hex"),  _T("StringLiteral"), _T("OfHex"),        text_argument },
+                { _T("b64"),  _T("StringLiteral"), _T("OfBase64"),     text_argument },
+                { _T("re"),   _T("StringLiteral"), _T("OfRegex"),      text_argument },
+                { _T("f16"),  _T("NumberLiteral"), _T("OfHalf"),       number_argument },
+                { _T("i"),    _T("NumberLiteral"), _T("OfImaginary"),  number_argument },
+                { _T("i128"), _T("NumberLiteral"), _T("OfInt128"),     halves_argument },
+                { _T("u128"), _T("NumberLiteral"), _T("OfUInt128"),    halves_argument },
+                { _T("n"),    _T("NumberLiteral"), _T("OfBigInteger"), text_argument },
+            };
+
+            string_t all = value->get_string().substr(1);
+            size_t mark = all.find((char_t)2);
+
+            if (mark != string_t::npos)
+            {
+                string_t suffix = all.substr(0, mark), text = all.substr(mark + 1);
+
+                for (const auto & form : forms)
+                {
+                    if (suffix != form.suffix)
+                        continue;
+
+                    arguments_t * arguments = __new_obj<arguments_t>();
+                    auto add = [&](cvalue_t * cvalue) {
+                        argument_t * argument = __new_obj<argument_t>();
+                        argument->expression = to_sys_exp(__get_memory(), __get_lang(), nullptr, cvalue);
+                        arguments->push_back(argument);
+                    };
+
+                    std::string narrow(text.begin(), text.end());
+
+                    switch (form.argument)
+                    {
+                        case number_argument:
+                            add(__new_obj<cvalue_t>(std::strtod(narrow.c_str(), nullptr)));
+                            break;
+
+                        case halves_argument: {
+                            size_t comma = narrow.find(',');
+                            add(__new_obj<cvalue_t>((uint64_t)std::strtoull(narrow.substr(0, comma).c_str(), nullptr, 10)));
+                            add(__new_obj<cvalue_t>((uint64_t)std::strtoull(narrow.substr(comma + 1).c_str(), nullptr, 10)));
+                        }   break;
+
+                        default:
+                            add(__new_obj<cvalue_t>(__SPool.to_sid(text).c_str(), text.length()));
+                            break;
+                    }
+
+                    auto * call = __new_obj<system_expression_t<function_expression_t>>();
+                    call->set_namex(__system_member(this->__context, form.type, form.method));
+                    call->set_arguments(arguments);
+
+                    if (node->code_unit != nullptr)
+                        call->code_unit = node->code_unit;
+
+                    __el_t element((expression_t *)call);
+                    element.unit = node->code_unit;
+                    __es.push_back(element);
+                    this->append_child(__nodes__, node);
+                    return;
+                }
+            }
+        }
+
         expression_t * exp = to_sys_exp(__get_memory(), __get_lang(), nullptr, value);
 
         // The position of the value in the code.
