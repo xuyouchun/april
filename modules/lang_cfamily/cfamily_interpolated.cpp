@@ -165,8 +165,15 @@ namespace X_ROOT_NS::modules::lang_cfamily {
     // A token of a form that the language literals gives: the error that tells it, when the file does not have the language.
     token_t * cfamily_token_enumerator_t::__literal_form(token_t * token)
     {
-        if (token == nullptr || __file == nullptr || __file->has_literal_forms())
+        if (token == nullptr)
             return token;
+
+        // The reader that has the forms, or the file that has the language: the form is read.
+        if (options.forms != cfamily_forms_t::by_file || __file == nullptr || __file->has_literal_forms())
+        {
+            __form_read = true;
+            return token;
+        }
 
         token_data_t * data = __new_token_data(e_t::string_format_error,
             _T("this form of string is given by the language literals: write `using language literals;`"));
@@ -719,6 +726,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
                 __context, __lang, part.begin, (size_t)(part.end - part.begin), __file
             );
             reader->options = options;
+            reader->options.forms = cfamily_forms_t::by_file;      // The code of a hole has the forms of the file.
 
             while (token_t * token = reader->next())
                 tokens.push_back(token);
@@ -854,6 +862,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
                 __context, __lang, part.begin, (size_t)(part.end - part.begin), __file
             );
             reader->options = options;
+            reader->options.forms = cfamily_forms_t::by_file;      // The code of a hole has the forms of the file.
 
             while (token_t * token = reader->next())
                 tokens.push_back(token);

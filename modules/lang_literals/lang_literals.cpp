@@ -1,4 +1,5 @@
 #include <lang_literals.h>
+#include <lang_cfamily.h>
 #include <modules/lang_package.h>
 
 namespace X_ROOT_NS::modules::lang_literals {
@@ -10,14 +11,49 @@ namespace X_ROOT_NS::modules::lang_literals {
 
     namespace
     {
+        // The reader of the forms of the language (docs/literals.md): the reader of the family that reads them and nothing else, at the places where one
+        // can start. The other languages of the file leave the forms to it (literal_forms_elsewhere), and it extends their readings (`"abc"u8` is more than `"abc"`).
+        class literals_token_reader_t : public lang_cfamily::cfamily_token_reader_t
+        {
+            typedef lang_cfamily::cfamily_token_reader_t __super_t;
+
+        public:
+            literals_token_reader_t(token_reader_context_t & context)
+                : __super_t(context, nullptr, __options_of_forms())
+            { }
+
+            // The code that it reads alone (no file has it so): the reader that reads the forms when the file has the language.
+            virtual token_enumerator_t * read(const char_t * code, size_t length, const code_file_t * file) override
+            {
+                return __context.compile_context.new_obj<lang_cfamily::cfamily_token_enumerator_t>(__context, nullptr, code, length, file);
+            }
+
+        private:
+            static lang_cfamily::cfamily_reader_options_t __options_of_forms()
+            {
+                lang_cfamily::cfamily_reader_options_t options;
+                options.forms = lang_cfamily::cfamily_forms_t::only;
+
+                return options;
+            }
+        };
+
         // The service of the language: the services of the language that it is over, with nothing changed. The language is a member of a file,
-        // what it gives is in the reader of the family.
+        // what it gives is its reader.
         class literals_lang_service_t : public lang_service_extension_t
         {
             typedef lang_service_extension_t __super_t;
 
         public:
             using __super_t::__super_t;
+
+            // The reader of the forms is one of those that read the code of a file.
+            virtual bool has_own_lexer() override { return true; }
+
+            virtual token_reader_t * create_member_token_reader(token_reader_context_t & context) override
+            {
+                return context.new_obj<literals_token_reader_t>(context);
+            }
 
             // The service over the services of the languages before it in a file.
             virtual lang_service_base_t * create_merged_service(global_context_t & context, lang_service_base_t * base, lang_id_t lang_id) override

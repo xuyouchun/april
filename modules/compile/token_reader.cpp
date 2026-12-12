@@ -661,7 +661,7 @@ namespace X_ROOT_NS::modules::compile {
             __merged_enumerator_t(token_reader_context_t & context, std::vector<token_probe_t *> probes, const char_t * code,
                                   size_t length, const code_file_t * file, std::function<string_t (token_value_t)> describe)
                 : __context(context), __probes(std::move(probes)), __code(code), __place(code), __end(code + length)
-                , __file(file), __describe(std::move(describe)), __lefts(__probes.size(), nullptr)
+                , __file(file), __describe(std::move(describe)), __lefts(__probes.size() + 1, nullptr)
             {
                 // APRIL_DUMP_LANG=merged_tokens: all the tokens of the code are written when the code is read (the analyzer reads them one after
                 // the other and stops at its first error), then they are given.
@@ -705,7 +705,7 @@ namespace X_ROOT_NS::modules::compile {
             const char_t *                      __end;
             const code_file_t *                 __file;
             std::function<string_t (token_value_t)> __describe;
-            std::vector<const token_t *>        __lefts;        // The last token that each language read on the path (null: it did not read the one before).
+            std::vector<const token_t *>        __lefts;        // The last token that each language read on the path (null: it did not read the one before); the last one is the last token of the path.
             std::deque<token_t *>               __queue;
             std::deque<token_t *>               __loaded;       // The tokens that were written (APRIL_DUMP_LANG=merged_tokens).
             bool                                __dump = false;
@@ -829,6 +829,7 @@ namespace X_ROOT_NS::modules::compile {
                 for (size_t m = 0; m < __probes.size(); m++)
                 {
                     __candidates.clear();
+                    __probes[m]->previous = lefts.back();
                     __probes[m]->read_at(place, lefts[m], __candidates);
 
                     for (token_candidate_t & candidate : __candidates)
@@ -852,6 +853,71 @@ namespace X_ROOT_NS::modules::compile {
                         items.erase(std::remove_if(items.begin(), items.end(), is_unknown), items.end());
 
                     alternatives.erase(std::remove_if(alternatives.begin(), alternatives.end(), is_unknown), alternatives.end());
+                }
+
+                if (items.size() > 1 || !alternatives.empty())
+                {
+                    // What the readings say about themselves, before any of them is dropped.
+                    struct __view_t { const char_t * begin; const char_t * end; bool extends; bool error; bool single; };
+
+                    auto view_of = [](const __item_t & item) {
+                        const token_candidate_t & c = item.candidate;
+                        bool single = c.tokens.size() == 1;
+                        return __view_t { c.begin, c.end(), (bool)c.extends, single && c.tokens[0]->data != nullptr && c.tokens[0]->data->error != nullptr, single };
+                    };
+
+                    std::vector<__view_t> views;
+                    for (const __item_t & item : items)
+                        views.push_back(view_of(item));
+
+                    std::vector<__view_t> alternative_views;
+                    for (const __item_t & item : alternatives)
+                        alternative_views.push_back(view_of(item));
+
+                    // A reading that extends the others (a suffix after a string): the readings that start at the same place and end before it are
+                    // dropped, they are part of what it reads.
+                    auto shorter = [&](const __view_t & v) {
+                        for (const __view_t & other : views)
+                        {
+                            if (other.extends && other.begin == v.begin && other.end > v.end)
+                                return true;
+                        }
+
+                        return false;
+                    };
+
+                    // A reading that has a lexical error (a number that has a suffix it does not know) loses to the reading of the same characters that has none.
+                    auto loses = [&](const __view_t & v) {
+                        if (!v.error)
+                            return false;
+
+                        for (const __view_t & other : views)
+                        {
+                            if (&other != &v && other.single && !other.error && other.begin == v.begin && other.end == v.end)
+                                return true;
+                        }
+
+                        return false;
+                    };
+
+                    auto compact = [&](std::vector<__item_t> & list, const std::vector<__view_t> & list_views) {
+                        size_t kept = 0;
+                        for (size_t k = 0; k < list.size(); k++)
+                        {
+                            if (shorter(list_views[k]) || loses(list_views[k]))
+                                continue;
+
+                            if (kept != k)
+                                list[kept] = std::move(list[k]);
+
+                            kept++;
+                        }
+
+                        list.resize(kept);
+                    };
+
+                    compact(items, views);
+                    compact(alternatives, alternative_views);
                 }
 
                 // The first language wins; the candidates that have the same end are the same characters.
@@ -914,6 +980,10 @@ namespace X_ROOT_NS::modules::compile {
                 else
                     out.tokens = group[0].candidate.tokens;
 
+                // The last token of the path, whichever language read it.
+                if (!out.tokens.empty())
+                    out.lefts.back() = out.tokens.back();
+
                 if (with_alternatives)
                     out.alternatives = alternatives;
                 else
@@ -971,6 +1041,7 @@ namespace X_ROOT_NS::modules::compile {
                     {
                         std::fill(lane.lefts.begin(), lane.lefts.end(), nullptr);
                         lane.lefts[alternative.member] = candidate.tokens.back();
+                        lane.lefts.back() = candidate.tokens.back();
                     }
 
                     begin = std::min(begin, candidate.begin);
@@ -1144,8 +1215,20 @@ namespace X_ROOT_NS::modules::compile {
     token_enumerator_t * merged_token_reader_t::read(const char_t * code, size_t length, const code_file_t * file)
     {
         std::vector<token_probe_t *> probes;
+        bool literal_forms = false;
+
         for (const merged_token_member_t & member : __members)
+        {
             probes.push_back(member.reader->probe(code, length, file));
+            literal_forms = literal_forms || member.reader->reads_literal_forms();
+        }
+
+        // The forms of the language literals are read by the reader that has them: the others leave them.
+        for (size_t k = 0; literal_forms && k < probes.size(); k++)
+        {
+            if (probes[k] != nullptr && !__members[k].reader->reads_literal_forms())
+                probes[k]->literal_forms_elsewhere();
+        }
 
         return __context.new_obj<__merged_enumerator_t>(__context, std::move(probes), code, length, file, __describe);
     }

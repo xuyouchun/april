@@ -21,9 +21,15 @@ namespace X_ROOT_NS::modules::lang_cfamily {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // Who reads the forms of the language literals (the strings with a suffix, @"" $"" """, here documents, the numbers 2i 123n): by_file is the reader that is
+    // alone (a block, a hole): it reads them when the file has the language, and tells that it has not when it has not; none is the reader of a language of a file that
+    // has the reader of the forms (it leaves them); only is that reader (it reads the forms and nothing else).
+    enum class cfamily_forms_t { by_file, none, only };
+
     // What a language of the family adds to the reading of C#: each language that uses the reader says it (docs/common-lexer.md, L6).
     struct cfamily_reader_options_t
     {
+        cfamily_forms_t forms = cfamily_forms_t::by_file;
         token_value_t   arrow = unknown_token_value;    // The value of the token `->` (C): the characters - and > that are together; none: they are two tokens.
     };
 
@@ -58,6 +64,9 @@ namespace X_ROOT_NS::modules::lang_cfamily {
         // Whether the token of the next place is the one of what cs cannot read (the token that nothing wants).
         static bool is_unknown(const token_t * token);
 
+        // Whether a form of the language literals was read since `restart` (the reader that has the forms only: what else it reads is not its own).
+        bool form_read() const { return __form_read; }
+
         X_TO_STRING_IMPL(_T("cfamily_token_enumerator_t"))
 
     private:
@@ -88,6 +97,10 @@ namespace X_ROOT_NS::modules::lang_cfamily {
         // has the text of the literal (the character 2, the suffix, the character 2, the text of the string). Else the token.
         token_t * __string_suffix(token_t * token);
 
+        // Whether this reader reads the forms of the language literals (see cfamily_forms_t).
+        bool __forms_on() const;
+        bool __form_read = false;
+
         token_t * __next_token = nullptr;
         bool      __word_pending = false;       // The last token is is, and, or, not (the words of the patterns).
         bool      __square_pending = false;     // The last token is [.
@@ -106,6 +119,13 @@ namespace X_ROOT_NS::modules::lang_cfamily {
         }
 
         virtual void read_at(const char_t * place, const token_t * left, token_candidates_t & candidates) override;
+
+        // The reader that has the forms reads them, the others leave them.
+        virtual void literal_forms_elsewhere() override
+        {
+            if (__enumerator->options.forms != cfamily_forms_t::only)
+                __enumerator->options.forms = cfamily_forms_t::none;
+        }
 
         X_TO_STRING_IMPL(_T("cfamily_token_probe_t"))
 
@@ -139,6 +159,8 @@ namespace X_ROOT_NS::modules::lang_cfamily {
         {
             return __context.compile_context.new_obj<cfamily_token_probe_t>(__context, __lang, __options, code, length, file);
         }
+
+        virtual bool reads_literal_forms() override { return __options.forms == cfamily_forms_t::only; }
 
     protected:
         token_reader_context_t &    __context;

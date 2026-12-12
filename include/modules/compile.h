@@ -211,13 +211,14 @@ namespace X_ROOT_NS::modules::compile {
         const char_t *          begin = nullptr;    // The first character of the first token (after the spaces).
         token_chain_t           tokens;             // The chain, in the order that the analyzer takes it.
 
-        // The length of what the chain read (28 bits: 268 million characters) and four flags are one 32-bit word.
-        uint32_t                length : 28 = 0;        // From `begin` to the end of the last character that the chain read.
+        // The length of what the chain read (27 bits: 134 million characters) and five flags are one 32-bit word.
+        uint32_t                length : 27 = 0;        // From `begin` to the end of the last character that the chain read.
         uint32_t                trivia : 1 = false;     // A comment: the grammar does not see it.
         uint32_t                unknown : 1 = false;    // A reading that is an error of the language (a comment that is not closed): a candidate that another one wins over.
                                                         // A character that the language cannot read is no candidate: nothing is appended (the merged reader makes the token).
         uint32_t                ends_code : 1 = false;  // The language reads nothing after it (a lexicon stops at its first error): when it is the only language of the code, the code ends.
         uint32_t                alternative : 1 = false;// Another reading of the same place, that goes with the first one of the language (it is given after it): the code is read both ways (a fork).
+        uint32_t                extends : 1 = false;    // It reads the characters that another reading of the place has, and more (a suffix after a string: "abc"u8): the shorter readings that start at the same place are dropped.
 
         // After the last character that the chain read.
         const char_t * end() const { return begin + length; }
@@ -236,6 +237,13 @@ namespace X_ROOT_NS::modules::compile {
 
         // Whether the code is not read after a character that the language cannot read, when it is the only language of the code (a lexicon stops at its first error).
         virtual bool stops_at_unreadable() { return false; }
+
+        // The last token of the path, whichever language read it (`left` of read_at is the last one of this language). The merged reader sets it before read_at.
+        const token_t * previous = nullptr;
+
+        // Another language of the code reads the forms of the language literals (the strings with a suffix, @"" $"" """, here documents, the numbers 2i 123n):
+        // the reader of the family does not read them. The merged reader says it to the probes of the other languages.
+        virtual void literal_forms_elsewhere() { }
     };
 
     // Interface for token reader.
@@ -250,6 +258,9 @@ namespace X_ROOT_NS::modules::compile {
         {
             return nullptr;
         }
+
+        // Whether the reader reads the forms of the language literals (see literal_forms_elsewhere of the probe).
+        virtual bool reads_literal_forms() { return false; }
     };
 
     ////////// ////////// ////////// ////////// //////////

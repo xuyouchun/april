@@ -20,13 +20,26 @@ A file that has one of them and not the language gets an error at the string, th
 
 ## How
 
-- `code_file_t::has_literal_forms()` (core.h): true by default (code that is not a file of cs, the blocks of the other languages, the tools);
+- **The reader.** `literals` is a member reader of the file (`has_own_lexer()`, `create_member_token_reader` in `modules/lang_literals`): the
+  reader of the C family (`modules/lang_cfamily`) with `cfamily_reader_options_t::forms = only`. At the places where a form can start (the first
+  character is `"` `@` `$` `<` `+` `-` or a digit) it reads, and it gives a candidate only when what it read is a form (`form_read()`): the strings
+  with a suffix, `@"` `$"` `"""`, here documents, the numbers `2i` `123n` ... The other languages of the file read the rest.
+- **The reader of cs leaves them.** When the merged reader of a file has the reader of the forms (`token_reader_t::reads_literal_forms()`), it tells
+  the probes of the others (`token_probe_t::literal_forms_elsewhere()`): the reader of the family is then in the mode `none` (it reads `"""x"""` as
+  `""` and so on: what it reads is shorter than the form, and loses). A reader that is alone (a block of another language, a hole of a string, a file
+  that the merged reader cannot read) is `by_file`: it reads the forms when the file has the language, and tells that it has not when it has not.
+- **What the merger decides** (`__merged_enumerator_t::__read`): a candidate with `extends` (the reader of the forms: `"abc"u8` is more than `"abc"`)
+  drops the readings of the same start that end before it; a reading that has a lexical error loses to a reading of the same characters that has
+  none (`2i` of cs is AP0013); the probes are given `previous`, the last token of the path whichever language read it (a `-` or `+` before a digit is
+  the sign of the number, and `<<END` is a here document, only when the token before does not end an operand).
+- **The sign** belongs to the number: `-5n` is one token when the token before is not an operand (`x -5n` is a subtraction).
+- **The switch.** `code_file_t::has_literal_forms()` (core.h): true by default (code that is not a file of cs, the blocks of the other languages, the tools);
   `file_t::literal_forms` is set when the file is loaded (`file_t::load`): it is true when the languages of the file (the project, `using language`)
-  have `literals`.
-- The reader that reads them stays in `lang_cfamily` (the strings that have holes read the tokens of their holes with the reader itself):
-  `cfamily_token_enumerator_t::__literal_form` gives the error to the token when the file has not the language. The language `literals`
-  (`modules/lang_literals`, package `april_lang_literals`) has no syntax of its own: it is the switch, and the home of what the new forms need
-  (here documents, the suffixes, the `json`/`xml` forms) as they are added.
+  have `literals`. The escapes `\xHH` and `\e` are not tokens: they are read by every reader of strings of a file that has the language.
+- **Without the language** the reader of cs gives the error at the string of the forms that it would read (AP0011, `__literal_form`).
+- The tokens of the forms are tokens of cs (`cvalue`, the chain of an interpolated string): the nodes that they make are those of the other languages
+  (`append_cvalue` writes the calls of the suffixes, see below). For another language (vb) the reader of the forms needs three things from the host: the
+  value of the token of a constant, whether an operand is expected after a token, and how a string is read.
 
 ## Here documents
 
