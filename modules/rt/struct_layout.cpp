@@ -222,11 +222,22 @@ namespace X_ROOT_NS::modules::rt {
                 }
             }
 
+            // A struct that the runtime arranges is aligned as its fields are.
+            if (align == 0)
+                align = type->get_inline_align(env);
+
             if (align == 0)
                 align = __natural_align(type->get_variable_size(env));
 
             return al::min(align, (msize_t)pack);
         }
+    }
+
+    // The alignment that the fields of a struct that has [StructLayout] give it, 0 when it has none.
+    msize_t rt_struct_layout_align(analyzer_env_t & env, rt_general_type_t * type)
+    {
+        assembly_analyzer_t analyzer(env, type->get_assembly());
+        return __struct_align(env, analyzer, type);
     }
 
     ////////// ////////// ////////// ////////// //////////

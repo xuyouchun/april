@@ -27,6 +27,20 @@ namespace X_ROOT_NS::modules::rt {
         }
     }
 
+    // Returns the alignment that unit_align gives to a place of the size: 1, 2, 4 or 8.
+    constexpr msize_t unit_alignment(msize_t size) _NE
+    {
+        switch (size)
+        {
+            case 0:
+            case 1:     return 1;
+            case 2:     return 2;
+            case 3:
+            case 4:     return 4;
+            default:    return sizeof(rt_stack_unit_t);
+        }
+    }
+
     // Returns whether a size is aligned.
     constexpr msize_t unit_is_aligned(msize_t offset, msize_t size) _NE
     {
@@ -598,13 +612,23 @@ namespace X_ROOT_NS::modules::rt {
             __inline_length = count;
         }
 
+        // The type is a struct: its size is a multiple of its alignment (the one of the fields that are aligned most), as an array of it needs.
+        void set_struct(bool is_struct)
+        {
+            __is_struct = is_struct;
+        }
+
         // Commits it.
         void commit()
         {
             if (__is_inline)
             {
                 _A(__items.size() == 1);
-                __items[0].align_size = __items[0].size;
+
+                // The item is aligned as its type says (a struct as its fields), else as its size.
+                if (__items[0].align_size == 0)
+                    __items[0].align_size = __items[0].size;
+
                 __items[0].size *= __inline_length;
             }
 
@@ -615,9 +639,14 @@ namespace X_ROOT_NS::modules::rt {
 
             __storage_type = storage_type_t::__unknown__;
 
+            msize_t max_align = 1;
+
             for (__item_t & it : __items)
             {
-                __offset = unit_align(__offset, it.align_size != 0? it.align_size : it.size);
+                msize_t align_size = it.align_size != 0? it.align_size : it.size;
+                max_align = al::max(max_align, unit_alignment(align_size));
+
+                __offset = unit_align(__offset, align_size);
                 it.field->set_offset(__offset);
                 __offset += it.size;
 
@@ -629,6 +658,9 @@ namespace X_ROOT_NS::modules::rt {
 
             if (__storage_type == storage_type_t::__unknown__)
                 __storage_type = storage_type_t::value;
+
+            if (__is_struct)
+                __offset = _alignf(__offset, max_align);
 
             // A type that has references is as large as a multiple of 8 bytes: the references of the items of an array of it (an inline
             // array too) are all aligned, the collector reads them as words of the memory.
@@ -656,6 +688,7 @@ namespace X_ROOT_NS::modules::rt {
 
         typedef al::svector_t<__item_t, 32> __items_t;
 
+        bool            __is_struct = false;    // The type is a struct.
         bool            __is_inline = false;    // The type is an inline array.
         uint32_t        __inline_length = 0;    // The length of an inline array.
         msize_t         __offset;               // Offset.

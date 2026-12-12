@@ -2823,7 +2823,8 @@ namespace X_ROOT_NS::modules::core {
     // Returns whether a type is unmanaged: a number, bool, char, pointer, an enum, or a struct whose
     // instance fields are all unmanaged. It has no references, so a pointer to it can be used freely.
     // A generic param is not (its constraint tells).
-    bool is_unmanaged(type_t * type);
+    // A generic param is not, unless param_is_unmanaged says it is (its constraint tells: a struct Pair<T> in a method whose T is unmanaged).
+    bool is_unmanaged(type_t * type, const std::function<bool (type_t *)> * param_is_unmanaged = nullptr);
 
     // Returns whether it's a tuple type.
     bool is_tuple(type_t * type);

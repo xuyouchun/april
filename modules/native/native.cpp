@@ -2757,9 +2757,18 @@ namespace X_ROOT_NS::modules::native {
                                     return t == xil_type_t::int64 || t == xil_type_t::uint64 || t == xil_type_t::arch_uint;
                                 };
 
-                                if ((push->dtype() == xil_type_t::arch_uint || push->dtype2() == xil_type_t::arch_uint)
+                                if (__host_bits == 64
+                                    && (push->dtype() == xil_type_t::arch_uint || push->dtype2() == xil_type_t::arch_uint)
                                     && is_wide(push->dtype()) && is_wide(push->dtype2()))
                                 {
+                                    // checked: the sign of the number is the only thing that changes (Int64 <-> NUInt, UInt64).
+                                    if (push->stype() == xil_storage_type_t::checked_convert
+                                        && (push->dtype() == xil_type_t::int64) != (push->dtype2() == xil_type_t::int64))
+                                    {
+                                        llb::value_t iv = v.type == "ptr"? f.cast("ptrtoint", v, "i64") : v;
+                                        raise_if(f.icmp("slt", iv, llb::const_int("i64", 0)), CoreType_OverflowException);
+                                    }
+
                                     if (push->dtype2() == xil_type_t::arch_uint)
                                     {
                                         if (v.type != "ptr")
@@ -3916,7 +3925,9 @@ namespace X_ROOT_NS::modules::native {
                                 llb::value_t cursor = stack.back();
                                 f.store(v, cursor);
                                 // The element is as large as the value stored: a reference is an address.
-                                int64_t element_size = v.type == "ptr"? 8 : (int64_t)size_of(init->dtype());
+                                int64_t element_size = v.type == "ptr"? 8
+                                    : (init->dtype() == xil_type_t::arch_int || init->dtype() == xil_type_t::arch_uint)? (int64_t)(__host_bits / 8)
+                                    : (int64_t)size_of(init->dtype());
                                 stack.back() = f.gep_bytes(cursor, element_size);
                             }   break;
 

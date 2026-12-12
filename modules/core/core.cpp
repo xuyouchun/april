@@ -1320,6 +1320,49 @@ namespace X_ROOT_NS::modules::core {
     // The sigleton instance of null.
     const cvalue_t cvalue_t::null(nullptr);
 
+    // The value of a number as an integer, false when it is not one (a bool, a float that is NaN or too large).
+    static bool __integer_of(const tvalue_t & number, __int128 & out)
+    {
+        switch (number.type)
+        {
+            case value_type_t::bool_:
+                return false;
+
+            case value_type_t::uint64_:
+                out = (__int128)number.get_value<uint64_t>();
+                return true;
+
+            case value_type_t::float_:
+            case value_type_t::double_:
+            case value_type_t::ldouble_: {
+                double d = number.get_value<double>();
+                if (!(d > -9.2e18 && d < 9.2e18))
+                    return false;
+
+                out = (__int128)(int64_t)d;
+                return true;
+            }
+
+            default:
+                out = (__int128)number.get_value<int64_t>();
+                return true;
+        }
+    }
+
+    // The constant of NInt or NUInt: they have 32 or 64 bits, it is known when the program runs. A value is a constant only when it is the
+    // same on both: NInt in the range of Int32 (it is an Int32 constant), NUInt in the range of UInt32 (a UInt32 constant), else nan.
+    static cvalue_t arch_constant_of(const cvalue_t & value, vtype_t vtype)
+    {
+        __int128 v;
+        if (value.value_type != cvalue_type_t::number || !__integer_of(value.number, v))
+            return cvalue_t::nan;
+
+        if (vtype == vtype_t::arch_int_)
+            return (v >= INT32_MIN && v <= INT32_MAX)? cvalue_t((int32_t)v) : cvalue_t::nan;
+
+        return (v >= 0 && v <= UINT32_MAX)? cvalue_t((uint32_t)v) : cvalue_t::nan;
+    }
+
     cvalue_t cvalue_t::change_type(vtype_t vtype) const _NE
     {
         switch (vtype)
@@ -1328,6 +1371,10 @@ namespace X_ROOT_NS::modules::core {
                 if (value_type == cvalue_type_t::string)
                     return *this;
                 break;
+
+            case vtype_t::arch_int_:
+            case vtype_t::arch_uint_:
+                return arch_constant_of(*this, vtype);
 
             #define __Case(t)                                                           \
                 case vtype_t::t##_:                                                     \
@@ -5316,10 +5363,14 @@ namespace X_ROOT_NS::modules::core {
     }
 
     // Returns whether a type is unmanaged.
-    static bool __is_unmanaged(type_t * type, int depth)
+    static bool __is_unmanaged(type_t * type, int depth, const std::function<bool (type_t *)> * param_is_unmanaged)
     {
         if (type == nullptr || depth > 16)
             return false;
+
+        // A param of a generic method or type: its constraint tells.
+        if (is_generic_param(type))
+            return param_is_unmanaged != nullptr && (*param_is_unmanaged)(type);
 
         if (is_enum(type))
             return true;
@@ -5350,7 +5401,7 @@ namespace X_ROOT_NS::modules::core {
             if (field->is_static() || field->is_enum_item)
                 continue;
 
-            if (!__is_unmanaged(field->get_type(), depth + 1))
+            if (!__is_unmanaged(field->get_type(), depth + 1, param_is_unmanaged))
                 return false;
         }
 
@@ -5358,9 +5409,9 @@ namespace X_ROOT_NS::modules::core {
     }
 
     // Returns whether a type is unmanaged.
-    bool is_unmanaged(type_t * type)
+    bool is_unmanaged(type_t * type, const std::function<bool (type_t *)> * param_is_unmanaged)
     {
-        return __is_unmanaged(type, 0);
+        return __is_unmanaged(type, 0, param_is_unmanaged);
     }
 
     // Returns whether it's a tuple type.

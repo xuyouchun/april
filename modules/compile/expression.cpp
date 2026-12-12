@@ -473,7 +473,19 @@ namespace X_ROOT_NS::modules::compile {
         if (!is_nan(cvalue) && cvalue.value_type != cvalue_type_t::__default__)
         {
             if (is_effective(ctx, expression))
-                __compile_cvalue(ctx, pool, cvalue, env);
+            {
+                // The constant of NInt or NUInt (an Int32 or an UInt32) is the integer of the width of the machine, as the expression is.
+                vtype_t vtype = expression->get_vtype();
+                if (env.dtype == xil_type_t::empty && cvalue.value_type == cvalue_type_t::number
+                        && (vtype == vtype_t::arch_int_ || vtype == vtype_t::arch_uint_))
+                {
+                    __compile_cvalue(ctx, pool, cvalue, __environment_t(to_xil_type(vtype)));
+                }
+                else
+                {
+                    __compile_cvalue(ctx, pool, cvalue, env);
+                }
+            }
 
             return true;
         }
@@ -1290,6 +1302,11 @@ namespace X_ROOT_NS::modules::compile {
             case vtype_t::uint32_:  lo = 0;         hi = UINT32_MAX;    return true;
             case vtype_t::int64_:   lo = INT64_MIN; hi = INT64_MAX;     return true;
             case vtype_t::uint64_:  lo = 0;         hi = UINT64_MAX;    return true;
+
+            // NInt, NUInt: the range of the widest machine. A value that is out of it is out of the range on every machine; a value that
+            // is in it may be out of the range of a machine of 32 bits, that is found when the program runs.
+            case vtype_t::arch_int_:    lo = INT64_MIN; hi = INT64_MAX;     return true;
+            case vtype_t::arch_uint_:   lo = 0;         hi = UINT64_MAX;    return true;
             default:                return false;
         }
     }
@@ -1332,6 +1349,8 @@ namespace X_ROOT_NS::modules::compile {
 
                 if (checked_exp->checked)
                     overflow = overflow || inner_overflow;
+                else if (exp->get_vtype() == vtype_t::arch_int_ || exp->get_vtype() == vtype_t::arch_uint_)
+                    return false;       // The value that wraps depends on the width of the machine.
                 else
                     value = __wrap_integer(exp->get_vtype(), value);
 
@@ -4880,6 +4899,14 @@ namespace X_ROOT_NS::modules::compile {
         if (cv.value_type == cvalue_type_t::number)
         {
             vtype_t field_vtype = field->get_vtype();
+
+            // A const NInt, NUInt: the integer of the width of the machine, made from the constant that is the same on both widths.
+            if (field_vtype == vtype_t::arch_int_ || field_vtype == vtype_t::arch_uint_)
+            {
+                __compile_cvalue(ctx, pool, cv, __environment_t(to_xil_type(field_vtype)));
+                return;
+            }
+
             if (is_system_value_type(field_vtype))
                 cv = cv.change_type(field_vtype);
         }
@@ -5937,10 +5964,71 @@ namespace X_ROOT_NS::modules::compile {
     ////////// ////////// ////////// ////////// //////////
     // name_expression_t
 
+    // The static properties of the numbers that are constants (Int32.MaxValue, Double.Epsilon): they are properties here (the interfaces of the
+    // generic math ask for them), but they are constants as they are in C#. The assemblies do not keep the bodies of the methods, so the values are known by
+    // the type. The properties of NInt and NUInt are those of the machine that runs the program.
+    static cvalue_t __number_property_constant(property_variable_t * variable)
+    {
+        property_t * property = variable->property;
+        if (property == nullptr || property->params != nullptr || property->host_type == nullptr || property->set_method != nullptr)
+            return cvalue_t::nan;
+
+        if (property->host_type->this_gtype() != gtype_t::general || !property->is_static())
+            return cvalue_t::nan;
+
+        string_t name = property->get_name();
+        bool is_min = name == _T("MinValue"), is_max = name == _T("MaxValue");
+
+        #define __Limits(vt, t)                                                                         \
+            case vtype_t::vt:                                                                           \
+                if (is_min) return cvalue_t((t)std::numeric_limits<t>::lowest());                      \
+                if (is_max) return cvalue_t((t)std::numeric_limits<t>::max());                         \
+                break;
+
+        switch (property->host_type->this_vtype())
+        {
+            __Limits(int8_,   int8_t)
+            __Limits(uint8_,  uint8_t)
+            __Limits(int16_,  int16_t)
+            __Limits(uint16_, uint16_t)
+            __Limits(int32_,  int32_t)
+            __Limits(uint32_, uint32_t)
+            __Limits(int64_,  int64_t)
+            __Limits(uint64_, uint64_t)
+            __Limits(float_,  float)
+            __Limits(double_, double)
+
+            default:
+                return cvalue_t::nan;
+        }
+
+        #undef __Limits
+
+        if (name == _T("Epsilon"))
+        {
+            switch (property->host_type->this_vtype())
+            {
+                case vtype_t::float_:   return cvalue_t((float)1.4012984643248171e-45f);
+                case vtype_t::double_:  return cvalue_t((double)4.9406564584124654e-324);
+                default:                break;
+            }
+        }
+
+        return cvalue_t::nan;
+    }
+
     // Executes name expression.
     cvalue_t __sys_t<name_expression_t>::execute()
     {
-        return __super_t::execute();
+        cvalue_t value = __super_t::execute();
+
+        if (value.is_nan() && this->expression_type == name_expression_type_t::variable && this->variable != nullptr
+                && this->variable->this_type() == variable_type_t::property)
+        {
+            return __number_property_constant((property_variable_t *)this->variable);
+        }
+
+        return value;
     }
 
     // Returns whether the variable is local, field, param or array item.
@@ -6238,6 +6326,20 @@ namespace X_ROOT_NS::modules::compile {
 
             case cvalue_type_t::number: {
                 xil_type_t dtype = env.dtype;
+
+                // NInt, NUInt: the constant is an Int32 or an UInt32 (see cvalue_t::change_type), converted to the integer of the width of
+                // the machine that runs the program. A value that has no such constant is pushed with its type and converted.
+                if (dtype == xil_type_t::arch_int || dtype == xil_type_t::arch_uint)
+                {
+                    cvalue_t narrow = cvalue.change_type(to_vtype(dtype));
+                    if (is_nan(narrow))
+                        narrow = cvalue;
+
+                    __compile_number(ctx, pool, narrow.number);
+                    __try_append_convert_xil(pool, to_xil_type((vtype_t)narrow.number.type), dtype);
+                    break;
+                }
+
                 if (dtype != xil_type_t::empty)
                     cvalue = cvalue.change_type(to_vtype(dtype));
                 __compile_number(ctx, pool, cvalue.number);

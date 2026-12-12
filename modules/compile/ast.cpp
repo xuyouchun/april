@@ -2505,15 +2505,13 @@ namespace X_ROOT_NS::modules::compile {
         // Returns whether it's an unmanaged type: a generic param is, when it has the constraint.
         bool __is_unmanaged(type_t * type)
         {
-            if (is_generic_param(type))
-            {
-                generic_param_t * gp = (generic_param_t *)type;
-                generic_constraint_t * constraint = __search_constraint(gp->name);
-
+            // The params are looked for in the fields of a generic struct too (Pair<T> where T is unmanaged).
+            std::function<bool (type_t *)> param_is_unmanaged = [this](type_t * param) {
+                generic_constraint_t * constraint = __search_constraint(((generic_param_t *)param)->name);
                 return constraint != nullptr && bit_has_flag(constraint->cttype, __f_t::unmanaged_);
-            }
+            };
 
-            return is_unmanaged(type);
+            return is_unmanaged(type, &param_is_unmanaged);
         }
 
         bool __is_type_compatible(type_t * from_type, type_t * to_type)
@@ -10402,9 +10400,9 @@ namespace X_ROOT_NS::modules::compile {
                         && execute_expression(exp).value_type == cvalue_type_t::string)
                     return true;
 
-                // A name can be the one of a type (case String:), that is known when the label is analyzed.
-                if (exp->this_family() == expression_family_t::name)
-                    this->__weak_lowering = true;
+                // A name can be the one of a type (case String:), that is known when the label is analyzed. The value can be
+                // a 64 bit integer, that the table of the switch (Int32) cannot hold: it is known when the value is analyzed.
+                this->__weak_lowering = true;
             }
         }
 
@@ -10464,7 +10462,10 @@ namespace X_ROOT_NS::modules::compile {
         // Only the names of the labels asked for the lowering: a switch that has no name of a type is the table of the values.
         if (__weak_lowering)
         {
-            bool strong = false, has_type = false;
+            // The table of the switch holds Int32 values: the value that is wider is compared by the statements.
+            vtype_t value_vtype = type->this_vtype();
+            bool strong = al::in(value_vtype, vtype_t::int64_, vtype_t::uint64_, vtype_t::arch_int_, vtype_t::arch_uint_);
+            bool has_type = false;
             for (case_t * c : this->cases)
             {
                 if (!c->guards.empty())
@@ -10508,6 +10509,7 @@ namespace X_ROOT_NS::modules::compile {
                 group->push_back(table);
 
                 this->lowered = group;
+                this->lowered_switch = table;
                 return true;
             }
         }
@@ -10679,6 +10681,7 @@ namespace X_ROOT_NS::modules::compile {
         lowered->push_back(indexes);
 
         this->lowered = lowered;
+        this->lowered_switch = indexes;
         return true;
     }
 

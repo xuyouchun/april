@@ -30,8 +30,40 @@ As C# has them:
 `NInt` converts implicitly to `Int64`, `Single`, `Double`; `NUInt` to `UInt64`, `Single`, `Double`; the others are explicit (an explicit conversion of an
 `Int64` to a `NInt` keeps the low bits on a machine of 32 bits, `checked` raises `OverflowException`).
 
-A constant is converted at once when it fits 32 bits (`NInt n = 5;`, `n == 39`). There is no constant of the type: `NInt.MaxValue` is made when the
-program runs, and an expression of `NInt` is not folded.
+### Checked
+
+In `checked(...)` / `checked { }` the conversions to and from `NInt`, `NUInt` and the `+ - *` and the unary `-` raise `OverflowException` when the value does
+not fit, with the width of the machine that runs the program: `checked((NInt)5000000000L)` raises on a machine of 32 bits and not on one of 64 bits,
+`checked((NUInt)(-1))` and `checked((Int64)NUInt.MaxValue)` on 64 bits. The interpreter and the JIT do the same (the JIT checks the sign of the conversions
+between `Int64`, `UInt64` and `NUInt` too). A constant that does not fit even the widest machine is an error when the program is made
+(`checked((NUInt)(-1))`: the conversion overflows at compile time); a constant that fits the widest one and not the machine of 32 bits is checked when the
+program runs.
+
+### Constants
+
+The width is not known when the program is made, so a value of the type is a constant only when it is the same on a machine of 32 bits and on one of 64 bits:
+a `NInt` in the range of `Int32`, a `NUInt` in the range of `UInt32` (such a constant is an `Int32` or an `UInt32` of the compiler, converted to the type
+where it is used). The expressions of them are calculated with the exact numbers, and the result is a constant when it is in that range:
+
+```csharp
+const NInt  A = 5;
+const NInt  B = A * 2 + 1;              // 11
+const NUInt C = (NUInt)A << 3;          // 40, the shifts with a count under 32
+const NInt  D = ~A;                     // -6 (~ of a NUInt is not a constant: it has the bits of the width)
+// `case A + 4:`, default values (`NInt x = 3 * 4`) and const locals are constants the same way
+NInt big = A * 2000000000;              // not a constant: 10000000000 on 64 bits, a wrapped number on 32 bits, made when the program runs
+```
+
+`+ - * / %`, `& | ^`, `<< >> >>>` (the count is under 32, `>>>` of a negative `NInt` is made at run time), the unary `- + ~` and the casts are folded; `const NInt X =
+5000000000;` is an error (it is not a constant of the type). `NInt.MaxValue` and `NInt.MinValue` are properties, not constants.
+
+A constant is converted at once when it fits 32 bits (`NInt n = 5;`, `n == 39`).
+
+### switch
+
+The table of a `switch` holds `Int32` values, so a `switch` on a `NInt`, `NUInt`, `Int64` or `UInt64` is made as the `switch` of strings is: the value is
+compared with each label (all the bits of it), and the index of the label that matched is the `switch` of the table. The labels can be wider than `Int32`
+(`case 5000000000:`), a constant of a width that is not known (`case A + 4:`) is as it is anywhere else, and `goto case` and `goto default` work.
 
 ## The operators
 

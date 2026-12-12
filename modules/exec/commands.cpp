@@ -7941,7 +7941,8 @@ namespace X_ROOT_NS::modules::exec {
         }
 
         // References are runtime addresses: the size in an assembly is that of a metadata ref.
-        if (al::in(xil.dtype(), xil_type_t::object, xil_type_t::arch_uint))
+        // NInt is the integer of the width of the machine, like a reference is.
+        if (al::in(xil.dtype(), xil_type_t::object, xil_type_t::arch_int, xil_type_t::arch_uint))
             return rt_ref_size;
 
         return size_of(xil.dtype());

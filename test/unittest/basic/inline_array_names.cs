@@ -1,9 +1,9 @@
-// The size of an inline array is the size of its items (no more: UInt8 A[5] and an Int32 are 9 bytes, not 16), and its type has a name
+// The size of an inline array is the size of its items (no more: UInt8 A[5] and an Int32 are 12 bytes (a multiple of the alignment 4), not 16), and its type has a name
 // that says it: Int32[4]. A Type is printed (Console.WriteLine, +, interpolation) by its full name.
 
 /* EXPECT
 
-4 3 9 8 16
+4 3 12 8 16
 Int32[4]
 Int32[4] UInt8[2]
 UInt8[16] String[2]

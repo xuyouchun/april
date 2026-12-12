@@ -34,7 +34,9 @@ struct Union
 | `Size` | the least size of the struct (>= 0) |
 
 The alignment of a field: a number is aligned as its size (at most 8), an inline array (`Int16 buf[3]`) as its item, a struct that has a layout
-as the greatest alignment of its fields, another struct as its size says (1, 2, 4 or 8).
+as the greatest alignment of its fields, another struct (that has no layout) as the greatest alignment of its own fields too (`struct { Int32 A; Int32 B; }`
+is aligned to 4, not to its size 8, so `struct { Int8 T; In I; }` is 12 bytes). The size of a struct that the runtime arranges is rounded up to its
+alignment (`struct { UInt8 A[5]; Int16 N; }` is 8 bytes, not 7), so the items of an array of it are all aligned.
 
 ## Limits
 

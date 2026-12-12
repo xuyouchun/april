@@ -1,5 +1,7 @@
 
 #include "expression_executor.h"
+#include <charconv>
+#include <limits>
 
 namespace X_ROOT_NS::modules::core {
 
@@ -208,6 +210,203 @@ namespace X_ROOT_NS::modules::core {
         throw _ED(__e_t::invalid_unitary_operator, _op, cv.number.type);
     }
 
+    // The expressions of NInt and NUInt: the integers of the width of the machine that runs the program (32 or 64 bits). A result is a
+    // constant only when it is the same on both machines: the numbers are Int32 (NInt) or UInt32 (NUInt) constants, the calculation is made
+    // with the exact numbers, and the result must be in the range that both widths have (cvalue_t::change_type), else it is made when the
+    // program runs.
+    static bool __arch_operand(const cvalue_t & cv, __int128 & out)
+    {
+        if (!is_number(cv))
+            return false;
+
+        switch (cv.number.type)
+        {
+            case value_type_t::bool_:
+            case value_type_t::float_:
+            case value_type_t::double_:
+            case value_type_t::ldouble_:
+                return false;
+
+            case value_type_t::uint64_:
+                out = (__int128)cv.number.get_value<uint64_t>();
+                return true;
+
+            default:
+                out = (__int128)cv.number.get_value<int64_t>();
+                return true;
+        }
+    }
+
+    static cvalue_t __arch_result(__int128 value, vtype_t vtype)
+    {
+        if (value < INT64_MIN || value > INT64_MAX)
+            return cvalue_t::nan;
+
+        return cvalue_t((int64_t)value).change_type(vtype);
+    }
+
+    static bool __is_arch_vtype(vtype_t vtype)
+    {
+        return vtype == vtype_t::arch_int_ || vtype == vtype_t::arch_uint_;
+    }
+
+    static bool __is_arch_operator(operator_t op)
+    {
+        switch (op)
+        {
+            case operator_t::add:       case operator_t::sub:       case operator_t::mul:
+            case operator_t::div:       case operator_t::mod:
+            case operator_t::bit_and:   case operator_t::bit_or:    case operator_t::bit_xor:
+            case operator_t::left_shift: case operator_t::right_shift: case operator_t::unsigned_right_shift:
+                return true;
+
+            default:
+                return false;
+        }
+    }
+
+    static cvalue_t __arch_unitary(operator_t op, const cvalue_t & cv, vtype_t vtype)
+    {
+        __int128 a;
+        if (!__arch_operand(cv, a))
+            return cvalue_t::nan;
+
+        switch (op)
+        {
+            case operator_t::positive:  return __arch_result(a, vtype);
+            case operator_t::minus:     return __arch_result(-a, vtype);
+
+            // ~a of NUInt is not the same on both machines (the high bits are set).
+            case operator_t::bit_not:   return vtype == vtype_t::arch_int_? __arch_result(-a - 1, vtype) : cvalue_t::nan;
+
+            default:                    return cvalue_t::nan;
+        }
+    }
+
+    static cvalue_t __arch_binary(operator_t op, const cvalue_t & cv1, const cvalue_t & cv2, vtype_t vtype)
+    {
+        __int128 a, b;
+        if (!__arch_operand(cv1, a) || !__arch_operand(cv2, b))
+            return cvalue_t::nan;
+
+        switch (op)
+        {
+            case operator_t::add:       return __arch_result(a + b, vtype);
+            case operator_t::sub:       return __arch_result(a - b, vtype);
+            case operator_t::mul:       return __arch_result(a * b, vtype);
+            case operator_t::div:       return b == 0? cvalue_t::nan : __arch_result(a / b, vtype);
+            case operator_t::mod:       return b == 0? cvalue_t::nan : __arch_result(a % b, vtype);
+
+            case operator_t::bit_and:   return __arch_result(a & b, vtype);
+            case operator_t::bit_or:    return __arch_result(a | b, vtype);
+            case operator_t::bit_xor:   return __arch_result(a ^ b, vtype);
+
+            // The count of a shift is masked with the bits of the type (31 or 63): the counts that are the same on both machines.
+            case operator_t::left_shift:
+                return (b < 0 || b >= 32)? cvalue_t::nan : __arch_result(a * ((__int128)1 << (int)b), vtype);
+
+            case operator_t::right_shift:
+                return (b < 0 || b >= 32)? cvalue_t::nan : __arch_result(a >> (int)b, vtype);
+
+            // >>> of a negative NInt has the bits of the width of the machine.
+            case operator_t::unsigned_right_shift:
+                return (b < 0 || b >= 32 || a < 0)? cvalue_t::nan : __arch_result(a >> (int)b, vtype);
+
+            default:
+                return cvalue_t::nan;
+        }
+    }
+
+    // The shifts of the integers (<< >> >>>): the type of the result is the one of the left operand (at least Int32), the count is masked
+    // with the bits of it (31 or 63), as the instructions do. A value that is not an integer, or a char, is not made here.
+    static cvalue_t __shift_execute(operator_t op, const cvalue_t & cv1, const cvalue_t & cv2, vtype_t vtype)
+    {
+        auto is_integer = [](const cvalue_t & cv) {
+            switch (cv.number.type)
+            {
+                case value_type_t::int8_:   case value_type_t::uint8_:
+                case value_type_t::int16_:  case value_type_t::uint16_:
+                case value_type_t::int32_:  case value_type_t::uint32_:
+                case value_type_t::int64_:  case value_type_t::uint64_:
+                    return true;
+
+                default:
+                    return false;
+            }
+        };
+
+        if (!is_integer(cv1) || !is_integer(cv2))
+            return cvalue_t::nan;
+
+        // The result: the left operand, promoted to Int32.
+        switch (vtype)
+        {
+            case vtype_t::int32_:   case vtype_t::uint32_:
+            case vtype_t::int64_:   case vtype_t::uint64_:
+                break;
+
+            default:
+                switch (cv1.number.type)
+                {
+                    case value_type_t::uint32_: vtype = vtype_t::uint32_;   break;
+                    case value_type_t::int64_:  vtype = vtype_t::int64_;    break;
+                    case value_type_t::uint64_: vtype = vtype_t::uint64_;   break;
+                    default:                    vtype = vtype_t::int32_;    break;
+                }
+                break;
+        }
+
+        // The bits of the operands: the number of the left one is read as a signed number, except the unsigned 64 bits.
+        uint64_t a = cv1.number.type == value_type_t::uint64_? cv1.number.get_value<uint64_t>()
+                                                              : (uint64_t)cv1.number.get_value<int64_t>();
+        int count = (int)(cv2.number.type == value_type_t::uint64_? cv2.number.get_value<uint64_t>()
+                                                                   : (uint64_t)cv2.number.get_value<int64_t>());
+
+        switch (vtype)
+        {
+            case vtype_t::int32_: {
+                int32_t v = (int32_t)a;
+                count &= 31;
+                switch (op)
+                {
+                    case operator_t::left_shift:            return cvalue_t((int32_t)((uint32_t)v << count));
+                    case operator_t::right_shift:           return cvalue_t((int32_t)(v >> count));
+                    default:                                return cvalue_t((int32_t)((uint32_t)v >> count));
+                }
+            }
+
+            case vtype_t::uint32_: {
+                uint32_t v = (uint32_t)a;
+                count &= 31;
+                switch (op)
+                {
+                    case operator_t::left_shift:            return cvalue_t((uint32_t)(v << count));
+                    default:                                return cvalue_t((uint32_t)(v >> count));
+                }
+            }
+
+            case vtype_t::int64_: {
+                int64_t v = (int64_t)a;
+                count &= 63;
+                switch (op)
+                {
+                    case operator_t::left_shift:            return cvalue_t((int64_t)((uint64_t)v << count));
+                    case operator_t::right_shift:           return cvalue_t((int64_t)(v >> count));
+                    default:                                return cvalue_t((int64_t)((uint64_t)v >> count));
+                }
+            }
+
+            default: {
+                count &= 63;
+                switch (op)
+                {
+                    case operator_t::left_shift:            return cvalue_t((uint64_t)(a << count));
+                    default:                                return cvalue_t((uint64_t)(a >> count));
+                }
+            }
+        }
+    }
+
     // Executes unitary expression.
     cvalue_t unitary_expression_t::execute()
     {
@@ -218,6 +417,13 @@ namespace X_ROOT_NS::modules::core {
         cvalue_t cv = e->execute();
         if (!is_number(cv))
             return cvalue_t::nan;
+
+        operator_t uop = this->op();
+        if (uop == operator_t::positive || uop == operator_t::minus || uop == operator_t::bit_not)
+        {
+            if (vtype_t arch = this->get_vtype(); __is_arch_vtype(arch))
+                return __arch_unitary(uop, cv, arch);
+        }
 
         typedef __operate_region_t g_t;
         const __operate_region_t df = bit_xor(g_t::default_, g_t::float_);
@@ -444,6 +650,10 @@ namespace X_ROOT_NS::modules::core {
                 case operator_t::sub:
                 case operator_t::equal:
                 case operator_t::not_equal:
+                case operator_t::greater:
+                case operator_t::greater_equal:
+                case operator_t::less:
+                case operator_t::less_equal:
 
                     switch (((int)v1.type << 8) | (int)v2.type)
                     {
@@ -453,10 +663,6 @@ namespace X_ROOT_NS::modules::core {
                     // continue case operator_t::add
 
                 case operator_t::add:
-                case operator_t::greater:
-                case operator_t::greater_equal:
-                case operator_t::less:
-                case operator_t::less_equal:
 
                     switch (((int)v1.type << 8) | (int)v2.type)
                     {
@@ -572,6 +778,117 @@ namespace X_ROOT_NS::modules::core {
         throw _ED(__e_t::invalid_binary_operator, _op, cv1.number.type, cv2.number.type);
     }
 
+    // The text of a floating number as ToString of it makes it: the shortest digits that read back the same value, the exponent form when the
+    // exponent is below -4 or at least 15 (1E+15, 1E-05).
+    static string_t __floating_text(double value, bool single)
+    {
+        if (value != value)
+            return _T("NaN");
+
+        if (value == std::numeric_limits<double>::infinity())
+            return _T("Infinity");
+
+        if (value == -std::numeric_limits<double>::infinity())
+            return _T("-Infinity");
+
+        char buffer[64];
+        std::to_chars_result r = single? std::to_chars(buffer, buffer + sizeof(buffer), (float)value, std::chars_format::scientific)
+                                       : std::to_chars(buffer, buffer + sizeof(buffer), value, std::chars_format::scientific);
+        std::string text(buffer, r.ptr);
+
+        bool negative = text[0] == '-';
+        if (negative)
+            text.erase(0, 1);
+
+        size_t e = text.find('e');
+        int exponent = std::atoi(text.c_str() + e + 1);
+        std::string digits;
+        for (size_t k = 0; k < e; k++)
+        {
+            if (text[k] != '.')
+                digits += text[k];
+        }
+
+        std::string out;
+        if (exponent >= -4 && exponent < 15)
+        {
+            if (exponent < 0)
+                out = "0." + std::string(-exponent - 1, '0') + digits;
+            else if ((size_t)exponent + 1 >= digits.size())
+                out = digits + std::string(exponent + 1 - digits.size(), '0');
+            else
+                out = digits.substr(0, exponent + 1) + "." + digits.substr(exponent + 1);
+        }
+        else
+        {
+            out = digits.substr(0, 1);
+            if (digits.size() > 1)
+                out += "." + digits.substr(1);
+
+            char sign = exponent < 0? '-' : '+';
+            int abs_exponent = exponent < 0? -exponent : exponent;
+            out += std::string("E") + sign + (abs_exponent < 10? "0" : "") + std::to_string(abs_exponent);
+        }
+
+        if (negative)
+            out = "-" + out;
+
+        string_t result;
+        for (char c : out)
+            result += (char_t)c;
+
+        return result;
+    }
+
+    // The text that a constant has in a string that it is joined to (as ToString makes it). False when it has none.
+    static bool __text_of(const cvalue_t & cv, string_t & out)
+    {
+        if (is_string(cv))
+        {
+            out = cv.get_string();
+            return true;
+        }
+
+        if (cv.value_type == cvalue_type_t::null)
+        {
+            out = string_t();
+            return true;
+        }
+
+        if (!is_number(cv))
+            return false;
+
+        switch (cv.number.type)
+        {
+            case value_type_t::bool_:
+                out = cv.number.get_value<bool>()? _T("True") : _T("False");
+                return true;
+
+            case value_type_t::char_:
+                out = string_t(1, (char_t)cv.number.get_value<rt_char_t>());
+                return true;
+
+            case value_type_t::float_:
+                out = __floating_text((double)cv.number.get_value<float>(), true);
+                return true;
+
+            case value_type_t::double_:
+                out = __floating_text(cv.number.get_value<double>(), false);
+                return true;
+
+            case value_type_t::int8_: case value_type_t::int16_: case value_type_t::int32_: case value_type_t::int64_:
+                out = _F(_T("%1%"), cv);
+                return true;
+
+            case value_type_t::uint8_: case value_type_t::uint16_: case value_type_t::uint32_: case value_type_t::uint64_:
+                out = _F(_T("%1%"), cv);
+                return true;
+
+            default:
+                return false;
+        }
+    }
+
     // Executes a binary expression.
     cvalue_t binary_expression_t::execute()
     {
@@ -581,19 +898,86 @@ namespace X_ROOT_NS::modules::core {
             return cvalue_t::nan;
 
         cvalue_t cv1 = e1->execute(), cv2 = e2->execute();
+        // "a" == "b", "a" != "b".
+        if (is_string(cv1) && is_string(cv2) && (this->op() == operator_t::equal || this->op() == operator_t::not_equal))
+        {
+            bool same = cv1.get_string() == cv2.get_string();
+            return cvalue_t(this->op() == operator_t::equal? same : !same);
+        }
+
         if (is_string(cv1) || is_string(cv2))
         {
-            // A string is joined as it is (it can have the character 0).
-            auto text_of = [](const cvalue_t & cv) {
-                return is_string(cv)? cv.get_string() : _F(_T("%1%"), cv);
-            };
+            // Only the add joins them: other operators are not constants (the language tells the error of the operands).
+            if (this->op() != operator_t::add)
+                return cvalue_t::nan;
 
-            sid_t sid = __SPool.to_sid(text_of(cv1) + text_of(cv2));
+            // A string is joined as it is (it can have the character 0).
+            string_t text1, text2;
+            if (!__text_of(cv1, text1) || !__text_of(cv2, text2))
+                return cvalue_t::nan;
+
+            sid_t sid = __SPool.to_sid(text1 + text2);
             return cvalue_t(sid.c_str(), sid.length());
         }
 
         if (!is_number(cv1) || !is_number(cv2))
             return cvalue_t::nan;
+
+        if (__is_arch_operator(this->op()))
+        {
+            if (vtype_t arch = this->get_vtype(); __is_arch_vtype(arch))
+                return __arch_binary(this->op(), cv1, cv2, arch);
+        }
+
+        // The division of integers by zero (and the minimum by -1) raises an exception when the program runs: it is not a constant.
+        if (this->op() == operator_t::div || this->op() == operator_t::mod)
+        {
+            auto is_signed = [](value_type_t type) {
+                return type == value_type_t::int8_ || type == value_type_t::int16_ || type == value_type_t::int32_ || type == value_type_t::int64_;
+            };
+
+            auto is_unsigned = [](value_type_t type) {
+                return type == value_type_t::uint8_ || type == value_type_t::uint16_ || type == value_type_t::uint32_ || type == value_type_t::uint64_;
+            };
+
+            value_type_t t1 = cv1.number.type, t2 = cv2.number.type;
+            if ((is_signed(t2) || is_unsigned(t2)) && (is_signed(t1) || is_unsigned(t1)))
+            {
+                if (cv2.number.get_value<int64_t>() == 0)
+                    return cvalue_t::nan;
+
+                if (is_signed(t2) && cv2.number.get_value<int64_t>() == -1 && is_signed(t1)
+                        && (cv1.number.get_value<int64_t>() == INT32_MIN || cv1.number.get_value<int64_t>() == INT64_MIN))
+                {
+                    return cvalue_t::nan;
+                }
+            }
+        }
+
+        // & | ^ of booleans: both operands are made, they are not short circuit.
+        if (cv1.number.type == value_type_t::bool_ && cv2.number.type == value_type_t::bool_)
+        {
+            bool a = cv1.number.get_value<bool>(), b = cv2.number.get_value<bool>();
+
+            switch (this->op())
+            {
+                case operator_t::bit_and:   return cvalue_t(a && b);
+                case operator_t::bit_or:    return cvalue_t(a || b);
+                case operator_t::bit_xor:   return cvalue_t(a != b);
+                default:                    break;
+            }
+        }
+
+        switch (this->op())
+        {
+            case operator_t::left_shift:
+            case operator_t::right_shift:
+            case operator_t::unsigned_right_shift:
+                return __shift_execute(this->op(), cv1, cv2, this->get_vtype());
+
+            default:
+                break;
+        }
 
         typedef __operate_region_t g_t;
         const __operate_region_t d   = g_t::default_;
@@ -651,22 +1035,22 @@ namespace X_ROOT_NS::modules::core {
                 return __binary_execute<operator_t::bit_xor_assign, d>(cv1, cv2);
 
             case operator_t::greater:
-                return __binary_execute<operator_t::greater, df>(cv1, cv2);
+                return __binary_execute<operator_t::greater, dfc>(cv1, cv2);
 
             case operator_t::greater_equal:
-                return __binary_execute<operator_t::greater_equal, df>(cv1, cv2);
+                return __binary_execute<operator_t::greater_equal, dfc>(cv1, cv2);
 
             case operator_t::less:
-                return __binary_execute<operator_t::less, df>(cv1, cv2);
+                return __binary_execute<operator_t::less, dfc>(cv1, cv2);
 
             case operator_t::less_equal:
-                return __binary_execute<operator_t::less_equal, df>(cv1, cv2);
+                return __binary_execute<operator_t::less_equal, dfc>(cv1, cv2);
 
             case operator_t::equal:
                 return __binary_execute<operator_t::equal>(cv1, cv2);
 
             case operator_t::not_equal:
-                return __binary_execute<operator_t::not_equal, df>(cv1, cv2);
+                return __binary_execute<operator_t::not_equal, dfc>(cv1, cv2);
 
             case operator_t::logic_and:
                 return __binary_execute<operator_t::logic_and, g_t::bool_>(cv1, cv2);

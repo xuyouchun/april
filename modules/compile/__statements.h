@@ -611,6 +611,10 @@ namespace X_ROOT_NS::modules::compile {
         // A switch of strings is made of the statements that find the index of the case, and a switch of the indexes.
         statement_t *   lowered = nullptr;
 
+        // The switch of the lowered statements that has the cases: the statements before it always pass, so the way that the switch
+        // exits is the one of it (a goto case or goto default of a case is not a way out).
+        statement_t *   lowered_switch = nullptr;
+
         // The values of the labels of a switch of the indexes, in the order of the indexes (goto case "a";).
         std::vector<cvalue_t> lowered_values;
 

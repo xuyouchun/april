@@ -746,21 +746,57 @@ namespace X_ROOT_NS::modules::rt {
         return __analyzer(env).to_sid(ss.str());
     }
 
-    // The size of the item of an inline array (a field of this type is aligned as the item).
+    // The alignment of the places of a type, when it is not decided by its size (see rt_alignment_of).
+    msize_t rt_alignment_of(analyzer_env_t & env, rt_type_t * type)
+    {
+        msize_t align = type->get_inline_align(env);
+        if (align == 0)
+            align = type->get_variable_size(env);
+
+        return unit_alignment(align);
+    }
+
+    // The alignment of the struct that has [StructLayout] (struct_layout.cpp), 0 when it has none.
+    msize_t rt_struct_layout_align(analyzer_env_t & env, rt_general_type_t * type);
+
+    // The alignment of a field of this type: the one of the item of an inline array (a field of this type is aligned as the item), the
+    // one of the fields that are aligned most when it is a struct. 0 when the size of the type decides it.
     msize_t rt_general_type_t::get_inline_align(analyzer_env_t & env)
     {
-        if ((*this)->inline_length == 0 || this->is_generic_template())
+        if (this->is_generic_template())
             return 0;
 
-        msize_t size = 0;
         assembly_analyzer_t analyzer = __analyzer(env);
+
+        if ((*this)->inline_length != 0)
+        {
+            msize_t align = 0;
+            this->each_field(env, [&](ref_t, rt_field_base_t * field) {
+                rt_type_t * item = field->get_field_type(analyzer);
+                align = item == nullptr? 0 : rt_alignment_of(env, item);
+                return false;
+            });
+
+            return align;
+        }
+
+        // The numbers, bool, char, Ptr are structs that have no fields of April.
+        if (get_ttype(env) != ttype_t::struct_ || get_vtype(env) != vtype_t::mobject_)
+            return 0;
+
+        if (msize_t align = rt_struct_layout_align(env, this); align != 0)
+            return align;
+
+        msize_t align = 1;
         this->each_field(env, [&](ref_t, rt_field_base_t * field) {
-            rt_type_t * item = field->get_field_type(analyzer);
-            size = item == nullptr? 0 : item->get_variable_size(env);
-            return false;
+            rt_type_t * field_type = field->get_field_type(analyzer);
+            if (field_type != nullptr)
+                align = al::max(align, rt_alignment_of(env, field_type));
+
+            return true;
         });
 
-        return size;
+        return align;
     }
 
     // Returns name of general type.
@@ -1033,6 +1069,7 @@ namespace X_ROOT_NS::modules::rt {
 
         type_layout_t<rt_field_base_t *> layout(analyzer, base_size);
         layout.set_inline(false, 0);
+        layout.set_struct(get_ttype(env) == ttype_t::struct_);
 
         this->each_field(env, [&, this](ref_t, rt_field_base_t * field) {
 
@@ -1980,24 +2017,38 @@ namespace X_ROOT_NS::modules::rt {
     }
 
     // Gets name.
-    // The size of the item of an inline array of a generic type.
+    // The alignment of a field of a generic type: the one of the item of an inline array, the one of the fields that are aligned most when
+    // it is a struct.
     msize_t rt_generic_type_t::get_inline_align(analyzer_env_t & env)
     {
-        if (template_ == nullptr || !this->is_inline_array())
+        if (template_ == nullptr)
             return 0;
 
-        msize_t size = 0;
+        bool is_inline = this->is_inline_array();
+        if (!is_inline && get_ttype(env) != ttype_t::struct_)
+            return 0;
+
+        msize_t align = is_inline? 0 : 1;
         assembly_analyzer_t analyzer0 = __analyzer(env);
         generic_param_manager_t gp_mgr(analyzer0, this);
         assembly_analyzer_t analyzer = __analyzer(env, &gp_mgr);
 
         this->each_field(env, [&](ref_t, rt_field_base_t * field) {
-            rt_type_t * item = field->get_field_type(analyzer, this);
-            size = item == nullptr? 0 : item->get_variable_size(env);
-            return false;
+            rt_type_t * field_type = field->get_field_type(analyzer, this);
+
+            if (is_inline)
+            {
+                align = field_type == nullptr? 0 : rt_alignment_of(env, field_type);
+                return false;
+            }
+
+            if (field_type != nullptr)
+                align = al::max(align, rt_alignment_of(env, field_type));
+
+            return true;
         });
 
-        return size;
+        return align;
     }
 
     rt_sid_t rt_generic_type_t::get_name(analyzer_env_t & env)
@@ -2368,6 +2419,7 @@ namespace X_ROOT_NS::modules::rt {
 
         type_layout_t<__generic_field_wrapper_t> layout(analyzer, base_size);
         layout.set_inline(this->is_inline_array(), this->inline_count());
+        layout.set_struct(get_ttype(env) == ttype_t::struct_);
 
         this->each_field(env, [&, this](ref_t, rt_field_base_t * field) {
 

@@ -25,8 +25,10 @@ NativeMemory.Free(a);
 
 `where T : unmanaged`: the argument is a number, `Boolean`, `Char`, a pointer, an enum, or a struct whose instance fields are all
 unmanaged (nested and generic structs too). A class, an array, a string, and a struct that has a reference are not. A generic
-param is unmanaged when it has the constraint. `Ptr<T>` has it: `Ptr<String>` is the error AP6115. (The assemblies do not keep
-constraints: the compiler checks `Ptr<>` itself.)
+param is unmanaged when it has the constraint, also as an argument of a generic struct (`Pair<T>` in a method where `T : unmanaged`;
+`Pair<String>` is not). `Ptr<T>` has it: `Ptr<String>` is the error AP6115. (The assemblies do not keep constraints: the compiler checks
+`Ptr<>` itself.) `NativeMemory.SizeOf<T>()` (`sizeof(T)` of the language c) has it too: a class, an interface, an array, a string, a struct that
+has a reference (generic or not) is the same error.
 
 ## Members
 

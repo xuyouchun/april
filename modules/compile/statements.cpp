@@ -1817,7 +1817,7 @@ namespace X_ROOT_NS::modules::compile {
     __exit_type_t switch_statement_t::exit_type(__exit_type_context_t & ctx)
     {
         if (lowered != nullptr)
-            return lowered->exit_type(ctx);
+            return (lowered_switch != nullptr? lowered_switch : lowered)->exit_type(ctx);
 
         __e_exit_type_t type;
 
