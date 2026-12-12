@@ -169,6 +169,13 @@ public struct KeyValuePair<TKey, TValue>
 
     public TValue Value => __value;
 
+    // The items of the pair: var (key, value) = pair; and foreach (var (key, value) in dictionary).
+    public void Deconstruct(out TKey key, out TValue value)
+    {
+        key = __key;
+        value = __value;
+    }
+
     private TKey __key;
     private TValue __value;
 }

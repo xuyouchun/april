@@ -5295,6 +5295,11 @@ namespace X_ROOT_NS::modules::compile {
 
             // No repair goes far enough: the tokens end before the code can (after a character that the lexer of a language cannot read the rest
             // of the text is not read). The error is told, and the code is taken as it is.
+            //
+            // The rest of the code can fail again (a form that the grammar does not have, like `T F<T>(T x) { ... }` in a method, has many elements
+            // that nothing matches): the element that fails is deleted, one by one, and the error of the first one is the one that is told (the
+            // others follow from it). The analysis never ends with an exception that the compiler does not tell.
+            for (size_t round = 0; ; round++)
             {
                 __restore_state(last_state);
                 // The element that failed was read: it is the one before the position.
@@ -5303,18 +5308,21 @@ namespace X_ROOT_NS::modules::compile {
 
                 analyze_element_t * unexpected = __reader->next();
 
-                // The error of a token that nothing reads (an unknown character) is told by the syntax, here.
-                bool unknown = false;
-                if (unexpected != nullptr && unexpected->type == analyze_element_type_t::token && unexpected->token->data != nullptr)
+                if (round == 0)
                 {
-                    token_error_t * token_error = ((token_data_t *)unexpected->token->data)->error;
-                    unknown = token_error != nullptr && token_error->code == token_error_code_t::unknown_token;
-                }
+                    // The error of a token that nothing reads (an unknown character) is told by the syntax, here.
+                    bool unknown = false;
+                    if (unexpected != nullptr && unexpected->type == analyze_element_type_t::token && unexpected->token->data != nullptr)
+                    {
+                        token_error_t * token_error = ((token_data_t *)unexpected->token->data)->error;
+                        unknown = token_error != nullptr && token_error->code == token_error_code_t::unknown_token;
+                    }
 
-                if (unexpected != nullptr && (unknown || __reported_token_errors.empty()))
-                {
-                    __log_format_error(compile_log_code_t::unexpected_token,
-                        _F(_desc(compile_log_code_t::unexpected_token), _str(unexpected)), *unexpected);
+                    if (unexpected != nullptr && (unknown || __reported_token_errors.empty()))
+                    {
+                        __log_format_error(compile_log_code_t::unexpected_token,
+                            _F(_desc(compile_log_code_t::unexpected_token), _str(unexpected)), *unexpected);
+                    }
                 }
 
                 if (unexpected != nullptr)
@@ -5322,9 +5330,21 @@ namespace X_ROOT_NS::modules::compile {
 
                 __context.allow_incomplete_end = true;
                 __restore_state(last_state);
-                __analyze();
-                break;
+
+                // Nothing is left to delete: the failure is not handled here (as it was).
+                if (unexpected == nullptr)
+                {
+                    __analyze();
+                    break;
+                }
+
+                if (__try_analyze())
+                    break;
+
+                position = __reader->position();
             }
+
+            break;
 
             #undef __Action
             #undef __EndAction
@@ -5772,6 +5792,14 @@ namespace X_ROOT_NS::modules::compile {
             __log_format_error(replaced_element? compile_log_code_t::unexpected_token_expected
                                               : compile_log_code_t::expected_element,
                                message, missing_element, this_cu);
+
+            // A replacement: the element that was read (the reader is after it) is deleted, the missing one takes its place. (The missing
+            // elements were found as if the unexpected one was not there, see __try_missing_keys.)
+            if (replaced_element != nullptr)
+            {
+                __reader->delete_(position - 1);
+                position--;
+            }
 
             __reader->insert(position, missing_element);
             return true;
