@@ -161,6 +161,7 @@ april_add_module(lang_c  "modules/lang_c")
 april_add_module(lang_patterns "modules/lang_patterns")
 april_add_module(lang_collections "modules/lang_collections")
 april_add_module(lang_ranges "modules/lang_ranges")
+april_add_module(lang_literals "modules/lang_literals")
 april_add_module(lang_extensions "modules/lang_extensions")
 april_add_module(lang_dynamic "modules/lang_dynamic")
 april_add_module(rtlib   "modules/rtlib")
@@ -273,7 +274,7 @@ endif()
 # --end-group on Linux so cross-archive references never depend on ordering.
 set(APRIL_MODULE_LIBS
     global common algorithm arch os lib
-    mm compile core lang_cfamily lang_april lang_cs lang_lq lang_apl lang_dialect lang_records lang_lm lang_c lang_patterns lang_collections lang_ranges lang_extensions lang_dynamic rtlib exec rt native
+    mm compile core lang_cfamily lang_april lang_cs lang_lq lang_apl lang_dialect lang_records lang_lm lang_c lang_patterns lang_collections lang_ranges lang_literals lang_extensions lang_dynamic rtlib exec rt native
 )
 
 # libffi: the calls of the functions of the dynamic libraries of C (DllImport, modules/rtlib/native_call.cpp).
@@ -345,6 +346,7 @@ if(APRIL_SHARED_MODULES)
     april_add_language_package(april_lang_records lang_records)
     april_add_language_package(april_lang_collections lang_collections)
     april_add_language_package(april_lang_ranges lang_ranges)
+    april_add_language_package(april_lang_literals lang_literals)
     april_add_language_package(april_lang_extensions lang_extensions)
     april_add_language_package(april_lang_dynamic lang_dynamic)
     april_add_shared(april_runtime  rt rtlib)
@@ -365,6 +367,7 @@ if(APRIL_SHARED_MODULES)
     target_link_libraries(april_lang_records PUBLIC april_compiler)
     target_link_libraries(april_lang_collections PUBLIC april_compiler)
     target_link_libraries(april_lang_ranges PUBLIC april_compiler)
+    target_link_libraries(april_lang_literals PUBLIC april_compiler)
     target_link_libraries(april_lang_extensions PUBLIC april_compiler)
     target_link_libraries(april_lang_dynamic PUBLIC april_compiler)
     target_link_libraries(april_runtime  PUBLIC april_compiler)
@@ -379,7 +382,7 @@ function(april_link_modules TARGET)
             april_exec april_native april_runtime april_compiler april_base)
 
         # The language packages are loaded by the program, not linked: they are built with it.
-        add_dependencies(${TARGET} april_lang_cs april_lang_apl april_lang_c april_lang_lq april_lang_lm april_lang_patterns april_lang_records april_lang_collections april_lang_ranges april_lang_extensions april_lang_dynamic)
+        add_dependencies(${TARGET} april_lang_cs april_lang_apl april_lang_c april_lang_lq april_lang_lm april_lang_patterns april_lang_records april_lang_collections april_lang_ranges april_lang_literals april_lang_extensions april_lang_dynamic)
         target_link_libraries(${TARGET} PRIVATE ${CMAKE_DL_LIBS})
         return()
     endif()

@@ -17,7 +17,7 @@ type: H!
 
 */
 
-import System;
+import System; using language literals;
 
 using System;
 using System.Utilities;

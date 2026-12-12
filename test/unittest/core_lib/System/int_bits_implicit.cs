@@ -13,7 +13,7 @@ overflow overflow overflow overflow
 
 */
 
-import System;
+import System; using language literals;
 
 using System;
 using System.Numerics;

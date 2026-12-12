@@ -16,7 +16,7 @@ a {b} 5
 
 */
 
-import System;
+import System; using language literals;
 
 using System;
 

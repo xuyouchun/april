@@ -341,7 +341,17 @@ namespace X_ROOT_NS::modules::compile {
         // one of __file_lang_id).
         lang_id_t lang_id;
         if (s_lang == _T("ap") || s_lang == _T("cs"))
+        {
             lang_id = __file_lang_id(global_context, languages, __take_using_languages(code), s_lang == _T("cs"));
+
+            // The forms of literals are those of the language literals, when the file has it.
+            lang_id_t literals_id = global_context.lang_factory->get_lang_id(_T("literals"));
+            const std::vector<lang_id_t> * members = global_context.merged_members_of(lang_id);
+
+            file->literal_forms = literals_id != unknown_lang_id
+                && (lang_id == literals_id || (members != nullptr
+                        && std::find(members->begin(), members->end(), literals_id) != members->end()));
+        }
         else
         {
             lang_id = global_context.lang_id_of(s_lang);

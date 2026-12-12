@@ -22,6 +22,7 @@ extern "C" {
     void april_language_package_records(X_ROOT_NS::modules::compile::simple_lang_factory_t * factory);
     void april_language_package_collections(X_ROOT_NS::modules::compile::simple_lang_factory_t * factory);
     void april_language_package_ranges(X_ROOT_NS::modules::compile::simple_lang_factory_t * factory);
+    void april_language_package_literals(X_ROOT_NS::modules::compile::simple_lang_factory_t * factory);
     void april_language_package_extensions(X_ROOT_NS::modules::compile::simple_lang_factory_t * factory);
     void april_language_package_dynamic(X_ROOT_NS::modules::compile::simple_lang_factory_t * factory);
 }
@@ -37,7 +38,7 @@ namespace X_ROOT_NS::modules::april {
     namespace
     {
         // The packages that every build has: the languages that are built over cs.
-        const char * const __default_packages[] = { "c", "lq", "lm", "patterns", "records", "collections", "ranges", "extensions", "dynamic" };
+        const char * const __default_packages[] = { "c", "lq", "lm", "patterns", "records", "collections", "ranges", "literals", "extensions", "dynamic" };
 
         // The path of the library of a package: in the subdirectory languages of the directory of the program, or of ../lib (as the JIT
         // library is looked for).
@@ -131,6 +132,8 @@ namespace X_ROOT_NS::modules::april {
             april_language_package_collections(&factory);
         else if (name == "ranges")
             april_language_package_ranges(&factory);
+        else if (name == "literals")
+            april_language_package_literals(&factory);
         else if (name == "extensions")
             april_language_package_extensions(&factory);
         else if (name == "dynamic")

@@ -555,6 +555,17 @@ namespace X_ROOT_NS::modules::lang_cfamily {
                 switch (*__p)
                 {
                     case _T('<'):
+                        // A here document: <<END, the lines of the text, END.
+                        if (is_name_prefix(__p[1]) && __file != nullptr && __file->has_literal_forms())
+                        {
+                            token_value_t before = __left_value();
+                            if (before != __Wt(name) && before != __Wt(cvalue) && before != __Wt(right_bracket) && before != __Wt(right_square))
+                            {
+                                if (token_data_t * here = __read_here_document())
+                                    return __Nw_(cvalue, here);
+                            }
+                        }
+
                         if (*++__p == _T('='))                   // <<=
                         {
                             __p++;
@@ -731,7 +742,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
                 if (__p[0] == _T('"') && __p[1] == _T('"'))
                 {
                     __p--;
-                    return __read_interpolated(p0, 0, false);
+                    return __literal_form(__read_interpolated(p0, 0, false));
                 }
 
                 return __Nw_(cvalue, __read_string());
@@ -754,7 +765,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
                 }
 
                 if (*__p == _T('"') && (dollars == 1 || (!verbatim && __p[1] == _T('"') && __p[2] == _T('"'))))
-                    return __read_interpolated(p0, dollars, verbatim);
+                    return __literal_form(__read_interpolated(p0, dollars, verbatim));
 
                 // Not a string: the $ is the token that it was.
                 for (; read > 0; read--)
@@ -767,13 +778,13 @@ namespace X_ROOT_NS::modules::lang_cfamily {
                 if (*__p == _T('$') && __p[1] == _T('"'))       // @$"..."
                 {
                     __p++;
-                    return __read_interpolated(p0, 1, true);
+                    return __literal_form(__read_interpolated(p0, 1, true));
                 }
 
                 if (*__p == _T('"'))
                 {
                     __p++;
-                    return __Nw_(cvalue, __read_multiline_string());
+                    return __literal_form(__Nw_(cvalue, __read_multiline_string()));
                 }
                 else if (is_name_prefix(*__p))
                 {

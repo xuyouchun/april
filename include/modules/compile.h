@@ -425,6 +425,11 @@ namespace X_ROOT_NS::modules::compile {
             return default_usings.empty()? nullptr : &default_usings;
         }
 
+        // The file has the language literals (see code_file_t::has_literal_forms).
+        bool literal_forms = true;
+
+        virtual bool has_literal_forms() const override { return literal_forms; }
+
         // The text of a file that has parts made by languages (docs/merged-languages-phase5.md, step 6): the code is the made text, the origin tells where
         // its parts are in the text that the user wrote. nullptr for a file that the user wrote as it is.
         code_origin_t * origin = nullptr;

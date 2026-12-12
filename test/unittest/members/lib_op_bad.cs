@@ -1,6 +1,6 @@
 // A token of a lexicon that is `binary "@@"`: C# has no operator @@, and the language is refused with an error when it is used (not a crash of the process).
 
-import System;
+import System; using language literals;
 
 using System;
 using System.Compiler.Languages;

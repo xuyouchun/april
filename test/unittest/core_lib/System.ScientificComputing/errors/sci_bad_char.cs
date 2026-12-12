@@ -1,7 +1,7 @@
 /* EXPECT_ERROR unexpected token "\$" */
 
 import System;
-import System.ScientificComputing;
+import System.ScientificComputing; using language literals;
 
 using System;
 using System.ScientificComputing;

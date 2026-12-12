@@ -1,7 +1,7 @@
 // Reads the tree that the C++ code of the compiler wrote (make_lang_tree_sample: `april dump lang-tree-sample`), with the views of ParseTree.
 // The path of the block is the first argument of the program.
 
-import System;
+import System; using language literals;
 
 using System;
 using System.Compiler.Languages;

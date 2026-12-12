@@ -1,6 +1,6 @@
 /* EXPECT_ERROR an interpolation of a string has no expression */
 
-import System;
+import System; using language literals;
 
 using System;
 

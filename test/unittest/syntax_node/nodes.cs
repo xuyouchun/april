@@ -1,6 +1,6 @@
 // The nodes that a language makes (System.Compiler.Languages.Ast): the text that the printer writes for them.
 
-import System;
+import System; using language literals;
 
 using System;
 using System.Compiler.Languages;

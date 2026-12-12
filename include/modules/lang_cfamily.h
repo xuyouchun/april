@@ -72,6 +72,13 @@ namespace X_ROOT_NS::modules::lang_cfamily {
         // Reads a string that has holes ($"..{x}.."), or a raw string ("""...""").
         token_t * __read_interpolated(const char_t * p0, int dollars, bool verbatim);
 
+        // Reads a here document (<<END, the lines, END) when the code has one at the place (__p is at the second <): null when it has not.
+        token_data_t * __read_here_document();
+
+        // A token of a form that the language literals gives (the strings that have holes, the verbatim and the raw strings): when the file does not have
+        // the language, the token has the error that tells it.
+        token_t * __literal_form(token_t * token);
+
         // Reads a number, or a decimal: the number that ends with m (1.5m) is the text of it, the character 1 is its first one.
         token_data_t * __read_number_or_decimal();
 

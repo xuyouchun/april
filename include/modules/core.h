@@ -213,6 +213,11 @@ namespace X_ROOT_NS::modules::core {
         // The namespaces that the project of the file says that every file uses (<usings> of the project: they are the `using` that the file has
         // without writing them), or null.
         virtual const std::vector<string_t> * get_default_usings() const { return nullptr; }
+
+        // Whether the reader of the family reads the forms of literals that the language `literals` gives (the strings that have holes, the verbatim and the
+        // raw strings, here documents ...): the file of cs has them only when it says `using language literals;`. A code that is not a file of cs
+        // has all the forms.
+        virtual bool has_literal_forms() const { return true; }
     };
 
     ////////// ////////// ////////// ////////// //////////

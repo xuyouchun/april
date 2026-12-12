@@ -1006,6 +1006,9 @@ namespace X_ROOT_NS::modules::compile {
         // A member or a type that is marked [Obsolete(message, true)] is used.
         obsolete_error = 3242,
 
+        // An argument of an attribute is not a constant.
+        attribute_argument_not_constant = 3243,
+
         // ---- AP3300 - AP3399: assemblies.
 
         // A reference of itself.

@@ -692,6 +692,9 @@ namespace X_ROOT_NS::modules::compile {
         // An attribute is not valid on what it is put on.
         X_D(attribute_target_invalid, _T("attribute \"%1%\" is not valid on %2%: it is valid on %3%"))
 
+        // An argument of an attribute is not a constant.
+        X_D(attribute_argument_not_constant, _T("an argument of the attribute \"%1%\" must be a constant (a number, a string, a typeof, a const)"))
+
         // An attribute is put twice, and does not allow it.
         X_D(attribute_duplicated, _T("attribute \"%1%\" is put more than once on %2%: its AttributeUsage does not allow multiple"))
 
@@ -8440,6 +8443,22 @@ namespace X_ROOT_NS::modules::compile {
                     catch (const error_t & e)
                     {
                         _PP(e);
+                    }
+
+                    // The value is written in the assembly: it must be known now.
+                    try
+                    {
+                        if (value_exp != nullptr && al::in(value_exp->this_family(), expression_family_t::name, expression_family_t::function,
+                                expression_family_t::binary, expression_family_t::unitary, expression_family_t::index)
+                                && is_nan(value_exp->execute()))
+                        {
+                            __log(argument->expression != nullptr? (code_element_t *)as<code_element_t *>(argument->expression) : (code_element_t *)this,
+                                    __c_t::attribute_argument_not_constant, type);
+                            return true;
+                        }
+                    }
+                    catch (const error_t &)
+                    {
                     }
                 }
             }

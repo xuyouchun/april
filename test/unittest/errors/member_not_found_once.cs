@@ -5,7 +5,7 @@
 // A member that does not exist is told once: neither as a variable that is not defined, nor as the
 // reason that the call that has it as an argument matches no overload.
 
-import System;
+import System; using language literals;
 
 using System;
 

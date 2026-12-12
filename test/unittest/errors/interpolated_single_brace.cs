@@ -1,6 +1,6 @@
 /* EXPECT_ERROR a } of an interpolated string must be doubled */
 
-import System;
+import System; using language literals;
 
 using System;
 

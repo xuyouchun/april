@@ -222,6 +222,7 @@ the others are errors.
 | AP3240 | error | `attribute_target_invalid` | attribute "%1%" is not valid on %2%: it is valid on %3% |
 | AP3241 | error | `attribute_duplicated` | attribute "%1%" is put more than once on %2%: its AttributeUsage does not allow multiple |
 | AP3242 | error | `obsolete_error` | "%1%" is obsolete%2% |
+| AP3243 | error | `attribute_argument_not_constant` | an argument of the attribute "%1%" must be a constant (a number, a string, a typeof, a const) |
 | AP3300 | error | `assembly_reference_itself` | assembly "%1%" references itself |
 | AP3301 | error | `assembly_circular_reference` | assembly "%1%" has a circular reference |
 | AP3302 | error | `assembly_not_found` | assembly "%1%" is not found |

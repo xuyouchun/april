@@ -58,6 +58,130 @@ namespace X_ROOT_NS::modules::lang_cfamily {
         }
     }
 
+    // Reads a here document: `<<END`, then the lines of the text, then a line that has END (the text is without the line end before it). The
+    // indentation of the line of END is taken off of the lines, as it is in a raw string. There are no escapes and no holes. The token ends after END.
+    token_data_t * cfamily_token_enumerator_t::__read_here_document()
+    {
+        const char_t * q = __p;
+        _A(*q == _T('<'));
+        q++;
+
+        const char_t * word = q;
+        while (al::is_word(*q))
+            q++;
+
+        string_t name(word, q);
+
+        while (*q == _T(' ') || *q == _T('\t'))
+            q++;
+
+        if (*q == _T('\r'))
+            q++;
+
+        // The name is alone in its line: `a <<b;` is a shift.
+        if (*q != _T('\n'))
+            return nullptr;
+
+        q++;
+
+        // The lines: where each one begins and ends, up to the line of the name.
+        struct __line_t { const char_t * begin; const char_t * end; };
+        std::vector<__line_t> lines;
+        const char_t * closing = nullptr;
+        string_t indent;
+
+        while (*q != _T('\0'))
+        {
+            const char_t * begin = q;
+            const char_t * end = q;
+
+            while (*end != _T('\0') && *end != _T('\n'))
+                end++;
+
+            const char_t * stop = end;
+            if (stop > begin && stop[-1] == _T('\r'))
+                stop--;
+
+            const char_t * lead = begin;
+            while (lead < stop && __is_space(*lead))
+                lead++;
+
+            size_t length = name.length();
+            if ((size_t)(stop - lead) >= length && string_t(lead, lead + length) == name && !al::is_word(lead[length]))
+            {
+                closing = lead + length;
+                indent = string_t(begin, lead);
+                break;
+            }
+
+            lines.push_back(__line_t { begin, stop });
+            q = *end == _T('\n')? end + 1 : end;
+        }
+
+        if (closing == nullptr)
+        {
+            __p = q;
+            string_t empty;
+            return __new_token_data(cvalue_type_t::string, &empty, e_t::string_format_error, _T("unterminated here document"));
+        }
+
+        string_t text;
+        const char_t * error = nullptr;
+
+        for (size_t k = 0; k < lines.size(); k++)
+        {
+            const __line_t & line = lines[k];
+            const char_t * s = line.begin;
+            size_t n = 0;
+
+            while (n < indent.size() && s < line.end && *s == indent[n])
+            {
+                n++;
+                s++;
+            }
+
+            if (n < indent.size())
+            {
+                const char_t * rest = s;
+                while (rest < line.end && __is_space(*rest))
+                    rest++;
+
+                if (rest < line.end)
+                    error = _T("a line of a here document has less indentation than its end");
+
+                s = line.end;
+            }
+
+            if (k > 0)
+                text += _T('\n');
+
+            text.append(s, line.end);
+        }
+
+        __p = closing;
+        return __new_token_data(cvalue_type_t::string, &text, error != nullptr? e_t::string_format_error : e_t::__default__, error);
+    }
+
+    // A token of a form that the language literals gives: the error that tells it, when the file does not have the language.
+    token_t * cfamily_token_enumerator_t::__literal_form(token_t * token)
+    {
+        if (token == nullptr || __file == nullptr || __file->has_literal_forms())
+            return token;
+
+        token_data_t * data = __new_token_data(e_t::string_format_error,
+            _T("this form of string is given by the language literals: write `using language literals;`"));
+
+        if (token->data != nullptr)
+        {
+            token_error_t * error = token->data->error != nullptr? token->data->error : data->error;
+            *data = *token->data;
+            data->error = error;
+        }
+
+        token->data = data;
+        return token;
+    }
+
     // Reads a string that has holes, or a raw string. The characters before the first quote were read (p0 is the beginning);
     // __p is at the first quote: `dollars` is the number of $, `verbatim` is @ (not a raw string), the quotes are counted here.
     token_t * cfamily_token_enumerator_t::__read_interpolated(const char_t * p0, int dollars, bool verbatim)

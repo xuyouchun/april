@@ -34,7 +34,7 @@ done
 
 */
 
-import System;
+import System; using language literals;
 
 using System;
 using System.Text.RegularExpressions;
