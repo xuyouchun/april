@@ -602,7 +602,7 @@ namespace X_ROOT_NS::modules::compile {
             case _T('a'):
                 __Eqk(abstract);
                 __Eqk(as);
-                __Eqk(await);
+                __Eqks(await, __Wt(k_await), __Wt(name));
                 __Eqks(add, __Wt(k_add), __Wt(name));
                 __Eqks(async, __Wt(k_async), __Wt(name));
                 if (__equals_keyword(__p, _S(and)))

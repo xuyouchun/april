@@ -1,6 +1,12 @@
 # async / await
 
-There is no `async` keyword. `await` is a reserved word, and the **return type of the method** says what it means.
+There is no `async` modifier on a method. The `await` expression is the one of the **language `async`** (`modules/lang_async`, the package `april_lang_async`, a member of the
+package `modern`): write `using language async;` before `using language csharp;` (a project lists `async` before `csharp` in its `<languages>`), and `await` is a keyword in
+the file; without the language it is a name, as in C# outside of an async method. The **return type of the method** says what it means.
+
+The language has the form `await <simple expression>` as an operand of an expression (`await a.F()` waits for what `a.F()` returns, `await a + b` is `(await a) + b`),
+and it makes the node `await_exp` of the compiler. What the node means (a state machine, a wait) is in `compile/ast.cpp` and does not depend on the language: another
+language that makes the node has the same await. `await foreach`, `await using` and `async` lambdas are still forms of cs (see `docs/common-rules-plan.md`, step D).
 
 | The method returns | and its body has `await` | what `await e` is |
 |---|---|---|

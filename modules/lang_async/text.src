@@ -1,0 +1,19 @@
+#! tools/text2cpp.py
+
+//-------- ---------- ---------- ---------- ----------
+__pattern
+
+#----------------------------------------
+
+# The language `async`: the await expression, `await task`, as an operand of an expression (docs/async.md). The word `await` is a contextual word of cs (a name
+# everywhere else): the language makes it the keyword. What it does is told by the type of the method that has it (see docs/async.md): a state machine in a
+# method that returns Task or Task<T>, a wait in the others.
+#
+# The operand is a simple expression: await a.F() waits for what a.F() returns, and await a + b is (await a) + b.
+
+$asy_await: await $simple_expression ;
+
+$+operand: $asy_await ;
+
+# Root, entrypoint of code analyzer.
+$: $asy_await code_end? ;

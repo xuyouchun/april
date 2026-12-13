@@ -5,6 +5,7 @@
     <name>System</name>
 
     <languages>
+        <language>async</language>
         <language>csharp</language>
         <language>patterns</language>
         <language>literals</language>

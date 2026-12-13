@@ -163,6 +163,7 @@ april_add_module(lang_ranges "modules/lang_ranges")
 april_add_module(lang_literals "modules/lang_literals")
 april_add_module(lang_extensions "modules/lang_extensions")
 april_add_module(lang_dynamic "modules/lang_dynamic")
+april_add_module(lang_async "modules/lang_async")
 april_add_module(rtlib   "modules/rtlib")
 april_add_module(exec    "modules/exec")
 april_add_module(rt      "modules/rt")
@@ -273,7 +274,7 @@ endif()
 # --end-group on Linux so cross-archive references never depend on ordering.
 set(APRIL_MODULE_LIBS
     global common algorithm arch os lib
-    mm compile core lang_april lang_cs lang_lq lang_apl lang_dialect lang_records lang_lm lang_c lang_patterns lang_collections lang_ranges lang_literals lang_extensions lang_dynamic rtlib exec rt native
+    mm compile core lang_april lang_cs lang_lq lang_apl lang_dialect lang_records lang_lm lang_c lang_patterns lang_collections lang_ranges lang_literals lang_extensions lang_dynamic lang_async rtlib exec rt native
 )
 
 # libffi: the calls of the functions of the dynamic libraries of C (DllImport, modules/rtlib/native_call.cpp).
@@ -348,6 +349,7 @@ if(APRIL_SHARED_MODULES)
     april_add_language_package(april_lang_literals lang_literals)
     april_add_language_package(april_lang_extensions lang_extensions)
     april_add_language_package(april_lang_dynamic lang_dynamic)
+    april_add_language_package(april_lang_async lang_async)
     april_add_shared(april_runtime  rt rtlib)
 
     april_add_shared(april_exec     exec)
@@ -369,6 +371,7 @@ if(APRIL_SHARED_MODULES)
     target_link_libraries(april_lang_literals PUBLIC april_compiler)
     target_link_libraries(april_lang_extensions PUBLIC april_compiler)
     target_link_libraries(april_lang_dynamic PUBLIC april_compiler)
+    target_link_libraries(april_lang_async PUBLIC april_compiler)
     target_link_libraries(april_runtime  PUBLIC april_compiler)
     target_link_libraries(april_runtime  PUBLIC ${APRIL_FFI_LIBRARY})
     target_link_libraries(april_exec     PUBLIC april_runtime)
@@ -381,7 +384,7 @@ function(april_link_modules TARGET)
             april_exec april_native april_runtime april_compiler april_base)
 
         # The language packages are loaded by the program, not linked: they are built with it.
-        add_dependencies(${TARGET} april_lang_cs april_lang_apl april_lang_c april_lang_lq april_lang_lm april_lang_patterns april_lang_records april_lang_collections april_lang_ranges april_lang_literals april_lang_extensions april_lang_dynamic)
+        add_dependencies(${TARGET} april_lang_cs april_lang_apl april_lang_c april_lang_lq april_lang_lm april_lang_patterns april_lang_records april_lang_collections april_lang_ranges april_lang_literals april_lang_extensions april_lang_dynamic april_lang_async)
         target_link_libraries(${TARGET} PRIVATE ${CMAKE_DL_LIBS})
         return()
     endif()
@@ -597,6 +600,26 @@ add_custom_command(
 target_sources(lang_dynamic_objects PRIVATE "${__dynamic_csec_file}")
 set_source_files_properties("${__dynamic_csec_file}" PROPERTIES HEADER_FILE_ONLY TRUE)
 target_include_directories(lang_dynamic_objects PRIVATE "${__dynamic_csec_dir}")
+
+# lang_async: text.src -> text.csec (the await expression)
+
+set(__async_csec_dir  "${CMAKE_BINARY_DIR}/generated/lang_async")
+set(__async_csec_file "${__async_csec_dir}/text.csec")
+
+add_custom_command(
+    OUTPUT "${__async_csec_file}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${__async_csec_dir}"
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/tools/text2cpp.py"
+            "${CMAKE_SOURCE_DIR}/modules/lang_async/text.src" "${__async_csec_file}"
+    DEPENDS "${CMAKE_SOURCE_DIR}/modules/lang_async/text.src"
+            "${CMAKE_SOURCE_DIR}/tools/text2cpp.py"
+    COMMENT "Generating lang_async/text.csec"
+    VERBATIM
+)
+
+target_sources(lang_async_objects PRIVATE "${__async_csec_file}")
+set_source_files_properties("${__async_csec_file}" PROPERTIES HEADER_FILE_ONLY TRUE)
+target_include_directories(lang_async_objects PRIVATE "${__async_csec_dir}")
 
 # lang_c: text.src -> text.csec (the patterns of the statement of c)
 

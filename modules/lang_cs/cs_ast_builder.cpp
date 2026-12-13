@@ -2192,24 +2192,6 @@ namespace X_ROOT_NS::modules::lang_cs {
     __OnCompleted(checked_exp, args) { }
 
     ////////// ////////// ////////// ////////// //////////
-    // await_exp
-
-    __ApplyToken(await_exp, token, args) { }
-
-    __ApplyAst(await_exp, node, args)
-    {
-        switch (node->value())
-        {
-            case __AstValue(_single_expression):
-            case __AstValue(expression):
-                __This->set_child(__Type::__expression__, node);
-                break;
-        }
-    }
-
-    __OnCompleted(await_exp, args) { }
-
-    ////////// ////////// ////////// ////////// //////////
     // throw_exp
 
     __ApplyToken(throw_exp, token, args) { }

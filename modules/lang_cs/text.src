@@ -60,9 +60,7 @@ $cs_throw_exp: throw $expression ;
 # OverflowException when the result does not fit its type, or not.
 $cs_checked_exp: (checked | unchecked) \( $expression \) ;
 
-# Await expression: await task . The operand is a name, a call, a member, an index... (await a.F() waits for what a.F() returns;
-# await a + b is (await a) + b). It is an operand of an expression, so that an index or a call after it belongs to its operand.
-$cs_await_exp: await $cs_single_expression ;
+# (The await expression is the one of the language async: `using language async;`.)
 
 # With expression: s with { Number = 5 } is a copy of the struct s, and the members of it are set.
 $cs_with_exp: $cs_single_expression with { (($__assign: (name !:=)? $expression) (, $__assign)* ,?)? } ;
@@ -115,7 +113,7 @@ $cs_expression:
 ;
 
 # The public rules of an expression (see the common patterns).
-$+operand: $cs_single_expression | $cs_type_cast_exp | $cs_await_exp | $cs_with_exp ;
+$+operand: $cs_single_expression | $cs_type_cast_exp | $cs_with_exp ;
 
 $+binary_operator:
        \+  | -   | \*  | /   | %
