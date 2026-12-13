@@ -1,4 +1,4 @@
-/* EXPECT_ERROR unexpected expression */
+/* EXPECT_ERROR AP0003 */
 
 import System;
 

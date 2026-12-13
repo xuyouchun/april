@@ -74,7 +74,18 @@ def run_file(file):
     command = april_path + " run --interpret " + file
     print(colorize(36, command))
 
-    code, ret = subprocess.getstatusoutput(command)
+    # A test that does not end (a loop of the program or of the compiler) is killed: APRIL_TEST_TIMEOUT seconds, 300 if not set.
+    try:
+        done = subprocess.run([april_path, "run", "--interpret", file], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              text=True, timeout=float(os.environ.get("APRIL_TEST_TIMEOUT", "300")))
+    except subprocess.TimeoutExpired as e:
+        out = e.stdout.decode(errors='replace') if isinstance(e.stdout, bytes) else (e.stdout or "")
+        raise RuntimeError("Timeout: the test does not end\n" + out[-4000:])
+
+    code, ret = done.returncode, done.stdout
+    if ret.endswith("\n"):
+        ret = ret[:-1]
+
     if code != 0:
         # The output tells why: a failure that happens now and then leaves nothing else.
         raise RuntimeError("Status code is " + str(code) + "\n" + ret[-4000:])

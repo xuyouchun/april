@@ -345,7 +345,9 @@ $+parameter_list: $cs_params ;
 
 # Argument of methods calling. The items of a params generic parameter are passed as arguments
 # with ...: f(items ...) (many arguments, not one).
-$cs_argument:  $cs_attributes (out | ref | in)? (name \:)? ($cs_declaration_exp | $expression ...?) ;
+# A declaration (out int x, out var x) is an argument only after `out`: elsewhere `f(i * a)` would be the declaration of a pointer `i*` named a
+# when a language with pointer types is merged with cs.
+$cs_argument:  $cs_attributes (out (name \:)? ($cs_declaration_exp | $expression ...?) | (ref | in)? (name \:)? $expression ...?) ;
 
 # The alternative of the public rule $call_argument.
 $+call_argument: $cs_argument ;
