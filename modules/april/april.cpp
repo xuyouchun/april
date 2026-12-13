@@ -7,6 +7,12 @@
 #include <filesystem>
 
 #include <os_system.h>
+#include <os_memory.h>
+
+#include <thread>
+#include <chrono>
+#include <cstdlib>
+#include <cstring>
 
 namespace X_ROOT_NS::modules::april {
 
@@ -1328,10 +1334,80 @@ namespace X_ROOT_NS::modules::april {
 
     ////////// ////////// ////////// ////////// /////////
 
+    ////////// ////////// ////////// ////////// /////////
+    // Memory guard: a runaway compile (polymorphic recursion of generics, say) took 140 GB and blue-screened the
+    // machine. APRIL_MEM_LIMIT = bytes with an optional K/M/G suffix; 0 or off = no guard; default = half of the
+    // physical memory. Over the limit the process prints a message and exits; a hard limit (+25%) backs it up.
+
+    // Parses a size such as 8G, 512M; false when it is not a size.
+    static bool __parse_size(const char * text, uint64_t * out)
+    {
+        char * end = nullptr;
+        double v = std::strtod(text, &end);
+        if (end == text || v < 0)
+            return false;
+
+        switch (*end)
+        {
+            case 'k': case 'K': v *= 1024.0; ++end; break;
+            case 'm': case 'M': v *= 1024.0 * 1024; ++end; break;
+            case 'g': case 'G': v *= 1024.0 * 1024 * 1024; ++end; break;
+            case 't': case 'T': v *= 1024.0 * 1024 * 1024 * 1024; ++end; break;
+            default: break;
+        }
+
+        if (*end == 'b' || *end == 'B') ++end;
+        if (*end != '\0')
+            return false;
+
+        *out = (uint64_t)v;
+        return true;
+    }
+
+    // Starts the guard.
+    static void __start_memory_guard()
+    {
+        uint64_t limit = __root_ns::os::physical_memory_bytes() / 2;
+
+        if (const char * text = std::getenv("APRIL_MEM_LIMIT"))
+        {
+            if (!std::strcmp(text, "off"))
+                return;
+
+            uint64_t v;
+            if (__parse_size(text, &v))
+                limit = v;
+        }
+
+        if (limit == 0)
+            return;
+
+        __root_ns::os::limit_process_memory(limit + limit / 4);
+
+        std::thread([limit]() {
+            for (;;)
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
+                uint64_t used = __root_ns::os::process_memory_bytes();
+                if (used > limit)
+                {
+                    std::fprintf(stderr, "april: memory guard: the process uses %.1f GB, over the limit of %.1f GB "
+                        "(APRIL_MEM_LIMIT, 'off' disables). Exiting.\n", used / 1073741824.0, limit / 1073741824.0);
+                    std::fflush(stderr);
+                    std::_Exit(137);
+                }
+            }
+        }).detach();
+    }
+
+    ////////// ////////// ////////// ////////// /////////
+
     // Main method.
     int __main(int argc, char ** argv)
     {
         phase_mark("main");
+        __start_memory_guard();
 
         try
         {

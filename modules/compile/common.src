@@ -118,4 +118,157 @@ $modifiers: ;
 # An item of the initializer of an object: new T { Name = value, 1, { 2, 3 } }. (The node is a new_assign.)
 $new_init_item: ;
 
+# A type: class, struct, interface or enum, with its attributes, modifiers, generic parameters, base types and members. (The node is a type.)
+$type_declaration: ;
+
+# A method of a type: a function, a constructor, a destructor, an operator or a conversion. (The node is a method.)
+$method_declaration: ;
+
+# The fields of a type, of one type: Int32 a = 1, b; . (The node is a fields.)
+$field_declaration: ;
+
+# A property or an indexer of a type: Int32 Count { get; set; } , String this[Int32 i] => ... . (The node is a property.)
+$property_declaration: ;
+
+# An event of a type: event Action Changed; . (The node is an event.)
+$event_declaration: ;
+
+# An accessor of a property or an event: get, set, init, add, remove, raise. It has no name of its own, it is a method of the property or of the event. (The node is a fake_method.)
+$property_accessor: ;
+
+# The items of an enum: A = 1, B, C . (The node is an enum_fields.)
+$enum_fields: ;
+
+# A typedef: typedef Integer = int; , typedef Func<R, A> = Delegate<R, A>; . (The node is a type_def.)
+$typedef_declaration: ;
+
+# A namespace: namespace System.Text { ... } , or namespace System.Text; . (The node is a namespace.)
+$namespace_declaration: ;
+
+# The operator that a method overloads: + - == true ... . (The node is an operator.)
+$operator_name: ;
+
+# if (condition) statement else statement. (The node is an if_st.)
+$if_statement: ;
+
+# while (condition) statement. (The node is a while_st.)
+$while_statement: ;
+
+# do statement while (condition); . (The node is a do_while_st.)
+$do_while_statement: ;
+
+# for (initialize; condition; increase) statement. (The node is a for_st.)
+$for_statement: ;
+
+# foreach (T item in items) statement: the loop over the items of a collection. (The node is a for_each_st.)
+$for_each_statement: ;
+
+# using (resource) statement, and the using declaration: using var r = ...; . (The node is a using_st.)
+$using_statement: ;
+
+# lock (object) statement. (The node is a using_st.)
+$lock_statement: ;
+
+# switch (value) { case ...: ... } . (The node is a switch_st.)
+$switch_statement: ;
+
+# A case of a switch statement: the labels, and the statements that follow them. (The node is a case.)
+$switch_case: ;
+
+# try statement catch ... finally statement. (The node is a try_st.)
+$try_statement: ;
+
+# A catch of a try statement: catch (Exception e) when (...) statement. (The node is a catch.)
+$catch_clause: ;
+
+# The definition of variables: Int32 a = 1, b = 2; . (The node is a defination_st.)
+$variable_statement: ;
+
+# A function in a method: Int32 Square(Int32 x) => x * x; . (The node is a local_function_st.)
+$local_function: ;
+
+# return value; . (The node is a return_st.)
+$return_statement: ;
+
+# yield return value; , yield break; . (The node is a yield_st.)
+$yield_statement: ;
+
+# throw exception; . (The node is a throw_st.)
+$throw_statement: ;
+
+# break; . (The node is a break_st.)
+$break_statement: ;
+
+# continue; . (The node is a continue_st.)
+$continue_statement: ;
+
+# goto label; , goto case 1; . (The node is a goto_st.)
+$goto_statement: ;
+
+# A statement that has a label: again: i++; . (The node is a goto_st.)
+$label_statement: ;
+
+# An expression as a statement: a = b + c; . (The node is an expression_st.)
+$expression_statement: ;
+
+# Statements between braces, checked { } and unchecked { } too. (The node is a statement_group_st.)
+$statement_group: ;
+
+# The empty statement: ; . (The node is an empty_st.)
+$empty_statement: ;
+
+# A lambda: (Int32 a, Int32 b) => a + b , x => { ... } . (The node is a lambda.)
+$lambda_expression: ;
+
+# new T(arguments) { initializer } . (The node is a new.)
+$new_expression: ;
+
+# new Int32[10] , new[] { 1, 2 } . (The node is a new_array.)
+$new_array_expression: ;
+
+# The items of a new array: { 1, 2, { 3, 4 } } . (The node is an array_initializer.)
+$array_initialization: ;
+
+# A throw that is an expression: a ?? throw new E() . (The node is a throw_exp.)
+$throw_expression: ;
+
+# typeof(T) . (The node is a type_of.)
+$typeof_expression: ;
+
+# default(T) , default . (The node is a default_value.)
+$default_expression: ;
+
+# s with { Number = 5 } . (The node is a new.)
+$with_expression: ;
+
+# checked(a + b) , unchecked(a + b) . (The node is a checked_exp.)
+$checked_expression: ;
+
+# The items of a tuple type: (Int32 Number, String Name) . (The node is a generic_args.)
+$tuple_type: ;
+
+# The name of a type that is written with names and keywords: System.Int32, List<String>, int, Point?, (A, B). (The node is a general_type_name.)
+$named_type_name: ;
+
+# The type of an array: int[], String[,], Int32[4] . (The node is an array_type_name.)
+$array_type: ;
+
+# The arguments of a generic type or method: <Int32, String> . (The node is a generic_args.)
+$generic_arguments: ;
+
+# An argument of a generic type: Int32, List<T>, 3 . (The node is a generic_arg.)
+$generic_argument: ;
+
+# An argument of a call: a, ref b, out Int32 c, name: d . (The node is an argument.)
+$call_argument: ;
+
+# Expressions separated by commas: a + b, c . (The node is an expressions.)
+$expression_list: ;
+
+# The parameters of a method, separated by commas: Int32 a, String b . (The node is a params.)
+$parameter_list: ;
+
+# A group of attributes: [Entrypoint, Trace(1)] . (The node is an attributes group.)
+$attribute_group: ;
+
 %public_end

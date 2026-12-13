@@ -3,6 +3,9 @@
 
 #include <pthread.h>
 #include <sys/mman.h>
+#include <sys/resource.h>
+#include <unistd.h>
+#include <cstdio>
 
 namespace X_ROOT_NS::os {
 
@@ -56,6 +59,36 @@ namespace X_ROOT_NS::os {
         }
 
         return high;
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // The memory of the process.
+
+    // The resident-and-private memory of the process, from /proc/self/statm (in pages).
+    uint64_t process_memory_bytes()
+    {
+        unsigned long long size = 0, resident = 0;
+        FILE * f = ::fopen("/proc/self/statm", "r");
+        if (f == nullptr)
+            return 0;
+
+        int n = ::fscanf(f, "%llu %llu", &size, &resident);
+        ::fclose(f);
+        return n == 2? resident * (uint64_t)::sysconf(_SC_PAGESIZE) : 0;
+    }
+
+    // The physical memory of the machine.
+    uint64_t physical_memory_bytes()
+    {
+        long pages = ::sysconf(_SC_PHYS_PAGES), size = ::sysconf(_SC_PAGESIZE);
+        return pages > 0 && size > 0? (uint64_t)pages * (uint64_t)size : 0;
+    }
+
+    // RLIMIT_DATA (not RLIMIT_AS: the address space the GC reserves does not use memory).
+    void limit_process_memory(uint64_t bytes)
+    {
+        rlimit limit = { (rlim_t)bytes, (rlim_t)bytes };
+        ::setrlimit(RLIMIT_DATA, &limit);
     }
 
     ////////// ////////// ////////// ////////// //////////

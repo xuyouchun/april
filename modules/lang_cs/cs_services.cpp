@@ -281,6 +281,8 @@ namespace X_ROOT_NS::modules::lang_cs {
             __Case(for_st)
             __Case(for_each_st)
             __Case(using_st)
+            __Case_(lock_st, using_st)
+            __Case_(expression_list, expressions)
             __Case(if_st)
             __Case(switch_st)
             __Case_(case_, case)

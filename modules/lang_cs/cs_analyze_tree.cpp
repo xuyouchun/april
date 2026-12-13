@@ -121,6 +121,8 @@ namespace X_ROOT_NS::modules::lang_cs {
         X_C(deconstruct_var_st,         _T("deconstruct_var_st"))
         X_C(deconstruct_assign_st,      _T("deconstruct_assign_st"))
         X_C(label_st,                   _T("label_st"))
+        X_C(lock_st,                    _T("lock_st"))
+        X_C(expression_list,            _T("expression_list"))
         X_C(_fake_method,               _T("_fake_method"))
 
         X_C(_enum_fields,               _T("_enum_fields"), _T("enum fields"))

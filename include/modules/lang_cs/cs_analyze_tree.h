@@ -47,6 +47,12 @@ namespace X_ROOT_NS::modules::lang_cs {
 
         label_st,
 
+        lock_st,
+
+        // The public rule of a list of expressions: a node of its own, since the places that name it (for: initialize:, condition:, increase:)
+        // need a node that carries the name.
+        expression_list,
+
         _decorate_complex,
         
         _attribute_group,

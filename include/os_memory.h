@@ -30,6 +30,16 @@ namespace X_ROOT_NS::os {
     // system cannot tell.
     void ** stack_high();
 
+    // The memory the process has committed (private bytes); 0 when the system cannot tell.
+    uint64_t process_memory_bytes();
+
+    // The physical memory of the machine; 0 when the system cannot tell.
+    uint64_t physical_memory_bytes();
+
+    // A hard limit for the memory of the process and of its children (a Job Object on Windows, RLIMIT_DATA
+    // on Linux): over it the allocations fail. It is the backstop of the memory guard of april.
+    void limit_process_memory(uint64_t bytes);
+
 }   // namespace X_ROOT_NS::os
 
 #endif // __OS_MEMORY_H__
