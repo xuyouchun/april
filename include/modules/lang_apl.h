@@ -4,7 +4,8 @@
 #include <compile.h>
 #include <lang_lexicon.h>
 #include <lang_host.h>
-#include <modules/lang_cs.h>
+#include <modules/common_token.h>
+#include <modules/common_token_property.h>
 #include <modules/lang_apl_api.h>
 #include <set>
 #include <functional>

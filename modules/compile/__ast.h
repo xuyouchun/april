@@ -193,6 +193,14 @@ namespace X_ROOT_NS::modules::compile {
 
         lambda,                     // Lambda expression. e.g. (int x) => x + 1.
 
+        _single_expression,         // A simple expression: a.b(c)[d] (the node of the public rule simple_expression).
+
+        _fields,                    // The fields that a declaration has: Int32 a, b;.
+
+        _members,                   // The members that a language makes from one declaration (the members of an extension block).
+
+        new_assign,                 // An item of the initializer of an object: Name = value.
+
         __user_defined__ = __C_BRANCH_ENUM_ITEM(__user_defined__) + 1024,
 
     X_ENUM_END
@@ -373,6 +381,14 @@ namespace X_ROOT_NS::modules::compile {
                                                                                         \
         lambda              =   __X_BRANCH_ENUM_ITEM(lambda),                           \
                                                                                         \
+        _single_expression  =   __X_BRANCH_ENUM_ITEM(_single_expression),               \
+                                                                                        \
+        _fields             =   __X_BRANCH_ENUM_ITEM(_fields),                          \
+                                                                                        \
+        _members            =   __X_BRANCH_ENUM_ITEM(_members),                         \
+                                                                                        \
+        new_assign          =   __X_BRANCH_ENUM_ITEM(new_assign),                       \
+                                                                                        \
         __user_defined__    =  __X_BRANCH_ENUM_ITEM(__user_defined__),
 
 
@@ -460,6 +476,10 @@ namespace X_ROOT_NS::modules::compile {
         X_C(throw_exp,              _T("throw_exp"))                                    \
         X_C(index_range,            _T("index_range"))                                  \
         X_C(lambda,                 _T("lambda"))                                       \
+        X_C(_single_expression, _T("_single_expression"), _T("expression"))             \
+        X_C(_fields, _T("_fields"), _T("field"))                                        \
+        X_C(_members, _T("_members"))                                                   \
+        X_C(new_assign, _T("new_assign"))                                               \
 
 
     #define X_BRANCH_ENUM_INFO_END  X_ENUM_INFO_END

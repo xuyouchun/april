@@ -1,59 +1,28 @@
 
-#ifndef __LANG_CS_AST_MAKER_H__
-#define __LANG_CS_AST_MAKER_H__
+#ifndef __COMMON_AST_MAKER_H__
+#define __COMMON_AST_MAKER_H__
 
-#include <modules/lang_cs/ast.h>
+#include <modules/common_ast.h>
 
-namespace X_ROOT_NS::modules::lang_cs {
+namespace X_ROOT_NS::modules::compile {
 
     namespace
     {
         using namespace core;
-        using namespace compile;
     }
 
     ////////// ////////// ////////// ////////// //////////
 
-    // The ast node of an embedded language that takes the place of its code: a simple expression of cs (the node of cs has the
-    // value of an expression: this one has the value that the grammar of cs expects).
-    class cs_single_node_t : public _single_expression_ast_node_t
-    {
-        typedef _single_expression_ast_node_t __super_t;
-
-    public:
-        using __super_t::__super_t;
-
-        virtual ast_value_t value() const override
-        {
-            return (ast_value_t)cs_branch_type_t::_single_expression;
-        }
-    };
+    ////////// ////////// ////////// ////////// //////////
 
     ////////// ////////// ////////// ////////// //////////
 
-    // The ast node of a group of members that a language makes from one declaration (the members of an extension block): the type that has it takes
-    // each of its members as if they were written in the type, one by one.
-    class cs_members_node_t : public asts_node_t<(element_value_t)xbranch_value_t::asts>
-    {
-        typedef asts_node_t<(element_value_t)xbranch_value_t::asts> __super_t;
-
-    public:
-        using __super_t::__super_t;
-
-        virtual ast_value_t value() const override
-        {
-            return (ast_value_t)cs_branch_type_t::_members;
-        }
-    };
-
-    ////////// ////////// ////////// ////////// //////////
-
-    // Makes the nodes of cs for the languages that are embedded in it (lq, lm): names, calls, lambdas. The nodes take the
+    // Makes the nodes of the common contracts (the expressions, the lambdas, the calls) for the languages that build code (lq, lm, patterns ...): names, calls, lambdas. The nodes take the
     // position of the node that they are made for.
-    class cs_node_maker_t
+    class common_node_maker_t
     {
     public:
-        cs_node_maker_t(ast_context_t & context) : __context(context) { }
+        common_node_maker_t(ast_context_t & context) : __context(context) { }
 
         // Returns a name.
         name_t to_name(const string_t & s)
@@ -83,7 +52,7 @@ namespace X_ROOT_NS::modules::lang_cs {
         }
 
         // Returns a new token of the position of a node.
-        token_t * token(cs_token_value_t value, ast_node_t * position)
+        token_t * token(common_token_value_t value, ast_node_t * position)
         {
             return __context.compile_context.new_obj<token_t>(
                 (token_value_t)value, position != nullptr? position->code_unit : nullptr
@@ -104,8 +73,8 @@ namespace X_ROOT_NS::modules::lang_cs {
         // The expression of a name.
         ast_node_t * name_expression(name_t name, ast_node_t * position)
         {
-            auto * exp = new_node<cs_single_node_t>();
-            exp->append_name(name, token(cs_token_value_t::name, position));
+            auto * exp = new_node<common_single_node_t>();
+            exp->append_name(name, token(common_token_value_t::name, position));
             at(exp, position);
             exp->on_commit();
 
@@ -116,13 +85,13 @@ namespace X_ROOT_NS::modules::lang_cs {
         ast_node_t * member_expression(name_t name, const std::vector<const char_t *> & members,
                                                                         ast_node_t * position)
         {
-            auto * exp = new_node<cs_single_node_t>();
-            exp->append_name(name, token(cs_token_value_t::name, position));
+            auto * exp = new_node<common_single_node_t>();
+            exp->append_name(name, token(common_token_value_t::name, position));
 
             for (const char_t * member : members)
             {
-                exp->append_token(token(cs_token_value_t::member_point, position));
-                exp->append_name(to_name(member), token(cs_token_value_t::name, position));
+                exp->append_token(token(common_token_value_t::member_point, position));
+                exp->append_name(to_name(member), token(common_token_value_t::name, position));
             }
 
             at(exp, position);
@@ -177,7 +146,7 @@ namespace X_ROOT_NS::modules::lang_cs {
         ast_node_t * typed_lambda(ast_node_t * type_name, name_t name, ast_node_t * position)
         {
             auto * param = new_node<param_ast_node_t>();
-            param->set_name(name, token(cs_token_value_t::name, position));
+            param->set_name(name, token(common_token_value_t::name, position));
             param->set_child(param_ast_node_t::__type_name__, type_name);
             at(param, position);
             param->on_commit();
@@ -206,11 +175,11 @@ namespace X_ROOT_NS::modules::lang_cs {
 
         // The call of a method of the receiver: receiver.method(arguments). The expression is made in the node
         // when there is one (the node that takes the place of the code).
-        ast_node_t * call(cs_single_node_t * single, ast_node_t * receiver, const char_t * method,
+        ast_node_t * call(common_single_node_t * single, ast_node_t * receiver, const char_t * method,
                 const std::vector<ast_node_t *> & arguments, ast_node_t * position)
         {
             auto * name_node = new_node<_function_name_expression_ast_node_t>();
-            name_node->append_name(to_name(method), token(cs_token_value_t::name, position));
+            name_node->append_name(to_name(method), token(common_token_value_t::name, position));
             at(name_node, position);
             name_node->on_commit();
 
@@ -235,10 +204,10 @@ namespace X_ROOT_NS::modules::lang_cs {
             function->on_commit();
 
             if (single == nullptr)
-                single = new_node<cs_single_node_t>();
+                single = new_node<common_single_node_t>();
 
             single->append_expression(receiver);
-            single->append_token(token(cs_token_value_t::member_point, position));
+            single->append_token(token(common_token_value_t::member_point, position));
             single->append_expression(function);
             at(single, position);
             single->on_commit();
@@ -247,15 +216,15 @@ namespace X_ROOT_NS::modules::lang_cs {
         }
 
         // The member of the receiver: receiver.Name (a property).
-        ast_node_t * member(cs_single_node_t * single, ast_node_t * receiver, const char_t * name,
+        ast_node_t * member(common_single_node_t * single, ast_node_t * receiver, const char_t * name,
                                                                         ast_node_t * position)
         {
             if (single == nullptr)
-                single = new_node<cs_single_node_t>();
+                single = new_node<common_single_node_t>();
 
             single->append_expression(receiver);
-            single->append_token(token(cs_token_value_t::member_point, position));
-            single->append_name(to_name(name), token(cs_token_value_t::name, position));
+            single->append_token(token(common_token_value_t::member_point, position));
+            single->append_name(to_name(name), token(common_token_value_t::name, position));
             at(single, position);
             single->on_commit();
 
@@ -268,6 +237,6 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     ////////// ////////// ////////// ////////// //////////
 
-}   // X_ROOT_NS::modules::lang_cs
+}   // X_ROOT_NS::modules::compile
 
-#endif  // __LANG_CS_AST_MAKER_H__
+#endif  // __COMMON_AST_MAKER_H__

@@ -2,7 +2,7 @@
 #ifndef __LANG_CS_ANALYZE_TREE_H__
 #define __LANG_CS_ANALYZE_TREE_H__
 
-#include <lang_cs.h>
+#include <modules/lang_cs.h>
 #include <compile.h>
 
 namespace X_ROOT_NS::modules::lang_cs {
@@ -30,10 +30,6 @@ namespace X_ROOT_NS::modules::lang_cs {
     // The name of cs in the patterns of a file that has many languages (the owner of its rules).
     extern const char_t * const cs_owner_name;
 
-    // Returns the patterns of a language that is embedded in cs: those of cs, with the patterns of the language (that have
-    // its root).
-    const string_t get_embedded_analyze_pattern(const char_t * patterns);
-    const string_t get_embedded_extension_pattern(const char_t * owner, const char_t * patterns);
 
     ////////// ////////// ////////// ////////// //////////
 
@@ -65,8 +61,6 @@ namespace X_ROOT_NS::modules::lang_cs {
 
         _assembly_group_assign,
 
-        new_assign,
-
         with_exp,
 
         with_assign,
@@ -81,19 +75,13 @@ namespace X_ROOT_NS::modules::lang_cs {
 
         _enum_fields_item,
 
-        _fields,
-
         _fields_item,
-
-        _single_expression,
 
         _expression,
 
         _function_name_expression,
 
         _operator,
-
-        _members,
 
     X_BRANCH_ENUM_END
 

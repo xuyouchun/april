@@ -1278,6 +1278,18 @@ namespace X_ROOT_NS::modules::compile {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // Where a language puts what one of its tokens means in a simple expression (docs/language-independence.md, step 6): the tokens of the common vocabulary
+    // that replace the token (the -> of c is `.Value.`).
+    class common_expression_sink_t
+    {
+    public:
+        // Adds a token of the common vocabulary (its value is one of the tokens of common_token_value_t) that has the text and the place of `place`.
+        virtual void append_token(token_value_t value, const token_t * place) = 0;
+
+        // Adds a name, with a token of the common vocabulary (`name`) that has the text and the place of `place`.
+        virtual void append_name(const string_t & name, token_value_t value, const token_t * place) = 0;
+    };
+
     // The base of the services of a language: all the service interfaces, and the parts that do not depend on
     // the language. A language says what it has: the reading of tokens, the properties, the patterns, the ast.
     class lang_service_base_t
@@ -1326,9 +1338,21 @@ namespace X_ROOT_NS::modules::compile {
         // Merging: adds the patterns of the language to the patterns of the file (those of the languages that are before it).
         virtual void merge_analyze_pattern(global_context_t & context, string_t & pattern) { }
 
+        // Block: adds the patterns of the language as the language of a block (<%x ... %>, `x): its rules in a segment of its own, and its root (the
+        // root of the block is the root of the patterns). The other languages of the block are the ones of the code that has it, after this one. True
+        // when the language has such a form; false (the default) when it has not: the block is then read with the patterns that get_analyze_pattern gives.
+        virtual bool merge_block_analyze_pattern(global_context_t & context, string_t & pattern) { return false; }
+
         // Merging: adds the patterns that every file has, april's (the first segment, before the languages of the file). The lowest service of the file (cs)
         // gives them: the services over it pass the call down.
         virtual void merge_head_pattern(global_context_t & context, string_t & pattern) { }
+
+        // The semantic of the public rule $accessor: a language that adds a mark to the links of a chain (c: ->) says what the mark means in the simple
+        // expression, by the tokens that it puts in the sink in place of it. True when the token is a mark of the language (and was taken).
+        virtual bool expand_accessor(ast_context_t & context, token_t * token, common_expression_sink_t & sink)
+        {
+            return false;
+        }
 
         // Merging: the code of an operator that the language has (`name binary "*" = "**" ;` in its lexicon) is an entry of the language in the file: the
         // node that it gets (the tree of the code: the operator and its operands), with the language and the kind of the entry. Null when the operator is
@@ -1367,6 +1391,12 @@ namespace X_ROOT_NS::modules::compile {
         virtual void merge_head_pattern(global_context_t & context, string_t & pattern) override
         {
             __base->merge_head_pattern(context, pattern);
+        }
+
+        // The marks of the accessors of the languages.
+        virtual bool expand_accessor(ast_context_t & context, token_t * token, common_expression_sink_t & sink) override
+        {
+            return __base->expand_accessor(context, token, sink);
         }
 
         // lang_token_read_service_t
@@ -1479,54 +1509,11 @@ namespace X_ROOT_NS::modules::compile {
 
     struct lang_create_args_t;
 
-    // The simple expression (a name, a path, a call ...) that the builder of cs makes, as a language that is built over cs sees it: it adds what its
-    // token means (c: `p->x` is `p.Value.x`), in the place of the token.
-    class cfamily_expression_sink_t
-    {
-    public:
-        // Adds a token of cs (its value is one of the tokens of cs) that has the text and the place of `place`.
-        virtual void append_token(token_value_t value, const token_t * place) = 0;
+    // The service of the language that the languages of April (apl) are made over, created in the memory of the language: the package of that language (cs)
+    // gives the function to the compiler when it is loaded, and is loaded first.
+    typedef lang_service_base_t * (*base_service_creator_t)(memory_t * memory, const lang_create_args_t & args);
 
-        // Adds a name, with a token of cs (`name`) that has the text and the place of `place`.
-        virtual void append_name(const string_t & name, token_value_t value, const token_t * place) = 0;
-    };
-
-    // A language that is built over cs, and takes a token of a simple expression before the builder of cs does.
-    class cfamily_token_hook_t
-    {
-    public:
-        // True when the token was taken (the builder of cs does nothing more with it).
-        virtual bool apply_token(token_t * token, cfamily_expression_sink_t & sink) = 0;
-    };
-
-    // The base of the languages that are built over the C family: the service that they wrap (the lexer, the properties of the tokens and of the
-    // operators, the builders of the expressions and of the ast) and the patterns that they extend. It is the one of cs, and the package of cs gives
-    // it (set_cfamily_base): the other packages do not link the library of cs, they ask the compiler for it. cs has to be loaded before them.
-    class cfamily_base_t
-    {
-    public:
-        virtual ~cfamily_base_t() { }
-
-        // Creates the service for a language, in the memory (a pool of the language).
-        virtual lang_service_base_t * create_service(memory_t * memory, const lang_create_args_t & args) = 0;
-
-        // The patterns of a language that is embedded in the C family: the patterns of cs, with those of the language.
-        virtual const string_t embedded_analyze_pattern(const char_t * patterns) = 0;
-
-        // Builds the ast node of a simple expression of cs; the hook (if any) sees each token before the builder does.
-        virtual ast_node_t * build_single_expression(ast_context_t & context, lang_ast_build_args_t & args, cfamily_token_hook_t * hook) = 0;
-
-        // The patterns of a language that extends cs and is embedded in it (c).
-        virtual const string_t embedded_extension_pattern(const char_t * owner, const char_t * patterns) = 0;
-    };
-
-    // The base of the C family: set by the package of cs, once (null: it is not loaded).
-    void set_cfamily_base(cfamily_base_t * base);
-    cfamily_base_t * get_cfamily_base();
-
-    // The patterns of a language that is embedded in the C family, through the base (it is an error when cs is not loaded).
-    const string_t get_cfamily_embedded_analyze_pattern(const char_t * patterns);
-    const string_t get_cfamily_embedded_extension_pattern(const char_t * owner, const char_t * patterns);
+    void set_base_service_creator(base_service_creator_t creator);
 
     // The base of a language: its id, its information, and the service that it gives for each type of service (one
     // object that has all of them).
@@ -1561,8 +1548,11 @@ namespace X_ROOT_NS::modules::compile {
             return memory_t::new_obj<t>(&__pool, std::forward<args_t>(args) ...);
         }
 
-        // Creates the service of the C family (the one of cs) that a language built over it wraps; it lives as long as the language.
-        lang_service_base_t * new_cfamily_service(const lang_create_args_t & args);
+        // Creates the service of the common vocabulary (common_service.h): the one that a language of its own tokens and rules is made over.
+        lang_service_base_t * new_common_service();
+
+        // Creates the service of the base language (cs) that a language of April wraps; it lives as long as the language.
+        lang_service_base_t * new_base_service(const lang_create_args_t & args);
 
     private:
         lang_id_t               __lang_id;
@@ -1735,6 +1725,11 @@ namespace X_ROOT_NS::modules::compile {
         // Returns the members of a language that was made of many (null for a language of its own).
         const std::vector<lang_id_t> * merged_members_of(lang_id_t lang_id);
 
+        // Returns the id of the language of a block of the language `block_lang` (<%x ... %>, `x) that is in the code of the language `host_lang`: the
+        // language of the block is the first one of the languages (its rules and its root), and the languages of the host go after it, as the file has them.
+        // A language that has no form of a block (merge_block_analyze_pattern) is its own language.
+        lang_id_t block_lang_id_of(lang_id_t block_lang, lang_id_t host_lang);
+
         // The names of the languages that the names stand for: a name of a package is replaced by the names of its members (a member that is a package is replaced
         // in its place too), the first of the names that is repeated stays. A package of itself, or a member that is not a full name, is an error.
         std::vector<string_t> expand_lang_names(const std::vector<string_t> & names);
@@ -1805,6 +1800,9 @@ namespace X_ROOT_NS::modules::compile {
 
         std::map<std::vector<lang_id_t>, lang_id_t> __merged_ids;       // The languages that are merged of languages.
         std::map<lang_id_t, std::vector<lang_id_t>> __merged_members;
+        std::map<std::vector<lang_id_t>, lang_id_t> __block_ids;        // The languages of the blocks (the first member is the language of the block).
+        std::map<lang_id_t, bool> __block_capable;                      // Whether a language has the form of a block.
+        std::set<lang_id_t> __block_langs;                              // The languages of the blocks (they are merged languages too).
         std::recursive_mutex __merged_lock;
 
         std::map<const code_t *, lang_scope_t> __lang_scopes;

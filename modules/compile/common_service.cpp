@@ -1,0 +1,87 @@
+#include <modules/common_service.h>
+
+namespace X_ROOT_NS::modules::compile {
+
+    using namespace core;
+
+    ////////// ////////// ////////// ////////// //////////
+
+    // Returns token reader.
+    token_reader_t * common_lang_service_t::create_token_reader(token_reader_context_t & context)
+    {
+        return context.new_obj<common_token_reader_t>(context, __lang);
+    }
+
+    // Returns token property.
+    const token_property_t * common_lang_service_t::get_token_property(token_value_t value)
+    {
+        return get_common_token_property((common_token_value_t)value);
+    }
+
+    // Returns string description of a token.
+    const string_t common_lang_service_t::get_token_string(token_value_t value)
+    {
+        return get_common_token_string((common_token_value_t)value);
+    }
+
+    // Returns string description of branch.
+    const string_t common_lang_service_t::get_branch_string(analyze_node_value_t value)
+    {
+        if (value >= (analyze_node_value_t)xbranch_value_t::__user_defined__)
+            return _T("?");
+
+        return _title((xbranch_value_t)value);
+    }
+
+    // Returns operator property.
+    const operator_property_t * common_lang_service_t::get_operator_property(token_value_t value)
+    {
+        return get_common_token_property((common_token_value_t)value);
+    }
+
+    // Returns expression box property.
+    const expression_box_property_t * common_lang_service_t::get_expression_box_property(token_value_t value)
+    {
+        return get_common_token_property((common_token_value_t)value);
+    }
+
+    // Builds expression: the default one.
+    expression_t * common_lang_service_t::build_expression(lang_expression_build_context_t & ctx,
+                                                   const lang_expression_build_args_t & args)
+    {
+        return ctx.create_default_expression(args);
+    }
+
+    // Returns analyze pattern: the public rules and the root of a file.
+    const string_t common_lang_service_t::get_analyze_pattern(global_context_t & context)
+    {
+        return string_t(get_common_analyze_pattern()) + _T("\n") + get_file_root_pattern() + _T("\n");
+    }
+
+    // Gets node value.
+    analyze_node_value_t common_lang_service_t::get_node_value(global_context_t & context,
+                                        const string_t & name, analyze_node_type_t node_type)
+    {
+        switch (node_type)
+        {
+            case analyze_node_type_t::token:
+                return (analyze_node_value_t)(common_token_value_t)X_ET(common_token_value_t, name);
+
+            case analyze_node_type_t::branch:
+            case analyze_node_type_t::branch_ref:
+                return (analyze_node_value_t)(xbranch_value_t)X_ET(xbranch_value_t, name);
+
+            default:
+                return -1;
+        }
+    }
+
+    // Builds ast: the service has no rules of its own.
+    ast_node_t * common_lang_service_t::build_ast(ast_context_t & context, lang_ast_build_args_t & args)
+    {
+        return nullptr;
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+
+}   // namespace X_ROOT_NS::modules::compile

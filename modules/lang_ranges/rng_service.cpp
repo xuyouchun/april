@@ -7,8 +7,8 @@ namespace X_ROOT_NS::modules::lang_ranges {
 
     ////////// ////////// ////////// ////////// //////////
 
-    ranges_lang_service_t::ranges_lang_service_t(lang_service_base_t * cs_service, lang_id_t lang_id)
-        : __super_t(cs_service), __branches(lang_id)
+    ranges_lang_service_t::ranges_lang_service_t(lang_service_base_t * base_service, lang_id_t lang_id)
+        : __super_t(base_service), __branches(lang_id)
     { }
 
     // The service of the language over the services of the languages before it in a file.
@@ -26,6 +26,13 @@ namespace X_ROOT_NS::modules::lang_ranges {
         merge_ranges_analyze_pattern(pattern);
     }
 
+    // The patterns of the language as the language of a block (<%ranges ... %>): the segment keeps its root.
+    bool ranges_lang_service_t::merge_block_analyze_pattern(global_context_t & context, string_t & pattern)
+    {
+        merge_ranges_analyze_pattern(pattern, true);
+        return true;
+    }
+
     // Returns string description of branch.
     const string_t ranges_lang_service_t::get_branch_string(analyze_node_value_t value)
     {
@@ -33,12 +40,6 @@ namespace X_ROOT_NS::modules::lang_ranges {
             return _title((ranges_branch_t)__branches.code(value));
 
         return __super_t::get_branch_string(value);
-    }
-
-    // Returns analyze pattern.
-    const string_t ranges_lang_service_t::get_analyze_pattern(global_context_t & context)
-    {
-        return get_ranges_analyze_pattern();
     }
 
     // Gets node value.

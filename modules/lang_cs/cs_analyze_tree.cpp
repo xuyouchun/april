@@ -1,6 +1,6 @@
 
 #include <modules/lang_cs/cs_analyze_tree.h>
-#include <modules/lang_cs/utils.h>
+#include <modules/lang_cs.h>
 #include <modules/lang_april.h>
 
 namespace X_ROOT_NS::modules::lang_cs {
@@ -47,7 +47,7 @@ namespace X_ROOT_NS::modules::lang_cs {
         switch (node_type)
         {
             case __node_type_t::token:
-                return __NodeKeyOfName(cs_token_value_t, name);
+                return __NodeKeyOfName(common_token_value_t, name);
 
             case __node_type_t::branch:
             case __node_type_t::branch_ref:
@@ -66,7 +66,7 @@ namespace X_ROOT_NS::modules::lang_cs {
         switch (node_key.type)
         {
             case __node_type_t::token:
-                return get_token_string((cs_token_value_t)node_key.value);
+                return get_common_token_string((common_token_value_t)node_key.value);
 
             case __node_type_t::branch:
             case __node_type_t::branch_ref:
@@ -98,31 +98,6 @@ namespace X_ROOT_NS::modules::lang_cs {
         return __get_cs_pattern().c_str();
     }
 
-    // Returns the patterns of a language that is embedded in cs: those of cs, with the patterns of the language. The root of cs is
-    // not the root of the language, its patterns have the root.
-    const string_t get_embedded_analyze_pattern(const char_t * patterns)
-    {
-        string_t pattern = __get_cs_pattern();
-
-        auto begin = pattern.find(_T("\n$:"));
-        _A(begin != string_t::npos);
-
-        auto end = pattern.find(_T('\n'), begin + 1);
-        _A(end != string_t::npos);
-
-        pattern.erase(begin + 1, end - begin);
-
-        return pattern + _T("\n") + patterns;
-    }
-
-    // Returns the patterns of a language that extends cs and is embedded in it (c): the common patterns, the segment of the language (its
-    // root is the root of the code), then the segment of cs: what the file `using language c; using language csharp;` has, with the root of
-    // the language. The alternatives of the language to the public rules are read where cs has the rule.
-    const string_t get_embedded_extension_pattern(const char_t * owner, const char_t * patterns)
-    {
-        return string_t(get_common_analyze_pattern()) + lang_april::get_april_segment_pattern() + _T("\n%language ") + owner + _T("\n") + patterns + _T("\n") + get_cs_segment_pattern();
-    }
-
     ////////// ////////// ////////// ////////// //////////
 
     // Cs Branch type.
@@ -134,7 +109,6 @@ namespace X_ROOT_NS::modules::lang_cs {
         X_C(_assembly_group,            _T("_assembly_group"))
         X_C(_assembly_group_item,       _T("_assembly_group.__item"), _T("attribute"))
         X_C(_assembly_group_assign,     _T("_assembly_group.__assign"))
-        X_C(new_assign,                 _T("new_assign"))
         X_C(with_exp,                   _T("with_exp"))
         X_C(with_assign,                _T("with_exp.__assign"))
         X_C(_attribute_type_name,       _T("_attribute_type_name"))
@@ -152,15 +126,12 @@ namespace X_ROOT_NS::modules::lang_cs {
         X_C(_enum_fields,               _T("_enum_fields"), _T("enum fields"))
         X_C(_enum_fields_item,          _T("_enum_fields.__item"), _T("enum field"))
 
-        X_C(_fields,                    _T("_fields"), _T("field"))
         X_C(_fields_item,               _T("_fields.__item"), _T("field"))
 
         X_C(_expression,                _T("_expression"), _T("expression"))
-        X_C(_single_expression,         _T("_single_expression"), _T("expression"))
         X_C(_function_name_expression,  _T("_function_name_expression"), _T("function name"))
 
         X_C(_operator,                  _T("_operator"), _T("operator"))
-        X_C(_members,                   _T("_members"))
 
     X_BRANCH_ENUM_INFO_END
 

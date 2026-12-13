@@ -1,5 +1,5 @@
 #include "c_tree.h"
-#include <modules/lang_cs/cs_analyze_tree.h>
+#include <modules/common_ast.h>
 
 namespace X_ROOT_NS::modules::lang_c {
 
@@ -11,21 +11,17 @@ namespace X_ROOT_NS::modules::lang_c {
 
     const char_t * const c_owner_name = _T("c");
 
-    // Returns the patterns of the language: those of cs, with the patterns of c (its root is the root of its blocks).
-    const string_t get_c_analyze_pattern()
-    {
-        return compile::get_cfamily_embedded_extension_pattern(c_owner_name, __c_pattern);
-    }
-
     // Adds the patterns of c to the patterns of a file that has more languages: a segment of its own, as the other languages have (the root is the
     // one of the file: the rule of the root of c is the one of its blocks). The order of the segments is the order of the languages.
-    void merge_c_analyze_pattern(string_t & pattern)
+    void merge_c_analyze_pattern(string_t & pattern, bool block)
     {
         string_t rules = __c_pattern;
         auto root = rules.find(_T("\n$:"));
         _A(root != string_t::npos);
 
-        rules.erase(root);
+        if (!block)
+
+            rules.erase(root);
         pattern += string_t(_T("\n%language ")) + c_owner_name + _T("\n") + rules + _T("\n");
     }
 

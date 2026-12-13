@@ -1,5 +1,6 @@
 #include <lang_literals.h>
-#include <lang_cfamily.h>
+#include <modules/common_token.h>
+#include <modules/common_token_property.h>
 #include <modules/lang_package.h>
 #include "literal_check.h"
 
@@ -14,9 +15,9 @@ namespace X_ROOT_NS::modules::lang_literals {
     {
         // The reader of the forms of the language (docs/literals.md): the reader of the family that reads them and nothing else, at the places where one
         // can start. The other languages of the file leave the forms to it (literal_forms_elsewhere), and it extends their readings (`"abc"u8` is more than `"abc"`).
-        class literals_token_reader_t : public lang_cfamily::cfamily_token_reader_t
+        class literals_token_reader_t : public common_token_reader_t
         {
-            typedef lang_cfamily::cfamily_token_reader_t __super_t;
+            typedef common_token_reader_t __super_t;
 
         public:
             literals_token_reader_t(token_reader_context_t & context)
@@ -26,14 +27,14 @@ namespace X_ROOT_NS::modules::lang_literals {
             // The code that it reads alone (no file has it so): the reader that reads the forms when the file has the language.
             virtual token_enumerator_t * read(const char_t * code, size_t length, const code_file_t * file) override
             {
-                return __context.compile_context.new_obj<lang_cfamily::cfamily_token_enumerator_t>(__context, nullptr, code, length, file);
+                return __context.compile_context.new_obj<common_token_enumerator_t>(__context, nullptr, code, length, file);
             }
 
         private:
-            static lang_cfamily::cfamily_reader_options_t __options_of_forms()
+            static common_reader_options_t __options_of_forms()
             {
-                lang_cfamily::cfamily_reader_options_t options;
-                options.forms = lang_cfamily::cfamily_forms_t::only;
+                common_reader_options_t options;
+                options.forms = common_forms_t::only;
                 options.tags = &literal_tags();
 
                 return options;
@@ -71,7 +72,7 @@ namespace X_ROOT_NS::modules::lang_literals {
     literals_lang_t::literals_lang_t(const lang_create_args_t & args)
         : lang_base_t(args.lang_id, _T("literals"), __default_name__)
     {
-        set_service(new_obj<literals_lang_service_t>(new_cfamily_service(args)));
+        set_service(new_obj<literals_lang_service_t>(new_common_service()));
     }
 
     const char_t * const literals_lang_t::__default_name__ = _T("lit");

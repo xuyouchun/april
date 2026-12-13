@@ -6,7 +6,7 @@ It is not in any default set of a file: a file has it when it says `using langua
 
 ## What a file has without it
 
-The reader of the C family (`modules/lang_cfamily`) reads the plain forms: `"abc"` with its escapes, `'x'`, `@name`, the forms of the numbers.
+The reader of the C family (`modules/compile/common_token_*.cpp`) reads the plain forms: `"abc"` with its escapes, `'x'`, `@name`, the forms of the numbers.
 These forms are given by the language `literals`:
 
 | Form                       | Example                                   |
@@ -21,7 +21,7 @@ A file that has one of them and not the language gets an error at the string, th
 ## How
 
 - **The reader.** `literals` is a member reader of the file (`has_own_lexer()`, `create_member_token_reader` in `modules/lang_literals`): the
-  reader of the C family (`modules/lang_cfamily`) with `cfamily_reader_options_t::forms = only`. At the places where a form can start (the first
+  reader of the C family (`modules/compile/common_token_*.cpp`) with `common_reader_options_t::forms = only`. At the places where a form can start (the first
   character is `"` `@` `$` `<` `+` `-` or a digit) it reads, and it gives a candidate only when what it read is a form (`form_read()`): the strings
   with a suffix, `@"` `$"` `"""`, here documents, the numbers `2i` `123n` ... The other languages of the file read the rest.
 - **The reader of cs leaves them.** When the merged reader of a file has the reader of the forms (`token_reader_t::reads_literal_forms()`), it tells
@@ -132,5 +132,5 @@ quotes, with nothing between. The text is the one of a raw string (the lines bet
 - **Result.** `System.Text.Json.JsonLiteral.Of(template, holes...)` gives a `JsonNode?` (a value of a hole is written as `JsonNode.ToJsonString()` for nodes,
   `JsonSerializer.Serialize` for the others, `null` for null), `System.Text.Xml.Linq.XmlLiteral.Of(template, holes...)` gives an `XElement`. The template is
   the text with U+E000 where a hole is a value (or a content) and U+E001 where it is in a string (or in the value of an attribute): the compiler makes it.
-- **The reader.** The tags are a table of the reader of the family (`cfamily_tag_t`: the name, the type, the checker): `literals` gives it with its
+- **The reader.** The tags are a table of the reader of the family (`common_tag_t`: the name, the type, the checker): `literals` gives it with its
   reader. Another language that wants a tag gives its own table; no tag means that the word is a name and the string is a raw string.

@@ -1,5 +1,6 @@
 #include "c_tree.h"
-#include <modules/lang_cs/ast_builder.h>
+#include <modules/common_ast.h>
+#include <modules/common_service.h>
 
 namespace X_ROOT_NS::modules::lang_c {
 
@@ -7,7 +8,7 @@ namespace X_ROOT_NS::modules::lang_c {
     using namespace compile;
 
     typedef compile::compile_error_code_t __e_t;
-    typedef lang_cs::cs_token_value_t     __cs_token_t;
+    typedef common_token_value_t     __cs_token_t;
 
     ////////// ////////// ////////// ////////// //////////
 
@@ -24,7 +25,7 @@ namespace X_ROOT_NS::modules::lang_c {
 
             virtual ast_value_t value() const override
             {
-                return (ast_value_t)lang_cs::cs_branch_type_t::statement;
+                return (ast_value_t)common_branch_value_t::statement;
             }
         };
 
@@ -101,7 +102,7 @@ namespace X_ROOT_NS::modules::lang_c {
             ast_node_t * call_name(const char_t * method, const std::vector<ast_node_t *> & arguments, bool ref_argument,
                                                                             ast_node_t * type_argument = nullptr)
             {
-                auto * name_node = make<lang_cs::_function_name_expression_ast_node_t>();
+                auto * name_node = make<_function_name_expression_ast_node_t>();
                 name_node->append_name(name(method), token(__cs_token_t::name));
                 at(name_node);
                 name_node->on_commit();
@@ -309,9 +310,9 @@ namespace X_ROOT_NS::modules::lang_c {
         //-------- ---------- ---------- ---------- ----------
 
         // Builder of sizeof(T) and stackalloc T[n]: the call of NativeMemory.SizeOf<T>() and NativeMemory.StackAlloc<T>(n).
-        class __call_builder_t : public tast_builder_t<lang_cs::_single_expression_ast_node_t>
+        class __call_builder_t : public tast_builder_t<_single_expression_ast_node_t>
         {
-            typedef tast_builder_t<lang_cs::_single_expression_ast_node_t> __super_t;
+            typedef tast_builder_t<_single_expression_ast_node_t> __super_t;
 
         public:
             __call_builder_t(ast_context_t & context, lang_ast_build_args_t & args)
@@ -323,7 +324,7 @@ namespace X_ROOT_NS::modules::lang_c {
             // Applies ast node: the type, and the count.
             virtual void apply_ast(ast_node_t * node, __apply_ast_args_t & args) override
             {
-                if (node->value() == (ast_value_t)lang_cs::cs_branch_type_t::type_name)
+                if (node->value() == (ast_value_t)common_branch_value_t::type_name)
                     __type = node;
                 else
                     __count = node;
@@ -402,9 +403,9 @@ namespace X_ROOT_NS::modules::lang_c {
         //-------- ---------- ---------- ---------- ----------
 
         // Builder of *x and &x: the result is the expression of cs that the code is.
-        class __unary_builder_t : public tast_builder_t<lang_cs::_single_expression_ast_node_t>
+        class __unary_builder_t : public tast_builder_t<_single_expression_ast_node_t>
         {
-            typedef tast_builder_t<lang_cs::_single_expression_ast_node_t> __super_t;
+            typedef tast_builder_t<_single_expression_ast_node_t> __super_t;
 
         public:
             __unary_builder_t(ast_context_t & context, lang_ast_build_args_t & args)
@@ -463,34 +464,6 @@ namespace X_ROOT_NS::modules::lang_c {
             c_branch_t __branch;
             ast_node_t *    __operand = nullptr;
         };
-    }
-
-    namespace
-    {
-        // The token -> of c in a simple expression of cs: p->x is p.Value.x. The builder is the one of cs (it is given by the base of the C family).
-        class __ptr_member_hook_t : public cfamily_token_hook_t
-        {
-        public:
-            virtual bool apply_token(token_t * token, cfamily_expression_sink_t & sink) override
-            {
-                // The tokens of cs are below the ranges of the languages (their owner is 0).
-                lang_id_t owner = lang_token_range_t::owner_of(token->value);
-                if (owner == 0 || token->value != lang_token_range_t(owner).value(c_ptr_member_token_code))
-                    return false;
-
-                sink.append_token((token_value_t)__cs_token_t::member_point, token);
-                sink.append_name(_T("Value"), (token_value_t)__cs_token_t::name, token);
-                sink.append_token((token_value_t)__cs_token_t::member_point, token);
-                return true;
-            }
-        };
-    }
-
-    // Builds the ast node of a simple expression of cs.
-    ast_node_t * build_c_single_expression(ast_context_t & context, lang_ast_build_args_t & args)
-    {
-        __ptr_member_hook_t hook;
-        return compile::get_cfamily_base()->build_single_expression(context, args, &hook);
     }
 
     ////////// ////////// ////////// ////////// //////////

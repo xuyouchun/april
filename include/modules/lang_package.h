@@ -4,7 +4,7 @@
 #include <compile.h>
 #include <os_platform.h>
 
-// A language package: the library (april_lang_<name>) that brings the languages that are built over cs: lq, lm, c. The
+// A language package: the library (april_lang_<name>) that brings the languages: cs, lq, lm, c. The
 // program loads the packages when it starts (modules/april/lang_packages.cpp), and each of them registers its languages in the
 // factory with the function that it exports:
 //
@@ -14,7 +14,7 @@
 //          factory->add_lang_alias(id, _T("linq"));
 //      }
 //
-// A package is built only over the public headers of cs (include/modules/lang_cs/) and of the compiler.
+// A package is built only over the public headers of the compiler (the common vocabulary: include/modules/common_*.h), not over those of another language.
 
 namespace X_ROOT_NS::modules::compile {
 

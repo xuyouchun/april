@@ -1,5 +1,5 @@
 #include "lm_tree.h"
-#include <modules/lang_cs/cs_analyze_tree.h>
+#include <modules/common_ast.h>
 
 namespace X_ROOT_NS::modules::lang_lm {
 
@@ -9,22 +9,17 @@ namespace X_ROOT_NS::modules::lang_lm {
 
     ////////// ////////// ////////// ////////// //////////
 
-    // Returns the patterns of the language: those of cs, with the patterns of lm.
-    const string_t get_lm_analyze_pattern()
-    {
-        return compile::get_cfamily_embedded_analyze_pattern(__lm_pattern);
-    }
-
     const char_t * const lm_owner_name = _T("lm");
 
     // Adds the patterns of lm to the patterns of a file that has more languages.
-    void merge_lm_analyze_pattern(string_t & pattern)
+    void merge_lm_analyze_pattern(string_t & pattern, bool block)
     {
         string_t rules = __lm_pattern;
 
         auto root = rules.find(_T("\n$:"));
         _A(root != string_t::npos);
-        rules.erase(root);
+        if (!block)
+            rules.erase(root);
 
         pattern += string_t(_T("\n%language ")) + lm_owner_name + _T("\n") + rules
                  + _T("\n$+primary: $lm_query | $lm_spawn | $lm_join ;\n$+statement: $lm_for | $lm_do ;\n");

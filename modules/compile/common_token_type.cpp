@@ -1,13 +1,13 @@
 
-#include <lang_cfamily.h>
+#include <modules/common_token.h>
 
-namespace X_ROOT_NS::modules::lang_cfamily {
+namespace X_ROOT_NS::modules::compile {
 
     #define __K(name)        X_C(k_##name, _S(name))
     #define __C(name, desc)  X_C(name, desc)
 
     // Cs Token values.
-    X_ENUM_INFO(cfamily_token_value_t)
+    X_ENUM_INFO(common_token_value_t)
 
         __C(empty, _T("empty"))
 
@@ -134,8 +134,8 @@ namespace X_ROOT_NS::modules::lang_cfamily {
 
     X_ENUM_INFO_END
 
-    // The tokens of the other languages are in the ranges that follow those of the C family (the values of cs) (see lang_token_range_t).
-    static_assert((int)cfamily_token_value_t::__end__ < lang_token_range_t::size,
-                                    "the tokens of the C family have to be fewer than the size of the range of a language");
+    // The tokens of the other languages are in the ranges that follow those of the common vocabulary (the values of cs) (see lang_token_range_t).
+    static_assert((int)common_token_value_t::__end__ < lang_token_range_t::size,
+                                    "the tokens of the common vocabulary have to be fewer than the size of the range of a language");
 
-}   // namespace X_ROOT_NS::modules::lang_cfamily
+}   // namespace X_ROOT_NS::modules::compile

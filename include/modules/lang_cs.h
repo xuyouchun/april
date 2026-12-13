@@ -1,11 +1,12 @@
-
 #ifndef __LANG_CS_H__
 #define __LANG_CS_H__
 
 #include <compile.h>
-#include <deque>
-#include <modules/lang_cfamily.h>
-#include <modules/lang_cs/__cs_token_type.h>
+#include <modules/common_token.h>
+#include <modules/common_token_property.h>
+
+// C#: the grammar, the service and the ast nodes of it (include/modules/lang_cs/). The reader of the tokens and the token values are the common ones
+// of the compiler (modules/common_token.h): every language reads its code with them.
 
 namespace X_ROOT_NS::modules::lang_cs {
 
@@ -19,22 +20,7 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     ////////// ////////// ////////// ////////// //////////
 
-    // CS language.
-    class cs_lang_t : public lang_base_t
-    {
-    public:
-
-        // Constructor.
-        cs_lang_t(const lang_create_args_t & args);
-
-        static const char_t * const __default_name__;
-
-        X_TO_STRING_IMPL(_T("cs_lang_t"))
-    };
-
-    ////////// ////////// ////////// ////////// //////////
-
-    // Cs log code.
+    // The log codes of cs.
     X_ENUM_(cs_log_code_t, sizeof(common_log_code_t))
 
         // informations
@@ -55,20 +41,6 @@ namespace X_ROOT_NS::modules::lang_cs {
     X_ENUM_END
 
     #undef __LogCode
-
-    ////////// ////////// ////////// ////////// //////////
-
-    // The tokens of C# are the tokens of the C family (the reader is in lang_cfamily): the grammar of C# names them.
-    typedef lang_cfamily::cfamily_token_value_t cs_token_value_t;
-
-    // The token reader of cs: the reader of the C family with no options (C# is what the family reads).
-    class cs_token_reader_t : public lang_cfamily::cfamily_token_reader_t
-    {
-        typedef lang_cfamily::cfamily_token_reader_t __super_t;
-
-    public:
-        cs_token_reader_t(token_reader_context_t & context, lang_t * lang) : __super_t(context, lang) { }
-    };
 
     ////////// ////////// ////////// ////////// //////////
 

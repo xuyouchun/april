@@ -25,7 +25,7 @@ class Program { ... int* p = &x; ... }
 4. `csharp`, last, only when the file is `.cs` and does not say it. If the file says `using language csharp;` it is where it is said.
 
 Packages of languages are expanded before the order is made. A file `.ap` that has no language at all (neither the project's nor its own) is an error that tells to add `using language csharp;`.
-- `<%x ... %>` and ``` ``x ``` stay as they are: they say the language of their code, which is not merged with the one around it.
+- `<%x ... %>` and ``` ``x ``` say the language of their code, which is the first of the languages of the block: **the language of the block, then the languages of the code that has the block** (2026-12-13; before, the block was read with the language alone, over a copy of the grammar of cs). `<%lq ... %>` in a file that has cs and c is read with `lq, cs, c`; a block in a block has the languages of the outer one after its own. The root of the block is the root of its language (the segment of the language has it), the public rules are those of the languages that come after it (a block of lq in a file that has no language that gives `$expression` is an error that tells so). A language that is a translator (the languages that are written in April) keeps being read alone. The service of the language of the block is the top one, so that its keywords are seen over the tokens of the others. Code: `global_context_t::block_lang_id_of`, `lang_service_base_t::merge_block_analyze_pattern`.
 
 ## The project
 
@@ -63,18 +63,18 @@ Tests: `test/unittest/test_merged_languages.py`, `test/unittest/merged`.
 
 ## Where C# lives (phase 6, step 1: 2026-12-08)
 
-C# is a language like the others: its module `lang_cs` is a shared library of its own, `april_lang_cs`, and the compiler (`april_compiler`: `core`, `compile`, `lang_cfamily`) does not link it. The checks that made it so: the compiler has no reference to a symbol of `lang_cs` (the link of `april_compiler` without it has no undefined symbol); it knows the language by its name (`global_context_t::lang_id_of("cs")`: the default language of a file, the language of the text that a translation makes, a snippet) as it knows the others.
+C# is a language like the others: its module `lang_cs` is a shared library of its own, `april_lang_cs`, and the compiler (`april_compiler`: `core`, `compile`, `lang_april`) does not link it. The library has the grammar (`modules/lang_cs/text.src`), the service, the ast nodes and the builders of C# (since 2026-12-13 they are back in the package: the move into the compiler was a step, see "The C family was in the compiler" below). What the compiler keeps is the common vocabulary that every language is built over: the reader and the tokens (`common_token.h`), the properties of the tokens (`common_token_property.h`), the nodes of the contracts (`common_ast.h`, `common_ast_maker.h`) and the service of that vocabulary (`common_service.h`). The compiler has no reference to a symbol of `lang_cs`; it asks the package of cs for the service that the languages of April are made over (`set_base_service_creator`). The check: `april_compiler` links without `april_lang_cs`.
 
 | library | modules | links |
 |---|---|---|
 | `april_base` | global common algorithm arch os lib mm | |
-| `april_compiler` | core compile lang_cfamily | `april_base` |
-| `april_lang_cs` | lang_april, lang_cs (a package: `languages/`) | `april_compiler` |
+| `april_compiler` | core compile lang_april | `april_base` |
+| `april_lang_cs` | lang_cs (a package: `languages/`; only the name of the language) | `april_compiler` |
 | `april_lang_apl` | lang_apl lang_dialect (a package: `languages/`; the engine of the languages that are written in April) | `april_compiler` |
 | `april_lang_c`, `april_lang_lq`, `april_lang_lm` ... | lang_c, lang_lq, lang_lm ... (the language packages) | `april_compiler` |
 | `april_runtime`, `april_exec`, `april_native` | as before | `april_compiler` |
 
-The languages over cs make a service of cs as the one that theirs are over, and build nodes of cs. What they use of cs is the public interface in `include/modules/lang_cs/` (2026-12-08): `ast.h`, `ast_builder.h`, `ast_maker.h`, `cs_analyze_tree.h`, `services.h`, `utils.h`, `__cs_token_type.h` (they were in `modules/lang_cs/`, and were included as `../lang_cs/x.h`). A language that is built over cs includes `<modules/lang_cs/x.h>` only, and no other file of `modules/lang_cs/`.
+The languages of code are made over the service of the common vocabulary of the compiler (`common_lang_service_t`, `include/modules/common_service.h`), and in a file over the services of the languages before them, the one of cs the lowest. The public interface of the C family that the languages take is `include/modules/lang_cfamily/` (it was `include/modules/lang_cs/` until 2026-12-13): `ast.h`, `ast_builder.h`, `cfamily_analyze_tree.h`, `services.h`. The node maker (`common_ast_maker.h`), the nodes of the common contracts (`common_ast.h`), the properties of the tokens (`common_token_property.h`) and the reader of the tokens (`common_token.h`) are in the compiler (steps 2-5 of `docs/language-independence.md`).
 
 ## Language packages (phase 6, step 2: 2026-12-08)
 
@@ -94,7 +94,15 @@ X_LANG_PACKAGE(lq)
 - `april_lang_cs` and `april_lang_apl` are packages too (2026-12-12), the first two, and the program does not link them: `cs` (C#) and `apl` (the engine of the languages that are written in April, `dialect` with them) are loaded before the others, always (`mandatory_language_packages`), and the program does not start without them. The engine of `apl` is given to the factory as an extension (`simple_lang_factory_t::set_extension` / `get_extension`, the interface `lang_apl::apl_engine_t` of `include/modules/lang_apl_api.h`): the program adds languages and scans patterns through it. The library of `cs` is loaded first by its path, so the others find it by its name. `APRIL_LANG_PACKAGES` does not name them. The languages ids follow the order of the loading: cs, apl, then the list.
 - The build with no shared libraries (`APRIL_SHARED_MODULES=OFF`) links the packages and calls their functions (`APRIL_STATIC_LANGUAGES`).
 
-The packages do not link `april_lang_cs` (2026-12-12): each of them links `april_compiler` only. The base of the C family (the service of cs that a language wraps, the patterns of cs that it extends, the builder of a simple expression of cs) is given by the package of cs to the compiler (`compile::cfamily_base_t`, `set_cfamily_base`), and the language asks for it: `lang_base_t::new_cfamily_service(args)`, `compile::get_cfamily_embedded_analyze_pattern`, `get_cfamily_embedded_extension_pattern`, `get_cfamily_base()->build_single_expression(context, args, hook)` (the hook `cfamily_token_hook_t` is how c reads `->` in a simple expression). cs must be loaded before the others (it is: `mandatory_language_packages`); a language that is created without it is an error. The headers of `include/modules/lang_cs/` are still used by the packages (the ast nodes, the branch and token values: header only, no symbol of the library). Left: moving those headers into `lang_cfamily` (`cs_token_value_t` -> `cfamily_token_value_t`), with the split of the common service (option B).
+The packages do not link `april_lang_cs` (2026-12-12): each of them links `april_compiler` only, and the base of the C family is there (since 2026-12-13, see "The C family is in the compiler" below): a language of code asks `lang_base_t::new_common_service()` (the service of the common vocabulary, `common_lang_service_t`; only the languages of April still ask `new_cfamily_service(args)`), and says what a mark that it adds to `$accessor` means with `lang_service_base_t::expand_accessor` (c reads `->` so). The embedded patterns of step 1 (`get_embedded_analyze_pattern`, `get_embedded_extension_pattern`) and the hook `cfamily_token_hook_t` are gone. No package has to be loaded before another for that: cs is still the first one (`mandatory_language_packages`), because it is the language that a file has by default.
+
+## The C family was in the compiler (2026-12-13, until step 7 of `docs/language-independence.md`)
+
+History: on 2026-12-13 (option B) the grammar, the service and the nodes of C# were moved from `lang_cs` into the compiler as `lang_cfamily`, so that the other languages could use them, and the steps 1-6 of `docs/language-independence.md` moved to `compile` the vocabulary that the languages really use (the reader, the tokens, their properties, the node classes and the node maker, the service of the vocabulary, the semantic of `$accessor`). Step 7 moved what was left of C# back: the grammar `modules/lang_cs/text.src` (the rules are `$cs_*`), the service `cs_lang_service_t`, the nodes and the builders (`cs_branch_type_t` ...), the expressions that cs adds (`cs_condition_expression_t`) and `cs_lang_t`; headers `include/modules/lang_cs/`, namespace `lang_cs`. The text below is the record of the option B.
+
+- The indirection `compile::cfamily_base_t` (the package of cs gave the base to the compiler) is gone: a language calls the functions of `lang_cfamily` that the compiler links (`create_cfamily_service` is declared in `compile.h` for `lang_base_t::new_cfamily_service`, so that `compile` does not include the family).
+- The name of the grammar segment of C# is still `csharp` (`%language csharp`): it is the name of the language, not of the module.
+- Left: `$cs_*` stay as the names of the rules (a rename is a change of the patterns of every language and of the docs).
 
 ## Packages of languages and the usings of a project (2026-12-09)
 
@@ -155,8 +163,8 @@ needed, and it is not a name that the file can say), and it cannot be taken away
   is a `using` that does nothing (`is_language`). Another word in its place is an error at the word (`unexpected using namespace "languages"`).
 - The flat patterns (a file that is cs alone, the languages that are embedded in a block) have the rules of april without a segment: they are rank 0 as the rules of cs.
 - **The code is in `modules/lang_april`** (`include/modules/lang_april.h`): `text.src` (the patterns), `april_pattern.cpp`, `april_ast.cpp` (the builders of the nodes
-  `mname`, `import` and `using`, over the common branch values of the compiler). The library is `april_lang_cs` (it has lang_april and lang_cs): april has no service of its
-  own, the service of cs, that is the lowest one of every file, gives its patterns (`merge_head_pattern`, a virtual that the services over it pass down) and builds its
+  `mname`, `import` and `using`, over the common branch values of the compiler). The code is in `april_compiler` (since 2026-12-13): april has no service of its
+  own, the service of the C family (`cs_lang_service_t`), that is the lowest one of every file, gives its patterns (`merge_head_pattern`, a virtual that the services over it pass down) and builds its
   nodes (`build_ast`: `is_april_branch`).
 - `namespace` and `[assembly: ...]` are rules of cs.
 

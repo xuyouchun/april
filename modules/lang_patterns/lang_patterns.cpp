@@ -13,7 +13,7 @@ namespace X_ROOT_NS::modules::lang_patterns {
     patterns_lang_t::patterns_lang_t(const lang_create_args_t & args)
         : lang_base_t(args.lang_id, _T("patterns"), __default_name__)
     {
-        set_service(new_obj<patterns_lang_service_t>(new_cfamily_service(args), args.lang_id));
+        set_service(new_obj<patterns_lang_service_t>(new_common_service(), args.lang_id));
     }
 
     const char_t * const patterns_lang_t::__default_name__ = _T("pat");

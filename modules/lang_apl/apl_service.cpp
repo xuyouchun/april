@@ -1,5 +1,5 @@
 #include "apl_service.h"
-#include <modules/lang_cs/ast_builder.h>
+#include <modules/common_ast.h>
 #include <unordered_map>
 #include <deque>
 
@@ -291,7 +291,7 @@ namespace X_ROOT_NS::modules::lang_apl {
 
             virtual ast_value_t value() const override
             {
-                return (ast_value_t)lang_cs::cs_branch_type_t::statement;
+                return (ast_value_t)common_branch_value_t::statement;
             }
         };
 
@@ -573,10 +573,10 @@ namespace X_ROOT_NS::modules::lang_apl {
     }
 
     // Constructor.
-    apl_lang_service_t::apl_lang_service_t(lang_service_base_t * cs_service, lang_id_t lang_id,
+    apl_lang_service_t::apl_lang_service_t(lang_service_base_t * base_service, lang_id_t lang_id,
                                                             const apl_language_data_t * data)
-        : __super_t(cs_service), __data(data), __range(lang_id), __branches(lang_id)
-        , __keywords((token_value_t)lang_cfamily::cfamily_token_value_t::name)
+        : __super_t(base_service), __data(data), __range(lang_id), __branches(lang_id)
+        , __keywords((token_value_t)common_token_value_t::name)
     {
         // The words of a base lexicon: the values are the codes of the range after the kinds of the lexicon (none for a base lexicon), from 1.
         const std::vector<string_t> & words = __data->lexicon->words();

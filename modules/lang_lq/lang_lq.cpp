@@ -13,7 +13,7 @@ namespace X_ROOT_NS::modules::lang_lq {
     lq_lang_t::lq_lang_t(const lang_create_args_t & args)
         : lang_base_t(args.lang_id, _T("linq"), __default_name__)
     {
-        set_service(new_obj<lq_lang_service_t>(new_cfamily_service(args), args.lang_id));
+        set_service(new_obj<lq_lang_service_t>(new_common_service(), args.lang_id));
     }
 
     const char_t * const lq_lang_t::__default_name__ = _T("lq");

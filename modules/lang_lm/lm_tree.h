@@ -13,12 +13,9 @@ namespace X_ROOT_NS::modules::lang_lm {
 
     ////////// ////////// ////////// ////////// //////////
 
-    // Returns the patterns of the language: those of cs, with the patterns of lm.
-    const string_t get_lm_analyze_pattern();
-
     // Adds the patterns of lm to the patterns of a file that has more languages: the rules of lm as a segment of its own (not its root: the root is the one of
     // the file), the queries, spawn and join are elements of an expression (`$+primary`), the loops and the parallel branches are statements (`$+statement`).
-    void merge_lm_analyze_pattern(string_t & pattern);
+    void merge_lm_analyze_pattern(string_t & pattern, bool block = false);
 
     // The name that the segment of lm has in a file (the rules of the segment are private to it: owner::name).
     extern const char_t * const lm_owner_name;

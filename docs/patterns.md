@@ -49,7 +49,7 @@ The value that is tested is evaluated once. A pattern of one test (`is null`, `i
 
 - `modules/compile/common.src` declares the public rules `$is_pattern` (what follows `is`), `$type_pattern` (`T`, `T name`) and `$constant`; cs gives them `$declaration_exp | $type_name_exp` and `$cvalue`.
 - `modules/lang_patterns/text.src`: `$+is_pattern: $pat_top` (the rules of a form that cs has alone, `T`, `T name`, are not in `$pat_top`: the grammar is not ambiguous). Only `$pat_top` has a builder; the tokens and the nodes of the rest come to it in order and it reads them to the tree of the pattern (`pat_ast.cpp`, `not` before `and` before `or`, the groups).
-- The result is an expression of the family of cs, `lang_cs::cs_pattern_expression_t` (`include/modules/lang_cs/pattern.h`): the operator `is` of cs (`cs_lang_service_t::build_expression`) asks it for `lower(ctx, object, token)`, that returns the expressions of the system (`==`, `<`, `is`, `&&`, `!`, ...), and they take its place. The pattern is never compiled.
+- The result is an expression of the family of cs, `compile::common_pattern_expression_t` (`include/modules/common_ast.h`): the operator `is` of cs (`cs_lang_service_t::build_expression`) asks it for `lower(ctx, object, token)`, that returns the expressions of the system (`==`, `<`, `is`, `&&`, `!`, ...), and they take its place. The pattern is never compiled.
 - The language has no tokens of its own (it uses `not`, `and`, `or` of the C family) and one branch, `pat_top`.
 
 ## `switch` expressions

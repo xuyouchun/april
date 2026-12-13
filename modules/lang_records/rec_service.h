@@ -3,17 +3,17 @@
 
 #include <lang_records.h>
 #include "rec_tree.h"
-#include <modules/lang_cs/services.h>
+#include <modules/common_service.h>
 
 namespace X_ROOT_NS::modules::lang_records {
 
     ////////// ////////// ////////// ////////// //////////
 
-    // The token reader of the language: the reader of the C family, and the names that are the keywords of the language are marked (the contextual keywords: the
+    // The token reader of the language: the common reader, and the names that are the keywords of the language are marked (the contextual keywords: the
     // token has the keyword and the name as its values, the analyzer takes the one that fits). Its probe (a file that has the language) gives the keywords.
-    class records_token_reader_t : public lang_cfamily::cfamily_token_reader_t
+    class records_token_reader_t : public common_token_reader_t
     {
-        typedef lang_cfamily::cfamily_token_reader_t __super_t;
+        typedef common_token_reader_t __super_t;
 
     public:
         // The keywords must live as long as the reader.
@@ -41,7 +41,7 @@ namespace X_ROOT_NS::modules::lang_records {
         typedef lang_service_extension_t __super_t;
 
     public:
-        records_lang_service_t(lang_service_base_t * cs_service, lang_id_t lang_id);
+        records_lang_service_t(lang_service_base_t * base_service, lang_id_t lang_id);
 
         // lang_token_read_service_t
         virtual token_reader_t * create_token_reader(token_reader_context_t & context) override;
@@ -54,6 +54,9 @@ namespace X_ROOT_NS::modules::lang_records {
 
         virtual void merge_analyze_pattern(global_context_t & context, string_t & pattern) override;
 
+        // The patterns of the language as the language of a block: its rules and its root.
+        virtual bool merge_block_analyze_pattern(global_context_t & context, string_t & pattern) override;
+
         // lang_token_property_service_t
         virtual const token_property_t * get_token_property(token_value_t value) override;
 
@@ -62,8 +65,6 @@ namespace X_ROOT_NS::modules::lang_records {
         virtual const string_t get_branch_string(analyze_node_value_t value) override;
 
         // lang_statement_analyze_service_t
-        virtual const string_t get_analyze_pattern(global_context_t & context) override;
-
         virtual analyze_node_value_t get_node_value(global_context_t & context,
                         const string_t & name, analyze_node_type_t node_type) override;
 

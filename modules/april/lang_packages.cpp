@@ -66,7 +66,7 @@ namespace X_ROOT_NS::modules::april {
         std::map<std::string, os::library_t>    __libraries;
     }
 
-    // The packages that are the base of the others: cs (the lexer and the builders of the C family) and apl (the languages that are written in
+    // The packages that are the base of the others: cs (the builders of C#, the base that the other languages are made over) and apl (the languages that are written in
     // April). They come first, always: the other packages are built over them, and the ids of the languages follow the order of the loading.
     std::vector<std::string> mandatory_language_packages()
     {

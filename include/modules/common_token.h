@@ -1,15 +1,16 @@
-#ifndef __LANG_CFAMILY_H__
-#define __LANG_CFAMILY_H__
+#ifndef __COMMON_TOKEN_H__
+#define __COMMON_TOKEN_H__
 
 #include <compile.h>
 #include <deque>
-#include <modules/lang_cfamily/__cfamily_token_type.h>
+#include <modules/common_token/__common_token_type.h>
+#include <modules/common_token/__common_operator_type.h>
 
 // The reader of the languages of the C family (docs/common-lexer.md, L6): C#, C, and the languages that are embedded in the code of C# and read like it
 // (lq, lm). It is a reader in C++ (a switch), not a lexicon, and it knows nothing of the language of C#: the tokens that it makes are the values of
-// cfamily_token_value_t (the tokens that the grammar of C# names), the services of the languages do the rest.
+// common_token_value_t (the tokens that the grammar of C# names), the services of the languages do the rest.
 
-namespace X_ROOT_NS::modules::lang_cfamily {
+namespace X_ROOT_NS::modules::compile {
 
     ////////// ////////// ////////// ////////// //////////
 
@@ -24,36 +25,36 @@ namespace X_ROOT_NS::modules::lang_cfamily {
     // Who reads the forms of the language literals (the strings with a suffix, @"" $"" """, here documents, the numbers 2i 123n): by_file is the reader that is
     // alone (a block, a hole): it reads them when the file has the language, and tells that it has not when it has not; none is the reader of a language of a file that
     // has the reader of the forms (it leaves them); only is that reader (it reads the forms and nothing else).
-    enum class cfamily_forms_t { by_file, none, only };
+    enum class common_forms_t { by_file, none, only };
 
     // A tag of a raw string (json"""...""" xml"""...""", the language literals gives them): the reader checks the text of the string when the code is compiled
     // (`check` is given the text, with the character U+E000 for each hole; it tells the template that the program gets, or the error), and makes the call
     // `type.Of("template", holes ...)`: `type` is a name with dots.
-    struct cfamily_tag_t
+    struct common_tag_t
     {
         const char_t *  name;
         const char_t *  type;
         bool            (*check)(const string_t & text, string_t & checked, string_t & error);
     };
 
-    typedef std::vector<cfamily_tag_t> cfamily_tags_t;
+    typedef std::vector<common_tag_t> common_tags_t;
 
     // What a language of the family adds to the reading of C#: each language that uses the reader says it (docs/common-lexer.md, L6).
-    struct cfamily_reader_options_t
+    struct common_reader_options_t
     {
-        cfamily_forms_t forms = cfamily_forms_t::by_file;
-        const cfamily_tags_t * tags = nullptr;          // The tags of the raw strings that the forms have (null: none).
+        common_forms_t forms = common_forms_t::by_file;
+        const common_tags_t * tags = nullptr;          // The tags of the raw strings that the forms have (null: none).
         token_value_t   arrow = unknown_token_value;    // The value of the token `->` (C): the characters - and > that are together; none: they are two tokens.
     };
 
     // The token enumerator of the languages of the C family (C#, C, the embedded languages that read like C#).
-    class cfamily_token_enumerator_t : public token_enumerator_base_t
+    class common_token_enumerator_t : public token_enumerator_base_t
     {
     public:
 
         // Constructor.
         template<typename ... _args_t>
-        cfamily_token_enumerator_t(_args_t && ... args)
+        common_token_enumerator_t(_args_t && ... args)
             : token_enumerator_base_t(std::forward<_args_t>(args) ...)
         { }
 
@@ -61,7 +62,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
         virtual token_t * next() override;
 
         // What the language adds (the holes of a string are read with the same options).
-        cfamily_reader_options_t options;
+        common_reader_options_t options;
 
         // Starts again at a place of the code: the left side is the last token that was read before it (null: none). The next token that is
         // read is the one that the code has there (the reading of a place does not depend on what was read before: `docs/common-lexer.md`).
@@ -81,9 +82,9 @@ namespace X_ROOT_NS::modules::lang_cfamily {
         bool form_read() const { return __form_read; }
 
         // Whether a raw string that has a tag (json"""...""") starts at the place.
-        const cfamily_tag_t * tag_at(const char_t * p) const { return __tag_at(p); }
+        const common_tag_t * tag_at(const char_t * p) const { return __tag_at(p); }
 
-        X_TO_STRING_IMPL(_T("cfamily_token_enumerator_t"))
+        X_TO_STRING_IMPL(_T("common_token_enumerator_t"))
 
     private:
         // The value of the token that is before: the one that was given by `restart`, or the last one that this reader made.
@@ -98,9 +99,9 @@ namespace X_ROOT_NS::modules::lang_cfamily {
         token_t * __read_interpolated(const char_t * p0, int dollars, bool verbatim);
 
         // The tag that a raw string has at the place (json"""..."""): null when it has none. Reads it when it has (the tag is `__tag` while it is read).
-        const cfamily_tag_t * __tag_at(const char_t * p) const;
-        const cfamily_tag_t * __tag = nullptr;
-        token_t * __read_tagged(const char_t * p0, const cfamily_tag_t * tag);
+        const common_tag_t * __tag_at(const char_t * p) const;
+        const common_tag_t * __tag = nullptr;
+        token_t * __read_tagged(const char_t * p0, const common_tag_t * tag);
 
         // Reads a here document (<<END, the lines, END) when the code has one at the place (__p is at the second <): null when it has not.
         token_data_t * __read_here_document();
@@ -118,7 +119,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
         // has the text of the literal (the character 2, the suffix, the character 2, the text of the string). Else the token.
         token_t * __string_suffix(token_t * token);
 
-        // Whether this reader reads the forms of the language literals (see cfamily_forms_t).
+        // Whether this reader reads the forms of the language literals (see common_forms_t).
         bool __forms_on() const;
         bool __form_read = false;
 
@@ -128,12 +129,12 @@ namespace X_ROOT_NS::modules::lang_cfamily {
     };
 
     // The probe of the C family: it reads what C# has at any place of the code (the enumerator is started there with the token before).
-    class cfamily_token_probe_t : public token_probe_t, public object_t
+    class common_token_probe_t : public token_probe_t, public object_t
     {
     public:
-        cfamily_token_probe_t(token_reader_context_t & context, lang_t * lang, const cfamily_reader_options_t & options,
+        common_token_probe_t(token_reader_context_t & context, lang_t * lang, const common_reader_options_t & options,
                                                     const char_t * code, size_t length, const code_file_t * file)
-            : __enumerator(context.compile_context.new_obj<cfamily_token_enumerator_t>(context, lang, code, length, file))
+            : __enumerator(context.compile_context.new_obj<common_token_enumerator_t>(context, lang, code, length, file))
             , __end(code + length), __memory(context.memory())
         {
             __enumerator->options = options;
@@ -144,31 +145,31 @@ namespace X_ROOT_NS::modules::lang_cfamily {
         // The reader that has the forms reads them, the others leave them.
         virtual void literal_forms_elsewhere() override
         {
-            if (__enumerator->options.forms != cfamily_forms_t::only)
-                __enumerator->options.forms = cfamily_forms_t::none;
+            if (__enumerator->options.forms != common_forms_t::only)
+                __enumerator->options.forms = common_forms_t::none;
         }
 
-        X_TO_STRING_IMPL(_T("cfamily_token_probe_t"))
+        X_TO_STRING_IMPL(_T("common_token_probe_t"))
 
     private:
-        cfamily_token_enumerator_t * __enumerator;
+        common_token_enumerator_t * __enumerator;
         const char_t *          __end;
         memory_t *              __memory;       // The memory of the chains.
     };
 
-    // The token reader of the C family. Each language of the family has a reader of its own that is derived from this one (cs_token_reader_t,
-    // c_token_reader_t, lq_token_reader_t, lm_token_reader_t): it says the options, and what it adds to the tokens. `lang` is the language that the
+    // The token reader of the C family. Each language of the family has a reader of its own that is derived from this one (c_token_reader_t,
+    // lq_token_reader_t, lm_token_reader_t): it says the options, and what it adds to the tokens. `lang` is the language that the
     // log of the reader tells (it may be null: the reader logs nothing).
-    class cfamily_token_reader_t : public token_reader_t
+    class common_token_reader_t : public token_reader_t
     {
     public:
-        cfamily_token_reader_t(token_reader_context_t & context, lang_t * lang, const cfamily_reader_options_t & options = cfamily_reader_options_t())
+        common_token_reader_t(token_reader_context_t & context, lang_t * lang, const common_reader_options_t & options = common_reader_options_t())
             : __context(context), __lang(lang), __options(options)
         { }
 
         virtual token_enumerator_t * read(const char_t * code, size_t length, const code_file_t * file) override
         {
-            cfamily_token_enumerator_t * enumerator = __context.compile_context.new_obj<cfamily_token_enumerator_t>(
+            common_token_enumerator_t * enumerator = __context.compile_context.new_obj<common_token_enumerator_t>(
                 __context, __lang, code, length, file
             );
 
@@ -178,19 +179,19 @@ namespace X_ROOT_NS::modules::lang_cfamily {
 
         virtual token_probe_t * probe(const char_t * code, size_t length, const code_file_t * file) override
         {
-            return __context.compile_context.new_obj<cfamily_token_probe_t>(__context, __lang, __options, code, length, file);
+            return __context.compile_context.new_obj<common_token_probe_t>(__context, __lang, __options, code, length, file);
         }
 
-        virtual bool reads_literal_forms() override { return __options.forms == cfamily_forms_t::only; }
+        virtual bool reads_literal_forms() override { return __options.forms == common_forms_t::only; }
 
     protected:
         token_reader_context_t &    __context;
         lang_t *                    __lang;
-        cfamily_reader_options_t    __options;
+        common_reader_options_t    __options;
     };
 
     ////////// ////////// ////////// ////////// //////////
 
-}   // X_ROOT_NS::modules::lang_cfamily
+}   // X_ROOT_NS::modules::compile
 
-#endif  // __LANG_CFAMILY_H__
+#endif  // __COMMON_TOKEN_H__

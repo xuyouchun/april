@@ -149,7 +149,6 @@ april_add_module(lib       "lib")
 april_add_module(mm      "modules/mm")
 april_add_module(compile "modules/compile")
 april_add_module(core    "modules/core")
-april_add_module(lang_cfamily "modules/lang_cfamily")
 april_add_module(lang_april "modules/lang_april")
 april_add_module(lang_cs "modules/lang_cs")
 april_add_module(lang_lq "modules/lang_lq")
@@ -274,7 +273,7 @@ endif()
 # --end-group on Linux so cross-archive references never depend on ordering.
 set(APRIL_MODULE_LIBS
     global common algorithm arch os lib
-    mm compile core lang_cfamily lang_april lang_cs lang_lq lang_apl lang_dialect lang_records lang_lm lang_c lang_patterns lang_collections lang_ranges lang_literals lang_extensions lang_dynamic rtlib exec rt native
+    mm compile core lang_april lang_cs lang_lq lang_apl lang_dialect lang_records lang_lm lang_c lang_patterns lang_collections lang_ranges lang_literals lang_extensions lang_dynamic rtlib exec rt native
 )
 
 # libffi: the calls of the functions of the dynamic libraries of C (DllImport, modules/rtlib/native_call.cpp).
@@ -318,7 +317,7 @@ if(APRIL_SHARED_MODULES)
     endfunction()
 
     # A language package (include/modules/lang_package.h): its library is in the subdirectory languages of the one of the program, that loads it
-    # when it starts. It is built over april_compiler only (the base of the C family comes from the package of cs, loaded first: compile.h cfamily_base_t).
+    # when it starts. It is built over april_compiler only (the service of cs that the languages of April are made over comes from the package of cs, loaded first: compile.h set_base_service_creator).
     function(april_add_language_package NAME)
         april_add_shared(${NAME} ${ARGN})
 
@@ -332,12 +331,12 @@ if(APRIL_SHARED_MODULES)
     endfunction()
 
     april_add_shared(april_base     global common algorithm arch os lib mm)
-    # The compiler is neutral: the analyzer, the semantic tree and the reader of the C family. C# is a language like the others, a library of its own
-    # (april_lang_cs) that the compiler does not link; the other languages are built over it: the engine of the languages that are written
-    # in April (april_lang_apl: lang_apl, lang_dialect), and the languages that are built over cs (april_lang_c, april_lang_lq, april_lang_lm ...).
-    # They are all packages that the program loads when it starts (modules/april/lang_packages.cpp), cs and apl first, and does not link.
-    april_add_shared(april_compiler core compile lang_cfamily)
-    april_add_language_package(april_lang_cs  lang_april lang_cs)
+    # The compiler: the analyzer, the semantic tree, the common vocabulary (the reader, the tokens, the nodes: modules/common_*.h) and the patterns of april (lang_april).
+    # C# is a language like the others, a library of its own (april_lang_cs: its grammar, its builders and its service), and so are the engine of the languages that
+    # are written in April (april_lang_apl: lang_apl, lang_dialect), and the languages of code (april_lang_c, april_lang_lq, april_lang_lm ...). They are all packages
+    # that the program loads when it starts (modules/april/lang_packages.cpp), cs and apl first, and does not link.
+    april_add_shared(april_compiler core compile lang_april)
+    april_add_language_package(april_lang_cs  lang_cs)
     april_add_language_package(april_lang_apl lang_apl lang_dialect)
     april_add_language_package(april_lang_c lang_c)
     april_add_language_package(april_lang_lq lang_lq)

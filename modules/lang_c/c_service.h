@@ -4,18 +4,18 @@
 
 #include <lang_c.h>
 #include "c_tree.h"
-#include <modules/lang_cs/services.h>
+#include <modules/common_service.h>
 
 namespace X_ROOT_NS::modules::lang_c {
 
     ////////// ////////// ////////// ////////// //////////
 
-    // The token reader of c: the reader of the C family that has the token -> (the characters - and > that are together). It has no probe yet, so
+    // The token reader of c: the common reader that has the token -> (the characters - and > that are together). It has no probe yet, so
     // the readers of a file are not put together when c is one of its languages (the `->` would be a reading that cs does not have: the order of
     // `using language` would take the `-` of cs): the file is read by the reader of c alone.
-    class c_token_reader_t : public lang_cfamily::cfamily_token_reader_t
+    class c_token_reader_t : public common_token_reader_t
     {
-        typedef lang_cfamily::cfamily_token_reader_t __super_t;
+        typedef common_token_reader_t __super_t;
 
     public:
         c_token_reader_t(token_reader_context_t & context, token_value_t ptr_member)
@@ -28,9 +28,9 @@ namespace X_ROOT_NS::modules::lang_c {
         }
 
     private:
-        static lang_cfamily::cfamily_reader_options_t make_options(token_value_t ptr_member)
+        static common_reader_options_t make_options(token_value_t ptr_member)
         {
-            lang_cfamily::cfamily_reader_options_t options;
+            common_reader_options_t options;
             options.arrow = ptr_member;
             return options;
         }
@@ -43,8 +43,8 @@ namespace X_ROOT_NS::modules::lang_c {
         typedef lang_service_extension_t __super_t;
 
     public:
-        c_lang_service_t(lang_service_base_t * cs_service, lang_id_t lang_id)
-            : __super_t(cs_service), __range(lang_id), __branches(lang_id) { }
+        c_lang_service_t(lang_service_base_t * base_service, lang_id_t lang_id)
+            : __super_t(base_service), __range(lang_id), __branches(lang_id) { }
 
         // lang_token_read_service_t
         virtual token_reader_t * create_token_reader(token_reader_context_t & context) override;
@@ -60,8 +60,6 @@ namespace X_ROOT_NS::modules::lang_c {
         virtual const string_t get_branch_string(analyze_node_value_t value) override;
 
         // lang_statement_analyze_service_t
-        virtual const string_t get_analyze_pattern(global_context_t & context) override;
-
         virtual analyze_node_value_t get_node_value(global_context_t & context,
                         const string_t & name, analyze_node_type_t node_type) override;
 
@@ -70,10 +68,16 @@ namespace X_ROOT_NS::modules::lang_c {
                                                     lang_ast_build_args_t & args) override;
 
         // The service of c over the services of the languages before it, and its patterns in the patterns of the file.
+        // The semantic of the mark -> of the public rule $accessor.
+        virtual bool expand_accessor(ast_context_t & context, token_t * token, common_expression_sink_t & sink) override;
+
         virtual lang_service_base_t * create_merged_service(global_context_t & context, lang_service_base_t * base,
                                                                             lang_id_t lang_id) override;
 
         virtual void merge_analyze_pattern(global_context_t & context, string_t & pattern) override;
+
+        // The patterns of the language as the language of a block: its rules and its root.
+        virtual bool merge_block_analyze_pattern(global_context_t & context, string_t & pattern) override;
 
         X_TO_STRING_IMPL(_T("c_lang_service_t"))
 

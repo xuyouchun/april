@@ -5,12 +5,12 @@ namespace X_ROOT_NS::modules::lang_extensions {
     using namespace core;
     using namespace compile;
 
-    typedef lang_cfamily::cfamily_token_value_t __cs_token_t;
+    typedef common_token_value_t __cs_token_t;
 
     ////////// ////////// ////////// ////////// //////////
 
-    extensions_lang_service_t::extensions_lang_service_t(lang_service_base_t * cs_service, lang_id_t lang_id)
-        : __super_t(cs_service), __range(lang_id), __branches(lang_id)
+    extensions_lang_service_t::extensions_lang_service_t(lang_service_base_t * base_service, lang_id_t lang_id)
+        : __super_t(base_service), __range(lang_id), __branches(lang_id)
         , __keywords((token_value_t)__cs_token_t::name)
     {
         __keywords.add(_title(extensions_token_t::k_extension), __range.value(extensions_token_t::k_extension));
@@ -41,6 +41,13 @@ namespace X_ROOT_NS::modules::lang_extensions {
         merge_extensions_analyze_pattern(pattern);
     }
 
+    // The patterns of the language as the language of a block (<%extensions ... %>): the segment keeps its root.
+    bool extensions_lang_service_t::merge_block_analyze_pattern(global_context_t & context, string_t & pattern)
+    {
+        merge_extensions_analyze_pattern(pattern, true);
+        return true;
+    }
+
     // The keyword is not an operator, it is seen.
     static const token_property_t __keyword_property = { false, false, false };
 
@@ -69,12 +76,6 @@ namespace X_ROOT_NS::modules::lang_extensions {
             return _title((extensions_branch_t)__branches.code(value));
 
         return __super_t::get_branch_string(value);
-    }
-
-    // Returns analyze pattern.
-    const string_t extensions_lang_service_t::get_analyze_pattern(global_context_t & context)
-    {
-        return get_extensions_analyze_pattern();
     }
 
     // Gets node value.

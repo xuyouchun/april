@@ -2,7 +2,8 @@
 #define __LANG_DYNAMIC_H__
 
 #include <compile.h>
-#include <modules/lang_cs.h>
+#include <modules/common_token.h>
+#include <modules/common_token_property.h>
 
 // The language `dynamic` (dyn): the type `dynamic` of C# (`using language dynamic;`, or `using language modern;`, the package that has the languages for the forms
 // that the newer C# has):

@@ -1,7 +1,7 @@
 
-#include "chars.h"
+#include "common_token_chars.h"
 
-namespace X_ROOT_NS::modules::lang_cfamily {
+namespace X_ROOT_NS::modules::compile {
 
     using namespace core;
     using namespace compile;
@@ -24,4 +24,4 @@ namespace X_ROOT_NS::modules::lang_cfamily {
 
     ////////// ////////// ////////// ////////// //////////
 
-}   // X_ROOT_NS::modules::lang_cfamily
+}   // X_ROOT_NS::modules::compile

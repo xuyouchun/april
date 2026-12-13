@@ -2,7 +2,8 @@
 #define __LANG_EXTENSIONS_H__
 
 #include <compile.h>
-#include <modules/lang_cs.h>
+#include <modules/common_token.h>
+#include <modules/common_token_property.h>
 
 // The language `extensions` (ext): the extension blocks of C# 14, written as a member of a static class (`using language extensions;`, or `using language modern;`,
 // the package that has the languages for the forms that the newer C# has):

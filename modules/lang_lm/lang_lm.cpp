@@ -13,7 +13,7 @@ namespace X_ROOT_NS::modules::lang_lm {
     lm_lang_t::lm_lang_t(const lang_create_args_t & args)
         : lang_base_t(args.lang_id, _T("loom"), __default_name__)
     {
-        set_service(new_obj<lm_lang_service_t>(new_cfamily_service(args), args.lang_id));
+        set_service(new_obj<lm_lang_service_t>(new_common_service(), args.lang_id));
     }
 
     const char_t * const lm_lang_t::__default_name__ = _T("lm");

@@ -1,5 +1,5 @@
 #include "ext_tree.h"
-#include <modules/lang_cs/ast_maker.h>
+#include <modules/common_ast_maker.h>
 #include <algorithm>
 #include <functional>
 
@@ -17,17 +17,16 @@ namespace X_ROOT_NS::modules::lang_extensions {
     using namespace core;
     using namespace compile;
 
-    typedef lang_cs::cs_token_value_t   __t;
-    typedef lang_cs::cs_branch_type_t   __b;
+    typedef common_token_value_t   __t;
     typedef common_log_code_t           __c_t;
 
     ////////// ////////// ////////// ////////// //////////
 
     namespace
     {
-        class __extension_builder_t : public x_ast_builder_base_t<lang_cs::cs_members_node_t, __extension_builder_t>
+        class __extension_builder_t : public x_ast_builder_base_t<common_members_node_t, __extension_builder_t>
         {
-            typedef x_ast_builder_base_t<lang_cs::cs_members_node_t, __extension_builder_t> __super_t;
+            typedef x_ast_builder_base_t<common_members_node_t, __extension_builder_t> __super_t;
 
         public:
             using __super_t::__super_t;
@@ -42,34 +41,34 @@ namespace X_ROOT_NS::modules::lang_extensions {
             {
                 switch (node->value())
                 {
-                    case (element_value_t)__b::generic_params:
+                    case (element_value_t)xbranch_value_t::generic_params:
                         __generic_params = (generic_params_ast_node_t *)node;
                         break;
 
-                    case (element_value_t)__b::param:
+                    case (element_value_t)xbranch_value_t::param:
                         __receiver = (param_ast_node_t *)node;
                         break;
 
-                    case (element_value_t)__b::generic_constraints:
+                    case (element_value_t)xbranch_value_t::generic_constraints:
                         __constraints = (generic_constraints_ast_node_t *)node;
                         break;
 
-                    case (element_value_t)__b::method:
-                    case (element_value_t)__b::property:
+                    case (element_value_t)common_branch_value_t::method:
+                    case (element_value_t)common_branch_value_t::property:
                         __members.push_back(node);
                         break;
 
-                    case (element_value_t)__b::field:
-                    case (element_value_t)__b::_fields:
+                    case (element_value_t)common_branch_value_t::field:
+                    case (element_value_t)xbranch_value_t::_fields:
                         __unsupported(node, _T("a field"), _T("an extension block has methods and properties"));
                         break;
 
-                    case (element_value_t)__b::event:
+                    case (element_value_t)common_branch_value_t::event:
                         __unsupported(node, _T("an event"), _T("an extension block has methods and properties"));
                         break;
 
-                    case (element_value_t)__b::type:
-                    case (element_value_t)__b::type_def:
+                    case (element_value_t)common_branch_value_t::type:
+                    case (element_value_t)xbranch_value_t::type_def:
                         __unsupported(node, _T("a type"), _T("an extension block has methods and properties"));
                         break;
 
@@ -83,7 +82,7 @@ namespace X_ROOT_NS::modules::lang_extensions {
                 if (__receiver == nullptr || __keyword == nullptr)
                     return;
 
-                lang_cs::cs_node_maker_t maker(this->__context);
+                common_node_maker_t maker(this->__context);
                 __m = &maker;
                 __unit = &__keyword->code_unit;
                 this->__node->code_unit = __unit;
@@ -91,7 +90,7 @@ namespace X_ROOT_NS::modules::lang_extensions {
                 for (ast_node_t * member : __members)
                 {
                     ast_node_t * result = nullptr;
-                    if (member->value() == (element_value_t)__b::method)
+                    if (member->value() == (element_value_t)common_branch_value_t::method)
                         result = __lower_method((method_ast_node_t *)member);
                     else
                         result = __lower_property((property_ast_node_t *)member);
@@ -104,7 +103,7 @@ namespace X_ROOT_NS::modules::lang_extensions {
             }
 
         private:
-            lang_cs::cs_node_maker_t *      __m = nullptr;
+            common_node_maker_t *      __m = nullptr;
             const code_unit_t *             __unit = nullptr;
 
             token_t *                       __keyword = nullptr;

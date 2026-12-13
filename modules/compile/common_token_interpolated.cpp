@@ -1,16 +1,16 @@
 #include <compile.h>
 #include <algorithm.h>
-#include <lang_cfamily.h>
-#include "chars.h"
+#include <modules/common_token.h>
+#include "common_token_chars.h"
 
-namespace X_ROOT_NS::modules::lang_cfamily {
+namespace X_ROOT_NS::modules::compile {
 
     using namespace core;
     using namespace compile;
 
     typedef token_error_code_t e_t;
 
-    #define __Wt(value)  ((core::token_value_t)cfamily_token_value_t::value)
+    #define __Wt(value)  ((core::token_value_t)common_token_value_t::value)
     #define __Wt_of(value)  ((core::token_value_t)(value))
 
     ////////// ////////// ////////// ////////// //////////
@@ -60,7 +60,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
 
     // Reads a here document: `<<END`, then the lines of the text, then a line that has END (the text is without the line end before it). The
     // indentation of the line of END is taken off of the lines, as it is in a raw string. There are no escapes and no holes. The token ends after END.
-    token_data_t * cfamily_token_enumerator_t::__read_here_document()
+    token_data_t * common_token_enumerator_t::__read_here_document()
     {
         const char_t * q = __p;
         _A(*q == _T('<'));
@@ -163,13 +163,13 @@ namespace X_ROOT_NS::modules::lang_cfamily {
     }
 
     // A token of a form that the language literals gives: the error that tells it, when the file does not have the language.
-    token_t * cfamily_token_enumerator_t::__literal_form(token_t * token)
+    token_t * common_token_enumerator_t::__literal_form(token_t * token)
     {
         if (token == nullptr)
             return token;
 
         // The reader that has the forms, or the file that has the language: the form is read.
-        if (options.forms != cfamily_forms_t::by_file || __file == nullptr || __file->has_literal_forms())
+        if (options.forms != common_forms_t::by_file || __file == nullptr || __file->has_literal_forms())
         {
             __form_read = true;
             return token;
@@ -191,10 +191,10 @@ namespace X_ROOT_NS::modules::lang_cfamily {
 
     // Reads a string that has holes, or a raw string. The characters before the first quote were read (p0 is the beginning);
     // __p is at the first quote: `dollars` is the number of $, `verbatim` is @ (not a raw string), the quotes are counted here.
-    token_t * cfamily_token_enumerator_t::__read_interpolated(const char_t * p0, int dollars, bool verbatim)
+    token_t * common_token_enumerator_t::__read_interpolated(const char_t * p0, int dollars, bool verbatim)
     {
         // The tag of the string (json"""..."""), for this string only.
-        const cfamily_tag_t * tag = __tag;
+        const common_tag_t * tag = __tag;
         __tag = nullptr;
 
         // The quotes that open the string.
@@ -754,17 +754,17 @@ namespace X_ROOT_NS::modules::lang_cfamily {
 
         // The tokens of the expression of a hole.
         auto expression_tokens = [&](const __part_t & part) {
-            cfamily_token_enumerator_t * reader = __context.compile_context.new_obj<cfamily_token_enumerator_t>(
+            common_token_enumerator_t * reader = __context.compile_context.new_obj<common_token_enumerator_t>(
                 __context, __lang, part.begin, (size_t)(part.end - part.begin), __file
             );
             reader->options = options;
-            reader->options.forms = cfamily_forms_t::by_file;      // The code of a hole has the forms of the file.
+            reader->options.forms = common_forms_t::by_file;      // The code of a hole has the forms of the file.
 
             while (token_t * token = reader->next())
                 tokens.push_back(token);
         };
 
-        auto punctuation = [&](cfamily_token_value_t value, const char_t * text) {
+        auto punctuation = [&](common_token_value_t value, const char_t * text) {
             tokens.push_back(__new_token_with_text(__Wt_of(value), p0, length, text));
         };
 
@@ -779,7 +779,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
                     continue;
 
                 tokens.push_back(__new_token_with_text(__Wt(name), p0, length, __new_string(string_t(begin, q - begin))));
-                punctuation(cfamily_token_value_t::member_point, _T("."));
+                punctuation(common_token_value_t::member_point, _T("."));
 
                 if (*q == _T('\0'))
                     break;
@@ -788,7 +788,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
             }
 
             tokens.push_back(__new_token_with_text(__Wt(name), p0, length, _T("Of")));
-            punctuation(cfamily_token_value_t::left_bracket, _T("("));
+            punctuation(common_token_value_t::left_bracket, _T("("));
             tokens.push_back(__new_token(__Wt(cvalue), p0, length, __new_token_data(checked)));
 
             for (const __part_t & part : parts)
@@ -796,13 +796,13 @@ namespace X_ROOT_NS::modules::lang_cfamily {
                 if (!part.hole)
                     continue;
 
-                punctuation(cfamily_token_value_t::comma, _T(","));
-                punctuation(cfamily_token_value_t::left_bracket, _T("("));
+                punctuation(common_token_value_t::comma, _T(","));
+                punctuation(common_token_value_t::left_bracket, _T("("));
                 expression_tokens(part);
-                punctuation(cfamily_token_value_t::right_bracket, _T(")"));
+                punctuation(common_token_value_t::right_bracket, _T(")"));
             }
 
-            punctuation(cfamily_token_value_t::right_bracket, _T(")"));
+            punctuation(common_token_value_t::right_bracket, _T(")"));
 
             for (size_t k = 1; k < tokens.size(); k++)
                 __pending.push_back(tokens[k]);
@@ -851,7 +851,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
                 tokens.push_back(__new_token(__Wt(__unknown__), p0, length, data));
             };
 
-            punctuation(cfamily_token_value_t::left_bracket, _T("("));
+            punctuation(common_token_value_t::left_bracket, _T("("));
 
             // The first operand is a string: the + that follow are those of String.
             bool first = true;
@@ -882,34 +882,34 @@ namespace X_ROOT_NS::modules::lang_cfamily {
 
                 if (part.alignment.empty() && part.format.empty())
                 {
-                    punctuation(cfamily_token_value_t::left_bracket, _T("("));
+                    punctuation(common_token_value_t::left_bracket, _T("("));
                     expression_tokens(part);
-                    punctuation(cfamily_token_value_t::right_bracket, _T(")"));
+                    punctuation(common_token_value_t::right_bracket, _T(")"));
                     continue;
                 }
 
                 // StringHelper.Part((x), "format", alignment)
                 tokens.push_back(__new_token_with_text(__Wt(name), p0, length, _T("System")));
-                punctuation(cfamily_token_value_t::member_point, _T("."));
+                punctuation(common_token_value_t::member_point, _T("."));
                 tokens.push_back(__new_token_with_text(__Wt(name), p0, length, _T("Utilities")));
-                punctuation(cfamily_token_value_t::member_point, _T("."));
+                punctuation(common_token_value_t::member_point, _T("."));
                 tokens.push_back(__new_token_with_text(__Wt(name), p0, length, _T("StringHelper")));
-                punctuation(cfamily_token_value_t::member_point, _T("."));
+                punctuation(common_token_value_t::member_point, _T("."));
                 tokens.push_back(__new_token_with_text(__Wt(name), p0, length, _T("Part")));
-                punctuation(cfamily_token_value_t::left_bracket, _T("("));
-                punctuation(cfamily_token_value_t::left_bracket, _T("("));
+                punctuation(common_token_value_t::left_bracket, _T("("));
+                punctuation(common_token_value_t::left_bracket, _T("("));
                 expression_tokens(part);
-                punctuation(cfamily_token_value_t::right_bracket, _T(")"));
-                punctuation(cfamily_token_value_t::comma, _T(","));
+                punctuation(common_token_value_t::right_bracket, _T(")"));
+                punctuation(common_token_value_t::comma, _T(","));
 
                 string_token(part.format);
 
-                punctuation(cfamily_token_value_t::comma, _T(","));
+                punctuation(common_token_value_t::comma, _T(","));
                 tokens.push_back(__new_token(__Wt(cvalue), p0, length, __new_token_data(tvalue_t((int32_t)alignments[k]))));
-                punctuation(cfamily_token_value_t::right_bracket, _T(")"));
+                punctuation(common_token_value_t::right_bracket, _T(")"));
             }
 
-            punctuation(cfamily_token_value_t::right_bracket, _T(")"));
+            punctuation(common_token_value_t::right_bracket, _T(")"));
 
             for (size_t k = 1; k < tokens.size(); k++)
                 __pending.push_back(tokens[k]);
@@ -932,11 +932,11 @@ namespace X_ROOT_NS::modules::lang_cfamily {
 
             tokens.push_back(__new_token_with_text(__Wt(comma), p0, length, _T(",")));
 
-            cfamily_token_enumerator_t * reader = __context.compile_context.new_obj<cfamily_token_enumerator_t>(
+            common_token_enumerator_t * reader = __context.compile_context.new_obj<common_token_enumerator_t>(
                 __context, __lang, part.begin, (size_t)(part.end - part.begin), __file
             );
             reader->options = options;
-            reader->options.forms = cfamily_forms_t::by_file;      // The code of a hole has the forms of the file.
+            reader->options.forms = common_forms_t::by_file;      // The code of a hole has the forms of the file.
 
             while (token_t * token = reader->next())
                 tokens.push_back(token);
@@ -951,4 +951,4 @@ namespace X_ROOT_NS::modules::lang_cfamily {
         return tokens[0];
     }
 
-}   // X_ROOT_NS::modules::lang_cfamily
+}   // X_ROOT_NS::modules::compile

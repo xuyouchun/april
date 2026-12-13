@@ -1,7 +1,7 @@
 
 #include <modules/lang_cs/services.h>
-#include <modules/lang_cs/utils.h>
-#include "expressions.h"
+#include <modules/lang_cs.h>
+#include "cs_expressions.h"
 
 namespace X_ROOT_NS::modules::lang_cs {
 

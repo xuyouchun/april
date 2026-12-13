@@ -1,6 +1,6 @@
 #include "pat_tree.h"
-#include <modules/lang_cs/ast_maker.h>
-#include <modules/lang_cs/pattern.h>
+#include <modules/common_ast_maker.h>
+#include <modules/common_ast.h>
 #include <atomic>
 #include <deque>
 #include <functional>
@@ -11,8 +11,7 @@ namespace X_ROOT_NS::modules::lang_patterns {
     using namespace compile;
 
     typedef compile::compile_error_code_t   __e_t;
-    typedef lang_cs::cs_token_value_t       __cs_token_t;
-    typedef lang_cs::cs_branch_type_t       __cs_branch_t;
+    typedef common_token_value_t       __cs_token_t;
 
     ////////// ////////// ////////// ////////// //////////
 
@@ -301,7 +300,7 @@ namespace X_ROOT_NS::modules::lang_patterns {
         //-------- ---------- ---------- ---------- ----------
 
         // The pattern that follows `is`. The operator `is` of cs asks it for the expressions that test it (lower).
-        class __pattern_expression_t : public lang_cs::cs_pattern_expression_t
+        class __pattern_expression_t : public common_pattern_expression_t
         {
         public:
             __pattern_expression_t(name_t hidden) : __hidden(hidden) { }
@@ -755,9 +754,9 @@ namespace X_ROOT_NS::modules::lang_patterns {
 
         // The ast node of a pattern: an expression that has the expression of the pattern (the nodes of the types and of the constants
         // that it has are its children: they are walked).
-        class __pattern_node_t : public lang_cs::cs_single_node_t
+        class __pattern_node_t : public common_single_node_t
         {
-            typedef lang_cs::cs_single_node_t __super_t;
+            typedef common_single_node_t __super_t;
 
         public:
             using __super_t::__super_t;
@@ -809,7 +808,7 @@ namespace X_ROOT_NS::modules::lang_patterns {
             // Starts a pattern: the node that has it (the nodes of the types and of the constants are its children).
             __pattern_expression_t * begin(__pattern_node_t * target)
             {
-                lang_cs::cs_node_maker_t maker(__context);
+                common_node_maker_t maker(__context);
                 int number = ++__hidden_counter;
 
                 __target = target;
@@ -846,7 +845,7 @@ namespace X_ROOT_NS::modules::lang_patterns {
             }
 
             // Whether the item at the position is a node of the branch of cs.
-            bool __is_node(__cs_branch_t branch) const
+            template<typename branch_t> bool __is_node(branch_t branch) const
             {
                 return __pos < __items.size() && __items[__pos].node != nullptr
                     && __items[__pos].node->value() == (ast_value_t)branch;
@@ -967,9 +966,9 @@ namespace X_ROOT_NS::modules::lang_patterns {
                 if (__is(__cs_token_t::left_square))
                     return __parse_list();
 
-                if (__is_node(__cs_branch_t::type_name_exp) || __is_node(__cs_branch_t::declaration_exp))
+                if (__is_node(xbranch_value_t::type_name_exp) || __is_node(xbranch_value_t::declaration_exp))
                 {
-                    bool declaration = __is_node(__cs_branch_t::declaration_exp);
+                    bool declaration = __is_node(xbranch_value_t::declaration_exp);
                     ast_node_t * node = __items[__pos++].node;
 
                     expression_t * exp = _M(expression_ast_t *, node)->to_eobject();
@@ -1035,7 +1034,7 @@ namespace X_ROOT_NS::modules::lang_patterns {
                 if (!p->slice)
                     p->prefix = p->items.size();
 
-                lang_cs::cs_node_maker_t maker(__context);
+                common_node_maker_t maker(__context);
                 p->length_name = maker.to_name(_T("Length"));
                 p->count_name = maker.to_name(_T("Count"));
                 p->system_name = maker.to_name(_T("System"));
@@ -1066,7 +1065,7 @@ namespace X_ROOT_NS::modules::lang_patterns {
                 if (type != nullptr && __is(__cs_token_t::name))
                     p->variable = __name_of(__items[__pos++].token);
 
-                lang_cs::cs_node_maker_t maker(__context);
+                common_node_maker_t maker(__context);
                 int number = ++__hidden_counter;
 
                 for (size_t k = 0; k < p->items.size(); k++)
@@ -1130,14 +1129,14 @@ namespace X_ROOT_NS::modules::lang_patterns {
             // The name of a token.
             name_t __name_of(token_t * token)
             {
-                lang_cs::cs_node_maker_t maker(__context);
+                common_node_maker_t maker(__context);
                 return maker.name_of(token);
             }
 
             // The constant true (the test of `_`).
             expression_t * __true()
             {
-                lang_cs::cs_node_maker_t maker(__context);
+                common_node_maker_t maker(__context);
 
                 auto * cvalue = maker.new_node<cvalue_ast_node_t>();
                 cvalue->set_value(cvalue_t(true));
@@ -1154,7 +1153,7 @@ namespace X_ROOT_NS::modules::lang_patterns {
             // The type System.Object (what tells that a value is not null: `{ }`).
             expression_t * __object_type()
             {
-                lang_cs::cs_node_maker_t maker(__context);
+                common_node_maker_t maker(__context);
 
                 auto * general = maker.new_node<general_type_name_ast_node_t>();
                 for (const char_t * text : { _T("System"), _T("Object") })
@@ -1187,13 +1186,13 @@ namespace X_ROOT_NS::modules::lang_patterns {
                 if (__is(__cs_token_t::minus) || __is(__cs_token_t::sub))
                     sign = __items[__pos++].token;
 
-                if (!__is_node(__cs_branch_t::cvalue))
+                if (!__is_node(common_branch_value_t::cvalue))
                     __fail(_T("a constant is expected"));
 
                 ast_node_t * node = __items[__pos++].node;
 
                 // The constant is an expression of its own (a sign and a value).
-                lang_cs::cs_node_maker_t maker(__context);
+                common_node_maker_t maker(__context);
                 auto * exp = maker.new_node<expression_ast_node_t>();
 
                 if (sign != nullptr)
@@ -1279,7 +1278,7 @@ namespace X_ROOT_NS::modules::lang_patterns {
 
             virtual void completed(__completed_args_t & args) override
             {
-                lang_cs::cs_node_maker_t maker(__context);
+                common_node_maker_t maker(__context);
                 __switch_context_t ctx(__context.get_memory());
                 __node->code_unit = args.code_unit;
 
@@ -1310,11 +1309,11 @@ namespace X_ROOT_NS::modules::lang_patterns {
                         ast_node_t * node = reader.__take_node();
                         switch (node->value())
                         {
-                            case (ast_value_t)__cs_branch_t::cvalue:
+                            case (ast_value_t)common_branch_value_t::cvalue:
                                 subject->append_cvalue(node);
                                 break;
 
-                            case (ast_value_t)__cs_branch_t::name_unit:
+                            case (ast_value_t)xbranch_value_t::name_unit:
                                 subject->append_name_unit((name_unit_ast_node_t *)node);
                                 break;
 
@@ -1447,7 +1446,7 @@ namespace X_ROOT_NS::modules::lang_patterns {
             std::vector<__item_t> __items;
 
             // throw new System.InvalidOperationException("..."): the value is none of the patterns.
-            ast_node_t * __no_match(lang_cs::cs_node_maker_t & maker, ast_node_t * position)
+            ast_node_t * __no_match(common_node_maker_t & maker, ast_node_t * position)
             {
                 auto * general = maker.new_node<general_type_name_ast_node_t>();
                 for (const char_t * text : { _T("System"), _T("InvalidOperationException") })

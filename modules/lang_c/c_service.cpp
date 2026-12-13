@@ -43,12 +43,6 @@ namespace X_ROOT_NS::modules::lang_c {
         return __super_t::get_branch_string(value);
     }
 
-    // Returns analyze pattern.
-    const string_t c_lang_service_t::get_analyze_pattern(global_context_t & context)
-    {
-        return get_c_analyze_pattern();
-    }
-
     // Gets node value.
     analyze_node_value_t c_lang_service_t::get_node_value(global_context_t & context,
                                         const string_t & full_name, analyze_node_type_t node_type)
@@ -77,11 +71,21 @@ namespace X_ROOT_NS::modules::lang_c {
         if (__branches.contains(args.node_value))
             return build_c_ast(context, args);
 
-        // A simple expression has the token -> .
-        if (args.node_value == (analyze_node_value_t)lang_cs::cs_branch_type_t::_single_expression)
-            return build_c_single_expression(context, args);
-
         return __super_t::build_ast(context, args);
+    }
+
+    // The semantic of the mark -> of the public rule $accessor: p->x is p.Value.x.
+    bool c_lang_service_t::expand_accessor(ast_context_t & context, token_t * token, common_expression_sink_t & sink)
+    {
+        if (token->value != __range.value(c_ptr_member_token_code))
+            return __super_t::expand_accessor(context, token, sink);
+
+        typedef common_token_value_t __cs_token_t;
+        sink.append_token((token_value_t)__cs_token_t::member_point, token);
+        sink.append_name(_T("Value"), (token_value_t)__cs_token_t::name, token);
+        sink.append_token((token_value_t)__cs_token_t::member_point, token);
+
+        return true;
     }
 
     // Makes the service of c over the services of the languages before it in a file.
@@ -96,6 +100,13 @@ namespace X_ROOT_NS::modules::lang_c {
     void c_lang_service_t::merge_analyze_pattern(global_context_t & context, string_t & pattern)
     {
         merge_c_analyze_pattern(pattern);
+    }
+
+    // The patterns of the language as the language of a block (<%c ... %>): the segment keeps its root.
+    bool c_lang_service_t::merge_block_analyze_pattern(global_context_t & context, string_t & pattern)
+    {
+        merge_c_analyze_pattern(pattern, true);
+        return true;
     }
 
     ////////// ////////// ////////// ////////// //////////

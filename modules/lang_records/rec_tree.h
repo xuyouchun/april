@@ -13,12 +13,9 @@ namespace X_ROOT_NS::modules::lang_records {
 
     ////////// ////////// ////////// ////////// //////////
 
-    // Returns the patterns of the language: those of cs, with the patterns of the language (the code of an embedded block).
-    const string_t get_records_analyze_pattern();
-
     // Adds the patterns of the language to the patterns of a file that has more languages: the rules as a segment of its own (not its root: the root is the one
     // of the file). The record is an alternative of the public rules $namespace_item, $declaration and $member (the text.src has them).
-    void merge_records_analyze_pattern(string_t & pattern);
+    void merge_records_analyze_pattern(string_t & pattern, bool block = false);
 
     // The name that the segment of the language has in a file (the rules of the segment are private to it: owner::name).
     extern const char_t * const records_owner_name;

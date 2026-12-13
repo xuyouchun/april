@@ -1,6 +1,6 @@
 
 #include "lm_tree.h"
-#include <modules/lang_cs/ast_maker.h>
+#include <modules/common_ast_maker.h>
 
 namespace X_ROOT_NS::modules::lang_lm {
 
@@ -8,8 +8,8 @@ namespace X_ROOT_NS::modules::lang_lm {
     using namespace compile;
 
     typedef compile::compile_error_code_t __e_t;
-    typedef lang_cs::cs_token_value_t     __cs_token_t;
-    typedef lang_cs::cs_single_node_t     __single_t;
+    typedef common_token_value_t     __cs_token_t;
+    typedef common_single_node_t     __single_t;
 
     ////////// ////////// ////////// ////////// //////////
 
@@ -89,11 +89,11 @@ namespace X_ROOT_NS::modules::lang_lm {
         // Makes the nodes of the language of the code (cs) for a construct of Loom: the calls of the methods of
         // System.Threading.Loom.Par and of the queries (LoomQuery<T>). The nodes take the position of the first node of
         // the construct.
-        class __translator_t : public lang_cs::cs_node_maker_t
+        class __translator_t : public common_node_maker_t
         {
         public:
             __translator_t(ast_context_t & context, lang_id_t lang_id)
-                : cs_node_maker_t(context), __range(lang_id), __branches(lang_id)
+                : common_node_maker_t(context), __range(lang_id), __branches(lang_id)
             { }
 
             // Fills the node with the calls of the methods for the construct.
@@ -158,7 +158,7 @@ namespace X_ROOT_NS::modules::lang_lm {
             static bool __is_block(ast_node_t * node)
             {
                 return node != nullptr
-                    && node->value() == (ast_value_t)lang_cs::cs_branch_type_t::method_body;
+                    && node->value() == (ast_value_t)xbranch_value_t::method_body;
             }
 
             // Par.method(arguments): the call takes the place of the code.
@@ -425,11 +425,11 @@ namespace X_ROOT_NS::modules::lang_lm {
                     return node;
 
                 // A statement of the file: the expression is an expression statement.
-                lang_cs::cs_node_maker_t maker(context);
+                common_node_maker_t maker(context);
 
                 auto * statement = maker.new_node<expression_st_ast_node_t>();
                 statement->set_child(expression_st_ast_node_t::__expression__, maker.expression(node, node));
-                lang_cs::cs_node_maker_t::at(statement, node);
+                common_node_maker_t::at(statement, node);
                 statement->on_commit();
 
                 return statement;

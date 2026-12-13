@@ -1,11 +1,10 @@
 
 #include <modules/lang_cs/services.h>
-#include <modules/lang_cs/utils.h>
 #include <modules/lang_april.h>
 #include <modules/lang_cs/cs_analyze_tree.h>
 #include <modules/lang_cs/ast_builder.h>
-#include "expressions.h"
-#include <modules/lang_cs/pattern.h>
+#include "cs_expressions.h"
+#include <modules/common_ast.h>
 
 namespace X_ROOT_NS::modules::lang_cs {
 
@@ -13,18 +12,6 @@ namespace X_ROOT_NS::modules::lang_cs {
     using namespace compile;
 
     ////////// ////////// ////////// ////////// //////////
-
-    // Returns token property.
-    X_INLINE const __cs_token_property_t * __get_token_property(token_value_t value)
-    {
-        return get_token_property((cs_token_value_t)value);
-    }
-
-    // Returns a string description of a token.
-    X_INLINE const string_t __get_token_string(token_value_t value)
-    {
-        return get_token_string((cs_token_value_t)value);
-    }
 
     // Returns node value.
     X_INLINE analyze_node_value_t __get_node_value(
@@ -35,23 +22,15 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     ////////// ////////// ////////// ////////// //////////
 
-    // Returns token reader.
-    token_reader_t * cs_lang_service_t::create_token_reader(token_reader_context_t & context)
-    {
-        return context.new_obj<cs_token_reader_t>(context, __lang);
-    }
+    // The log codes of cs.
+    X_ENUM_INFO(cs_log_code_t)
 
-    // Token property service
-    const token_property_t * cs_lang_service_t::get_token_property(token_value_t value)
-    {
-        return __get_token_property(value);
-    }
+        // Unexpected.
+        X_D(unexpected,     _T("unexpected \"%1%\""))
 
-    // Returns string description of a token.
-    const string_t cs_lang_service_t::get_token_string(token_value_t value)
-    {
-        return __get_token_string(value);
-    }
+    X_ENUM_INFO_END
+
+    ////////// ////////// ////////// ////////// //////////
 
     // Returns string description of branch.
     const string_t cs_lang_service_t::get_branch_string(analyze_node_value_t value)
@@ -71,36 +50,23 @@ namespace X_ROOT_NS::modules::lang_cs {
         }
     }
 
-    // Operator property service
-    const operator_property_t * cs_lang_service_t::get_operator_property(token_value_t value)
-    {
-        return __get_token_property(value);
-    }
-
-    // Expression build service
-    const expression_box_property_t * cs_lang_service_t::get_expression_box_property(
-                                                                    token_value_t value)
-    {
-        return __get_token_property(value);
-    }
-
     // Builds expression.
     expression_t * cs_lang_service_t::build_expression(lang_expression_build_context_t & ctx,
                                                    const lang_expression_build_args_t & args)
     {
-        switch ((cs_token_value_t)args.token->value)
+        switch ((common_token_value_t)args.token->value)
         {
-            case cs_token_value_t::k_this:
+            case common_token_value_t::k_this:
                 return ctx.create_system_expression<this_expression_t>();
 
-            case cs_token_value_t::k_base:
+            case common_token_value_t::k_base:
                 return ctx.create_system_expression<base_expression_t>();
 
             // x is T, x is T name. A pattern of a language that adds them (x is not null, x is > 5) makes the test itself.
-            case cs_token_value_t::k_is: {
+            case common_token_value_t::k_is: {
                 expression_t * object = args.expressions[0], * pattern = args.expressions[1];
 
-                if (auto * pattern_exp = dynamic_cast<cs_pattern_expression_t *>(pattern))
+                if (auto * pattern_exp = dynamic_cast<common_pattern_expression_t *>(pattern))
                     return pattern_exp->lower(ctx, object, args.token);
 
                 expression_t * exp = ctx.create_system_expression<binary_expression_t>(
@@ -111,7 +77,7 @@ namespace X_ROOT_NS::modules::lang_cs {
                 return exp;
             }
 
-            case cs_token_value_t::question_mark:  {
+            case common_token_value_t::question_mark:  {
 
                 _A(args.expressions[1]->this_family() == expression_family_t::binary);
                 binary_expression_t * colon_exp = (binary_expression_t *)(args.expressions[1]);
@@ -121,7 +87,7 @@ namespace X_ROOT_NS::modules::lang_cs {
                 );
             }
 
-            case cs_token_value_t::comma: {
+            case common_token_value_t::comma: {
                 // (a, b, c) is a tuple. A tuple that is in parentheses is an item of the
                 // next one: ((a, b), c).
                 tuple_expression_t * tuple = as<tuple_expression_t *>(args.expressions[0]);
@@ -355,7 +321,7 @@ namespace X_ROOT_NS::modules::lang_cs {
 
         // Tokens.
         {
-            typedef cs_token_value_t t;
+            typedef common_token_value_t t;
             static t prefer_tokens[] = { t::semicolon, t::comma };
 
             for (t token : prefer_tokens)
@@ -369,7 +335,7 @@ namespace X_ROOT_NS::modules::lang_cs {
                         token_value, cu
                     );
 
-                    return detect_missing_element_result(token, get_token_string(token_value));
+                    return detect_missing_element_result(token, get_common_token_string((common_token_value_t)token_value));
                 }
             }
         }
@@ -519,5 +485,17 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     ////////// ////////// ////////// ////////// //////////
 
+    ////////// ////////// ////////// ////////// //////////
+
 }   // namespace X_ROOT_NS::modules::lang_cs
 
+namespace X_ROOT_NS::modules::lang_cs {
+
+    // The service of cs for the languages that are made over it (the languages of April): the one of a language of its own, in its memory.
+    lang_service_base_t * create_cs_service(memory_t * memory, const lang_create_args_t & args)
+    {
+        auto * lang = memory_t::new_obj<cs_lang_t>(memory, args);
+        return lang->get_base_service();
+    }
+
+}   // namespace X_ROOT_NS::modules::lang_cs

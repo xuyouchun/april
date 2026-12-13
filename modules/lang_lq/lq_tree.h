@@ -14,12 +14,9 @@ namespace X_ROOT_NS::modules::lang_lq {
 
     ////////// ////////// ////////// ////////// //////////
 
-    // Returns the patterns of the language: those of cs, with the patterns of lq.
-    const string_t get_lq_analyze_pattern();
-
     // Adds the patterns of lq to the patterns of a file that has more languages: the rules of lq as a segment of its own (not its root: the root is the
     // one of the file), and the query is an element of an expression (`$+primary`).
-    void merge_lq_analyze_pattern(string_t & pattern);
+    void merge_lq_analyze_pattern(string_t & pattern, bool block = false);
 
     // The name that the segment of lq has in a file (the rules of the segment are private to it: owner::name).
     extern const char_t * const lq_owner_name;

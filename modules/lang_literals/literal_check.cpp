@@ -724,9 +724,9 @@ namespace X_ROOT_NS::modules::lang_literals {
     }
 
     // The tags that the reader of the forms knows.
-    const lang_cfamily::cfamily_tags_t & literal_tags()
+    const common_tags_t & literal_tags()
     {
-        static const lang_cfamily::cfamily_tags_t tags = {
+        static const common_tags_t tags = {
             { _T("json"), _T("System.Text.Json.JsonLiteral"), check_json },
             { _T("xml"),  _T("System.Text.Xml.Linq.XmlLiteral"), check_xml },
         };

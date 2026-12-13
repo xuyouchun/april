@@ -2,7 +2,8 @@
 #define __LITERAL_CHECK_H__
 
 #include <lang_literals.h>
-#include <lang_cfamily.h>
+#include <modules/common_token.h>
+#include <modules/common_token_property.h>
 
 namespace X_ROOT_NS::modules::lang_literals {
 
@@ -16,7 +17,7 @@ namespace X_ROOT_NS::modules::lang_literals {
     bool check_xml(const string_t & text, string_t & checked, string_t & error);
 
     // The tags of the literals: the reader of the forms gives them to the reader of the family.
-    const lang_cfamily::cfamily_tags_t & literal_tags();
+    const common_tags_t & literal_tags();
 
     ////////// ////////// ////////// ////////// //////////
 

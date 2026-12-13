@@ -1,20 +1,20 @@
 
 #include <compile.h>
 #include <algorithm.h>
-#include <lang_cfamily.h>
-#include "chars.h"
+#include <modules/common_token.h>
+#include "common_token_chars.h"
 
-namespace X_ROOT_NS::modules::lang_cfamily {
+namespace X_ROOT_NS::modules::compile {
 
     using namespace core;
     using namespace compile;
 
     typedef token_error_code_t e_t;
-    typedef cfamily_token_value_t w_t;
+    typedef common_token_value_t w_t;
 
     ////////// ////////// ////////// ////////// //////////
 
-    #define __Wt(value)  ((core::token_value_t)cfamily_token_value_t::value)
+    #define __Wt(value)  ((core::token_value_t)common_token_value_t::value)
 
     #define __NewObj(value, data)                                           \
         __new_token(value, p0, __p - p0, data) 
@@ -176,7 +176,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
     }
 
     // The suffix after a string ("abc"u8, "0aff"hex): the token has the text of the literal, the character 2, the suffix, the character 2, and the string.
-    token_t * cfamily_token_enumerator_t::__string_suffix(token_t * token)
+    token_t * common_token_enumerator_t::__string_suffix(token_t * token)
     {
         if (token == nullptr || !__forms_on() || token->value != __Wt(cvalue))
             return token;
@@ -229,7 +229,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
     }
 
     // Reads a number, or a decimal (1.5m, 2m, 1e3m): the data is the text, with the character 1 before it.
-    token_data_t * cfamily_token_enumerator_t::__read_number_or_decimal()
+    token_data_t * common_token_enumerator_t::__read_number_or_decimal()
     {
         const char_t * start = __p;
         const char_t * q = start;
@@ -363,7 +363,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
     }
 
     // Starts again at a place: the left side is the token that was read before.
-    void cfamily_token_enumerator_t::restart(const char_t * place, const token_t * left)
+    void common_token_enumerator_t::restart(const char_t * place, const token_t * left)
     {
         __form_read = false;
         __p = place;
@@ -396,7 +396,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
     }
 
     // Returns the token that was made with the one that was read.
-    token_t * cfamily_token_enumerator_t::next_in_chain()
+    token_t * common_token_enumerator_t::next_in_chain()
     {
         if (!__pending.empty())
         {
@@ -418,20 +418,20 @@ namespace X_ROOT_NS::modules::lang_cfamily {
     }
 
     // Returns whether it is the token of what cannot be read.
-    bool cfamily_token_enumerator_t::is_unknown(const token_t * token)
+    bool common_token_enumerator_t::is_unknown(const token_t * token)
     {
         return token->value == __Wt(__default__);
     }
 
     // Reads at a place.
-    void cfamily_token_probe_t::read_at(const char_t * place, const token_t * left, token_candidates_t & candidates)
+    void common_token_probe_t::read_at(const char_t * place, const token_t * left, token_candidates_t & candidates)
     {
         if (place >= __end)
             return;
 
         // The reader of the forms of the language literals: it reads at the places where a form can start, with the last token of the path (the token
         // before it may be one that another language read).
-        bool forms_only = __enumerator->options.forms == cfamily_forms_t::only;
+        bool forms_only = __enumerator->options.forms == common_forms_t::only;
         if (forms_only)
         {
             const char_t * p = place;
@@ -456,7 +456,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
             return;
 
         // A character that the language cannot read: it does not read here (the merged reader makes the token of the error when no one reads it).
-        if (cfamily_token_enumerator_t::is_unknown(token))
+        if (common_token_enumerator_t::is_unknown(token))
             return;
 
         // What the reader of the forms reads is the forms, the other readings are the ones of the languages that have them.
@@ -477,12 +477,12 @@ namespace X_ROOT_NS::modules::lang_cfamily {
     }
 
     // The tag of a raw string at the place: the name of a tag, then the $ of the holes, then three quotes (no space between).
-    const cfamily_tag_t * cfamily_token_enumerator_t::__tag_at(const char_t * p) const
+    const common_tag_t * common_token_enumerator_t::__tag_at(const char_t * p) const
     {
         if (options.tags == nullptr || !__forms_on())
             return nullptr;
 
-        for (const cfamily_tag_t & tag : *options.tags)
+        for (const common_tag_t & tag : *options.tags)
         {
             size_t length = 0;
             while (tag.name[length] != _T('\0') && p[length] == tag.name[length])
@@ -503,7 +503,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
     }
 
     // Reads the raw string that has a tag: p0 is at the name.
-    token_t * cfamily_token_enumerator_t::__read_tagged(const char_t * p0, const cfamily_tag_t * tag)
+    token_t * common_token_enumerator_t::__read_tagged(const char_t * p0, const common_tag_t * tag)
     {
         __p = p0 + std::char_traits<char_t>::length(tag->name);
 
@@ -522,14 +522,14 @@ namespace X_ROOT_NS::modules::lang_cfamily {
     }
 
     // Whether this reader reads the forms of the language literals.
-    bool cfamily_token_enumerator_t::__forms_on() const
+    bool common_token_enumerator_t::__forms_on() const
     {
         switch (options.forms)
         {
-            case cfamily_forms_t::none:
+            case common_forms_t::none:
                 return false;
 
-            case cfamily_forms_t::only:
+            case common_forms_t::only:
                 return true;
 
             default:
@@ -538,7 +538,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
     }
 
     // The value of the token before: a token that more languages read has more values, the one of them that tells the operand is taken.
-    token_value_t cfamily_token_enumerator_t::__left_value()
+    token_value_t common_token_enumerator_t::__left_value()
     {
         if (!__left_given)
             return __last_value();
@@ -559,7 +559,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
     }
 
     // Returns the next token.
-    token_t * cfamily_token_enumerator_t::next()
+    token_t * common_token_enumerator_t::next()
     {
         token_t * next_token;
 
@@ -588,12 +588,12 @@ namespace X_ROOT_NS::modules::lang_cfamily {
         char_t c;
         token_data_t * d;
         const __cptr_t p0 = __p;
-        cfamily_token_value_t value;
+        common_token_value_t value;
 
         // json"""...""" and the other tags of the raw strings.
         if (options.tags != nullptr)
         {
-            if (const cfamily_tag_t * tag = __tag_at(p0))
+            if (const common_tag_t * tag = __tag_at(p0))
                 return __read_tagged(p0, tag);
         }
 
@@ -1103,7 +1103,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
 
             case _T('"'):   // string
                 // Three quotes: a raw string ("""...""").
-                if (__p[0] == _T('"') && __p[1] == _T('"') && options.forms != cfamily_forms_t::none)
+                if (__p[0] == _T('"') && __p[1] == _T('"') && options.forms != common_forms_t::none)
                 {
                     __p--;
                     return __string_suffix(__literal_form(__read_interpolated(p0, 0, false)));
@@ -1112,7 +1112,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
                 return __string_suffix(__Nw_(cvalue, __read_string()));
 
             case _T('$'): {     // $"..{x}.."   $@"..."   $"""..{x}.."""   $$"""..{{x}}..""", or the token $
-                if (options.forms == cfamily_forms_t::none)
+                if (options.forms == common_forms_t::none)
                     return __Nw(dollar);
 
                 int dollars = 1, read = 0;
@@ -1142,7 +1142,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
             }
 
             case _T('@'):   // multiline string
-                if (options.forms == cfamily_forms_t::none)
+                if (options.forms == common_forms_t::none)
                     break;
 
                 if (*__p == _T('$') && __p[1] == _T('"'))       // @$"..."
@@ -1275,5 +1275,5 @@ namespace X_ROOT_NS::modules::lang_cfamily {
 
     ////////// ////////// ////////// ////////// //////////
 
-}   // X_ROOT_NS::modules::lang_cfamily
+}   // X_ROOT_NS::modules::compile
 

@@ -586,7 +586,7 @@ namespace X_ROOT_NS::modules::core {
         token_value_t value;
 
         // Converts to string: the characters of the source, or the text that the data has (a token that the lexer makes of the
-        // characters of a string that has holes, see lang_cs/cs_interpolated.cpp).
+        // characters of a string that has holes, see lang_cfamily/cfamily_interpolated.cpp).
         operator string_t() const;
 
         // Code unit.

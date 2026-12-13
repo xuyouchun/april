@@ -1,16 +1,16 @@
 
-#ifndef __LANG_CS_WORD_TYPE_H__
-#define __LANG_CS_WORD_TYPE_H__
+#ifndef __COMMON_OPERATOR_TYPE_H__
+#define __COMMON_OPERATOR_TYPE_H__
 
-namespace X_ROOT_NS::modules::lang_cs {
-
-    ////////// ////////// ////////// ////////// //////////
-
+namespace X_ROOT_NS::modules::compile {
 
     ////////// ////////// ////////// ////////// //////////
 
-    // Cs operators.
-    X_ENUM_(cs_operator_t, sizeof(int16_t))
+
+    ////////// ////////// ////////// ////////// //////////
+
+    // The operators of the common vocabulary that the system operators (core::operator_t) do not have.
+    X_ENUM_(common_operator_t, sizeof(int16_t))
 
         // ?
         question_mark = (int)core::operator_t::__user_defined__,
@@ -25,6 +25,6 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     ////////// ////////// ////////// ////////// //////////
 
-}   // X_ROOT_NS::modules::lang_cs
+}   // X_ROOT_NS::modules::compile
 
-#endif  // __LANG_CS_WORD_TYPE_H__
+#endif  // __COMMON_OPERATOR_TYPE_H__

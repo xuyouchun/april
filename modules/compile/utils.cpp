@@ -287,7 +287,7 @@ namespace X_ROOT_NS::modules::compile {
                                                                         __lang_stack.front(), 0);
 
                     callback(__source_code + begin + 2 + name.length(), __source_code + __length,
-                        __global_context.lang_id_in(__code, name), 1, true);
+                        __global_context.block_lang_id_of(__global_context.lang_id_in(__code, name), __lang_stack.front()), 1, true);
 
                     return;
                 }
@@ -305,6 +305,10 @@ namespace X_ROOT_NS::modules::compile {
                 string_t name(__source_code + name_begin, name_end - name_begin);
                 lang_id_t embedded_lang = name.empty()? unknown_lang_id
                                             : __global_context.lang_id_in(__code, name);
+
+                // The language of the block is the first of the languages of the code that has it.
+                if (embedded_lang != unknown_lang_id)
+                    embedded_lang = __global_context.block_lang_id_of(embedded_lang, lang);
 
                 // The language is not known: the flag is code of the language that has it.
                 if (embedded_lang == unknown_lang_id)

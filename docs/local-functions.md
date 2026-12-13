@@ -22,7 +22,7 @@ static void Main()
 ## What it is
 
 A local function is the definition of a variable that holds a lambda. The compiler (the builder of the rule `local_function_st`,
-`modules/lang_cs/ast_builder.cpp`) writes
+`modules/lang_cs/cs_ast_builder.cpp`) writes
 
 ```csharp
 Int32 Square(Int32 x) => x * x;
@@ -61,7 +61,7 @@ Console.WriteLine(Id<String>("a"));    // or written
 
 A delegate cannot be generic, so a function that has type params is not a variable that holds a lambda: it is a **static generic method of the type that
 has the method** (`type_ast_node_t::__lower_generic_local_functions`, `modules/compile/ast.cpp`, before the iterators are made). The builder
-(`local_function_st` in `modules/lang_cs/ast_builder.cpp`) makes the node of the method and leaves an empty statement in the block
+(`local_function_st` in `modules/lang_cs/cs_ast_builder.cpp`) makes the node of the method and leaves an empty statement in the block
 (`defination_st_ast_node_t::generic_local_method`); the type takes the method with a name of its own (`__ap_local_function_<name>_<n>_<hash>`, private
 and static), and the names of the calls (in the block that has the function, in the functions of that block, and in its own body: a function can call
 itself) are changed to it. So:

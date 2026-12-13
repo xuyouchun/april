@@ -1,5 +1,5 @@
 #include "col_tree.h"
-#include <modules/lang_cs/ast_maker.h>
+#include <modules/common_ast_maker.h>
 
 namespace X_ROOT_NS::modules::lang_collections {
 
@@ -7,8 +7,7 @@ namespace X_ROOT_NS::modules::lang_collections {
     using namespace compile;
 
     typedef compile::compile_error_code_t   __e_t;
-    typedef lang_cs::cs_token_value_t       __cs_token_t;
-    typedef lang_cs::cs_branch_type_t       __cs_branch_t;
+    typedef common_token_value_t       __cs_token_t;
 
     ////////// ////////// ////////// ////////// //////////
 
@@ -18,9 +17,9 @@ namespace X_ROOT_NS::modules::lang_collections {
 
         // The ast node of an item of the initializer of an object, that has a form that cs has not: it is a node of cs (a new_assign, the one of
         // `A = 1`), whose argument has the keys of the indexer or the items of the member.
-        class __init_node_t : public lang_cs::__AstName(new_assign), public argument_ast_t
+        class __init_node_t : public RawAstName(new_assign), public argument_ast_t
         {
-            typedef lang_cs::__AstName(new_assign) __super_t;
+            typedef RawAstName(new_assign) __super_t;
 
         public:
             using __super_t::__super_t;
@@ -94,7 +93,7 @@ namespace X_ROOT_NS::modules::lang_collections {
                         break;
 
                     case __cs_token_t::name: {
-                        lang_cs::cs_node_maker_t maker(__context);
+                        common_node_maker_t maker(__context);
                         __node->argument.name = maker.name_of(token);
                     }   break;
 
@@ -138,9 +137,9 @@ namespace X_ROOT_NS::modules::lang_collections {
 
         // The ast node of a collection expression: an expression of cs whose expression is a tuple that is a collection ([1, ..a, k: v]); the nodes of its
         // items are its children (they are walked).
-        class __list_node_t : public lang_cs::cs_single_node_t
+        class __list_node_t : public common_single_node_t
         {
-            typedef lang_cs::cs_single_node_t __super_t;
+            typedef common_single_node_t __super_t;
 
         public:
             using __super_t::__super_t;

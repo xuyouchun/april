@@ -1,5 +1,6 @@
 #include <modules/lang_april.h>
-#include <modules/lang_cfamily.h>
+#include <modules/common_token.h>
+#include <modules/common_token_property.h>
 #include <algorithm.h>
 
 // The builders of the nodes of the rules of april: the names (mname), the imports and the usings. They are the common branches of the compiler (import,
@@ -10,7 +11,7 @@ namespace X_ROOT_NS::modules::lang_april {
     using namespace core;
     using namespace compile;
 
-    typedef lang_cfamily::cfamily_token_value_t     __t;
+    typedef common_token_value_t     __t;
     typedef common_log_code_t                       __cc_t;
 
     // The values of the branches of april (they are common values of the compiler).

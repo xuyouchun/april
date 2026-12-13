@@ -2,7 +2,8 @@
 #define __LANG_RECORDS_H__
 
 #include <compile.h>
-#include <modules/lang_cs.h>
+#include <modules/common_token.h>
+#include <modules/common_token_property.h>
 
 // The language `records` (rec): the records of C#, written as a member of a file (`using language records;`, or `using language modern;`, the package that has the
 // languages for the forms that the newer C# has):

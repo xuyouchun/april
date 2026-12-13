@@ -1,5 +1,6 @@
 
 #include <compile.h>
+#include <modules/common_service.h>
 
 namespace X_ROOT_NS::modules::compile {
 
@@ -64,43 +65,25 @@ namespace X_ROOT_NS::modules::compile {
 
     ////////// ////////// ////////// ////////// //////////
 
-    namespace
+    // Creates the service of the common vocabulary for the language.
+    lang_service_base_t * lang_base_t::new_common_service()
     {
-        cfamily_base_t * __cfamily_base = nullptr;
+        return memory_t::new_obj<common_lang_service_t>(&__pool, this);
     }
 
-    void set_cfamily_base(cfamily_base_t * base)
+    static base_service_creator_t __base_service_creator = nullptr;
+
+    // The package of the base language gives the function that makes its service.
+    void set_base_service_creator(base_service_creator_t creator)
     {
-        __cfamily_base = base;
+        __base_service_creator = creator;
     }
 
-    cfamily_base_t * get_cfamily_base()
+    // Creates the service of the base language for a language of April.
+    lang_service_base_t * lang_base_t::new_base_service(const lang_create_args_t & args)
     {
-        return __cfamily_base;
-    }
-
-    static cfamily_base_t & __require_cfamily_base()
-    {
-        if (__cfamily_base == nullptr)
-            throw _E(compile_error_code_t::unknown_lang, _T("the package of the language cs is not loaded: the languages that are built over it need it"));
-
-        return *__cfamily_base;
-    }
-
-    const string_t get_cfamily_embedded_analyze_pattern(const char_t * patterns)
-    {
-        return __require_cfamily_base().embedded_analyze_pattern(patterns);
-    }
-
-    const string_t get_cfamily_embedded_extension_pattern(const char_t * owner, const char_t * patterns)
-    {
-        return __require_cfamily_base().embedded_extension_pattern(owner, patterns);
-    }
-
-    // Creates the service of the C family for a language built over it.
-    lang_service_base_t * lang_base_t::new_cfamily_service(const lang_create_args_t & args)
-    {
-        return __require_cfamily_base().create_service(&__pool, args);
+        _A(__base_service_creator != nullptr);
+        return __base_service_creator(&__pool, args);
     }
 
     ////////// ////////// ////////// ////////// //////////

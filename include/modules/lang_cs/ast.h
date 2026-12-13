@@ -1,5 +1,6 @@
 
 #include <modules/lang_cs/cs_analyze_tree.h>
+#include <modules/common_ast.h>
 
 namespace X_ROOT_NS::modules::lang_cs {
 
@@ -64,51 +65,6 @@ namespace X_ROOT_NS::modules::lang_cs {
 
         // Sets name.
         void set_name(name_t name, __el_t * el);
-
-        // Commit this node.
-        virtual void on_commit() override;
-
-        // Returns this eobject.
-        virtual argument_t * to_eobject() override;
-
-        // Walks this node.
-        virtual bool on_walk(ast_walk_context_t & context, int step, void * tag) override;
-
-    private:
-        argument_t __argument;
-    };
-
-    ////////// ////////// ////////// ////////// //////////
-    // new_assign: Name = value of an object initializer.
-
-    __Ast(new_assign)
-
-        // Expression.
-        __expression__,
-
-        // The other values of { a, b } (an element that has many values: Add(a, b)).
-        __more__,
-
-    __EndAst(new_assign)
-
-    // - - - - - - - - - - - - - - - - - - - - - - - - - -
-
-    class new_assign_ast_node_t : public __AstName(new_assign)
-                                , public argument_ast_t
-    {
-        typedef __AstName(new_assign) __super_t;
-
-    public:
-        using __super_t::__super_t;
-
-        // Sets name.
-        void set_name(name_t name, __el_t * el);
-
-        // The element has braces: { a, b }.
-        bool braced = false;
-
-        // Appends the value of an element.
-        void append_value(ast_node_t * node);
 
         // Commit this node.
         virtual void on_commit() override;
@@ -329,64 +285,6 @@ namespace X_ROOT_NS::modules::lang_cs {
     };
 
     ////////// ////////// ////////// ////////// //////////
-    // _fake_method
-
-    // Fake method ast node.
-    class _fake_method_ast_node_t : public method_ast_node_t
-    {
-        typedef method_ast_node_t __super_t;
-
-    public:
-        using method_ast_node_t::method_ast_node_t;
-
-        cs_token_value_t token_value = cs_token_value_t::__unknown__;
-    };
-
-    ////////// ////////// ////////// ////////// //////////
-    // _fields
-
-    __Ast(_fields)
-
-        __type_name__,
-
-        __decorate__,
-
-        __attributes__,
-
-        __items__,
-
-    __EndAst(_fields)
-
-    // - - - - - - - - - - - - - - - - - - - - - - - - - -
-
-    // Fields ast node.
-    class _fields_ast_node_t : public __AstName(_fields)
-                             , public fields_ast_t
-    {
-        typedef __AstName(_fields) __super_t;
-
-    public:
-        using __super_t::__super_t;
-
-        // Commits this node.
-        virtual void on_commit() override;
-
-        // Returns eobject count.
-        virtual size_t eobject_count() const override;
-
-        // Returns eobject at specified index.
-        virtual field_t * eobject_at(size_t index) const override;
-
-        // Walks this node.
-        virtual bool on_walk(ast_walk_context_t & context, int step, void * tag) override;
-    };
-
-    ////////// ////////// ////////// ////////// //////////
-    // _fields_item
-
-    typedef field_ast_node_t _fields_item_ast_node_t;
-
-    ////////// ////////// ////////// ////////// //////////
     // _enum_fields
 
     // Enum fields ast node.
@@ -411,32 +309,6 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     public:
         using __super_t::__super_t;
-    };
-
-    ////////// ////////// ////////// ////////// //////////
-    // _single_expression
-
-    // Simple expression ast node.
-    class _single_expression_ast_node_t : public expression_ast_node_t
-    {
-        typedef expression_ast_node_t __super_t;
-
-    public:
-        using __super_t::__super_t;
-    };
-
-    ////////// ////////// ////////// ////////// //////////
-    // _function_name_expression
-
-    // Function name expression ast node.
-    class _function_name_expression_ast_node_t : public expression_ast_node_t
-    {
-        typedef expression_ast_node_t __super_t;
-
-    public:
-        using __super_t::__super_t;
-
-        ast_node_t * generic_args_node = nullptr;
     };
 
     ////////// ////////// ////////// ////////// //////////

@@ -1,5 +1,5 @@
 
-#include <modules/lang_cs/utils.h>
+#include <modules/lang_cs.h>
 #include <modules/lang_cs/cs_analyze_tree.h>
 #include <modules/lang_cs/ast_builder.h>
 
@@ -30,7 +30,7 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     #define __AstValue(_name)       ((element_value_t)cs_branch_type_t::_name)
 
-    #define __TokenValue(_name)     ((element_value_t)cs_token_value_t::_name)
+    #define __TokenValue(_name)     ((element_value_t)common_token_value_t::_name)
 
     #define __NewFakeAst(_type_t, _value)                                               \
         this->__new_fake_ast<_type_t, (ast_value_t)__AstValue(_value)>()
@@ -846,7 +846,7 @@ namespace X_ROOT_NS::modules::lang_cs {
 
         name_t tuple_name = this->__to_name(_F(_T("__tuple%1%"), this->__context.compile_context.next_serial(compile_context_t::serial_t::deconstruct)));
 
-        auto token_of = [&](cs_token_value_t value) {
+        auto token_of = [&](common_token_value_t value) {
             return this->template __new_obj<token_t>((token_value_t)value,
                                                      __first != nullptr? (const code_unit_t *)*__first : nullptr);
         };
@@ -893,9 +893,9 @@ namespace X_ROOT_NS::modules::lang_cs {
 
             auto * single = this->template __new_ast<__single_t>();
             single->append_name(target.first, target.second);
-            single->append_token(token_of(cs_token_value_t::assign));
+            single->append_token(token_of(common_token_value_t::assign));
             single->append_name(tuple_name, target.second);
-            single->append_token(token_of(cs_token_value_t::member_point));
+            single->append_token(token_of(common_token_value_t::member_point));
             single->append_name(this->__to_name(_F(_T("Item%1%"), ++index)), target.second);
             single->code_unit = __This->code_unit;
             single->on_commit();
@@ -1413,7 +1413,7 @@ namespace X_ROOT_NS::modules::lang_cs {
                 body->on_commit();
 
                 auto * getter = this->template __new_ast<_fake_method_ast_node_t>();
-                getter->token_value = cs_token_value_t::k_get;
+                getter->token_value = common_token_value_t::k_get;
                 getter->set_name(this->__to_name(_T("get")), nullptr);
                 getter->set_child(_fake_method_ast_node_t::__body__, body);
 
@@ -1430,7 +1430,7 @@ namespace X_ROOT_NS::modules::lang_cs {
             case __AstValue(method):
                 switch (((_fake_method_ast_node_t *)node)->token_value)
                 {
-                    case cs_token_value_t::k_get:
+                    case common_token_value_t::k_get:
                         // ref Type Name { get { return ref x; } } : the getter returns System.Ref<Type>.
                         if (__ref_ret && __ret_node != nullptr)
                         {
@@ -1443,13 +1443,13 @@ namespace X_ROOT_NS::modules::lang_cs {
                                 __cc_t::duplicate, _T("property method"), _T("get"));
                         break;
 
-                    case cs_token_value_t::k_set:
+                    case common_token_value_t::k_set:
                         __This->set_child_with_check(__Type::__set_method__, node,
                                 __cc_t::duplicate, _T("property method"), _T("set"));
                         break;
 
                     // init is a set that is called only when the object is made.
-                    case cs_token_value_t::k_init:
+                    case common_token_value_t::k_init:
                         __This->set_child_with_check(__Type::__set_method__, node,
                                 __cc_t::duplicate, _T("property method"), _T("set or init"));
                         __This->is_init_only = true;
@@ -1504,17 +1504,17 @@ namespace X_ROOT_NS::modules::lang_cs {
             case __AstValue(method):
                 switch (((_fake_method_ast_node_t *)node)->token_value)
                 {
-                    case cs_token_value_t::k_add:
+                    case common_token_value_t::k_add:
                         __This->set_child_with_check(__Type::__add_method__, node,
                                 __cc_t::duplicate, _T("event method"), _T("add"));
                         break;
 
-                    case cs_token_value_t::k_remove:
+                    case common_token_value_t::k_remove:
                         __This->set_child_with_check(__Type::__remove_method__, node,
                                 __cc_t::duplicate, _T("event method"), _T("remove"));
                         break;
 
-                    case cs_token_value_t::k_raise:
+                    case common_token_value_t::k_raise:
                         __This->set_child_with_check(__Type::__raise_method__, node,
                                 __cc_t::duplicate, _T("event method"), _T("raise"));
                         break;
@@ -1622,9 +1622,48 @@ namespace X_ROOT_NS::modules::lang_cs {
                 break;
 
             default:
+                // A mark that a language added to the links of the chain ($accessor, c: ->) says what it means.
+                if (lang_token_range_t::owner_of(token->value) != 0 && __expand_accessor(token))
+                    break;
+
                 __This->append_token(token);
                 break;
         }
+    }
+
+    // Asks the services of the languages (the top one of the chain) what the mark means.
+    bool __B(_single_expression)::__expand_accessor(token_t * token)
+    {
+        struct __sink_t : public common_expression_sink_t
+        {
+            __sink_t(__B(_single_expression) * builder) : builder(builder) { }
+
+            virtual void append_token(token_value_t value, const token_t * place) override
+            {
+                (*builder)->append_token(new_token(value, place));
+            }
+
+            virtual void append_name(const string_t & name, token_value_t value, const token_t * place) override
+            {
+                (*builder)->append_name(builder->__to_name(name), new_token(value, place));
+            }
+
+            token_t * new_token(token_value_t value, const token_t * place)
+            {
+                const code_unit_t & cu = place->code_unit;
+                return builder->__context.compile_context.template new_obj<token_t>(value, cu.s, (int32_t)cu.length, cu.file);
+            }
+
+            __B(_single_expression) * builder;
+        };
+
+        auto * lang = dynamic_cast<lang_base_t *>(this->__context.lang);
+        lang_service_base_t * service = lang == nullptr? nullptr : lang->get_base_service();
+        if (service == nullptr)
+            return false;
+
+        __sink_t sink(this);
+        return service->expand_accessor(this->__context, token, sink);
     }
 
     __ApplyAst(_single_expression, node, args)
@@ -2924,32 +2963,32 @@ namespace X_ROOT_NS::modules::lang_cs {
         switch (token->value)
         {
             case __TokenValue(k_add):
-                __This->token_value = cs_token_value_t::k_add;
+                __This->token_value = common_token_value_t::k_add;
                 __This->set_name(this->__to_name(_T("add")), token);
                 break;
 
             case __TokenValue(k_remove):
-                __This->token_value = cs_token_value_t::k_remove;
+                __This->token_value = common_token_value_t::k_remove;
                 __This->set_name(this->__to_name(_T("remove")), token);
                 break;
 
             case __TokenValue(k_raise):
-                __This->token_value = cs_token_value_t::k_raise;
+                __This->token_value = common_token_value_t::k_raise;
                 __This->set_name(this->__to_name(_T("raise")), token);
                 break;
 
             case __TokenValue(k_set):
-                __This->token_value = cs_token_value_t::k_set;
+                __This->token_value = common_token_value_t::k_set;
                 __This->set_name(this->__to_name(_T("set")), token);
                 break;
 
             case __TokenValue(k_init):
-                __This->token_value = cs_token_value_t::k_init;
+                __This->token_value = common_token_value_t::k_init;
                 __This->set_name(this->__to_name(_T("init")), token);
                 break;
 
             case __TokenValue(k_get):
-                __This->token_value = cs_token_value_t::k_get;
+                __This->token_value = common_token_value_t::k_get;
                 __This->set_name(this->__to_name(_T("get")), token);
                 break;
         }
@@ -3129,18 +3168,18 @@ namespace X_ROOT_NS::modules::lang_cs {
     __ApplyToken(_operator, token, args)
     {
         // The token that follows >> (the second angle of two right angles) is not a part of the operator.
-        if ((cs_token_value_t)token->value == cs_token_value_t::empty)
+        if ((common_token_value_t)token->value == common_token_value_t::empty)
             return;
 
         // operator true, operator false: the methods op_True and op_False.
-        if ((cs_token_value_t)token->value == cs_token_value_t::k_true || (cs_token_value_t)token->value == cs_token_value_t::k_false)
+        if ((common_token_value_t)token->value == common_token_value_t::k_true || (common_token_value_t)token->value == common_token_value_t::k_false)
         {
-            __This->special_name = (cs_token_value_t)token->value == cs_token_value_t::k_true? _T("op_True") : _T("op_False");
+            __This->special_name = (common_token_value_t)token->value == common_token_value_t::k_true? _T("op_True") : _T("op_False");
             return;
         }
 
-        const operator_property_t * property = get_operator_property(
-            (cs_token_value_t)token->value
+        const operator_property_t * property = get_common_operator_property(
+            (common_token_value_t)token->value
         );
 
         _A(property != nullptr);

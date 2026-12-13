@@ -1,6 +1,6 @@
 
 #include "lq_tree.h"
-#include <modules/lang_cs/ast_maker.h>
+#include <modules/common_ast_maker.h>
 
 namespace X_ROOT_NS::modules::lang_lq {
 
@@ -8,7 +8,7 @@ namespace X_ROOT_NS::modules::lang_lq {
     using namespace compile;
 
     typedef compile::compile_error_code_t __e_t;
-    typedef lang_cs::cs_token_value_t     __cs_token_t;
+    typedef common_token_value_t     __cs_token_t;
 
     ////////// ////////// ////////// ////////// //////////
 
@@ -76,7 +76,7 @@ namespace X_ROOT_NS::modules::lang_lq {
             // Applies ast node.
             virtual void apply_ast(ast_node_t * node, __apply_ast_args_t & args) override
             {
-                if (node->value() == (ast_value_t)lang_cs::cs_branch_type_t::type_name)
+                if (node->value() == (ast_value_t)common_branch_value_t::type_name)
                     __node->type_name = node;
                 else
                     __node->nodes.push_back(node);
@@ -91,7 +91,7 @@ namespace X_ROOT_NS::modules::lang_lq {
 
         //-------- ---------- ---------- ---------- ----------
 
-        typedef lang_cs::cs_single_node_t __single_t;
+        typedef common_single_node_t __single_t;
 
         // Makes the nodes of the language of the code (cs) for a query: the calls of the methods of
         // System.Linq. The nodes take the positions of the clauses of the query.
@@ -102,11 +102,11 @@ namespace X_ROOT_NS::modules::lang_lq {
         // pair as their param, and give its parts to TransparentIdentifier.Bind with the params that
         // have the names of the variables: __t => Bind((x, y) => body, __t.Item1, __t.Item2), with
         // any count of variables.
-        class __translator_t : public lang_cs::cs_node_maker_t
+        class __translator_t : public common_node_maker_t
         {
         public:
             __translator_t(ast_context_t & context, lang_id_t lang_id)
-                : cs_node_maker_t(context), __branches(lang_id) { }
+                : common_node_maker_t(context), __branches(lang_id) { }
 
             // Fills the node with the calls of the methods for the clauses.
             void translate(__single_t * result, const std::vector<ast_node_t *> & parts)

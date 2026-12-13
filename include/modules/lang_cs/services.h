@@ -2,6 +2,7 @@
 #define __LANG_CS_SERVICES_H__
 
 #include <modules/lang_cs.h>
+#include <modules/common_service.h>
 #include <modules/lang_cs/cs_analyze_tree.h>
 
 namespace X_ROOT_NS::modules::lang_cs {
@@ -14,35 +15,20 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     ////////// ////////// ////////// ////////// //////////
 
-    class cs_lang_service_t : public lang_service_base_t
+    ////////// ////////// ////////// ////////// //////////
+
+    class cs_lang_service_t : public common_lang_service_t
     {
     public:
-        cs_lang_service_t(cs_lang_t * lang) : __lang(lang)
+        cs_lang_service_t(lang_t * lang) : common_lang_service_t(lang), __lang(lang)
         {
             _A(lang != nullptr);
         }
 
-        // lang_token_read_service_t
-        virtual token_reader_t * create_token_reader(token_reader_context_t & context) override;
-
-        virtual bool has_own_lexer() override { return true; }
-
-        // lang_token_property_service_t
-        virtual const token_property_t * get_token_property(token_value_t value) override;
-
-        // Returns string description of a token.
-        virtual const string_t get_token_string(token_value_t value) override;
-
         // Returns string description of branch.
         virtual const string_t get_branch_string(analyze_node_value_t value) override;
 
-        // lang_operator_property_service_t
-        virtual const operator_property_t * get_operator_property(token_value_t value) override;
-
         // lang_expression_build_service_t
-        virtual const expression_box_property_t * get_expression_box_property(
-                                                            token_value_t value) override;
-
         virtual expression_t * build_expression(lang_expression_build_context_t & ctx,
                                     const lang_expression_build_args_t & args) override;
 
@@ -75,7 +61,7 @@ namespace X_ROOT_NS::modules::lang_cs {
         virtual size_t skip_non_code(const char_t * code, size_t length, size_t position) override;
 
     private:
-        cs_lang_t * __lang;
+        lang_t * __lang;
 
         // Creates a new ast node of specified branch value.
         detect_missing_element_result __build_ast_node(ast_context_t & ast_context,
@@ -83,6 +69,27 @@ namespace X_ROOT_NS::modules::lang_cs {
     };
 
     ////////// ////////// ////////// ////////// //////////
+
+    // The language cs: the service of cs is its service. The languages of April that are made over it get the service with create_cs_service.
+    class cs_lang_t : public lang_base_t
+    {
+    public:
+        cs_lang_t(const lang_create_args_t & args)
+            : lang_base_t(args.lang_id, _T("csharp"), __default_name__)
+        {
+            set_service(new_obj<cs_lang_service_t>(this));
+        }
+
+        static const char_t * const __default_name__;
+
+        X_TO_STRING_IMPL(_T("cs_lang_t"))
+    };
+
+    ////////// ////////// ////////// ////////// //////////
+
+    // The service of cs for the languages that are made over it (the languages of April): the package of cs gives it to the compiler when it is loaded
+    // (set_base_service_creator).
+    lang_service_base_t * create_cs_service(memory_t * memory, const lang_create_args_t & args);
 
 }   // namespace X_ROOT_NS::modules::lang_cs
 

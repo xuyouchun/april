@@ -601,21 +601,34 @@ namespace X_ROOT_NS::modules::compile {
             typedef lang_service_extension_t __super_t;
 
         public:
-            __merged_service_t(lang_service_base_t * top, std::vector<lang_service_base_t *> members)
-                : __super_t(top), __members(std::move(members))
+            __merged_service_t(lang_service_base_t * top, std::vector<lang_service_base_t *> members, bool block = false)
+                : __super_t(top), __members(std::move(members)), __block(block)
             { }
 
             // lang_statement_analyze_service_t
             virtual const string_t get_analyze_pattern(global_context_t & context) override
             {
-                // The common patterns and the root of the file, then the rules of the languages by their order (cs is one of them, a segment as the others).
-                string_t pattern = string_t(get_common_analyze_pattern()) + _T("\n") + get_file_root_pattern() + _T("\n");
+                // The common patterns and the root of the file (the root of a block is the root of its language: its segment has it), then the rules of
+                // the languages by their order (cs is one of them, a segment as the others).
+                string_t pattern = string_t(get_common_analyze_pattern()) + _T("\n");
+                if (!__block)
+                    pattern += string_t(get_file_root_pattern()) + _T("\n");
 
                 // april is the first language of every file: it is not one of the members (the imports and the usings are its rules), the lowest service gives it.
                 this->merge_head_pattern(context, pattern);
 
-                for (lang_service_base_t * member : __members)
-                    member->merge_analyze_pattern(context, pattern);
+                for (size_t k = 0; k < __members.size(); k++)
+                {
+                    if (__block && k == 0)
+                    {
+                        bool done = __members[0]->merge_block_analyze_pattern(context, pattern);
+                        _A(done);
+                    }
+                    else
+                    {
+                        __members[k]->merge_analyze_pattern(context, pattern);
+                    }
+                }
 
                 return pattern;
             }
@@ -647,6 +660,7 @@ namespace X_ROOT_NS::modules::compile {
 
         private:
             std::vector<lang_service_base_t *> __members;
+            bool __block;
         };
 
         // The language of a file that has many languages.
@@ -654,7 +668,7 @@ namespace X_ROOT_NS::modules::compile {
         {
         public:
             __merged_lang_t(global_context_t & context, lang_id_t lang_id, const string_t & name,
-                                                    const std::vector<lang_id_t> & members)
+                                                    const std::vector<lang_id_t> & members, bool block = false)
                 : lang_base_t(lang_id, name.c_str(), name.c_str())
             {
                 auto service_of = [&](lang_id_t id) {
@@ -671,7 +685,13 @@ namespace X_ROOT_NS::modules::compile {
                 std::vector<lang_service_base_t *> services;
                 lang_service_base_t * top = service_of(cs_id);
 
-                for (lang_id_t member_id : members)
+                // The services are put one over the other: in a file the last language is the top one; in a block the language of the block (the first one)
+                // is, so that it sees the tokens that the others read (its keywords are names there).
+                std::vector<lang_id_t> order = members;
+                if (block)
+                    std::reverse(order.begin(), order.end());
+
+                for (lang_id_t member_id : order)
                 {
                     lang_service_base_t * service = service_of(member_id);
 
@@ -686,11 +706,12 @@ namespace X_ROOT_NS::modules::compile {
                             ));
                         }
                     }
-
-                    services.push_back(service);
                 }
 
-                set_service(new_obj<__merged_service_t>(top, std::move(services)));
+                for (lang_id_t member_id : members)
+                    services.push_back(service_of(member_id));
+
+                set_service(new_obj<__merged_service_t>(top, std::move(services), block));
             }
         };
     }
@@ -718,6 +739,74 @@ namespace X_ROOT_NS::modules::compile {
 
         __merged_ids[members] = lang_id;
         __merged_members[lang_id] = members;
+
+        return lang_id;
+    }
+
+    // Returns the id of the language of a block.
+    lang_id_t global_context_t::block_lang_id_of(lang_id_t block_lang, lang_id_t host_lang)
+    {
+        if (block_lang == unknown_lang_id)
+            return block_lang;
+
+        // Whether the language has the form of a block (its service says it): found once.
+        bool known = false, capable = false;
+        {
+            _L(__merged_lock);
+            auto it = __block_capable.find(block_lang);
+            if (it != __block_capable.end())
+                known = true, capable = it->second;
+        }
+
+        if (!known)
+        {
+            auto * lang = dynamic_cast<lang_base_t *>(lang_of(block_lang));
+            lang_service_base_t * service = lang == nullptr? nullptr : lang->get_base_service();
+
+            string_t probe;
+            capable = service != nullptr && service->merge_block_analyze_pattern(*this, probe);
+
+            _L(__merged_lock);
+            __block_capable[block_lang] = capable;
+        }
+
+        if (!capable)
+            return block_lang;
+
+        // The languages of the code that has the block: the members of its language, or the language itself.
+        std::vector<lang_id_t> members;
+        members.push_back(block_lang);
+
+        if (const std::vector<lang_id_t> * host = merged_members_of(host_lang))
+        {
+            for (lang_id_t id : *host)
+            {
+                if (id != block_lang)
+                    members.push_back(id);
+            }
+        }
+        else if (host_lang != unknown_lang_id && host_lang != block_lang)
+        {
+            members.push_back(host_lang);
+        }
+
+        _L(__merged_lock);
+
+        auto it = __block_ids.find(members);
+        if (it != __block_ids.end())
+            return it->second;
+
+        string_t name = _T("block(");
+        for (size_t k = 0; k < members.size(); k++)
+            name += (k > 0? _T("+") : _T("")) + lang_factory->get_lang_name(members[k]);
+
+        lang_id_t lang_id = lang_factory->register_merged_lang(name + _T(")"));
+        if (lang_id == unknown_lang_id)
+            throw _E(compile_error_code_t::unknown_lang, _T("the languages of the block cannot be merged"));
+
+        __block_ids[members] = lang_id;
+        __merged_members[lang_id] = members;
+        __block_langs.insert(lang_id);
 
         return lang_id;
     }
@@ -793,7 +882,8 @@ namespace X_ROOT_NS::modules::compile {
                 auto it = __merged_members.find(lang_id);
                 if (it != __merged_members.end())
                 {
-                    return new_obj<__merged_lang_t>(*this, lang_id, lang_factory->get_lang_name(lang_id), it->second);
+                    bool block = __block_langs.count(lang_id) > 0;
+                    return new_obj<__merged_lang_t>(*this, lang_id, lang_factory->get_lang_name(lang_id), it->second, block);
                 }
             }
 

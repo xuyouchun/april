@@ -2,7 +2,8 @@
 #define __LANG_COLLECTIONS_H__
 
 #include <compile.h>
-#include <modules/lang_cs.h>
+#include <modules/common_token.h>
+#include <modules/common_token_property.h>
 
 namespace X_ROOT_NS::modules::lang_collections {
 

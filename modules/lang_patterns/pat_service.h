@@ -3,7 +3,7 @@
 
 #include <lang_patterns.h>
 #include "pat_tree.h"
-#include <modules/lang_cs/services.h>
+#include <modules/common_service.h>
 
 namespace X_ROOT_NS::modules::lang_patterns {
 
@@ -17,19 +17,20 @@ namespace X_ROOT_NS::modules::lang_patterns {
         typedef lang_service_extension_t __super_t;
 
     public:
-        patterns_lang_service_t(lang_service_base_t * cs_service, lang_id_t lang_id);
+        patterns_lang_service_t(lang_service_base_t * base_service, lang_id_t lang_id);
 
         // The service of the language over the services of the languages before it in a file, and its patterns as a segment of the patterns of the file.
         virtual lang_service_base_t * create_merged_service(global_context_t & context, lang_service_base_t * base, lang_id_t lang_id) override;
 
         virtual void merge_analyze_pattern(global_context_t & context, string_t & pattern) override;
 
+        // The patterns of the language as the language of a block: its rules and its root.
+        virtual bool merge_block_analyze_pattern(global_context_t & context, string_t & pattern) override;
+
         // lang_token_property_service_t
         virtual const string_t get_branch_string(analyze_node_value_t value) override;
 
         // lang_statement_analyze_service_t
-        virtual const string_t get_analyze_pattern(global_context_t & context) override;
-
         virtual analyze_node_value_t get_node_value(global_context_t & context,
                         const string_t & name, analyze_node_type_t node_type) override;
 

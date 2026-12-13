@@ -1,5 +1,5 @@
 #include "rec_tree.h"
-#include <modules/lang_cs/ast_maker.h>
+#include <modules/common_ast_maker.h>
 #include <algorithm>
 #include <functional>
 
@@ -14,8 +14,7 @@ namespace X_ROOT_NS::modules::lang_records {
     using namespace core;
     using namespace compile;
 
-    typedef lang_cs::cs_token_value_t   __t;
-    typedef lang_cs::cs_branch_type_t   __b;
+    typedef common_token_value_t   __t;
 
     ////////// ////////// ////////// ////////// //////////
 
@@ -40,41 +39,41 @@ namespace X_ROOT_NS::modules::lang_records {
             {
                 switch (node->value())
                 {
-                    case (element_value_t)__b::attributes:
+                    case (element_value_t)common_branch_value_t::attributes:
                         __attributes = node;
                         break;
 
-                    case (element_value_t)__b::decorate:
+                    case (element_value_t)xbranch_value_t::decorate:
                         __decorate_node = (decorate_ast_node_t *)node;
                         break;
 
-                    case (element_value_t)__b::generic_params:
+                    case (element_value_t)xbranch_value_t::generic_params:
                         __generic_params = node;
                         break;
 
-                    case (element_value_t)__b::generic_constraints:
+                    case (element_value_t)xbranch_value_t::generic_constraints:
                         __constraints = node;
                         break;
 
-                    case (element_value_t)__b::type_name:
+                    case (element_value_t)common_branch_value_t::type_name:
                         __bases.push_back(node);
                         break;
 
-                    case (element_value_t)__b::param:
+                    case (element_value_t)xbranch_value_t::param:
                         __params.push_back((param_ast_node_t *)node);
                         break;
 
-                    case (element_value_t)__b::arguments:
+                    case (element_value_t)xbranch_value_t::arguments:
                         __base_args = node;
                         break;
 
-                    case (element_value_t)__b::field:
-                    case (element_value_t)__b::_fields:
-                    case (element_value_t)__b::property:
-                    case (element_value_t)__b::method:
-                    case (element_value_t)__b::event:
-                    case (element_value_t)__b::type:
-                    case (element_value_t)__b::type_def:
+                    case (element_value_t)common_branch_value_t::field:
+                    case (element_value_t)xbranch_value_t::_fields:
+                    case (element_value_t)common_branch_value_t::property:
+                    case (element_value_t)common_branch_value_t::method:
+                    case (element_value_t)common_branch_value_t::event:
+                    case (element_value_t)common_branch_value_t::type:
+                    case (element_value_t)xbranch_value_t::type_def:
                         __members.push_back(node);
                         break;
 
@@ -88,7 +87,7 @@ namespace X_ROOT_NS::modules::lang_records {
                 if (!__read_tokens())
                     return;
 
-                lang_cs::cs_node_maker_t maker(this->__context);
+                common_node_maker_t maker(this->__context);
                 __m = &maker;
                 __unit = &__name_token->code_unit;
                 this->__node->code_unit = __unit;
@@ -100,7 +99,7 @@ namespace X_ROOT_NS::modules::lang_records {
             }
 
         private:
-            lang_cs::cs_node_maker_t *      __m = nullptr;
+            common_node_maker_t *      __m = nullptr;
             const code_unit_t *             __unit = nullptr;
 
             std::vector<token_t *>          __tokens;
@@ -182,27 +181,27 @@ namespace X_ROOT_NS::modules::lang_records {
                 {
                     switch (node->value())
                     {
-                        case (element_value_t)__b::property:
+                        case (element_value_t)common_branch_value_t::property:
                             __declared.push_back(((property_ast_node_t *)node)->name);
                             break;
 
-                        case (element_value_t)__b::method:
+                        case (element_value_t)common_branch_value_t::method:
                             __declared.push_back(((method_ast_node_t *)node)->name);
                             break;
 
-                        case (element_value_t)__b::field:
+                        case (element_value_t)common_branch_value_t::field:
                             __declared.push_back(((field_ast_node_t *)node)->name);
                             break;
 
                         // Int32 a, b; : the names of the fields of the group.
-                        case (element_value_t)__b::_fields:
-                            ((lang_cs::_fields_ast_node_t *)node)->each_child_node<field_ast_node_t>(
-                                lang_cs::_fields_ast_node_t::__items__,
+                        case (element_value_t)xbranch_value_t::_fields:
+                            ((_fields_ast_node_t *)node)->each_child_node<field_ast_node_t>(
+                                _fields_ast_node_t::__items__,
                                 [this](field_ast_node_t * item) { __declared.push_back(item->name); }
                             );
                             break;
 
-                        case (element_value_t)__b::type:
+                        case (element_value_t)common_branch_value_t::type:
                             __declared.push_back(((type_ast_node_t *)node)->name);
                             break;
 
@@ -343,7 +342,7 @@ namespace X_ROOT_NS::modules::lang_records {
             // A name.
             ast_node_t * __name_exp(name_t name)
             {
-                auto * single = __new<lang_cs::cs_single_node_t>();
+                auto * single = __new<common_single_node_t>();
                 single->append_name(name, __token(__t::name));
                 single->on_commit();
                 return single;
@@ -352,7 +351,7 @@ namespace X_ROOT_NS::modules::lang_records {
             // this
             ast_node_t * __this()
             {
-                auto * single = __new<lang_cs::cs_single_node_t>();
+                auto * single = __new<common_single_node_t>();
                 single->append_token(__token(__t::k_this));
                 single->on_commit();
                 return single;
@@ -361,7 +360,7 @@ namespace X_ROOT_NS::modules::lang_records {
             // receiver.name
             ast_node_t * __member(ast_node_t * receiver, name_t name)
             {
-                auto * single = __new<lang_cs::cs_single_node_t>();
+                auto * single = __new<common_single_node_t>();
                 single->append_expression(receiver);
                 single->append_token(__token(__t::member_point));
                 single->append_name(name, __token(__t::name));
@@ -400,7 +399,7 @@ namespace X_ROOT_NS::modules::lang_records {
             // base.method(arguments)
             ast_node_t * __call_base(const char_t * method, const std::vector<ast_node_t *> & arguments)
             {
-                auto * base = __new<lang_cs::cs_single_node_t>();
+                auto * base = __new<common_single_node_t>();
                 base->append_token(__token(__t::k_base));
                 base->on_commit();
                 return __call(base, method, arguments);
@@ -611,14 +610,14 @@ namespace X_ROOT_NS::modules::lang_records {
                 property->set_child(property_ast_node_t::__type_name__, param->child_at(param_ast_node_t::__type_name__));
                 property->set_child(property_ast_node_t::__decorate__, __decorate(access_value_t::public_));
 
-                auto * getter = __new<lang_cs::_fake_method_ast_node_t>();
+                auto * getter = __new<_fake_method_ast_node_t>();
                 getter->token_value = __t::k_get;
                 getter->set_name(__nm(_T("get")), nullptr);
                 getter->on_commit();
                 property->set_child(property_ast_node_t::__get_method__, getter);
 
                 bool settable = __is_struct && !__readonly;
-                auto * setter = __new<lang_cs::_fake_method_ast_node_t>();
+                auto * setter = __new<_fake_method_ast_node_t>();
                 setter->token_value = settable? __t::k_set : __t::k_init;
                 setter->set_name(__nm(settable? _T("set") : _T("init")), nullptr);
                 setter->on_commit();
@@ -738,28 +737,28 @@ namespace X_ROOT_NS::modules::lang_records {
             {
                 switch (member->value())
                 {
-                    case (element_value_t)__b::field:
-                    case (element_value_t)__b::_fields:
+                    case (element_value_t)common_branch_value_t::field:
+                    case (element_value_t)xbranch_value_t::_fields:
                         type->append_child(type_ast_node_t::__fields__, member);
                         break;
 
-                    case (element_value_t)__b::property:
+                    case (element_value_t)common_branch_value_t::property:
                         type->append_child(type_ast_node_t::__properties__, member);
                         break;
 
-                    case (element_value_t)__b::method:
+                    case (element_value_t)common_branch_value_t::method:
                         type->append_child(type_ast_node_t::__methods__, member);
                         break;
 
-                    case (element_value_t)__b::event:
+                    case (element_value_t)common_branch_value_t::event:
                         type->append_child(type_ast_node_t::__events__, member);
                         break;
 
-                    case (element_value_t)__b::type:
+                    case (element_value_t)common_branch_value_t::type:
                         type->append_child(type_ast_node_t::__nest_types__, member);
                         break;
 
-                    case (element_value_t)__b::type_def:
+                    case (element_value_t)xbranch_value_t::type_def:
                         type->append_child(type_ast_node_t::__type_defs__, member);
                         break;
 

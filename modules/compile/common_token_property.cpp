@@ -1,7 +1,7 @@
 
-#include <modules/lang_cs/utils.h>
+#include <modules/common_token_property.h>
 
-namespace X_ROOT_NS::modules::lang_cs {
+namespace X_ROOT_NS::modules::compile {
 
     using namespace core;
     using namespace compile;
@@ -12,19 +12,19 @@ namespace X_ROOT_NS::modules::lang_cs {
     ////////// ////////// ////////// ////////// //////////
 
     // Initialize token property.
-    void __cs_token_property_t::init(enumerator_t & e)
+    void common_token_property_t::init(enumerator_t & e)
     {
         using namespace std::placeholders;
-        typedef cs_token_value_t w_t;
+        typedef common_token_value_t w_t;
 
         // type
-        set_flag(e, w_t::__keyword_begin,  w_t::__keyword_end, __cs_token_flag_t::is_keyword);
-        set_flag(e, __cs_token_flag_t::is_keyword, w_t::k_as, w_t::k_is);
-        set_flag(e, w_t::__bracket_begin,  w_t::__bracket_end, __cs_token_flag_t::is_bracket);
-        set_flag(e, w_t::name,   __cs_token_flag_t::is_name);
-        set_flag(e, w_t::cvalue, __cs_token_flag_t::is_value);
+        set_flag(e, w_t::__keyword_begin,  w_t::__keyword_end, common_token_flag_t::is_keyword);
+        set_flag(e, common_token_flag_t::is_keyword, w_t::k_as, w_t::k_is);
+        set_flag(e, w_t::__bracket_begin,  w_t::__bracket_end, common_token_flag_t::is_bracket);
+        set_flag(e, w_t::name,   common_token_flag_t::is_name);
+        set_flag(e, w_t::cvalue, common_token_flag_t::is_value);
 
-        auto set_operator = [](__cs_token_property_t & p, bool is_operator) {
+        auto set_operator = [](common_token_property_t & p, bool is_operator) {
             p.is_operator = is_operator;
         };
 
@@ -64,8 +64,8 @@ namespace X_ROOT_NS::modules::lang_cs {
         __KOp(as)       __KOp(is)
 
         #define __CsOp_(_name, _w)                                                      \
-            e[w_t::_w].op   = (operator_t)cs_operator_t::_name;                         \
-            e[w_t::_w].name = _desc(cs_operator_t::_name);
+            e[w_t::_w].op   = (operator_t)common_operator_t::_name;                         \
+            e[w_t::_w].name = _desc(common_operator_t::_name);
 
         #define __CsOp(_name) __CsOp_(_name, _name)
 
@@ -75,7 +75,7 @@ namespace X_ROOT_NS::modules::lang_cs {
         #define __Pri(_v) ((_v) << 8)
 
         // priority
-        auto set_priority = [](__cs_token_property_t & p, operator_priority_t priority) {
+        auto set_priority = [](common_token_property_t & p, operator_priority_t priority) {
             p.priority = priority;
         };
 
@@ -92,7 +92,7 @@ namespace X_ROOT_NS::modules::lang_cs {
         );
 
         // arity
-        auto set_arity = [](__cs_token_property_t & p, operator_arity_t arity) {
+        auto set_arity = [](common_token_property_t & p, operator_arity_t arity) {
             p.arity = arity;
         };
 
@@ -102,7 +102,7 @@ namespace X_ROOT_NS::modules::lang_cs {
         );
 
         // adhere
-        auto set_adhere = [](__cs_token_property_t & p, operator_adhere_t adhere) {
+        auto set_adhere = [](common_token_property_t & p, operator_adhere_t adhere) {
             p.adhere = adhere;
         };
 
@@ -125,12 +125,12 @@ namespace X_ROOT_NS::modules::lang_cs {
             p.parent_op = op;
         };
 
-        e.each(std::bind(set_parent_op, _2, (operator_t)cs_operator_t::question_mark),
+        e.each(std::bind(set_parent_op, _2, (operator_t)common_operator_t::question_mark),
             w_t::question_colon
         );
 
         // expression box
-        auto set_is_expression_box = [](__cs_token_property_t & p, bool is_expression_box) {
+        auto set_is_expression_box = [](common_token_property_t & p, bool is_expression_box) {
             p.is_expression_box = is_expression_box;
         };
 
@@ -151,7 +151,7 @@ namespace X_ROOT_NS::modules::lang_cs {
         set_expression_box_pair(w_t::left_square,  w_t::right_square);
 
         // invisible
-        auto set_is_invisible = [](__cs_token_property_t & p, bool is_invisible) {
+        auto set_is_invisible = [](common_token_property_t & p, bool is_invisible) {
             p.is_invisible = is_invisible;
         };
 
@@ -160,22 +160,22 @@ namespace X_ROOT_NS::modules::lang_cs {
         );
     }
 
-    const __cs_token_properties_t __cs_token_properties;
+    const common_token_properties_t common_token_properties;
 
     ////////// ////////// ////////// ////////// //////////
 
-    const operator_property_t * get_operator_property(cs_token_value_t value)
+    const operator_property_t * get_common_operator_property(common_token_value_t value)
     {
-        const __cs_token_property_t * property = get_token_property(value);
+        const common_token_property_t * property = get_common_token_property(value);
         operator_t op = property->op;
 
         return is_system_operator(op)?
             get_system_operator_property(op) : (const operator_property_t *)property;
     }
 
-    const string_t get_token_string(cs_token_value_t value)
+    const string_t get_common_token_string(common_token_value_t value)
     {
-        const __cs_token_property_t * property = get_token_property(value);
+        const common_token_property_t * property = get_common_token_property(value);
 
         if (property->is_operator)
         {
@@ -190,5 +190,5 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     ////////// ////////// ////////// ////////// //////////
 
-}   // X_ROOT_NS::modules::lang_cs
+}   // X_ROOT_NS::modules::compile
 

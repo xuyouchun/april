@@ -4889,6 +4889,9 @@ namespace X_ROOT_NS::modules::compile {
             return __read_next_element();
         }
 
+        // The language of the block is the first of the languages of the code that has it.
+        lang_id = global_context.block_lang_id_of(lang_id, __section->lang);
+
         return __read_embedded_code(lang_id, cu.s + cu.length,
                     __section->source_code + __section->length, name, &cu, false);
     }

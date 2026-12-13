@@ -1,5 +1,5 @@
 #include "dyn_tree.h"
-#include <modules/lang_cs/ast_maker.h>
+#include <modules/common_ast_maker.h>
 
 // The builder of the ast node of the type `dynamic` (see include/modules/lang_dynamic.h): the name of the type System.Dynamic.Dyn, written as a global name
 // (global::System.Dynamic.Dyn), so that no name of the user hides it.
@@ -9,8 +9,7 @@ namespace X_ROOT_NS::modules::lang_dynamic {
     using namespace core;
     using namespace compile;
 
-    typedef lang_cs::cs_token_value_t   __t;
-    typedef lang_cs::cs_branch_type_t   __b;
+    typedef common_token_value_t   __t;
 
     ////////// ////////// ////////// ////////// //////////
 
@@ -34,7 +33,7 @@ namespace X_ROOT_NS::modules::lang_dynamic {
                 if (__keyword == nullptr)
                     return;
 
-                lang_cs::cs_node_maker_t maker(this->__context);
+                common_node_maker_t maker(this->__context);
                 __m = &maker;
                 __unit = &__keyword->code_unit;
                 this->__node->code_unit = __unit;
@@ -58,7 +57,7 @@ namespace X_ROOT_NS::modules::lang_dynamic {
             }
 
         private:
-            lang_cs::cs_node_maker_t *      __m = nullptr;
+            common_node_maker_t *      __m = nullptr;
             const code_unit_t *             __unit = nullptr;
             token_t *                       __keyword = nullptr;
 

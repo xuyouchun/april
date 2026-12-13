@@ -3,7 +3,7 @@
 
 #include <modules/lang_apl.h>
 #include <lang_tree.h>
-#include <modules/lang_cs/services.h>
+#include <modules/common_service.h>
 
 namespace X_ROOT_NS::modules::lang_apl {
 
@@ -52,7 +52,7 @@ namespace X_ROOT_NS::modules::lang_apl {
         typedef lang_service_extension_t __super_t;
 
     public:
-        apl_lang_service_t(lang_service_base_t * cs_service, lang_id_t lang_id,
+        apl_lang_service_t(lang_service_base_t * base_service, lang_id_t lang_id,
                                                         const apl_language_data_t * data);
 
         // lang_token_read_service_t

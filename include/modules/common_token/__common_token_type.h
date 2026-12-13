@@ -1,12 +1,12 @@
-#ifndef __LANG_CFAMILY_TOKEN_TYPE_H__
-#define __LANG_CFAMILY_TOKEN_TYPE_H__
+#ifndef __COMMON_TOKEN_TYPE_H__
+#define __COMMON_TOKEN_TYPE_H__
 
-namespace X_ROOT_NS::modules::lang_cfamily {
+namespace X_ROOT_NS::modules::compile {
 
     ////////// ////////// ////////// ////////// //////////
 
     // Word Types
-    X_ENUM_(cfamily_token_value_t, sizeof(int16_t))
+    X_ENUM_(common_token_value_t, sizeof(int16_t))
 
         empty,
 
@@ -136,6 +136,6 @@ namespace X_ROOT_NS::modules::lang_cfamily {
 
     ////////// ////////// ////////// ////////// //////////
 
-}   // X_ROOT_NS::modules::lang_cfamily
+}   // X_ROOT_NS::modules::compile
 
-#endif  // __LANG_CFAMILY_TOKEN_TYPE_H__
+#endif  // __COMMON_TOKEN_TYPE_H__

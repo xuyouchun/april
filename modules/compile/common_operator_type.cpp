@@ -1,7 +1,7 @@
 
-#include <lang_cs.h>
+#include <modules/common_token.h>
 
-namespace X_ROOT_NS::modules::lang_cs {
+namespace X_ROOT_NS::modules::compile {
 
     #define __K(name)        X_C(k_##name, _S(name))
     #define __C(name, desc)  X_C(name, desc)
@@ -9,8 +9,8 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     ////////// ////////// ////////// ////////// //////////
 
-    // Cs Operators.
-    X_ENUM_INFO(cs_operator_t)
+    // The operators of the common vocabulary.
+    X_ENUM_INFO(common_operator_t)
 
         // ?
         X_C(question_mark,  _T("question_mark"),    _T("QuestionMark"))
@@ -25,5 +25,5 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     ////////// ////////// ////////// ////////// //////////
 
-}   // namespace X_ROOT_NS::modules::lang_cs
+}   // namespace X_ROOT_NS::modules::compile
 

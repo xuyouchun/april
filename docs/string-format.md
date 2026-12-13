@@ -15,7 +15,7 @@ String.Format("{{0}} is the index");              // {0} is the index
 ## Interpolated strings: `$"..."`
 
 `$"Error: {ex.Message}"` is a chain of `+`: `("Error: " + (ex.Message))`. The lexer reads the string and makes the tokens
-(`lang_cs/cs_interpolated.cpp`), so a hole has any expression, with the places of its own characters in the messages of the compiler.
+(`compile/common_token_interpolated.cpp`), so a hole has any expression, with the places of its own characters in the messages of the compiler.
 A string that has no holes is a string. The items of a hole are those of a format: `{expression[,alignment][:format]}`.
 
 * A hole that has neither alignment nor format is an operand of the `+` (its text is the one that the operator `+` of `String`

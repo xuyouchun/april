@@ -1,6 +1,6 @@
 
-#include <lang_cs.h>
-#include <modules/lang_cs/utils.h>
+#include <modules/lang_cs.h>
+#include <modules/lang_cs.h>
 #include <modules/lang_cs/cs_analyze_tree.h>
 #include <modules/lang_cs/ast.h>
 #include <algorithm.h>
@@ -12,7 +12,7 @@ namespace X_ROOT_NS::modules::lang_cs {
         using namespace core;
         using namespace compile;
 
-        typedef cs_token_value_t __token_value_t;
+        typedef common_token_value_t __token_value_t;
     }
 
     ////////// ////////// ////////// ////////// //////////
@@ -446,6 +446,8 @@ namespace X_ROOT_NS::modules::lang_cs {
     __Builder(_single_expression)
 
         int __questions = 0;        // The ? that have not their colon yet.
+
+        bool __expand_accessor(token_t * token);
 
     __EndBuilder
 

@@ -1,12 +1,12 @@
 #include "rng_tree.h"
-#include <modules/lang_cs/ast_maker.h>
+#include <modules/common_ast_maker.h>
 
 namespace X_ROOT_NS::modules::lang_ranges {
 
     using namespace core;
     using namespace compile;
 
-    typedef lang_cs::cs_token_value_t       __cs_token_t;
+    typedef common_token_value_t       __cs_token_t;
 
     ////////// ////////// ////////// ////////// //////////
 

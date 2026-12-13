@@ -1,10 +1,10 @@
 #ifndef __LANG_CFAMILY_CHARS_H__
 #define __LANG_CFAMILY_CHARS_H__
 
-#include <lang_cfamily.h>
+#include <modules/common_token.h>
 #include <algorithm.h>
 
-namespace X_ROOT_NS::modules::lang_cfamily {
+namespace X_ROOT_NS::modules::compile {
 
     ////////// ////////// ////////// ////////// //////////
 
@@ -15,7 +15,7 @@ namespace X_ROOT_NS::modules::lang_cfamily {
 
     ////////// ////////// ////////// ////////// //////////
 
-    // The classes of the characters that the readers of the C family use.
+    // The classes of the characters that the readers use.
     enum class __code_char_flag_t
     {
         name_prefix = (1 << 0),
@@ -57,6 +57,6 @@ namespace X_ROOT_NS::modules::lang_cfamily {
 
     ////////// ////////// ////////// ////////// //////////
 
-}   // X_ROOT_NS::modules::lang_cfamily
+}   // X_ROOT_NS::modules::compile
 
 #endif  // __LANG_CFAMILY_CHARS_H__

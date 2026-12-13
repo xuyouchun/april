@@ -1,5 +1,5 @@
 #include "dyn_tree.h"
-#include <modules/lang_cs/cs_analyze_tree.h>
+#include <modules/common_ast.h>
 
 namespace X_ROOT_NS::modules::lang_dynamic {
 
@@ -11,20 +11,15 @@ namespace X_ROOT_NS::modules::lang_dynamic {
 
     const char_t * const dynamic_owner_name = _T("dynamic");
 
-    // Returns the patterns of the language: those of cs, with the patterns of the language.
-    const string_t get_dynamic_analyze_pattern()
-    {
-        return compile::get_cfamily_embedded_analyze_pattern(__dynamic_pattern);
-    }
-
     // Adds the patterns of the language to the patterns of a file that has more languages.
-    void merge_dynamic_analyze_pattern(string_t & pattern)
+    void merge_dynamic_analyze_pattern(string_t & pattern, bool block)
     {
         string_t rules = __dynamic_pattern;
 
         auto root = rules.find(_T("\n$:"));
         _A(root != string_t::npos);
-        rules.erase(root);
+        if (!block)
+            rules.erase(root);
 
         pattern += string_t(_T("\n%language ")) + dynamic_owner_name + _T("\n") + rules + _T("\n");
     }
