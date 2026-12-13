@@ -1,6 +1,6 @@
 // The language dynamic, phase 4: the patterns about a dynamic value (a dynamic value stays dynamic in `is var`, the tests about it are the operators and the
 // members of a dynamic value: `d is > 3`, `d is { X: 5 }`, `case > 1:`), null as a dynamic value, the generic methods of Math (Max, Min, Clamp, Abs, Sign) with a
-// dynamic argument, and Dyn.CreateInstance (the constructor that fits the arguments).
+// dynamic argument, and Dynamic.CreateInstance (the constructor that fits the arguments).
 
 /* EXPECT
 
@@ -31,7 +31,7 @@ create string 0s
 import System;
 
 using System;
-using System.Dynamic;
+using System.Runtime.Dynamic;
 using language patterns;
 using language dynamic;
 using language csharp;
@@ -99,9 +99,9 @@ public class Program
         Console.WriteLine("sqrt " + (Math.Sqrt(d) > 4));
 
         // The constructor that fits the arguments.
-        dynamic f = Dyn.CreateInstance(typeof(Foo), d);
+        dynamic f = Dynamic.CreateInstance(typeof(Foo), d);
         Console.WriteLine("create " + f.A + f.S);
-        dynamic g = Dyn.CreateInstance(typeof(Foo), "s");
+        dynamic g = Dynamic.CreateInstance(typeof(Foo), "s");
         Console.WriteLine("create string " + g.A + g.S);
     }
 }

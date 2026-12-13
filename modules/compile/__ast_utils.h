@@ -67,14 +67,14 @@ namespace X_ROOT_NS::modules::compile {
     void walk_expression(ast_context_t & cctx, ast_walk_context_t & wctx,
                                             expression_t * expression);
 
-    // new Foo(d), d is dynamic and no constructor takes it: the object is made when the program runs, by Dyn.CreateInstance<Foo>(d). Returns whether it is
+    // new Foo(d), d is dynamic and no constructor takes it: the object is made when the program runs, by Dynamic.CreateInstance<Foo>(d). Returns whether it is
     // lowered (the new expression has `lowered`).
     bool lower_new_with_dynamic_arguments(ast_context_t & cctx, ast_walk_context_t & wctx, new_expression_t * exp, type_t * type);
 
-    // Whether the type is the type of `dynamic` (System.Dynamic.Dyn).
+    // Whether the type is the type of `dynamic` (System.Dynamic).
     bool is_dynamic_type(type_t * type);
 
-    // The value of a dynamic expression: expression.Value (the object that the Dyn holds).
+    // The value of a dynamic expression: expression.Value (the object that the Dynamic holds).
     expression_t * make_dynamic_value(expression_t * expression);
 
     // Returns whether the type is a ref struct (ref struct S { }, it can be a generic instance of one).

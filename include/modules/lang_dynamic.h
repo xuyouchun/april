@@ -13,9 +13,9 @@
 //      Int32 n = d.Count;                  // n = d.Count converted to Int32 at run time
 //      d.Add(1, 2);                        // d.Invoke("Add", 1, 2)
 //
-// `dynamic` is the type System.Dynamic.Dyn, a struct that holds an object. The language makes the name of that type; the members, the calls, the operators and the
-// conversions are those of the struct (core_lib/System/Dynamic) and of the compiler (compile/ast_utils.cpp: a member that a value of Dyn has not is read as
-// GetMember("Name"), written as Members["Name"], called as Invoke("Name", ...); core/core.cpp: Dyn is converted to any type). It is a package: the library
+// `dynamic` is the type System.Dynamic, a struct that holds an object. The language makes the name of that type; the members, the calls, the operators and the
+// conversions are those of the struct (core_lib/System/Dynamic.cs, core_lib/System/Runtime/Dynamic) and of the compiler (compile/ast_utils.cpp: a member that a value of Dynamic has not is read as
+// GetMember("Name"), written as Members["Name"], called as Invoke("Name", ...); core/core.cpp: Dynamic is converted to any type). It is a package: the library
 // april_lang_dynamic.
 
 namespace X_ROOT_NS::modules::lang_dynamic {

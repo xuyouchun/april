@@ -3112,7 +3112,7 @@ namespace X_ROOT_NS::modules::compile {
                 _A(member->this_type() == member_type_t::property);
                 property_t * property = (property_t *)member;
 
-                // An implicit operator of the types converts an index to the type of the param of the indexer (a[0] of this[Dyn index]).
+                // An implicit operator of the types converts an index to the type of the param of the indexer (a[0] of this[Dynamic index]).
                 if (arguments != nullptr && property->params != nullptr)
                 {
                     for (size_t k = 0, count = std::min((size_t)arguments->size(), (size_t)property->params->size()); k < count; k++)
@@ -3240,7 +3240,7 @@ namespace X_ROOT_NS::modules::compile {
             exp->exps[0] = type_exp;
         }
 
-        // Whether the type is the type of `dynamic` (System.Dynamic.Dyn).
+        // Whether the type is the type of `dynamic` (System.Dynamic).
         static bool __is_dynamic_type(type_t * type)
         {
             return is_dynamic_type(type);
@@ -3270,7 +3270,7 @@ namespace X_ROOT_NS::modules::compile {
             return result;
         }
 
-        // d.Name of a value of the type Dyn (`dynamic`): the member is found when the program runs. It is read as the call d.GetMember("Name"), and it is
+        // d.Name of a value of the type Dynamic (`dynamic`): the member is found when the program runs. It is read as the call d.GetMember("Name"), and it is
         // assigned, combined with an operator, incremented as the element d.Members["Name"] (the indexer of the view of the members, that gets and sets).
         bool __walk_dynamic_member(binary_expression_t * exp, expression_t * exp1, expression_t * exp2)
         {
@@ -3285,7 +3285,7 @@ namespace X_ROOT_NS::modules::compile {
             if (name == name_t::null)
                 return false;
 
-            // A member of the type Dyn itself (Members, Value, ...) is not a dynamic one.
+            // A member of the type Dynamic itself (Members, Value, ...) is not a dynamic one.
             try
             {
                 analyze_member_args_t args(member_type_t::all, name);
@@ -3342,7 +3342,7 @@ namespace X_ROOT_NS::modules::compile {
             return true;
         }
 
-        // d is T, d as T, a switch on d: the type is tested on the value that d holds (d.Value), not on the struct Dyn.
+        // d is T, d as T, a switch on d: the type is tested on the value that d holds (d.Value), not on the struct Dynamic.
         expression_t * __dynamic_value_of(expression_t * exp)
         {
             return make_dynamic_value(exp);
@@ -3370,14 +3370,14 @@ namespace X_ROOT_NS::modules::compile {
             exp->exps[0] = value;
         }
 
-        // d.Name(arguments) of a value of the type Dyn: the call d.Invoke("Name", arguments).
+        // d.Name(arguments) of a value of the type Dynamic: the call d.Invoke("Name", arguments).
         void __make_dynamic_call(type_t * type, function_expression_t * function_exp)
         {
             expression_t * namex = function_exp->namex;
             if (namex == nullptr || namex->this_family() != expression_family_t::name)
                 return;
 
-            // A method of the type Dyn itself (Invoke, Call, GetEnumerator, To<T>, ...) is not a dynamic one.
+            // A method of the type Dynamic itself (Invoke, Call, GetEnumerator, To<T>, ...) is not a dynamic one.
             try
             {
                 analyze_member_args_t args(member_type_t::method, ((name_expression_t *)namex)->name);
@@ -5117,7 +5117,7 @@ namespace X_ROOT_NS::modules::compile {
                             && variable->this_type() != variable_type_t::method && variable->this_type() != variable_type_t::event
                             && __is_dynamic_type(variable->get_type()))
                     {
-                        // The target is the first argument of the static method Dyn.Call(target, arguments).
+                        // The target is the first argument of the static method Dynamic.Call(target, arguments).
                         auto * callee = __new_obj<system_expression_t<binary_expression_t>>(
                             operator_t::member_point,
                             __new_obj<system_expression_t<name_expression_t>>(variable->get_type()),
@@ -6054,11 +6054,11 @@ namespace X_ROOT_NS::modules::compile {
         }
 
         // Walks methods.
-        // A call that has a dynamic argument and that no overload takes (the type Dyn matches only Dyn and Object): it is chosen when the program runs.
-        //   obj.Add(d)      ->  Dyn.CallMethod(obj, "Add", d)
-        //   Math.Max(d, 1)  ->  Dyn.CallStatic(typeof(Math), "Max", d, 1)
-        //   Add(d)          ->  Dyn.CallMethod(this, "Add", d)       (typeof(Current) in a static method)
-        // The result is a dynamic value. The new call is walked as a call of the static method of Dyn.
+        // A call that has a dynamic argument and that no overload takes (the type Dynamic matches only Dynamic and Object): it is chosen when the program runs.
+        //   obj.Add(d)      ->  Dynamic.CallMethod(obj, "Add", d)
+        //   Math.Max(d, 1)  ->  Dynamic.CallStatic(typeof(Math), "Max", d, 1)
+        //   Add(d)          ->  Dynamic.CallMethod(this, "Add", d)       (typeof(Current) in a static method)
+        // The result is a dynamic value. The new call is walked as a call of the static method of Dynamic.
         bool __walk_dynamic_method_call(type_t * type, name_t name, function_expression_t * function_exp, atypes_t & atypes)
         {
             type_t * dyn_type = nullptr;
@@ -6462,14 +6462,13 @@ namespace X_ROOT_NS::modules::compile {
             context.run_pending((ast_walk_context_t::pending_t *)method->lambda_pending);
     }
 
-    // Whether the type is the type of `dynamic` (System.Dynamic.Dyn).
+    // Whether the type is the type of `dynamic` (System.Dynamic).
     bool is_dynamic_type(type_t * type)
     {
-        return type != nullptr && type->this_gtype() == gtype_t::general && type->this_ttype() == ttype_t::struct_
-            && type->to_short_name() == _T("Dyn") && type->to_full_name() == _T("System.Dynamic.Dyn");
+        return type != nullptr && type == __XPool.get_dynamic_type();
     }
 
-    // The value of a dynamic expression: expression.Value (the object that the Dyn holds).
+    // The value of a dynamic expression: expression.Value (the object that the Dynamic holds).
     expression_t * make_dynamic_value(expression_t * expression)
     {
         auto * value = __XPool.new_obj<system_expression_t<binary_expression_t>>(
@@ -6910,7 +6909,7 @@ namespace X_ROOT_NS::modules::compile {
 
         convert_arguments(arguments, method);
 
-        // The items of a params array: a dynamic value is the value that it holds, not the box of the struct (Dyn.CallMethod(obj, "Add", d)).
+        // The items of a params array: a dynamic value is the value that it holds, not the box of the struct (Dynamic.CallMethod(obj, "Add", d)).
         size_t param_count = method->param_count();
         param_t * last = param_count > 0? method->param_object_at(param_count - 1) : nullptr;
         if (last != nullptr && last->ptype == param_type_t::params)
@@ -7076,7 +7075,7 @@ namespace X_ROOT_NS::modules::compile {
         return nullptr;
     }
 
-    // new Foo(d), d is dynamic and no constructor takes it: Dyn.CreateInstance<Foo>(d), that finds the constructor when the program runs.
+    // new Foo(d), d is dynamic and no constructor takes it: Dynamic.CreateInstance<Foo>(d), that finds the constructor when the program runs.
     bool lower_new_with_dynamic_arguments(ast_context_t & cctx, ast_walk_context_t & wctx, new_expression_t * exp, type_t * type)
     {
         arguments_t * arguments = exp->arguments();
@@ -7204,7 +7203,7 @@ namespace X_ROOT_NS::modules::compile {
             if (param_type == nullptr || is_generic_param(param_type) || has_generic_params(param_type))
                 continue;
 
-            // A dynamic value that is the first item of a params array is an item (Dyn.CallMethod(obj, "Add", d)), not the array.
+            // A dynamic value that is the first item of a params array is an item (Dynamic.CallMethod(obj, "Add", d)), not the array.
             if (param_type->this_gtype() == gtype_t::array && argument->expression != nullptr
                     && is_dynamic_type(argument->expression->get_type()))
                 continue;

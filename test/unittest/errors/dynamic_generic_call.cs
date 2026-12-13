@@ -1,7 +1,7 @@
 /* EXPECT_ERROR is not supported on a dynamic value */
 import System;
 using System;
-using System.Dynamic;
+using System.Runtime.Dynamic;
 using language dynamic; using language csharp;
 
 class Program

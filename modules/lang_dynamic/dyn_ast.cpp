@@ -1,8 +1,8 @@
 #include "dyn_tree.h"
 #include <modules/common_ast_maker.h>
 
-// The builder of the ast node of the type `dynamic` (see include/modules/lang_dynamic.h): the name of the type System.Dynamic.Dyn, written as a global name
-// (global::System.Dynamic.Dyn), so that no name of the user hides it.
+// The builder of the ast node of the type `dynamic` (see include/modules/lang_dynamic.h): the name of the type System.Dynamic, written as a global name
+// (global::System.Dynamic), so that no name of the user hides it.
 
 namespace X_ROOT_NS::modules::lang_dynamic {
 
@@ -40,7 +40,7 @@ namespace X_ROOT_NS::modules::lang_dynamic {
 
                 auto * general = __new<general_type_name_ast_node_t>();
 
-                for (const char_t * text : { _T("System"), _T("Dynamic"), _T("Dyn") })
+                for (const char_t * text : { _T("System"), _T("Dynamic") })
                 {
                     auto * unit = __new<name_unit_ast_node_t>();
                     unit->name = this->__to_name(string_t(text));

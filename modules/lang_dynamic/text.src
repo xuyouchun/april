@@ -9,7 +9,7 @@ __pattern
 #
 #   dynamic d = new ExpandoObject();   d.Name = "x";   Int32 n = d.Count;
 #
-# The word `dynamic` is a contextual word of the language (a name everywhere else). The type is the struct System.Dynamic.Dyn: the language makes the name of
+# The word `dynamic` is a contextual word of the language (a name everywhere else). The type is the struct System.Dynamic: the language makes the name of
 # that type (dyn_ast.cpp), the compiler reads the members, the calls and the conversions of a value of it (see __walk_dynamic_member in compile/ast_utils.cpp).
 
 $dyn_type: dynamic ;

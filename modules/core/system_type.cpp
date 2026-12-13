@@ -432,6 +432,21 @@ namespace X_ROOT_NS::modules::core {
 
     //-------- ---------- ---------- ---------- ----------
 
+    // Impl for System.Dynamic, the type of `dynamic`.
+    class __dynamic_type_impl_t : public __tcore_type_impl_t<vtype_t::mobject_>
+    {
+        typedef __tcore_type_impl_t<vtype_t::mobject_> __super_t;
+
+    public:
+        using __super_t::__super_t;
+
+        static const char_t type_name[];
+    };
+
+    const char_t __dynamic_type_impl_t::type_name[] = __CoreTypeName(CoreType_Dynamic);
+
+    //-------- ---------- ---------- ---------- ----------
+
     // Impl for System.Array<>
     class __t_array_type_impl_t : public __tcore_type_impl_t<vtype_t::mobject_>
     {
@@ -952,6 +967,7 @@ namespace X_ROOT_NS::modules::core {
             __impls.append<__value_type_type_impl_t>();
             __impls.append<__struct_type_impl_t>();
             __impls.append<__array_type_impl_t>();
+            __impls.append<__dynamic_type_impl_t>();
             __impls.append<__t_array_type_impl_t>();
             __impls.append<__t_ituple_type_impl_t>();
             __impls.append<__t_tuple_type_impl_t>();

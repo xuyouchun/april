@@ -3727,8 +3727,8 @@ namespace X_ROOT_NS::modules::core {
         return false;
     }
 
-    // The conversions of a Dyn (the type of `dynamic`) to any type are not looked for where the overloads of a call are compared: a Dyn is taken by
-    // a param of the type Dyn or Object, not by every param (F(String), F(Int32), F(Object) of F(d) would all take it).
+    // The conversions of a Dynamic (the type of `dynamic`) to any type are not looked for where the overloads of a call are compared: a Dynamic is taken by
+    // a param of the type Dynamic or Object, not by every param (F(String), F(Int32), F(Object) of F(d) would all take it).
     static thread_local bool __dynamic_conversion_off = false;
 
     struct __no_dynamic_conversion_t
@@ -4764,14 +4764,13 @@ namespace X_ROOT_NS::modules::core {
     // Finds the method of a user conversion.
     static method_t * __constrained_method(method_t * method, generic_param_t * param);
 
-    // The method that converts a Dyn to the type: Dyn.Convert<T>(Dyn) of the type T (the same method for the same type).
+    // The method that converts a Dynamic to the type: Dynamic.Convert<T>(Dynamic) of the type T (the same method for the same type).
     static bool __is_dyn_type(type_t * type)
     {
-        return type->this_gtype() == gtype_t::general && type->this_ttype() == ttype_t::struct_ && type->to_short_name() == _T("Dyn")
-            && type->to_full_name() == _T("System.Dynamic.Dyn");
+        return type == __XPool.get_dynamic_type();
     }
 
-    // A delegate is converted to a dynamic value by Dyn.FromFunc<R, A...>(Func<R, A...>), or Dyn.FromAction<A...>(Action<A...>) when it returns Void: the value is
+    // A delegate is converted to a dynamic value by Dynamic.FromFunc<R, A...>(Func<R, A...>), or Dynamic.FromAction<A...>(Action<A...>) when it returns Void: the value is
     // called as a function (d(1, 2)).
     static method_t * __find_delegate_to_dynamic(type_t * from, type_t * to)
     {
@@ -4826,7 +4825,7 @@ namespace X_ROOT_NS::modules::core {
         if (!__is_dyn_type(from))
             return nullptr;
 
-        // Dyn, Object and the types that are not values of a variable have no conversion of it.
+        // Dynamic, Object and the types that are not values of a variable have no conversion of it.
         if (to->this_gtype() == gtype_t::generic_param || to->this_vtype() == vtype_t::void_)
             return nullptr;
 
@@ -5015,7 +5014,7 @@ namespace X_ROOT_NS::modules::core {
         if (compatible != nullptr)
             return compatible;
 
-        // A Dyn is converted to any type by its generic method Convert<T>(Dyn): an assignment, an initial value, a return, a cast.
+        // A Dynamic is converted to any type by its generic method Convert<T>(Dynamic): an assignment, an initial value, a return, a cast.
         if (__is_dyn_type(to) && !__is_dyn_type(from))
             return __find_delegate_to_dynamic(from, to);
 
@@ -8619,6 +8618,12 @@ namespace X_ROOT_NS::modules::core {
     general_type_t * xpool_t::get_array_type()
     {
         return __get_specified_type(__CoreTypeName(CoreType_Array), __array_type);
+    }
+
+    // Returns System.Dynamic type, the type of `dynamic`.
+    general_type_t * xpool_t::get_dynamic_type()
+    {
+        return __get_specified_type(__CoreTypeName(CoreType_Dynamic), __dynamic_type);
     }
 
     // Returns System.String type.

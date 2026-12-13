@@ -27,7 +27,7 @@ import System;
 
 using System;
 using System.Collections;
-using System.Dynamic;
+using System.Runtime.Dynamic;
 using language dynamic;
 using language csharp;
 

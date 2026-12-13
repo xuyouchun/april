@@ -1,4 +1,4 @@
-// The language dynamic: the type `dynamic` is System.Dynamic.Dyn. The members, the calls, the operators and the indexers of a dynamic value are found when the
+// The language dynamic: the type `dynamic` is System.Dynamic. The members, the calls, the operators and the indexers of a dynamic value are found when the
 // program runs; a dynamic value is converted to any type by an assignment, an initial value, a return and a cast. Console.WriteLine(d) takes the Object overload.
 
 /* EXPECT
@@ -21,7 +21,7 @@ nested 7
 tostring p7
 write 11
 compound 13
-print Dynamic.ExpandoObject
+print Runtime.Dynamic.ExpandoObject
 missing member
 missing method
 bad convert
@@ -32,7 +32,7 @@ import System;
 
 using System;
 using System.Collections;
-using System.Dynamic;
+using System.Runtime.Dynamic;
 using language dynamic;
 using language csharp;
 

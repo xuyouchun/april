@@ -21,7 +21,7 @@ new no match caught
 import System;
 
 using System;
-using System.Dynamic;
+using System.Runtime.Dynamic;
 using language dynamic;
 using language csharp;
 

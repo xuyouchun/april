@@ -56,6 +56,7 @@ namespace X_ROOT_NS::modules::core {
     #define CoreType_TInlineArray _T("InlineArray<,>")
     #define CoreType_Attribute    _T("Attribute")
     #define CoreType_Array        _T("Array")
+    #define CoreType_Dynamic      _T("Dynamic")
     #define CoreType_TArray       _T("Array<>")
     #define CoreType_ITuple       _T("ITuple<...>")
     #define CoreType_Tuple        _T("Tuple<...>")
@@ -5779,6 +5780,9 @@ namespace X_ROOT_NS::modules::core {
         // Returns System.Array type.
         general_type_t * get_array_type();
 
+        // Returns System.Dynamic type, the type of `dynamic`.
+        general_type_t * get_dynamic_type();
+
         // Returns System.String type.
         general_type_t * get_string_type();
 
@@ -5947,6 +5951,7 @@ namespace X_ROOT_NS::modules::core {
         general_type_t * __void_type        = nullptr;
         general_type_t * __tarray_type      = nullptr;
         general_type_t * __array_type       = nullptr;
+        general_type_t * __dynamic_type     = nullptr;
         general_type_t * __string_type      = nullptr;
         general_type_t * __type_type        = nullptr;
         general_type_t * __enum_type        = nullptr;

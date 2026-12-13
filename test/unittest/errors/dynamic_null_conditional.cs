@@ -1,7 +1,7 @@
 /* EXPECT_ERROR which cannot be null */
 import System;
 using System;
-using System.Dynamic;
+using System.Runtime.Dynamic;
 using language dynamic; using language csharp;
 
 class Program

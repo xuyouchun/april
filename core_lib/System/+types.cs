@@ -147,3 +147,13 @@ public partial struct Ref<T>
 ////////// ////////// ////////// ////////// //////////
 
 
+
+// The type of a `dynamic` variable (the language dynamic): a value whose members, calls, indexes and operators are bound when the program runs. The compiler
+// knows the type by its name (xpool_t::get_dynamic_type).
+[Internal]
+public partial struct Dynamic : IStringable
+{
+
+};
+
+////////// ////////// ////////// ////////// //////////
