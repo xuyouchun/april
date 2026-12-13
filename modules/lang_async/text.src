@@ -15,5 +15,10 @@ $asy_await: await $simple_expression ;
 
 $+operand: $asy_await ;
 
+# The words of the statements `await foreach (...) ...` and `await using ...`, and of the lambda `async x => ...`: the statements and the lambda are cs, the word
+# is of this language (its token goes to the builder of the statement).
+$+await_modifier: await ;
+$+async_modifier: async ;
+
 # Root, entrypoint of code analyzer.
 $: $asy_await code_end? ;

@@ -12,15 +12,21 @@ $cs_cvalue: cvalue | true | false | null;
 # has the operands ^1 and 1..3 (of the types System.Index and System.Range), and the compiler takes them by their types.
 $cs_index:  $cs_single_expression ( [ | \?[ ) $cs_arguments ] ;
 
+# The alternative of the public rule $index_expression.
+$+index_expression: $cs_index ;
+
 # Function name, Can be a real name or any expressions.
 # A lambda in brackets is called at once: ((Int32 x) => x + 1)(2) .
 $cs_function_name_expression: (
-    name $generic_arguments? | base | this | $cs_index | $cs_function | $new_expression
+    name $generic_arguments? | base | this | $index_expression | $call_expression | $new_expression
     | \( $lambda_expression \)
 );
 
 # Function calling expression.
 $cs_function: $cs_function_name_expression \( $cs_arguments? \) ;
+
+# The alternative of the public rule $call_expression.
+$+call_expression: $cs_function ;
 
 # New object expression.
 $cs_new: new $type_name? (\( $cs_arguments? \) | (\( $cs_arguments? \))? { ($new_init_item (, $new_init_item)* ,?)? }) ;
@@ -52,7 +58,7 @@ $+new_array_expression: $cs_new_array ;
 # The params have types, and the lambda uses no variable of the method that has it.
 # The params of a lambda may have no types: (a, b) => a + b , x => x + 1 : the types are
 # those of the delegate that the lambda is converted to.
-$cs_lambda: static? async? ( \( $parameter_list? \) | \( name (, name)* \) | name ) => ($cs_method_body | ref? $expression | throw $expression) ;
+$cs_lambda: static? $async_modifier? ( \( $parameter_list? \) | \( name (, name)* \) | name ) => ($cs_method_body | ref? $expression | throw $expression) ;
 
 # The alternative of the public rule $lambda_expression.
 $+lambda_expression: $cs_lambda ;
@@ -108,7 +114,7 @@ $cs_type_cast_exp: \( $type_name \) ($cs_single_expression | $cs_type_cast_exp) 
 # and a reference goes on with a rule that is before it, not with one that is after it (see __left_cycle_t).
 $+primary:
       name | $cs_cvalue | base | this
-    | $cs_index | $cs_function | $new_array_expression | $new_expression | $typeof_expression
+    | $index_expression | $call_expression | $new_array_expression | $new_expression | $typeof_expression
     | $default_expression | $checked_expression | $cs_name_unit | $lambda_expression
     | (char | string | byte | sbyte | short | ushort | int | uint | long | ulong | bool | double | float | decimal | object) . $primary
     | \( (name `\: )? $cs_expression (, (name `\: )? $cs_expression)* \)    # a tuple, its items can have names
@@ -276,10 +282,10 @@ $cs_uncertain_type_name: var ;
 
 # Type name. (It refers to cs_array_type_name, not to the public rule array_type: type_name -> array_type -> cs_array_type_name -> type_name
 # is a left cycle that the engine does not expand through the extra step, and no array type could be read: Int32[] a; failed.)
-$+type_name: $named_type_name | $cs_array_type_name | $cs_uncertain_type_name ;
+$+type_name: $named_type_name | $array_type | $cs_uncertain_type_name ;
 
 # The type name that is not `var`: the alternative of the public rule $plain_type_name.
-$+plain_type_name: $named_type_name | $cs_array_type_name ;
+$+plain_type_name: $named_type_name | $array_type ;
 
 # Typedef generic param.
 $cs_type_def_param: name ...?;
@@ -501,10 +507,10 @@ $cs_for_st:
 # The alternative of the public rule $for_statement.
 $+for_statement: $cs_for_st ;
 
-# For ... each statement. await foreach goes through an IAsyncEnumerable<T>: it waits for each item. The item can be
+# For ... each statement. await foreach (the word await is of the language async) goes through an IAsyncEnumerable<T>: it waits for each item. The item can be
 # deconstructed: foreach (var (a, b) in items) .
 $cs_for_each_st:
-    await? foreach \( ($type_name name | var \( name (, name)+ \)) in $expression \)
+    $await_modifier? foreach \( ($type_name name | var \( name (, name)+ \)) in $expression \)
     $statement
 ;
 
@@ -516,7 +522,7 @@ $+for_each_statement: $cs_for_each_st ;
 # of the block, the statements that follow the declaration are the body. The object does not need
 # a variable: using (new DisposableObject()) { ... } , using new DisposableObject(); . await using disposes it with DisposeAsync().
 $cs_using_st:
-    await? using
+    $await_modifier? using
     (
         \( ($type_name name = $expression | $expression) \) $statement
       | ($type_name name = $expression | $expression) \;

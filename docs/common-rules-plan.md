@@ -103,7 +103,7 @@ general one), and the groups `__item`, `__assign`.
 | A | The language `async`: `$await_expression`, the contextual keyword (below) | `await_sync.cs`, the tests of the tasks, the core library |
 | B | Tier 1 (the units of a type): the rules and the references inside `$cs_type` and `$member`; fix the `$field` that is not defined | the whole suite (the nodes do not change) |
 | C | Tier 2 (the statements) | the whole suite |
-| D | The language `async`, part 2: `await foreach`, `await using`, `async` lambdas, on the rules of tiers 2 and 3 | the tests of the async |
+| D | The language `async`, part 2: `await foreach`, `await using`, `async` lambdas, on the rules of tiers 2 and 3 | the tests of the async | **done**: the words only, as the public rules `$await_modifier`, `$async_modifier` (common.src) that the language async fills; the statements and the lambda stay cs |
 | E | Tier 3, tier 4 when a language asks | the whole suite, `bench` |
 
 Each step is a change of the text of the patterns (`text.src`) and of a line in `common.src`: the builders and the nodes are untouched, so that the

@@ -1,5 +1,11 @@
 // EXPECT_WARNING none
 
+/* EXPECT
+
+done
+
+*/
+
 import System;
 
 using System;

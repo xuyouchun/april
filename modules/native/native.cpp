@@ -5335,7 +5335,8 @@ namespace X_ROOT_NS::modules::native {
                         rt_attribute_t * attribute = attributes.assembly->get_attribute(ref);
                         rt_method_base_t * constructor = analyzer.get_method((*attribute)->constructor);
 
-                        if (constructor == nullptr || constructor->this_type() != rt_member_type_t::general)
+                        if (constructor == nullptr || (constructor->this_type() != rt_member_type_t::general
+                                                    && constructor->this_type() != rt_member_type_t::generic))
                             continue;
 
                         try

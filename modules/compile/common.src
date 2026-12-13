@@ -220,8 +220,21 @@ $empty_statement: ;
 # A lambda: (Int32 a, Int32 b) => a + b , x => { ... } . (The node is a lambda.)
 $lambda_expression: ;
 
+# The word that makes a foreach or a using wait: `await` in `await foreach`, `await using` (an optional part of those statements; the language that gives it
+# is async). Its token goes to the builder of the statement.
+$await_modifier: ;
+
+# The word that makes a lambda asynchronous: `async` in `async x => ...` (an optional part of the lambda; the language that gives it is async).
+$async_modifier: ;
+
 # new T(arguments) { initializer } . (The node is a new.)
 $new_expression: ;
+
+# An index: a[i], a?[i] . (The node is an index.)
+$index_expression: ;
+
+# A call: f(x), a.b<T>(x) . (The node is a function.)
+$call_expression: ;
 
 # new Int32[10] , new[] { 1, 2 } . (The node is a new_array.)
 $new_array_expression: ;

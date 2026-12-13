@@ -2323,11 +2323,19 @@ namespace X_ROOT_NS::modules::compile {
 
             for (analyze_node_t * node : ref_branch->subnodes)
             {
-                if (__is_branch_ref(node) && 
-                    __is_dead_cycle(ctx, (analyze_branch_ref_node_t *)node))
-                {
+                if (!__is_branch_ref(node))
+                    continue;
+
+                auto * sub_ref = (analyze_branch_ref_node_t *)node;
+
+                // A reference on the way back to this branch that is not the last of its rule lets the cycle consume something: the cycle goes on only
+                // through the references that end their rules (a: b ; b: c x ; c: a | y is not a dead cycle of a: it is a: a x). The closing
+                // reference is checked by the call itself.
+                if (__get_branch(sub_ref->branch_value) != __branch && !__is_final_node(sub_ref))
+                    continue;
+
+                if (__is_dead_cycle(ctx, sub_ref))
                     return true;
-                }
             }
 
             return false;

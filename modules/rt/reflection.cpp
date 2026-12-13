@@ -143,7 +143,7 @@ namespace X_ROOT_NS::modules::rt {
             element->pre_new(__env);
 
             ttype_t ttype = element->get_ttype(__env);
-            bool is_string = element->get_vtype(__env) == vtype_t::string_;
+            bool is_string = false;     // A String is a reference.
             bool is_reference = is_ref_type(ttype);
 
             info->element = element;

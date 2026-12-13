@@ -6,7 +6,7 @@ the file; without the language it is a name, as in C# outside of an async method
 
 The language has the form `await <simple expression>` as an operand of an expression (`await a.F()` waits for what `a.F()` returns, `await a + b` is `(await a) + b`),
 and it makes the node `await_exp` of the compiler. What the node means (a state machine, a wait) is in `compile/ast.cpp` and does not depend on the language: another
-language that makes the node has the same await. `await foreach`, `await using` and `async` lambdas are still forms of cs (see `docs/common-rules-plan.md`, step D).
+language that makes the node has the same await. The words of `await foreach`, `await using` and of the `async` lambda are also of this language (the public rules `$await_modifier` and `$async_modifier`, an optional part of those cs forms): without `using language async;` they are not read, as `await` of the expression. The statements and the lambda stay cs (the nodes and the builders are the same).
 
 | The method returns | and its body has `await` | what `await e` is |
 |---|---|---|
