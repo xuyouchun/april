@@ -30,6 +30,9 @@ g.Tag[3]++;                        // h.Tag[3] is 7 still
 * `buf[i]` is a `ref` to the item (see ref-returns.md): it is read, assigned, changed (`buf[i] += 1`, `buf[i]++`), passed as a `ref`
   argument, kept in a `ref` local variable (`ref P r = ref pairs[1];`). An index that is not in `0 .. Length - 1` is an
   `OutOfRangeException`.
+* The length can be left out of a local variable that has an initializer: `Int32 buf[] = { 1, 2, 3 };` is `Int32 buf[3]` (the count of the items; without an
+  initializer it is the error "length of array is missing"). Fields need the length.
+* A value of `Int32[4]` is a `IEnumerable<Int32>` (boxed: the query reads a copy of the items), so `from x in buf where ... select x` and `buf.Where(...)` work.
 * The initial value is `= { 1, 2, 3 }`: the items that are not given are zero; more values than the length is an
   `OutOfRangeException` (when the variable is made). A local variable without one is zero too (the other local variables are not).
   The initial values of the fields of a struct are set by `new S()` (not by `default(S)`, nor by a field or an array item of the type that has no value).

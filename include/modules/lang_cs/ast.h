@@ -271,6 +271,20 @@ namespace X_ROOT_NS::modules::lang_cs {
             __item.tuple_index  = index;
         }
 
+        // The brackets have no length: Int32 buf[] = { 1, 2 }; the initializer tells it.
+        void set_infer_length() { __item.infer_length = true; }
+
+        void bracket_has_length() { __bracket_open = false; }
+
+        // The brackets of the item: a `]` that follows a `[` has no length.
+        void note_bracket(bool open)
+        {
+            if (!open && __bracket_open)
+                __item.infer_length = true;
+
+            __bracket_open = open;
+        }
+
         // Commits this node.
         virtual void on_commit() override;
 
@@ -282,6 +296,7 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     private:
         defination_statement_item_t __item;
+        bool __bracket_open = false;
     };
 
     ////////// ////////// ////////// ////////// //////////

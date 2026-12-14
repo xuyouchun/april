@@ -2342,7 +2342,7 @@ namespace X_ROOT_NS::modules::compile {
             switch (error_code)
             {
                 case ascertain_type_error_t::unknown_type:
-                    this->__log(this, __c_t::type_undefined, type_name);
+                    ast_log_root(this->__context, this, __c_t::type_undefined, type_name);
                     break;
 
                 case ascertain_type_error_t::type_def_unsolved:

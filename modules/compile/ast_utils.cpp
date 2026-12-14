@@ -2412,7 +2412,7 @@ namespace X_ROOT_NS::modules::compile {
                     if (outer)
                         ast_log(__cctx, name_exp, __c_t::generic_local_function_uses_variable, current->generic_local_name, name);
                     else
-                        ast_log(__cctx, name_exp, __c_t::variable_undefined, name);
+                        ast_log_root(__cctx, name_exp, __c_t::variable_undefined, name);
                 }
             }
         }
@@ -2669,7 +2669,7 @@ namespace X_ROOT_NS::modules::compile {
         {
             if (!__walk_type(name_unit_exp))
             {
-                ast_log(__cctx, name_unit_exp, __c_t::type_undefined, name_unit_exp);
+                ast_log_root(__cctx, name_unit_exp, __c_t::type_undefined, name_unit_exp);
             }
         }
 
@@ -4670,7 +4670,7 @@ namespace X_ROOT_NS::modules::compile {
             {
                 if (names[index] != name_t::null && text == _F(_T("Item%1%"), index + 1))
                 {
-                    ast_log(__cctx, name_exp, __c_t::member_not_found, name_exp->name, type);
+                    ast_log_root(__cctx, name_exp, __c_t::member_not_found, name_exp->name, type);
                     return false;
                 }
             }
@@ -4692,7 +4692,10 @@ namespace X_ROOT_NS::modules::compile {
                 // The type of the object is not known because of an error that is told: the
                 // member of it cannot be found, and it is not an error of its own.
                 if (__cctx.compile_context.error_count() == 0)
+                {
                     ast_log(__cctx, exp1, __c_t::type_undetermind, exp1);
+                    ast_poison(as<code_element_t *>(exp1));
+                }
 
                 return __exp2_walked_t::yes;
             }
@@ -4848,7 +4851,7 @@ namespace X_ROOT_NS::modules::compile {
 
                 if (*out_member == nullptr)
                 {
-                    ast_log(__cctx, name_exp, __c_t::member_not_found, name, type);
+                    ast_log_root(__cctx, name_exp, __c_t::member_not_found, name, type);
                     return false;
                 }
 
@@ -4879,7 +4882,7 @@ namespace X_ROOT_NS::modules::compile {
 
                         if (*out_member == nullptr)
                         {
-                            ast_log(__cctx, name_exp, __c_t::member_not_found, name, type);
+                            ast_log_root(__cctx, name_exp, __c_t::member_not_found, name, type);
                             return false;
                         }
 
@@ -4893,7 +4896,7 @@ namespace X_ROOT_NS::modules::compile {
                 }
                 else
                 {
-                    ast_log(__cctx, name_exp, __c_t::member_not_found, name, type);
+                    ast_log_root(__cctx, name_exp, __c_t::member_not_found, name, type);
                     return false;
                 }
             }
@@ -6177,6 +6180,7 @@ namespace X_ROOT_NS::modules::compile {
                 if (type == nullptr)
                 {
                     ast_log(__cctx, function_exp, __c_t::type_undetermind, function_exp);
+                    ast_poison(as<code_element_t *>(function_exp));
                     return;
                 }
             }
@@ -6205,6 +6209,11 @@ namespace X_ROOT_NS::modules::compile {
                 switch (e.error_code)
                 {
                     case method_compare_error_code_t::conflict:
+                        // An argument whose type is lost by an error that is told matches every method: it is not a conflict of its own.
+                        if (al::any_of(atypes, [](const atype_t & a) {
+                                return a.type == nullptr || a.type->this_gtype() == gtype_t::uncertain; }))
+                            break;
+
                         ast_log(__cctx, function_exp, __c_t::method_conflict, name, type, s);
                         break;
 
@@ -6227,10 +6236,19 @@ namespace X_ROOT_NS::modules::compile {
                             && al::any_of(atypes, [](const atype_t & a) { return a.type == nullptr; }))
                             return;
 
-                        if (methods.empty())
-                            ast_log(__cctx, function_exp, __c_t::method_not_found, name, type);
-                        else
-                            ast_log(__cctx, function_exp, __c_t::method_not_match, name, type);
+                        {
+                            // The call that a language made has no place of its own: the place of its name tells it.
+                            code_element_t * place = (function_exp->get_code_unit() == nullptr && function_exp->namex != nullptr)?
+                                                            (code_element_t *)function_exp->namex : (code_element_t *)function_exp;
+
+                            if (methods.empty())
+                            {
+                                ast_log_root(__cctx, place, __c_t::method_not_found, name, type);
+                            }
+                            else
+                                ast_log(__cctx, place, __c_t::method_not_match, name, type);
+                        }
+
                         break;
 
                     case method_compare_error_code_t::auto_determined_failed:
@@ -6951,6 +6969,69 @@ namespace X_ROOT_NS::modules::compile {
                                                     expression_t * expression, type_t * type)
     {
         __walk_expression_t(cctx, wctx).retarget(expression, type);
+    }
+
+    // ---- The places of the errors that are the cause of others.
+
+    namespace
+    {
+        struct __poison_range_t { const char_t * begin; const char_t * end; };
+
+        thread_local std::vector<__poison_range_t> __poison_ranges;
+        bool __all_errors = false;
+        thread_local bool __poison_bypass = false;
+    }
+
+    bool & ast_all_errors() { return __all_errors; }
+    bool & ast_poison_bypass() { return __poison_bypass; }
+
+    void ast_poison_clear() { __poison_ranges.clear(); }
+
+    void ast_poison(code_element_t * element)
+    {
+        const code_unit_t * cu = element == nullptr? nullptr : element->get_code_unit();
+        if (cu == nullptr || cu->s == nullptr || cu->length <= 0 || __poison_ranges.size() > 4096)
+            return;
+
+        __poison_ranges.push_back({ cu->s, cu->s + cu->length });
+    }
+
+    bool ast_has_poison_inside(code_element_t * element)
+    {
+        if (__all_errors || __poison_ranges.empty())
+            return false;
+
+        const code_unit_t * cu = element == nullptr? nullptr : element->get_code_unit();
+        if (cu == nullptr || cu->s == nullptr)
+            return false;
+
+        const char_t * end = cu->s + cu->length;
+        for (const __poison_range_t & range : __poison_ranges)
+        {
+            if (range.begin >= cu->s && range.end <= end)
+                return true;
+        }
+
+        return false;
+    }
+
+    bool ast_is_poisoned(code_element_t * element)
+    {
+        if (__all_errors || __poison_bypass || __poison_ranges.empty())
+            return false;
+
+        const code_unit_t * cu = element->get_code_unit();
+        if (cu == nullptr || cu->s == nullptr)
+            return false;
+
+        const char_t * end = cu->s + cu->length;
+        for (const __poison_range_t & range : __poison_ranges)
+        {
+            if (cu->s >= range.begin && end <= range.end)
+                return true;
+        }
+
+        return false;
     }
 
     // A collection expression that no type was told for is an array of its items.

@@ -2303,6 +2303,14 @@ namespace X_ROOT_NS::modules::lang_cs {
             case __TokenValue(name):
                 __This->set_name(this->__to_name(token), token);
                 break;
+
+            case __TokenValue(left_square):
+                __This->note_bracket(true);
+                break;
+
+            case __TokenValue(right_square):
+                __This->note_bracket(false);
+                break;
         }
     }
 
@@ -2318,7 +2326,10 @@ namespace X_ROOT_NS::modules::lang_cs {
                 if (is<expression_ast_t *>(node))
                 {
                     if (al::starts_with(args.flag, _T("length")))
+                    {
                         __This->append_child(__Type::__length__, node);
+                        __This->bracket_has_length();
+                    }
                     else
                         __This->set_child(__Type::__expression__, node);
                 }

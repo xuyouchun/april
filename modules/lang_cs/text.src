@@ -604,7 +604,7 @@ $+try_statement: $cs_try_st ;
 # Variables defination statememt: int a = 10, b = 20;
 # A ref local variable is another name of a variable: ref Int32 r = ref x; .
 $cs_defination_st:
-    scoped? (const | ref readonly?)? $type_name ($__item: name ( [ length:$expression ] )* (= ref? ($expression | $array_initialization))?) (, $__item)* \;
+    scoped? (const | ref readonly?)? $type_name ($__item: name ( [ length:$expression? ] )* (= ref? ($expression | $array_initialization))?) (, $__item)* \;
 ;
 
 # The alternative of the public rule $variable_statement.

@@ -92,11 +92,32 @@ namespace X_ROOT_NS::modules::compile {
     // Picks type from current context.
     type_t * pick_type_from_current_context(expression_t * expression);
 
+    // An error that tells where the type or the member of an expression is lost (a member that is not defined, a type that cannot be determined)
+    // is the cause of the errors that the code inside it and the code that uses its result would tell: the errors of the code that is in the
+    // place of a cause are not told. `ast_poison` keeps the place of a cause, `ast_is_poisoned` asks if a place is in one.
+    void ast_poison(code_element_t * element);
+    bool ast_is_poisoned(code_element_t * element);
+
+    // While it is set, the errors are told whatever the places are (the errors that tell the cause).
+    bool & ast_poison_bypass();
+
+    // Whether a cause is inside the place (the error of the place is one that the cause made).
+    bool ast_has_poison_inside(code_element_t * element);
+
+    // Forgets the places (a compile begins).
+    void ast_poison_clear();
+
+    // Whether the errors that are caused by another error are told (april --all-errors).
+    bool & ast_all_errors();
+
     // Logs message.
     template<typename _code_element_t, typename ... _args_t>
     void ast_log(logger_t & logger, _code_element_t * element, _args_t && ... args)
     {
         code_element_t * ce = as<code_element_t *>(element);
+
+        if (ce != nullptr && ast_is_poisoned(ce))
+            return;
 
         log_level_t level = xlogger_t(logger).logf(
             ce, std::forward<_args_t>(args) ...
@@ -111,6 +132,18 @@ namespace X_ROOT_NS::modules::compile {
     void ast_log(ast_context_t & cctx, _code_element_t * element, _args_t && ... args)
     {
         ast_log(cctx.logger, element, std::forward<_args_t>(args) ...);
+    }
+
+    // Logs an error that is the cause of others (a name that is not defined): it is told even when the place is in another cause (the errors
+    // that follow are not told), and it is the cause for the code inside of it.
+    template<typename _code_element_t, typename ... _args_t>
+    void ast_log_root(ast_context_t & cctx, _code_element_t * element, _args_t && ... args)
+    {
+        ast_poison_bypass() = true;
+        ast_log(cctx.logger, element, std::forward<_args_t>(args) ...);
+        ast_poison_bypass() = false;
+
+        ast_poison(as<code_element_t *>(element));
     }
 
     ////////// ////////// ////////// ////////// //////////

@@ -1014,6 +1014,7 @@ namespace X_ROOT_NS::modules::april {
         }
 
         parser.add<std::string>("diagnostics", 0, "how errors are shown: text or json (a JSON object a line)", false, "text");
+        parser.add("all-errors", 0, "tell the errors that another error caused too");
         parser.add<std::string>("color", 0, "colors of the errors: auto, always or never", false, "auto");
         parser.add<std::string>("clang", 0, "clang++ driver for native builds", false, "");
         parser.add<std::string>("libs", 0, "directory of april static libraries", false, "");
@@ -1041,6 +1042,7 @@ namespace X_ROOT_NS::modules::april {
 
         options.diagnostics      = __read_string(parser, "diagnostics");
         options.color            = __read_string(parser, "color");
+        options.all_errors       = parser.exist("all-errors");
         options.execute_assembly = __read_string(parser, "execute");
         options.native_no_pie    = parser.exist("no-pie");
         options.verbose          = parser.exist("verbose");
@@ -1209,6 +1211,8 @@ namespace X_ROOT_NS::modules::april {
     {
         diagnostics_settings_t & settings = diagnostics_settings();
         settings.to_stderr = true;
+        ast_all_errors() = options.all_errors;
+        ast_poison_clear();
         settings.format = options.diagnostics == _T("json")? diagnostics_format_t::json : diagnostics_format_t::text;
 
         if (options.color == _T("always"))

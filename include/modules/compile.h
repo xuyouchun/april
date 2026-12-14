@@ -2154,6 +2154,10 @@ namespace X_ROOT_NS::modules::compile {
 
     diagnostics_settings_t & diagnostics_settings();
 
+    // The errors that another error caused (the code inside of its place) are not told, unless it is set (april --all-errors).
+    bool & ast_all_errors();
+    void ast_poison_clear();
+
     // The text of the diagnostics that a thread told while a capture was open in it (the files are read by many threads: the diagnostics of each
     // file are written after, in the order of the files).
     class diagnostics_buffer_t

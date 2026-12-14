@@ -9060,6 +9060,26 @@ namespace X_ROOT_NS::modules::compile {
                     }
                 }
 
+                // Int32 buf[] = { 1, 2, 3 }: the length is the count of the items of the initializer.
+                for (defination_statement_item_t * var_item : this->items)
+                {
+                    if (!var_item->infer_length || !var_item->length_exps.empty())
+                        continue;
+
+                    new_array_ast_node_t * init_array = dynamic_cast<new_array_ast_node_t *>(var_item->expression);
+                    array_initializer_t * initializer = init_array == nullptr? nullptr : init_array->initializer();
+
+                    if (initializer == nullptr)
+                    {
+                        this->__log(this, __c_t::array_lengths_missing, _str(var_item->name));
+                        continue;
+                    }
+
+                    var_item->length_exps.push_back(
+                        to_sys_exp(__get_memory(), __get_lang(), nullptr, __new_obj<cvalue_t>((int32_t)initializer->size()))
+                    );
+                }
+
                 // Byte buf[4] = { 1, 2 }: the array of the initializer has the type of the items.
                 for (int index = 0, count = this->items.size(); index < count; index++)
                 {
@@ -9449,7 +9469,13 @@ namespace X_ROOT_NS::modules::compile {
                 }
 
                 if (type == nullptr)
-                    __Log(cannot_determine_local_variable_type, var_item->name);
+                {
+                    // An error that is told inside of the expression is the cause: it is not told again here.
+                    if (!ast_has_poison_inside(as<code_element_t *>(this)))
+                        __Log(cannot_determine_local_variable_type, var_item->name);
+
+                    ast_poison(as<code_element_t *>(this));
+                }
                 else
                     var_item->variable->type_name->type = type;
 
@@ -10553,7 +10579,9 @@ namespace X_ROOT_NS::modules::compile {
 
         if (get_enumerator == nullptr || move_next == nullptr || current == nullptr)
         {
-            this->__log(this, __c_t::for_each_type_not_supported, iterator_type);
+            // The type of the iterator is lost by an error that is told: it is not told again.
+            if (iterator_type->this_gtype() != gtype_t::uncertain)
+                this->__log(this, __c_t::for_each_type_not_supported, iterator_type);
             return true;
         }
 

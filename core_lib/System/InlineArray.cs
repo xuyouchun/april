@@ -3,7 +3,7 @@
 // when a program runs. The code is written once: N is the constant of each instance (the three back ends make it from the mapping
 // of the generic params of the instance), and the size of the struct is N times the size of the item (the runtime repeats the field).
 
-public struct InlineArray<T, Int32 N> : InlineArray where N >= 0 && N <= 1048576
+public struct InlineArray<T, Int32 N> : InlineArray, Collections.IEnumerable<T> where N >= 0 && N <= 1048576
 {
     private T __apItem;
 
@@ -42,6 +42,12 @@ public struct InlineArray<T, Int32 N> : InlineArray where N >= 0 && N <= 1048576
     public SpanEnumerator<T> GetEnumerator()
     {
         return new Span<T>(Ptr.AddressOfAny(ref this.__apItem), N).GetEnumerator();
+    }
+
+    // The items for LINQ (from x in buf where ...): the interface is used by the value that is boxed, so the query reads a copy of the items.
+    Collections.IEnumerator<T> Collections.IEnumerable<T>.GetEnumerator()
+    {
+        return new Collections.ArrayEnumerator<T>(this.ToArray());
     }
 
     public Void CopyTo(Span<T> destination)

@@ -289,6 +289,7 @@ namespace X_ROOT_NS::modules::april {
             // The diagnostics: text or json; the colors of the text: auto, always, never.
             string_t                diagnostics = _T("text");
             string_t                color = _T("auto");
+            bool                    all_errors = false;
 
             // The analysis of the null states of the references is enabled for all the files,
             // as #nullable enable at the beginning of them.

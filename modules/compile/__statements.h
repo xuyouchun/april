@@ -135,6 +135,9 @@ namespace X_ROOT_NS::modules::compile {
         // The lengths of an inline array, when the item is one: Byte buf[16] (one), Int32 m[4][8] (two, the outermost first).
         std::vector<expression_t *> length_exps;
 
+        // The brackets of an inline array have no length (Int32 buf[] = { 1, 2 }): the initializer tells it.
+        bool infer_length = false;
+
         // The value of the item is an item of a tuple that another item of the statement holds:
         // the tuple is the variable tuple_source, and the item is Item<tuple_index + 1>.
         name_t         tuple_source = name_t::null;
