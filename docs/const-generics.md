@@ -85,6 +85,53 @@ static Int32 Half<Int32 N>() where N % 2 == 0 { ... }                 // a metho
   `M != 0` of the example, or it is not satisfied for M = 0.
 * The condition of a name that is not a param or a constant, and a type param in it, is AP5338.
 
+### A name for a condition: `where Rules.Small<N>`
+
+A condition that many declarations need is a generic method (or a generic type) that has the params and the where clause, and no body. `where Name<args>`
+is its condition, with its params replaced by the arguments (in the order; the arguments are expressions of the params and constants, as in any condition):
+
+```cs
+static class Rules
+{
+    public static Void Small<Int32 N>() where N >= 0 && N <= 100 { }
+    public static Void Ordered<Int32 A, Int32 B>() where A <= B { }
+}
+
+struct Buf<T, Int32 N>          where Rules.Small<N> { ... }
+struct Pair<Int32 A, Int32 B>   where Rules.Ordered<A, B> && Rules.Small<B> { ... }
+```
+
+* The condition is the same as if it was written: it is kept as the nodes of the condition (the metadata does not change), the proof and the messages are
+  the same, and a declaration that uses `Buf<Int32, K>` proves `Rules.Small<K>` from its own `where Rules.Small<K>` (or from the condition that it has written).
+* The name is written as the definition is declared: `Rules.Small<N>`, or `Small<N>` after `using static Rules;`. Any generic method or type can be a
+  definition (no attribute); a method is looked up before a type. The library keeps its own in `System.Constraints`: `Constraints.InlineArrayLength<N>`
+  (`N >= 0 && N <= 1048576`) for the lengths of the inline arrays.
+* A name of conditions on values only can be used inside `&&`, `||` and `!`: `where Rules.Ordered<A, B> && Rules.Small<B>`.
+* A name that is not found is AP5342; a definition that has type constraints cannot be used yet (AP5343 inside an expression); a definition that has no
+  condition is the warning AP4014.
+* The names are not walked as calls, they are read where the condition is built.
+
+### A name for constraints of types, and the params of the host
+
+A definition can have constraints of types, and the name is then the same constraints with the params replaced by the arguments:
+
+```cs
+static class Rules
+{
+    public static Void Derives<T, B>() where T : B { }
+}
+
+class Holder<T> where Rules.Derives<T, Base> { }     // is where T : Base
+```
+
+* It is made when the constraints are walked, so the metadata, the check (AP6101) and the members of `T` are those of `where T : Base`; the first argument of
+  a param that has the constraint must be a generic param of the declaration, a type that is made of the params of the definition (`IComparable<X>`) is not
+  supported (AP5342). A definition can have both kinds; the conditions on values are built as above.
+* A name of constraints of types is a clause of its own: in `&&`, `||` or `!` it is AP5343.
+* The params of the host of a definition (`class Outer<T> { static Void Rule<K>() where K : T }`) are in front of its own: inside `Outer` the name is
+  `Rule<K>` (`T` is the same one), from outside the arguments of the host are written: `where Outer<A>.Rule<B>`. (A host's param in a condition on
+  values is not supported yet.)
+
 ### Where it is checked
 
 * **A constant is the argument** (`Buf<Int32, 200>`, `Half<7>()`, a value that is inferred): the condition is calculated with it; AP5336 when it is not

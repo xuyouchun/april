@@ -3206,6 +3206,9 @@ namespace X_ROOT_NS::modules::core {
         // The default value of the param, when the arguments are the types of the params of a delegate type: Delegate<Int32, Int32 a = 2>.
         expression_t * default_value = nullptr;
 
+        // The argument that is an expression of the params, written in brackets: Pair<N, (N + 1)>; null for the others.
+        expression_t * value_expression = nullptr;
+
         // Returns type of the generic argument.
         type_t * get_type() const { return type_name? type_name->type : nullptr; }
 

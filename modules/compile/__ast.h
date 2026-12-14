@@ -557,6 +557,9 @@ namespace X_ROOT_NS::modules::compile {
         // A member or a type that is marked [Obsolete] is used.
         obsolete_used = 4013,
 
+        // where Name<N>: the generic type or method has no where clause: there is no condition.
+        generic_condition_empty = 4014,
+
         __error__           = 7000,
 
         // ---- AP0100 - AP0199: malformed code (names, missing parts, things that are not allowed there).
@@ -1226,6 +1229,12 @@ namespace X_ROOT_NS::modules::compile {
 
         // A positional pattern has a count of items that is not the one of the tuple.
         positional_pattern_count = 5341,
+
+        // where Name<N>: the name is not a generic type or method (found once), or it has not the arguments.
+        generic_condition_unknown = 5342,
+
+        // where Name<T>, a condition that has constraints of types, in a boolean expression (&&, ||, !).
+        generic_condition_not_value = 5343,
 
         // ---- AP6100 - AP6199: generics and constraints.
 
@@ -3013,6 +3022,13 @@ namespace X_ROOT_NS::modules::compile {
 
         // Walks this node.
         virtual bool on_walk(ast_walk_context_t & context, int step, void * tag) override;
+
+        // The params of the declaration that has the constraints (set when it is committed).
+        generic_params_t * owner_params = nullptr;
+
+    private:
+        bool __expanded = false;
+        void __expand_named(ast_walk_context_t & context);
     };
 
     ////////// ////////// ////////// ////////// //////////

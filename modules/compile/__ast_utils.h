@@ -86,6 +86,19 @@ namespace X_ROOT_NS::modules::compile {
     // Makes the test of a condition whose type has operator true (T.op_True(condition)), returns nullptr when the type has not it.
     expression_t * make_user_true_test(ast_context_t & cctx, ast_walk_context_t & wctx, expression_t * condition);
 
+    // The generic type or the generic method that a name of a condition is: where Rules.Small<N>, where Small<N>. The qualifier is the names before the last
+    // one (a type); a name that is not qualified is looked for in the methods of the types that have the code, the methods of the `using static`, and the types
+    // of the namespaces that are used. `count` is how many were found (more than one is a mistake).
+    struct condition_definition_t
+    {
+        general_type_t *    type = nullptr;
+        method_t *          method = nullptr;
+        size_t              count = 0;
+    };
+
+    condition_definition_t find_condition_definition(ast_context_t & cctx, ast_walk_context_t & wctx,
+                                const std::vector<name_t> & qualifier, name_t name, size_t arity, size_t host_arity = 0);
+
     // Gets expression type.
     type_t * get_expression_type(ast_context_t & cctx, expression_t * expression);
 

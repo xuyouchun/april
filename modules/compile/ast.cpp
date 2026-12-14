@@ -947,6 +947,12 @@ namespace X_ROOT_NS::modules::compile {
         // A positional pattern has a count of items that is not the one of the tuple.
         X_D(positional_pattern_count, _T("a positional pattern has %1% items, and the tuple has %2%"))
 
+        X_D(generic_condition_unknown, _T("\"%1%\" is not a generic type or method (found once) that has a condition: %2%"))
+
+        X_D(generic_condition_not_value, _T("\"%1%\" has constraints of types: it is a clause of its own, it is not a value of && || !"))
+
+        X_D(generic_condition_empty, _T("\"%1%\" has no where clause: there is no condition"))
+
         // A throw expression is where the type of its value is not known.
         X_D(throw_expression_untyped,
             _T("a throw expression is the right operand of ??, or a branch of ?: whose other branch has a type"))
@@ -2132,6 +2138,9 @@ namespace X_ROOT_NS::modules::compile {
             low = bits >= 63? INT64_MIN / 4 : -((int64_t)1 << (bits - 1)), high = bits >= 63? INT64_MAX / 4 : ((int64_t)1 << (bits - 1)) - 1;
     }
 
+    static value_constraint_t * __value_constraint_of(ast_context_t & cctx, ast_walk_context_t & wctx, method_t * method);
+    static value_constraint_t * __value_constraint_of(ast_context_t & cctx, ast_walk_context_t & wctx, general_type_t * type);
+
     // Builds the condition on the values of the generic params that are constants (where N >= 0 and N <= 100, where N % M == 0) from the expressions of
     // the where clauses: the names of the params that are constants, the constants (that the compiler calculates), the operators of numbers, of
     // comparison and of logic. The where clauses of a declaration are joined by and.
@@ -2160,7 +2169,10 @@ namespace X_ROOT_NS::modules::compile {
                     __result = __XPool.new_obj<value_constraint_t>();
 
                 __element = constraint;
-                int node = __build(constraint->value_expression);
+                int node = __build(constraint->value_expression, true);
+                if (node == -3)
+                    continue;
+
                 if (node < 0)
                     return nullptr;
 
@@ -2169,8 +2181,18 @@ namespace X_ROOT_NS::modules::compile {
                 __first = __first == nullptr? constraint : __first;
             }
 
+            if (root < 0)
+                return nullptr;
+
             __warn_unsatisfiable();
             return __result;
+        }
+
+        // The name of a condition: `Rules.Small<N>` -> the qualifier (Rules), the last unit (Small<N>); false when it is not one.
+        static bool condition_name_of(expression_t * exp, std::vector<name_t> & qualifier, name_unit_expression_t *& last,
+                                      generic_args_t ** outer_args = nullptr)
+        {
+            return __condition_name_of(exp, qualifier, last, outer_args);
         }
 
     private:
@@ -2240,6 +2262,10 @@ namespace X_ROOT_NS::modules::compile {
             if (exp == nullptr)
                 return false;
 
+            // A named condition: it is built from its definition, not calculated.
+            if (exp->this_family() == expression_family_t::name_unit && ((name_unit_expression_t *)exp)->generic_args_count() > 0)
+                return true;
+
             if (exp->this_family() == expression_family_t::name)
             {
                 name_expression_t * name_exp = (name_expression_t *)exp;
@@ -2267,10 +2293,212 @@ namespace X_ROOT_NS::modules::compile {
             return false;
         }
 
-        int __build(expression_t * exp)
+        // The generic arguments of a name of a condition (Rules.Small<N>, Small<N>): the qualifier (the names before the last), the last name, its arguments.
+        // False when the expression is not one.
+        static bool __condition_name_of(expression_t * exp, std::vector<name_t> & qualifier, name_unit_expression_t *& last,
+                                        generic_args_t ** outer_args = nullptr)
+        {
+            if (exp->this_family() == expression_family_t::name_unit)
+            {
+                last = (name_unit_expression_t *)exp;
+                return last->generic_args_count() > 0;
+            }
+
+            if (exp->this_family() != expression_family_t::binary || ((binary_expression_t *)exp)->op() != operator_t::member_point)
+                return false;
+
+            expression_t * right = exp->expression_at(1);
+            if (right == nullptr || right->this_family() != expression_family_t::name_unit)
+                return false;
+
+            last = (name_unit_expression_t *)right;
+            if (last->generic_args_count() == 0)
+                return false;
+
+            // The names before: A.B.
+            std::function<bool(expression_t *)> collect = [&](expression_t * left) -> bool {
+                if (left == nullptr)
+                    return false;
+
+                if (left->this_family() == expression_family_t::name || left->this_family() == expression_family_t::name_unit)
+                {
+                    // The arguments of the host: Outer<A>.Rule<B> (they come first, before the arguments of the definition).
+                    if (left->this_family() == expression_family_t::name_unit && ((name_unit_expression_t *)left)->generic_args_count() > 0)
+                    {
+                        if (outer_args == nullptr || left != exp->expression_at(0))
+                            return false;
+
+                        *outer_args = ((name_unit_expression_t *)left)->generic_args;
+                    }
+
+                    qualifier.push_back(((name_expression_t *)left)->name);
+                    return true;
+                }
+
+                if (left->this_family() == expression_family_t::binary && ((binary_expression_t *)left)->op() == operator_t::member_point)
+                {
+                    expression_t * name = left->expression_at(1);
+                    if (!collect(left->expression_at(0)) || name == nullptr
+                            || (name->this_family() != expression_family_t::name && name->this_family() != expression_family_t::name_unit))
+                        return false;
+
+                    qualifier.push_back(((name_expression_t *)name)->name);
+                    return true;
+                }
+
+                return false;
+            };
+
+            return collect(exp->expression_at(0));
+        }
+
+        // The node of the argument of a name of a condition: a constant, a param of the declaration, an expression of them.
+        int __argument_node(generic_arg_t * arg, expression_t * whole)
+        {
+            if (arg->value_expression != nullptr)
+                return __build(arg->value_expression);
+
+            type_name_t * type_name = arg->type_name;
+            if (type_name == nullptr)
+                return __invalid(whole);
+
+            // A constant that was read as it is (1, -1): the type of it has the value.
+            if (type_name->type != nullptr && type_name->type->this_gtype() == gtype_t::const_value)
+                return __result->add_constant(((const_value_type_t *)type_name->type)->value);
+
+            general_type_name_t * general = dynamic_cast<general_type_name_t *>(type_name);
+            if (general == nullptr || general->units.empty() || general->nullable || general->global_type != global_type_t::__default__)
+                return __invalid(whole);
+
+            // N: a param of the declaration; Limit, Color.Red, Config.Limit: a constant.
+            if (general->units.size() == 1 && general->units[0]->args == nullptr)
+            {
+                int index = __param_index(general->units[0]->name);
+                if (index >= 0)
+                    return __result->add_param(index);
+            }
+
+            expression_t * exp = nullptr;
+            for (name_unit_t * unit : general->units)
+            {
+                if (unit == nullptr || unit->args != nullptr)
+                    return __invalid(whole);
+
+                expression_t * name_exp = __XPool.new_obj<name_expression_t>(unit->name);
+                exp = exp == nullptr? name_exp : (expression_t *)__XPool.new_obj<binary_expression_t>(operator_t::member_point, exp, name_exp);
+            }
+
+            return __build(exp);
+        }
+
+        // A name of a condition: `where Rules.Small<N, M>` is the condition of the where clause of the generic method (or type) Small, with its params replaced by
+        // the arguments, in the order. -2: the expression is not a name of a condition. A condition of types (T : Base) is a clause of its own.
+        int __named(expression_t * exp, bool alone)
+        {
+            std::vector<name_t> qualifier;
+            name_unit_expression_t * last = nullptr;
+            generic_args_t * outer_args = nullptr;
+            if (!__condition_name_of(exp, qualifier, last, &outer_args))
+                return -2;
+
+            generic_args_t * generic_args = last->generic_args;
+            size_t count = last->generic_args_count();
+
+            condition_definition_t found = find_condition_definition(__cctx, __wctx, qualifier, last->name, count, outer_args != nullptr? outer_args->size() : 0);
+            if (found.count != 1)
+            {
+                ast_log(__cctx, __element, __c_t::generic_condition_unknown, _str(exp), found.count == 0? _T("it is not found") : _T("it is found more than once"));
+                return -1;
+            }
+
+            generic_params_t * params = found.method != nullptr? found.method->generic_params : found.type->params;
+            generic_constraints_t * constraints = found.method != nullptr? found.method->constraints : found.type->constraints;
+            value_constraint_t * source = found.method != nullptr? __value_constraint_of(__cctx, __wctx, found.method)
+                                                                 : __value_constraint_of(__cctx, __wctx, found.type);
+
+            bool has_type_constraints = false;
+            if (constraints != nullptr)
+            {
+                for (generic_constraint_t * constraint : *constraints)
+                {
+                    if (constraint->value_expression == nullptr)
+                        has_type_constraints = true;
+                }
+            }
+
+            if (source == nullptr && !has_type_constraints)
+            {
+                ast_log(__cctx, __element, __c_t::generic_condition_empty, _str(exp));
+                return __result->add_constant(1);
+            }
+
+            if (has_type_constraints)
+            {
+                // A condition of types is a clause of its own: it is made of the constraints of the types (they are written in the walk of the constraints).
+                if (!alone)
+                {
+                    ast_log(__cctx, __element, __c_t::generic_condition_not_value, _str(exp));
+                    return -1;
+                }
+
+                if (source == nullptr)
+                    return -3;
+            }
+
+            // The nodes of the arguments, for the params that are constants (the arguments of the params that are types tell nothing here).
+            std::vector<int> arg_nodes(count, -1);
+            for (size_t k = 0; k < count; k++)
+            {
+                generic_param_t * param = params != nullptr && k < params->size()? (*params)[k] : nullptr;
+                if (param == nullptr || !param->is_value())
+                    continue;
+
+                int node = __argument_node((*generic_args)[k], exp);
+                if (node < 0)
+                    return -1;
+
+                arg_nodes[k] = node;
+            }
+
+            // The nodes of the condition, with the params replaced by the nodes of the arguments.
+            std::vector<int> mapped(source->nodes.size(), -1);
+            for (size_t k = 0; k < source->nodes.size(); k++)
+            {
+                const value_constraint_node_t & node = source->nodes[k];
+                switch (node.kind)
+                {
+                    case value_constraint_node_t::kind_t::constant:
+                        mapped[k] = __result->add_constant(node.value);
+                        break;
+
+                    case value_constraint_node_t::kind_t::param:
+                        if (node.param < 0 || (size_t)node.param >= arg_nodes.size() || arg_nodes[node.param] < 0)
+                            return __invalid(exp);
+
+                        mapped[k] = arg_nodes[node.param];
+                        break;
+
+                    case value_constraint_node_t::kind_t::unary:
+                        mapped[k] = __result->add_unary(node.op, mapped[node.left]);
+                        break;
+
+                    case value_constraint_node_t::kind_t::binary:
+                        mapped[k] = __result->add_binary(node.op, mapped[node.left], mapped[node.right]);
+                        break;
+                }
+            }
+
+            return mapped.empty()? __invalid(exp) : mapped.back();
+        }
+
+        int __build(expression_t * exp, bool alone = false)
         {
             if (exp == nullptr)
                 return __invalid(exp);
+
+            int named = __named(exp, alone);
+            if (named != -2)
+                return named;
 
             // (N >= 0)
             if (exp->this_family() == expression_family_t::expressions && exp->expression_count() == 1)
@@ -5124,6 +5352,8 @@ namespace X_ROOT_NS::modules::compile {
         this->attributes  = __to_eobject_with_owner<attributes_t *>(__attributes__,
                                                                 (general_type_t *)this);
         this->constraints = __to_eobject<generic_constraints_t *>(__generic_constraints__);
+        if (auto constraints_node = dynamic_cast<generic_constraints_ast_node_t *>(this->constraints))
+            constraints_node->owner_params = this->params;
         __link_constraints(this->params, this->constraints);
 
         this->transform_child_to(__methods__,           this->methods);
@@ -7987,8 +8217,30 @@ namespace X_ROOT_NS::modules::compile {
     }
 
     // Walks this node.
+    // Whether the expression has a call (a named condition: where Rules.Small(N)).
+    static bool __has_call_expression(expression_t * exp)
+    {
+        if (exp == nullptr)
+            return false;
+
+        if (exp->this_family() == expression_family_t::name_unit && ((name_unit_expression_t *)exp)->generic_args_count() > 0)
+            return true;
+
+        for (size_t k = 0, count = exp->expression_count(); k < count; k++)
+        {
+            if (__has_call_expression(exp->expression_at(k)))
+                return true;
+        }
+
+        return false;
+    }
+
     bool generic_constraint_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
+        // The calls of a condition are the names of conditions, the compiler reads them where the condition is built: they are not walked as calls.
+        if (this->value_expression != nullptr && __has_call_expression(this->value_expression))
+            return true;
+
         return __super_t::on_walk(context, step, tag);
     }
 
@@ -8008,9 +8260,216 @@ namespace X_ROOT_NS::modules::compile {
     }
 
     // Walks this node.
+    // Whether the type name uses one of the params (a name of the params, or in the arguments of a type).
+    static bool __type_name_uses_param(type_name_t * type_name, generic_params_t * params)
+    {
+        if (type_name == nullptr || params == nullptr)
+            return false;
+
+        general_type_name_t * general = dynamic_cast<general_type_name_t *>(type_name);
+        if (general != nullptr)
+        {
+            for (name_unit_t * unit : general->units)
+            {
+                if (unit == nullptr)
+                    continue;
+
+                if (!unit->is_generic())
+                {
+                    for (generic_param_t * param : *params)
+                    {
+                        if (param->name == unit->name)
+                            return true;
+                    }
+                }
+                else
+                {
+                    for (generic_arg_t * arg : *unit->args)
+                    {
+                        if (arg != nullptr && __type_name_uses_param(arg->type_name, params))
+                            return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        for (size_t k = 0, count = type_name->arg_name_count(); k < count; k++)
+        {
+            if (__type_name_uses_param(type_name->arg_name_at(k), params))
+                return true;
+        }
+
+        return false;
+    }
+
+    // A name of a condition that has constraints of types (where Rule1<T, Base>, Rule1<X, Y> where X : Y) is written as the constraints that the
+    // definition has (where T : Base), with its params replaced by the arguments: the others (the metadata, the check) see the constraints as they are written.
+    void generic_constraints_ast_node_t::__expand_named(ast_walk_context_t & context)
+    {
+        std::vector<generic_constraint_t *> added;
+
+        for (generic_constraint_t * constraint : *(generic_constraints_t *)this)
+        {
+            if (constraint == nullptr || constraint->value_expression == nullptr)
+                continue;
+
+            std::vector<name_t> qualifier;
+            name_unit_expression_t * last = nullptr;
+            generic_args_t * outer_args = nullptr;
+            if (!__value_constraint_builder_t::condition_name_of(constraint->value_expression, qualifier, last, &outer_args))
+                continue;
+
+            size_t count = last->generic_args_count();
+            condition_definition_t found = find_condition_definition(this->__context, context, qualifier, last->name, count, outer_args != nullptr? outer_args->size() : 0);
+            if (found.count != 1)
+                continue;     // (It is told where the condition is built.)
+
+            generic_params_t * own_params = found.method != nullptr? found.method->generic_params : found.type->params;
+            generic_constraints_t * constraints = found.method != nullptr? found.method->constraints : found.type->constraints;
+            if (constraints == nullptr || own_params == nullptr)
+                continue;
+
+            // The params are those of the host (when it is generic), then the own ones; the arguments are the same.
+            generic_params_t host_params_copy;
+            std::vector<generic_arg_t *> all_args;
+            type_t * host = found.method != nullptr? found.method->get_host_type() : found.type->host_type;
+            general_type_t * host_general = dynamic_cast<general_type_t *>(host);
+            generic_params_t * params = own_params;
+            size_t outer_count = 0;
+            if (host_general != nullptr && host_general->params != nullptr && !host_general->params->empty())
+            {
+                outer_count = host_general->params->size();
+                if (outer_args != nullptr && outer_args->size() == outer_count)
+                {
+                    for (generic_param_t * param : *host_general->params)
+                        host_params_copy.push_back(param);
+
+                    for (generic_param_t * param : *own_params)
+                        host_params_copy.push_back(param);
+
+                    params = &host_params_copy;
+                    for (generic_arg_t * arg : *outer_args)
+                        all_args.push_back(arg);
+                }
+                else
+                    outer_count = 0;     // (Inside the host, the params of the host are the same names.)
+            }
+
+            for (size_t k = 0; k < count; k++)
+                all_args.push_back((*last->generic_args)[k]);
+
+            size_t total = all_args.size();
+
+            for (generic_constraint_t * source : *constraints)
+            {
+                if (source->value_expression != nullptr)
+                    continue;
+
+                auto param_index = [&](name_t name) -> int {
+                    for (size_t k = 0; k < params->size(); k++)
+                    {
+                        if ((*params)[k]->name == name)
+                            return (int)k;
+                    }
+
+                    return -1;
+                };
+
+                auto tell = [&](const char_t * reason) {
+                    ast_log(this->__context, constraint, __c_t::generic_condition_unknown, _str(constraint->value_expression), string_t(reason));
+                };
+
+                // The param that has the constraint is a param of the declaration that has the where clause: the argument is its name.
+                int index = param_index(source->param_name);
+                if (index < 0 || (size_t)index >= total)
+                    continue;
+
+                general_type_name_t * subject = dynamic_cast<general_type_name_t *>(all_args[index]->type_name);
+                if (subject == nullptr || subject->units.size() != 1 || subject->units[0] == nullptr || subject->units[0]->is_generic())
+                {
+                    tell(_T("the argument of a param that has constraints of types must be a generic param of the declaration"));
+                    continue;
+                }
+
+                generic_constraint_t * made = __XPool.new_obj<generic_constraint_t>();
+                made->param_name = subject->units[0]->name;
+                made->cttype = source->cttype;
+
+                bool failed = false;
+                for (type_name_t * type_name : source->type_names)
+                {
+                    general_type_name_t * general = dynamic_cast<general_type_name_t *>(type_name);
+                    int direct = general != nullptr && general->units.size() == 1 && general->units[0] != nullptr && !general->units[0]->is_generic()?
+                                    param_index(general->units[0]->name) : -1;
+
+                    if (direct >= 0)
+                    {
+                        if ((size_t)direct >= total)
+                        {
+                            failed = true;
+                            break;
+                        }
+
+                        type_name_t * arg = all_args[direct]->type_name;
+                        if (arg == nullptr)
+                        {
+                            failed = true;
+                            break;
+                        }
+
+                        arg->resolve(context);
+                        made->append(arg);
+                    }
+                    else if (__type_name_uses_param(type_name, params))
+                    {
+                        tell(_T("a type that is made of the params of the definition is not supported in a condition of types"));
+                        failed = true;
+                        break;
+                    }
+                    else
+                    {
+                        if (type_name->type == nullptr)
+                            type_name->resolve(context);
+
+                        made->append(type_name);
+                    }
+                }
+
+                if (!failed)
+                    added.push_back(made);
+            }
+        }
+
+        for (generic_constraint_t * made : added)
+        {
+            ((generic_constraints_t *)this)->push_back(made);
+
+            // The param finds its members in its constraints.
+            if (owner_params != nullptr)
+            {
+                for (generic_param_t * param : *owner_params)
+                {
+                    if (param->name == made->param_name)
+                        param->constraints.push_back(made);
+                }
+            }
+        }
+    }
+
+    // Walks this node.
     bool generic_constraints_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
-        return __super_t::on_walk(context, step, tag);
+        bool ret = __super_t::on_walk(context, step, tag);
+
+        if (!__expanded)
+        {
+            __expanded = true;
+            this->__expand_named(context);
+        }
+
+        return ret;
     }
 
     ////////// ////////// ////////// ////////// //////////
@@ -8057,6 +8516,7 @@ namespace X_ROOT_NS::modules::compile {
 
         this->type_name = __to_eobject<type_name_t *>(__type_name__);
         __value_exp = __to_eobject<expression_t *>(__expression__);
+        this->value_expression = __value_exp;
         this->default_value = __to_eobject<expression_t *>(__default_value__);
     }
 
@@ -14906,6 +15366,8 @@ namespace X_ROOT_NS::modules::compile {
         this->owner_type_name = __to_eobject<type_name_t *>(__owner_type_name__);
         this->body            = __to_eobject<method_body_t *>(__body__);
         this->constraints     = __to_eobject<generic_constraints_t *>(__generic_constraints__);
+        if (auto constraints_node = dynamic_cast<generic_constraints_ast_node_t *>(this->constraints))
+            constraints_node->owner_params = this->generic_params;
         __link_constraints(this->generic_params, this->constraints);
         this->attributes      = __to_eobject_with_owner<attributes_t *>(__attributes__,
                                                                 (method_t *)this);

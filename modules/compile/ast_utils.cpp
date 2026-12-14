@@ -6986,6 +6986,200 @@ namespace X_ROOT_NS::modules::compile {
         __walk_expression_t(cctx, wctx).retarget(expression, type);
     }
 
+    // ---- The names of conditions.
+
+    condition_definition_t find_condition_definition(ast_context_t & cctx, ast_walk_context_t & wctx,
+                                const std::vector<name_t> & qualifier, name_t name, size_t arity, size_t host_arity)
+    {
+        condition_definition_t result;
+
+        auto add_method = [&](type_t * type) {
+            if (type == nullptr)
+                return;
+
+            try
+            {
+                analyze_members_args_t args(member_type_t::method, name);
+                type->get_members(args);
+
+                for (member_t * member : args.out_members)
+                {
+                    method_t * method = (method_t *)member;
+                    if (method->name == name && method->generic_param_count() == arity && method->param_count() == 0 && result.method != method)
+                    {
+                        result.method = method;
+                        result.count++;
+                    }
+                }
+            }
+            catch (const logic_error_t<common_error_code_t> &) { }
+        };
+
+        auto ascertain = [&](const std::vector<name_t> & names) -> type_t * {
+            general_type_name_t type_name;
+            std::vector<name_unit_t> units;
+            units.reserve(names.size());
+
+            for (name_t n : names)
+                units.emplace_back(n);
+
+            for (name_unit_t & unit : units)
+                type_name.units.push_back(&unit);
+
+            try
+            {
+                return ::april::modules::compile::__ascertain_type(cctx, wctx, &type_name);
+            }
+            catch (const logic_error_t<ascertain_type_error_t> &) { return nullptr; }
+            catch (const logic_error_t<common_error_code_t> &) { return nullptr; }
+        };
+
+        auto add_type = [&](general_type_t * t) {
+            if (t->name == name && t->params_count() == arity)
+            {
+                result.type = t;
+                result.count++;
+            }
+        };
+
+        // Rules.Small<N>: a method of the type, or a type that it has.
+        if (!qualifier.empty())
+        {
+            type_t * host = nullptr;
+            if (host_arity > 0)
+            {
+                // Outer<A>.Rule<B>: the host is a generic type, found by its name and the count of its params (the one that is the only).
+                std::vector<assembly_t *> assemblies { &wctx.assembly };
+                if (wctx.current_document() != nullptr)
+                {
+                    for (import_t * import : wctx.current_document()->all_imports())
+                    {
+                        assembly_t * assembly = wctx.load_assembly(to_mname(import->package), to_mname(import->assembly));
+                        if (assembly != nullptr && std::find(assemblies.begin(), assemblies.end(), assembly) == assemblies.end())
+                            assemblies.push_back(assembly);
+                    }
+                }
+
+                size_t found_count = 0;
+                for (assembly_t * assembly : assemblies)
+                {
+                    assembly->types.each_general_types([&](general_type_t * t) {
+                        if (t->name == qualifier.back() && t->params_count() == host_arity)
+                        {
+                            host = t;
+                            found_count++;
+                        }
+                    });
+                }
+
+                if (found_count != 1)
+                    return result;
+            }
+            else
+                host = ascertain(qualifier);
+
+            if (host == nullptr)
+                return result;
+
+            add_method(host);
+
+            if (host->this_gtype() == gtype_t::general)
+            {
+                ((general_type_t *)host)->assembly->types.each_general_types([&](general_type_t * t) {
+                    if (t->host_type == host)
+                        add_type(t);
+                });
+            }
+
+            return result;
+        }
+
+        // The types that have the code: their methods.
+        for (type_t * type = wctx.current_type(); type != nullptr; type = to_general(type->host_type))
+        {
+            add_method(type);
+            if (result.count > 0)
+                return result;
+        }
+
+        document_t * document = wctx.current_document();
+
+        // `using static`: the methods of the type.
+        if (document != nullptr)
+        {
+            for (using_namespace_t * using_ns : document->all_using_namespaces())
+            {
+                if (!using_ns->is_static)
+                    continue;
+
+                const mname_t * mname = to_mname(using_ns->ns);
+                if (mname == nullptr)
+                    continue;
+
+                std::vector<name_t> names;
+                for (size_t k = 0; k < mname->part_count(); k++)
+                    names.push_back(name_t((*mname)[k]));
+
+                add_method(ascertain(names));
+            }
+
+            if (result.count > 0)
+                return result;
+        }
+
+        // The types of the namespaces that are used (and of the assemblies that are imported).
+        std::vector<const mname_t *> namespaces;
+        for (const mname_t * ns = ns_to_full_name(wctx.current_namespace()); ; ns = wctx.parent_of(ns))
+        {
+            namespaces.push_back(ns);
+            if (ns == nullptr)
+                break;
+        }
+
+        std::set<string_t> used;
+        for (const mname_t * ns : namespaces)
+            used.insert(ns == nullptr? string_t() : (string_t)*ns);
+
+        std::vector<assembly_t *> assemblies { &wctx.assembly };
+        if (document != nullptr)
+        {
+            for (using_namespace_t * using_ns : document->all_using_namespaces())
+            {
+                if (using_ns->alias.empty() && !using_ns->is_static)
+                    used.insert((string_t)*to_mname(using_ns->ns));
+            }
+
+            for (import_t * import : document->all_imports())
+            {
+                assembly_t * assembly = wctx.load_assembly(to_mname(import->package), to_mname(import->assembly));
+                if (assembly != nullptr && std::find(assemblies.begin(), assemblies.end(), assembly) == assemblies.end())
+                    assemblies.push_back(assembly);
+            }
+        }
+
+        for (assembly_t * assembly : assemblies)
+        {
+            bool compiling = assembly == &wctx.assembly;
+
+            assembly->types.each_general_types([&](general_type_t * t) {
+                if (t->host_type != nullptr || t->name != name || t->params_count() != arity)
+                    return;
+
+                string_t type_ns = t->namespace_ == nullptr? string_t() : (string_t)*t->namespace_->full_name;
+                if (!compiling)
+                {
+                    string_t assembly_name = (string_t)*assembly->name;
+                    type_ns = type_ns.empty()? assembly_name : assembly_name + _T(".") + type_ns;
+                }
+
+                if (used.find(type_ns) != used.end())
+                    add_type(t);
+            });
+        }
+
+        return result;
+    }
+
     // ---- The places of the errors that are the cause of others.
 
     namespace

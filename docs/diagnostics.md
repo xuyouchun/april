@@ -239,6 +239,7 @@ the others are errors.
 | AP4011 | warning | `type_def_param_unused` | the param "%1%" of the typedef "%2%" is not used by the type that it names |
 | AP4012 | warning | `generic_value_constraint_unsatisfiable` | no values satisfy the condition on the values of the generic params (where %1%): nothing can be instantiated from the declaration |
 | AP4013 | warning | `obsolete_used` | "%1%" is obsolete%2% |
+| AP4014 | warning | `generic_condition_empty` | "%1%" has no where clause: there is no condition |
 | AP4030 | warning | `embedded_translate_warning` | %1% |
 | AP5100 | error | `method_no_return` | method "%1%": not all code paths return a value |
 | AP5101 | error | `method_unexpected_return_value` | method "%1%": "return" cannot be followed by an expression in a void method |
@@ -300,6 +301,8 @@ the others are errors.
 | AP5339 | error | `invalid_generic_cast` | cannot convert the generic type "%1%" to "%2%": it has no conversion to it |
 | AP5340 | error | `positional_pattern_value` | the type "%1%" cannot be matched by this pattern: a positional pattern needs a tuple or a type that has Deconstruct, a list pattern a type that has Length or Count |
 | AP5341 | error | `positional_pattern_count` | a positional pattern has %1% items, and the tuple has %2% |
+| AP5342 | error | `generic_condition_unknown` | "%1%" is not a generic type or method (found once) that has a condition: %2% |
+| AP5343 | error | `generic_condition_not_value` | "%1%" has constraints of types: it is a clause of its own, it is not a value of && \|\| ! |
 | AP6100 | error | `generic_parameter_not_defined` | "%1%" does not define type parameter "%2%" |
 | AP6101 | error | `constraint_no_implicit_conversion` | type "%1%" cannot be used as type parameter "%2%" in "%3%": there is no implicit reference conversion from "%1%" to "%4%" |
 | AP6102 | error | `constraint_expect_value_type` | type "%1%" must be a non-nullable value type to be used as parameter "%2%" in "%3%" |
