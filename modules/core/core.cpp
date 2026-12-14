@@ -4728,6 +4728,13 @@ namespace X_ROOT_NS::modules::core {
                                                          packs))
                         return false;
                 }
+                else if (is_value_type(argument_type) && !has_generic_params(param_arg_type)
+                            && param_arg_type != argument_type->args[index])
+                {
+                    // A struct has no variance: InlineArray<Double, N> is not the type of an InlineArray<Int32, 3> (the arguments that are not
+                    // told by the params of the method are the same as the ones of the argument).
+                    return false;
+                }
             }
 
             return true;

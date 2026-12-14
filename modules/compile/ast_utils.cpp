@@ -5992,53 +5992,66 @@ namespace X_ROOT_NS::modules::compile {
             // is compiled are written when its methods are walked: all its classes are looked at.)
             general_type_t * extension_type = __XPool.get_extension_attribute_type();
 
-            for (assembly_t * assembly : assemblies)
+            // A struct that is a variable is tried by reference first: the methods that take it so (this ref P p, `ref` of a struct) are the ones that are
+            // meant for it, and they are better than the ones that take a copy of it (or a boxed one: IEnumerable<T> of an inline array).
+            bool by_ref = false;
+            expression_family_t receiver_family = receiver->this_family();
+            bool addressable = is_value_type(receiver_type) && (receiver_family == expression_family_t::name
+                    || receiver_family == expression_family_t::index || receiver_family == expression_family_t::binary);
+
+            for (int pass = addressable? 0 : 1; pass < 2 && found_type == nullptr; pass++)
             {
-                bool compiling = assembly == &__wctx.assembly;
+                by_ref = pass == 0;
+                atypes[0].ptype = by_ref? param_type_t::ref : param_type_t::__default__;
 
-                if (!compiling && (extension_type == nullptr
-                                        || !assembly->has_attribute(extension_type)))
-                    continue;
+                for (assembly_t * assembly : assemblies)
+                {
+                    bool compiling = assembly == &__wctx.assembly;
 
-                assembly->types.each_general_types([&](general_type_t * t) {
-                    if (!t->is_static() || t->host_type != nullptr || t->is_generic())
-                        return;
+                    if (!compiling && (extension_type == nullptr
+                                            || !assembly->has_attribute(extension_type)))
+                        continue;
 
-                    if (!compiling && !t->has_attribute(extension_type))
-                        return;
-
-                    // The namespace of the type of another assembly begins with the name of the
-                    // assembly: using System; is the namespace of the assembly.
-                    string_t type_ns = t->namespace_ == nullptr? string_t()
-                                                : __text_of(t->namespace_->full_name);
-                    if (!compiling)
-                    {
-                        string_t assembly_name = __text_of(assembly->name);
-                        type_ns = type_ns.empty()? assembly_name : assembly_name + _T(".") + type_ns;
-                    }
-
-                    if (used_namespaces.find(type_ns) == used_namespaces.end())
-                        return;
-
-                    analyze_member_args_t args(
-                        member_type_t::method, name, &atypes, function_exp->generic_args
-                    );
-                    args.throw_on_not_found = true;
-
-                    try
-                    {
-                        method_t * method = (method_t *)t->get_member(args, false);
-                        if (method == nullptr || !__is_extension_method(method))
+                    assembly->types.each_general_types([&](general_type_t * t) {
+                        if (!t->is_static() || t->host_type != nullptr || t->is_generic())
                             return;
 
-                        if (found_type != nullptr && found_type != t)
-                            ambiguous = true;
+                        if (!compiling && !t->has_attribute(extension_type))
+                            return;
 
-                        found_type = t;
-                    }
-                    catch (const method_compare_error_t &) { }
-                    catch (const logic_error_t<common_error_code_t> &) { }
-                });
+                        // The namespace of the type of another assembly begins with the name of the
+                        // assembly: using System; is the namespace of the assembly.
+                        string_t type_ns = t->namespace_ == nullptr? string_t()
+                                                    : __text_of(t->namespace_->full_name);
+                        if (!compiling)
+                        {
+                            string_t assembly_name = __text_of(assembly->name);
+                            type_ns = type_ns.empty()? assembly_name : assembly_name + _T(".") + type_ns;
+                        }
+
+                        if (used_namespaces.find(type_ns) == used_namespaces.end())
+                            return;
+
+                        analyze_member_args_t args(
+                            member_type_t::method, name, &atypes, function_exp->generic_args
+                        );
+                        args.throw_on_not_found = true;
+
+                        try
+                        {
+                            method_t * method = (method_t *)t->get_member(args, false);
+                            if (method == nullptr || !__is_extension_method(method))
+                                return;
+
+                            if (found_type != nullptr && found_type != t)
+                                ambiguous = true;
+
+                            found_type = t;
+                        }
+                        catch (const method_compare_error_t &) { }
+                        catch (const logic_error_t<common_error_code_t> &) { }
+                    });
+                }
             }
 
             if (found_type == nullptr || ambiguous)
@@ -6049,6 +6062,8 @@ namespace X_ROOT_NS::modules::compile {
 
             argument_t * first = __new_obj<argument_t>();
             first->expression = receiver;
+            if (by_ref)
+                first->atype = param_type_t::ref;
             new_arguments->push_back(first);
 
             if (arguments != nullptr)

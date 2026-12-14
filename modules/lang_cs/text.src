@@ -341,7 +341,7 @@ $+tuple_type: $cs_tuple_args ;
 $+parameter: $cs_param ;
 
 # Param of methods.
-$cs_param:  $cs_attributes scoped? (out | ref readonly? | in | params | this)? $type_name ...? name ( [ length:$expression ] )* (= $expression)? ;
+$cs_param:  $cs_attributes scoped? (this (ref readonly? | in)? | out | ref readonly? | in | params)? $type_name ...? name ( [ length:$expression ] )* (= $expression)? ;
 
 # Params of methods.
 $cs_params: $cs_param (, $cs_param)* ;

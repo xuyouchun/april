@@ -32,7 +32,12 @@ g.Tag[3]++;                        // h.Tag[3] is 7 still
   `OutOfRangeException`.
 * The length can be left out of a local variable that has an initializer: `Int32 buf[] = { 1, 2, 3 };` is `Int32 buf[3]` (the count of the items; without an
   initializer it is the error "length of array is missing"). Fields need the length.
-* A value of `Int32[4]` is a `IEnumerable<Int32>` (boxed: the query reads a copy of the items), so `from x in buf where ... select x` and `buf.Where(...)` work.
+* A value of `Int32[4]` is an `IEnumerable<Int32>`, so `from x in buf where ... select x` and `buf.Where(...)` work. The operations that are done at once
+  (`Count`, `Any`, `All`, `Sum`, `Average`, `Min`, `Max` of the numbers, `First`, `FirstOrDefault`, `Last`, `Contains`, `Aggregate`, `ToList`; core_lib/System/Linq/Enumerable.InlineArray.cs)
+  are methods of `this ref InlineArray<T, N>`: they read the items where they are, nothing is copied or allocated. The operations that are done later
+  (`Where`, `Select`, `OrderBy`...) read a boxed copy of the items: the array is in the frame of the method, a query that is kept would point to a place that is gone.
+* An extension method can take a struct by reference: `static Int32 Twice(this ref P p)`; `p.Twice()` of a variable passes it by `ref` (the methods that take a
+  reference are tried before the ones that take a copy).
 * The initial value is `= { 1, 2, 3 }`: the items that are not given are zero; more values than the length is an
   `OutOfRangeException` (when the variable is made). A local variable without one is zero too (the other local variables are not).
   The initial values of the fields of a struct are set by `new S()` (not by `default(S)`, nor by a field or an array item of the type that has no value).
