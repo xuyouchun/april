@@ -8440,6 +8440,21 @@ namespace X_ROOT_NS::modules::core {
         _A(template_ != nullptr);
         _A(template_->is_match(types.size()));
 
+        // The instance of a type with its own generic params (Box<T> read in the body of Box<T>) that is nested in a type that is not generic has that
+        // type as its host, whether the caller told it or not: it is the instance that Program.Box<T> is.
+        // (The types that the compiler makes for lambdas, `__ap_...`, keep what they have.)
+        if (host_type == nullptr && template_->host_type != nullptr && template_->host_type->this_gtype() == gtype_t::general
+                && !((general_type_t *)template_->host_type)->is_generic()
+                && template_->to_string().find(_T(".__ap_")) == string_t::npos)
+        {
+            bool own_params = true;
+            for (type_t * arg : types.types)
+                own_params = own_params && arg != nullptr && arg->this_gtype() == gtype_t::generic_param;
+
+            if (own_params)
+                host_type = template_->host_type;
+        }
+
         generic_type_cache_key_t key(template_, types.get_tcid(), host_type);
         generic_type_t * type = generic_type_cache->get(key);
         if (type == nullptr)
@@ -12306,6 +12321,14 @@ namespace X_ROOT_NS::modules::core {
         {
             if (host_type == from_type)
                 return true;
+
+            // The type that is nested in the host type (and the type itself) is in the body of the host type: it reads what the host type has,
+            // and the members of the host type that are private too.
+            for (type_t * t = from_type; t != nullptr; t = to_general(t->host_type))
+            {
+                if (t == host_type)
+                    return true;
+            }
 
             if (!__check_type_access(from_type, host_type, cross_assembly))
                 return false;

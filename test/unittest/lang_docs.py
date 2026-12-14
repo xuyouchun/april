@@ -90,10 +90,44 @@ def examples_of(lines):
     return found
 
 
-def program_of(header, examples):
+def members_of(lines, kind='members'):
+    """The blocks ```members: declarations (types, methods) that the examples of the document use; they are members of the class of the program.
+    The blocks ```types are types of the file, before the class of the program (a static class of extension methods cannot be nested)."""
+    found = []
+    k = 0
+
+    while k < len(lines):
+        m = re.match(r'^```(\w+)\s*$', lines[k])
+        if not m:
+            k += 1
+            continue
+
+        end = k + 1
+        while end < len(lines) and not lines[end].startswith('```'):
+            end += 1
+
+        if m.group(1) == kind:
+            found.append(lines[k + 1:end])
+
+        k = end + 1
+
+    return found
+
+
+def program_of(header, examples, members=(), types=()):
     """The program: the header (the lines of import and using), a method for each example, and a Main that calls them with their marks."""
     text = [part.strip() + ';' if not part.strip().endswith(';') else part.strip() for part in header.split(';') if part.strip()]
-    lines = list(text) + ['class Program', '{']
+    lines = list(text)
+
+    for block in types:
+        lines += list(block)
+        lines.append('')
+
+    lines += ['class Program', '{']
+
+    for block in members:
+        lines += ['    ' + line if line.strip() else '' for line in block]
+        lines.append('')
 
     for k, example in enumerate(examples):
         lines.append('    static void Example%d()' % k)
@@ -115,7 +149,7 @@ def run(path, library, april=APRIL, env=None):
     """Runs the examples of the document: the list of what each wrote, or (None, the output of the compiler)."""
     lines = read_lines(path)
     examples = examples_of(lines)
-    program = program_of(header_of(lines), examples)
+    program = program_of(header_of(lines), examples, members_of(lines), members_of(lines, 'types'))
 
     with tempfile.TemporaryDirectory() as directory:
         source = os.path.join(directory, 'examples.cs')

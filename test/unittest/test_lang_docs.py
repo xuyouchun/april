@@ -107,8 +107,10 @@ def test_the_document_is_shown(library):
 
 # The documents of the languages of the compiler: resources of System.apl (core_lib/System/System.project).
 BUILTIN_DIRECTORY = os.path.join(common.get_root_path(), 'core_lib', 'System', 'Compiler', 'Languages', 'doc')
-BUILTIN = ['Linq', 'Loom', 'C', 'Dialect']
-BUILTIN_WORDS = {'Linq': 'linq', 'Loom': 'loom', 'C': 'c', 'Dialect': 'dialect'}
+LANGUAGE_DOCS = ['CSharp', 'Async', 'Collections', 'Dynamic', 'Extensions', 'Literals', 'Patterns', 'Ranges', 'Records']
+BUILTIN = ['Linq', 'Loom', 'C', 'Dialect'] + LANGUAGE_DOCS
+BUILTIN_WORDS = {'Linq': 'linq', 'Loom': 'loom', 'C': 'c', 'Dialect': 'dialect', 'CSharp': 'csharp', 'Async': 'async', 'Collections': 'collections',
+                 'Dynamic': 'dynamic', 'Extensions': 'extensions', 'Literals': 'literals', 'Patterns': 'patterns', 'Ranges': 'ranges', 'Records': 'records'}
 BUILTIN_SECTIONS = ('summary', 'quickstart', 'syntax', 'host', 'examples', 'errors', 'limits')
 
 
@@ -123,7 +125,7 @@ def _dialect_blocks(path):
 
 
 @pytest.mark.parametrize('culture', ['en', 'zh'])
-@pytest.mark.parametrize('name', ['Linq', 'Loom', 'C'])
+@pytest.mark.parametrize('name', ['Linq', 'Loom', 'C'] + LANGUAGE_DOCS)
 def test_the_examples_of_a_language_of_the_compiler_give_their_output(name, culture):
     path = _builtin(name, culture)
     examples, outputs, error = lang_docs.run(path, '', common.get_april_path(), dict(os.environ))
@@ -152,6 +154,10 @@ def test_the_documents_of_a_language_of_the_compiler_are_the_same(name):
     for x, y in zip(a, b):
         assert _plain(x.code) == _plain(y.code), (x.line, y.line)
         assert lang_docs.expected_of(x) == lang_docs.expected_of(y)
+
+    # The same declarations of the examples (the blocks ```members and ```types).
+    for kind in ('members', 'types'):
+        assert [_plain(x) for x in lang_docs.members_of(lang_docs.read_lines(en), kind)] == [_plain(x) for x in lang_docs.members_of(lang_docs.read_lines(zh), kind)]
 
     assert [_plain(block.split('\n')) for block in _dialect_blocks(en)] == [_plain(block.split('\n')) for block in _dialect_blocks(zh)]
 

@@ -143,6 +143,10 @@ namespace X_ROOT_NS::modules::compile {
     void retarget_tuple(ast_context_t & cctx, ast_walk_context_t & wctx,
                                                     expression_t * expression, type_t * type);
 
+    // A collection expression that no type was told for ([1, 2].Length, var a = [1, 2]) is an array of its items: returns whether the expression is
+    // one and the array was made (the items have a common type; none for `[]`, pairs and spreads of what is not a collection).
+    bool settle_collection_as_array(ast_context_t & cctx, ast_walk_context_t & wctx, expression_t * expression);
+
     // The type name takes the names of the items of the tuples that the expression is, or has in its generic arguments
     // (var t = list[0]): the names are those of the declarations.
     void take_item_names(ast_context_t & cctx, ast_walk_context_t & wctx, type_name_t * type_name,

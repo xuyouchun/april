@@ -109,7 +109,7 @@ class TestLangList:
         assert lines[0].split() == ['NAME', 'ALIASES', 'SOURCE', 'SUMMARY']
 
         names = [line.split()[0] for line in lines[1:] if line]
-        assert names == ['dialect', 'linq', 'loom', 'c', 'docs']
+        assert names == ['dialect', 'linq', 'loom', 'c', 'csharp', 'async', 'collections', 'dynamic', 'extensions', 'literals', 'patterns', 'ranges', 'records', 'docs']
 
         # The summary is the first paragraph of the document, in a line (the comment and the title are not in it).
         row = [line for line in lines if line.startswith('docs')][0]

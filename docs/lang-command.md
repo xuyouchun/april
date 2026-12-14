@@ -18,7 +18,7 @@ april lang new <Namespace.Class> [--dir d] [--kind csharp]   the files of a new 
 `files` are libraries (`.apl`), or sources and projects (they are built as `april run` does, and the languages of their libraries are found). Without files the libraries next to
 `System.apl` are used. `<language>` is its name (`sci`'s `science`), an alias, or its full name (`System.ScientificComputing.Scientific`).
 
-The languages of the compiler (`dialect`, `linq`, `loom`, `c`) are always in the list, with the source `built-in`, and they have documents (below). A language has a **name** (`linq`) and,
+The languages of the compiler (`dialect`, `linq`, `loom`, `c`, `csharp`, `async`, `collections`, `dynamic`, `extensions`, `literals`, `patterns`, `ranges`, `records`) are always in the list, with the source `built-in`, and they have documents (below): the resources `Compiler/Languages/doc/<Name>.en.md` and `.zh.md` of `System.apl` (`core_lib/System/System.project`). The examples of a document are run by `test/unittest/test_lang_docs.py`; a block ` ```members ` holds declarations that the examples need (members of the class of the program), a block ` ```types ` holds types of the file (a static class of extension methods), neither has an output block. A language has a **name** (`linq`) and,
 when it has one, an **alias** that is its short form (`lq`); the alias is the usual extension of its files (`.lq`), and the name can be one too. Both tell the language in a block
 (`<%lq ... %>`, `<%linq ... %>`) and in the command (`april lang info lq`).
 

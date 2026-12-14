@@ -73,13 +73,13 @@ The compiler writes the call of a method of `System.StringLiteral` (core_lib/Sys
 | suffix | type | call | checked when |
 |---|---|---|---|
 | `"abc"u8` | `ReadOnlySpan<UInt8>` | `OfUtf8` | (cannot fail) |
-| `"2024-01-02"d` | `DateOnly` | `OfDate` | the program runs |
-| `"10:30"t` | `TimeOnly` | `OfTime` | the program runs |
-| `"1.02:03:04"ts` | `TimeSpan` (`TimeSpan.Parse`: `[-][d.]hh:mm[:ss[.fffffff]]`) | `OfTimeSpan` | the program runs |
-| `"2024-01-02T10:30:00"dt` | `DateTime` | `OfDateTime` | the program runs |
+| `"2024-01-02"d` | `DateOnly` | `OfDate` | the compiler (`yyyy-M-d`, a day that the month has) |
+| `"10:30"t` | `TimeOnly` | `OfTime` | the compiler (`H:mm[:ss[.fffffff]]`) |
+| `"1.02:03:04"ts` | `TimeSpan` (`TimeSpan.Parse`: `[-][d.]hh:mm[:ss[.fffffff]]`) | `OfTimeSpan` | the compiler |
+| `"2024-01-02T10:30:00"dt` | `DateTime` | `OfDateTime` | the compiler (`yyyy-M-d`, `yyyy-M-d H:mm[:ss[.f]]`, `yyyy-M-dTH:mm:ss[.f][Z]`) |
 | `"6f9619ff-8b86-d011-b42d-00c04fc964ff"guid` | `Guid` | `OfGuid` | the compiler |
 | `"1.2.3"v` | `Version` (two to four numbers) | `OfVersion` | the compiler |
-| `"http://example.com"uri` | `Net.Uri` | `OfUri` | the program runs |
+| `"http://example.com"uri` | `Net.Uri` | `OfUri` | the compiler (absolute `http`, `https`, `ws`, `wss`) |
 | `"0aff"hex` | `UInt8[]` | `OfHex` | the compiler (an even count of digits) |
 | `"AQID"b64` | `UInt8[]` | `OfBase64` | the compiler |
 | `@"^\d+$"re` | `Text.RegularExpressions.Regex` | `OfRegex` | the program runs |
@@ -87,7 +87,7 @@ The compiler writes the call of a method of `System.StringLiteral` (core_lib/Sys
 The lexer gives the token a string that has the character 2, the suffix, the character 2 and the text of the string (the decimal `1.5m` uses the
 character 1 in the same way); `expression_ast_node_t::append_cvalue` makes the call. A word after a string that is not a suffix is left alone.
 Without the language the suffix is the error `unexpected token "u8"`; a text that the compiler checks and is wrong is AP0011
-(`the text is not a guid`, `... an even count of hexadecimal digits`, `... in base 64`, `... a version`).
+(`the text is not a date`, `... a time`, `... a time span`, `... an absolute http, https, ws or wss address`, `the text is not a guid`, `... an even count of hexadecimal digits`, `... in base 64`, `... a version`).
 
 ## Forms of numbers
 

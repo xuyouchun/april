@@ -14,7 +14,8 @@
  *      123i128    NumberLiteral.OfInt128(upper, lower)   Int128      123u128   OfUInt128
  *      123n       NumberLiteral.OfBigInteger("123")      BigInteger
  *
- *  The compiler has checked the text of guid, hex, b64 and v. The others are checked when the program runs (FormatException).
+ *  The compiler has checked the text of d, t, dt, ts, uri, guid, hex, b64 and v (the forms of d, t and dt are the ones that do not depend on the culture).
+ *  The text of re is checked when the program runs (an exception).
  */
 
 ////////// ////////// ////////// ////////// //////////

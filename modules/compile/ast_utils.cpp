@@ -1225,6 +1225,14 @@ namespace X_ROOT_NS::modules::compile {
         generic_type_t * __new_generic_type(general_type_t * template_, xtype_collection_t & xtypes,
                                                                         type_t * host_type)
         {
+            // A type that is nested in a type that is not generic has that type as its host, whether the name told it or not (Box<T> read in the body
+            // of Box<T> is the instance that Program.Box<T> is).
+            if (host_type == nullptr && template_->host_type != nullptr && template_->host_type->this_gtype() == gtype_t::general
+                    && !((general_type_t *)template_->host_type)->is_generic())
+            {
+                host_type = template_->host_type;
+            }
+
             generic_type_t * type = __wctx.assembly.types.new_generic_type(
                 template_, xtypes, host_type
             );
@@ -4675,6 +4683,10 @@ namespace X_ROOT_NS::modules::compile {
         {
             type_t * type = get_expression_type(__cctx, exp1);
 
+            // [1, 2].Length: a collection expression that nothing tells the type of is an array.
+            if (type == nullptr && settle_collection_as_array(__cctx, __wctx, exp1))
+                type = get_expression_type(__cctx, exp1);
+
             if (type == nullptr)
             {
                 // The type of the object is not known because of an error that is told: the
@@ -6939,6 +6951,83 @@ namespace X_ROOT_NS::modules::compile {
                                                     expression_t * expression, type_t * type)
     {
         __walk_expression_t(cctx, wctx).retarget(expression, type);
+    }
+
+    // A collection expression that no type was told for is an array of its items.
+    bool settle_collection_as_array(ast_context_t & cctx, ast_walk_context_t & wctx, expression_t * expression)
+    {
+        if (expression == nullptr || expression->this_family() != expression_family_t::tuple)
+            return false;
+
+        tuple_expression_t * exp = (tuple_expression_t *)expression;
+        if (!exp->is_collection || exp->lowered != nullptr || exp->target != nullptr)
+            return false;
+
+        // The types of the items: a value is its type, a spread is the element of its array or of its collection of one type argument.
+        std::vector<type_t *> types;
+        std::vector<expression_t *> values;
+
+        for (size_t index = 0, count = exp->expression_count(); index < count; index++)
+        {
+            expression_t * item = exp->expression_at(index);
+            if (index >= exp->item_kinds.size())
+                return false;
+
+            auto kind = exp->item_kinds[index];
+            if (kind == tuple_expression_t::item_kind_t::key || kind == tuple_expression_t::item_kind_t::pair_value)
+                return false;
+
+            type_t * type = item->get_type();
+            if (type == nullptr)
+                return false;
+
+            if (kind == tuple_expression_t::item_kind_t::spread)
+            {
+                if (type->this_gtype() == gtype_t::array)
+                    type = ((array_type_t *)type)->element_type;
+                else if (type->this_gtype() == gtype_t::generic && ((generic_type_t *)type)->args.size() == 1)
+                    type = ((generic_type_t *)type)->args[0];
+                else
+                    return false;
+            }
+
+            types.push_back(type);
+            values.push_back(kind == tuple_expression_t::item_kind_t::value? item : nullptr);
+        }
+
+        // The first type that all the others are converted to (a constant too: [1, 2L] is Int64).
+        auto pick = [&](bool with_constants) -> type_t * {
+            for (type_t * candidate : types)
+            {
+                if (candidate == nullptr || candidate->this_gtype() == gtype_t::null)
+                    continue;
+
+                bool all = true;
+                for (size_t k = 0; k < types.size() && all; k++)
+                {
+                    all = is_type_compatible(types[k], candidate)
+                            || (with_constants && values[k] != nullptr && is_constant_compatible(values[k], candidate));
+                }
+
+                if (all)
+                    return candidate;
+            }
+
+            return nullptr;
+        };
+
+        type_t * element = pick(false);
+        if (element == nullptr)
+            element = pick(true);
+
+        if (element == nullptr)
+            return false;
+
+        array_type_t * array = wctx.assembly.types.new_array_type(element, 1);
+        wctx.commit_types();
+
+        __walk_expression_t(cctx, wctx).retarget(expression, array);
+        return exp->lowered != nullptr;
     }
 
     // The type name takes the names of the items of the tuples that the expression is, or has in its generic arguments.

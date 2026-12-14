@@ -5224,10 +5224,17 @@ namespace X_ROOT_NS::modules::compile {
         __context.on_fork_chosen = [this](analyze_fork_t * fork, size_t lane) { __on_fork_chosen(fork, lane); };
         __state_t last_state = __keep_state();
 
+        // The repairs that do not end: a repair that inserts an element (`=` before `(`) can make the code fail again at the same place, and
+        // inserts it again. The code cannot have more errors than elements, so after that many repairs the error is told and the elements
+        // that fail are deleted (below).
+        size_t repairs = 0;
+        const size_t max_repairs = __reader->size() * 2 + 64;
+
         while (!__try_analyze())
         {
             // Restore to the last state and find the last step before format error.
             size_t position = __reader->position();
+            bool repairing = ++repairs <= max_repairs;
 
             #define __BeginAction(_position_offset)                                     \
                 if (position >= -_position_offset)                                      \
@@ -5286,6 +5293,8 @@ namespace X_ROOT_NS::modules::compile {
                 break;
             }
 
+            if (repairing)
+            {
             // The best of inserting, deleting and replacing the current element.
             __Action(-1, __try_repair())
 
@@ -5303,6 +5312,7 @@ namespace X_ROOT_NS::modules::compile {
 
             // Try delete previous element.
             __Action(-2, __try_delete_unexpected_elements(32))
+            }
 
             // No repair goes far enough: the tokens end before the code can (after a character that the lexer of a language cannot read the rest
             // of the text is not read). The error is told, and the code is taken as it is.
@@ -6368,6 +6378,10 @@ namespace X_ROOT_NS::modules::compile {
             if (members != nullptr && std::find(members->begin(), members->end(), global_context.lang_id_of(_T("cs"))) == members->end())
                 message += _T(" (the languages of the file have no grammar of cs: `using language csharp;` adds it)");
         }
+
+        // The same error at the same place is told once.
+        if (!__reported_format_errors.insert(std::make_tuple((int)code, (const void *)(cu != nullptr? cu->s : nullptr), message)).second)
+            return;
 
         logger.log_error(element, code, message);
         output_code_description(__ast_context.logger, element, cu);

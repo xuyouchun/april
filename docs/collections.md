@@ -26,7 +26,7 @@ How: `argument_name_type_t::index` (`argument_t::keys`) and `::nested` (`argumen
 
 ## The collection expressions
 
-`[a, ..b, k: v]` has **no type of its own**: it is made for the type that the context wants (a declared variable, a field, a parameter, a return, an argument of a call, an item of another collection expression). `var x = [1];` is an error (AP3204), a place that tells no type is AP3226.
+`[a, ..b, k: v]` has **no type of its own**: it is made for the type that the context wants (a declared variable, a field, a parameter, a return, an argument of a call, an item of another collection expression). Where no place wants a type (`var x = [1];`, `foreach (var x in [1, 2])`, `[1, 2].Length`) it is an **array** of its items (`settle_collection_as_array` in ast_utils.cpp; the grammar is `$+primary: $col_list`); `var x = [];` and the items that have no common type (or keys) are errors.
 
 It is the `tuple_expression_t` of core with `is_collection` (the items, and `item_kinds`: value, spread, key, pair_value). The tuple machinery that tells the type later (`retarget`: variable, return, field, argument) is the same, and `lowered` is the expression that makes the collection (`__lower_collection` in ast_utils.cpp). An argument that has no type is an `atype_t::collection`: it matches a param of an array, a generic with one argument, or two (a dictionary).
 
@@ -48,7 +48,6 @@ The grammar (`modules/lang_collections/text.src`): `$col_list: [ ... ] ;`, an al
 - A type that has only an `Add` method (not an `ICollection<T>`, `ISet<T>` or `IDictionary<K, V>`) is not made: the error is AP3225. `Queue`, `Stack`, `LinkedList` are not collections of this kind (they have `Enqueue`, `Push`...).
 - An overload is chosen by the param that can be made (an array, a generic of one or two arguments): two overloads that can both be made are the ambiguity of cs, no "better conversion" rule.
 - The items of a spread are `IEnumerable<E>` (an array, a list, ...), not a Span; the items are not converted when the element types differ by more than an implicit conversion of each item (`[..intList]` for `List<Int64>` is not made).
-- `foreach (var x in [1, 2])`, `[1, 2].Length`: no type, an error.
 
 Tests: `test/unittest/class/collections_initializers.cs`, `collections_expressions.cs`, `errors/collections_target_invalid.cs`, `errors/collections_untyped.cs`.
 

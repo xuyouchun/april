@@ -147,6 +147,24 @@
         <resource><path>Compiler/Languages/doc/C.zh.md</path><name>System.Compiler.Languages.C.zh.md</name></resource>
         <resource><path>Compiler/Languages/doc/Dialect.en.md</path><name>System.Compiler.Languages.Dialect.en.md</name></resource>
         <resource><path>Compiler/Languages/doc/Dialect.zh.md</path><name>System.Compiler.Languages.Dialect.zh.md</name></resource>
+        <resource><path>Compiler/Languages/doc/Async.en.md</path><name>System.Compiler.Languages.Async.en.md</name></resource>
+        <resource><path>Compiler/Languages/doc/Async.zh.md</path><name>System.Compiler.Languages.Async.zh.md</name></resource>
+        <resource><path>Compiler/Languages/doc/Collections.en.md</path><name>System.Compiler.Languages.Collections.en.md</name></resource>
+        <resource><path>Compiler/Languages/doc/Collections.zh.md</path><name>System.Compiler.Languages.Collections.zh.md</name></resource>
+        <resource><path>Compiler/Languages/doc/CSharp.en.md</path><name>System.Compiler.Languages.CSharp.en.md</name></resource>
+        <resource><path>Compiler/Languages/doc/CSharp.zh.md</path><name>System.Compiler.Languages.CSharp.zh.md</name></resource>
+        <resource><path>Compiler/Languages/doc/Dynamic.en.md</path><name>System.Compiler.Languages.Dynamic.en.md</name></resource>
+        <resource><path>Compiler/Languages/doc/Dynamic.zh.md</path><name>System.Compiler.Languages.Dynamic.zh.md</name></resource>
+        <resource><path>Compiler/Languages/doc/Extensions.en.md</path><name>System.Compiler.Languages.Extensions.en.md</name></resource>
+        <resource><path>Compiler/Languages/doc/Extensions.zh.md</path><name>System.Compiler.Languages.Extensions.zh.md</name></resource>
+        <resource><path>Compiler/Languages/doc/Literals.en.md</path><name>System.Compiler.Languages.Literals.en.md</name></resource>
+        <resource><path>Compiler/Languages/doc/Literals.zh.md</path><name>System.Compiler.Languages.Literals.zh.md</name></resource>
+        <resource><path>Compiler/Languages/doc/Patterns.en.md</path><name>System.Compiler.Languages.Patterns.en.md</name></resource>
+        <resource><path>Compiler/Languages/doc/Patterns.zh.md</path><name>System.Compiler.Languages.Patterns.zh.md</name></resource>
+        <resource><path>Compiler/Languages/doc/Ranges.en.md</path><name>System.Compiler.Languages.Ranges.en.md</name></resource>
+        <resource><path>Compiler/Languages/doc/Ranges.zh.md</path><name>System.Compiler.Languages.Ranges.zh.md</name></resource>
+        <resource><path>Compiler/Languages/doc/Records.en.md</path><name>System.Compiler.Languages.Records.en.md</name></resource>
+        <resource><path>Compiler/Languages/doc/Records.zh.md</path><name>System.Compiler.Languages.Records.zh.md</name></resource>
     </resources>
 
 </project>

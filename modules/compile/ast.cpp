@@ -4427,7 +4427,8 @@ namespace X_ROOT_NS::modules::compile {
             case walk_step_t::end: {
                 // A collection expression that no type was told for.
                 expression_t * exp = this->to_eobject();
-                if (__is_collection_without_type(exp) && this->__context.compile_context.error_count() == 0)
+                if (__is_collection_without_type(exp) && this->__context.compile_context.error_count() == 0
+                        && !settle_collection_as_array(this->__context, context, exp))
                     this->__log(this, __c_t::collection_untyped);
 
                 return true;
@@ -9441,6 +9442,10 @@ namespace X_ROOT_NS::modules::compile {
                     analyze_lambda_now(context, var_item->expression);
 
                     type = var_item->expression->get_type();
+
+                    // var a = [1, 2]: a collection expression that nothing tells the type of is an array.
+                    if (type == nullptr && settle_collection_as_array(this->__context, context, var_item->expression))
+                        type = var_item->expression->get_type();
                 }
 
                 if (type == nullptr)
@@ -10667,6 +10672,9 @@ namespace X_ROOT_NS::modules::compile {
             walk_expression(this->__context, context, this->iterator);
 
         type_t * iterator_type = this->iterator->get_type();
+        if (iterator_type == nullptr && settle_collection_as_array(this->__context, context, this->iterator))
+            iterator_type = this->iterator->get_type();
+
         if (iterator_type == nullptr)
         {
             // It follows the error that was told when the expression was analyzed.

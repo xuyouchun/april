@@ -2746,6 +2746,9 @@ namespace X_ROOT_NS::modules::compile {
         // The tokens that have their errors told.
         std::set<token_t *> __reported_token_errors;
 
+        // The format errors that were told (the code, the place, the message): a repair that ends where it began tells the same error again.
+        std::set<std::tuple<int, const void *, string_t>> __reported_format_errors;
+
         //-------- ---------- ---------- ---------- ----------
 
         class __state_keep_guard_t

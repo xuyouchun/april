@@ -8,6 +8,7 @@ class Program
     [EntryPoint]
     public static void Main()
     {
-        var a = [1, 2];
+        // No items, no type: nothing tells the type of the array.
+        var a = [];
     }
 }

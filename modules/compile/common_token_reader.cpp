@@ -173,6 +173,250 @@ namespace X_ROOT_NS::modules::compile {
 
             return digits > 0 && parts >= 2 && parts <= 4;
         }
+
+        // The date, the time and the address of a literal are checked as the library reads them (System.DateOnly, TimeOnly, DateTime, TimeSpan,
+        // Net.Uri): the forms that do not depend on the culture, so that the value of the literal is the same everywhere.
+
+        // Reads from `s` at `k` between `min` and `max` digits as a number (the number of digits is `count`): false if there are fewer than `min`.
+        bool __read_digits(const string_t & s, size_t & k, int min, int max, int & value, int * count = nullptr)
+        {
+            int n = 0;
+            value = 0;
+
+            while (k < s.length() && n < max && al::is_digit(s[k]))
+            {
+                value = value * 10 + (int)(s[k] - _T('0'));
+                k++;
+                n++;
+            }
+
+            if (count != nullptr)
+                *count = n;
+
+            return n >= min;
+        }
+
+        bool __valid_ymd(const string_t & s, size_t & k)
+        {
+            int y, m, d;
+            if (!__read_digits(s, k, 4, 4, y) || k >= s.length() || s[k++] != _T('-') || !__read_digits(s, k, 1, 2, m)
+                || k >= s.length() || s[k++] != _T('-') || !__read_digits(s, k, 1, 2, d))
+                return false;
+
+            if (y < 1 || m < 1 || m > 12 || d < 1)
+                return false;
+
+            static const int days[] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+            bool leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+
+            return d <= days[m - 1] + (m == 2 && leap? 1 : 0);
+        }
+
+        // H:mm:ss.FFFFFFF, H:mm:ss, H:mm (the seconds and the fraction are optional when `seconds` is not required).
+        bool __valid_hms(const string_t & s, size_t & k, bool seconds_required)
+        {
+            int h, mi, se;
+            if (!__read_digits(s, k, 1, 2, h) || h > 23 || k >= s.length() || s[k++] != _T(':') || !__read_digits(s, k, 2, 2, mi) || mi > 59)
+                return false;
+
+            if (k < s.length() && s[k] == _T(':'))
+            {
+                k++;
+                if (!__read_digits(s, k, 2, 2, se) || se > 59)
+                    return false;
+
+                if (k < s.length() && s[k] == _T('.'))
+                {
+                    k++;
+                    int f;
+                    if (!__read_digits(s, k, 1, 7, f))
+                        return false;
+                }
+
+                return true;
+            }
+
+            return !seconds_required;
+        }
+
+        string_t __trim_text(string_t s)
+        {
+            while (!s.empty() && al::is_whitespace(s.front()))
+                s.erase(s.begin());
+
+            while (!s.empty() && al::is_whitespace(s.back()))
+                s.pop_back();
+
+            return s;
+        }
+
+        // "2024-01-02"d: yyyy-M-d.
+        bool __valid_date(const string_t & text)
+        {
+            string_t s = __trim_text(text);
+            size_t k = 0;
+            return __valid_ymd(s, k) && k == s.length();
+        }
+
+        // "10:30"t: H:mm, H:mm:ss, H:mm:ss.FFFFFFF.
+        bool __valid_time(const string_t & text)
+        {
+            string_t s = __trim_text(text);
+            size_t k = 0;
+            return __valid_hms(s, k, false) && k == s.length();
+        }
+
+        // "2024-01-02T10:30:00"dt: yyyy-M-d, yyyy-M-d H:mm[:ss[.FFFFFFF]], yyyy-M-d'T'H:mm:ss[.FFFFFFF]['Z'].
+        bool __valid_date_time(const string_t & text)
+        {
+            string_t s = __trim_text(text);
+            size_t k = 0;
+            if (!__valid_ymd(s, k))
+                return false;
+
+            if (k == s.length())
+                return true;
+
+            if (s[k] == _T(' '))
+            {
+                k++;
+                return __valid_hms(s, k, false) && k == s.length();
+            }
+
+            if (s[k] != _T('T'))
+                return false;
+
+            k++;
+            if (!__valid_hms(s, k, true))
+                return false;
+
+            if (k < s.length() && s[k] == _T('Z'))
+                k++;
+
+            return k == s.length();
+        }
+
+        // "1.02:03:04"ts: [-][d.]hh:mm[:ss[.fffffff]], or the days alone (as TimeSpan.Parse).
+        bool __valid_time_span(const string_t & text)
+        {
+            string_t s = __trim_text(text);
+            if (!s.empty() && s[0] == _T('-'))
+                s.erase(s.begin());
+
+            if (s.empty())
+                return false;
+
+            std::vector<string_t> parts;
+            size_t from = 0;
+            while (true)
+            {
+                string_t::size_type colon = s.find(_T(':'), from);
+                if (colon == string_t::npos)
+                {
+                    parts.push_back(s.substr(from));
+                    break;
+                }
+
+                parts.push_back(s.substr(from, colon - from));
+                from = colon + 1;
+            }
+
+            auto digits = [](const string_t & x, size_t min, size_t max, int & value) {
+                size_t k = 0;
+                int n = 0;
+                return __read_digits(x, k, (int)min, (int)max, value, &n) && k == x.length();
+            };
+
+            int days = 0, v;
+            if (parts.size() == 1)
+                return digits(parts[0], 1, 8, days) && days <= 10675199;
+
+            if (parts.size() != 2 && parts.size() != 3)
+                return false;
+
+            string_t first = parts[0];
+            string_t::size_type dot = first.find(_T('.'));
+            if (dot != string_t::npos)
+            {
+                if (!digits(first.substr(0, dot), 1, 8, days))
+                    return false;
+
+                first = first.substr(dot + 1);
+            }
+
+            if (!digits(first, 1, 2, v) || v > 23 || !digits(parts[1], 1, 2, v) || v > 59)
+                return false;
+
+            if (parts.size() == 3)
+            {
+                string_t sec = parts[2];
+                string_t::size_type point = sec.find(_T('.'));
+                if (point != string_t::npos)
+                {
+                    if (!digits(sec.substr(point + 1), 1, 7, v))
+                        return false;
+
+                    sec = sec.substr(0, point);
+                }
+
+                if (!digits(sec, 1, 2, v) || v > 59)
+                    return false;
+            }
+
+            return days <= 10675199;
+        }
+
+        // "http://example.com:8080/a?b"uri: an absolute http, https, ws or wss address that has a host (and a port of at most 65535).
+        bool __valid_uri(const string_t & s)
+        {
+            size_t skip = 0;
+            if (s.compare(0, 8, _T("https://")) == 0)
+                skip = 8;
+            else if (s.compare(0, 7, _T("http://")) == 0)
+                skip = 7;
+            else if (s.compare(0, 6, _T("wss://")) == 0)
+                skip = 6;
+            else if (s.compare(0, 5, _T("ws://")) == 0)
+                skip = 5;
+            else
+                return false;
+
+            string_t rest = s.substr(skip);
+            string_t::size_type slash = rest.find(_T('/'));
+            string_t::size_type question = rest.find(_T('?'));
+            string_t::size_type cut = rest.length();
+
+            if (slash == string_t::npos || (question != string_t::npos && question < slash))
+                cut = question != string_t::npos? question : (slash != string_t::npos? slash : rest.length());
+            else
+                cut = slash;
+
+            rest = rest.substr(0, cut);
+
+            string_t::size_type colon = rest.rfind(_T(':'));
+            if (colon != string_t::npos)
+            {
+                string_t port = rest.substr(colon + 1);
+                if (port.empty() || port.length() > 5)
+                    return false;
+
+                int value = 0;
+                for (char_t c : port)
+                {
+                    if (!al::is_digit(c))
+                        return false;
+
+                    value = value * 10 + (int)(c - _T('0'));
+                }
+
+                if (value > 65535)
+                    return false;
+
+                rest = rest.substr(0, colon);
+            }
+
+            return !rest.empty();
+        }
     }
 
     // The suffix after a string ("abc"u8, "0aff"hex): the token has the text of the literal, the character 2, the suffix, the character 2, and the string.
@@ -214,6 +458,16 @@ namespace X_ROOT_NS::modules::compile {
             error = _T("the text is not in base 64");
         else if (suffix == _T("v") && !__valid_version(text))
             error = _T("the text is not a version (two to four numbers that are separated by points)");
+        else if (suffix == _T("d") && !__valid_date(text))
+            error = _T("the text is not a date (yyyy-M-d, a day that the month has)");
+        else if (suffix == _T("t") && !__valid_time(text))
+            error = _T("the text is not a time (H:mm, H:mm:ss or H:mm:ss.fffffff)");
+        else if (suffix == _T("dt") && !__valid_date_time(text))
+            error = _T("the text is not a date and a time (yyyy-M-d, yyyy-M-d H:mm:ss or yyyy-M-dTH:mm:ss, with a fraction of seconds and a Z at the end if wanted)");
+        else if (suffix == _T("ts") && !__valid_time_span(text))
+            error = _T("the text is not a time span ([-][d.]hh:mm[:ss[.fffffff]])");
+        else if (suffix == _T("uri") && !__valid_uri(text))
+            error = _T("the text is not an absolute http, https, ws or wss address");
 
         string_t result(1, (char_t)2);
         result += suffix;

@@ -23,7 +23,8 @@ $+new_init_item: $col_index_init | $col_nested_init ;
 # the type that the context wants tells what it makes (List<Int32> l = [1, 2]).
 $col_list: [ ((\.\. $expression | $expression (\: $expression)?) (, (\.\. $expression | $expression (\: $expression)?))* ,?)? ] ;
 
-$+operand: $col_list ;
+# An element of a simple expression (the alternatives of the public rule $primary): [1, 2].Length, [1, 2][0].
+$+primary: $col_list ;
 
 # Root, entrypoint of code analyzer.
 $: $col_nested_init code_end? ;
