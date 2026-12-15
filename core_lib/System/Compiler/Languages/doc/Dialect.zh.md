@@ -63,6 +63,7 @@ april lang eval calc "(1 + 2) * 7" out/calc.apl          21
 - **`root 候选`** 根：块就是它的元素（代码的结束不算元素）。
 - **`flag 候选`**（可选）标记后面的代码（``` ``x 代码 ```）：见下。
 - **`code { ... }`** 类的成员，用 C# 写。
+- **`param key = value | value;`** 语言的参数：文件用 `using language x(key: value);` 选择取值，第一个值是默认值。在备选项前写 **`when key == value:`**（或 `!=`）让它只属于该取值：每种取值组合各生成一份模式，构建时逐个检查（某个组合下规则没有备选项是错误）。root 和 flag 不能写 guard。组合最多 256 个。见 docs/lang-params.md。
 
 ### 词法 {#tokens}
 

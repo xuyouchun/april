@@ -94,6 +94,69 @@ namespace X_ROOT_NS::modules::lang_apl {
         item->data.def = def;
         item->data.host = host;
 
+        // The parameters: a line for each key, `key=value1|value2` (the first value is the default).
+        {
+            size_t count = 1;
+            lang_param_decl_t decl;
+            string_t word;
+            bool in_values = false;
+
+            auto flush_word = [&]() {
+                size_t b = 0, e = word.size();
+                while (b < e && (word[b] == _T(' ') || word[b] == _T('\t')))
+                    b++;
+
+                while (e > b && (word[e - 1] == _T(' ') || word[e - 1] == _T('\t') || word[e - 1] == _T('\r')))
+                    e--;
+
+                string_t text = word.substr(b, e - b);
+                word.clear();
+
+                if (!in_values)
+                    decl.key = text;
+                else
+                    decl.values.push_back(text);
+            };
+
+            auto flush_line = [&]() {
+                if (in_values)
+                {
+                    flush_word();
+                    if (!decl.key.empty() && !decl.values.empty())
+                    {
+                        decl.default_value = decl.values.front();
+                        count *= decl.values.size();
+                        item->data.params.push_back(decl);
+                    }
+                }
+
+                decl = lang_param_decl_t();
+                word.clear();
+                in_values = false;
+            };
+
+            for (size_t k = 0; k < def.params.length(); k++)
+            {
+                char_t c = def.params[k];
+                if (c == _T('\n'))
+                    flush_line();
+                else if (c == _T('=') && !in_values)
+                {
+                    flush_word();
+                    in_values = true;
+                }
+                else if (c == _T('|') && in_values)
+                    flush_word();
+                else
+                    word.push_back(c);
+            }
+
+            flush_line();
+
+            if (count > 256)
+                __throw(def, _T("its parameters have more than 256 combinations"));
+        }
+
         scan_apl_pattern(def.pattern, item->data.info);
 
         // The text of the pattern is right: it is told here, with its place, and not as an error of a code that has nothing to do with it.
@@ -208,4 +271,49 @@ namespace X_ROOT_NS::modules::lang_apl {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // The pattern for the values of the parameters.
+    string_t apl_language_data_t::pattern_for(const lang_params_t & values) const
+    {
+        if (params.empty())
+            return def.pattern;
+
+        // The number of the combination: the first key changes first.
+        int ordinal = 0, weight = 1;
+        for (const lang_param_decl_t & decl : params)
+        {
+            auto it = values.find(decl.key);
+            string_t value = it == values.end()? decl.default_value : it->second;
+
+            int position = 0;
+            for (size_t k = 0; k < decl.values.size(); k++)
+            {
+                if (decl.values[k] == value)
+                    position = (int)k;
+            }
+
+            ordinal += position * weight;
+            weight *= (int)decl.values.size();
+        }
+
+        std::lock_guard<std::mutex> lock(__variants_mutex);
+
+        auto found = __variants.find(ordinal);
+        if (found != __variants.end())
+            return found->second;
+
+        string_t text;
+        apl_error_t error;
+        if (host == nullptr || !host->get_pattern_variant(def.host_index, ordinal, text, error))
+        {
+            throw _E(compile::compile_error_code_t::unknown_lang,
+                sprintf(_T("language \"%1%\": the pattern of its parameters cannot be read: %2%"), def.full_name, error.message));
+        }
+
+        __variants[ordinal] = text;
+        return text;
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+
 }   // X_ROOT_NS::modules::lang_apl
+

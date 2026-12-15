@@ -1,0 +1,15 @@
+import System;
+
+using System;
+using language csharp; using language styled(word: invert, shape: paren);
+
+class Program
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        Int32 a = 4;
+        Console.WriteLine(^^a);
+        Console.WriteLine(^(a));
+    }
+}

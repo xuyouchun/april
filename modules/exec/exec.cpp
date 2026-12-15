@@ -744,6 +744,35 @@ namespace X_ROOT_NS::modules::exec {
                 return __get_text(_T("LexiconOf"), index, text, error);
             }
 
+            virtual bool get_params(int index, string_t & text, apl_error_t & error) override
+            {
+                // A library that was made before the parameters has no ParamsOf in its System: its languages have none.
+                try
+                {
+                    __method(_T("ParamsOf"));
+                }
+                catch (...)
+                {
+                    text.clear();
+                    return true;
+                }
+
+                return __get_text(_T("ParamsOf"), index, text, error);
+            }
+
+            virtual bool get_pattern_variant(int index, int ordinal, string_t & text, apl_error_t & error) override
+            {
+                void * result = nullptr;
+                if (!__call(_T("PatternVariantOf"), { new_push_int32_command(index), new_push_int32_command(ordinal) }, &result))
+                    return __fail(error, _T("the pattern cannot be read: an exception ended the call"));
+
+                if (result == nullptr)
+                    return __take_error(error);
+
+                text = __to_string(result);
+                return true;
+            }
+
             virtual bool translate(int index, const uint8_t * tree, size_t size, const apl_translate_info_t & info,
                                                                             string_t & text, apl_error_t & error) override
             {

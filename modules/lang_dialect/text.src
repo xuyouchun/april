@@ -39,16 +39,18 @@ $tokens: tokens (base csharp \; | lexblock) ;
 $code: code codeblock ;
 
 # The elements of an alternative (`name`, `alias` and `flag` are words of the file, and they are the names of tokens too): e:expr  ident  "text"  x?  x*  x+  x % ","  x %* ","
-$label: (ident | name | alias | flag | target | entry) \: ;
-$atom: ident | name | alias | flag | target | entry | string ;
+$label: (ident | name | alias | flag | target | entry | param | when) \: ;
+$atom: ident | name | alias | flag | target | entry | param | when | string ;
 $suffix: \? | \* | \+ | \% (\* | \+)? string ;
 $element: $label? $atom $suffix? ;
 
 # => action ; the action is the text of C# to the `;` (a token of its own).
 $arrow: => action ;
-$alt: $element* $arrow? \; ;
+# when block == word: elements => action ; : the alternative is of the rule only when the parameter has (or has not: !=) the value (docs/lang-params.md).
+$guard: when ident (== | !=) ident \: ;
+$alt: $guard? $element* $arrow? \; ;
 
-$rule: rule ident { $alt* } ;
+$rule: rule (ident | param | when) { $alt* } ;
 
 # left "+" "-" => action ;
 $level: (left | right | prefix | postfix) string+ $arrow? \; ;
@@ -59,8 +61,12 @@ $root: root $alt ;
 # flag e:expr => e ; : the code that follows a flag (``x code), it has its own alternative: the language tells where it ends.
 $flag: flag $alt ;
 
+# param block = brace | word; : a parameter of the language (using language x(block: word);): its values, the first is the default. The alternatives that have a
+# guard (when block == word:) make the pattern of each combination of the values.
+$param_def: param ident = ident (\| ident)* \; ;
+
 # The file.
-$: $header* dialect ident (\. ident)* { ($name_def | $alias_def | $target_def | $entry_def | $info | $doc | $tokens | $code | $operators | $rule | $root | $flag)* } code_end? ;
+$: $header* dialect ident (\. ident)* { ($name_def | $param_def | $alias_def | $target_def | $entry_def | $info | $doc | $tokens | $code | $operators | $rule | $root | $flag)* } code_end? ;
 
 //-------- ---------- ---------- ---------- ----------
 __lexicon

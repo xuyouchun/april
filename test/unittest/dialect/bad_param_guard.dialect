@@ -1,0 +1,17 @@
+import System;
+using System;
+
+dialect BadGuard.Lang
+{
+    name "badguard";
+
+    param word = negate | invert;
+
+    rule change
+    {
+        when word == other: "negate" n:name => "(-" + n + ")" ;
+        "x" => "1" ;
+    }
+
+    root change ;
+}

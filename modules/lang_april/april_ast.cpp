@@ -83,6 +83,13 @@ namespace X_ROOT_NS::modules::lang_april {
 
             virtual void apply_token(token_t * token, __apply_token_args_t & args) override
             {
+                // The parameters of a language, (key: value, ...): the loader read them, the node does not have them.
+                if ((__t)token->value == __t::left_bracket)
+                    __in_params = true;
+
+                if (__in_params)
+                    return;
+
                 switch ((__t)token->value)
                 {
                     case __t::name:
@@ -131,6 +138,7 @@ namespace X_ROOT_NS::modules::lang_april {
 
         private:
             int         __names = 0;
+            bool        __in_params = false;
             bool        __assigned = false;
             token_t *   __first = nullptr;
         };

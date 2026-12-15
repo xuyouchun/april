@@ -63,6 +63,7 @@ The file is a few lines of `import` and `using`, then one `dialect` block. Its p
 - **`root alternative`** the root: the block is its elements (the end of the code is not one of them).
 - **`flag alternative`** (optional) the code that follows a flag (``` ``x code ```): see below.
 - **`code { ... }`** members of the class, in C#.
+- **`param key = value | value;`** a parameter of the language: a file chooses its value (`using language x(key: value);`), the first value is the default. **`when key == value:`** (or `!=`) before an alternative makes it an alternative of that value only: the pattern is made for each combination of the values, and each one is checked when the file is built (a rule that has no alternative for a combination is an error). The root and the flag have no guard. At most 256 combinations. See docs/lang-params.md.
 
 ### The lexicon {#tokens}
 
@@ -168,7 +169,7 @@ The syntax of the file is checked by the pattern, so its errors are those of the
 
 ## Limits {#limits}
 
-- The words of the language of the dialect are not names: `import using dialect name alias target entry info doc tokens base csharp code operators over rule root flag left right prefix postfix` (a rule or a label cannot be `code` or `root`; `name`, `alias`, `flag` and `entry` can be the names of tokens and labels, as in `n:name`): the pattern has them as keywords.
+- The words of the language of the dialect are not names: `import using dialect name alias target entry info doc tokens base csharp code operators over rule root flag left right prefix postfix param when` (a rule or a label cannot be `code` or `root`; `name`, `alias`, `flag` and `entry` can be the names of tokens and labels, as in `n:name`): the pattern has them as keywords.
 - The action is the text to the next `;` that is not in a text (`"..."`) or a character (`'...'`): a `;` in brackets (a lambda with a body) ends it. A missing `;` makes the action take the next lines, and the error is told at the end of the file (`expected "}"`). In `$"..."` the holes (`{...}`) must not have a quote in them.
 - The groups of elements `( a b )*` and the alternation inside an alternative are not in the syntax: use a rule.
 - The root gives C# text of an expression (the way of `calc`); the languages that give statements come later.

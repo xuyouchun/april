@@ -68,6 +68,8 @@ namespace X_ROOT_NS::modules::lang_apl {
                                                                             lang_id_t lang_id) override;
 
         virtual void merge_analyze_pattern(global_context_t & context, string_t & pattern) override;
+        virtual void declare_params(std::vector<lang_param_decl_t> & decls) override;
+        virtual void merge_analyze_pattern_with_params(global_context_t & context, string_t & pattern, const lang_params_t & params) override;
 
         // lang_token_property_service_t
         virtual const token_property_t * get_token_property(token_value_t value) override;

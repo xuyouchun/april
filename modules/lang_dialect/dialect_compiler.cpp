@@ -34,8 +34,29 @@ namespace X_ROOT_NS::modules::lang_dialect {
         // The rule that has the code of a flag.
         static const char_t * const FLAG_RULE = _T("dialect_flag");
 
+        // when block == word: : the alternative is of the rule when the parameter has the value (or has not it: !=).
+        struct guard_t
+        {
+            bool        present = false;
+            string_t    key;
+            string_t    value;
+            bool        equal = true;
+            size_t      offset = 0;
+            size_t      value_offset = 0;
+        };
+
+        // param block = brace | word; : a parameter of the language: the first value is its default.
+        struct param_t
+        {
+            string_t                key;
+            std::vector<string_t>   values;
+            std::vector<size_t>     value_offsets;
+            size_t                  offset = 0;
+        };
+
         struct alt_t
         {
+            guard_t                 guard;
             std::vector<element_t>  elements;
             bool                    has_action = false;
             string_t                action;
@@ -250,6 +271,7 @@ namespace X_ROOT_NS::modules::lang_dialect {
             string_t                        __lexicon;
             size_t                          __lexicon_offset = 0;
             std::vector<rule_t>             __rules;
+            std::vector<param_t>            __params;           // The parameters of the language.
             std::vector<operators_t>        __operators;
             alt_t                           __root;
             bool                            __has_root = false;
@@ -477,6 +499,20 @@ namespace X_ROOT_NS::modules::lang_dialect {
                 {
                     if (__is_node(e, _T("element")))
                         alt.elements.push_back(__read_element(*e.node));
+                    else if (__is_node(e, _T("guard")))
+                    {
+                        // when key == value :
+                        const std::vector<__el_t> & g = e.node->elements;
+                        alt.guard.present = true;
+                        alt.guard.offset = __start_of(*e.node);
+                        if (g.size() >= 4)
+                        {
+                            alt.guard.key = g[1].text;
+                            alt.guard.equal = g[2].text == _T("==");
+                            alt.guard.value = g[3].text;
+                            alt.guard.value_offset = g[3].offset;
+                        }
+                    }
                     else if (__is_node(e, _T("arrow")))
                         __read_arrow(*e.node, alt.has_action, alt.action, alt.action_offset);
                 }
@@ -568,6 +604,25 @@ namespace X_ROOT_NS::modules::lang_dialect {
                         __name_offset = els[1].offset;
                         __name = __unquote(els[1].text);
                     }
+                }
+                else if (node.rule == _T("param_def"))
+                {
+                    // param key = value | value ;
+                    param_t param;
+                    param.offset = start;
+                    if (els.size() >= 2)
+                        param.key = els[1].text;
+
+                    for (size_t k = 3; k < els.size(); k++)
+                    {
+                        if (els[k].token && els[k].text != _T("|") && els[k].text != _T(";"))
+                        {
+                            param.values.push_back(els[k].text);
+                            param.value_offsets.push_back(els[k].offset);
+                        }
+                    }
+
+                    __params.push_back(param);
                 }
                 else if (node.rule == _T("target_def"))
                 {
@@ -897,6 +952,106 @@ namespace X_ROOT_NS::modules::lang_dialect {
 
             bool __has_own_lexicon() const { return __has_tokens && __lexicon != _T("base csharp"); }
 
+            // The parameters and the guards: the keys and the values are declared, and the pattern of each combination of the values has the alternatives that
+            // its rules need (it is checked here, for each combination, and not when a file uses it).
+            void __check_params()
+            {
+                std::set<string_t> keys;
+                size_t combos = 1;
+                for (const param_t & p : __params)
+                {
+                    if (!keys.insert(p.key).second)
+                        __error(p.offset, _T("the parameter \"") + p.key + _T("\" is told twice"));
+
+                    if (p.values.empty())
+                        __error(p.offset, _T("the parameter \"") + p.key + _T("\" has no values"));
+
+                    std::set<string_t> values;
+                    for (size_t k = 0; k < p.values.size(); k++)
+                    {
+                        if (!values.insert(p.values[k]).second)
+                            __error(p.value_offsets[k], _T("the value \"") + p.values[k] + _T("\" of the parameter \"") + p.key + _T("\" is told twice"));
+                    }
+
+                    combos *= std::max<size_t>(1, p.values.size());
+                }
+
+                if (combos > 256)
+                    __error(__params.empty()? __dialect_offset : __params[0].offset, _T("the parameters have more than 256 combinations of values"));
+
+                auto check_guard = [&](const guard_t & g) {
+                    if (!g.present)
+                        return;
+
+                    auto param = std::find_if(__params.begin(), __params.end(), [&](const param_t & p) { return p.key == g.key; });
+                    if (param == __params.end())
+                    {
+                        __error(g.offset, _T("\"") + g.key + _T("\" is not a parameter of the language (param ") + g.key + _T(" = ...;)"));
+                        return;
+                    }
+
+                    if (std::find(param->values.begin(), param->values.end(), g.value) == param->values.end())
+                        __error(g.value_offset, _T("\"") + g.value + _T("\" is not a value of the parameter \"") + g.key + _T("\""));
+                };
+
+                for (const rule_t & r : __rules)
+                {
+                    for (const alt_t & a : r.alts)
+                        check_guard(a.guard);
+                }
+
+                if (__root.guard.present || __flag.guard.present)
+                    __error(__root.guard.present? __root.guard.offset : __flag.guard.offset, _T("a guard (when) is for the alternatives of a rule: the root and the flag have none"));
+
+                if (!__errors.empty() || __params.empty())
+                    return;
+
+                // Each combination: the rules have an alternative at least.
+                for (size_t ordinal = 0; ordinal < combos; ordinal++)
+                {
+                    std::map<string_t, string_t> values = __values_of(ordinal);
+                    for (const rule_t & r : __rules)
+                    {
+                        bool any = false;
+                        for (const alt_t & a : r.alts)
+                            any = any || __is_active(a.guard, &values);
+
+                        if (!any && !r.alts.empty())
+                        {
+                            string_t when;
+                            for (const auto & v : values)
+                                when += (when.empty()? string_t() : string_t(_T(", "))) + v.first + _T(" = ") + v.second;
+
+                            __error(r.offset, _T("the rule has no alternatives when ") + when);
+                            return;
+                        }
+                    }
+                }
+            }
+
+            // The values of a combination: the first parameter changes first (the same as LanguageHost.PatternVariantOf).
+            std::map<string_t, string_t> __values_of(size_t ordinal) const
+            {
+                std::map<string_t, string_t> values;
+                for (const param_t & p : __params)
+                {
+                    values[p.key] = p.values[ordinal % p.values.size()];
+                    ordinal /= p.values.size();
+                }
+
+                return values;
+            }
+
+            // Whether the alternative is of the combination (all of them when there are no values).
+            static bool __is_active(const guard_t & g, const std::map<string_t, string_t> * values)
+            {
+                if (!g.present || values == nullptr)
+                    return true;
+
+                auto it = values->find(g.key);
+                return it != values->end() && (it->second == g.value) == g.equal;
+            }
+
             void __check()
             {
                 __check_names();
@@ -988,6 +1143,8 @@ namespace X_ROOT_NS::modules::lang_dialect {
                         }
                     }
                 }
+
+                __check_params();
 
                 // The rules.
                 for (rule_t & r : __rules)
@@ -1394,6 +1551,88 @@ namespace X_ROOT_NS::modules::lang_dialect {
                 return s;
             }
 
+            // A line of the pattern that belongs to an alternative that has a guard: the guard is before it (the characters 1 and 2 mark it), the final text of
+            // each combination of the parameters keeps the lines whose guard is true.
+            static string_t __guarded(const alt_t & alt, const string_t & text)
+            {
+                if (!alt.guard.present)
+                    return text;
+
+                return string_t(1, (char_t)1) + alt.guard.key + string_t(1, (char_t)2) + (alt.guard.equal? _T("=") : _T("!")) + string_t(1, (char_t)2)
+                        + alt.guard.value + string_t(1, (char_t)1) + text;
+            }
+
+            // The text of a line of the pattern for a combination (null: all of them): empty when the line is not of it.
+            static long __index_of(const string_t & s, char_t c, size_t from = 0)
+            {
+                for (size_t k = from; k < s.length(); k++)
+                {
+                    if (s[k] == c)
+                        return (long)k;
+                }
+
+                return -1;
+            }
+
+            static string_t __final_line(const string_t & line, const std::map<string_t, string_t> * values)
+            {
+                string_t text = line;
+                guard_t guard;
+
+                auto take_guard = [&](string_t & s) {
+                    guard = guard_t();
+                    if (s.empty() || s[0] != (char_t)1)
+                        return;
+
+                    long close = __index_of(s, (char_t)1, 1);
+                    string_t spec = s.substr(1, (size_t)close - 1);
+                    long a = __index_of(spec, (char_t)2);
+                    long b = __index_of(spec, (char_t)2, (size_t)a + 1);
+
+                    guard.present = true;
+                    guard.key = spec.substr(0, (size_t)a);
+                    guard.equal = spec[(size_t)a + 1] == _T('=');
+                    guard.value = spec.substr((size_t)b + 1);
+                    s = s.substr((size_t)close + 1);
+                };
+
+                // The line of a rule that has alternatives: prefix, the references (each one can have a guard) and the end.
+                long open = __index_of(text, (char_t)3);
+                if (open >= 0)
+                {
+                    long close = __index_of(text, (char_t)3, (size_t)open + 1);
+                    string_t refs = text.substr((size_t)open + 1, (size_t)(close - open - 1));
+                    string_t kept;
+
+                    size_t from = 0;
+                    while (from <= refs.length())
+                    {
+                        long bar = __index_of(refs, (char_t)4, from);
+                        string_t ref = refs.substr(from, bar < 0? refs.length() - from : (size_t)bar - from);
+                        from = bar < 0? refs.length() + 1 : (size_t)bar + 1;
+
+                        take_guard(ref);
+                        if (__is_active(guard, values))
+                            kept += (kept.empty()? string_t() : string_t(_T(" | "))) + ref;
+                    }
+
+                    return text.substr(0, (size_t)open) + kept + text.substr((size_t)close + 1);
+                }
+
+                take_guard(text);
+                return __is_active(guard, values)? text : string_t();
+            }
+
+            // The text of the pattern for a combination of the values of the parameters (null: all the alternatives).
+            string_t __pattern_text(const std::map<string_t, string_t> * values) const
+            {
+                string_t text;
+                for (const string_t & line : __pattern)
+                    text += __final_line(line, values) + _T("\n");
+
+                return text;
+            }
+
             void __generate_rule(rule_t & rule)
             {
                 if (rule.alts.size() == 1)
@@ -1415,14 +1654,15 @@ namespace X_ROOT_NS::modules::lang_dialect {
                     size_t id = __alt_method(rule.alts[k]);
 
                     method += _T("    if (__a.Is(") + __cs_literal(name) + _T(")) return __Alt") + __num(id) + _T("(__a);\n");
-                    refs.push_back(_T("$") + name);
-                    __pattern.push_back(_T("$") + name + _T(": ") + __pattern_of(rule.alts[k]) + _T(" ;"));
+                    refs.push_back(__guarded(rule.alts[k], _T("$") + name));
+                    __pattern.push_back(__guarded(rule.alts[k], _T("$") + name + _T(": ") + __pattern_of(rule.alts[k]) + _T(" ;")));
                 }
 
                 method += string_t(_T("    throw new System.Compiler.Languages.LanguageException(\"unexpected alternative\", __n);\n}"));
                 __tail.push_back(method);
 
-                __pattern.insert(__pattern.end() - rule.alts.size(), _T("$") + rule.name + _T(": ") + __join(refs, _T(" | ")) + _T(" ;"));
+                __pattern.insert(__pattern.end() - rule.alts.size(), _T("$") + rule.name + _T(": ") + string_t(1, (char_t)3) + __join(refs, string_t(1, (char_t)4))
+                                                    + string_t(1, (char_t)3) + _T(" ;"));
                 __dispatch.push_back({ rule.name, _T("__Rule") + __num(rule_id) + _T("(__n)") });
             }
 
@@ -1678,12 +1918,44 @@ namespace X_ROOT_NS::modules::lang_dialect {
                 __segments.push_back({ __dialect_offset, head });
 
                 // The members that are after the lines of the file.
-                string_t pattern_text;
-                for (const string_t & line : __pattern)
-                    pattern_text += line + _T("\n");
+                // The pattern of all the alternatives (the names of the rules and of the branches of all the combinations), and, when there are parameters, the
+                // final text of each combination.
+                string_t pattern_text = __pattern_text(nullptr);
 
                 string_t tail;
                 tail += _T("public override System.String GetPattern() { return ") + __cs_literal(pattern_text) + _T("; }\n");
+
+                if (!__params.empty())
+                {
+                    string_t decls;
+                    for (const param_t & p : __params)
+                        decls += (decls.empty()? string_t() : string_t(_T("\n"))) + p.key + _T("=") + __join(p.values, _T("|"));
+
+                    tail += _T("public override System.String GetParams() { return ") + __cs_literal(decls) + _T("; }\n");
+
+                    size_t combos = 1;
+                    for (const param_t & p : __params)
+                        combos *= p.values.size();
+
+                    string_t method = string_t(_T("public override System.String? GetPatternFor(System.Collections.Dictionary<System.String, System.String> __v)\n{\n    System.String __k = "));
+                    for (size_t k = 0; k < __params.size(); k++)
+                        method += (k > 0? string_t(_T(" + \"\\n\" + ")) : string_t()) + _T("__v[") + __cs_literal(__params[k].key) + _T("]");
+
+                    method += _T(";\n");
+
+                    for (size_t ordinal = 0; ordinal < combos; ordinal++)
+                    {
+                        std::map<string_t, string_t> values = __values_of(ordinal);
+                        string_t key;
+                        for (size_t k = 0; k < __params.size(); k++)
+                            key += (k > 0? string_t(_T("\n")) : string_t()) + values[__params[k].key];
+
+                        method += _T("    if (__k == ") + __cs_literal(key) + _T(") return ") + __cs_literal(__pattern_text(&values)) + _T(";\n");
+                    }
+
+                    method += _T("    return null;\n}\n");
+                    tail += method;
+                }
 
                 if (__has_own_lexicon())
                     tail += _T("public override System.String GetLexicon() { return ") + __cs_literal(__lexicon) + _T("; }\n");

@@ -78,6 +78,11 @@ namespace X_ROOT_NS::modules::core {
         virtual bool get_pattern(int index, string_t & text, apl_error_t & error) = 0;
         virtual bool get_lexicon(int index, string_t & text, apl_error_t & error) = 0;
 
+        // The parameters of a language (a line for each key: `key=value1|value2`, the first value is the default; empty when it has none), and its pattern for a
+        // combination of the values (the number of the combination: the first key changes first, the value is its position in its line).
+        virtual bool get_params(int index, string_t & text, apl_error_t & error) { text.clear(); return true; }
+        virtual bool get_pattern_variant(int index, int ordinal, string_t & text, apl_error_t & error) { return get_pattern(index, text, error); }
+
         // Translates a tree (lang_tree.h) to the C# text that takes the place of the block. The messages that are not its error are in error.others.
         virtual bool translate(int index, const uint8_t * tree, size_t size, const apl_translate_info_t & info, string_t & text, apl_error_t & error) = 0;
     };

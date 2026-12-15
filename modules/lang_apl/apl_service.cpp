@@ -766,7 +766,19 @@ namespace X_ROOT_NS::modules::lang_apl {
     // rules of cs), not its root: the root of the file is the one of cs.
     void apl_lang_service_t::merge_analyze_pattern(global_context_t & context, string_t & pattern)
     {
-        pattern += _T("\n%language ") + __data->def.name + _T("\n") + apl_pattern_without_root(__data->def.pattern) + _T("\n");
+        merge_analyze_pattern_with_params(context, pattern, lang_params_t());
+    }
+
+    // The parameters of the language (`using language x(key: value);`).
+    void apl_lang_service_t::declare_params(std::vector<lang_param_decl_t> & decls)
+    {
+        decls.insert(decls.end(), __data->params.begin(), __data->params.end());
+    }
+
+    // The same, with the pattern of the values of the parameters.
+    void apl_lang_service_t::merge_analyze_pattern_with_params(global_context_t & context, string_t & pattern, const lang_params_t & params)
+    {
+        pattern += _T("\n%language ") + __data->def.name + _T("\n") + apl_pattern_without_root(__data->pattern_for(params)) + _T("\n");
     }
 
     // Returns token reader: the lexer of the lexicon, or the one of cs.
@@ -875,20 +887,23 @@ namespace X_ROOT_NS::modules::lang_apl {
     // Returns analyze pattern.
     const string_t apl_lang_service_t::get_analyze_pattern(global_context_t & context)
     {
+        // The pattern of the language with the defaults of its parameters.
+        const string_t own_pattern = __data->pattern_for(lang_params_t());
+
         // A language that names the public rules of the file ($expression) is read with the rules of cs: the pattern is the one that a file with the
         // language alone has (its root is the root).
         if (__data->info.public_rules && __data->lexicon->is_base())
-            return apl_pattern_without_root(__super_t::get_analyze_pattern(context)) + _T("\n%language ") + __data->def.name + _T("\n") + __data->def.pattern;
+            return apl_pattern_without_root(__super_t::get_analyze_pattern(context)) + _T("\n%language ") + __data->def.name + _T("\n") + own_pattern;
 
         // The same for a language that has a lexicon of its own (its tokens are read with those of cs, create_token_reader). The entries of the language
         // (`$+primary: ...`) are where it starts in a file: a block has no use of them.
         if (__data->info.public_rules)
         {
             return apl_pattern_without_root(__super_t::get_analyze_pattern(context)) + _T("\n%language ") + __data->def.name + _T("\n")
-                        + apl_pattern_without_extensions(__data->def.pattern);
+                        + apl_pattern_without_extensions(own_pattern);
         }
 
-        return __data->def.pattern;
+        return own_pattern;
     }
 
     // Gets node value: the tokens of a lexicon and the branches of the pattern are the values of the language.

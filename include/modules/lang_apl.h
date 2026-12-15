@@ -63,6 +63,17 @@ namespace X_ROOT_NS::modules::lang_apl {
         std::shared_ptr<lexicon_t>      lexicon;
         apl_pattern_info_t              info;
         apl_language_host_t *           host = nullptr;
+
+        // The parameters (`using language x(key: value);`): the keys with their values (the first is the default), and the pattern of each combination of
+        // them (asked from the host when a file uses it, then kept).
+        std::vector<lang_param_decl_t>  params;
+
+        // The pattern for the values of the parameters (all the keys of `params` have one): the text of the language, or the one of its combination.
+        string_t pattern_for(const lang_params_t & values) const;
+
+    private:
+        mutable std::map<int, string_t> __variants;
+        mutable std::mutex              __variants_mutex;
     };
 
     // The languages of April of a compiler: it owns what their classes gave.

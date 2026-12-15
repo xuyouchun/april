@@ -202,9 +202,16 @@ namespace X_ROOT_NS::modules::compile {
     // Reads the `using language x;` statements that are at the head of the code of a file (after its imports and usings, the comments): the names
     // of the languages. The grammar needs them to be made (the loader reads them before it), and the statements stay in the code: april has the rule of them
     // (the node does nothing).
-    static std::vector<string_t> __take_using_languages(const string_t & code)
+    // A language that the file says, with its parameters: using language lq(case: insensitive);
+    struct __using_language_t
     {
-        std::vector<string_t> names;
+        string_t        name;
+        lang_params_t   params;
+    };
+
+    static std::vector<__using_language_t> __take_using_languages(const string_t & code)
+    {
+        std::vector<__using_language_t> names;
         size_t p = 0, n = code.length();
 
         auto is_space = [](char_t c) { return c == _T(' ') || c == _T('\t') || c == _T('\r') || c == _T('\n') || c == 0xFEFF; };
@@ -258,9 +265,67 @@ namespace X_ROOT_NS::modules::compile {
                     string_t name = read_word();
                     skip();
 
-                    if (!name.empty() && p == end)
+                    // The parameters: (key: value, key: value). A value is a word, or a text in quotes.
+                    lang_params_t params;
+                    bool well_formed = true;
+                    if (!name.empty() && p < end && code[p] == _T('('))
                     {
-                        names.push_back(name);
+                        p++;
+                        while (true)
+                        {
+                            skip();
+                            if (p < end && code[p] == _T(')'))
+                            {
+                                p++;
+                                break;
+                            }
+
+                            string_t key = read_word();
+                            skip();
+                            if (key.empty() || p >= end || code[p] != _T(':'))
+                            {
+                                well_formed = false;
+                                break;
+                            }
+
+                            p++;
+                            skip();
+                            string_t value;
+                            if (p < end && code[p] == _T('"'))
+                            {
+                                string_t::size_type close = code.find(_T('"'), p + 1);
+                                if (close == string_t::npos || close > end)
+                                {
+                                    well_formed = false;
+                                    break;
+                                }
+
+                                value = code.substr(p + 1, close - p - 1);
+                                p = close + 1;
+                            }
+                            else
+                            {
+                                value = read_word();
+                            }
+
+                            if (value.empty())
+                            {
+                                well_formed = false;
+                                break;
+                            }
+
+                            params[key] = value;
+                            skip();
+                            if (p < end && code[p] == _T(','))
+                                p++;
+                        }
+
+                        skip();
+                    }
+
+                    if (well_formed && !name.empty() && p == end)
+                    {
+                        names.push_back(__using_language_t { name, std::move(params) });
                     }
                 }
             }
@@ -271,15 +336,24 @@ namespace X_ROOT_NS::modules::compile {
         return names;
     }
 
-    // The ids of the languages that the names stand for (the packages are expanded), without the repeated ones.
-    static std::vector<lang_id_t> __lang_ids_of(global_context_t & global_context, const std::vector<string_t> & names)
+    // The ids of the languages that the names stand for (the packages are expanded), without the repeated ones; the parameters that a name has are
+    // the ones of the languages that it stands for.
+    static std::vector<lang_id_t> __lang_ids_of(global_context_t & global_context, const std::vector<__using_language_t> & names,
+                                                std::vector<lang_params_t> * params = nullptr)
     {
         std::vector<lang_id_t> ids;
-        for (const string_t & name : global_context.expand_lang_names(names))
+        for (const __using_language_t & item : names)
         {
-            lang_id_t id = global_context.lang_id_of(name);
-            if (std::find(ids.begin(), ids.end(), id) == ids.end())
-                ids.push_back(id);
+            for (const string_t & name : global_context.expand_lang_names(std::vector<string_t> { item.name }))
+            {
+                lang_id_t id = global_context.lang_id_of(name);
+                if (std::find(ids.begin(), ids.end(), id) == ids.end())
+                {
+                    ids.push_back(id);
+                    if (params != nullptr)
+                        params->push_back(item.params);
+                }
+            }
         }
 
         return ids;
@@ -297,30 +371,43 @@ namespace X_ROOT_NS::modules::compile {
     // cs is a language as the others: a file has it only when its extension says it, or when it is said. A file of the extension `.ap` has no
     // language of its own (april reads its imports and its usings).
     static lang_id_t __file_lang_id(global_context_t & global_context, const std::vector<string_t> & project_names,
-                                    const std::vector<string_t> & file_names, bool extension_has_cs)
+                                    const std::vector<__using_language_t> & file_names, bool extension_has_cs)
     {
-        std::vector<lang_id_t> project = __lang_ids_of(global_context, project_names);
-        std::vector<lang_id_t> own     = __lang_ids_of(global_context, file_names);
+        std::vector<__using_language_t> project_items;
+        for (const string_t & name : project_names)
+            project_items.push_back(__using_language_t { name, lang_params_t() });
+
+        std::vector<lang_id_t> project = __lang_ids_of(global_context, project_items);
+        std::vector<lang_params_t> own_params;
+        std::vector<lang_id_t> own     = __lang_ids_of(global_context, file_names, &own_params);
 
         std::vector<lang_id_t> members;
+        std::vector<lang_params_t> params;
         auto has = [](const std::vector<lang_id_t> & ids, lang_id_t id) { return std::find(ids.begin(), ids.end(), id) != ids.end(); };
 
         for (lang_id_t id : project)
         {
             if (!has(own, id))
+            {
                 members.push_back(id);
+                params.emplace_back();
+            }
         }
 
         members.insert(members.end(), own.begin(), own.end());
+        params.insert(params.end(), own_params.begin(), own_params.end());
 
         if (extension_has_cs)
         {
             lang_id_t cs_id = global_context.lang_id_of(_T("cs"));
             if (!has(members, cs_id))
+            {
                 members.push_back(cs_id);
+                params.emplace_back();
+            }
         }
 
-        return global_context.merged_lang_id_of(members);
+        return global_context.merged_lang_id_of(members, params);
     }
 
     // Load source file by path and name.
@@ -601,8 +688,8 @@ namespace X_ROOT_NS::modules::compile {
             typedef lang_service_extension_t __super_t;
 
         public:
-            __merged_service_t(lang_service_base_t * top, std::vector<lang_service_base_t *> members, bool block = false)
-                : __super_t(top), __members(std::move(members)), __block(block)
+            __merged_service_t(lang_service_base_t * top, std::vector<lang_service_base_t *> members, std::vector<lang_params_t> params, bool block = false)
+                : __super_t(top), __members(std::move(members)), __params(std::move(params)), __block(block)
             { }
 
             // lang_statement_analyze_service_t
@@ -626,7 +713,7 @@ namespace X_ROOT_NS::modules::compile {
                     }
                     else
                     {
-                        __members[k]->merge_analyze_pattern(context, pattern);
+                        __members[k]->merge_analyze_pattern_with_params(context, pattern, __params[k]);
                     }
                 }
 
@@ -660,6 +747,7 @@ namespace X_ROOT_NS::modules::compile {
 
         private:
             std::vector<lang_service_base_t *> __members;
+            std::vector<lang_params_t> __params;        // The final parameters of each member (the keys that it declares).
             bool __block;
         };
 
@@ -668,7 +756,7 @@ namespace X_ROOT_NS::modules::compile {
         {
         public:
             __merged_lang_t(global_context_t & context, lang_id_t lang_id, const string_t & name,
-                                                    const std::vector<lang_id_t> & members, bool block = false)
+                                                    const std::vector<lang_id_t> & members, const std::vector<lang_params_t> * given, bool block = false)
                 : lang_base_t(lang_id, name.c_str(), name.c_str())
             {
                 auto service_of = [&](lang_id_t id) {
@@ -711,7 +799,35 @@ namespace X_ROOT_NS::modules::compile {
                 for (lang_id_t member_id : members)
                     services.push_back(service_of(member_id));
 
-                set_service(new_obj<__merged_service_t>(top, std::move(services), block));
+                // The parameters of each member: what the file says, else what the languages before it give, else its own default.
+                lang_params_t defaults;
+                for (lang_service_base_t * service : services)
+                    service->publish_default_params(defaults);
+
+                std::vector<lang_params_t> params(services.size());
+                for (size_t k = 0; k < services.size(); k++)
+                {
+                    std::vector<lang_param_decl_t> decls;
+                    services[k]->declare_params(decls);
+
+                    for (const lang_param_decl_t & decl : decls)
+                    {
+                        const lang_params_t * said = given != nullptr && k < given->size()? &(*given)[k] : nullptr;
+                        auto from_file = said == nullptr? lang_params_t::const_iterator() : said->find(decl.key);
+                        auto allowed = [&](const string_t & value) {
+                            return std::find(decl.values.begin(), decl.values.end(), value) != decl.values.end();
+                        };
+
+                        if (said != nullptr && from_file != said->end())
+                            params[k][decl.key] = from_file->second;
+                        else if (defaults.count(decl.key) > 0 && allowed(defaults[decl.key]))
+                            params[k][decl.key] = defaults[decl.key];
+                        else
+                            params[k][decl.key] = decl.default_value;
+                    }
+                }
+
+                set_service(new_obj<__merged_service_t>(top, std::move(services), std::move(params), block));
             }
         };
     }
@@ -719,11 +835,80 @@ namespace X_ROOT_NS::modules::compile {
     // Returns the id of the language of a file that has the languages.
     lang_id_t global_context_t::merged_lang_id_of(const std::vector<lang_id_t> & members)
     {
+        return merged_lang_id_of(members, std::vector<lang_params_t>());
+    }
+
+    // Returns the id of the language of a file that has the languages, with the parameters that the file gives to them.
+    lang_id_t global_context_t::merged_lang_id_of(const std::vector<lang_id_t> & members, const std::vector<lang_params_t> & given)
+    {
+        // The parameters that the file says: the keys and the values that the language does not have are an error.
+        std::vector<string_t> param_keys;
+        bool has_params = false;
+        for (size_t k = 0; k < members.size() && k < given.size(); k++)
+        {
+            if (given[k].empty())
+            {
+                param_keys.push_back(string_t());
+                continue;
+            }
+
+            auto * lang = dynamic_cast<lang_base_t *>(lang_of(members[k]));
+            lang_service_base_t * service = lang == nullptr? nullptr : lang->get_base_service();
+            std::vector<lang_param_decl_t> decls;
+            if (service != nullptr)
+                service->declare_params(decls);
+
+            string_t key_text;
+            for (const auto & item : given[k])
+            {
+                string_t lang_name = lang_factory->get_lang_name(members[k]);
+                auto decl = std::find_if(decls.begin(), decls.end(), [&](const lang_param_decl_t & d) { return d.key == item.first; });
+                if (decl == decls.end())
+                {
+                    throw _E(compile_error_code_t::unknown_lang, sprintf(
+                        _T("language \"%1%\" has no parameter \"%2%\" (using language %1%(%2%: ...))"), lang_name, item.first));
+                }
+
+                if (std::find(decl->values.begin(), decl->values.end(), item.second) == decl->values.end())
+                {
+                    throw _E(compile_error_code_t::unknown_lang, sprintf(
+                        _T("the parameter \"%2%\" of the language \"%1%\" has no value \"%3%\""), lang_name, item.first, item.second));
+                }
+
+                key_text += item.first + _T("=") + item.second + _T(";");
+            }
+
+            param_keys.push_back(key_text);
+            has_params = true;
+        }
+
         // cs alone: its own. (A file that has no language, a `.ap` that says none, has the rules of april only.)
         if (members.size() == 1 && members[0] == lang_id_of(_T("cs")))
             return members[0];
 
         _L(__merged_lock);
+
+        if (has_params)
+        {
+            auto key = std::make_pair(members, param_keys);
+            auto found = __merged_param_ids.find(key);
+            if (found != __merged_param_ids.end())
+                return found->second;
+
+            string_t name = _T("ap(");
+            for (size_t k = 0; k < members.size(); k++)
+                name += (k > 0? _T("+") : _T("")) + lang_factory->get_lang_name(members[k]) + (k < param_keys.size() && !param_keys[k].empty()? _T("[") + param_keys[k] + _T("]") : string_t());
+
+            lang_id_t lang_id = lang_factory->register_merged_lang(name + _T(")"));
+            if (lang_id == unknown_lang_id)
+                throw _E(compile_error_code_t::unknown_lang, _T("the languages of the file cannot be merged"));
+
+            __merged_param_ids[key] = lang_id;
+            __merged_members[lang_id] = members;
+            __merged_params[lang_id] = given;
+
+            return lang_id;
+        }
 
         auto it = __merged_ids.find(members);
         if (it != __merged_ids.end())
@@ -861,6 +1046,15 @@ namespace X_ROOT_NS::modules::compile {
         return result;
     }
 
+    // Returns the parameters that the file gave to the members of a merged language.
+    const std::vector<lang_params_t> * global_context_t::merged_params_of(lang_id_t lang_id)
+    {
+        _L(__merged_lock);
+
+        auto it = __merged_params.find(lang_id);
+        return it == __merged_params.end()? nullptr : &it->second;
+    }
+
     // Returns the members of a language that was made of many.
     const std::vector<lang_id_t> * global_context_t::merged_members_of(lang_id_t lang_id)
     {
@@ -883,7 +1077,9 @@ namespace X_ROOT_NS::modules::compile {
                 if (it != __merged_members.end())
                 {
                     bool block = __block_langs.count(lang_id) > 0;
-                    return new_obj<__merged_lang_t>(*this, lang_id, lang_factory->get_lang_name(lang_id), it->second, block);
+                    auto given = __merged_params.find(lang_id);
+                    return new_obj<__merged_lang_t>(*this, lang_id, lang_factory->get_lang_name(lang_id), it->second,
+                                                    given == __merged_params.end()? nullptr : &given->second, block);
                 }
             }
 

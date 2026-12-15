@@ -117,6 +117,33 @@ class TestDialectEntries:
         assert output.split() == ['5'], output
 
 
+class TestDialectParams:
+    """`param key = a | b;` and `when key == a:` before an alternative: the pattern is made for each combination of the values, and a file chooses them
+    (`using language x(key: value);`, docs/lang-params.md)."""
+
+    @staticmethod
+    def _build(tmp_path):
+        code, output = _april('build', 'styled.dialect', '-o', str(tmp_path))
+        assert code == 0, output
+        return str(tmp_path / 'styled.apl')
+
+    def test_the_defaults_are_the_first_values(self, tmp_path):
+        code, output = _april('run', '--interpret', 'styled_default.ap', self._build(tmp_path))
+        assert code == 0, output
+        assert output.split() == ['-4'], output
+
+    def test_a_file_chooses_the_values(self, tmp_path):
+        code, output = _april('run', '--interpret', 'styled_invert.ap', self._build(tmp_path))
+        assert code == 0, output
+        assert output.split() == ['-5', '40'], output
+
+    def test_a_value_that_the_language_does_not_have(self, tmp_path):
+        source = tmp_path / 'bad_value.ap'
+        source.write_text('import System;\nusing language csharp; using language styled(word: nope);\nclass P { }\n')
+        code, output = _april('run', '--interpret', str(source), self._build(tmp_path))
+        assert code != 0 and 'has no value "nope"' in output, output
+
+
 class TestDialectErrors:
     """The errors of a .dialect file are told with their places in the file."""
 
@@ -137,6 +164,8 @@ class TestDialectErrors:
         ('bad_entry_op_arity',  'the token "opposite" is not a binary operator in the lexicon', 9, 27),
         ('bad_entry_op_action', 'the entry of an operator has an action',                   9, 11),
         ('bad_entry_action',    'only the entry of an operator has an action',              4, 11),
+        ('bad_param_guard',     '"other" is not a value of the parameter "word"',           12, 22),
+        ('bad_param_empty',     'the rule has no alternatives when word = invert',          10, 5),
     ])
     def test_error(self, file, message, line, column, tmp_path):
         code, output = _april('build', file + '.dialect', '-o', str(tmp_path))

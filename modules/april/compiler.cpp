@@ -2377,6 +2377,9 @@ namespace X_ROOT_NS::modules::april {
             if (!session->host->get_lexicon(language.index, def.lexicon, error))
                 fail(error.message);
 
+            if (!session->host->get_params(language.index, def.params, error))
+               fail(error.message);
+
             compiler.add_apl_language(def, session->host.get());
         }
     }

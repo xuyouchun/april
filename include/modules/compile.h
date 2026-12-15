@@ -1290,6 +1290,24 @@ namespace X_ROOT_NS::modules::compile {
         virtual void append_name(const string_t & name, token_value_t value, const token_t * place) = 0;
     };
 
+    // The parameters of a language in a file: `using language x(key: value, ...);`. The keys and the values are words that the languages agree on (the
+    // vocabulary of the parameters is not of a language: a language knows its keys, not the languages that give the values by default).
+    typedef std::map<string_t, string_t> lang_params_t;
+
+    // A parameter that a language accepts: its key, the values that it can have, and the value that it has when nobody says it.
+    struct lang_param_decl_t
+    {
+        string_t                key;
+        std::vector<string_t>   values;
+        string_t                default_value;
+    };
+
+    // The text of a pattern that has parameters (docs/lang-params.md): `${key}` is the value of the parameter, and the lines `%if key == value`,
+    // `%if key != value`, `%else` and `%end` keep the lines of one branch (the lines of the others are blank, so the lines of the errors are the lines
+    // of the text). The result has no directives: it is the final text. False when the text is not right (the message is in `error`). A language that
+    // wants another way to write its text does not use it.
+    bool expand_pattern_text(const string_t & text, const lang_params_t & params, string_t & result, string_t & error);
+
     // The base of the services of a language: all the service interfaces, and the parts that do not depend on
     // the language. A language says what it has: the reading of tokens, the properties, the patterns, the ast.
     class lang_service_base_t
@@ -1337,6 +1355,20 @@ namespace X_ROOT_NS::modules::compile {
 
         // Merging: adds the patterns of the language to the patterns of the file (those of the languages that are before it).
         virtual void merge_analyze_pattern(global_context_t & context, string_t & pattern) { }
+
+        // Merging: the parameters that the language accepts (`using language x(key: value);`): the others are an error in the file.
+        virtual void declare_params(std::vector<lang_param_decl_t> & decls) { }
+
+        // Merging: the values that the language gives to the parameters of the languages of the file that have the key and have not been told (the
+        // key that is already there was given by a language that is before it in the file: it stays).
+        virtual void publish_default_params(lang_params_t & defaults) { }
+
+        // Merging: adds the patterns of the language with its parameters (all the keys that it declares have a value). The text that it adds is final.
+        // The default is the one without parameters.
+        virtual void merge_analyze_pattern_with_params(global_context_t & context, string_t & pattern, const lang_params_t & params)
+        {
+            merge_analyze_pattern(context, pattern);
+        }
 
         // Block: adds the patterns of the language as the language of a block (<%x ... %>, `x): its rules in a segment of its own, and its root (the
         // root of the block is the root of the patterns). The other languages of the block are the ones of the code that has it, after this one. True
@@ -1722,6 +1754,13 @@ namespace X_ROOT_NS::modules::compile {
         // code). The language is made of them the first time that it is asked for.
         lang_id_t merged_lang_id_of(const std::vector<lang_id_t> & members);
 
+        // The same, with the parameters that the file gives to its languages (`using language x(key: value);`): `params` has one item for each member, or none.
+        // A key that the language does not declare, or a value that it does not have, is an error (unknown_lang).
+        lang_id_t merged_lang_id_of(const std::vector<lang_id_t> & members, const std::vector<lang_params_t> & params);
+
+        // The parameters that the file gave to the members of a merged language (null when it has none).
+        const std::vector<lang_params_t> * merged_params_of(lang_id_t lang_id);
+
         // Returns the members of a language that was made of many (null for a language of its own).
         const std::vector<lang_id_t> * merged_members_of(lang_id_t lang_id);
 
@@ -1800,6 +1839,8 @@ namespace X_ROOT_NS::modules::compile {
 
         std::map<std::vector<lang_id_t>, lang_id_t> __merged_ids;       // The languages that are merged of languages.
         std::map<lang_id_t, std::vector<lang_id_t>> __merged_members;
+        std::map<std::pair<std::vector<lang_id_t>, std::vector<string_t>>, lang_id_t> __merged_param_ids;     // The ones that have parameters.
+        std::map<lang_id_t, std::vector<lang_params_t>> __merged_params;
         std::map<std::vector<lang_id_t>, lang_id_t> __block_ids;        // The languages of the blocks (the first member is the language of the block).
         std::map<lang_id_t, bool> __block_capable;                      // Whether a language has the form of a block.
         std::set<lang_id_t> __block_langs;                              // The languages of the blocks (they are merged languages too).

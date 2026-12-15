@@ -313,6 +313,63 @@ public static class LanguageHost
 
     public static String? LexiconOf(Int32 index) => GetLexicon(__entries[index].Language);
 
+    // The parameters of a language: the text of GetParams (the key and its values on a line, `key=value1|value2`).
+    public static String? ParamsOf(Int32 index)
+    {
+        try
+        {
+            String? text = __entries[index].Language.GetParams();
+            return text == null? "" : text;
+        }
+        catch (Exception e)
+        {
+            __Fail(e);
+            return null;
+        }
+    }
+
+    // The pattern for a combination of the values of the parameters: the number is the one of the combination (the first key changes first; the values are the
+    // positions in the line of their key). Null when the language fails.
+    public static String? PatternVariantOf(Int32 index, Int32 ordinal)
+    {
+        try
+        {
+            Language language = __entries[index].Language;
+            Dictionary<String, String> values = new Dictionary<String, String>();
+
+            String text = language.GetParams();
+            if (text != null)
+            {
+                Int32 rest = ordinal;
+                foreach (String line in text.Split('\n'))
+                {
+                    String item = line.Trim();
+                    Int32 eq = item.IndexOf('=');
+                    if (eq <= 0)
+                        continue;
+
+                    String[] options = item.Substring(eq + 1).Split('|');
+                    values[item.Substring(0, eq).Trim()] = options[rest % options.Length].Trim();
+                    rest = rest / options.Length;
+                }
+            }
+
+            String? pattern = language.GetPatternFor(values);
+            if (pattern == null)
+                pattern = language.GetPattern();
+
+            if (pattern == null)
+                throw new InvalidOperationException("GetPattern of " + __NameOf(language) + " returned null");
+
+            return pattern;
+        }
+        catch (Exception e)
+        {
+            __Fail(e);
+            return null;
+        }
+    }
+
     public static String? TranslateWith(Int32 index, Ptr tree, Int32 size, Ptr context, Int32 contextLength)
         => Translate(__entries[index].Language, tree, size, context, contextLength);
 

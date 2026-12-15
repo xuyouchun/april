@@ -1,0 +1,16 @@
+import System;
+using System;
+
+dialect BadEmpty.Lang
+{
+    name "badempty";
+
+    param word = negate | invert;
+
+    rule change
+    {
+        when word == negate: "negate" n:name => "(-" + n + ")" ;
+    }
+
+    root change ;
+}

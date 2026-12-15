@@ -1,0 +1,23 @@
+import System;
+using System;
+
+// A language that has parameters (`using language styled(word: invert);`): the alternatives that have a guard are of some of the values (docs/lang-params.md).
+dialect Styled.Lang
+{
+    name "styled";
+    alias "sty";
+
+    param word = negate | invert;
+    param shape = bare | paren;
+
+    entry primary change;
+
+    rule change
+    {
+        when word == negate: "^" n:name => "(-" + n + ")" ;
+        when word == invert: "^" "^" n:name => "(~" + n + ")" ;
+        when shape == paren: "^" "(" n:name ")" => "(" + n + " * 10)" ;
+    }
+
+    root change ;
+}

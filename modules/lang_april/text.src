@@ -17,8 +17,8 @@ $+import: (from from:$mname)? import import:$mname (as name)? \; ;
 #
 # The second form is the languages of the file: using language csharp; , using language System.Compiler.Languages.Linq; . `language` is a name (it is not a
 # keyword: it is a name everywhere else), the builder tells when it is another word. The loader reads these lines before the grammar (it needs the languages to
-# make the patterns), the node does nothing.
-$ap_using: using static? ((name name | name) =)? $mname \; | using name $mname \; ;
+# make the patterns), the node does nothing. The language can have parameters: using language lq(case: insensitive, block: word); (docs/lang-params.md).
+$ap_using: using static? ((name name | name) =)? $mname \; | using name $mname ( \( ( name \: ( name | cvalue ) ( , name \: ( name | cvalue ) )* )? \) )? \; ;
 
 # The usings: in a file, and in the body of a namespace.
 $+using_directive: $ap_using ;

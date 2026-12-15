@@ -103,6 +103,14 @@ public abstract class Language
     // The patterns of the language (the text that the compiler reads like the text of the patterns of its own languages).
     public abstract String GetPattern();
 
+    // The parameters of the language (`using language x(key: value);`, docs/lang-params.md): a line for each key, `key=value1|value2|value3` (the first value is the
+    // default). The default is none. At most 256 combinations.
+    public virtual String GetParams() => "";
+
+    // The final pattern for the values of the parameters (a text without directives): null (the default) is GetPattern(). The compiler asks it once for each
+    // combination that a file uses; GetPattern() is the text for the other uses (the names of its rules are those of all the combinations).
+    public virtual String? GetPatternFor(Dictionary<String, String> values) => null;
+
     // The lexicon of the language: how its code is split in tokens. The default is the lexer of C#.
     // A language that keeps the lexer of C# can say its keywords, the words that are names in the code that has not the language and keywords where its
     // patterns ask them: "base csharp\nwords shout, par ;". A name that is not a token of C# and not one of the words is an error in the pattern.
