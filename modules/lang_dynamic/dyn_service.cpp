@@ -13,7 +13,26 @@ namespace X_ROOT_NS::modules::lang_dynamic {
         : __super_t(base_service), __range(lang_id), __branches(lang_id)
         , __keywords((token_value_t)__cs_token_t::name)
     {
-        __keywords.add(_title(dynamic_token_t::k_dynamic), __range.value(dynamic_token_t::k_dynamic));
+        __add_keywords(__keywords);
+    }
+
+    // Adds the words of the language.
+    void dynamic_lang_service_t::__add_keywords(contextual_keywords_t & keywords)
+    {
+        keywords.add(_title(dynamic_token_t::k_dynamic), __range.value(dynamic_token_t::k_dynamic));
+    }
+
+    // The reader of the language as a member: with the case that the parameters say its words are read (a file has its own keywords for it).
+    token_reader_t * dynamic_lang_service_t::create_member_token_reader(token_reader_context_t & context, const lang_params_t & params)
+    {
+        if (!params_ignore_case(params))
+            return __super_t::create_member_token_reader(context);
+
+        auto * holder = context.new_obj<owned_keywords_t>((token_value_t)__cs_token_t::name);
+        __add_keywords(holder->keywords);
+        holder->keywords.set_ignore_case(true);
+
+        return context.new_obj<dynamic_token_reader_t>(context, holder->keywords);
     }
 
     // Returns token reader.

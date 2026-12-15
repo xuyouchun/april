@@ -299,16 +299,50 @@ namespace X_ROOT_NS::modules::compile {
             if (marker_index == __begin_marker)
             {
                 size_t name_begin = position + 2, name_end = name_begin;
-                while (name_end < __length && !al::is_whitespace(__source_code[name_end]))
+                while (name_end < __length && !al::is_whitespace(__source_code[name_end]) && __source_code[name_end] != _T('('))
                     name_end++;
 
                 string_t name(__source_code + name_begin, name_end - name_begin);
                 lang_id_t embedded_lang = name.empty()? unknown_lang_id
                                             : __global_context.lang_id_in(__code, name);
 
+                // The parameters of the language, against its name: <%lq(case: insensitive) ... %>. What is wrong with them is told as the unknown language is.
+                int error_code = (int)compile_log_code_t::unknown_embedded_language;
+                string_t error_argument = name;
+                lang_params_t site;
+                size_t content_start = name_end;
+
+                if (embedded_lang != unknown_lang_id && name_end < __length && __source_code[name_end] == _T('('))
+                {
+                    string_t message;
+                    int used = parse_lang_params(__source_code + name_end, __length - name_end, site, message);
+                    if (used > 0)
+                    {
+                        content_start = name_end + used;
+                    }
+                    else
+                    {
+                        embedded_lang = unknown_lang_id;
+                        error_code = (int)compile_log_code_t::embedded_translate_error;
+                        error_argument = message;
+                        content_start = name_end + 1;
+                    }
+                }
+
                 // The language of the block is the first of the languages of the code that has it.
                 if (embedded_lang != unknown_lang_id)
-                    embedded_lang = __global_context.block_lang_id_of(embedded_lang, lang);
+                {
+                    try
+                    {
+                        embedded_lang = __global_context.block_lang_id_of(embedded_lang, lang, site);
+                    }
+                    catch (const logic_error_base_t & e)
+                    {
+                        embedded_lang = unknown_lang_id;
+                        error_code = (int)compile_log_code_t::embedded_translate_error;
+                        error_argument = e.message;
+                    }
+                }
 
                 // The language is not known: the flag is code of the language that has it.
                 if (embedded_lang == unknown_lang_id)
@@ -316,11 +350,11 @@ namespace X_ROOT_NS::modules::compile {
                     // Its code is skipped to its end flag, the language that has it goes on there.
                     // Without an end flag the reader of the elements tells the error.
                     size_t end_position, end_index;
-                    if (__find_marker(lang, name_end, 1, end_position, end_index, __end_marker))
+                    if (__find_marker(lang, content_start, 1, end_position, end_index, __end_marker))
                     {
                         __errors.push_back(code_section_error_t {
                             __source_code + position, (size_t)(2 + name.length()),
-                            (int)compile_log_code_t::unknown_embedded_language, name
+                            error_code, error_argument
                         });
 
                         callback(__source_code + start, __source_code + position, lang,
@@ -333,10 +367,10 @@ namespace X_ROOT_NS::modules::compile {
                         // the statement (the first ;), the language that has it goes on there.
                         __errors.push_back(code_section_error_t {
                             __source_code + position, (size_t)(2 + name.length()),
-                            (int)compile_log_code_t::unknown_embedded_language, name
+                            error_code, error_argument
                         });
 
-                        size_t semicolon = name_end;
+                        size_t semicolon = content_start;
                         while (semicolon < __length && __source_code[semicolon] != _T(';'))
                             semicolon++;
 
@@ -359,7 +393,7 @@ namespace X_ROOT_NS::modules::compile {
                 __begins.push_back(position);
 
                 lang = embedded_lang;
-                start = position = name_end;
+                start = position = content_start;
             }
             else
             {

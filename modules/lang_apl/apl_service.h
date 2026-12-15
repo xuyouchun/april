@@ -69,6 +69,10 @@ namespace X_ROOT_NS::modules::lang_apl {
 
         virtual void merge_analyze_pattern(global_context_t & context, string_t & pattern) override;
         virtual void declare_params(std::vector<lang_param_decl_t> & decls) override;
+
+        // The case of the words (`nocase when case == insensitive`) depends on the parameters.
+        virtual void apply_params(const lang_params_t & params) override;
+        virtual token_reader_t * create_member_token_reader(token_reader_context_t & context, const lang_params_t & params) override;
         virtual void merge_analyze_pattern_with_params(global_context_t & context, string_t & pattern, const lang_params_t & params) override;
 
         // lang_token_property_service_t
@@ -115,6 +119,7 @@ namespace X_ROOT_NS::modules::lang_apl {
         lang_branch_range_t         __branches;     // The range of the values of the branches.
 
         contextual_keywords_t       __keywords;     // The words of a `base csharp` lexicon: names in the code of the file, keywords of the language.
+        bool                        __ignore_case = false;  // The words (and the keywords of the lexicon) are read without the case of their letters.
 
         // The operators of the lexicon (`name binary "*" = "**" ;`) by the code of the kind (from 1): the property that they have, and binary, prefix or postfix.
         struct __operator_t

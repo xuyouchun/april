@@ -137,6 +137,58 @@ class TestDialectParams:
         assert code == 0, output
         assert output.split() == ['-5', '40'], output
 
+    def test_the_words_of_a_language_without_the_case(self, tmp_path):
+        # `tokens { base csharp words nocase shout, now ; }`: shout, SHOUT and Shout are the same word.
+        code, output = _april('build', 'nocase.dialect', '-o', str(tmp_path))
+        assert code == 0, output
+        code, output = _april('run', '--interpret', 'nocase_use.ap', str(tmp_path / 'nocase.apl'))
+        assert code == 0, output
+        assert output.split('\n')[:3] == ['> one'] * 3, output
+
+    def test_the_keywords_of_a_lexicon_without_the_case(self, tmp_path):
+        # `ident words nocase = ...;`: Begin, begin and BEGIN are one keyword.
+        code, output = _april('build', 'nocase_own.dialect', '-o', str(tmp_path))
+        assert code == 0, output
+        code, output = _april('run', '--interpret', 'nocase_own.cs', str(tmp_path / 'nocase_own.apl'))
+        assert code == 0, output
+        assert output.split('\n')[:2] == ['7', '8'], output
+
+    def test_the_case_of_the_words_is_a_parameter(self, tmp_path):
+        # `words nocase when case == insensitive`: a file chooses it; without it the words are sensitive to the case.
+        code, output = _april('build', 'nocase_param.dialect', '-o', str(tmp_path))
+        assert code == 0, output
+        lib = str(tmp_path / 'nocase_param.apl')
+
+        code, output = _april('run', '--interpret', 'nocase_param_insensitive.ap', lib)
+        assert code == 0, output
+        assert output.split('\n')[:3] == ['> one'] * 3, output
+
+        code, output = _april('run', '--interpret', 'nocase_param_default.ap', lib)
+        assert code != 0 and 'NOW' in output, output
+
+    def test_the_case_of_the_keywords_of_a_lexicon_is_a_parameter(self, tmp_path):
+        # `ident words nocase when case == insensitive = ...;`: the value of the parameter by default is the one that says it.
+        code, output = _april('build', 'nocase_param_own.dialect', '-o', str(tmp_path))
+        assert code == 0, output
+        lib = str(tmp_path / 'nocase_param_own.apl')
+
+        code, output = _april('run', '--interpret', 'nocase_param_own.cs', lib)
+        assert code == 0, output
+        assert output.split('\n')[:2] == ['7', '8'], output
+
+        # A language of its own in a block has no place for the parameters of the block.
+        code, output = _april('run', '--interpret', 'nocase_param_own_site.cs', lib)
+        assert code != 0 and 'takes no parameters there' in output, output
+
+    def test_the_condition_of_nocase_names_a_parameter(self, tmp_path):
+        code, output = _april('build', 'bad_nocase_key.dialect', '-o', str(tmp_path))
+        assert code == 0, output
+
+        source = tmp_path / 'use_bad.ap'
+        source.write_text('import System;\nusing language csharp; using language badnocasekey;\nclass P { }\n')
+        code, output = _april('run', '--interpret', str(source), str(tmp_path / 'bad_nocase_key.apl'))
+        assert code != 0 and '"mode" is not a parameter of the language' in output, output
+
     def test_a_value_that_the_language_does_not_have(self, tmp_path):
         source = tmp_path / 'bad_value.ap'
         source.write_text('import System;\nusing language csharp; using language styled(word: nope);\nclass P { }\n')

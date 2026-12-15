@@ -950,7 +950,22 @@ namespace X_ROOT_NS::modules::lang_dialect {
 
             }
 
-            bool __has_own_lexicon() const { return __has_tokens && __lexicon != _T("base csharp"); }
+            // The lexicon has rules of its own (`base csharp words a, b ;` has the lexer of C#, and words).
+            bool __has_own_lexicon() const
+            {
+                if (!__has_tokens)
+                    return false;
+
+                size_t k = 0;
+                while (k < __lexicon.length() && (__lexicon[k] == _T(' ') || __lexicon[k] == _T('\t') || __lexicon[k] == _T('\r') || __lexicon[k] == _T('\n')))
+                    k++;
+
+                bool base = __lexicon.compare(k, 4, _T("base")) == 0 && (k + 4 >= __lexicon.length() || !al::is_word(__lexicon[k + 4]));
+                return !base;
+            }
+
+            // The text of the lexicon is not the default one: the class says it.
+            bool __has_lexicon_text() const { return __has_tokens && __lexicon != _T("base csharp"); }
 
             // The parameters and the guards: the keys and the values are declared, and the pattern of each combination of the values has the alternatives that
             // its rules need (it is checked here, for each combination, and not when a file uses it).
@@ -1957,7 +1972,7 @@ namespace X_ROOT_NS::modules::lang_dialect {
                     tail += method;
                 }
 
-                if (__has_own_lexicon())
+                if (__has_lexicon_text())
                     tail += _T("public override System.String GetLexicon() { return ") + __cs_literal(__lexicon) + _T("; }\n");
 
                 string_t flag_branch;

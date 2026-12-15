@@ -1505,6 +1505,24 @@ namespace X_ROOT_NS::modules::compile {
                     while (al::is_word(*q) || (*q == _T('.') && is_name_prefix(q[1])))
                         q++;
 
+                    // The parameters of the language, against its name: ``lq(case: insensitive) from ...
+                    if (*q == _T('('))
+                    {
+                        // The parameters are short: up to their `)` (the text ends with a zero).
+                        size_t n = 0;
+                        while (n < 512 && q[n] != _T('\0') && q[n] != _T(')'))
+                            n++;
+
+                        if (q[n] == _T(')'))
+                            n++;
+
+                        lang_params_t ignored;
+                        string_t message;
+                        int used = parse_lang_params(q, n, ignored, message);
+                        if (used > 0)
+                            q += used;
+                    }
+
                     if (al::is_whitespace(*q))
                     {
                         __p = q;

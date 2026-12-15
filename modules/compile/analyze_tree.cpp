@@ -4877,6 +4877,18 @@ namespace X_ROOT_NS::modules::compile {
         const code_unit_t & cu = token->code_unit;
         string_t name(cu.s + 2, cu.length - 2);
 
+        // The parameters of the language, against its name: ``lq(case: insensitive) from ...
+        lang_params_t site;
+        {
+            string_t::size_type open = name.find(_T('('));
+            if (open != string_t::npos)
+            {
+                string_t message;
+                parse_lang_params(name.c_str() + open, name.length() - open, site, message);
+                name.resize(open);
+            }
+        }
+
         lang_id_t lang_id = global_context.lang_id_in(__section->code, name);
         if (lang_id == unknown_lang_id)
         {
@@ -4897,8 +4909,29 @@ namespace X_ROOT_NS::modules::compile {
             return __read_next_element();
         }
 
-        // The language of the block is the first of the languages of the code that has it.
-        lang_id = global_context.block_lang_id_of(lang_id, __section->lang);
+        // The language of the block is the first of the languages of the code that has it. (What is wrong with its parameters is told, and the code
+        // is skipped to the end of the statement, as the one of an unknown language is.)
+        try
+        {
+            lang_id = global_context.block_lang_id_of(lang_id, __section->lang, site);
+        }
+        catch (const logic_error_base_t & e)
+        {
+            __log_embedded_error(compile_context, __section->lang,
+                compile_log_code_t::embedded_translate_error, e.message, cu.s, cu.length,
+                __section->file());
+
+            while (token_t * skipped = __enumerator->next())
+            {
+                if (skipped->code_unit.length == 1 && *skipped->code_unit.s == _T(';'))
+                {
+                    __append_element(skipped);
+                    return true;
+                }
+            }
+
+            return __read_next_element();
+        }
 
         return __read_embedded_code(lang_id, cu.s + cu.length,
                     __section->source_code + __section->length, name, &cu, false);

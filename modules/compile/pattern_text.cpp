@@ -177,4 +177,73 @@ namespace X_ROOT_NS::modules::compile {
         return true;
     }
 
+    // The parameters that a language is given where it is used: (key: value, key: "value").
+    int parse_lang_params(const char_t * text, size_t length, lang_params_t & params, string_t & error)
+    {
+        if (length == 0 || text[0] != _T('('))
+            return 0;
+
+        auto is_space = [](char_t c) { return c == _T(' ') || c == _T('\t') || c == _T('\r') || c == _T('\n'); };
+        auto is_word  = [](char_t c) { return c == _T('_') || c == _T('.') || c == _T('-') || al::is_word(c) || c > 127; };
+
+        size_t p = 1;
+        auto skip = [&]() { while (p < length && is_space(text[p])) p++; };
+        auto fail = [&](const char_t * message) { error = message; return -1; };
+
+        while (true)
+        {
+            skip();
+            if (p >= length)
+                return fail(_T("the parameters are not closed: `)` is missing"));
+
+            if (text[p] == _T(')'))
+                return (int)(p + 1);
+
+            size_t begin = p;
+            while (p < length && is_word(text[p]))
+                p++;
+
+            if (p == begin)
+                return fail(_T("a parameter has the form key: value"));
+
+            string_t key(text + begin, p - begin);
+            skip();
+            if (p >= length || text[p] != _T(':'))
+                return fail(_T("a parameter has the form key: value"));
+
+            p++;
+            skip();
+
+            string_t value;
+            if (p < length && text[p] == _T('"'))
+            {
+                size_t close = p + 1;
+                while (close < length && text[close] != _T('"'))
+                    close++;
+
+                if (close >= length)
+                    return fail(_T("the text of a value is not closed"));
+
+                value.assign(text + p + 1, close - p - 1);
+                p = close + 1;
+            }
+            else
+            {
+                size_t value_begin = p;
+                while (p < length && is_word(text[p]))
+                    p++;
+
+                value.assign(text + value_begin, p - value_begin);
+            }
+
+            if (value.empty())
+                return fail(_T("a parameter has the form key: value"));
+
+            params[key] = value;
+            skip();
+            if (p < length && text[p] == _T(','))
+                p++;
+        }
+    }
+
 }   // X_ROOT_NS::modules::compile

@@ -270,55 +270,12 @@ namespace X_ROOT_NS::modules::compile {
                     bool well_formed = true;
                     if (!name.empty() && p < end && code[p] == _T('('))
                     {
-                        p++;
-                        while (true)
-                        {
-                            skip();
-                            if (p < end && code[p] == _T(')'))
-                            {
-                                p++;
-                                break;
-                            }
-
-                            string_t key = read_word();
-                            skip();
-                            if (key.empty() || p >= end || code[p] != _T(':'))
-                            {
-                                well_formed = false;
-                                break;
-                            }
-
-                            p++;
-                            skip();
-                            string_t value;
-                            if (p < end && code[p] == _T('"'))
-                            {
-                                string_t::size_type close = code.find(_T('"'), p + 1);
-                                if (close == string_t::npos || close > end)
-                                {
-                                    well_formed = false;
-                                    break;
-                                }
-
-                                value = code.substr(p + 1, close - p - 1);
-                                p = close + 1;
-                            }
-                            else
-                            {
-                                value = read_word();
-                            }
-
-                            if (value.empty())
-                            {
-                                well_formed = false;
-                                break;
-                            }
-
-                            params[key] = value;
-                            skip();
-                            if (p < end && code[p] == _T(','))
-                                p++;
-                        }
+                        string_t error;
+                        int used = parse_lang_params(code.c_str() + p, end - p, params, error);
+                        if (used < 0)
+                            well_formed = false;
+                        else
+                            p += used;
 
                         skip();
                     }
@@ -726,10 +683,10 @@ namespace X_ROOT_NS::modules::compile {
             {
                 std::vector<merged_token_member_t> readers;
 
-                for (lang_service_base_t * member : __members)
+                for (size_t k = 0; k < __members.size(); k++)
                 {
-                    if (member->has_own_lexer())
-                        readers.push_back(merged_token_member_t { member->create_member_token_reader(context) });
+                    if (__members[k]->has_own_lexer())
+                        readers.push_back(merged_token_member_t { __members[k]->create_member_token_reader(context, __params[k]) });
                 }
 
                 if (readers.size() > 1 && merged_token_reader_t::can_read_all(readers))
@@ -756,7 +713,8 @@ namespace X_ROOT_NS::modules::compile {
         {
         public:
             __merged_lang_t(global_context_t & context, lang_id_t lang_id, const string_t & name,
-                                                    const std::vector<lang_id_t> & members, const std::vector<lang_params_t> * given, bool block = false)
+                                                    const std::vector<lang_id_t> & members, const std::vector<lang_params_t> * given,
+                                                    const lang_params_t & env, bool block = false)
                 : lang_base_t(lang_id, name.c_str(), name.c_str())
             {
                 auto service_of = [&](lang_id_t id) {
@@ -779,6 +737,8 @@ namespace X_ROOT_NS::modules::compile {
                 if (block)
                     std::reverse(order.begin(), order.end());
 
+                std::vector<lang_service_base_t *> made(members.size(), nullptr);   // The services that were made for the members (the ones that take parameters).
+
                 for (lang_id_t member_id : order)
                 {
                     lang_service_base_t * service = service_of(member_id);
@@ -786,6 +746,7 @@ namespace X_ROOT_NS::modules::compile {
                     if (member_id != cs_id)
                     {
                         top = service->create_merged_service(context, top, member_id);
+                        made[std::find(members.begin(), members.end(), member_id) - members.begin()] = top;
                         if (top == nullptr)
                         {
                             throw _E(compile_error_code_t::unknown_lang, sprintf(
@@ -799,10 +760,9 @@ namespace X_ROOT_NS::modules::compile {
                 for (lang_id_t member_id : members)
                     services.push_back(service_of(member_id));
 
-                // The parameters of each member: what the file says, else what the languages before it give, else its own default.
-                lang_params_t defaults;
-                for (lang_service_base_t * service : services)
-                    service->publish_default_params(defaults);
+                // The parameters of each member: what the file (or the block) says, else what the environment gives (the main language of the code, and the
+                // languages of the blocks that have it), else its own default.
+                const lang_params_t & defaults = env;
 
                 std::vector<lang_params_t> params(services.size());
                 for (size_t k = 0; k < services.size(); k++)
@@ -820,16 +780,95 @@ namespace X_ROOT_NS::modules::compile {
 
                         if (said != nullptr && from_file != said->end())
                             params[k][decl.key] = from_file->second;
-                        else if (defaults.count(decl.key) > 0 && allowed(defaults[decl.key]))
-                            params[k][decl.key] = defaults[decl.key];
+                        else if (defaults.count(decl.key) > 0 && allowed(defaults.at(decl.key)))
+                            params[k][decl.key] = defaults.at(decl.key);
                         else
                             params[k][decl.key] = decl.default_value;
                     }
+
+                    if (made[k] != nullptr)
+                        made[k]->apply_params(params[k]);
                 }
 
                 set_service(new_obj<__merged_service_t>(top, std::move(services), std::move(params), block));
             }
         };
+    }
+
+    // The service of a language (null for one that has none).
+    static lang_service_base_t * __service_of_lang(global_context_t & context, lang_id_t lang_id)
+    {
+        auto * lang = dynamic_cast<lang_base_t *>(context.lang_of(lang_id));
+        return lang == nullptr? nullptr : lang->get_base_service();
+    }
+
+    // The environment of the code that is written in a main language: the values that the main language gives. The main language is the one of the
+    // members that says it is (cs, vb); a code that has none (a `.ap` file) has the values of cs.
+    static lang_params_t __main_env_of(global_context_t & context, const std::vector<lang_id_t> & members)
+    {
+        lang_service_base_t * main = nullptr;
+        for (lang_id_t id : members)
+        {
+            lang_service_base_t * service = __service_of_lang(context, id);
+            if (service != nullptr && service->is_main_language())
+            {
+                main = service;
+                break;
+            }
+        }
+
+        if (main == nullptr)
+            main = __service_of_lang(context, context.lang_id_of(_T("cs")));
+
+        lang_params_t env;
+        if (main != nullptr)
+            main->publish_default_params(env);
+
+        return env;
+    }
+
+    // The text of the parameters that a language is given (`k=v;` for each, in the order of the keys): the keys and the values that the language does
+    // not have are an error. Empty when there are none.
+    static string_t __params_text(global_context_t & context, lang_id_t lang_id, const lang_params_t & given)
+    {
+        if (given.empty())
+            return string_t();
+
+        lang_service_base_t * service = __service_of_lang(context, lang_id);
+        std::vector<lang_param_decl_t> decls;
+        if (service != nullptr)
+            service->declare_params(decls);
+
+        string_t lang_name = context.lang_factory->get_lang_name(lang_id);
+        string_t key_text;
+        for (const auto & item : given)
+        {
+            auto decl = std::find_if(decls.begin(), decls.end(), [&](const lang_param_decl_t & d) { return d.key == item.first; });
+            if (decl == decls.end())
+            {
+                throw _E(compile_error_code_t::unknown_lang, sprintf(
+                    _T("language \"%1%\" has no parameter \"%2%\" (using language %1%(%2%: ...))"), lang_name, item.first));
+            }
+
+            if (std::find(decl->values.begin(), decl->values.end(), item.second) == decl->values.end())
+            {
+                throw _E(compile_error_code_t::unknown_lang, sprintf(
+                    _T("the parameter \"%2%\" of the language \"%1%\" has no value \"%3%\""), lang_name, item.first, item.second));
+            }
+
+            key_text += item.first + _T("=") + item.second + _T(";");
+        }
+
+        return key_text;
+    }
+
+    static string_t __env_text(const lang_params_t & env)
+    {
+        string_t text;
+        for (const auto & item : env)
+            text += item.first + _T("=") + item.second + _T(";");
+
+        return text;
     }
 
     // Returns the id of the language of a file that has the languages.
@@ -846,40 +885,9 @@ namespace X_ROOT_NS::modules::compile {
         bool has_params = false;
         for (size_t k = 0; k < members.size() && k < given.size(); k++)
         {
-            if (given[k].empty())
-            {
-                param_keys.push_back(string_t());
-                continue;
-            }
-
-            auto * lang = dynamic_cast<lang_base_t *>(lang_of(members[k]));
-            lang_service_base_t * service = lang == nullptr? nullptr : lang->get_base_service();
-            std::vector<lang_param_decl_t> decls;
-            if (service != nullptr)
-                service->declare_params(decls);
-
-            string_t key_text;
-            for (const auto & item : given[k])
-            {
-                string_t lang_name = lang_factory->get_lang_name(members[k]);
-                auto decl = std::find_if(decls.begin(), decls.end(), [&](const lang_param_decl_t & d) { return d.key == item.first; });
-                if (decl == decls.end())
-                {
-                    throw _E(compile_error_code_t::unknown_lang, sprintf(
-                        _T("language \"%1%\" has no parameter \"%2%\" (using language %1%(%2%: ...))"), lang_name, item.first));
-                }
-
-                if (std::find(decl->values.begin(), decl->values.end(), item.second) == decl->values.end())
-                {
-                    throw _E(compile_error_code_t::unknown_lang, sprintf(
-                        _T("the parameter \"%2%\" of the language \"%1%\" has no value \"%3%\""), lang_name, item.first, item.second));
-                }
-
-                key_text += item.first + _T("=") + item.second + _T(";");
-            }
-
-            param_keys.push_back(key_text);
-            has_params = true;
+            param_keys.push_back(__params_text(*this, members[k], given[k]));
+            if (!given[k].empty())
+                has_params = true;
         }
 
         // cs alone: its own. (A file that has no language, a `.ap` that says none, has the rules of april only.)
@@ -929,7 +937,7 @@ namespace X_ROOT_NS::modules::compile {
     }
 
     // Returns the id of the language of a block.
-    lang_id_t global_context_t::block_lang_id_of(lang_id_t block_lang, lang_id_t host_lang)
+    lang_id_t global_context_t::block_lang_id_of(lang_id_t block_lang, lang_id_t host_lang, const lang_params_t & site)
     {
         if (block_lang == unknown_lang_id)
             return block_lang;
@@ -956,7 +964,17 @@ namespace X_ROOT_NS::modules::compile {
         }
 
         if (!capable)
+        {
+            // A language that has no form of a block is read as a language of its own: the parameters of the block have no place to go.
+            if (!site.empty())
+            {
+                throw _E(compile_error_code_t::unknown_lang, sprintf(
+                    _T("language \"%1%\" is read as a language of its own in a block: it takes no parameters there (<%%%1%(%2%: ...) ... %%>)"),
+                    lang_factory->get_lang_name(block_lang), site.begin()->first));
+            }
+
             return block_lang;
+        }
 
         // The languages of the code that has the block: the members of its language, or the language itself.
         std::vector<lang_id_t> members;
@@ -975,25 +993,94 @@ namespace X_ROOT_NS::modules::compile {
             members.push_back(host_lang);
         }
 
+        // The parameters of each member: the language of the block takes what the block says, else what the file says for it (`using language lq(...)`);
+        // the others keep what the file says. The ones that nobody says come from the environment (below).
+        std::vector<lang_params_t> given(members.size());
+        {
+            const std::vector<lang_params_t> * host_given = merged_params_of(host_lang);
+            const std::vector<lang_id_t> * host_members = merged_members_of(host_lang);
+            if (host_given != nullptr && host_members != nullptr)
+            {
+                for (size_t k = 0; k < members.size(); k++)
+                {
+                    auto at = std::find(host_members->begin(), host_members->end(), members[k]);
+                    size_t j = at - host_members->begin();
+                    if (at != host_members->end() && j < host_given->size())
+                        given[k] = (*host_given)[j];
+                }
+            }
+
+            for (const auto & item : site)
+                given[0][item.first] = item.second;
+        }
+
+        std::vector<string_t> keys;
+        for (size_t k = 0; k < members.size(); k++)
+            keys.push_back(__params_text(*this, members[k], given[k]));
+
+        // The environment of the block: the one of its host, with the values that the language of the block takes for the keys that it declares (the
+        // code that is inside the block gets them by default).
+        lang_params_t env = merged_env_of(host_lang);
+        {
+            std::vector<lang_param_decl_t> decls;
+            lang_service_base_t * owner = __service_of_lang(*this, block_lang);
+            if (owner != nullptr)
+                owner->declare_params(decls);
+
+            for (const lang_param_decl_t & decl : decls)
+            {
+                auto said = given[0].find(decl.key);
+                auto inherited = env.find(decl.key);
+                bool inherited_ok = inherited != env.end()
+                    && std::find(decl.values.begin(), decl.values.end(), inherited->second) != decl.values.end();
+
+                env[decl.key] = said != given[0].end()? said->second : inherited_ok? inherited->second : decl.default_value;
+            }
+        }
+
+        string_t env_text = __env_text(env);
+        keys.push_back(env_text);
+
         _L(__merged_lock);
 
-        auto it = __block_ids.find(members);
+        auto key = std::make_pair(members, keys);
+        auto it = __block_ids.find(key);
         if (it != __block_ids.end())
             return it->second;
 
         string_t name = _T("block(");
         for (size_t k = 0; k < members.size(); k++)
-            name += (k > 0? _T("+") : _T("")) + lang_factory->get_lang_name(members[k]);
+            name += (k > 0? _T("+") : _T("")) + lang_factory->get_lang_name(members[k]) + (!keys[k].empty()? _T("[") + keys[k] + _T("]") : string_t());
+
+        if (env_text != __env_text(__main_env_of(*this, members)))
+            name += _T("@") + env_text;
 
         lang_id_t lang_id = lang_factory->register_merged_lang(name + _T(")"));
         if (lang_id == unknown_lang_id)
             throw _E(compile_error_code_t::unknown_lang, _T("the languages of the block cannot be merged"));
 
-        __block_ids[members] = lang_id;
+        __block_ids[key] = lang_id;
         __merged_members[lang_id] = members;
+        __merged_params[lang_id] = given;
+        __block_envs[lang_id] = env;
         __block_langs.insert(lang_id);
 
         return lang_id;
+    }
+
+    // The environment of a language: what its main language gives (cs for the code of a file that has none), changed by the languages of the blocks.
+    lang_params_t global_context_t::merged_env_of(lang_id_t lang_id)
+    {
+        {
+            _L(__merged_lock);
+
+            auto it = __block_envs.find(lang_id);
+            if (it != __block_envs.end())
+                return it->second;
+        }
+
+        const std::vector<lang_id_t> * members = merged_members_of(lang_id);
+        return __main_env_of(*this, members != nullptr? *members : std::vector<lang_id_t> { lang_id });
     }
 
     // The names of the languages that the names stand for: the packages are replaced by their members.
@@ -1078,8 +1165,10 @@ namespace X_ROOT_NS::modules::compile {
                 {
                     bool block = __block_langs.count(lang_id) > 0;
                     auto given = __merged_params.find(lang_id);
+                    auto block_env = __block_envs.find(lang_id);
+                    lang_params_t env = block_env != __block_envs.end()? block_env->second : __main_env_of(*this, it->second);
                     return new_obj<__merged_lang_t>(*this, lang_id, lang_factory->get_lang_name(lang_id), it->second,
-                                                    given == __merged_params.end()? nullptr : &given->second, block);
+                                                    given == __merged_params.end()? nullptr : &given->second, env, block);
                 }
             }
 

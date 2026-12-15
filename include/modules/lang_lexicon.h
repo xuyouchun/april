@@ -135,6 +135,16 @@ namespace X_ROOT_NS::modules::compile {
         // for a lexicon that has rules (its keywords are tokens of it).
         const std::vector<string_t> & words() const;
 
+        // The contextual words (and the keywords of the lexicon) are not sensitive to the case of their letters: `words nocase`.
+        // (A lexicon that says `nocase when key == value` has it only for the parameters that have the value: ignore_case() is false, see the next one.)
+        bool ignore_case() const;
+
+        // The same, for the language that has the parameters (`nocase when case == insensitive`).
+        bool ignore_case(const std::map<string_t, string_t> & params) const;
+
+        // The parameter that `nocase when key == value` asks for (the key, the value, and whether it is == or !=). False when the words have no condition.
+        bool ignore_case_condition(string_t & key, string_t & value, bool & equal) const;
+
         // The kinds of the tokens: the names of the rules that make tokens, then the literals of the pattern. A token has its index.
         const std::vector<string_t> & kinds() const;
 
@@ -157,8 +167,12 @@ namespace X_ROOT_NS::modules::compile {
         // in the error (the tokens that were read are kept).
         bool tokenize(const char_t * code, size_t length, std::vector<lexicon_token_t> & tokens, lexicon_error_t & error) const;
 
+        // The same, with the case of the words that the language has (see ignore_case(params)).
+        bool tokenize(const char_t * code, size_t length, std::vector<lexicon_token_t> & tokens, lexicon_error_t & error, bool ignore_case) const;
+
         // The reader of a code that reads at a place (the code must live as long as the reader).
         std::unique_ptr<lexicon_reader_t> reader(const char_t * code, size_t length) const;
+        std::unique_ptr<lexicon_reader_t> reader(const char_t * code, size_t length, bool ignore_case) const;
 
         // The characters that a string takes in the code, after the marker is found: the `skip` of a block (the end of its code is found
         // by the markers, see find_marker).

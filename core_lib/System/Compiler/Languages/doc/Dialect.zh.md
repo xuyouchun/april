@@ -67,7 +67,7 @@ april lang eval calc "(1 + 2) * 7" out/calc.apl          21
 
 ### 词法 {#tokens}
 
-`tokens { ... }` 是词法的文本：每种 token 一条规则，`名字 [skip|fragment|words] = 模式 ;`。
+`tokens { ... }` 是词法的文本：每种 token 一条规则，`名字 [skip|fragment|words [nocase]] = 模式 ;`。`words nocase` 让关键字忽略字母大小写（`Begin`、`begin`、`BEGIN` 是同一个关键字）；`tokens { base csharp words nocase a, b ; }` 对上下文词同样有效。`nocase when case == insensitive`（或 `!=`）让它取决于方言的某个 `param`：文件用 `using language x(case: insensitive);` 选择，不写时取参数的默认值。（自带词法的方言在块 `<%x ... %>` 里是按独立语言读取的，块上的参数没有地方传进去，所以只有默认值生效。）
 
 ```text
 digit    fragment = [0-9] ;                  其他规则的一部分：它不产生 token

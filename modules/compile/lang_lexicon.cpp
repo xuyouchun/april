@@ -304,11 +304,21 @@ namespace X_ROOT_NS::modules::compile {
 
         typedef std::shared_ptr<__cond_t> __cond_ptr_t;
 
+        // `nocase when case == insensitive`: the words are read without the case when the parameter of the language has the value.
+        struct __nocase_cond_t
+        {
+            bool        set = false;
+            string_t    key, value;
+            bool        equal = true;
+        };
+
         struct __rule_t
         {
             string_t        name;
             bool            skip = false;
             bool            fragment = false;
+            bool            nocase = false;             // The keywords are read without the case of their letters (`words nocase`).
+            __nocase_cond_t nocase_cond;                // ... only when the parameter has the value (`words nocase when case == insensitive`).
             bool            words = false;              // The rule that makes the words: the keywords of the pattern are read as it (the rule `name` is it by default).
             bool            maybe = false;              // A reading that goes with the one that the longest rule gives, when it fits (docs/common-lexer.md): both are kept.
             string_t        op_kind;                    // binary, prefix or postfix: the token is an operator, that has the priority of the operator `op_like` of C#.
@@ -350,12 +360,24 @@ namespace X_ROOT_NS::modules::compile {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // The text without the case of its letters.
+    static string_t __fold(const string_t & text)
+    {
+        string_t result = text;
+        for (char_t & c : result)
+            c = (char_t)std::towlower((wint_t)c);
+
+        return result;
+    }
+
     class lexicon_impl_t
     {
     public:
         bool                        base = false;
         string_t                    base_name;
         std::vector<string_t>       words;                  // The contextual words of a base lexicon.
+        bool                        ignore_case = false;    // The words (and the keywords) are read without the case of their letters (when nocase_cond is true).
+        __nocase_cond_t             nocase_cond;
 
         std::vector<__rule_t>       rules;
         std::vector<string_t>       kinds;
@@ -365,6 +387,7 @@ namespace X_ROOT_NS::modules::compile {
         // The literals that are punctuators, longest first; the keywords.
         std::vector<std::pair<string_t, int>>   punctuators;
         std::map<string_t, int>                 keywords;
+        std::map<string_t, int>                 keywords_folded;    // The keywords with their letters in lower case (a lexicon that has `nocase`).
         int                                     name_rule = -1;     // The rule that makes the names (the keywords are read as it)
     };
 
@@ -401,6 +424,17 @@ namespace X_ROOT_NS::modules::compile {
                     if (__word_is(_T("words")))
                     {
                         __word();
+
+                        // words nocase a, b ;
+                        __skip();
+                        if (__word_is(_T("nocase")))
+                        {
+                            __word();
+                            __lex.ignore_case = true;
+                            __skip();
+                            if (!__nocase_when(__lex.nocase_cond))
+                                return false;
+                        }
 
                         while (true)
                         {
@@ -506,6 +540,35 @@ namespace X_ROOT_NS::modules::compile {
                 }
             }
 
+            // After `nocase`: `when key == value` (or !=), the words are not sensitive to the case only when the parameter of the language is so.
+            bool __nocase_when(__nocase_cond_t & cond)
+            {
+                if (!__word_is(_T("when")))
+                    return true;
+
+                __word();
+                cond.key = __word();
+                if (cond.key.empty() || !__is_word(cond.key))
+                    return __fail(_T("the key of the parameter is expected after `nocase when`"), __last_line, __last_column);
+
+                __skip();
+                if (__peek() == _T('=') && __peek(1) == _T('='))
+                    cond.equal = true;
+                else if (__peek() == _T('!') && __peek(1) == _T('='))
+                    cond.equal = false;
+                else
+                    return __fail(_T("== or != is expected after the key of `nocase when`"), __last_line, __last_column);
+
+                __p += 2;
+                cond.value = __word();
+                if (cond.value.empty() || !__is_word(cond.value))
+                    return __fail(_T("the value of the parameter is expected after `nocase when key ==`"), __last_line, __last_column);
+
+                cond.set = true;
+                __skip();
+                return true;
+            }
+
             bool __word_is(const char_t * word)
             {
                 size_t n = std::char_traits<char_t>::length(word);
@@ -557,6 +620,16 @@ namespace X_ROOT_NS::modules::compile {
                         rule.fragment = true;
                     else if (__word_is(_T("words")))
                         rule.words = true;
+                    else if (__word_is(_T("nocase")))
+                    {
+                        rule.nocase = true;
+                        __word();
+                        __skip();
+                        if (!__nocase_when(rule.nocase_cond))
+                            return false;
+
+                        continue;
+                    }
                     else if (__word_is(_T("maybe")))
                         rule.maybe = true;
                     else if (__word_is(_T("binary")) || __word_is(_T("prefix")) || __word_is(_T("postfix")))
@@ -1179,6 +1252,11 @@ namespace X_ROOT_NS::modules::compile {
         }
 
         impl.name_rule = words_rule >= 0? words_rule : name_rule;
+        if (impl.name_rule >= 0 && impl.rules[impl.name_rule].nocase)
+        {
+            impl.ignore_case = true;
+            impl.nocase_cond = impl.rules[impl.name_rule].nocase_cond;
+        }
 
         for (const __rule_t & rule : impl.rules)
         {
@@ -1198,7 +1276,11 @@ namespace X_ROOT_NS::modules::compile {
             impl.kinds.push_back(literal);
 
             if (__is_word(literal) && impl.name_rule >= 0)
+            {
                 impl.keywords[literal] = kind;
+                if (impl.ignore_case)
+                    impl.keywords_folded.emplace(__fold(literal), kind);
+            }
             else
                 impl.punctuators.push_back({ literal, kind });
         }
@@ -1257,6 +1339,34 @@ namespace X_ROOT_NS::modules::compile {
     const string_t & lexicon_t::base_name() const { return __impl->base_name; }
 
     const std::vector<string_t> & lexicon_t::words() const { return __impl->words; }
+    bool lexicon_t::ignore_case() const { return __impl->ignore_case && !__impl->nocase_cond.set; }
+
+    // Whether the words are not sensitive to the case, with the parameters that the language has (the parameter that `nocase when` asks for).
+    bool lexicon_t::ignore_case(const std::map<string_t, string_t> & params) const
+    {
+        const lexicon_impl_t & lex = *__impl;
+        if (!lex.ignore_case)
+            return false;
+
+        if (!lex.nocase_cond.set)
+            return true;
+
+        auto it = params.find(lex.nocase_cond.key);
+        return it != params.end() && (it->second == lex.nocase_cond.value) == lex.nocase_cond.equal;
+    }
+
+    // The parameter that `nocase when` asks for: false when the words have no condition.
+    bool lexicon_t::ignore_case_condition(string_t & key, string_t & value, bool & equal) const
+    {
+        const lexicon_impl_t & lex = *__impl;
+        if (!lex.ignore_case || !lex.nocase_cond.set)
+            return false;
+
+        key = lex.nocase_cond.key;
+        value = lex.nocase_cond.value;
+        equal = lex.nocase_cond.equal;
+        return true;
+    }
 
     const std::vector<string_t> & lexicon_t::kinds() const { return __impl->kinds; }
 
@@ -1495,6 +1605,11 @@ namespace X_ROOT_NS::modules::compile {
 
     bool lexicon_t::tokenize(const char_t * code, size_t length, std::vector<lexicon_token_t> & tokens, lexicon_error_t & error) const
     {
+        return tokenize(code, length, tokens, error, ignore_case());
+    }
+
+    bool lexicon_t::tokenize(const char_t * code, size_t length, std::vector<lexicon_token_t> & tokens, lexicon_error_t & error, bool ignore_case) const
+    {
         const lexicon_impl_t & lex = *__impl;
 
         std::vector<__matcher_t> matchers;
@@ -1536,8 +1651,9 @@ namespace X_ROOT_NS::modules::compile {
 
                 if (found.rule == lex.name_rule && found.rule >= 0)
                 {
-                    auto it = lex.keywords.find(text);
-                    if (it != lex.keywords.end())
+                    bool folded = ignore_case && lex.ignore_case;
+                    auto it = folded? lex.keywords_folded.find(__fold(text)) : lex.keywords.find(text);
+                    if (it != (folded? lex.keywords_folded.end() : lex.keywords.end()))
                         kind = it->second;
                 }
 
@@ -1575,7 +1691,8 @@ namespace X_ROOT_NS::modules::compile {
     class lexicon_reader_impl_t
     {
     public:
-        lexicon_reader_impl_t(const lexicon_impl_t & lex, const char_t * code, size_t length) : lex(lex), code(code), length(length)
+        lexicon_reader_impl_t(const lexicon_impl_t & lex, const char_t * code, size_t length, bool ignore_case)
+            : lex(lex), code(code), length(length), ignore_case(ignore_case)
         {
             for (const __rule_t & rule : lex.rules)
                 matchers.push_back(__matcher_t(rule.program));
@@ -1584,6 +1701,7 @@ namespace X_ROOT_NS::modules::compile {
         const lexicon_impl_t &      lex;
         const char_t *              code;
         size_t                      length;
+        bool                        ignore_case;        // The words are read without the case of their letters.
         std::vector<__matcher_t>    matchers;
     };
 
@@ -1592,14 +1710,19 @@ namespace X_ROOT_NS::modules::compile {
 
     std::unique_ptr<lexicon_reader_t> lexicon_t::reader(const char_t * code, size_t length) const
     {
+        return reader(code, length, ignore_case());
+    }
+
+    std::unique_ptr<lexicon_reader_t> lexicon_t::reader(const char_t * code, size_t length, bool ignore_case) const
+    {
         std::unique_ptr<lexicon_reader_t> reader(new lexicon_reader_t());
-        reader->__impl.reset(new lexicon_reader_impl_t(*__impl, code, length));
+        reader->__impl.reset(new lexicon_reader_impl_t(*__impl, code, length, ignore_case));
 
         return reader;
     }
 
     // Tells what a found token is.
-    static void __fill_read(const lexicon_impl_t & lex, const char_t * code, size_t position, const __found_t & found,
+    static void __fill_read(const lexicon_impl_t & lex, bool ignore_case, const char_t * code, size_t position, const __found_t & found,
                             const lexicon_state_t & state, lexicon_read_t & out)
     {
         out = lexicon_read_t();
@@ -1618,8 +1741,9 @@ namespace X_ROOT_NS::modules::compile {
 
         if (found.rule == lex.name_rule && found.rule >= 0)
         {
-            auto it = lex.keywords.find(text);
-            if (it != lex.keywords.end())
+            bool folded = ignore_case && lex.ignore_case;
+            auto it = folded? lex.keywords_folded.find(__fold(text)) : lex.keywords.find(text);
+            if (it != (folded? lex.keywords_folded.end() : lex.keywords.end()))
                 kind = it->second;
         }
 
@@ -1688,7 +1812,7 @@ namespace X_ROOT_NS::modules::compile {
                 }
             }
 
-            __fill_read(lex, r.code, position, found, state, out);
+            __fill_read(lex, r.ignore_case, r.code, position, found, state, out);
 
             // The other reading: the best of the rules that are not maybe when the winner is one that is, the best maybe rule otherwise.
             bool winner_maybe = found.rule >= 0 && lex.rules[found.rule].maybe;
@@ -1698,7 +1822,7 @@ namespace X_ROOT_NS::modules::compile {
                     && !(other.rule == found.rule && other.literal_kind == found.literal_kind && other.length == found.length))
             {
                 lexicon_read_t other_read;
-                __fill_read(lex, r.code, position, other, state, other_read);
+                __fill_read(lex, r.ignore_case, r.code, position, other, state, other_read);
                 out.others.push_back(std::move(other_read));
             }
 

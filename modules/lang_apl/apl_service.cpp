@@ -33,12 +33,12 @@ namespace X_ROOT_NS::modules::lang_apl {
         public:
             __token_enumerator_t(token_reader_context_t & context, const lexicon_t & lexicon,
                     const lang_token_range_t & range, const char_t * code, size_t length,
-                    const code_file_t * file)
+                    const code_file_t * file, bool ignore_case)
                 : __context(context), __range(range), __code(code), __file(file)
                 , __error_value(range.value(lexicon.kinds().size() + 1))
             {
                 lexicon_error_t error;
-                if (!lexicon.tokenize(code, length, __tokens, error))
+                if (!lexicon.tokenize(code, length, __tokens, error, ignore_case))
                 {
                     __has_error = true;
                     __error_begin = __offset_of(code, length, error.line, error.column);
@@ -107,9 +107,9 @@ namespace X_ROOT_NS::modules::lang_apl {
         {
         public:
             __token_probe_t(token_reader_context_t & context, const lexicon_t & lexicon, const lang_token_range_t & range,
-                            const char_t * code, size_t length, const code_file_t * file)
+                            const char_t * code, size_t length, const code_file_t * file, bool ignore_case)
                 : __context(context), __range(range), __code(code), __length(length), __file(file)
-                , __reader(lexicon.reader(code, length)), __error_value(range.value(lexicon.kinds().size() + 1))
+                , __reader(lexicon.reader(code, length, ignore_case)), __error_value(range.value(lexicon.kinds().size() + 1))
             { }
 
             virtual void read_at(const char_t * place, const token_t * left, token_candidates_t & candidates) override
@@ -221,8 +221,8 @@ namespace X_ROOT_NS::modules::lang_apl {
         {
         public:
             __token_reader_t(token_reader_context_t & context, const lexicon_t & lexicon,
-                                                            const lang_token_range_t & range)
-                : __context(context), __lexicon(lexicon), __range(range)
+                                                            const lang_token_range_t & range, bool ignore_case)
+                : __context(context), __lexicon(lexicon), __range(range), __ignore_case(ignore_case)
             { }
 
             virtual token_enumerator_t * read(const char_t * code, size_t length,
@@ -233,12 +233,12 @@ namespace X_ROOT_NS::modules::lang_apl {
                     return new_probe_enumerator(__context, probe(code, length, file), code, length, file);
 
                 return __context.new_obj<__token_enumerator_t>(__context, __lexicon, __range,
-                                                                            code, length, file);
+                                                                            code, length, file, __ignore_case);
             }
 
             virtual token_probe_t * probe(const char_t * code, size_t length, const code_file_t * file) override
             {
-                return __context.new_obj<__token_probe_t>(__context, __lexicon, __range, code, length, file);
+                return __context.new_obj<__token_probe_t>(__context, __lexicon, __range, code, length, file, __ignore_case);
             }
 
             X_TO_STRING_IMPL(_T("apl_token_reader_t"))
@@ -247,6 +247,7 @@ namespace X_ROOT_NS::modules::lang_apl {
             token_reader_context_t &    __context;
             const lexicon_t &           __lexicon;
             lang_token_range_t          __range;
+            bool                        __ignore_case;
         };
 
         // The token reader of a language that has the lexer of C# and words: the code is read by the reader of C# and the names that are words are marked
@@ -583,6 +584,14 @@ namespace X_ROOT_NS::modules::lang_apl {
         for (size_t k = 0; k < words.size(); k++)
             __keywords.add(words[k].c_str(), __range.value((int)k + 1));
 
+        // The case of the words: the one that the parameters have by default (a file or a block that gives others is told by apply_params).
+        lang_params_t defaults;
+        for (const lang_param_decl_t & decl : __data->params)
+            defaults[decl.key] = decl.default_value;
+
+        __ignore_case = __data->lexicon->ignore_case(defaults);
+        __keywords.set_ignore_case(__ignore_case);
+
         // The operators: a token of the lexicon that has the priority and the direction of an operator of C# (`binary "*"`).
         // An operator is the same as another (`=`, the default), tighter (`>`) or looser (`<`); the other is an operator of C# ("*") or one of the lexicon
         // (pow). The priority of C# has room between two levels: a step of a relation is 16 of 256. The direction is the one of the operator that it is like,
@@ -803,6 +812,37 @@ namespace X_ROOT_NS::modules::lang_apl {
         return own;
     }
 
+    // The words are read with the case that the parameters say (`nocase when case == insensitive`).
+    void apl_lang_service_t::apply_params(const lang_params_t & params)
+    {
+        __ignore_case = __data->lexicon->ignore_case(params);
+        __keywords.set_ignore_case(__ignore_case);
+    }
+
+    // The reader of the language as a member of a file or a block that has parameters: the case of its words is the one that they say.
+    token_reader_t * apl_lang_service_t::create_member_token_reader(token_reader_context_t & context, const lang_params_t & params)
+    {
+        bool ignore_case = __data->lexicon->ignore_case(params);
+
+        if (__data->lexicon->is_base())
+        {
+            token_reader_t * base = __super_t::create_token_reader(context);
+            const std::vector<string_t> & words = __data->lexicon->words();
+            if (words.empty())
+                return base;
+
+            // The words with the case that the parameters say (the service is one for all the files: the words of the reader are its own).
+            auto * holder = context.new_obj<owned_keywords_t>((token_value_t)common_token_value_t::name);
+            for (size_t k = 0; k < words.size(); k++)
+                holder->keywords.add(words[k].c_str(), __range.value((int)k + 1));
+
+            holder->keywords.set_ignore_case(ignore_case);
+            return context.new_obj<__word_reader_t>(context, base, holder->keywords);
+        }
+
+        return context.new_obj<__token_reader_t>(context, *__data->lexicon, __range, ignore_case);
+    }
+
     // The reader of the language as a member of a file: the lexer of its lexicon, or the one of cs with the words.
     token_reader_t * apl_lang_service_t::create_member_token_reader(token_reader_context_t & context)
     {
@@ -815,7 +855,7 @@ namespace X_ROOT_NS::modules::lang_apl {
             return context.new_obj<__word_reader_t>(context, base, __keywords);
         }
 
-        return context.new_obj<__token_reader_t>(context, *__data->lexicon, __range);
+        return context.new_obj<__token_reader_t>(context, *__data->lexicon, __range, __ignore_case);
     }
 
     // Returns token property.

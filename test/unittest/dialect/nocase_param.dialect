@@ -1,0 +1,22 @@
+import System;
+using System;
+
+// The case of the words is a parameter: `nocase when case == insensitive` (the words are the same whatever their letters are, when the file says so).
+dialect NocaseParam.Lang
+{
+    name "nocaseparam";
+    alias "ncp";
+
+    param case = sensitive | insensitive;
+
+    tokens { base csharp words nocase when case == insensitive shout, now ; }
+
+    entry statement say;
+
+    rule say
+    {
+        "shout" n:name "now" ";" => "Console.WriteLine(\"> \" + " + n + ");" ;
+    }
+
+    root say ;
+}

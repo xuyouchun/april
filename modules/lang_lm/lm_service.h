@@ -50,6 +50,11 @@ namespace X_ROOT_NS::modules::lang_lm {
         // It reads the keywords of lm in a file that has it (the probe of lm_token_reader_t).
         virtual bool has_own_lexer() override { return true; }
 
+        // The parameter `case`: the case of its words (docs/lang-params.md).
+        virtual void declare_params(std::vector<lang_param_decl_t> & decls) override { declare_case_param(decls); }
+        virtual void apply_params(const lang_params_t & params) override { __keywords.set_ignore_case(params_ignore_case(params)); }
+        virtual token_reader_t * create_member_token_reader(token_reader_context_t & context, const lang_params_t & params) override;
+
         // The service of lm over the services of the languages before it in a file, and its patterns as a segment of the patterns of the file.
         virtual lang_service_base_t * create_merged_service(global_context_t & context, lang_service_base_t * base, lang_id_t lang_id) override;
 
@@ -78,6 +83,8 @@ namespace X_ROOT_NS::modules::lang_lm {
     private:
         lang_token_range_t          __range;        // The range of the values of the tokens of lm.
         lang_branch_range_t         __branches;     // The range of the values of the branches of lm.
+        void __add_keywords(contextual_keywords_t & keywords);
+
         contextual_keywords_t       __keywords;     // The words that are keywords of lm.
         bool                        __merged = false;   // Made over the services of other languages, in a file.
     };

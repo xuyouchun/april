@@ -512,7 +512,14 @@ namespace X_ROOT_NS::modules::compile {
     {
         for (const __item_t & item : __items)
         {
-            if (item.length == length && std::equal(item.text, item.text + length, s))
+            if (item.length != length)
+                continue;
+
+            bool same = __ignore_case?
+                std::equal(item.text, item.text + length, s, [](char_t a, char_t b) { return std::towlower((wint_t)a) == std::towlower((wint_t)b); })
+                : std::equal(item.text, item.text + length, s);
+
+            if (same)
                 return item.values;
         }
 

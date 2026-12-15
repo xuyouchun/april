@@ -67,7 +67,7 @@ The file is a few lines of `import` and `using`, then one `dialect` block. Its p
 
 ### The lexicon {#tokens}
 
-`tokens { ... }` is the text of a lexicon: a rule for each kind of token, `name [skip|fragment|words] = pattern ;`.
+`tokens { ... }` is the text of a lexicon: a rule for each kind of token, `name [skip|fragment|words [nocase]] = pattern ;`. `words nocase` makes the keywords not sensitive to the case of their letters (`Begin`, `begin` and `BEGIN` are one keyword); `tokens { base csharp words nocase a, b ; }` does the same for the contextual words. `nocase when case == insensitive` (or `!=`) makes it depend on a `param` of the dialect: a file chooses it with `using language x(case: insensitive);`, and the default value of the parameter is the one when it says nothing. (A dialect that has a lexicon of its own is read as a language of its own in a block, `<%x ... %>`: the parameters of the block have no place to go there, so only the default applies.)
 
 ```text
 digit    fragment = [0-9] ;                  a part of other rules: it makes no token

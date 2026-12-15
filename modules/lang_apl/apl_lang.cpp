@@ -192,6 +192,21 @@ namespace X_ROOT_NS::modules::lang_apl {
                                                     error.line, error.column, error.message));
         }
 
+        // `nocase when key == value`: the key is a parameter of the language, and the value is one of its values.
+        {
+            string_t key, value;
+            bool equal = true;
+            if (item->data.lexicon->ignore_case_condition(key, value, equal))
+            {
+                auto decl = std::find_if(item->data.params.begin(), item->data.params.end(), [&](const lang_param_decl_t & d) { return d.key == key; });
+                if (decl == item->data.params.end())
+                    __throw(def, sprintf(_T("the lexicon says `nocase when %1% ...`: \"%1%\" is not a parameter of the language"), key));
+
+                if (std::find(decl->values.begin(), decl->values.end(), value) == decl->values.end())
+                    __throw(def, sprintf(_T("the lexicon says `nocase when %1% == %2%`: \"%2%\" is not a value of the parameter"), key, value));
+            }
+        }
+
         // The values of the tokens of the language are a range of the ids of the languages: 1023 of them.
         if (item->data.lexicon->kinds().size() >= (size_t)lang_value_range_t::size)
             __throw(def, _T("it has too many tokens (1023 at most)"));

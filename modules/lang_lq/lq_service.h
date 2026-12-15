@@ -60,6 +60,14 @@ namespace X_ROOT_NS::modules::lang_lq {
         // The patterns of the language as the language of a block: its rules and its root.
         virtual bool merge_block_analyze_pattern(global_context_t & context, string_t & pattern) override;
 
+        // The parameters of lq: the case of its words (from, where, select ...). `insensitive` is what a query in a language that does not tell the
+        // case of its words has (`From x In xs Select x`).
+        virtual void declare_params(std::vector<lang_param_decl_t> & decls) override;
+        virtual void apply_params(const lang_params_t & params) override;
+
+        // The reader of lq as a member of a file or a block: the words that it reads have the case that the parameters say.
+        virtual token_reader_t * create_member_token_reader(token_reader_context_t & context, const lang_params_t & params) override;
+
         // lang_token_property_service_t
         virtual const token_property_t * get_token_property(token_value_t value) override;
 
@@ -83,6 +91,8 @@ namespace X_ROOT_NS::modules::lang_lq {
         X_TO_STRING_IMPL(_T("lq_lang_service_t"))
 
     private:
+        void __add_keywords(contextual_keywords_t & keywords);
+
         lang_token_range_t          __range;        // The range of the values of the tokens of lq.
         lang_branch_range_t         __branches;     // The range of the values of the branches of lq.
         contextual_keywords_t       __keywords;     // The words that are keywords of lq.

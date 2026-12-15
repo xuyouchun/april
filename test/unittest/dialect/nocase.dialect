@@ -1,0 +1,20 @@
+import System;
+using System;
+
+// A language whose words are read without the case of their letters (`words nocase`): shout, Shout and SHOUT are the same word.
+dialect Nocase.Lang
+{
+    name "nocase";
+    alias "nc";
+
+    tokens { base csharp words nocase shout, now ; }
+
+    entry statement say;
+
+    rule say
+    {
+        "shout" n:name "now" ";" => "Console.WriteLine(\"> \" + " + n + ");" ;
+    }
+
+    root say ;
+}

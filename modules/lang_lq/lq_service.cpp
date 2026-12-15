@@ -15,8 +15,27 @@ namespace X_ROOT_NS::modules::lang_lq {
         : __super_t(base_service), __range(lang_id), __branches(lang_id)
         , __keywords((token_value_t)__cs_token_t::name)
     {
+        __add_keywords(__keywords);
+    }
+
+    // Adds the words of lq.
+    void lq_lang_service_t::__add_keywords(contextual_keywords_t & keywords)
+    {
         for (int code = (int)lq_token_t::k_select; code < (int)lq_token_t::__end__; code++)
-            __keywords.add(_title((lq_token_t)code), __range.value(code));
+            keywords.add(_title((lq_token_t)code), __range.value(code));
+    }
+
+    // The reader of lq as a member: with the case that the parameters say its words are read (a file has its own keywords for it).
+    token_reader_t * lq_lang_service_t::create_member_token_reader(token_reader_context_t & context, const lang_params_t & params)
+    {
+        if (!params_ignore_case(params))
+            return __super_t::create_member_token_reader(context);
+
+        auto * holder = context.new_obj<owned_keywords_t>((token_value_t)__cs_token_t::name);
+        __add_keywords(holder->keywords);
+        holder->keywords.set_ignore_case(true);
+
+        return context.new_obj<lq_token_reader_t>(context, holder->keywords);
     }
 
     // Returns token reader.
@@ -49,6 +68,18 @@ namespace X_ROOT_NS::modules::lang_lq {
     {
         merge_lq_analyze_pattern(pattern, true);
         return true;
+    }
+
+    // The parameters of lq.
+    void lq_lang_service_t::declare_params(std::vector<lang_param_decl_t> & decls)
+    {
+        declare_case_param(decls);
+    }
+
+    // The words of lq are read with the case that the parameter says.
+    void lq_lang_service_t::apply_params(const lang_params_t & params)
+    {
+        __keywords.set_ignore_case(params_ignore_case(params));
     }
 
     // The tokens of lq are keywords: they are not operators, they are seen.

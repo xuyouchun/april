@@ -1,0 +1,15 @@
+import System;
+
+using System;
+using language csharp; using language nocaseparam;
+
+class Program
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        String a = "one";
+        shout a now;
+        SHOUT a NOW;
+    }
+}

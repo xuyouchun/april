@@ -212,6 +212,9 @@ namespace X_ROOT_NS::modules::compile {
         // Returns the value of the token of a name.
         token_value_t name_value() const { return __name_value; }
 
+        // The words are matched without the case of their letters (a language that is not sensitive to it: `words nocase`).
+        void set_ignore_case(bool value) { __ignore_case = value; }
+
         // Adds a keyword: its word, and the value of its token.
         void add(const char_t * text, token_value_t value);
 
@@ -228,7 +231,32 @@ namespace X_ROOT_NS::modules::compile {
         };
 
         token_value_t           __name_value;
+        bool                    __ignore_case = false;
         std::vector<__item_t>   __items;
+    };
+
+    // The parameter `case` of the languages that have contextual words (docs/lang-params.md): the words are sensitive to the case of their letters (the
+    // default), or they are not.
+    inline void declare_case_param(std::vector<lang_param_decl_t> & decls)
+    {
+        decls.push_back(lang_param_decl_t { _T("case"), { _T("sensitive"), _T("insensitive") }, _T("sensitive") });
+    }
+
+    inline bool params_ignore_case(const lang_params_t & params)
+    {
+        auto it = params.find(_T("case"));
+        return it != params.end() && it->second == _T("insensitive");
+    }
+
+    // The contextual words of a reader that has its own case: they live as long as the reader (the memory of the context).
+    class owned_keywords_t : public object_t
+    {
+    public:
+        owned_keywords_t(token_value_t name_value) : keywords(name_value) { }
+
+        contextual_keywords_t keywords;
+
+        X_TO_STRING_IMPL(_T("owned_keywords_t"))
     };
 
     //-------- ---------- ---------- ---------- ----------
