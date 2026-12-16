@@ -18,9 +18,16 @@ namespace X_ROOT_NS::modules::lang_c {
         typedef common_token_reader_t __super_t;
 
     public:
-        c_token_reader_t(token_reader_context_t & context, token_value_t ptr_member)
-            : __super_t(context, nullptr, make_options(ptr_member))
+        // The keywords must live as long as the reader.
+        c_token_reader_t(token_reader_context_t & context, token_value_t ptr_member, const contextual_keywords_t & keywords)
+            : __super_t(context, nullptr, make_options(ptr_member)), __keywords(keywords)
         { }
+
+        // The words of c (sizeof, stackalloc, nint, nuint) are marked: names in the code of cs, keywords of c.
+        virtual token_enumerator_t * read(const char_t * code, size_t length, const code_file_t * file) override
+        {
+            return new_contextual_keyword_enumerator(__context, __super_t::read(code, length, file), __keywords);
+        }
 
         virtual token_probe_t * probe(const char_t * code, size_t length, const code_file_t * file) override
         {
@@ -34,6 +41,8 @@ namespace X_ROOT_NS::modules::lang_c {
             options.arrow = ptr_member;
             return options;
         }
+
+        const contextual_keywords_t &   __keywords;
     };
 
     // The services of c: the services of cs, but the patterns, the values of the nodes and the building of the
@@ -43,8 +52,7 @@ namespace X_ROOT_NS::modules::lang_c {
         typedef lang_service_extension_t __super_t;
 
     public:
-        c_lang_service_t(lang_service_base_t * base_service, lang_id_t lang_id)
-            : __super_t(base_service), __range(lang_id), __branches(lang_id) { }
+        c_lang_service_t(lang_service_base_t * base_service, lang_id_t lang_id);
 
         // lang_token_read_service_t
         virtual token_reader_t * create_token_reader(token_reader_context_t & context) override;
@@ -84,6 +92,7 @@ namespace X_ROOT_NS::modules::lang_c {
     private:
         lang_token_range_t  __range;        // The range of the values of the tokens of c.
         lang_branch_range_t __branches;     // The range of the values of the branches of c.
+        contextual_keywords_t __keywords;   // The words of c.
     };
 
     ////////// ////////// ////////// ////////// //////////

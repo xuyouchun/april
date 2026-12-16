@@ -498,13 +498,54 @@ namespace X_ROOT_NS::modules::compile {
     // contextual_keywords_t
 
     // Adds a keyword.
-    void contextual_keywords_t::add(const char_t * text, token_value_t value)
+    void contextual_keywords_t::add(const char_t * text, token_value_t value, bool reserved)
     {
         _A(!al::is_empty(text));
 
         __items.push_back(__item_t {
-            text, (size_t)string_t(text).length(), { value, __name_value, unknown_token_value }
+            text, (size_t)string_t(text).length(), { value, reserved? unknown_token_value : __name_value, unknown_token_value }
+            , { value, unknown_token_value }, { }
         });
+    }
+
+    // Adds a keyword that is reserved after some words.
+    void contextual_keywords_t::add_after(const char_t * text, token_value_t value, std::vector<const char_t *> words)
+    {
+        add(text, value);
+        __items.back().after = std::move(words);
+    }
+
+    // Returns the values of the token of a word that follows a word, or null.
+    const token_value_t * contextual_keywords_t::find(const char_t * s, size_t length, const char_t * before, size_t before_length) const
+    {
+        for (const __item_t & item : __items)
+        {
+            if (item.length != length)
+                continue;
+
+            auto equal = [&](const char_t * a, const char_t * b, size_t n) {
+                return __ignore_case?
+                    std::equal(a, a + n, b, [](char_t x, char_t y) { return std::towlower((wint_t)x) == std::towlower((wint_t)y); })
+                    : std::equal(a, a + n, b);
+            };
+
+            if (!equal(item.text, s, length))
+                continue;
+
+            if (before != nullptr)
+            {
+                for (const char_t * word : item.after)
+                {
+                    size_t n = string_t(word).length();
+                    if (n == before_length && equal(word, before, n))
+                        return item.reserved;
+                }
+            }
+
+            return item.values;
+        }
+
+        return nullptr;
     }
 
     // Returns the values of the token of a word, or null.
@@ -545,8 +586,13 @@ namespace X_ROOT_NS::modules::compile {
             {
                 token_t * token = __base->next();
 
-                if (token != nullptr && token->value == __keywords.name_value())
+                if (token != nullptr)
+                {
+                    const code_unit_t before = token->code_unit;
                     __mark(token);
+                    __before_s = before.s;
+                    __before_length = before.length > 0? (size_t)before.length : 0;
+                }
 
                 return token;
             }
@@ -557,13 +603,88 @@ namespace X_ROOT_NS::modules::compile {
             token_reader_context_t &        __context;
             token_enumerator_t *            __base;
             const contextual_keywords_t &   __keywords;
+            const char_t *                  __before_s = nullptr;       // The token before: the words that are reserved after it.
+            size_t                          __before_length = 0;
 
-            // Marks the name that is a keyword: the token is a keyword or a name, the analyzer takes the one that fits.
+            // The values of a token that has more than one (the keyword and the name of the contextual words of the host), or the one that it has.
+            struct __values_t
+            {
+                token_value_t items[8];
+            };
+
+            static bool __is_word(const code_unit_t & cu)
+            {
+                if (cu.length <= 0)
+                    return false;
+
+                const char_t * s = cu.s;
+                if (!((s[0] >= _T('a') && s[0] <= _T('z')) || (s[0] >= _T('A') && s[0] <= _T('Z')) || s[0] == _T('_')))
+                    return false;
+
+                for (int32_t k = 1; k < cu.length; k++)
+                {
+                    char_t c = s[k];
+                    if (!((c >= _T('a') && c <= _T('z')) || (c >= _T('A') && c <= _T('Z')) || c == _T('_') || (c >= _T('0') && c <= _T('9'))))
+                        return false;
+                }
+
+                return true;
+            }
+
+            // Marks the word of the language: the token is its keyword, and what it was (a name, or a keyword of the host: the words belong to the language that
+            // names them, the host has its own, docs/lang-vb.md), the analyzer takes the one that fits.
             void __mark(token_t * token)
             {
                 const code_unit_t & cu = token->code_unit;
 
-                const token_value_t * values = __keywords.find(cu.s, (size_t)cu.length);
+                if (token->value != __keywords.name_value())
+                {
+                    // A keyword of the host (or a name that the host reads with more values): the word of the language is one more value.
+                    if (!__is_word(cu))
+                        return;
+
+                    const token_value_t * mine = __keywords.find(cu.s, (size_t)cu.length);
+                    if (mine == nullptr)
+                        return;
+
+                    std::vector<token_value_t> originals;
+                    if (token->value != unknown_token_value)
+                    {
+                        originals.push_back(token->value);
+                    }
+                    else if (token->data != nullptr && token->data->possible_values != nullptr)
+                    {
+                        for (const token_value_t * p = token->data->possible_values; *p != unknown_token_value && originals.size() < 6; p++)
+                            originals.push_back(*p);
+                    }
+                    else
+                    {
+                        return;
+                    }
+
+                    auto * values = __context.new_obj<__values_t>();
+                    size_t count = 0;
+                    values->items[count++] = mine[0];
+                    for (token_value_t value : originals)
+                    {
+                        if (value != mine[0])
+                            values->items[count++] = value;
+                    }
+
+                    values->items[count] = unknown_token_value;
+
+                    token_data_t * data = token->data != nullptr?
+                        __context.new_obj<token_data_t>(*token->data)
+                      : __context.new_obj<token_data_t>();
+
+                    data->possible_values = values->items;
+
+                    token->data  = data;
+                    token->value = unknown_token_value;
+                    return;
+                }
+
+                const token_value_t * values = __keywords.find(cu.s, (size_t)cu.length, __before_s, __before_length);
                 if (values == nullptr)
                     return;
 
@@ -614,13 +735,20 @@ namespace X_ROOT_NS::modules::compile {
                 while (q < end && __is_name_char(*q))
                     q++;
 
-                const token_value_t * values = __keywords.find(p, (size_t)(q - p));
+                // The word before is the last token of the code on the path (of any language), not the last one that this language read.
+                const token_t * before = previous;
+                const token_value_t * values = before != nullptr && before->code_unit.length > 0?
+                    __keywords.find(p, (size_t)(q - p), before->code_unit.s, (size_t)before->code_unit.length)
+                  : __keywords.find(p, (size_t)(q - p));
                 if (values == nullptr)
                     return;
 
                 token_candidate_t candidate;
                 candidate.begin = p;
                 candidate.length = (uint32_t)(q - p);
+
+                // A word that is not a name here (reserved): it has no name among its values.
+                candidate.replaces = values[1] == unknown_token_value;
                 candidate.tokens.push_back(__context.compile_context.new_obj<token_t>(
                     values[0], p, (int32_t)(q - p), (token_data_t *)nullptr, __file
                 ));
@@ -850,6 +978,23 @@ namespace X_ROOT_NS::modules::compile {
                 // made here, not by the languages: most of them cannot read most of the places).
                 if (items.empty())
                     return __unreadable(place, lefts, out);
+
+                // A reserved word of a language: the other readings of the same characters (the name) are dropped.
+                if (items.size() > 1)
+                {
+                    for (size_t r = 0; r < items.size(); r++)
+                    {
+                        if (!items[r].candidate.replaces)
+                            continue;
+
+                        const char_t * r_begin = items[r].candidate.begin, * r_end = items[r].candidate.end();
+                        items.erase(std::remove_if(items.begin(), items.end(), [&](const __item_t & item) {
+                            return !item.candidate.replaces && item.candidate.begin == r_begin && item.candidate.end() == r_end;
+                        }), items.end());
+
+                        break;
+                    }
+                }
 
                 // A reading that is an error of a language (a comment that is not closed) loses to the readings that are not.
                 if (items.size() > 1 || !alternatives.empty())

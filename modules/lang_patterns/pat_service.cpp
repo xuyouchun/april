@@ -8,8 +8,52 @@ namespace X_ROOT_NS::modules::lang_patterns {
     ////////// ////////// ////////// ////////// //////////
 
     patterns_lang_service_t::patterns_lang_service_t(lang_service_base_t * base_service, lang_id_t lang_id)
-        : __super_t(base_service), __branches(lang_id)
-    { }
+        : __super_t(base_service), __range(lang_id), __branches(lang_id)
+        , __keywords((token_value_t)common_token_value_t::name)
+    {
+        for (int code = (int)patterns_token_t::k_switch; code < (int)patterns_token_t::__end__; code++)
+        {
+            const char_t * word = _title((patterns_token_t)code);
+
+            // not is a word after is, and, or, not (x is not null, x is int and not long): not a name, a type that is declared (x is not Int32 is not the
+            // declaration of Int32 of the type not). Elsewhere it is a word or a name, as and, or.
+            if ((patterns_token_t)code == patterns_token_t::k_not)
+                __keywords.add_after(word, __range.value(code), { _T("is"), _T("and"), _T("or"), _T("not") });
+            else
+                __keywords.add(word, __range.value(code));
+        }
+    }
+
+    // Returns token reader.
+    token_reader_t * patterns_lang_service_t::create_token_reader(token_reader_context_t & context)
+    {
+        // In a file the code is read by the readers of the languages before it: the names that are words of the language are marked.
+        if (__merged)
+            return context.new_obj<contextual_keyword_reader_t>(context, __super_t::create_token_reader(context), __keywords);
+
+        return context.new_obj<patterns_token_reader_t>(context, __keywords);
+    }
+
+    // The tokens of the language are keywords: they are not operators, they are seen.
+    static const token_property_t __keyword_property = { false, false, false };
+
+    // Returns token property.
+    const token_property_t * patterns_lang_service_t::get_token_property(token_value_t value)
+    {
+        if (__range.contains(value))
+            return &__keyword_property;
+
+        return __super_t::get_token_property(value);
+    }
+
+    // Returns string description of a token.
+    const string_t patterns_lang_service_t::get_token_string(token_value_t value)
+    {
+        if (__range.contains(value))
+            return _title((patterns_token_t)__range.code(value));
+
+        return __super_t::get_token_string(value);
+    }
 
     // The service of the language over the services of the languages before it in a file.
     lang_service_base_t * patterns_lang_service_t::create_merged_service(global_context_t & context, lang_service_base_t * base, lang_id_t lang_id)
@@ -66,6 +110,14 @@ namespace X_ROOT_NS::modules::lang_patterns {
             patterns_branch_t branch = find_patterns_branch(own);
             if (branch != patterns_branch_t::__unknown__)
                 return (analyze_node_value_t)__branches.value(branch);
+        }
+
+        // The words.
+        if (mine && node_type == analyze_node_type_t::token)
+        {
+            patterns_token_t token = find_patterns_token(own);
+            if (token != patterns_token_t::__unknown__)
+                return (analyze_node_value_t)__range.value(token);
         }
 
         return __super_t::get_node_value(context, own, node_type);

@@ -22,6 +22,17 @@ namespace X_ROOT_NS::modules::lang_async {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // The contextual keywords of the language: names in the code of cs, keywords where the language is read. The codes are numbered by the language alone
+    // (1, 2, ...): the value of a token is its code in the range of the language (lang_token_range_t).
+    X_ENUM_(async_token_t, sizeof(int16_t))
+
+        k_await,    k_async,
+
+    X_ENUM_END
+
+    // Returns the token of the name, or async_token_t::__unknown__ when the name is not one of the language.
+    async_token_t find_async_token(const string_t & name);
+
     // The branches of the grammar of the language. The codes are numbered by the language alone (1, 2, ...): the value of a branch is its
     // code in the range of the language (lang_branch_range_t).
     X_ENUM_(async_branch_t, sizeof(int16_t))

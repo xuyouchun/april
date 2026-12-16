@@ -220,6 +220,10 @@ namespace X_ROOT_NS::modules::compile {
         uint32_t                alternative : 1 = false;// Another reading of the same place, that goes with the first one of the language (it is given after it): the code is read both ways (a fork).
         uint32_t                extends : 1 = false;    // It reads the characters that another reading of the place has, and more (a suffix after a string: "abc"u8): the shorter readings that start at the same place are dropped.
 
+        // A reserved word of a language (`sizeof` of c, `not` after `is` in patterns): the other readings of the same characters are dropped, the word is not a name
+        // there (docs/lang-vb.md).
+        bool                    replaces = false;
+
         // After the last character that the chain read.
         const char_t * end() const { return begin + length; }
     };

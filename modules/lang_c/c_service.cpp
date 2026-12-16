@@ -7,14 +7,28 @@ namespace X_ROOT_NS::modules::lang_c {
 
         ////////// ////////// ////////// ////////// //////////
 
+    typedef common_token_value_t __cs_token_t;
+
+    // Constructor: the words are the titles of the tokens, the values are the codes in the range of the language.
+    c_lang_service_t::c_lang_service_t(lang_service_base_t * base_service, lang_id_t lang_id)
+        : __super_t(base_service), __range(lang_id), __branches(lang_id)
+        , __keywords((token_value_t)__cs_token_t::name)
+    {
+        // sizeof and stackalloc are reserved where c is read (they are not names there, as they were keywords of cs); nint and nuint are names
+        // everywhere else.
+        for (int code = (int)c_token_t::k_sizeof; code < (int)c_token_t::__end__; code++)
+            __keywords.add(_title((c_token_t)code), __range.value(code), code == (int)c_token_t::k_sizeof || code == (int)c_token_t::k_stackalloc);
+    }
+
     // Returns token reader.
     token_reader_t * c_lang_service_t::create_token_reader(token_reader_context_t & context)
     {
-        return context.new_obj<c_token_reader_t>(context, __range.value(c_ptr_member_token_code));
+        return context.new_obj<c_token_reader_t>(context, __range.value(c_ptr_member_token_code), __keywords);
     }
 
-    // The property of the token ->: it is not an operator, and it is not seen.
+    // The property of the token ->: it is not an operator, and it is not seen. The words of c are keywords: they are not operators, they are seen.
     static const token_property_t __ptr_member_property = { false, false, false };
+    static const token_property_t __keyword_property = { false, false, false };
 
     // Returns token property.
     const token_property_t * c_lang_service_t::get_token_property(token_value_t value)
@@ -22,14 +36,17 @@ namespace X_ROOT_NS::modules::lang_c {
         if (value == __range.value(c_ptr_member_token_code))
             return &__ptr_member_property;
 
+        if (__range.contains(value))
+            return &__keyword_property;
+
         return __super_t::get_token_property(value);
     }
 
     // Returns string description of a token.
     const string_t c_lang_service_t::get_token_string(token_value_t value)
     {
-        if (value == __range.value(c_ptr_member_token_code))
-            return _T("->");
+        if (__range.contains(value))
+            return _title((c_token_t)__range.code(value));
 
         return __super_t::get_token_string(value);
     }
@@ -58,9 +75,13 @@ namespace X_ROOT_NS::modules::lang_c {
                 return (analyze_node_value_t)__branches.value(branch);
         }
 
-        // The token -> .
-        if (node_type == analyze_node_type_t::token && name == _T("->"))
-            return (analyze_node_value_t)__range.value(c_ptr_member_token_code);
+        // The tokens: -> and the words.
+        if (node_type == analyze_node_type_t::token)
+        {
+            c_token_t token = find_c_token(name);
+            if (token != c_token_t::__unknown__)
+                return (analyze_node_value_t)__range.value(token);
+        }
 
         return __super_t::get_node_value(context, name, node_type);
     }

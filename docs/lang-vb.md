@@ -1,0 +1,131 @@
+# The language vb: a main language in C++ (plan, nothing of it is written)
+
+
+Status: plan. It is what was found when the code was read (2026-12-16), and the milestones that follow from it. `docs/lang-params.md` has the rules for the parameters
+and the environment that a main language gives; this file is about the language itself.
+
+## 1. What vb is
+
+A main language, as cs is: its extension (`.vb`) says that a file is written in it. It takes no parameters. It gives the environment (`case: insensitive`, `block: end`,
+`phrases: split`). It has its own lexer (the end of a line is a token, `_` continues a line, `'` starts a comment, the words are not sensitive to the case), its own
+patterns (`text.src`) and its own builders of the ast (C++). Names are looked up without the case: the builders mark the nodes of the names, the core looks the exact name up
+first, then the only one that is the same without the case (two of them is an error).
+
+## 2. What the code has (the facts)
+
+1. **A language is a module** (`modules/lang_x`): `Makefile`, the package (`X_LANG_PACKAGE`), a service that derives from `lang_service_extension_t(new_common_service())`, the
+   tokens and the nodes (`x_tree.h`), the builders (`x_ast.cpp`), `text.src` (compiled to `text.csec` by `tools/text2cpp.py`, a rule in `CMakeLists.txt` for each language).
+   The places of `CMakeLists.txt` that name a language: `april_add_module`, `APRIL_MODULE_LIBS`, `april_add_language_package`, `target_link_libraries(... april_compiler)`,
+   the dependencies of `april_link_modules`, and the rule of the `text.csec`.
+2. **A file has a merged language** (`__file_lang_id` in `compile.cpp`): the members are the languages of the project, those that the file says, and the language of the extension
+   (`.cs`: cs). `file_t::load` does that for `ap` and `cs` only; any other extension is `lang_id_of(extension)`, the language alone. A `.vb` file needs the same path as `.cs`
+   (the language of the extension is `vb`, and it is a main language: `is_main_language`).
+3. **The grammar of the expressions is owned by cs.** `lang_cs/text.src` (707 lines) has the productions of the expressions (`$cs_function`, `$cs_index`, `$cs_new`, `$cs_lambda`,
+   ... as alternatives of the public rules `$call_expression`, `$index_expression`, ...) and `cs_ast_builder.cpp` (3577 lines) builds their nodes. A `.vb` file has no cs in it, so
+   **vb has to say the expressions of its own** (names, constants, members, calls, indexes, the operators, `New`, lambdas) and build their nodes. The operators of a language are
+   "like" an operator of cs (`binary "&&"`), so the priority and the building of the operators can be the ones of cs: the tokens of vb are made with the properties of the operators of cs.
+4. **A language can build the nodes of a declaration** (`records`: 957 lines, `__record_builder_t`, `common_node_maker_t`): the sub-nodes that the public rules give are used as they
+   are. vb adds its forms to `$declaration`, `$namespace_item`, `$member`, `$statement` the same way.
+5. **The lexer.** A language that has a lexicon reads with `lexicon_t` (rules `skip`, `fragment`, `nested`, `when prev in (...)`, `line_start`, `words nocase`, ...); the classes that
+   make the tokens from it (the enumerator, the probe, the reader) are in `lang_apl/apl_service.cpp` (about 220 lines, anonymous): they have to move to `compile` as a function
+   (`new_lexicon_token_reader`) so that a language of C++ can read with a lexicon. The end of a line is a rule of the lexicon (`newline = \r? \n ;`, and the rule that makes
+   `_ <newline>` a space is `skip`).
+6. **The readers of the languages of a file read at the same places** (`merged_token_reader_t`, `can_read_all`); a file that has only vb has one reader, the one of vb.
+7. **`april lang tokens` does not show the tokens of a language of C++** (only the lexicon of a language of April): the lexer of vb is tested through a program.
+
+## 3. Scope: what vb does not do, and what it does
+
+**vb does not do what a small language already has.** A small language is written once and works in cs and in vb (it reads the environment); vb gives it the host words and the line end, nothing more:
+
+| a vb feature | who has it | in vb |
+|---|---|---|
+| `From x In xs Select x` | lq | not in vb: `Imports Language lq` (the environment makes it `case: insensitive`, `phrases: split`) |
+| `Await`, `Async Function` | async | not in vb |
+| parallel loops and queries | lm | not in vb |
+| patterns (`Is`, `Case Is > 5`, `Not`, `And`/`Or` of patterns, switch expression) | patterns | not in vb: `Select Case` takes `Case expr, expr` only; the pattern forms are the language patterns |
+| interpolated strings `$"{x}"`, here documents, suffixes | literals | not in vb (the plain string `"a""b"` is vb) |
+| `{1, 2, 3}` collections, `[a, ..b]`, `^1`, `1..3` | collections, ranges | not in vb |
+| records, extension methods, `dynamic`, pointers | records, extensions, dynamic, c | not in vb |
+
+**vb does what a host has to have** (what cs has in `lang_cs/text.src`, in the forms of vb), and it adds them as alternatives to the public rules of `common.src`, making the nodes that the
+contract of that file names (a `type`, a `method`, a `param`, a `decorate` ...), so the analysis, the lowering and the code generation are the ones that exist:
+
+- **The lexer**: the end of a line as a token (`line_end`), `_` continues a line, `'` and `Rem` comments, strings with `""`, numbers (`&H`, `&O`), the words without the case.
+- **The declarations** (`$declaration`, `$namespace_item`, `$member`, `$modifiers`, `$parameter`, `$generic_parameters`): `Imports`, `Namespace`, `Module` (a static class), `Class`, `Structure`, `Interface`, `Enum`,
+  `Sub`, `Function`, `Sub New`, `Property` (`Get`/`Set`), fields, `Const`, `Inherits`/`Implements`, `(Of T)`, the modifiers (`Public`, `Private`, `Shared` = static, `Overrides` ...).
+- **The statements** (`$statement`): `Dim`, assignment (`=`, `+=`), `If`/`ElseIf`/`Else`, `While`, `Do`/`Loop`, `For`/`Next`, `For Each`, `Select Case`, `Try`/`Catch`/`Finally`, `Throw`, `Return`, `Exit`, `Continue`,
+  `Using`, `SyncLock`, the call.
+- **The expressions**: constants, names, `.`, calls, indexes `a(i)`, `New`, the operators (`+ - * / \ Mod ^ &`, `= <>`, `And Or Xor Not AndAlso OrElse`, `Is IsNot`), `If(a, b, c)`, `CType`/`DirectCast`/`TryCast`,
+  `TypeOf x Is T`, `GetType`, `AddressOf`, lambdas (`Function(x) x + 1`), `Me`, `MyBase`, `Nothing`.
+- **The names without the case** (the core looks the exact name up first, then the only one without the case).
+
+Left out until a program needs it: `With`, `Event`/`RaiseEvent`/`Handles`, `Option` statements, `On Error`, `ReDim`, `Select Case` with `To`/`Is`, XML literals, `Iterator`, `Operator`, `Custom Event`.
+
+## 3.1 Milestones (each one has a test that runs, in `test/unittest/vb/`)
+
+| # | what | test |
+|---|---|---|
+| M0 | `new_lexicon_token_reader` in `compile` (the move from `lang_apl`), nothing else changes | `-k "dialect or lexicon"` as it is |
+| M1 | the module `lang_vb`: package, service, the lexicon, `.vb` in `file_t::load`, `is_main_language`, the environment, `line_end` | `Module M` ... `End Module` that `april check` accepts; a bad token is told with its line |
+| M2 | **the vertical slice**: `Module`, `Sub Main`, `Console.WriteLine("hi")`, `Imports System`: grammar, builders, the entry point, all the way to the run. It proves that the nodes of the contract are enough, and it fixes the shape of a builder of vb | `hello.vb` runs |
+| M3 | the declarations: `Class`, `Structure`, `Interface`, `Enum`, `Function`, `Property`, fields, `Const`, the modifiers, `Inherits`/`Implements`, `(Of T)` | a class with fields, a property, a method, called from `Main` |
+| M4 | the statements and the operators: `Dim`, `If`, `While`, `Do`, `For`, `For Each`, `Select Case` (a list of values), `Try`, `Return`, `Exit` | programs that compute: a loop that sums, a recursive function, an exception that is caught |
+| M5 | the rest of the expressions: `New`, casts, `TypeOf`, `GetType`, `If(a,b,c)`, `AddressOf`, lambdas, `Me`/`MyBase` | the same programs written with objects and delegates |
+| M6 | the names without the case in the core (exact first, then the only one, two of them is an error) | `console.writeline`, `DIM X`, `x` and `X` as one variable; an error for two members that differ only by case |
+| M7 | the small languages in a vb file: `Imports Language x`, the environment (`case: insensitive`, `block: end`), the `%if block == end` text of their literals, the words `From`/`In`/`Where` | lq, lm, records, async, patterns each in a `.vb` file |
+
+The order is by risk: M2 is a thin line through everything (lexer, grammar, builder, entry point), so that a wrong idea is found with 30 lines of code and not with 3000. M3 to M5 widen it, one family of
+constructs at a time, each with its programs. M6 and M7 are what only vb has (the case) and what joins it to the other languages.
+
+Open: the form of the statement that turns a small language on in a vb file (cs: `using language lq;`). The proposal is `Imports Language lq`; the project file (`<language>`) works in both without a new form.
+
+## 4. Risks
+
+- The expressions are the biggest part (a grammar and the builders of the nodes of the expressions): M4 and M5 are most of the work, and each construct is a loop of grammar,
+  builder, and the errors that the analyzer tells for it.
+- The lexer that has the end of a line as a token interacts with the readers of the other languages of a file (the small languages read where vb has a line end): the first design
+  of M1 is vb alone, and the small languages are M7.
+- `.vb` in the project files, the entry point (`Sub Main` has no `[EntryPoint]`), `Module` as a static class, `Imports` as `using`: each is small, and each is a place where cs has code that
+  vb has to repeat or share.
+
+## 5. The words belong to the language that names them (design)
+
+**Rule.** A word (a keyword) is owned by the language whose patterns name it. The common vocabulary has no words: it has the punctuation and the operators (`( ) [ ] , . = + ...`),
+the name, the constants, the end of a statement and the end of the code. `from`, `in`, `where` of a query are words of lq; `for`, `foreach`, `in` of a parallel loop are words of lm;
+`class`, `struct` of a record are words of records; `switch`, `when`, `and`, `or`, `not` of a pattern are words of patterns; `sizeof`, `stackalloc` are words of c. A host (cs, vb) has its
+own words too, and they are never the tokens that a small language names.
+
+**How a word is read.** The reader of the host reads the code as it wants (cs: `in` is a keyword; vb: `In` is a keyword; both: a name where it is not). Over it, the words of the small
+languages of the file are matched by their text: a token whose text is a word (a name, or a keyword of the host; not a constant, not a string) and is a word of a language gets one more
+value, the one of the word of that language (the contextual keywords, `contextual_keywords_t`: today only a *name* gets it, and the values are the keyword, the name and the end of the
+list; the change is that a keyword of the host is a token that gets it too). The analyzer gets all the values as keys: the patterns of the host take the value of the host, the patterns
+of the language take its own, and the syntax drops what does not fit (as `select` does today). The case of the match is the parameter `case` of that language, whatever the host reader
+did with the letters.
+
+**What changes in a language.** Its words are tokens of its own (`lq_token_t::k_from`, `k_in`, `k_where` next to `k_select`), its `text.src` does not change (a name that the language has as
+a token is its own before it is looked up in the host: `get_node_value`), and its service has them in the table of the words. Nothing in the host changes, and the language does not
+know what host it is in.
+
+**Where it is today** (the words of cs that the patterns of the small languages name, found by reading `text.src`):
+
+| language | words of the host that it names | to make its own |
+|---|---|---|
+| lq | `from` `in` `where` | `k_from` `k_in` `k_where` (done 2026-12-16) |
+| lm | `for` `foreach` `in` | `k_for` `k_foreach` `k_in` |
+| records | `class` `struct` | `k_class` `k_struct` |
+| patterns | `switch` `when` `and` `or` `not` | the same |
+| async | `async` | `k_async` |
+| c | `sizeof` `stackalloc` | the same |
+
+**Done so far (2026-12-16).** The enumerator of the contextual words (`token_reader.cpp`, `__keyword_enumerator_t`) gives the word of a language to a keyword of the host too: the token has the
+value of the word first, then the ones that the host gave (a keyword, or a keyword and a name). lq owns `from`, `in`, `where`. The languages that are left are in `PENDING` of
+`tools/check_language_words.py` (empty since 2026-12-16: lq, lm, records, patterns, async, c own all their words; `sizeof`, `stackalloc` of c are reserved words, `not` of patterns is reserved after `is`, `and`, `or`, `not`:
+`contextual_keywords_t::add(.., reserved)`, `add_after`, and the candidate flag `replaces` of the probe drops the name reading), and the test
+`test_language_words.py` runs the check.
+
+**A guard.** A check of the `text.src` of the languages that are not hosts (`tools/check_language_words.py`): it fails when a pattern names a word of the vocabulary of cs that is not a token
+of the language. It is the test that the rule is kept, and it does not run the compiler.
+
+**What stays shared, and what does not exist in a host.** The punctuation is common (`(` is `(` in cs and in vb). A host may lack a token that a small language names: vb has no `{ }` and no `;`; the
+small language says its forms with the parameter `block` (the `%if block == end` text of `docs/lang-params.md`), and the end of a statement of vb is a token of the common vocabulary
+(`line_end`) that the patterns of the small languages can name.

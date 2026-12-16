@@ -22,6 +22,18 @@ namespace X_ROOT_NS::modules::lang_patterns {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // The words of the language: names in the code of cs, keywords where the language is read. The codes are numbered by the language alone (1, 2,
+    // ...): the value of a token is its code in the range of the language (lang_token_range_t). switch and when are words of cs too (its statements have
+    // them): the language names them, so they are its own (docs/lang-vb.md).
+    X_ENUM_(patterns_token_t, sizeof(int16_t))
+
+        k_switch,   k_when,     k_and,      k_or,       k_not,
+
+    X_ENUM_END
+
+    // Returns the token of the name, or patterns_token_t::__unknown__ when the name is not one of the language.
+    patterns_token_t find_patterns_token(const string_t & name);
+
     // The branches of the grammar of the language. The codes are numbered by the language alone (1, 2, ...): the value of a branch is its
     // code in the range of the language (lang_branch_range_t).
     X_ENUM_(patterns_branch_t, sizeof(int16_t))

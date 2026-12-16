@@ -9,15 +9,46 @@ namespace X_ROOT_NS::modules::lang_patterns {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // The token reader of the language: the common reader, and the names (and the keywords of cs) that are its words are marked (the contextual keywords:
+    // the token has the word and what it was as its values, the analyzer takes the one that fits). Its probe (a file that has the language) gives the words.
+    class patterns_token_reader_t : public common_token_reader_t
+    {
+        typedef common_token_reader_t __super_t;
+
+    public:
+        // The keywords must live as long as the reader.
+        patterns_token_reader_t(token_reader_context_t & context, const contextual_keywords_t & keywords)
+            : __super_t(context, nullptr), __keywords(keywords)
+        { }
+
+        virtual token_enumerator_t * read(const char_t * code, size_t length, const code_file_t * file) override
+        {
+            return new_contextual_keyword_enumerator(__context, __super_t::read(code, length, file), __keywords);
+        }
+
+        virtual token_probe_t * probe(const char_t * code, size_t length, const code_file_t * file) override
+        {
+            return new_contextual_keyword_probe(__context, __keywords, code, length, file);
+        }
+
+    private:
+        const contextual_keywords_t &   __keywords;
+    };
+
     // The services of the language: the services of cs, with the patterns, the values of the nodes and the building of the
-    // ast nodes of the patterns. It has no token of its own (not, and, or are the tokens of the C family that the
-    // lexer gives, see cfamily_token_reader.cpp).
+    // ast nodes of the patterns, and its words (switch, when, and, or, not).
     class patterns_lang_service_t : public lang_service_extension_t
     {
         typedef lang_service_extension_t __super_t;
 
     public:
         patterns_lang_service_t(lang_service_base_t * base_service, lang_id_t lang_id);
+
+        // lang_token_read_service_t
+        virtual token_reader_t * create_token_reader(token_reader_context_t & context) override;
+
+        // It reads the words of the language in a file that has it (the probe of patterns_token_reader_t).
+        virtual bool has_own_lexer() override { return true; }
 
         // The service of the language over the services of the languages before it in a file, and its patterns as a segment of the patterns of the file.
         virtual lang_service_base_t * create_merged_service(global_context_t & context, lang_service_base_t * base, lang_id_t lang_id) override;
@@ -28,6 +59,10 @@ namespace X_ROOT_NS::modules::lang_patterns {
         virtual bool merge_block_analyze_pattern(global_context_t & context, string_t & pattern) override;
 
         // lang_token_property_service_t
+        virtual const token_property_t * get_token_property(token_value_t value) override;
+
+        virtual const string_t get_token_string(token_value_t value) override;
+
         virtual const string_t get_branch_string(analyze_node_value_t value) override;
 
         // lang_statement_analyze_service_t
@@ -41,7 +76,9 @@ namespace X_ROOT_NS::modules::lang_patterns {
         X_TO_STRING_IMPL(_T("patterns_lang_service_t"))
 
     private:
+        lang_token_range_t          __range;            // The range of the values of the tokens of the language.
         lang_branch_range_t         __branches;         // The range of the values of the branches of the language.
+        contextual_keywords_t       __keywords;         // Its words.
         bool                        __merged = false;   // Made over the services of other languages, in a file.
     };
 

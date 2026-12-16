@@ -28,6 +28,9 @@ namespace X_ROOT_NS::modules::lang_records {
 
         k_record,
 
+        // The words that the host has too (class, struct of cs): the language names them, so they are its own (docs/lang-vb.md).
+        k_class,    k_struct,
+
     X_ENUM_END
 
     // Returns the token of the name, or records_token_t::__unknown__ when the name is not one of the language.

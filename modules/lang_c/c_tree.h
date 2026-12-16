@@ -21,9 +21,28 @@ namespace X_ROOT_NS::modules::lang_c {
     // added (not its root).
     void merge_c_analyze_pattern(string_t & pattern, bool block = false);
 
-    // The token -> of c: p->x is p.Value.x. Its code is 1: the value of the token is its code in the range of the language
-    // (lang_token_range_t), it is not one of the tokens of cs.
-    const int c_ptr_member_token_code = 1;
+    ////////// ////////// ////////// ////////// //////////
+
+    // The tokens of c. The codes are numbered by c alone (1, 2, ...): the value of a token is its code in the range of the language
+    // (lang_token_range_t), it is not one of the tokens of cs. The words are the contextual keywords of c: names in the code of cs, keywords where
+    // c is read (docs/lang-vb.md).
+    X_ENUM_(c_token_t, sizeof(int16_t))
+
+        // The token -> : p->x is p.Value.x. It is not a word.
+        k_ptr_member,
+
+        k_sizeof,   k_stackalloc,
+
+        // The types of the width of the machine: System.NInt, System.NUInt.
+        k_nint,     k_nuint,
+
+    X_ENUM_END
+
+    // The code of the token -> .
+    const int c_ptr_member_token_code = (int)c_token_t::k_ptr_member;
+
+    // Returns the token of c of the name, or c_token_t::__unknown__ when the name is not one of c.
+    c_token_t find_c_token(const string_t & name);
 
     ////////// ////////// ////////// ////////// //////////
 

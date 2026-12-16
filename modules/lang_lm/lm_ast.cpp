@@ -214,15 +214,12 @@ namespace X_ROOT_NS::modules::lang_lm {
 
                 token_value_t value = stage->keyword->value;
 
-                // foreach is a keyword of cs.
-                if (value == (token_value_t)__cs_token_t::k_foreach)
-                    return call(single, query, _T("ForEach"), { __argument(stage, 0) }, position);
-
                 if (!__range.contains(value))
                     __fail(_T("unexpected stage of a query"));
 
                 switch ((lm_token_t)__range.code(value))
                 {
+                    case lm_token_t::k_foreach:   return call(single, query, _T("ForEach"), { __argument(stage, 0) }, position);
                     case lm_token_t::k_map:       return call(single, query, _T("Map"),      { __argument(stage, 0) }, position);
                     case lm_token_t::k_filter:    return call(single, query, _T("Filter"),   { __argument(stage, 0) }, position);
                     case lm_token_t::k_flat:      return call(single, query, _T("Flat"),     { __argument(stage, 0) }, position);

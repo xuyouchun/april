@@ -19,7 +19,8 @@ namespace X_ROOT_NS::modules::lang_records {
     // Adds the words of the language.
     void records_lang_service_t::__add_keywords(contextual_keywords_t & keywords)
     {
-        keywords.add(_title(records_token_t::k_record), __range.value(records_token_t::k_record));
+        for (int code = (int)records_token_t::k_record; code < (int)records_token_t::__end__; code++)
+            keywords.add(_title((records_token_t)code), __range.value(code));
     }
 
     // The reader of the language as a member: with the case that the parameters say its words are read (a file has its own keywords for it).

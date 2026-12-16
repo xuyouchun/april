@@ -628,24 +628,6 @@ namespace X_ROOT_NS::modules::compile {
         __left_given = true;
 
         // The things that the token before says (see next()).
-        // The token before can have more values (`and` that a language of the file also reads as a word): one of them is enough.
-        auto is_word = [&](token_value_t value) {
-            return value == __Wt(k_is) || value == __Wt(k_and) || value == __Wt(k_or) || value == __Wt(k_not);
-        };
-
-        __word_pending = false;
-        if (left != nullptr)
-        {
-            __word_pending = is_word(left->value);
-
-            const token_data_t * data = left->data;
-            if (!__word_pending && data != nullptr && data->possible_values != nullptr)
-            {
-                for (const token_value_t * v = data->possible_values; *v != unknown_token_value && !__word_pending; v++)
-                    __word_pending = is_word(*v);
-            }
-        }
-
         __square_pending = left != nullptr && left->value == __Wt(left_square);
     }
 
@@ -831,10 +813,6 @@ namespace X_ROOT_NS::modules::compile {
         if (!__skip_whitespace())
             return nullptr;
 
-        // The token after is, and, or, not: not is a keyword there (x is not null, x is int and not long), and not a name.
-        bool __after_word = __word_pending;
-        __word_pending = false;
-
         // The token after [.
         bool __after_square = __square_pending;
         __square_pending = false;
@@ -856,13 +834,7 @@ namespace X_ROOT_NS::modules::compile {
             case _T('a'):
                 __Eqk(abstract);
                 __Eqk(as);
-                __Eqks(await, __Wt(k_await), __Wt(name));
                 __Eqks(add, __Wt(k_add), __Wt(name));
-                __Eqks(async, __Wt(k_async), __Wt(name));
-                if (__equals_keyword(__p, _S(and)))
-                    __word_pending = true;
-
-                __Eqks(and, __Wt(k_and), __Wt(name));
 
                 // assembly is a keyword in [assembly: Attribute]: after [, and before :.
                 if (__after_square && __equals_keyword(__p, _S(assembly)))
@@ -941,7 +913,6 @@ namespace X_ROOT_NS::modules::compile {
                 if (__equals_keyword(__p, _S(is)))
                 {
                     __p += 1;
-                    __word_pending = true;
                     return __new_token(__Wt(k_is), p0, 2, nullptr);
                 }
 
@@ -956,22 +927,6 @@ namespace X_ROOT_NS::modules::compile {
             case _T('n'):
                 __Eqk(namespace);
                 __Eqk(new);
-                __Eqks(nuint, __Wt(k_nuint), __Wt(name));
-                __Eqks(nint, __Wt(k_nint), __Wt(name));
-
-                // not is a keyword after is, and, or, not (x is not null, x is int and not long): not a name, a type that is declared
-                // (x is not Int32 is not the declaration of Int32 of the type not). Elsewhere it is a keyword or a name, as and, or.
-                if (__equals_keyword(__p, _S(not)))
-                    __word_pending = true;
-
-                if (__after_word)
-                {
-                    __Eqk(not);
-                }
-                else
-                {
-                    __Eqks(not, __Wt(k_not), __Wt(name));
-                }
 
                 __Eqk(null);
                 break;
@@ -981,10 +936,6 @@ namespace X_ROOT_NS::modules::compile {
                 __Eqk(operator);
                 __Eqk(out);
                 __Eqk(override);
-                if (__equals_keyword(__p, _S(or)))
-                    __word_pending = true;
-
-                __Eqks(or, __Wt(k_or), __Wt(name));
                 break;
 
             case _T('p'):
@@ -1026,8 +977,6 @@ namespace X_ROOT_NS::modules::compile {
                 __Eqk(sealed);
                 __Eqks(scoped, __Wt(k_scoped), __Wt(name));
                 __Eqk(short);
-                __Eqk(sizeof);
-                __Eqk(stackalloc);
                 __Eqk(static);
                 __Eqk(string);
                 __Eqk(struct);

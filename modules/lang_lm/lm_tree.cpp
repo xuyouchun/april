@@ -49,6 +49,7 @@ namespace X_ROOT_NS::modules::lang_lm {
         __K(by)         __K(group)
         __K(distinct)   __K(scan)     __K(sum)      __K(count)      __K(min)        __K(max)      __K(avg)
         __K(any)        __K(all)      __K(reduce)   __K(collect)
+        __K(for)        __K(foreach)  __K(in)
 
     X_ENUM_INFO_END
 

@@ -30,7 +30,21 @@ namespace X_ROOT_NS::modules::lang_async {
         return (async_branch_t)X_ET(async_branch_t, name);
     }
 
+    // Returns the token of the name, or async_token_t::__unknown__ when the name is not one of the language.
+    async_token_t find_async_token(const string_t & name)
+    {
+        return (async_token_t)X_ET(async_token_t, name);
+    }
+
     ////////// ////////// ////////// ////////// //////////
+
+    // Async token.
+    X_ENUM_INFO(async_token_t)
+
+        X_C(k_await,    _T("await"))
+        X_C(k_async,    _T("async"))
+
+    X_ENUM_INFO_END
 
     // Async branch.
     X_ENUM_INFO(async_branch_t)

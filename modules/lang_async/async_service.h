@@ -9,6 +9,32 @@ namespace X_ROOT_NS::modules::lang_async {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // The token reader of the language: the common reader, and the names that are its keywords are marked (the contextual keywords: the token has the
+    // keyword and the name as its values, the analyzer takes the one that fits). Its probe (a file that has the language) gives the keywords.
+    class async_token_reader_t : public common_token_reader_t
+    {
+        typedef common_token_reader_t __super_t;
+
+    public:
+        // The keywords must live as long as the reader.
+        async_token_reader_t(token_reader_context_t & context, const contextual_keywords_t & keywords)
+            : __super_t(context, nullptr), __keywords(keywords)
+        { }
+
+        virtual token_enumerator_t * read(const char_t * code, size_t length, const code_file_t * file) override
+        {
+            return new_contextual_keyword_enumerator(__context, __super_t::read(code, length, file), __keywords);
+        }
+
+        virtual token_probe_t * probe(const char_t * code, size_t length, const code_file_t * file) override
+        {
+            return new_contextual_keyword_probe(__context, __keywords, code, length, file);
+        }
+
+    private:
+        const contextual_keywords_t &   __keywords;
+    };
+
     // The services of the language: the services of cs, with the patterns of the language, the values of the nodes and the building of the
     // ast nodes of its forms.
     class async_lang_service_t : public lang_service_extension_t
@@ -17,6 +43,12 @@ namespace X_ROOT_NS::modules::lang_async {
 
     public:
         async_lang_service_t(lang_service_base_t * base_service, lang_id_t lang_id);
+
+        // lang_token_read_service_t
+        virtual token_reader_t * create_token_reader(token_reader_context_t & context) override;
+
+        // It reads the keywords of the language in a file that has it (the probe of async_token_reader_t).
+        virtual bool has_own_lexer() override { return true; }
 
         // The service of the language over the services of the languages before it in a file, and its rules as a segment of the rules of the file.
         virtual lang_service_base_t * create_merged_service(global_context_t & context, lang_service_base_t * base, lang_id_t lang_id) override;
@@ -27,6 +59,10 @@ namespace X_ROOT_NS::modules::lang_async {
         virtual bool merge_block_analyze_pattern(global_context_t & context, string_t & pattern) override;
 
         // lang_token_property_service_t
+        virtual const token_property_t * get_token_property(token_value_t value) override;
+
+        virtual const string_t get_token_string(token_value_t value) override;
+
         virtual const string_t get_branch_string(analyze_node_value_t value) override;
 
         // lang_statement_analyze_service_t
@@ -40,7 +76,9 @@ namespace X_ROOT_NS::modules::lang_async {
         X_TO_STRING_IMPL(_T("async_lang_service_t"))
 
     private:
+        lang_token_range_t          __range;            // The range of the values of the tokens of the language.
         lang_branch_range_t         __branches;         // The range of the values of the branches of the language.
+        contextual_keywords_t       __keywords;         // Its words.
         bool                        __merged = false;   // Made over the services of other languages, in a file.
     };
 

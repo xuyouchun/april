@@ -31,6 +31,9 @@ namespace X_ROOT_NS::modules::lang_lq {
         k_select,   k_orderby,  k_group,    k_by,       k_let,      k_join,
         k_on,       k_equals,   k_into,     k_ascending, k_descending,
 
+        // The words that the host has too (from, in, where of cs): the language names them, so they are its own (docs/lang-vb.md).
+        k_from,     k_in,       k_where,
+
     X_ENUM_END
 
     // Returns the token of lq of the name, or lq_token_t::__unknown__ when the name is not one of lq.

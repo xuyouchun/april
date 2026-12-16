@@ -46,6 +46,7 @@ namespace X_ROOT_NS::modules::lang_lq {
 
         __K(select)     __K(orderby)  __K(group)    __K(by)     __K(let)    __K(join)
         __K(on)         __K(equals)   __K(into)     __K(ascending)  __K(descending)
+        __K(from)       __K(in)       __K(where)
 
     X_ENUM_INFO_END
 

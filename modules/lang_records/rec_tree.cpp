@@ -42,6 +42,8 @@ namespace X_ROOT_NS::modules::lang_records {
     X_ENUM_INFO(records_token_t)
 
         X_C(k_record,   _T("record"))
+        X_C(k_class,    _T("class"))
+        X_C(k_struct,   _T("struct"))
 
     X_ENUM_INFO_END
 

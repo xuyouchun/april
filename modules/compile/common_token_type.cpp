@@ -12,7 +12,7 @@ namespace X_ROOT_NS::modules::compile {
         __C(empty, _T("empty"))
 
         // keywords: a...
-        __K(abstract)    __K(as)       __K(add)      __K(assembly) __K(await) __K(async)  __K(and)
+        __K(abstract)    __K(as)       __K(add)      __K(assembly)
 
         // keywords: b...
         __K(base)        __K(bool)     __K(break)     __K(byte)
@@ -42,8 +42,7 @@ namespace X_ROOT_NS::modules::compile {
         __K(lock)        __K(long)
         
         // keywords: n...
-        __K(namespace)   __K(new)     __K(not)    __K(null)
-        __K(nint)        __K(nuint)
+        __K(namespace)   __K(new)     __K(null)
         
         // keywords: o...
         __K(object)      __K(operator) __K(out)     __K(override)
@@ -55,7 +54,7 @@ namespace X_ROOT_NS::modules::compile {
         __K(readonly)    __K(ref)     __K(return)   __K(remove)   __K(raise)
         
         // keywords: s...
-        __K(sbyte)       __K(sealed)  __K(short)   __K(sizeof)  __K(stackalloc)
+        __K(sbyte)       __K(sealed)  __K(short)
         __K(static)      __K(string)  __K(struct)  __K(switch)  __K(set)
         
         // keywords: t...
@@ -68,9 +67,6 @@ namespace X_ROOT_NS::modules::compile {
         // keywords: v...
         __K(virtual)     __K(void)    __K(volatile) __K(var)
         
-        // keywords: o...
-        __K(or)
-
         // keywords: w...
         __K(while)      __K(where)      __K(when)       __K(required)   __K(with)       __K(scoped)
 

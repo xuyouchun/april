@@ -832,6 +832,18 @@ namespace X_ROOT_NS::modules::lang_patterns {
             }
 
             // Whether the item at the position is the token.
+            // Whether the token at the position is the word of the language (switch, when, and, or, not): its value is not one of cs, it is known by its
+            // characters.
+            bool __is_word(const char_t * word) const
+            {
+                if (__pos >= __items.size() || __items[__pos].token == nullptr)
+                    return false;
+
+                const token_t * token = __items[__pos].token;
+                return token->value != (token_value_t)__cs_token_t::name
+                    && string_t(token->code_unit.s, token->code_unit.length) == word;
+            }
+
             bool __is(__cs_token_t value) const
             {
                 return __pos < __items.size() && __items[__pos].token != nullptr
@@ -896,7 +908,7 @@ namespace X_ROOT_NS::modules::lang_patterns {
             __pat_t * __parse_or()
             {
                 __pat_t * left = __parse_and();
-                while (__is(__cs_token_t::k_or))
+                while (__is_word(_T("or")))
                 {
                     __pos++;
                     left = __exp->make(__pat_t::or_, nullptr, left, __parse_and());
@@ -909,7 +921,7 @@ namespace X_ROOT_NS::modules::lang_patterns {
             __pat_t * __parse_and()
             {
                 __pat_t * left = __parse_not();
-                while (__is(__cs_token_t::k_and))
+                while (__is_word(_T("and")))
                 {
                     __pos++;
                     left = __exp->make(__pat_t::and_, nullptr, left, __parse_not());
@@ -921,7 +933,7 @@ namespace X_ROOT_NS::modules::lang_patterns {
             // not p
             __pat_t * __parse_not()
             {
-                if (__is(__cs_token_t::k_not))
+                if (__is_word(_T("not")))
                 {
                     __pos++;
                     return __exp->make(__pat_t::not_, nullptr, __parse_not());
@@ -1290,7 +1302,7 @@ namespace X_ROOT_NS::modules::lang_patterns {
 
                 while (!reader.at_end())
                 {
-                    if (reader.__is(__cs_token_t::k_switch))
+                    if (reader.__is_word(_T("switch")))
                     {
                         switch_token = reader.__take_token();
                         break;
@@ -1346,7 +1358,7 @@ namespace X_ROOT_NS::modules::lang_patterns {
                     arm.pattern = exp;
                     arm.root = reader.read();
 
-                    if (reader.__is(__cs_token_t::k_when))
+                    if (reader.__is_word(_T("when")))
                     {
                         reader.__take_token();
                         if (reader.at_end() || __items[reader.__pos].node == nullptr)

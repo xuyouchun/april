@@ -215,8 +215,16 @@ namespace X_ROOT_NS::modules::compile {
         // The words are matched without the case of their letters (a language that is not sensitive to it: `words nocase`).
         void set_ignore_case(bool value) { __ignore_case = value; }
 
-        // Adds a keyword: its word, and the value of its token.
-        void add(const char_t * text, token_value_t value);
+        // Adds a keyword: its word, and the value of its token. A reserved word is not a name where the language is read (`sizeof(x)` is the
+        // operator of c, not a call of a method sizeof of cs); the others are names too.
+        void add(const char_t * text, token_value_t value, bool reserved = false);
+
+        // Adds a keyword that is reserved only after some words (`not` after `is`, `and`, `or`, `not`: `x is not Int32` is a negation, not a variable of the type
+        // not); elsewhere it is a name too.
+        void add_after(const char_t * text, token_value_t value, std::vector<const char_t *> words);
+
+        // As find(), for a word that follows the word `before` (null when it is the first of the code).
+        const token_value_t * find(const char_t * s, size_t length, const char_t * before, size_t before_length) const;
 
         // Returns the values that the token of a word can have (the keyword, the name, and the end of the list), or null when
         // the word is not a keyword.
@@ -227,7 +235,9 @@ namespace X_ROOT_NS::modules::compile {
         {
             const char_t *  text;
             size_t          length;
-            token_value_t   values[3];
+            token_value_t   values[3];      // The keyword, the name (not for a reserved word), and the end of the list.
+            token_value_t   reserved[2];    // The keyword alone: its values after the words of `after`.
+            std::vector<const char_t *> after;
         };
 
         token_value_t           __name_value;

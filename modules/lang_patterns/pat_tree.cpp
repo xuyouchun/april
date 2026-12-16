@@ -34,6 +34,23 @@ namespace X_ROOT_NS::modules::lang_patterns {
     ////////// ////////// ////////// ////////// //////////
 
     // Patterns branch.
+    // Returns the token of the name, or patterns_token_t::__unknown__ when the name is not one of the language.
+    patterns_token_t find_patterns_token(const string_t & name)
+    {
+        return (patterns_token_t)X_ET(patterns_token_t, name);
+    }
+
+    // Patterns token.
+    X_ENUM_INFO(patterns_token_t)
+
+        X_C(k_switch,   _T("switch"))
+        X_C(k_when,     _T("when"))
+        X_C(k_and,      _T("and"))
+        X_C(k_or,       _T("or"))
+        X_C(k_not,      _T("not"))
+
+    X_ENUM_INFO_END
+
     X_ENUM_INFO(patterns_branch_t)
 
         X_C(pat_top,    _T("pat_top"),  _T("pattern"))

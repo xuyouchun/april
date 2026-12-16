@@ -31,6 +31,25 @@ namespace X_ROOT_NS::modules::lang_c {
         return (c_branch_t)X_ET(c_branch_t, name);
     }
 
+    // Returns the token of c of the name, or c_token_t::__unknown__ when the name is not one of c.
+    c_token_t find_c_token(const string_t & name)
+    {
+        return (c_token_t)X_ET(c_token_t, name);
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+
+    // C token: the words are the titles.
+    X_ENUM_INFO(c_token_t)
+
+        X_C(k_ptr_member,   _T("->"))
+        X_C(k_sizeof,       _T("sizeof"))
+        X_C(k_stackalloc,   _T("stackalloc"))
+        X_C(k_nint,         _T("nint"))
+        X_C(k_nuint,        _T("nuint"))
+
+    X_ENUM_INFO_END
+
     ////////// ////////// ////////// ////////// //////////
 
     // C branch.

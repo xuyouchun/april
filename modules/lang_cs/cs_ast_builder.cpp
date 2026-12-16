@@ -32,6 +32,14 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     #define __TokenValue(_name)     ((element_value_t)common_token_value_t::_name)
 
+    // Whether the token is a word of a language that is not cs (await, async: the words of the language async, docs/lang-vb.md): its value is not
+    // one of cs, it is known by its characters.
+    static bool __is_language_word(token_t * token, const char_t * word)
+    {
+        return token->value != (token_value_t)common_token_value_t::name
+            && string_t(token->code_unit.s, token->code_unit.length) == word;
+    }
+
     #define __NewFakeAst(_type_t, _value)                                               \
         this->__new_fake_ast<_type_t, (ast_value_t)__AstValue(_value)>()
 
@@ -2042,6 +2050,12 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     __ApplyToken(lambda, token, args)
     {
+        if (__is_language_word(token, _T("async")))
+        {
+            __async = true;
+            return;
+        }
+
         switch (token->value)
         {
             case __TokenValue(name):
@@ -2050,10 +2064,6 @@ namespace X_ROOT_NS::modules::lang_cs {
 
             case __TokenValue(k_throw):
                 __throw = true;
-                break;
-
-            case __TokenValue(k_async):
-                __async = true;
                 break;
 
             // x => ref expression : the lambda returns the address of a variable.
@@ -2550,6 +2560,12 @@ namespace X_ROOT_NS::modules::lang_cs {
         if (__first == nullptr && token->value == __TokenValue(name))
             __first = token;
 
+        if (__is_language_word(token, _T("await")))
+        {
+            __This->is_await = true;
+            return;
+        }
+
         switch (token->value)
         {
             case __TokenValue(name):
@@ -2557,10 +2573,6 @@ namespace X_ROOT_NS::modules::lang_cs {
                     __names.push_back(std::make_pair(this->__to_name(token), token));
                 else
                     __This->set_variable(this->__to_name(token), token);
-                break;
-
-            case __TokenValue(k_await):
-                __This->is_await = true;
                 break;
 
             // foreach (var (a, b) in items): var is not the type of a name, it is the items.
@@ -2646,14 +2658,16 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     __ApplyToken(using_st, token, args)
     {
+        if (__is_language_word(token, _T("await")))
+        {
+            __This->is_await = true;
+            return;
+        }
+
         switch (token->value)
         {
             case __TokenValue(k_lock):
                 __This->set_lock();
-                break;
-
-            case __TokenValue(k_await):
-                __This->is_await = true;
                 break;
 
             case __TokenValue(name):

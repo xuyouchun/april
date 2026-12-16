@@ -128,6 +128,12 @@ namespace X_ROOT_NS::modules::lang_records {
 
             //-------- ---------- ---------- ---------- ----------
 
+            // Whether the token is the word: class and struct are words of this language (their values are in its range), they are known by their characters.
+            static bool __is_word(token_t * token, const char_t * word)
+            {
+                return string_t(token->code_unit.s, token->code_unit.length) == word;
+            }
+
             // Reads the tokens: record, class or struct, the name, and the colon and the bracket of the arguments of the base.
             bool __read_tokens()
             {
@@ -138,17 +144,17 @@ namespace X_ROOT_NS::modules::lang_records {
                 __record_token = __tokens[index];
 
                 // class Name(parameters): the first word is class or struct.
-                if (__record_token->value == (token_value_t)__t::k_class || __record_token->value == (token_value_t)__t::k_struct)
+                if (__is_word(__record_token, _T("class")) || __is_word(__record_token, _T("struct")))
                 {
                     __is_record = false;
-                    __is_struct = __record_token->value == (token_value_t)__t::k_struct;
+                    __is_struct = __is_word(__record_token, _T("struct"));
                     index++;
                 }
                 else
                 {
                     index++;
-                    if (index < __tokens.size() && (__tokens[index]->value == (token_value_t)__t::k_class || __tokens[index]->value == (token_value_t)__t::k_struct))
-                        __is_struct = __tokens[index++]->value == (token_value_t)__t::k_struct;
+                    if (index < __tokens.size() && (__is_word(__tokens[index], _T("class")) || __is_word(__tokens[index], _T("struct"))))
+                        __is_struct = __is_word(__tokens[index++], _T("struct"));
                 }
 
                 if (index >= __tokens.size())

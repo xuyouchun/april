@@ -32,6 +32,9 @@ namespace X_ROOT_NS::modules::lang_lm {
         k_distinct,     k_scan,     k_sum,      k_count,    k_min,      k_max,      k_avg,
         k_any,          k_all,      k_reduce,   k_collect,
 
+        // The words that the host has too (for, foreach, in of cs): the language names them, so they are its own (docs/lang-vb.md).
+        k_for,          k_foreach,  k_in,
+
     X_ENUM_END
 
     // Returns the token of lm of the name, or lm_token_t::__unknown__ when the name is not one of lm.

@@ -124,7 +124,6 @@ namespace X_ROOT_NS::modules::compile {
         bool __form_read = false;
 
         token_t * __next_token = nullptr;
-        bool      __word_pending = false;       // The last token is is, and, or, not (the words of the patterns).
         bool      __square_pending = false;     // The last token is [.
     };
 

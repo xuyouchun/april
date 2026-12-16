@@ -14,7 +14,7 @@ namespace X_ROOT_NS::modules::compile {
         __keyword_begin,
 
         // keywords: a...
-        k_abstract,      k_add,        k_assembly, k_await,    k_async,    k_and,
+        k_abstract,      k_add,        k_assembly,
         
         // keywords: b...
         k_base,         k_bool,     k_break,    k_byte,
@@ -44,8 +44,7 @@ namespace X_ROOT_NS::modules::compile {
         k_lock,         k_long,
         
         // keywords: n...
-        k_namespace,    k_new,      k_not,      k_null,
-        k_nint,         k_nuint,        // contextual: the types NInt, NUInt of the language c (names otherwise)
+        k_namespace,    k_new,      k_null,
         
         // keywords: o...
         k_object,       k_operator, k_out,      k_override,
@@ -57,7 +56,7 @@ namespace X_ROOT_NS::modules::compile {
         k_readonly,     k_ref,      k_return,   k_remove,   k_raise,
         
         // keywords: s...
-        k_sbyte,        k_sealed,   k_short,    k_sizeof,   k_stackalloc,
+        k_sbyte,        k_sealed,   k_short,
         k_static,       k_string,   k_struct,   k_switch,   k_set,
         
         // keywords: t...
@@ -70,9 +69,6 @@ namespace X_ROOT_NS::modules::compile {
         // keywords: v...
         k_virtual,      k_void,     k_volatile, k_var,
         
-        // keywords: o... (contextual: the operator of the constraints of the generic params, a name otherwise)
-        k_or,
-
         // keywords: w...
         k_while,        k_where,        k_when,     k_required,     k_with,     k_scoped,
 

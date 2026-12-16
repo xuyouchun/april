@@ -8,8 +8,43 @@ namespace X_ROOT_NS::modules::lang_async {
     ////////// ////////// ////////// ////////// //////////
 
     async_lang_service_t::async_lang_service_t(lang_service_base_t * base_service, lang_id_t lang_id)
-        : __super_t(base_service), __branches(lang_id)
-    { }
+        : __super_t(base_service), __range(lang_id), __branches(lang_id)
+        , __keywords((token_value_t)common_token_value_t::name)
+    {
+        for (int code = (int)async_token_t::k_await; code < (int)async_token_t::__end__; code++)
+            __keywords.add(_title((async_token_t)code), __range.value(code));
+    }
+
+    // Returns token reader.
+    token_reader_t * async_lang_service_t::create_token_reader(token_reader_context_t & context)
+    {
+        // In a file the code is read by the readers of the languages before it: the names that are keywords of the language are marked.
+        if (__merged)
+            return context.new_obj<contextual_keyword_reader_t>(context, __super_t::create_token_reader(context), __keywords);
+
+        return context.new_obj<async_token_reader_t>(context, __keywords);
+    }
+
+    // The tokens of the language are keywords: they are not operators, they are seen.
+    static const token_property_t __keyword_property = { false, false, false };
+
+    // Returns token property.
+    const token_property_t * async_lang_service_t::get_token_property(token_value_t value)
+    {
+        if (__range.contains(value))
+            return &__keyword_property;
+
+        return __super_t::get_token_property(value);
+    }
+
+    // Returns string description of a token.
+    const string_t async_lang_service_t::get_token_string(token_value_t value)
+    {
+        if (__range.contains(value))
+            return _title((async_token_t)__range.code(value));
+
+        return __super_t::get_token_string(value);
+    }
 
     // The service of the language over the services of the languages before it in a file.
     lang_service_base_t * async_lang_service_t::create_merged_service(global_context_t & context, lang_service_base_t * base, lang_id_t lang_id)
@@ -66,6 +101,14 @@ namespace X_ROOT_NS::modules::lang_async {
             async_branch_t branch = find_async_branch(own);
             if (branch != async_branch_t::__unknown__)
                 return (analyze_node_value_t)__branches.value(branch);
+        }
+
+        // The keywords.
+        if (mine && node_type == analyze_node_type_t::token)
+        {
+            async_token_t token = find_async_token(own);
+            if (token != async_token_t::__unknown__)
+                return (analyze_node_value_t)__range.value(token);
         }
 
         return __super_t::get_node_value(context, own, node_type);
