@@ -12,9 +12,13 @@ namespace X_ROOT_NS::modules::lang_records {
     const char_t * const records_owner_name = _T("records");
 
     // Adds the patterns of the language to the patterns of a file that has more languages.
-    void merge_records_analyze_pattern(string_t & pattern, bool block)
+    void merge_records_analyze_pattern(string_t & pattern, bool block, const lang_params_t * params)
     {
-        string_t rules = __records_pattern;
+        lang_params_t defaults = { { _T("block"), _T("brace") } };
+
+        string_t rules, error;
+        bool ok = expand_pattern_text(__records_pattern, params == nullptr? defaults : *params, rules, error);
+        _A(ok);
 
         auto root = rules.find(_T("\n$:"));
         _A(root != string_t::npos);
@@ -44,6 +48,7 @@ namespace X_ROOT_NS::modules::lang_records {
         X_C(k_record,   _T("record"))
         X_C(k_class,    _T("class"))
         X_C(k_struct,   _T("struct"))
+        X_C(k_end,      _T("end"))
 
     X_ENUM_INFO_END
 

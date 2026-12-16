@@ -768,7 +768,7 @@ namespace X_ROOT_NS::modules::compile {
                             // read there, before those of cs (they have the priority, as they are first in the file).
                             if (target != root && target->subnodes.size() == 0)
                             {
-                                if (__owner != _T("csharp") && __cs_extended.count(branch_name) > 0)
+                                if (__owner != __main_owner && __cs_extended.count(branch_name) > 0)
                                 {
                                     __deferred[branch_name].push_back(__deferred_t { __p, __owner, __build_context->language_rank() });
                                     __skip_rule_text();
@@ -1319,9 +1319,19 @@ namespace X_ROOT_NS::modules::compile {
     void analyze_tree_builder_t::__scan_cs_extended()
     {
         const string_t text = __pattern;
-        const string_t head = _T("\n%language csharp\n");
+        // The segment of the main language of the file: cs, or vb. The alternatives that the other languages add to a rule that it extends are read at its place
+        // (a rule of vb that refers to a rule on its left, `$type_name ( )`, is a cycle that is not expanded only when the rule is after it).
+        string_t head = _T("\n%language csharp\n");
+        __main_owner = _T("csharp");
 
         auto begin = text.find(head);
+        if (begin == string_t::npos)
+        {
+            head = _T("\n%language vb\n");
+            __main_owner = _T("vb");
+            begin = text.find(head);
+        }
+
         if (begin == string_t::npos)
             return;
 
@@ -6121,9 +6131,9 @@ namespace X_ROOT_NS::modules::compile {
 
         for (const analyze_context_t::language_tie_t & tie : ties)
         {
-            // The grammar of cs is the base of the others: a language that is before it in the file and wins over it (the pointers of c, the words
-            // of lm) is what the author wrote, it is not told.
-            if (tie.dropped > 0 && (size_t)tie.dropped < names.size() && names[(size_t)tie.dropped] == _T("csharp"))
+            // The grammar of the main language (cs, vb) is the base of the others: a language that is before it in the file and wins over it (the pointers of c, the
+            // words of lm, `dynamic`) is what the author wrote, it is not told.
+            if (tie.dropped > 0 && (size_t)tie.dropped < names.size() && (names[(size_t)tie.dropped] == _T("csharp") || names[(size_t)tie.dropped] == _T("vb")))
                 continue;
 
             if (!__told_language_ties.insert(std::make_tuple((size_t)tie.begin_tag->index, tie.taken, tie.dropped)).second)

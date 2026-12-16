@@ -48,6 +48,7 @@ namespace X_ROOT_NS::modules::lang_patterns {
         X_C(k_and,      _T("and"))
         X_C(k_or,       _T("or"))
         X_C(k_not,      _T("not"))
+        X_C(k_arrow,    _T("pat_arrow"))
 
     X_ENUM_INFO_END
 

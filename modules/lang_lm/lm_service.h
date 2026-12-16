@@ -16,23 +16,20 @@ namespace X_ROOT_NS::modules::lang_lm {
         typedef common_token_reader_t __super_t;
 
     public:
-        // The keywords must live as long as the reader.
-        lm_token_reader_t(token_reader_context_t & context, const contextual_keywords_t & keywords)
-            : __super_t(context, nullptr), __keywords(keywords)
+        // The keywords must live as long as the reader. `bar` and `dots` are the values of the symbols of lm.
+        lm_token_reader_t(token_reader_context_t & context, const contextual_keywords_t & keywords, token_value_t bar, token_value_t dots)
+            : __super_t(context, nullptr), __keywords(keywords), __bar(bar), __dots(dots)
         { }
 
-        virtual token_enumerator_t * read(const char_t * code, size_t length, const code_file_t * file) override
-        {
-            return new_contextual_keyword_enumerator(__context, __super_t::read(code, length, file), __keywords);
-        }
+        virtual token_enumerator_t * read(const char_t * code, size_t length, const code_file_t * file) override;
 
-        virtual token_probe_t * probe(const char_t * code, size_t length, const code_file_t * file) override
-        {
-            return new_contextual_keyword_probe(__context, __keywords, code, length, file);
-        }
+        // The words of lm, and its symbols (the bar of a query, the dots of a range): lm reads them itself, the host does not have to.
+        virtual token_probe_t * probe(const char_t * code, size_t length, const code_file_t * file) override;
 
     private:
         const contextual_keywords_t &   __keywords;
+        token_value_t                   __bar;
+        token_value_t                   __dots;
     };
 
     // The services of lm: the services of cs, but the patterns, the values of the nodes and the
@@ -51,7 +48,14 @@ namespace X_ROOT_NS::modules::lang_lm {
         virtual bool has_own_lexer() override { return true; }
 
         // The parameter `case`: the case of its words (docs/lang-params.md).
-        virtual void declare_params(std::vector<lang_param_decl_t> & decls) override { declare_case_param(decls); }
+        virtual void declare_params(std::vector<lang_param_decl_t> & decls) override
+        {
+            declare_case_param(decls);
+            decls.push_back(lang_param_decl_t { _T("block"), { _T("brace"), _T("end") }, _T("brace") });
+        }
+
+        // The bodies depend on `block`: the text of the patterns is made with the parameters.
+        virtual void merge_analyze_pattern_with_params(global_context_t & context, string_t & pattern, const lang_params_t & params) override;
         virtual void apply_params(const lang_params_t & params) override { __keywords.set_ignore_case(params_ignore_case(params)); }
         virtual token_reader_t * create_member_token_reader(token_reader_context_t & context, const lang_params_t & params) override;
 

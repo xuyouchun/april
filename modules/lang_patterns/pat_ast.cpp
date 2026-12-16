@@ -840,8 +840,24 @@ namespace X_ROOT_NS::modules::lang_patterns {
                     return false;
 
                 const token_t * token = __items[__pos].token;
-                return token->value != (token_value_t)__cs_token_t::name
-                    && string_t(token->code_unit.s, token->code_unit.length) == word;
+                // A word that is not a name is the one of the language; its letters can be of any case (the file has `case: insensitive`: And, Or, Not of vb).
+                if (token->value == (token_value_t)__cs_token_t::name || (size_t)token->code_unit.length != string_t(word).length())
+                    return false;
+
+                for (int32_t k = 0; k < token->code_unit.length; k++)
+                {
+                    if (std::towlower((wint_t)token->code_unit.s[k]) != std::towlower((wint_t)word[k]))
+                        return false;
+                }
+
+                return true;
+            }
+
+            // Whether the token at the position has these characters.
+            bool __is_text(const char_t * text) const
+            {
+                return __pos < __items.size() && __items[__pos].token != nullptr
+                    && string_t(__items[__pos].token->code_unit.s, __items[__pos].token->code_unit.length) == text;
             }
 
             bool __is(__cs_token_t value) const
@@ -1367,7 +1383,8 @@ namespace X_ROOT_NS::modules::lang_patterns {
                         arm.guard = reader.__take_node();
                     }
 
-                    if (!reader.__is(__cs_token_t::arrow))
+                    // The arrow is the symbol of the language (pat_arrow), or the one of the host.
+                    if (!reader.__is(__cs_token_t::arrow) && !reader.__is_text(_T("=>")))
                         reader.__fail(_T("`=>` is expected"));
 
                     arm.arrow = reader.__take_token();

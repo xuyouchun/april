@@ -61,6 +61,12 @@ namespace X_ROOT_NS::modules::lang_records {
         merge_records_analyze_pattern(pattern);
     }
 
+    // Adds the patterns of the language to the patterns of a file, with its parameters.
+    void records_lang_service_t::merge_analyze_pattern_with_params(global_context_t & context, string_t & pattern, const lang_params_t & params)
+    {
+        merge_records_analyze_pattern(pattern, false, &params);
+    }
+
     // The patterns of the language as the language of a block (<%records ... %>): the segment keeps its root.
     bool records_lang_service_t::merge_block_analyze_pattern(global_context_t & context, string_t & pattern)
     {

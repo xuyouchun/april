@@ -26,8 +26,16 @@ $rec_bases: \: $type_name (\( $argument_list? \))? (, $type_name)* ;
 $rec_decl:
     $attribute_list $modifiers
     (record (class | struct)? name $generic_parameters? $rec_params? | (class | struct) name $generic_parameters? $rec_params)
-    $rec_bases? $generic_constraint_list (\; | { $member* })
+    $rec_bases? $generic_constraint_list? $rec_end
 ;
+
+# The end of a declaration: the parameter `block` says the form of the host. `brace` (cs): `;` or the members in braces. `end` (vb): the end of the line, or the
+# members and `End Record`.
+%if block == end
+$rec_end: line_end ($member* end record line_end)? ;
+%else
+$rec_end: \; | { $member* } ;
+%end
 
 # Where the language starts in a file: an item of a namespace, an item of the file, a member of a type. (A record without `class` or `struct` is read as
 # a method by cs there: the language is before cs in the file, `using language records; using language csharp;`.)

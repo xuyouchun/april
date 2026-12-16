@@ -200,14 +200,28 @@ $vb_lambda: (Function | Sub) \( ($parameter_list | name (, name)*)? \) $expressi
 
 $+lambda_expression: $vb_lambda ;
 
+# A lambda that has statements: Function(x As Integer) ... End Function , Sub() ... End Sub .
+$vb_lambda_block: (Function | Sub) \( ($parameter_list | name (, name)*)? \) line_end $vb_method_body End (Function | Sub) ;
+
+$+lambda_expression: $vb_lambda_block ;
+
 # An array: New Integer() {1, 2, 3} .
 $vb_array_initializer: { (($__item: $array_initialization | $expression) (, $__item)*)? } ;
 
 $+array_initialization: $vb_array_initializer ;
 
-$vb_new_array: New $type_name \( \) $array_initialization ;
+$vb_new_array: New $type_name \( $vb_array_lengths_empty? \) $array_initialization ;
+$vb_array_lengths_empty: ,+ ;
 
 $+new_array_expression: $vb_new_array ;
+
+# An array that has the upper bounds of its dimensions: New Integer(9) {} , New Integer(2, 3) {} (the length is the bound + 1), and the one of
+# the ranks: New Integer(,) {{1, 2}, {3, 4}} .
+$vb_array_bound: $expression ;
+$vb_array_lengths: $vb_array_bound (, $vb_array_bound)* ;
+$vb_new_sized_array: New $type_name \( $vb_array_lengths \) { } ;
+
+$+new_array_expression: $vb_new_sized_array ;
 
 # The elements of a simple expression: a name, a constant, a call. The links of the chain are the points.
 $vb_function_name_expression: name $generic_arguments? | Me | MyBase ;
@@ -237,8 +251,16 @@ $+binary_operator:
 $+prefix_operator: - | \+ | Not ;
 
 # Expression: a + b * c, -a, Not b.
+# After Is the patterns of the language patterns: x Is > 3 And < 10 , x Is Not Nothing (the node tells the Is of a pattern from the operator Is).
+$vb_is_pattern: Is $is_pattern ;
+
+# A type in a pattern (Is Integer , Case String , the discard _ is a name): the type that is tested, as in TypeOf x Is T.
+$vb_type_pattern: $type_name ;
+
+$+type_pattern: $vb_type_pattern ;
+
 $vb_expression:
-    $operand ($binary_operator $vb_expression)*
+    $operand ($binary_operator $vb_expression | $vb_is_pattern)*
   | $prefix_operator $vb_expression ;
 
 $+expression: $vb_expression ;
@@ -263,7 +285,10 @@ $vb_throw_st: Throw $expression? line_end ;
 $+throw_statement: $vb_throw_st ;
 
 # Dim: Dim x As Integer = 1 , Dim y = 2 , Const Max As Integer = 10 . The type is after the name: the item reads it.
-$vb_dim: (Dim | Const) ($__item: name (As $type_name)? (= $expression)?) line_end ;
+# Dim x As New T(args) is Dim x = New T(args).
+$vb_dim_new: New $vb_new_type (\( $vb_arguments? \))? ;
+
+$vb_dim: (Dim | Const) ($__item: name (As ($type_name | $vb_dim_new))? (= $expression)?) line_end ;
 
 $+variable_statement: $vb_dim ;
 
@@ -324,6 +349,12 @@ $vb_case: (Case $case_label (, $case_label)* | Case Else) line_end $vb_statement
 $+switch_case: $vb_case ;
 
 $+case_label: $expression ;
+
+# The labels that vb has: Case 1 To 5 (from 1 to 5), Case Is > 5 (a comparison with the value of the Select).
+$vb_case_range: $expression To $expression ;
+$vb_case_relation: Is (= | <> | < | <= | > | >=) $expression ;
+
+$+case_label: $vb_case_range | $vb_case_relation ;
 
 # Try ... Catch ex As Exception When cond ... Finally ... End Try .
 $vb_try_st: Try line_end t:$vb_block $catch_clause* (Finally line_end f:$vb_block)? End Try line_end ;

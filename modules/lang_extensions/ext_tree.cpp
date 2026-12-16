@@ -12,9 +12,13 @@ namespace X_ROOT_NS::modules::lang_extensions {
     const char_t * const extensions_owner_name = _T("extensions");
 
     // Adds the patterns of the language to the patterns of a file that has more languages.
-    void merge_extensions_analyze_pattern(string_t & pattern, bool block)
+    void merge_extensions_analyze_pattern(string_t & pattern, bool block, const lang_params_t * params)
     {
-        string_t rules = __extensions_pattern;
+        lang_params_t defaults = { { _T("block"), _T("brace") } };
+
+        string_t rules, error;
+        bool ok = expand_pattern_text(__extensions_pattern, params == nullptr? defaults : *params, rules, error);
+        _A(ok);
 
         auto root = rules.find(_T("\n$:"));
         _A(root != string_t::npos);
@@ -42,6 +46,7 @@ namespace X_ROOT_NS::modules::lang_extensions {
     X_ENUM_INFO(extensions_token_t)
 
         X_C(k_extension,   _T("extension"))
+        X_C(k_end,         _T("end"))
 
     X_ENUM_INFO_END
 

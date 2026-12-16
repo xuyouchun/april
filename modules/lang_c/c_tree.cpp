@@ -43,6 +43,7 @@ namespace X_ROOT_NS::modules::lang_c {
     X_ENUM_INFO(c_token_t)
 
         X_C(k_ptr_member,   _T("->"))
+        X_C(k_amp,          _T("c_amp"))
         X_C(k_sizeof,       _T("sizeof"))
         X_C(k_stackalloc,   _T("stackalloc"))
         X_C(k_nint,         _T("nint"))

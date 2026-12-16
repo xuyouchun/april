@@ -17,22 +17,19 @@ namespace X_ROOT_NS::modules::lang_patterns {
 
     public:
         // The keywords must live as long as the reader.
-        patterns_token_reader_t(token_reader_context_t & context, const contextual_keywords_t & keywords)
-            : __super_t(context, nullptr), __keywords(keywords)
+        // `arrow` is the value of the symbol `=>` of the language.
+        patterns_token_reader_t(token_reader_context_t & context, const contextual_keywords_t & keywords, token_value_t arrow)
+            : __super_t(context, nullptr), __keywords(keywords), __arrow(arrow)
         { }
 
-        virtual token_enumerator_t * read(const char_t * code, size_t length, const code_file_t * file) override
-        {
-            return new_contextual_keyword_enumerator(__context, __super_t::read(code, length, file), __keywords);
-        }
+        virtual token_enumerator_t * read(const char_t * code, size_t length, const code_file_t * file) override;
 
-        virtual token_probe_t * probe(const char_t * code, size_t length, const code_file_t * file) override
-        {
-            return new_contextual_keyword_probe(__context, __keywords, code, length, file);
-        }
+        // The words, and the symbol `=>` (the language reads it itself).
+        virtual token_probe_t * probe(const char_t * code, size_t length, const code_file_t * file) override;
 
     private:
         const contextual_keywords_t &   __keywords;
+        token_value_t                   __arrow;
     };
 
     // The services of the language: the services of cs, with the patterns, the values of the nodes and the building of the
@@ -49,6 +46,11 @@ namespace X_ROOT_NS::modules::lang_patterns {
 
         // It reads the words of the language in a file that has it (the probe of patterns_token_reader_t).
         virtual bool has_own_lexer() override { return true; }
+
+        // The parameter `case`: the case of its words (docs/lang-params.md).
+        virtual void declare_params(std::vector<lang_param_decl_t> & decls) override { declare_case_param(decls); }
+        virtual void apply_params(const lang_params_t & params) override { __keywords.set_ignore_case(params_ignore_case(params)); }
+        virtual token_reader_t * create_member_token_reader(token_reader_context_t & context, const lang_params_t & params) override;
 
         // The service of the language over the services of the languages before it in a file, and its patterns as a segment of the patterns of the file.
         virtual lang_service_base_t * create_merged_service(global_context_t & context, lang_service_base_t * base, lang_id_t lang_id) override;
@@ -78,6 +80,8 @@ namespace X_ROOT_NS::modules::lang_patterns {
     private:
         lang_token_range_t          __range;            // The range of the values of the tokens of the language.
         lang_branch_range_t         __branches;         // The range of the values of the branches of the language.
+        void __add_keywords(contextual_keywords_t & keywords);
+
         contextual_keywords_t       __keywords;         // Its words.
         bool                        __merged = false;   // Made over the services of other languages, in a file.
     };

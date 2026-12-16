@@ -17,12 +17,35 @@ namespace X_ROOT_NS::modules::lang_lm {
         __add_keywords(__keywords);
     }
 
-    // Adds the words of the language.
+    // Adds the words of the language (the symbols, lm_bar and lm_dots, are not words).
     void lm_lang_service_t::__add_keywords(contextual_keywords_t & keywords)
     {
-        for (int code = (int)lm_token_t::k_par; code < (int)lm_token_t::__end__; code++)
+        for (int code = (int)lm_token_t::k_par; code <= (int)lm_token_t::k_end; code++)
             keywords.add(_title((lm_token_t)code), __range.value(code));
     }
+
+    ////////// ////////// ////////// ////////// //////////
+
+    // The tokens of lm, read at the places that the probes say: the tokens of the common reader and the ones of lm (a code that is of lm alone).
+    token_enumerator_t * lm_token_reader_t::read(const char_t * code, size_t length, const code_file_t * file)
+    {
+        std::vector<merged_token_member_t> members = {
+            { __context.new_obj<common_token_reader_t>(__context, nullptr) },
+            { this },
+        };
+
+        return __context.new_obj<merged_token_reader_t>(__context, std::move(members))->read(code, length, file);
+    }
+
+    token_probe_t * lm_token_reader_t::probe(const char_t * code, size_t length, const code_file_t * file)
+    {
+        // The bar of a query and the dots of a range are the symbols of lm (`||`, `|=` and `...` are the ones of the host).
+        return new_contextual_symbol_probe(__context, __keywords, {
+            { _T("|"), __bar, _T("|=") }, { _T(".."), __dots, _T(".") }
+        }, code, length, file);
+    }
+
+    ////////// ////////// ////////// ////////// //////////
 
     // The reader of the language as a member: with the case that the parameters say its words are read (a file has its own keywords for it).
     token_reader_t * lm_lang_service_t::create_member_token_reader(token_reader_context_t & context, const lang_params_t & params)
@@ -34,7 +57,8 @@ namespace X_ROOT_NS::modules::lang_lm {
         __add_keywords(holder->keywords);
         holder->keywords.set_ignore_case(true);
 
-        return context.new_obj<lm_token_reader_t>(context, holder->keywords);
+        return context.new_obj<lm_token_reader_t>(context, holder->keywords, (token_value_t)__range.value(lm_token_t::k_lm_bar),
+                                                                            (token_value_t)__range.value(lm_token_t::k_lm_dots));
     }
 
     // Returns token reader.
@@ -44,7 +68,8 @@ namespace X_ROOT_NS::modules::lang_lm {
         if (__merged)
             return context.new_obj<contextual_keyword_reader_t>(context, __super_t::create_token_reader(context), __keywords);
 
-        return context.new_obj<lm_token_reader_t>(context, __keywords);
+        return context.new_obj<lm_token_reader_t>(context, __keywords, (token_value_t)__range.value(lm_token_t::k_lm_bar),
+                                                                       (token_value_t)__range.value(lm_token_t::k_lm_dots));
     }
 
     // The service of lm over the services of the languages before it in a file.
@@ -60,6 +85,12 @@ namespace X_ROOT_NS::modules::lang_lm {
     void lm_lang_service_t::merge_analyze_pattern(global_context_t & context, string_t & pattern)
     {
         merge_lm_analyze_pattern(pattern);
+    }
+
+    // Adds the patterns of lm to the patterns of a file, with its parameters.
+    void lm_lang_service_t::merge_analyze_pattern_with_params(global_context_t & context, string_t & pattern, const lang_params_t & params)
+    {
+        merge_lm_analyze_pattern(pattern, false, &params);
     }
 
     // The patterns of the language as the language of a block (<%lm ... %>): the segment keeps its root.

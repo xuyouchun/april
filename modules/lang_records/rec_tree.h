@@ -15,7 +15,8 @@ namespace X_ROOT_NS::modules::lang_records {
 
     // Adds the patterns of the language to the patterns of a file that has more languages: the rules as a segment of its own (not its root: the root is the one
     // of the file). The record is an alternative of the public rules $namespace_item, $declaration and $member (the text.src has them).
-    void merge_records_analyze_pattern(string_t & pattern, bool block = false);
+    // `params` are the parameters of the language (`block`: the form of the end of a declaration); without them the ones of cs are meant.
+    void merge_records_analyze_pattern(string_t & pattern, bool block = false, const lang_params_t * params = nullptr);
 
     // The name that the segment of the language has in a file (the rules of the segment are private to it: owner::name).
     extern const char_t * const records_owner_name;
@@ -30,6 +31,9 @@ namespace X_ROOT_NS::modules::lang_records {
 
         // The words that the host has too (class, struct of cs): the language names them, so they are its own (docs/lang-vb.md).
         k_class,    k_struct,
+
+        // The word that ends a declaration that has a body where the host has no braces (End Record, `block: end`).
+        k_end,
 
     X_ENUM_END
 

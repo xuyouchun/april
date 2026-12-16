@@ -10,38 +10,26 @@ namespace X_ROOT_NS::modules::lang_c {
 
     ////////// ////////// ////////// ////////// //////////
 
-    // The token reader of c: the common reader that has the token -> (the characters - and > that are together). It has no probe yet, so
-    // the readers of a file are not put together when c is one of its languages (the `->` would be a reading that cs does not have: the order of
-    // `using language` would take the `-` of cs): the file is read by the reader of c alone.
+    // The token reader of c: the common reader, and the words of c (sizeof, stackalloc, nint, nuint: names in the code of cs, keywords of c) and the symbol `->`
+    // that c reads itself (the characters - and > that are together; the `-` that the host reads is dropped). The tokens are read at the places that its probe
+    // says, as the readers of the other languages of a file.
     class c_token_reader_t : public common_token_reader_t
     {
         typedef common_token_reader_t __super_t;
 
     public:
         // The keywords must live as long as the reader.
-        c_token_reader_t(token_reader_context_t & context, token_value_t ptr_member, const contextual_keywords_t & keywords)
-            : __super_t(context, nullptr, make_options(ptr_member)), __keywords(keywords)
+        c_token_reader_t(token_reader_context_t & context, token_value_t ptr_member, token_value_t amp, const contextual_keywords_t & keywords)
+            : __super_t(context, nullptr), __ptr_member(ptr_member), __amp(amp), __keywords(keywords)
         { }
 
-        // The words of c (sizeof, stackalloc, nint, nuint) are marked: names in the code of cs, keywords of c.
-        virtual token_enumerator_t * read(const char_t * code, size_t length, const code_file_t * file) override
-        {
-            return new_contextual_keyword_enumerator(__context, __super_t::read(code, length, file), __keywords);
-        }
+        virtual token_enumerator_t * read(const char_t * code, size_t length, const code_file_t * file) override;
 
-        virtual token_probe_t * probe(const char_t * code, size_t length, const code_file_t * file) override
-        {
-            return nullptr;
-        }
+        virtual token_probe_t * probe(const char_t * code, size_t length, const code_file_t * file) override;
 
     private:
-        static common_reader_options_t make_options(token_value_t ptr_member)
-        {
-            common_reader_options_t options;
-            options.arrow = ptr_member;
-            return options;
-        }
-
+        token_value_t                   __ptr_member;
+        token_value_t                   __amp;
         const contextual_keywords_t &   __keywords;
     };
 
@@ -59,6 +47,11 @@ namespace X_ROOT_NS::modules::lang_c {
 
         // It reads the token -> (c_token_reader_t).
         virtual bool has_own_lexer() override { return true; }
+
+        // The parameter `case`: the case of its words (docs/lang-params.md).
+        virtual void declare_params(std::vector<lang_param_decl_t> & decls) override { declare_case_param(decls); }
+        virtual void apply_params(const lang_params_t & params) override { __keywords.set_ignore_case(params_ignore_case(params)); }
+        virtual token_reader_t * create_member_token_reader(token_reader_context_t & context, const lang_params_t & params) override;
 
         // lang_token_property_service_t
         virtual const token_property_t * get_token_property(token_value_t value) override;
@@ -92,6 +85,8 @@ namespace X_ROOT_NS::modules::lang_c {
     private:
         lang_token_range_t  __range;        // The range of the values of the tokens of c.
         lang_branch_range_t __branches;     // The range of the values of the branches of c.
+        void __add_keywords(contextual_keywords_t & keywords);
+
         contextual_keywords_t __keywords;   // The words of c.
     };
 

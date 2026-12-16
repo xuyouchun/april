@@ -36,7 +36,7 @@ def own_words(module):
 
 
 def named_words(path):
-    lines = [l for l in open(path, encoding='utf-8', errors='replace').read().split('\n') if not l.lstrip().startswith('#')]
+    lines = [l for l in open(path, encoding='utf-8', errors='replace').read().split('\n') if not l.lstrip().startswith('#') and not l.startswith('%')]
     text = re.sub(r'\$\+?[A-Za-z_]+', '', '\n'.join(lines))
     return set(re.findall(r'(?<![\\A-Za-z_$])([a-z_][a-z_]*)(?![A-Za-z_])', text))
 

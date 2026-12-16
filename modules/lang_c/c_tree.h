@@ -31,6 +31,9 @@ namespace X_ROOT_NS::modules::lang_c {
         // The token -> : p->x is p.Value.x. It is not a word.
         k_ptr_member,
 
+        // The & of the address (&x): the symbol of c (read by c, the host can have a & that means other: the concatenation of vb). It is not a word.
+        k_amp,
+
         k_sizeof,   k_stackalloc,
 
         // The types of the width of the machine: System.NInt, System.NUInt.

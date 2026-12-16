@@ -19,7 +19,8 @@ namespace X_ROOT_NS::modules::lang_extensions {
     // Adds the words of the language.
     void extensions_lang_service_t::__add_keywords(contextual_keywords_t & keywords)
     {
-        keywords.add(_title(extensions_token_t::k_extension), __range.value(extensions_token_t::k_extension));
+        for (int code = (int)extensions_token_t::k_extension; code < (int)extensions_token_t::__end__; code++)
+            keywords.add(_title((extensions_token_t)code), __range.value(code));
     }
 
     // The reader of the language as a member: with the case that the parameters say its words are read (a file has its own keywords for it).
@@ -58,6 +59,12 @@ namespace X_ROOT_NS::modules::lang_extensions {
     void extensions_lang_service_t::merge_analyze_pattern(global_context_t & context, string_t & pattern)
     {
         merge_extensions_analyze_pattern(pattern);
+    }
+
+    // Adds the patterns of the language to the patterns of a file, with its parameters.
+    void extensions_lang_service_t::merge_analyze_pattern_with_params(global_context_t & context, string_t & pattern, const lang_params_t & params)
+    {
+        merge_extensions_analyze_pattern(pattern, false, &params);
     }
 
     // The patterns of the language as the language of a block (<%extensions ... %>): the segment keeps its root.

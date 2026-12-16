@@ -50,7 +50,14 @@ namespace X_ROOT_NS::modules::lang_extensions {
         virtual bool has_own_lexer() override { return true; }
 
         // The parameter `case`: the case of its words (docs/lang-params.md).
-        virtual void declare_params(std::vector<lang_param_decl_t> & decls) override { declare_case_param(decls); }
+        virtual void declare_params(std::vector<lang_param_decl_t> & decls) override
+        {
+            declare_case_param(decls);
+            decls.push_back(lang_param_decl_t { _T("block"), { _T("brace"), _T("end") }, _T("brace") });
+        }
+
+        // The end of the block depends on `block`: the text of the patterns is made with the parameters.
+        virtual void merge_analyze_pattern_with_params(global_context_t & context, string_t & pattern, const lang_params_t & params) override;
         virtual void apply_params(const lang_params_t & params) override { __keywords.set_ignore_case(params_ignore_case(params)); }
         virtual token_reader_t * create_member_token_reader(token_reader_context_t & context, const lang_params_t & params) override;
 

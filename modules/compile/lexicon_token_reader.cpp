@@ -250,6 +250,8 @@ namespace X_ROOT_NS::modules::compile {
                 return __context.new_obj<__token_probe_t>(__context, __lexicon, __range, code, length, file, __ignore_case, __maker);
             }
 
+            virtual bool reads_newlines() override { return __lexicon.kind_of(_T("line_end")) >= 0; }
+
             X_TO_STRING_IMPL(_T("lexicon_token_reader_t"))
 
         private:

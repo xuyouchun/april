@@ -151,3 +151,14 @@ public abstract class Array<T> : Array, Collections.IReadOnlyList<T>
         return new Collections.ArrayEnumerator<T>(this);
     }
 }
+
+////////// ////////// ////////// ////////// //////////
+
+// The element of an array as a reference: the call of a language that writes the index of an array as a call (a(i) of vb) is made to it by the compiler.
+// It can be read and assigned (a(i) = 5, a(i) += 1).
+public static class ArrayHelper
+{
+    public static ref T Item<T>(T[] array, Int32 index) => ref array[index];
+
+    public static ref T Item<T>(T[,] array, Int32 row, Int32 column) => ref array[row, column];
+}

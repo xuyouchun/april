@@ -56,7 +56,7 @@ $pat_top:
 
 # A switch expression: value switch { pattern => result, pattern when condition => result, _ => result }. The value is a simple expression (the elements of the
 # public rules $primary and $accessor): it is an operand of an expression, so that a + b switch { ... } is a + (b switch { ... }).
-$pat_arm: $pat_or (when $expression)? => $expression ;
+$pat_arm: $pat_or (when $expression)? pat_arrow $expression ;
 
 $pat_switch: $primary (($accessor) $primary)* switch { $pat_arm (, $pat_arm)* ,? } ;
 

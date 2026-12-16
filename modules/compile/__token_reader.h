@@ -306,6 +306,23 @@ namespace X_ROOT_NS::modules::compile {
     token_probe_t * new_contextual_keyword_probe(token_reader_context_t & context, const contextual_keywords_t & keywords,
                                                             const char_t * code, size_t length, const code_file_t * file);
 
+    // A symbol that a language reads itself (`|` between the stages of a query of lm, `=>` of a switch of patterns): its characters, the value of its
+    // token, and the characters that must not follow it (`|` is not the beginning of `||` and `|=`: those are the operators of the host).
+    struct contextual_symbol_t
+    {
+        const char_t *  text;
+        token_value_t   value;
+        const char_t *  not_before = _T("");
+        bool            extends = false;    // The host reads the first characters of it as other tokens (`-` of `->`): they are dropped, not read.
+    };
+
+    // The probe of the words and the symbols of a language: the probe of the words (new_contextual_keyword_probe), and the symbols that the language reads
+    // itself. The token of a symbol has the value of the language, and the value of the host when it reads the same characters as one token (the bar of the bits
+    // of cs): the analyzer takes the one that fits. A host that does not have the symbol (vb) has it from the language alone. The symbols are copied.
+    token_probe_t * new_contextual_symbol_probe(token_reader_context_t & context, const contextual_keywords_t & keywords,
+                                                std::vector<contextual_symbol_t> symbols,
+                                                const char_t * code, size_t length, const code_file_t * file);
+
     ////////// ////////// ////////// ////////// //////////
 
     // A language that reads its own tokens, and the reader that it registers (docs/common-lexer.md).

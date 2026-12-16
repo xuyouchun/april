@@ -15,7 +15,8 @@ namespace X_ROOT_NS::modules::lang_extensions {
 
     // Adds the patterns of the language to the patterns of a file that has more languages: the rules as a segment of its own (not its root: the root is the one
     // of the file). The extension block is an alternative of the public rules $namespace_item, $declaration and $member (the text.src has them).
-    void merge_extensions_analyze_pattern(string_t & pattern, bool block = false);
+    // `params`: the parameters of the language (`block`: the form of the body); without them the ones of cs are meant.
+    void merge_extensions_analyze_pattern(string_t & pattern, bool block = false, const lang_params_t * params = nullptr);
 
     // The name that the segment of the language has in a file (the rules of the segment are private to it: owner::name).
     extern const char_t * const extensions_owner_name;
@@ -27,6 +28,9 @@ namespace X_ROOT_NS::modules::lang_extensions {
     X_ENUM_(extensions_token_t, sizeof(int16_t))
 
         k_extension,
+
+        // The word that ends a block where the host has no braces (End Extension, `block: end`).
+        k_end,
 
     X_ENUM_END
 

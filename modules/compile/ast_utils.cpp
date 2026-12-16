@@ -3496,6 +3496,45 @@ namespace X_ROOT_NS::modules::compile {
                 }
             }
 
+            // obj.arr(i) of a field or a property of an array type (the index of vb): the member of the type ArrayHelper, ArrayHelper.Item(obj.arr, i).
+            if (exp2->this_family() == expression_family_t::function && !exp->null_conditional)
+            {
+                auto * call = (function_expression_t *)exp2;
+                type_t * helper = __system_type_of(_T("ArrayHelper"));
+
+                if (helper != nullptr && call->namex != nullptr && call->namex->this_family() == expression_family_t::name
+                        && call->arguments() != nullptr && !call->arguments()->empty()
+                        && __is_array_member(get_expression_type(__cctx, exp1), ((name_expression_t *)call->namex)->name))
+                {
+                    expression_t * member_name = call->namex;
+                    member_name->walked = false;
+
+                    // obj.arr
+                    auto * array_exp = __new_obj<system_expression_t<binary_expression_t>>(operator_t::member_point, exp1, member_name);
+                    exp1->parent = array_exp;
+                    member_name->parent = array_exp;
+
+                    arguments_t * arguments = __new_obj<arguments_t>();
+                    argument_t * target = __new_obj<argument_t>();
+                    target->expression = array_exp;
+                    array_exp->parent = call;
+                    arguments->push_back(target);
+                    for (argument_t * argument : *call->arguments())
+                        arguments->push_back(argument);
+
+                    auto * item_name = __new_obj<system_expression_t<name_expression_t>>(__to_name_of(_T("Item")));
+                    item_name->parent = call;
+                    call->set_namex(item_name);
+                    call->set_arguments(arguments);
+
+                    auto * helper_name = __new_obj<system_expression_t<name_expression_t>>(helper);
+                    helper_name->parent = exp;
+                    exp->exps[0] = helper_name;
+                    __walk_member(exp);
+                    return;
+                }
+            }
+
             if (__walk_dynamic_member(exp, exp1, exp2))
                 return;
 
@@ -5138,6 +5177,40 @@ namespace X_ROOT_NS::modules::compile {
                     name_expression_t * name_exp = (name_expression_t *)namex_exp;
                     variable_t * variable;
 
+                    // a(i), a(i, j) of an array (the index of vb): the call ArrayHelper.Item(a, i), which returns the element as a reference
+                    // (so that a(i) = x and a(i) += 1 work too).
+                    if (type == nullptr && __region != nullptr && (variable = __region->get(name_exp->name)) != nullptr
+                            && variable->this_type() != variable_type_t::method && variable->this_type() != variable_type_t::event
+                            && variable->get_type() != nullptr && variable->get_type()->this_gtype() == gtype_t::array
+                            && function_exp->arguments() != nullptr && !function_exp->arguments()->empty())
+                    {
+                        type_t * helper = __system_type_of(_T("ArrayHelper"));
+                        if (helper != nullptr)
+                        {
+                            auto * callee = __new_obj<system_expression_t<binary_expression_t>>(
+                                operator_t::member_point,
+                                __new_obj<system_expression_t<name_expression_t>>(helper),
+                                __new_obj<system_expression_t<name_expression_t>>(__to_name_of(_T("Item")))
+                            );
+
+                            arguments_t * arguments = __new_obj<arguments_t>();
+                            argument_t * target = __new_obj<argument_t>();
+                            // The name itself is the first argument (a lambda finds the variables that it captures in its own expressions).
+                            name_exp->walked = false;
+                            target->expression = name_exp;
+                            arguments->push_back(target);
+
+                            for (argument_t * argument : *function_exp->arguments())
+                                arguments->push_back(argument);
+
+                            callee->parent = function_exp;
+                            function_exp->set_namex(callee);
+                            function_exp->set_arguments(arguments);
+                            __walk_function(function_exp, nullptr);
+                            return;
+                        }
+                    }
+
                     // d(args), d holds a dynamic value: the call d.Call(args).
                     if (type == nullptr && __region != nullptr && (variable = __region->get(name_exp->name)) != nullptr
                             && variable->this_type() != variable_type_t::method && variable->this_type() != variable_type_t::event
@@ -5315,6 +5388,37 @@ namespace X_ROOT_NS::modules::compile {
                     __walk_arguments(function_exp->arguments());
                     break;
             }
+        }
+
+        // Whether the member of the type is a field or a property of an array type (and not a method).
+        bool __is_array_member(type_t * type, name_t name)
+        {
+            if (type == nullptr)
+                return false;
+
+            member_t * member = nullptr;
+
+            try
+            {
+                analyze_member_args_t args(member_type_t::all, name);
+                member = type->get_member(args, true);
+            }
+            catch (const logic_error_t<common_error_code_t> &)
+            {
+                return false;
+            }
+            catch (const method_compare_error_t &)
+            {
+                return false;
+            }
+
+            type_t * member_type = nullptr;
+            if (member != nullptr && member->this_type() == member_type_t::field)
+                member_type = ((field_t *)member)->get_type();
+            else if (member != nullptr && member->this_type() == member_type_t::property)
+                member_type = ((property_t *)member)->get_type();
+
+            return member_type != nullptr && member_type->this_gtype() == gtype_t::array;
         }
 
         // obj.Field(args): the field of the type holds a delegate, that is called. Returns whether the

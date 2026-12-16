@@ -245,6 +245,10 @@ namespace X_ROOT_NS::modules::compile {
         // The last token of the path, whichever language read it (`left` of read_at is the last one of this language). The merged reader sets it before read_at.
         const token_t * previous = nullptr;
 
+        // The end of a line is a token of a language of the code (the `line_end` of vb): the probes of the words do not skip it as spaces, the language reads it at the
+        // place that it is. The merged reader sets it.
+        bool newlines_are_tokens = false;
+
         // Another language of the code reads the forms of the language literals (the strings with a suffix, @"" $"" """, here documents, the numbers 2i 123n):
         // the reader of the family does not read them. The merged reader says it to the probes of the other languages.
         virtual void literal_forms_elsewhere() { }
@@ -265,6 +269,9 @@ namespace X_ROOT_NS::modules::compile {
 
         // Whether the reader reads the forms of the language literals (see literal_forms_elsewhere of the probe).
         virtual bool reads_literal_forms() { return false; }
+
+        // Whether the end of a line is a token of the language (a lexicon that has the kind `line_end`), not spaces.
+        virtual bool reads_newlines() { return false; }
     };
 
     ////////// ////////// ////////// ////////// //////////

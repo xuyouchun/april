@@ -120,7 +120,53 @@ def test_the_names_of_vb_are_looked_up_without_the_case(tmp_path):
     assert _run_sample(tmp_path, 'nocase.vb') == ['5', '5', 'HELLO', '1']
 
 
-def test_the_small_languages_lq_and_async_work_in_a_vb_file(tmp_path):
+def test_the_small_languages_lq_async_lm_patterns_records_c_literals_dynamic_and_extensions_work_in_a_vb_file(tmp_path):
     """M7: `Imports Language x` chooses the languages of the file; their words are read without the case (the environment of vb)."""
     assert _run_sample(tmp_path, 'lang_lq.vb') == ['18']
     assert _run_sample(tmp_path, 'lang_async.vb') == ['42']
+    # lm reads its own bar (`|`) between the stages, vb has no such token.
+    assert _run_sample(tmp_path, 'lang_lm.vb') == ['20', '9', '7,8']
+    # patterns: after Is, in a Switch expression (its own arrow `=>`) and in the labels of Select Case.
+    assert _run_sample(tmp_path, 'lang_patterns.vb') == [
+        'True', 'True', 'True', 'False', 'False', 'True', 'one,mid,big,other', 'case mid']
+    # records: `block: end` of vb gives the end of a declaration (the end of the line, or the members and End Record).
+    assert _run_sample(tmp_path, 'lang_records.vb') == ['7', 'ann:30', 'True']
+    # c: the pointer type `Integer*`, `&x` (the & of c is read by c, the one of vb is the concatenation), `*p`, SizeOf.
+    assert _run_sample(tmp_path, 'lang_c.vb') == ['7', '4']
+    # literals: the interpolated string and the suffix u8.
+    assert _run_sample(tmp_path, 'lang_literals.vb') == ['n is 7', '3']
+    # dynamic, and extensions (`block: end`: the body ends with End Extension).
+    assert _run_sample(tmp_path, 'lang_dynamic.vb') == ['ann:30']
+    assert _run_sample(tmp_path, 'lang_extensions.vb') == ['abab', '3']
+
+
+def test_an_array_is_indexed_with_parentheses_in_vb(tmp_path):
+    """M5: a(i) reads, a(i) = x and a(i) += x write an element (ArrayHelper.Item, a reference); New T(n) {} (the bound is n, the length n + 1), New T(,) {{..}}, New T(n, m) {}."""
+    assert _run_sample(tmp_path, 'array_index.vb') == ['15', '5,8', '2,13', '6,9']
+    # the array is a member: Me.Items(i), obj.Items(i).
+    assert _run_sample(tmp_path, 'array_index2.vb') == ['10', '3,4']
+
+
+def test_select_case_has_ranges_and_comparisons_in_vb(tmp_path):
+    """M5: Case 1 To 5, Case 6, 7, 10 To 20, Case Is >= 100, Case Is < 0 (a pattern of the label that tests the value of the Select)."""
+    assert _run_sample(tmp_path, 'select_case.vb') == ['zero,low,mid,mid', 'huge,negative,other,low']
+
+
+def test_dim_as_new_in_vb(tmp_path):
+    """M5: Dim c As New Counter(5), Dim l As New List(Of Integer)() are Dim c = New ..."""
+    assert _run_sample(tmp_path, 'dim_new.vb') == ['7,1']
+
+
+def test_a_lambda_with_statements_in_vb(tmp_path):
+    """M5: Function(x As Integer) ... End Function and Sub() ... End Sub that have several lines."""
+    assert _run_sample(tmp_path, 'lambda_block.vb') == ['11', 'hi', 'there']
+
+
+def test_members_without_access_are_public_in_vb(tmp_path):
+    """M5: Sub New, Function and Property of a Class without Public are public (the fields are not)."""
+    assert _run_sample(tmp_path, 'default_public.vb') == ['16,8']
+
+
+def test_a_sub_that_has_no_statement_runs_in_vb(tmp_path):
+    """M5: Sub Nothing1() / End Sub is a method that has an empty body (it was a method without a body: the call crashed)."""
+    assert _run_sample(tmp_path, 'empty_sub.vb') == ['a']

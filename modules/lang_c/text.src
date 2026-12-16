@@ -44,7 +44,7 @@ $c_stackalloc: stackalloc $type_name [ $expression ] ;
 $c_deref: \* ($simple_expression | $cast_expression) ;
 
 # The address of a variable, a field, an element: &x .
-$c_address: & $simple_expression ;
+$c_address: c_amp $simple_expression ;
 
 # The elements of an expression that c has.
 $+primary: $c_deref | $c_address | $c_sizeof | $c_stackalloc ;

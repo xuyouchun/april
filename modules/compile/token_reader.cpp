@@ -777,6 +777,75 @@ namespace X_ROOT_NS::modules::compile {
         return context.new_obj<__keyword_probe_t>(context, keywords, code, length, file);
     }
 
+    namespace
+    {
+        // The probe of the words and the symbols of a language: see new_contextual_symbol_probe.
+        class __symbol_probe_t : public token_probe_t, public object_t
+        {
+        public:
+            __symbol_probe_t(token_reader_context_t & context, token_probe_t * words, std::vector<contextual_symbol_t> symbols,
+                             const char_t * code, size_t length, const code_file_t * file)
+                : __context(context), __words(words), __symbols(std::move(symbols)), __code(code), __length(length), __file(file)
+            { }
+
+            virtual void read_at(const char_t * place, const token_t * left, token_candidates_t & candidates) override
+            {
+                __words->previous = previous;
+                __words->newlines_are_tokens = newlines_are_tokens;
+                __words->read_at(place, left, candidates);
+
+                const char_t * end = __code + __length;
+                if (place < __code || place >= end)
+                    return;
+
+                const char_t * p = place;
+                while (p < end && al::is_whitespace(*p))
+                    p++;
+
+                for (const contextual_symbol_t & symbol : __symbols)
+                {
+                    size_t n = string_t(symbol.text).length();
+                    if (p + n > end || !std::equal(symbol.text, symbol.text + n, p))
+                        continue;
+
+                    // `..` is not the beginning of `...`, `|` not of `||` and `|=`.
+                    if (p + n < end && string_t(symbol.not_before).find(p[n]) != string_t::npos)
+                        continue;
+
+                    token_candidate_t candidate;
+                    candidate.begin = p;
+                    candidate.length = (uint32_t)n;
+                    candidate.extends = symbol.extends;
+                    candidate.tokens.push_back(__context.compile_context.new_obj<token_t>(
+                        symbol.value, p, (int32_t)n, (token_data_t *)nullptr, __file
+                    ));
+
+                    candidates.push_back(std::move(candidate));
+                    return;
+                }
+            }
+
+            X_TO_STRING_IMPL(_T("symbol_probe_t"))
+
+        private:
+            token_reader_context_t &            __context;
+            token_probe_t *                     __words;
+            std::vector<contextual_symbol_t>    __symbols;
+            const char_t *                      __code;
+            size_t                              __length;
+            const code_file_t *                 __file;
+        };
+    }
+
+    token_probe_t * new_contextual_symbol_probe(token_reader_context_t & context, const contextual_keywords_t & keywords,
+                                                std::vector<contextual_symbol_t> symbols,
+                                                const char_t * code, size_t length, const code_file_t * file)
+    {
+        return context.new_obj<__symbol_probe_t>(
+            context, new_contextual_keyword_probe(context, keywords, code, length, file), std::move(symbols), code, length, file
+        );
+    }
+
     // The enumerator that marks the names that are keywords of the tokens of another enumerator.
     token_enumerator_t * new_contextual_keyword_enumerator(token_reader_context_t & context, token_enumerator_t * base,
                                                             const contextual_keywords_t & keywords)
@@ -994,6 +1063,22 @@ namespace X_ROOT_NS::modules::compile {
 
                         break;
                     }
+                }
+
+                // A reading that begins after another one ended is not read yet (the end of a line of vb, and then a word of a language after the blank lines
+                // that follow it): the tokens are one after the other, the word is read at the place where the end of the line ends.
+                if (items.size() > 1)
+                {
+                    const char_t * first_end = nullptr;
+                    for (const __item_t & item : items)
+                    {
+                        if (first_end == nullptr || item.candidate.end() < first_end)
+                            first_end = item.candidate.end();
+                    }
+
+                    items.erase(std::remove_if(items.begin(), items.end(), [&](const __item_t & item) {
+                        return item.candidate.begin >= first_end && item.candidate.length > 0;
+                    }), items.end());
                 }
 
                 // A reading that is an error of a language (a comment that is not closed) loses to the readings that are not.
@@ -1368,11 +1453,19 @@ namespace X_ROOT_NS::modules::compile {
     {
         std::vector<token_probe_t *> probes;
         bool literal_forms = false;
+        bool newlines = false;
 
         for (const merged_token_member_t & member : __members)
         {
             probes.push_back(member.reader->probe(code, length, file));
             literal_forms = literal_forms || member.reader->reads_literal_forms();
+            newlines = newlines || member.reader->reads_newlines();
+        }
+
+        for (token_probe_t * probe : probes)
+        {
+            if (probe != nullptr)
+                probe->newlines_are_tokens = newlines;
         }
 
         // The forms of the language literals are read by the reader that has them: the others leave them.

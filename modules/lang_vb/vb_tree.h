@@ -48,8 +48,20 @@ namespace X_ROOT_NS::modules::lang_vb {
         vb_array_type,
         vb_new_type,
         vb_new_array,
+        vb_new_sized_array,
+        vb_lambda_block,
+        vb_dim_new,
+        vb_case_range,
+        vb_case_relation,
+        vb_array_bound,
+        vb_array_lengths,
+        vb_array_lengths_empty,
         vb_try_cast,
         vb_typeof_is,
+
+        vb_is_pattern,
+
+        vb_type_pattern,
         vb_if_expression,
         vb_address_of,
 

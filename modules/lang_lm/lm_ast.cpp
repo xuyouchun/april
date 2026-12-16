@@ -414,6 +414,24 @@ namespace X_ROOT_NS::modules::lang_lm {
             case lm_branch_t::lm_range:
                 return __part_builder_t(context, args).build();
 
+            // The statements of a body that the host ends with a word (`Next`, `End Par`): the block of a method, as the braces make it.
+            case lm_branch_t::lm_block: {
+                std::vector<ast_node_t *> statements;
+                analyze_element_t * element;
+
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    if (element->type == analyze_element_type_t::ast_node)
+                        statements.push_back(element->ast_node);
+                }
+
+                if (statements.empty())
+                    throw _E(__e_t::format_error, _T("the body of a parallel loop has no statement"));
+
+                common_node_maker_t maker(context);
+                return maker.block_of(statements, statements[0]);
+            }
+
             case lm_branch_t::lm_for:
             case lm_branch_t::lm_do: {
 

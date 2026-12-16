@@ -12,9 +12,13 @@ namespace X_ROOT_NS::modules::lang_lm {
     const char_t * const lm_owner_name = _T("lm");
 
     // Adds the patterns of lm to the patterns of a file that has more languages.
-    void merge_lm_analyze_pattern(string_t & pattern, bool block)
+    void merge_lm_analyze_pattern(string_t & pattern, bool block, const lang_params_t * params)
     {
-        string_t rules = __lm_pattern;
+        lang_params_t defaults = { { _T("block"), _T("brace") } };
+
+        string_t rules, error;
+        bool ok = expand_pattern_text(__lm_pattern, params == nullptr? defaults : *params, rules, error);
+        _A(ok);
 
         auto root = rules.find(_T("\n$:"));
         _A(root != string_t::npos);
@@ -50,6 +54,8 @@ namespace X_ROOT_NS::modules::lang_lm {
         __K(distinct)   __K(scan)     __K(sum)      __K(count)      __K(min)        __K(max)      __K(avg)
         __K(any)        __K(all)      __K(reduce)   __K(collect)
         __K(for)        __K(foreach)  __K(in)
+        __K(next)       __K(end)
+        X_C(k_lm_bar,   _T("lm_bar"))   X_C(k_lm_dots,  _T("lm_dots"))
 
     X_ENUM_INFO_END
 
@@ -67,6 +73,7 @@ namespace X_ROOT_NS::modules::lang_lm {
         X_C(lm_do,          _T("lm_do"),        _T("parallel branches"))
         X_C(lm_spawn,       _T("lm_spawn"),     _T("spawn"))
         X_C(lm_join,        _T("lm_join"),      _T("join"))
+        X_C(lm_block,       _T("lm_block"),     _T("block"))
 
     X_ENUM_INFO_END
 

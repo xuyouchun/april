@@ -390,6 +390,43 @@ namespace X_ROOT_NS::modules::lang_vb {
             ast_node_t *            __type = nullptr;
         };
 
+        // As New T(args) of a Dim: the = of the initial value comes before the New (the type of the variable is the one of the value).
+        class __dim_new_filter_t : public ast_build_elements_t
+        {
+        public:
+            __dim_new_filter_t(ast_build_elements_t & base, ast_context_t & context, analyze_node_value_t new_value)
+                : __base(base), __context(context), __new_value(new_value) { }
+
+            virtual analyze_element_t * next() override
+            {
+                if (__pending)
+                {
+                    __pending = false;
+                    return &__node;
+                }
+
+                analyze_element_t * element = __base.next();
+                if (element != nullptr && element->type == analyze_element_type_t::ast_node
+                        && element->ast_node->value() == (element_value_t)__new_value)
+                {
+                    common_node_maker_t maker(__context);
+                    __node = *element;
+                    __pending = true;
+                    __assign = analyze_element_t(maker.token(common_token_value_t::assign, element->ast_node));
+                    return &__assign;
+                }
+
+                return element;
+            }
+
+        private:
+            ast_build_elements_t &  __base;
+            ast_context_t &         __context;
+            analyze_node_value_t    __new_value;
+            analyze_element_t       __node, __assign;
+            bool                    __pending = false;
+        };
+
         // The elements of a vector.
         class __vector_elements_t : public ast_build_elements_t
         {
@@ -447,6 +484,135 @@ namespace X_ROOT_NS::modules::lang_vb {
             std::vector<std::pair<common_token_value_t, common_token_value_t>> __map;
         };
 
+        // The label of a case that vb has: Case 1 To 5 (lo <= value <= hi), Case Is > 5 (value > 5). The statement of the switch asks it for the test about the value.
+        class __case_pattern_t : public common_pattern_expression_t
+        {
+        public:
+            __case_pattern_t(name_t hidden) : __hidden(hidden) { }
+
+            operator_t      op = operator_t::__unknown__;       // A comparison (Is > 5); unknown for a range.
+            expression_t *  low = nullptr;
+            expression_t *  high = nullptr;                     // The comparison has the value in `low`.
+
+            virtual expression_t * lower(lang_expression_build_context_t & ctx, expression_t * object, token_t * is_token) override
+            {
+                code_unit_t * unit = combine_all_code_units(ctx.memory, is_token, object, (expression_t *)this);
+
+                if (op != operator_t::__unknown__)
+                    return __binary(ctx, unit, op, object, low);
+
+                // The value is kept in a hidden variable: it is used twice.
+                auto * declared = ctx.create_system_expression<name_expression_t>(__hidden);
+                declared->declare_type_name = ctx.create_expression<type_name_t>((type_t *)uncertain_type_t::instance());
+                declared->code_unit = unit;
+
+                auto use = [&]() -> expression_t * {
+                    auto * name = ctx.create_system_expression<name_expression_t>(__hidden);
+                    name->code_unit = unit;
+                    return name;
+                };
+
+                expression_t * keep = __binary(ctx, unit, operator_t::is, object, declared);
+                expression_t * test = __binary(ctx, unit, operator_t::logic_and,
+                    __binary(ctx, unit, operator_t::greater_equal, use(), low),
+                    __binary(ctx, unit, operator_t::less_equal, use(), high)
+                );
+
+                return __binary(ctx, unit, operator_t::logic_and, keep, test);
+            }
+
+            virtual const string_t to_string() const override { return _T("[vb case]"); }
+
+        private:
+            name_t __hidden;
+
+            expression_t * __binary(lang_expression_build_context_t & ctx, code_unit_t * unit, operator_t op, expression_t * left, expression_t * right)
+            {
+                expression_t * exp = ctx.create_system_expression<binary_expression_t>(op, left, right);
+                exp->code_unit = unit;
+                return exp;
+            }
+        };
+
+        // The node of the label: the nodes of the expressions that it has are its children (they are walked).
+        class __case_node_t : public common_single_node_t
+        {
+            typedef common_single_node_t __super_t;
+
+        public:
+            using __super_t::__super_t;
+
+            __case_pattern_t * expression = nullptr;
+
+            virtual void on_commit() override { }
+
+            virtual expression_t * to_eobject() override
+            {
+                if (expression != nullptr && expression->code_unit == nullptr)
+                    expression->code_unit = this->code_unit;
+
+                return expression;
+            }
+
+            virtual const string_t to_string() const override { return _T("[vb case ast]"); }
+        };
+
+        // The Is of a pattern with its pattern (x Is > 3): a node of its own, the expression takes it apart (the operator Is has no pattern).
+        class __is_pattern_node_t : public single_ast_node_t
+        {
+        public:
+            __is_pattern_node_t(ast_context_t & context) { }
+            __is_pattern_node_t(ast_context_t & context, ast_value_t value) : __value(value) { }
+
+            virtual ast_value_t value() const override { return __value; }
+
+            token_t *       is = nullptr;
+            ast_node_t *    pattern = nullptr;
+
+            virtual const string_t to_string() const override { return _T("[vb is pattern]"); }
+
+        private:
+            ast_value_t __value = 0;
+        };
+
+        // The elements of an expression that has the patterns of the language patterns: the node of an Is and its pattern is the is of cs and the pattern.
+        class __is_pattern_map_t : public ast_build_elements_t
+        {
+        public:
+            __is_pattern_map_t(ast_build_elements_t & base, ast_context_t & context) : __base(base), __context(context) { }
+
+            virtual analyze_element_t * next() override
+            {
+                if (__pending)
+                {
+                    __pending = false;
+                    __holder = analyze_element_t(__node->pattern);
+                    return &__holder;
+                }
+
+                analyze_element_t * element = __base.next();
+                if (element == nullptr || element->type != analyze_element_type_t::ast_node)
+                    return element;
+
+                auto * node = dynamic_cast<__is_pattern_node_t *>(element->ast_node);
+                if (node == nullptr)
+                    return element;
+
+                const code_unit_t & cu = node->is->code_unit;
+                __node = node;
+                __pending = true;
+                __holder = analyze_element_t(__context.compile_context.new_obj<token_t>((token_value_t)common_token_value_t::k_is, cu.s, (int32_t)cu.length, cu.file));
+                return &__holder;
+            }
+
+        private:
+            ast_build_elements_t &  __base;
+            ast_context_t &         __context;
+            analyze_element_t       __holder;
+            __is_pattern_node_t *   __node = nullptr;
+            bool                    __pending = false;
+        };
+
         // The text of a token in lower case: the words of vb are told by it.
         string_t __lower_text(token_t * token)
         {
@@ -501,6 +667,26 @@ namespace X_ROOT_NS::modules::lang_vb {
 
         // The type of the item of the field that was built last (the item is built before the fields that have it).
         thread_local ast_node_t * __field_type = nullptr;
+
+        // A member that has no access is public in vb (the methods, the constructors and the properties of a class; the fields are private).
+        void __make_public(common_node_maker_t & maker, ast_node_t * member, int decorate_child, token_t * token)
+        {
+            auto * decorate = (decorate_ast_node_t *)member->child_at(decorate_child);
+
+            if (decorate == nullptr)
+            {
+                decorate = maker.new_node<decorate_ast_node_t>();
+                decorate->set_access(access_value_t::public_, token);
+                member->set_child(decorate_child, decorate);
+            }
+            else if (decorate->get_access() == access_value_t::__default__)
+                decorate->set_access(access_value_t::public_, token);
+            else
+                return;
+
+            decorate->on_commit();
+            member->on_commit();
+        }
 
         // Makes the decorate of a member static, and public when it has no access (the members of a module are static: Public Shared).
         void __make_static(common_node_maker_t & maker, ast_node_t * member, int decorate_child, token_t * token)
@@ -562,7 +748,10 @@ namespace X_ROOT_NS::modules::lang_vb {
 
             if (args.node_value == __expression_value)
             {
-                __token_map_t map(args.elements, context, true, {
+                // The & of vb (the concatenation) has a value of its own (it is not the prefix + for the languages that read & as a prefix, `&x` of c): it is the + of cs here.
+                __token_map_t concat_map(args.elements, context, false, { { common_token_value_t::ampersand, common_token_value_t::add } });
+                __is_pattern_map_t is_map(concat_map, context);
+                __token_map_t map(is_map, context, true, {
                     { common_token_value_t::sub, common_token_value_t::minus }, { common_token_value_t::add, common_token_value_t::positive }
                 });
 
@@ -597,6 +786,8 @@ namespace X_ROOT_NS::modules::lang_vb {
                 bool is_module = word.length() == 6 && (word[0] | 0x20) == _T('m') && (word[1] | 0x20) == _T('o') && (word[2] | 0x20) == _T('d')
                                 && (word[3] | 0x20) == _T('u') && (word[4] | 0x20) == _T('l') && (word[5] | 0x20) == _T('e');
 
+                bool is_interface = word.length() == 9 && (word[0] | 0x20) == _T('i') && (word[1] | 0x20) == _T('n');
+
                 if (is_module)
                     __make_static(maker, type, type_ast_node_t::__decorate__, token);
 
@@ -608,8 +799,21 @@ namespace X_ROOT_NS::modules::lang_vb {
                         method->on_commit();
                     }
 
+                    // A method that has End Sub and no statement has the body that is empty (the rule of the statements matches nothing and makes no node).
+                    auto * decorate = (decorate_ast_node_t *)method->child_at(method_ast_node_t::__decorate__);
+                    if (!is_interface && method->child_at(method_ast_node_t::__body__) == nullptr && (decorate == nullptr || !decorate->is_abstract))
+                    {
+                        auto * empty = maker.new_node<method_body_ast_node_t>();
+                        maker.at(empty, method);
+                        empty->on_commit();
+                        method->set_child(method_ast_node_t::__body__, empty);
+                        method->on_commit();
+                    }
+
                     if (is_module)
                         __make_static(maker, method, method_ast_node_t::__decorate__, token);
+                    else if (!is_interface)
+                        __make_public(maker, method, method_ast_node_t::__decorate__, token);
 
                     return true;
                 });
@@ -628,6 +832,13 @@ namespace X_ROOT_NS::modules::lang_vb {
 
                     type->each_child_node<property_ast_node_t>(type_ast_node_t::__properties__, [&](property_ast_node_t * property) {
                         __make_static(maker, property, property_ast_node_t::__decorate__, token);
+                        return true;
+                    });
+                }
+                else if (!is_interface)
+                {
+                    type->each_child_node<property_ast_node_t>(type_ast_node_t::__properties__, [&](property_ast_node_t * property) {
+                        __make_public(maker, property, property_ast_node_t::__decorate__, token);
                         return true;
                     });
                 }
@@ -711,7 +922,10 @@ namespace X_ROOT_NS::modules::lang_vb {
 
             // The item of Dim: the type is read here and kept for the statement.
             case vb_branch_t::vb_dim_item: {
-                __type_filter_t filter(args.elements, __super_t::get_node_value(
+                __dim_new_filter_t new_filter(args.elements, context, __super_t::get_node_value(
+                    context.compile_context.global_context, _T("vb_dim_new"), analyze_node_type_t::branch
+                ));
+                __type_filter_t filter(new_filter, __super_t::get_node_value(
                     context.compile_context.global_context, _T("type_name"), analyze_node_type_t::branch
                 ));
 
@@ -966,6 +1180,113 @@ namespace X_ROOT_NS::modules::lang_vb {
                 return __super_t::build_ast(context, array_args);
             }
 
+            // Case 1 To 5, Case Is > 5.
+            case vb_branch_t::vb_case_range:
+            case vb_branch_t::vb_case_relation: {
+                common_node_maker_t maker(context);
+                static int counter = 0;
+
+                auto * node = maker.new_node<__case_node_t>();
+                auto * pattern = context.compile_context.new_obj<__case_pattern_t>(maker.to_name(_F(_T("__case_%1%"), ++counter)));
+                node->expression = pattern;
+
+                std::vector<ast_node_t *> nodes;
+                token_t * last = nullptr;       // The sign of the comparison is the last token (the one before it is Is).
+                analyze_element_t * element;
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    if (element->type == analyze_element_type_t::ast_node)
+                        nodes.push_back(element->ast_node);
+                    else if (element->type == analyze_element_type_t::token)
+                        last = element->token;
+                }
+
+                if (nodes.size() == 1 && last != nullptr)
+                {
+                    switch ((__cs_token_t)last->value)
+                    {
+                        case __cs_token_t::equal:           pattern->op = operator_t::equal; break;
+                        case __cs_token_t::not_equal:       pattern->op = operator_t::not_equal; break;
+                        case __cs_token_t::greater:
+                        case __cs_token_t::right_angle:     pattern->op = operator_t::greater; break;
+                        case __cs_token_t::greater_equal:   pattern->op = operator_t::greater_equal; break;
+                        case __cs_token_t::less:
+                        case __cs_token_t::left_angle:      pattern->op = operator_t::less; break;
+                        case __cs_token_t::less_equal:      pattern->op = operator_t::less_equal; break;
+                        default: break;
+                    }
+                }
+
+                if (nodes.empty() || (pattern->op == operator_t::__unknown__ && nodes.size() < 2))
+                    return nullptr;
+
+                pattern->low = _M(expression_ast_t *, nodes[0])->to_eobject();
+                node->append_expression(nodes[0]);
+
+                if (nodes.size() > 1)
+                {
+                    pattern->high = _M(expression_ast_t *, nodes[1])->to_eobject();
+                    node->append_expression(nodes[1]);
+                }
+
+                maker.at(node, nodes[0]);
+                return node;
+            }
+
+            // New Integer(9) {}: the lengths are the bounds + 1, and there is no initializer.
+            case vb_branch_t::vb_new_sized_array: {
+                __token_map_t map(args.elements, context, false, {
+                    { common_token_value_t::left_bracket, common_token_value_t::left_square }, { common_token_value_t::right_bracket, common_token_value_t::right_square }
+                });
+
+                // The braces `{ }` are not the ones of an initializer: the elements stop before them.
+                __vector_elements_t kept;
+                analyze_element_t * element;
+                while ((element = map.next()) != nullptr)
+                {
+                    if (element->type == analyze_element_type_t::token
+                            && (element->token->value == (token_value_t)common_token_value_t::left_brace
+                                || element->token->value == (token_value_t)common_token_value_t::right_brace))
+                        continue;
+
+                    kept.items.push_back(*element);
+                }
+
+                lang_ast_build_args_t array_args(__super_t::get_node_value(
+                    context.compile_context.global_context, _T("cs_new_array"), analyze_node_type_t::branch
+                ), kept);
+
+                return __super_t::build_ast(context, array_args);
+            }
+
+            // The upper bound of a dimension: the length is bound + 1.
+            case vb_branch_t::vb_array_bound: {
+                analyze_element_t * element = args.elements.next();
+                if (element == nullptr || element->type != analyze_element_type_t::ast_node)
+                    return nullptr;
+
+                common_node_maker_t maker(context);
+                auto * one = maker.new_node<cvalue_ast_node_t>();
+                one->set_value(cvalue_t(1));
+                one->on_commit();
+
+                auto * one_exp = maker.new_node<expression_ast_node_t>();
+                one_exp->append_cvalue(one);
+                maker.at(one_exp, element->ast_node);
+                one_exp->on_commit();
+
+                return __operation(maker, element->ast_node, nullptr, element->ast_node, common_token_value_t::add, one_exp);
+            }
+
+            case vb_branch_t::vb_array_lengths:
+            case vb_branch_t::vb_array_lengths_empty: {
+                lang_ast_build_args_t lengths_args(__super_t::get_node_value(
+                    context.compile_context.global_context, _T("cs_array_lengths"), analyze_node_type_t::branch
+                ), args.elements);
+
+                return __super_t::build_ast(context, lengths_args);
+            }
+
             // The expressions of the casts, the tests of the type, If(a, b, c), AddressOf: an expression of the operands and the tokens of cs.
             case vb_branch_t::vb_try_cast:
             case vb_branch_t::vb_typeof_is:
@@ -1061,6 +1382,30 @@ namespace X_ROOT_NS::modules::lang_vb {
                 return __super_t::build_ast(context, expression_args);
             }
 
+            // A type in a pattern: the node that cs makes of a type name.
+            case vb_branch_t::vb_type_pattern: {
+                lang_ast_build_args_t test_args(__super_t::get_node_value(
+                    context.compile_context.global_context, _T("cs_type_name_exp"), analyze_node_type_t::branch
+                ), args.elements);
+                return __super_t::build_ast(context, test_args);
+            }
+
+            // Is and a pattern (the patterns of the language patterns): the node keeps them for the expression.
+            case vb_branch_t::vb_is_pattern: {
+                auto * node = context.compile_context.new_obj<__is_pattern_node_t>(context, (ast_value_t)args.node_value);
+                analyze_element_t * element;
+
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    if (element->type == analyze_element_type_t::token && node->is == nullptr)
+                        node->is = element->token;
+                    else if (element->type == analyze_element_type_t::ast_node)
+                        node->pattern = element->ast_node;
+                }
+
+                return node->is == nullptr || node->pattern == nullptr? nullptr : node;
+            }
+
             // Imports: the using of april.
             case vb_branch_t::vb_imports: {
                 lang_ast_build_args_t using_args((analyze_node_value_t)common_branch_value_t::using_, args.elements);
@@ -1094,6 +1439,40 @@ namespace X_ROOT_NS::modules::lang_vb {
                     context.compile_context.global_context, _T("cs_name_unit"), analyze_node_type_t::branch
                 ), args.elements);
                 return __super_t::build_ast(context, unit_args);
+            }
+
+            // A lambda that has statements: the end of the line after the params and End Function are not part of the lambda of cs.
+            case vb_branch_t::vb_lambda_block: {
+                __vector_elements_t elements;
+                analyze_element_t * element;
+                bool after_body = false;
+
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    if (element->type == analyze_element_type_t::token)
+                    {
+                        if (after_body || (common_token_value_t)element->token->value == common_token_value_t::line_end)
+                            continue;
+                    }
+                    else if (element->type == analyze_element_type_t::ast_node)
+                        after_body = true;
+
+                    elements.items.push_back(*element);
+                }
+
+                lang_ast_build_args_t lambda_args(__super_t::get_node_value(
+                    context.compile_context.global_context, _T("cs_lambda"), analyze_node_type_t::branch
+                ), elements);
+
+                return __super_t::build_ast(context, lambda_args);
+            }
+
+            // As New T(args) of a Dim: the New of cs.
+            case vb_branch_t::vb_dim_new: {
+                lang_ast_build_args_t new_args(__super_t::get_node_value(
+                    context.compile_context.global_context, _T("cs_new"), analyze_node_type_t::branch
+                ), args.elements);
+                return __super_t::build_ast(context, new_args);
             }
 
             // The type of New X(): a name, never an array type (New X() is a call).

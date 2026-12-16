@@ -35,7 +35,8 @@ namespace X_ROOT_NS::modules::lang_vb {
             { _T("vb_for_each_st"), vb_branch_t::vb_for_each_st }, { _T("vb_for_st"), vb_branch_t::vb_for_st },
             { _T("vb_do_st"), vb_branch_t::vb_do_st },          { _T("vb_statements"), vb_branch_t::vb_statements },
             { _T("vb_array_type"), vb_branch_t::vb_array_type }, { _T("vb_new_type"), vb_branch_t::vb_new_type }, { _T("vb_new_array"), vb_branch_t::vb_new_array },
-            { _T("vb_try_cast"), vb_branch_t::vb_try_cast },    { _T("vb_typeof_is"), vb_branch_t::vb_typeof_is },
+            { _T("vb_new_sized_array"), vb_branch_t::vb_new_sized_array }, { _T("vb_lambda_block"), vb_branch_t::vb_lambda_block }, { _T("vb_dim_new"), vb_branch_t::vb_dim_new }, { _T("vb_case_range"), vb_branch_t::vb_case_range }, { _T("vb_case_relation"), vb_branch_t::vb_case_relation }, { _T("vb_array_bound"), vb_branch_t::vb_array_bound }, { _T("vb_array_lengths"), vb_branch_t::vb_array_lengths }, { _T("vb_array_lengths_empty"), vb_branch_t::vb_array_lengths_empty },
+            { _T("vb_try_cast"), vb_branch_t::vb_try_cast },    { _T("vb_typeof_is"), vb_branch_t::vb_typeof_is }, { _T("vb_is_pattern"), vb_branch_t::vb_is_pattern }, { _T("vb_type_pattern"), vb_branch_t::vb_type_pattern },
             { _T("vb_if_expression"), vb_branch_t::vb_if_expression }, { _T("vb_address_of"), vb_branch_t::vb_address_of },
         };
 
@@ -67,8 +68,18 @@ namespace X_ROOT_NS::modules::lang_vb {
         X_C(vb_array_type, _T("vb_array_type"), _T("array type"))
         X_C(vb_new_type, _T("vb_new_type"), _T("new type"))
         X_C(vb_new_array, _T("vb_new_array"), _T("new array"))
+        X_C(vb_case_range, _T("vb_case_range"), _T("case range"))
+        X_C(vb_case_relation, _T("vb_case_relation"), _T("case comparison"))
+        X_C(vb_dim_new, _T("vb_dim_new"), _T("new"))
+        X_C(vb_lambda_block, _T("vb_lambda_block"), _T("lambda"))
+        X_C(vb_new_sized_array, _T("vb_new_sized_array"), _T("new sized array"))
+        X_C(vb_array_bound, _T("vb_array_bound"), _T("array bound"))
+        X_C(vb_array_lengths, _T("vb_array_lengths"), _T("array lengths"))
+        X_C(vb_array_lengths_empty, _T("vb_array_lengths_empty"), _T("array ranks"))
         X_C(vb_try_cast, _T("vb_try_cast"), _T("try cast"))
         X_C(vb_typeof_is, _T("vb_typeof_is"), _T("typeof is"))
+        X_C(vb_is_pattern, _T("vb_is_pattern"), _T("is pattern"))
+        X_C(vb_type_pattern, _T("vb_type_pattern"), _T("type pattern"))
         X_C(vb_if_expression, _T("vb_if_expression"), _T("if expression"))
         X_C(vb_address_of, _T("vb_address_of"), _T("address of"))
 
@@ -107,7 +118,7 @@ namespace X_ROOT_NS::modules::lang_vb {
             { _T("Xor"), (int)t::bit_xor },         { _T("AndAlso"), (int)t::logic_and },   { _T("OrElse"), (int)t::logic_or },
             { _T("Not"), (int)t::logic_not },       { _T("Is"), (int)t::equal },            { _T("IsNot"), (int)t::not_equal },
             { _T("+"), (int)t::add },               { _T("-"), (int)t::sub },               { _T("*"), (int)t::mul },
-            { _T("/"), (int)t::div },               { _T("\\"), (int)t::div },              { _T("&"), (int)t::add },
+            { _T("/"), (int)t::div },               { _T("\\"), (int)t::div },              { _T("&"), (int)t::ampersand },
             { _T("="), (int)t::equal },             { _T("<>"), (int)t::not_equal },        { _T("+="), (int)t::add_assign },
             { _T("-="), (int)t::sub_assign },       { _T("*="), (int)t::mul_assign },       { _T("/="), (int)t::div_assign },
             { _T("\\="), (int)t::div_assign },      { _T("&="), (int)t::add_assign },    { _T(":"), (int)t::base_mark },

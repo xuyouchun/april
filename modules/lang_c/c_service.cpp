@@ -14,16 +14,51 @@ namespace X_ROOT_NS::modules::lang_c {
         : __super_t(base_service), __range(lang_id), __branches(lang_id)
         , __keywords((token_value_t)__cs_token_t::name)
     {
-        // sizeof and stackalloc are reserved where c is read (they are not names there, as they were keywords of cs); nint and nuint are names
-        // everywhere else.
+        __add_keywords(__keywords);
+    }
+
+    // Adds the words of c. sizeof and stackalloc are reserved where c is read (they are not names there, as they were keywords of cs); nint and nuint are names
+    // everywhere else.
+    void c_lang_service_t::__add_keywords(contextual_keywords_t & keywords)
+    {
         for (int code = (int)c_token_t::k_sizeof; code < (int)c_token_t::__end__; code++)
-            __keywords.add(_title((c_token_t)code), __range.value(code), code == (int)c_token_t::k_sizeof || code == (int)c_token_t::k_stackalloc);
+            keywords.add(_title((c_token_t)code), __range.value(code), code == (int)c_token_t::k_sizeof || code == (int)c_token_t::k_stackalloc);
+    }
+
+    // The tokens of c, read at the places that the probes say: the tokens of the common reader and the ones of c (a code that is of c alone).
+    token_enumerator_t * c_token_reader_t::read(const char_t * code, size_t length, const code_file_t * file)
+    {
+        std::vector<merged_token_member_t> members = {
+            { __context.new_obj<common_token_reader_t>(__context, nullptr) },
+            { this },
+        };
+
+        return __context.new_obj<merged_token_reader_t>(__context, std::move(members))->read(code, length, file);
+    }
+
+    // The words of c, and the symbol `->`.
+    token_probe_t * c_token_reader_t::probe(const char_t * code, size_t length, const code_file_t * file)
+    {
+        return new_contextual_symbol_probe(__context, __keywords, { { _T("->"), __ptr_member, _T(""), true }, { _T("&"), __amp, _T("&=") } }, code, length, file);
+    }
+
+    // The reader of c as a member: with the case that the parameters say its words are read (a file has its own keywords for it).
+    token_reader_t * c_lang_service_t::create_member_token_reader(token_reader_context_t & context, const lang_params_t & params)
+    {
+        if (!params_ignore_case(params))
+            return __super_t::create_member_token_reader(context);
+
+        auto * holder = context.new_obj<owned_keywords_t>((token_value_t)__cs_token_t::name);
+        __add_keywords(holder->keywords);
+        holder->keywords.set_ignore_case(true);
+
+        return context.new_obj<c_token_reader_t>(context, __range.value(c_ptr_member_token_code), __range.value(c_token_t::k_amp), holder->keywords);
     }
 
     // Returns token reader.
     token_reader_t * c_lang_service_t::create_token_reader(token_reader_context_t & context)
     {
-        return context.new_obj<c_token_reader_t>(context, __range.value(c_ptr_member_token_code), __keywords);
+        return context.new_obj<c_token_reader_t>(context, __range.value(c_ptr_member_token_code), __range.value(c_token_t::k_amp), __keywords);
     }
 
     // The property of the token ->: it is not an operator, and it is not seen. The words of c are keywords: they are not operators, they are seen.

@@ -14,7 +14,14 @@ __pattern
 # the receiver (the public rule $parameter), the constraints and the members are what the public rules give. The members are made the members of the class
 # by the builder of the language (ext_ast.cpp).
 
-$ext_decl: extension $generic_parameters? \( $parameter \) $generic_constraint_list { $member* } ;
+$ext_decl: extension $generic_parameters? \( $parameter \) $generic_constraint_list? $ext_body ;
+
+# The body: the parameter `block` says the form of the host. `brace` (cs): the members in braces. `end` (vb): the end of the line, the members and `End Extension`.
+%if block == end
+$ext_body: line_end $member* end extension line_end ;
+%else
+$ext_body: { $member* } ;
+%end
 
 # Where the language starts in a file: a member of a type. (cs reads `extension(...) { }` as a constructor there: the language is before cs in the file,
 # `using language extensions; using language csharp;`.)

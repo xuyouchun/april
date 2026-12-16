@@ -1090,6 +1090,7 @@ namespace X_ROOT_NS::modules::compile {
         struct __deferred_t { const char_t * position; string_t owner; uint8_t rank; };
         std::map<string_t, std::vector<__deferred_t>> __deferred;
         std::set<string_t> __cs_extended;                   // The public rules that the segment csharp adds to.
+        string_t __main_owner = _T("csharp");              // The segment of the main language of the file (csharp, or vb): the rules in __cs_extended are its.
 
         // Finds the public rules that the segment csharp adds to.
         void __scan_cs_extended();

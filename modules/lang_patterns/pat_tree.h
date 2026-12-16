@@ -29,6 +29,9 @@ namespace X_ROOT_NS::modules::lang_patterns {
 
         k_switch,   k_when,     k_and,      k_or,       k_not,
 
+        // The arrow of an arm of a switch: the symbol of the language (read by the language, the host does not have to have `=>`). It is not a word.
+        k_arrow,
+
     X_ENUM_END
 
     // Returns the token of the name, or patterns_token_t::__unknown__ when the name is not one of the language.
