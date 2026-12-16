@@ -895,6 +895,12 @@ namespace X_ROOT_NS::modules::compile {
             return __find_ret_t { nullptr, false };
         }
 
+        // Whether the names are the same (without the case, when the code ignores it).
+        static bool __same_name(sid_t a, sid_t b)
+        {
+            return a == b || (ignore_case_now() && fold_case((string_t)a) == fold_case((string_t)b));
+        }
+
         // Determines whether imports starts with specified prefix.
         template<typename itor_t>
         int __import_starts_with(import_t * import, itor_t begin, itor_t end)
@@ -904,7 +910,7 @@ namespace X_ROOT_NS::modules::compile {
 
             if (!import->alias.empty())
             {
-                if (**begin == import->alias)
+                if (__same_name((sid_t)(*begin)->name, (sid_t)import->alias))
                     return 1;
             }
             else if (__starts_with(to_mname(import->assembly), begin, end))
@@ -925,7 +931,7 @@ namespace X_ROOT_NS::modules::compile {
             itor_t it = begin;
             for (sid_t sid : *assembly_name)
             {
-                if (it == end || **it++ != sid)
+                if (it == end || !__same_name((sid_t)(*it++)->name, sid))
                     return false;
             }
 
@@ -1342,6 +1348,11 @@ namespace X_ROOT_NS::modules::compile {
         void walk(expression_t * exp)
         {
             _A(exp != nullptr);
+
+            // The names of a file of a language that ignores the case are looked up without it.
+            // (An expression that a language made has no code unit: it is in the file of the one that has it.)
+            ignore_case_scope_t scope(exp->code_unit != nullptr? (exp->code_unit->file != nullptr && exp->code_unit->file->ignore_case())
+                                                               : ignore_case_now());
             __walk(exp);
         }
 

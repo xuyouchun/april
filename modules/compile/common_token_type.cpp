@@ -127,6 +127,7 @@ namespace X_ROOT_NS::modules::compile {
         __C(three_dots, _T("..."))                                  // ...
         __C(dot_dot, _T(".."))                                      // ..
         __C(arrow, _T("=>"))                                        // =>
+        __C(line_end, _T("line_end"))                               // the end of a line (vb)
 
     X_ENUM_INFO_END
 

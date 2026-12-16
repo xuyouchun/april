@@ -129,7 +129,74 @@ namespace X_ROOT_NS::modules::core {
     }
 
     // Gets general type by namespace, name, etc.
+    // The key of the names without the case.
+    static string_t __fold_key(sid_t ns, sid_t name)
+    {
+        return fold_case(ns.is_empty()? string_t() : (string_t)ns) + _T('\x1f') + fold_case((string_t)name);
+    }
+
+    types_t::__fold_names_t types_t::__fold_candidates(bool defs, sid_t ns, sid_t name)
+    {
+        std::lock_guard<std::mutex> lock(__fold_mutex);
+        __fold_names_t result;
+
+        if (!defs)
+        {
+            for (; __fold_general_count < __general_type_list.size(); __fold_general_count++)
+            {
+                general_type_t * type = __general_type_list[__fold_general_count];
+                sid_t type_ns = __ns_to_sid(type);
+                __fold_general[__fold_key(type_ns, (sid_t)type->name)].emplace_back(type_ns, (sid_t)type->name);
+            }
+        }
+        else if (__fold_defs_count != __type_defs.size())
+        {
+            __fold_defs.clear();
+            for (auto & pair : __type_defs)
+                __fold_defs[__fold_key(std::get<0>(pair.first), std::get<1>(pair.first))].emplace_back(std::get<0>(pair.first), std::get<1>(pair.first));
+
+            __fold_defs_count = __type_defs.size();
+        }
+
+        auto & table = defs? __fold_defs : __fold_general;
+        auto it = table.find(__fold_key(ns, name));
+        if (it != table.end())
+        {
+            for (auto & pair : it->second)
+            {
+                if (pair.first != ns || pair.second != name)
+                    result.push_back(pair);
+            }
+        }
+
+        return result;
+    }
+
     general_type_t * types_t::get_general_type(sid_t ns, sid_t name,
+            size_t template_param_count, type_t * host_type)
+    {
+        general_type_t * type = __get_general_type_exact(ns, name, template_param_count, host_type);
+        if (type != nullptr || !ignore_case_now())
+            return type;
+
+        sid_t ns1 = __ns_to_sid(host_type, ns);
+        general_type_t * found = nullptr;
+        for (auto & pair : __fold_candidates(false, ns1, name))
+        {
+            general_type_t * t = __get_general_type_exact(pair.first, pair.second, template_param_count, host_type);
+            if (t != nullptr)
+            {
+                if (found != nullptr && found != t)
+                    return nullptr;     // Two of them.
+
+                found = t;
+            }
+        }
+
+        return found;
+    }
+
+    general_type_t * types_t::__get_general_type_exact(sid_t ns, sid_t name,
             size_t template_param_count, type_t * host_type)
     {
         ns = __ns_to_sid(host_type, ns);
@@ -155,6 +222,29 @@ namespace X_ROOT_NS::modules::core {
 
     // Gets typedef by namespace, name, etc.
     type_def_t * types_t::get_type_def(sid_t ns, sid_t name,
+                    size_t template_param_count, type_t * host_type)
+    {
+        type_def_t * type_def = __get_type_def_exact(ns, name, template_param_count, host_type);
+        if (type_def != nullptr || !ignore_case_now())
+            return type_def;
+
+        type_def_t * found = nullptr;
+        for (auto & pair : __fold_candidates(true, ns, name))
+        {
+            type_def_t * t = __get_type_def_exact(pair.first, pair.second, template_param_count, host_type);
+            if (t != nullptr)
+            {
+                if (found != nullptr && found != t)
+                    return nullptr;
+
+                found = t;
+            }
+        }
+
+        return found;
+    }
+
+    type_def_t * types_t::__get_type_def_exact(sid_t ns, sid_t name,
                     size_t template_param_count, type_t * host_type)
     {
         type_def_t * type_def = __get_type(__type_defs, __type_def_key_t(

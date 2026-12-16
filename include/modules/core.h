@@ -219,7 +219,45 @@ namespace X_ROOT_NS::modules::core {
         // raw strings, here documents ...): the file of cs has them only when it says `using language literals;`. A code that is not a file of cs
         // has all the forms.
         virtual bool has_literal_forms() const { return true; }
+
+        // Whether the names of the file are looked up without the case (the language says `case: insensitive`): the exact name first, then the only
+        // one that is the same without the case (docs/lang-vb.md, M6).
+        virtual bool ignore_case() const { return false; }
     };
+
+    ////////// ////////// ////////// ////////// //////////
+
+    // Whether the names are looked up without the case now: it is on while the code of a file that ignores the case is analyzed.
+    inline thread_local bool __ignore_case_now = false;
+
+    inline bool ignore_case_now() { return __ignore_case_now; }
+
+    // Turns the lookup without the case on or off while it lives.
+    class ignore_case_scope_t
+    {
+    public:
+        explicit ignore_case_scope_t(bool on) : __saved(__ignore_case_now) { __ignore_case_now = on; }
+        ~ignore_case_scope_t() { __ignore_case_now = __saved; }
+
+        ignore_case_scope_t(const ignore_case_scope_t &) = delete;
+        ignore_case_scope_t & operator = (const ignore_case_scope_t &) = delete;
+
+    private:
+        bool __saved;
+    };
+
+    // The text without the case (the letters of ASCII).
+    inline string_t fold_case(const string_t & s)
+    {
+        string_t r = s;
+        for (auto & c : r)
+        {
+            if (c >= 'A' && c <= 'Z')
+                c = (char_t)(c + ('a' - 'A'));
+        }
+
+        return r;
+    }
 
     ////////// ////////// ////////// ////////// //////////
 
@@ -6629,7 +6667,7 @@ namespace X_ROOT_NS::modules::core {
         // Defines a method.
         method_variable_t * define_method(method_t * method);
 
-        // Gets the variable of the name.
+        // Gets the variable of the name (the only one that is the same without the case, when the code ignores the case).
         variable_t * get(const name_t & name);
 
         // Returns current local index, usually used for temp name of new local variables.
@@ -6642,6 +6680,10 @@ namespace X_ROOT_NS::modules::core {
         variable_type_t     __mask;                         // Variable mask.
 
         void * __last_local_variable; // The last local variable node.
+
+        // Gets the variable of exactly the name, or the only one that is the same without the case.
+        variable_t * __get_exact(const name_t & name);
+        variable_t * __get_ignoring_case(const name_t & name);
 
         // The region of a method: its local variables are counted from 0, even if it is below
         // the region of another method, a lambda that sees the variables of the one that has it.

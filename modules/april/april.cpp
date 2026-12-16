@@ -387,7 +387,7 @@ namespace X_ROOT_NS::modules::april {
             return false;
 
         std::string extension = path.extension().string();
-        return extension == ".cs" || extension == ".ap" || extension == ".lq" || extension == ".dialect" || extension == ".project" || extension == ".solution"
+        return extension == ".cs" || extension == ".vb" || extension == ".ap" || extension == ".lq" || extension == ".dialect" || extension == ".project" || extension == ".solution"
             || extension == std::string(".") + string_convert<char_t, char>(april_file_ext);
     }
 

@@ -95,7 +95,7 @@ namespace X_ROOT_NS::modules::core {
         // Appends a typedef.
         bool append_type_def(sid_t ns, type_def_t * type_def);
 
-        // Gets type of specified namespace and name.
+        // Gets type of specified namespace and name (the only one that is the same without the case, when the code ignores the case).
         general_type_t * get_general_type(sid_t ns, sid_t name,
             size_t template_param_count = 0, type_t * host_type = nullptr
         );
@@ -161,6 +161,18 @@ namespace X_ROOT_NS::modules::core {
         typedef std::tuple<
             __namespace_t, __name_t, __generic_argument_count_t, __host_type_t
         > __type_def_key_t;
+
+        general_type_t * __get_general_type_exact(sid_t ns, sid_t name, size_t template_param_count, type_t * host_type);
+        type_def_t * __get_type_def_exact(sid_t ns, sid_t name, size_t template_param_count, type_t * host_type);
+
+        // The names of the types without the case: (namespace, name) of the folded text (built when the code ignores the case).
+        typedef std::vector<std::pair<sid_t, sid_t>> __fold_names_t;
+        std::mutex                              __fold_mutex;
+        std::unordered_map<string_t, __fold_names_t> __fold_general, __fold_defs;
+        size_t                                  __fold_general_count = 0, __fold_defs_count = 0;
+
+        // Returns the (namespace, name) pairs of the types that are the same as these without the case, other than the exact one.
+        __fold_names_t __fold_candidates(bool defs, sid_t ns, sid_t name);
 
         std::map<__general_type_key_t, general_type_t *> __general_types;
         std::map<__generic_type_key_t, generic_type_t *> __generic_types;

@@ -567,7 +567,7 @@ namespace X_ROOT_NS::modules::april {
                         !ec && it != end; it.increment(ec))
             {
                 std::string ext = it->path().extension().string();
-                if (it->is_regular_file(ec) && (ext == ".cs" || ext == ".ap" || ext == ".lq" || ext == ".dialect"))
+                if (it->is_regular_file(ec) && (ext == ".cs" || ext == ".vb" || ext == ".ap" || ext == ".lq" || ext == ".dialect"))
                     sources.push_back(it->path().string());
             }
 

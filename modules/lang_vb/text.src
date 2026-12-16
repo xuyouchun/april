@@ -1,0 +1,348 @@
+#! tools/text2cpp.py
+
+//-------- ---------- ---------- ---------- ----------
+__pattern
+
+#----------------------------------------
+
+# The language `vb`: the main language of the files `.vb` (docs/lang-vb.md). The rules of it are added to the public rules of the common patterns ($declaration,
+# $member, $statement, $expression ...), and they make the nodes that the contract of common.src says.
+#
+# A rule `vb_x` builds the node of the rule `cs_x` of cs when it has the same parts (the children of the node are the same ones, the tokens that tell what
+# it is are the tokens of cs: `Class` is the token of the word class, `Public` of public ...): the builders are those of cs, vb has the syntax. A rule that needs
+# more than that is one of the branches of vb (vb_tree.h), with a builder of its own that uses the builder of cs.
+
+# Imports: Imports System.Text . It is the using of a file (a node of april).
+# Imports Language lq : the languages of the file (the loader reads the line before the grammar; the node does nothing, as `using language lq;` of cs).
+$vb_imports: Imports $mname line_end | Imports name $mname (\( ((name | Case) \: (name | cvalue) (, (name | Case) \: (name | cvalue))*)? \))? line_end ;
+
+$+using_directive: $vb_imports ;
+
+# Import: the assembly of the library, as the import of april: Import System (the namespaces of it are the ones that Imports opens).
+$+import: Import imp:$mname line_end ;
+$+declaration: $vb_imports ;
+
+# An attribute group: <EntryPoint> , <Obsolete("old"), Trace> .
+$vb_attribute_type_name: $named_type_name ;
+
+$vb_attribute_group:
+    < ($__item: $vb_attribute_type_name (\( (($vb_arguments | ($__assign: name = $expression)) (, $__assign)*)? \))?) (, $__item)* > line_end? ;
+
+$+attribute_group: $vb_attribute_group ;
+
+# The attributes of a declaration.
+$vb_attributes: $attribute_group* ;
+
+$+attribute_list: $vb_attributes ;
+
+# The modifiers of a declaration: Public Shared ...
+$vb_decorate:
+    (
+      ($__complex: Protected Friend | Friend Protected | Private Protected)
+      | Public | Private | Protected | Friend | Shared | Overrides | Overridable | MustInherit | MustOverride | NotInheritable | ReadOnly | Const | Shadows | Partial
+    )* ;
+
+$+modifiers: $vb_decorate ;
+
+# The names of the types.
+$vb_name_unit: name $generic_arguments? ;
+
+$vb_general_type_name:
+    $vb_name_unit (. $vb_name_unit)*
+ |  Integer | Long | Short | Byte | SByte | UInteger | ULong | UShort | Single | Double | Decimal | Boolean | Char | String | Object ;
+
+# The type of a Sub: void (its builder is the one of the type names, the word Sub is the token of void).
+$vb_void: Sub ;
+
+$+named_type_name: $vb_general_type_name ;
+
+# An array type: Integer() , String(,) (the builder reads ) as the end of the brackets).
+$vb_array_type: $type_name \( ,* \) ;
+
+$+array_type: $vb_array_type ;
+
+$+type_name: $named_type_name | $array_type | $vb_void ;
+
+# The generic arguments and parameters: (Of Integer, String) , (Of T, U) .
+# A name with generic arguments in an expression: Box(Of Integer).Max (the name without them is a name: it is a variable first).
+$vb_generic_name: name $generic_arguments ;
+
+$vb_generic_arg: $type_name ;
+
+$+generic_argument: $vb_generic_arg ;
+
+$vb_generic_args: \( Of $generic_argument (, $generic_argument)* \) ;
+
+$+generic_arguments: $vb_generic_args ;
+
+$vb_generic_param: name ;
+
+$vb_generic_params: \( Of $vb_generic_param (, $vb_generic_param)* \) ;
+
+$+generic_parameters: $vb_generic_params ;
+
+# A module is a class that has only static members (the builder makes them static).
+$vb_module:
+    $vb_attributes $vb_decorate Module name line_end
+        $member*
+    End Module line_end? ;
+
+# Class, Structure, Interface, Enum.
+$vb_type:
+    $vb_attributes $vb_decorate
+    (
+        (Class | Structure | Interface) name $vb_generic_params? line_end
+            (Inherits $type_name line_end)?
+            (Implements $type_name (, $type_name)* line_end)?
+            $member*
+        End (Class | Structure | Interface)
+    |
+        Enum name (As underlying:$type_name)? line_end
+            $enum_fields
+        End Enum
+    ) line_end? ;
+
+# The fields of an enum: one on a line.
+$vb_enum_fields: ($__item: $vb_attributes name (= $expression)? line_end)* ;
+
+$+enum_fields: $vb_enum_fields ;
+
+$+type_declaration: $vb_module | $vb_type ;
+
+$+declaration: $type_declaration ;
+
+$+namespace_item: $type_declaration ;
+
+# The parameters: ByVal x As Integer, ByRef y As String, Optional z As Integer = 1, ParamArray rest As Integer .
+$vb_param: $vb_attributes Optional? (ByVal | ByRef | ParamArray)? name As $type_name (= $expression)? ;
+
+$+parameter: $vb_param ;
+
+$vb_params: $parameter (, $parameter)* ;
+
+$+parameter_list: $vb_params ;
+
+# Sub and Function: the body is the statements up to End Sub, End Function. A method that has no body (the one of an interface, MustOverride) ends with the line.
+$vb_method_body: $statement* ;
+
+$vb_method:
+    $vb_attributes $vb_decorate
+    (ret:$type_name name | Sub New | Function name) \( $parameter_list? \) (As ret:$type_name)? line_end
+    ($vb_method_body End (Sub | Function) line_end?)? ;
+
+$+method_declaration: $vb_method ;
+
+# A field: Private count As Integer = 1 , Public Const Max As Integer = 10 , Dim x As Integer . The type is read by the item (it comes after the name).
+$vb_fields:
+    $vb_attributes $vb_decorate Dim? ($__item: name As $type_name (= $expression)?) line_end ;
+
+$+field_declaration: $vb_fields ;
+
+# A property: it has accessors (Get, Set) and ends with End Property.
+$vb_fake_method:
+    $vb_attributes $vb_decorate
+    ( Get line_end $vb_method_body End Get | Set (\( $parameter_list \))? line_end $vb_method_body End Set ) line_end ;
+
+$+property_accessor: $vb_fake_method ;
+
+$vb_property:
+    $vb_attributes $vb_decorate Property name As ret:$type_name line_end
+        $property_accessor*
+    End Property line_end? ;
+
+$+property_declaration: $vb_property ;
+
+$+member: $method_declaration | $property_declaration | $field_declaration | $type_declaration ;
+
+# The arguments of a call: f(a, b).
+$vb_argument: $expression ;
+
+$+call_argument: $vb_argument ;
+
+$vb_arguments: $call_argument (, $call_argument)* ;
+
+$+argument_list: $vb_arguments ;
+
+# Constants.
+$vb_cvalue: cvalue | True | False | Nothing ;
+
+$+constant: $vb_cvalue ;
+
+# New: New Counter(), New List(Of Integer).
+$vb_new_type: $named_type_name ;
+$vb_new: New $vb_new_type (\( $vb_arguments? \))? ;
+
+$+new_expression: $vb_new ;
+
+# The casts: CType(x, T) , DirectCast(x, T) are the cast of cs, TryCast(x, T) is as .
+$vb_type_cast_exp: (CType | DirectCast) \( $expression , $type_name \) ;
+
+$+cast_expression: $vb_type_cast_exp ;
+
+$vb_try_cast: TryCast \( $expression , $type_name \) ;
+
+# TypeOf x Is T , TypeOf x IsNot T .
+$vb_typeof_is: TypeOf $vb_single_expression (Is | IsNot) $type_name ;
+
+# GetType(T) .
+$vb_type_of: GetType \( $type_name \) ;
+
+$+typeof_expression: $vb_type_of ;
+
+# If(a, b, c) is a ? b : c , If(a, b) is a ?? b .
+$vb_if_expression: If \( $expression , $expression (, $expression)? \) ;
+
+# AddressOf f : the method as a delegate (the name of the method is one).
+$vb_address_of: AddressOf $vb_single_expression ;
+
+# A lambda that has an expression: Function(x As Integer) x + 1 , Function(x) x * 2 , Sub(x) Console.WriteLine(x) .
+$vb_lambda: (Function | Sub) \( ($parameter_list | name (, name)*)? \) $expression ;
+
+$+lambda_expression: $vb_lambda ;
+
+# An array: New Integer() {1, 2, 3} .
+$vb_array_initializer: { (($__item: $array_initialization | $expression) (, $__item)*)? } ;
+
+$+array_initialization: $vb_array_initializer ;
+
+$vb_new_array: New $type_name \( \) $array_initialization ;
+
+$+new_array_expression: $vb_new_array ;
+
+# The elements of a simple expression: a name, a constant, a call. The links of the chain are the points.
+$vb_function_name_expression: name $generic_arguments? | Me | MyBase ;
+
+$vb_function: $vb_function_name_expression \( $vb_arguments? \) ;
+
+$+call_expression: $vb_function ;
+
+$+primary:
+    name | $vb_cvalue | Me | MyBase | $call_expression | $new_expression | $new_array_expression | $vb_generic_name | \( $expression \)
+  | $cast_expression | $typeof_expression | $vb_try_cast | $vb_typeof_is | $vb_if_expression | $vb_address_of | $lambda_expression ;
+
+$+accessor: . ;
+
+$vb_single_expression: $primary !!? ( $accessor $primary !!? )* ;
+
+$+simple_expression: $vb_single_expression ;
+
+$+operand: $vb_single_expression ;
+
+# The operators: the words and the signs mean the operators of cs (vb_tree.cpp, vb_cs_token_of). - and + are the unary ones when they begin an expression (the
+# builder of vb_expression tells).
+$+binary_operator:
+      \+ | - | \* | / | \\ | Mod | & | = | <> | < | <= | > | >= | And | Or | Xor | AndAlso | OrElse | Is | IsNot
+    | \+= | -= | \*= | /= | \\= | &= ;
+
+$+prefix_operator: - | \+ | Not ;
+
+# Expression: a + b * c, -a, Not b.
+$vb_expression:
+    $operand ($binary_operator $vb_expression)*
+  | $prefix_operator $vb_expression ;
+
+$+expression: $vb_expression ;
+
+# An assignment: a = b . (It is an expression of cs: its = is the one that assigns, in the other places it compares.)
+$vb_assign: $operand = $vb_expression ;
+
+# The block of statements of a construct: the statements up to the word that ends it.
+$vb_block: $statement* ;
+
+# The statements: a call (or an expression), an assignment, that end with the end of their line.
+$vb_expression_st: ($vb_assign | $expression) line_end ;
+
+$+expression_statement: $vb_expression_st ;
+
+$vb_return_st: Return $expression? line_end ;
+
+$+return_statement: $vb_return_st ;
+
+$vb_throw_st: Throw $expression? line_end ;
+
+$+throw_statement: $vb_throw_st ;
+
+# Dim: Dim x As Integer = 1 , Dim y = 2 , Const Max As Integer = 10 . The type is after the name: the item reads it.
+$vb_dim: (Dim | Const) ($__item: name (As $type_name)? (= $expression)?) line_end ;
+
+$+variable_statement: $vb_dim ;
+
+# If ... Then ... ElseIf ... Else ... End If .
+$vb_elseif:
+    ElseIf $expression Then line_end if_body:$vb_block
+    (else_body:$vb_elseif | Else line_end else_body:$vb_block)? ;
+
+$vb_if_st:
+    If $expression Then
+    (
+        line_end if_body:$vb_block
+        (else_body:$vb_elseif | Else line_end else_body:$vb_block)?
+        End If line_end
+      | if_body:$statement          # on one line: If a Then Return b
+    ) ;
+
+$+if_statement: $vb_if_st ;
+
+$vb_while_st: While $expression line_end $vb_block End While line_end ;
+
+$+while_statement: $vb_while_st ;
+
+$vb_continue_st: Continue (For | While | Do) line_end ;
+
+$+continue_statement: $vb_continue_st ;
+
+# Exit Sub, Exit Function: return. Exit For, Exit While, Exit Do: break.
+$vb_exit_st: Exit (Sub | Function | For | While | Do) line_end ;
+
+$+break_statement: $vb_exit_st ;
+
+# For Each x As T In items ... Next , For i As Integer = 1 To 10 Step 2 ... Next (lowered to the for of cs by the builder) .
+$vb_for_each_st: For Each name (As $type_name)? In $expression line_end $vb_block Next name? line_end ;
+
+$+for_each_statement: $vb_for_each_st ;
+
+$vb_for_st:
+    For name (As $type_name)? = ini:$expression To lim:$expression (Step step:$expression)? line_end $vb_block Next name? line_end ;
+
+$+for_statement: $vb_for_st ;
+
+# Do While c ... Loop , Do Until c ... Loop , Do ... Loop While c , Do ... Loop Until c .
+$vb_do_st:
+    Do ((While | Until) $expression)? line_end $vb_block Loop ((While | Until) $expression)? line_end ;
+
+$+do_while_statement: $vb_do_st ;
+
+# Select Case: the values of a case are a list (1, 2, 3); Case Else is the default. Nothing falls through from a case to the next one.
+$vb_switch_st: Select Case $expression line_end $switch_case* End Select line_end ;
+
+$+switch_statement: $vb_switch_st ;
+
+$vb_statements: $statement* ;
+
+$vb_case: (Case $case_label (, $case_label)* | Case Else) line_end $vb_statements ;
+
+$+switch_case: $vb_case ;
+
+$+case_label: $expression ;
+
+# Try ... Catch ex As Exception When cond ... Finally ... End Try .
+$vb_try_st: Try line_end t:$vb_block $catch_clause* (Finally line_end f:$vb_block)? End Try line_end ;
+
+$+try_statement: $vb_try_st ;
+
+$vb_catch: Catch (name (As $type_name)?)? (When $expression)? line_end $vb_block ;
+
+$+catch_clause: $vb_catch ;
+
+$vb_using_st: Using name As $type_name = $expression line_end $vb_block End Using line_end ;
+
+$+using_statement: $vb_using_st ;
+
+$vb_lock_st: SyncLock $expression line_end $vb_block End SyncLock line_end ;
+
+$+lock_statement: $vb_lock_st ;
+
+$+statement:
+    $expression_statement | $return_statement | $throw_statement | $variable_statement | $if_statement | $while_statement
+  | $continue_statement | $break_statement | $for_each_statement | $for_statement | $do_while_statement | $switch_statement | $try_statement
+  | $using_statement | $lock_statement ;

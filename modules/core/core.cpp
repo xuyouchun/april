@@ -7550,9 +7550,74 @@ namespace X_ROOT_NS::modules::core {
     };
 
     // Returns members descripted by args.
+    // Returns the name of the only member of the type (or of its bases) that is the same as the name without the case, or null (none, or two names).
+    static name_t __find_name_ignoring_case(type_t * type, const name_t & name)
+    {
+        string_t folded = fold_case((string_t)name);
+        name_t found = name_t::null;
+        bool conflict = false;
+        std::set<type_t *> walked;
+
+        auto collect = [&](type_t * t) {
+            members_t members;
+            t->get_all_members(members);
+            for (member_t * member : members)
+            {
+                name_t n = member->get_name();
+                if (n == name_t::null || n == name || fold_case((string_t)n) != folded)
+                    continue;
+
+                if (found != name_t::null && found != n)
+                    conflict = true;
+
+                found = n;
+            }
+        };
+
+        for (type_t * t = type; t != nullptr && al::set_insert(walked, t); t = t->get_base_type())
+        {
+            collect(t);
+            t->each_super_type([&](type_t * super_type) {
+                if (al::set_insert(walked, super_type))
+                    collect(super_type);
+                return true;
+            });
+        }
+
+        return conflict? name_t::null : found;
+    }
+
     member_t * type_t::get_member(analyze_member_args_t & args, bool include_base_types)
     {
-        return __type_get_member_t(this, args, include_base_types).get_member();
+        if (!ignore_case_now() || args.name == name_t::null)
+            return __type_get_member_t(this, args, include_base_types).get_member();
+
+        // Without the case: the exact name first, then the only name of the members that is the same.
+        member_t * member = nullptr;
+        try
+        {
+            member = __type_get_member_t(this, args, include_base_types).get_member();
+            if (member != nullptr)
+                return member;
+        }
+        catch (const method_compare_error_t &)
+        {
+            name_t found = __find_name_ignoring_case(this, args.name);
+            if (found == name_t::null)
+                throw;
+
+            analyze_member_args_t args1 = args;
+            args1.name = found;
+            return __type_get_member_t(this, args1, include_base_types).get_member();
+        }
+
+        name_t found = __find_name_ignoring_case(this, args.name);
+        if (found == name_t::null)
+            return nullptr;
+
+        analyze_member_args_t args1 = args;
+        args1.name = found;
+        return __type_get_member_t(this, args1, include_base_types).get_member();
     }
 
     // Checks whether it's duplicate.
@@ -9341,11 +9406,44 @@ namespace X_ROOT_NS::modules::core {
     {
         _A(!name.empty());
 
+        variable_t * variable = __get_exact(name);
+        if (variable != nullptr || !ignore_case_now())
+            return variable;
+
+        return __get_ignoring_case(name);
+    }
+
+    // Gets the variable of exactly the name.
+    variable_t * variable_region_t::__get_exact(const name_t & name)
+    {
         auto it = __variables.find(name);
         if (it != __variables.end())
             return it->second;
 
-        return previous? previous->get(name) : nullptr;
+        return previous? previous->__get_exact(name) : nullptr;
+    }
+
+    // Gets the variable whose name is the same as the name without the case: null when there is not one, or when the names are two.
+    variable_t * variable_region_t::__get_ignoring_case(const name_t & name)
+    {
+        string_t folded = fold_case((string_t)name);
+        name_t found = name_t::null;
+
+        for (variable_region_t * region = this; region != nullptr; region = region->previous)
+        {
+            for (auto & pair : region->__variables)
+            {
+                if (pair.first != name && fold_case((string_t)pair.first) == folded)
+                {
+                    if (found != name_t::null && found != pair.first)
+                        return nullptr;
+
+                    found = pair.first;
+                }
+            }
+        }
+
+        return found == name_t::null? nullptr : __get_exact(found);
     }
 
     // Creates a new variable.
@@ -10003,6 +10101,11 @@ namespace X_ROOT_NS::modules::core {
         while (__walk_items.deque(&walk_item))
         {
             __current_layer = walk_item.layer;
+
+            // The names of a file of a language that ignores the case are looked up without it.
+            const code_unit_t * cu = walk_item.node->code_unit;
+            ignore_case_scope_t scope(cu != nullptr? (cu->file != nullptr && cu->file->ignore_case()) : ignore_case_now());
+
             walk_item.node->on_walk(*this, walk_item.step, walk_item.tag);
         }
 

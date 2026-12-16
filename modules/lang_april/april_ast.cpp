@@ -124,7 +124,14 @@ namespace X_ROOT_NS::modules::lang_april {
                 // using language a.b; : a name and no =. The word `language` is not a keyword: the grammar has taken the form, and it is told here.
                 if (__names == 1 && !__assigned)
                 {
-                    if (string_t(this->__node->alias) != _T("language"))
+                    string_t alias = this->__node->alias;
+                    for (auto & c : alias)
+                    {
+                        if (c >= _T('A') && c <= _T('Z'))
+                            c = (char_t)(c + (_T('a') - _T('A')));
+                    }
+
+                    if (alias != _T("language"))
                     {
                         xlogger_t logger(this->__context.logger);
                         logger.log_errorf(__first, __cc_t::unexpected_using_namespace, string_t(this->__node->alias));

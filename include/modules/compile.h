@@ -451,6 +451,11 @@ namespace X_ROOT_NS::modules::compile {
 
         virtual bool has_literal_forms() const override { return literal_forms; }
 
+        // The names of the file are looked up without the case (the environment of its language says `case: insensitive`).
+        bool no_case = false;
+
+        virtual bool ignore_case() const override { return no_case; }
+
         // The text of a file that has parts made by languages (docs/merged-languages-phase5.md, step 6): the code is the made text, the origin tells where
         // its parts are in the text that the user wrote. nullptr for a file that the user wrote as it is.
         code_origin_t * origin = nullptr;
@@ -2521,6 +2526,20 @@ namespace X_ROOT_NS::modules::compile {
         // Returns the id of the language that the token value is of.
         static lang_id_t owner_of(element_value_t value) { return lang_value_range_t::owner_of(0, value); }
     };
+
+    // The token reader of a language that has a lexicon (lang_lexicon.h): the tokens have the values of the range of the language, the kinds of the lexicon + 1.
+    // A language that is written in C++ reads its code this way (vb), as a language that is written in April does.
+    // A language that wants other values for the tokens of its lexicon (the name, the constants and the punctuation of the common vocabulary: the patterns of the
+    // small languages name them) makes the tokens itself.
+    X_INTERFACE lexicon_token_maker_t
+    {
+        // Makes the token of a kind of the lexicon (the index in lexicon_t::kinds()) that is read at `begin`.
+        virtual token_t * make(token_reader_context_t & context, int kind, const char_t * begin, int32_t length, const code_file_t * file) = 0;
+    };
+
+    class lexicon_t;
+    token_reader_t * new_lexicon_token_reader(token_reader_context_t & context, const lexicon_t & lexicon,
+                                                const lang_token_range_t & range, bool ignore_case, lexicon_token_maker_t * maker = nullptr);
 
     //-------- ---------- ---------- ---------- ----------
 

@@ -127,6 +127,7 @@ namespace X_ROOT_NS::modules::compile {
         three_dots,                             // ...
         dot_dot,                                // ..
         arrow,                                  // =>
+        line_end,                               // the end of a line that ends a statement (vb)
 
     X_ENUM_END
 

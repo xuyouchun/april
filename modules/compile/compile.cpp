@@ -209,12 +209,14 @@ namespace X_ROOT_NS::modules::compile {
         lang_params_t   params;
     };
 
-    static std::vector<__using_language_t> __take_using_languages(const string_t & code)
+    static std::vector<__using_language_t> __take_using_languages(const string_t & code, bool vb = false)
     {
         std::vector<__using_language_t> names;
         size_t p = 0, n = code.length();
 
-        auto is_space = [](char_t c) { return c == _T(' ') || c == _T('\t') || c == _T('\r') || c == _T('\n') || c == 0xFEFF; };
+        // (In vb a statement ends with the line: inside one the end of the line is not a space.)
+        bool in_line = false;
+        auto is_space = [&](char_t c) { return c == _T(' ') || c == _T('\t') || c == _T('\r') || (c == _T('\n') && !in_line) || c == 0xFEFF; };
         auto is_word  = [](char_t c) { return c == _T('_') || c == _T('.') || (c >= _T('0') && c <= _T('9'))
                                            || (c >= _T('a') && c <= _T('z')) || (c >= _T('A') && c <= _T('Z')) || c > 127; };
 
@@ -224,6 +226,8 @@ namespace X_ROOT_NS::modules::compile {
             {
                 if (is_space(code[p]))
                     p++;
+                else if (vb && code[p] == _T('\''))    // A comment of vb.
+                    while (p < n && code[p] != _T('\n')) p++;
                 else if ((code[p] == _T('/') && p + 1 < n && code[p + 1] == _T('/')) || code[p] == _T('#'))   // A comment, or a directive (#nullable enable).
                     while (p < n && code[p] != _T('\n')) p++;
                 else if (code[p] == _T('/') && p + 1 < n && code[p + 1] == _T('*'))
@@ -248,18 +252,32 @@ namespace X_ROOT_NS::modules::compile {
             size_t begin = p;
             string_t word = read_word();
 
-            if (word != _T("import") && word != _T("using") && word != _T("from"))
+            // vb has no case, its statements end with the line: Import System, Imports System, Imports Language lq
+            if (vb)
+                word = fold_case(word);
+
+            if (vb? (word != _T("import") && word != _T("imports")) : (word != _T("import") && word != _T("using") && word != _T("from")))
                 break;
 
-            size_t end = code.find(_T(';'), p);
+            size_t end = vb? code.find(_T('\n'), p) : code.find(_T(';'), p);
             if (end == string_t::npos)
-                break;
+            {
+                if (!vb)
+                    break;
+
+                end = n;
+            }
 
             // using language x;
-            if (word == _T("using"))
+            if (word == _T("using") || (vb && word == _T("imports")))
             {
+                in_line = vb;
                 skip();
-                if (read_word() == _T("language"))
+                string_t second = read_word();
+                if (vb)
+                    second = fold_case(second);
+
+                if (second == _T("language"))
                 {
                     skip();
                     string_t name = read_word();
@@ -280,6 +298,16 @@ namespace X_ROOT_NS::modules::compile {
                         skip();
                     }
 
+                    if (vb)
+                    {
+                        // The end of the line (a comment of the line, the CR).
+                        while (p < end && (code[p] == _T(' ') || code[p] == _T('\t') || code[p] == _T('\r')))
+                            p++;
+
+                        if (p < end && code[p] == _T('\''))
+                            p = end;
+                    }
+
                     if (well_formed && !name.empty() && p == end)
                     {
                         names.push_back(__using_language_t { name, std::move(params) });
@@ -287,6 +315,7 @@ namespace X_ROOT_NS::modules::compile {
                 }
             }
 
+            in_line = false;
             p = end + 1;
         }
 
@@ -328,7 +357,7 @@ namespace X_ROOT_NS::modules::compile {
     // cs is a language as the others: a file has it only when its extension says it, or when it is said. A file of the extension `.ap` has no
     // language of its own (april reads its imports and its usings).
     static lang_id_t __file_lang_id(global_context_t & global_context, const std::vector<string_t> & project_names,
-                                    const std::vector<__using_language_t> & file_names, bool extension_has_cs)
+                                    const std::vector<__using_language_t> & file_names, const char_t * extension_lang)
     {
         std::vector<__using_language_t> project_items;
         for (const string_t & name : project_names)
@@ -354,12 +383,13 @@ namespace X_ROOT_NS::modules::compile {
         members.insert(members.end(), own.begin(), own.end());
         params.insert(params.end(), own_params.begin(), own_params.end());
 
-        if (extension_has_cs)
+        // The language of the extension (cs for `.cs`, vb for `.vb`): the main language of the file.
+        if (!al::is_empty(extension_lang))
         {
-            lang_id_t cs_id = global_context.lang_id_of(_T("cs"));
-            if (!has(members, cs_id))
+            lang_id_t main_id = global_context.lang_id_of(extension_lang);
+            if (!has(members, main_id))
             {
-                members.push_back(cs_id);
+                members.push_back(main_id);
                 params.emplace_back();
             }
         }
@@ -384,13 +414,17 @@ namespace X_ROOT_NS::modules::compile {
         // The file of cs (`.cs`) or of april (`.ap`) has the languages that the project says, those of its head, and cs when it is a `.cs` (the order is the
         // one of __file_lang_id).
         lang_id_t lang_id;
-        if (s_lang == _T("ap") || s_lang == _T("cs"))
+        if (s_lang == _T("ap") || s_lang == _T("cs") || s_lang == _T("vb"))
         {
-            lang_id = __file_lang_id(global_context, languages, __take_using_languages(code), s_lang == _T("cs"));
+            lang_id = __file_lang_id(global_context, languages, __take_using_languages(code, s_lang == _T("vb")), s_lang == _T("ap")? _T("") : s_lang.c_str());
 
             // The forms of literals are those of the language literals, when the file has it.
             lang_id_t literals_id = global_context.lang_factory->get_lang_id(_T("literals"));
             const std::vector<lang_id_t> * members = global_context.merged_members_of(lang_id);
+
+            lang_params_t env = global_context.merged_env_of(lang_id);
+            auto case_it = env.find(_T("case"));
+            file->no_case = case_it != env.end() && case_it->second == _T("insensitive");
 
             file->literal_forms = literals_id != unknown_lang_id
                 && (lang_id == literals_id || (members != nullptr
