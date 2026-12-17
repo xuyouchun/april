@@ -1198,6 +1198,7 @@ namespace X_ROOT_NS::modules::core {
         res_t       name;                   // Method name
         ref_t       params;                 // Params
         uint16_t    generic_param_count;    // Generic param count.
+        ref_t       owner;                  // The interface of an explicit implementation (IFoo.Bar): a method of the same name and params is another one.
 
     __EndDefineMt(method_ref)
 
@@ -1303,6 +1304,7 @@ namespace X_ROOT_NS::modules::core {
 
         ref_t           type;               // Method type
         uint8_t         is_explicit;        // An explicit implementation of an interface method (IFoo.Bar): it is not found by its name.
+        ref_t           owner;              // The interface of an explicit implementation (IFoo.Bar).
         ref_t           attributes;         // Method attributes
         ref_t           generic_params;     // Method generic params
         ref_t           params;             // Method params

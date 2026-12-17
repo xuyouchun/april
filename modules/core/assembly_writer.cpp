@@ -259,6 +259,7 @@ namespace X_ROOT_NS::modules::core {
             mt->name    = __S(method->name);
             mt->type    = __W->__commit_type(to_type(method->type_name));
             mt->params  = __W->__commit_method_ref_params(method);
+            mt->owner   = __W->__commit_type(to_type(method->owner_type_name));
 
             mt->generic_param_count = method->generic_param_count();
         }
@@ -548,6 +549,7 @@ namespace X_ROOT_NS::modules::core {
             mt->generic_params = __W->__commit_generic_params(method->generic_params);
             mt->type  = __W->__commit_type(method_type);
             mt->is_explicit = method->owner_type_name != nullptr;
+            mt->owner = __W->__commit_type(to_type(method->owner_type_name));
 
             mt->attributes = __W->__commit_attributes(__with_default_attributes(method->attributes, method->type_name));
             mt->params     = __W->__commit_params(method->params);

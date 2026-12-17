@@ -3795,9 +3795,26 @@ namespace X_ROOT_NS::modules::rt {
                 prototype.arg_types.push_back(rt_ptype_t(type, param->mt->ptype));
             }
 
+            // An explicit implementation (IFoo.Bar) has the same name and params as a method that is not: the reference says the interface of it.
+            rt_type_t * wanted_owner = mt->owner.empty()? nullptr : type_of(mt->owner);
+
+            auto owner_of = [&](rt_method_base_t * m) -> rt_type_t * {
+                rt_method_t * general = nullptr;
+                if (m->this_type() == rt_member_type_t::general)
+                    general = static_cast<rt_method_t *>(m);
+                else if (m->this_type() == rt_member_type_t::generic)
+                    general = static_cast<rt_generic_method_t *>(m)->template_;
+
+                if (general == nullptr || (*general)->owner.empty())
+                    return nullptr;
+
+                assembly_analyzer_t candidate_analyzer(env, general->get_assembly(), &gp_mgr);
+                return candidate_analyzer.get_type((*general)->owner);
+            };
+
             rt_method = nullptr;
             rt_type->each_method(env, [&, this](ref_t ref, rt_method_base_t * rt_method_) {
-                bool r = rt_method_->compare_to(env, prototype, &gp_mgr);
+                bool r = rt_method_->compare_to(env, prototype, &gp_mgr) && owner_of(rt_method_) == wanted_owner;
                 return r? rt_method = rt_method_, al::assign_value(out_method_ref, ref),
                     false : true;
             });

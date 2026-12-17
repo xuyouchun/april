@@ -1087,6 +1087,9 @@ namespace X_ROOT_NS::modules::core {
                 );
 
                 args.exact_match = true;
+
+                // A method of the same name and params that implements an interface method explicitly (IFoo.Bar) is another one.
+                args.owner = __get_type(mt->owner);
                 eobject_commit_context_t ctx(__logger);
                 host_type->commit(ctx);
 
@@ -1476,6 +1479,10 @@ namespace X_ROOT_NS::modules::core {
             method->trait           = mt.trait;
             method->attributes      = __to_attributes(mt.attributes, method);
             __apply_default_attributes(method->type_name, method->attributes);
+
+            // An explicit implementation (IFoo.Bar): it is not found by its name.
+            if (mt.owner != ref_t::null)
+                method->owner_type_name = __to_type_name(__get_type(mt.owner));
 
             // Implements IShape.Area: the interfaces and the names of their methods.
             __fill_type_names<__tidx_t::super_type>(__super_types, method->implements_type_names,

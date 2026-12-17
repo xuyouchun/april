@@ -593,7 +593,7 @@ namespace X_ROOT_NS::modules::core {
 
     // Metadata: Method ref.
     __DefineEntityIOFunctions
-        __M(host), __M(type), __M(name), __M(params), __M(generic_param_count), __V(1),
+        __M(host), __M(type), __M(name), __M(params), __M(generic_param_count), __M(owner), __V(1),
     __EndDefineEntityIOFunctions
 
     #undef __Mt
@@ -672,7 +672,7 @@ namespace X_ROOT_NS::modules::core {
 
     // Metadata: Method.
     __DefineEntityIOFunctions
-        __M(name), __M(decorate), __M(type), __M(is_explicit),
+        __M(name), __M(decorate), __M(type), __M(is_explicit), __M(owner),
         __M(attributes), __M(generic_params), __M(params), __M(body), __M(trait), __M(nullable),
         __M(value_constraint), __M(value_constraint_text), __M(constraints), __M(implements_types), __M(implements_names),
         __V(1),
