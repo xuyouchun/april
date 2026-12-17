@@ -4104,8 +4104,8 @@ namespace X_ROOT_NS::modules::core {
         typedef method_t * itype_t;
 
         type_name_t *       owner_type_name = nullptr;      // Interface type defined the method.
-        type_name_t *       implements_type_name = nullptr; // Interface type of the method that it implements: the name may differ (VB: Implements IShape.Area).
-        name_t              implements_name = name_t::null; // Name of the method of the interface that it implements.
+        std::vector<type_name_t *> implements_type_names;   // Interface types of the methods that it implements: the name may differ (VB: Implements IShape.Area, IDrawable.Draw).
+        std::vector<name_t> implements_names;                // Names of the methods of the interfaces that it implements (the same order).
         type_name_t *       type_name       = nullptr;      // Returns type of the method.
         generic_params_t *  generic_params  = nullptr;      // Generic parameters.
         params_t *          params          = nullptr;      // Params.

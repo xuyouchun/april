@@ -1315,6 +1315,8 @@ namespace X_ROOT_NS::modules::core {
         ref_t           value_constraint;   // The nodes of the condition on the values of the generic params that are constants.
         res_t           value_constraint_text;  // The condition as it is written.
         ref_t           constraints;        // The constraints of the generic params (generic_constraint).
+        ref_t           implements_types;   // The interfaces of the clause Implements of the method (super_type): the names may differ (VB: Implements IShape.Area).
+        res_t           implements_names;   // The names of the methods of these interfaces, separated by commas (the same order).
 
     __EndDefineMt(method)
 

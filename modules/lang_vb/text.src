@@ -139,13 +139,15 @@ $vb_method:
     ($vb_method_body End (Sub | Function) line_end?)? ;
 
 # Function Area() As Integer Implements IShape.Area : the clause binds the method to the one of the interface; the names may differ (Function GetArea() Implements IShape.Area).
-$vb_implements: Implements $type_name . name ;
+# More than one: Implements IShape.Area, IDrawable.Draw (the method implements the members of both).
+$vb_implements_item: $type_name . name ;
+$vb_implements: Implements $vb_implements_item (, $vb_implements_item)* ;
 
 $+method_declaration: $vb_method ;
 
 # A field: Private count As Integer = 1 , Public Const Max As Integer = 10 , Dim x As Integer . The type is read by the item (it comes after the name).
 $vb_fields:
-    $vb_attributes $vb_decorate Dim? ($__item: name As ($type_name (= $expression)? | $vb_dim_new)) line_end ;
+    $vb_attributes $vb_decorate Dim? ($__item: name (\( $vb_array_lengths \))? As ($type_name (= $expression)? | $vb_dim_new)) line_end ;
 
 $+field_declaration: $vb_fields ;
 
@@ -332,6 +334,7 @@ $vb_if_st:
         (else_body:$vb_elseif | Else line_end else_body:$vb_block)?
         End If line_end
       | if_body:$vb_inline_st (Else else_body:$vb_inline_st)? line_end     # on one line: If a Then Return b , If a Then b = 1 Else b = 2
+      | if_body:$statement                                                  # on one line, a statement that has its own end: If a Then Dim y = 1
     ) ;
 
 # The statement of a one-line If: it has not the end of its line (the If has it).

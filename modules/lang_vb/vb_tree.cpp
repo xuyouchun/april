@@ -39,7 +39,7 @@ namespace X_ROOT_NS::modules::lang_vb {
             { _T("vb_for_each_st"), vb_branch_t::vb_for_each_st }, { _T("vb_for_st"), vb_branch_t::vb_for_st },
             { _T("vb_do_st"), vb_branch_t::vb_do_st },          { _T("vb_statements"), vb_branch_t::vb_statements },
             { _T("vb_array_type"), vb_branch_t::vb_array_type }, { _T("vb_new_type"), vb_branch_t::vb_new_type }, { _T("vb_new_array"), vb_branch_t::vb_new_array },
-            { _T("vb_new_sized_array"), vb_branch_t::vb_new_sized_array }, { _T("vb_inline_st"), vb_branch_t::vb_inline_st }, { _T("vb_pow"), vb_branch_t::vb_pow }, { _T("vb_implements"), vb_branch_t::vb_implements }, { _T("vb_lambda_block"), vb_branch_t::vb_lambda_block }, { _T("vb_dim_new"), vb_branch_t::vb_dim_new }, { _T("vb_case_range"), vb_branch_t::vb_case_range }, { _T("vb_case_relation"), vb_branch_t::vb_case_relation }, { _T("vb_array_bound"), vb_branch_t::vb_array_bound }, { _T("vb_array_lengths"), vb_branch_t::vb_array_lengths }, { _T("vb_array_lengths_empty"), vb_branch_t::vb_array_lengths_empty },
+            { _T("vb_new_sized_array"), vb_branch_t::vb_new_sized_array }, { _T("vb_inline_st"), vb_branch_t::vb_inline_st }, { _T("vb_pow"), vb_branch_t::vb_pow }, { _T("vb_implements"), vb_branch_t::vb_implements }, { _T("vb_implements_item"), vb_branch_t::vb_implements_item }, { _T("vb_lambda_block"), vb_branch_t::vb_lambda_block }, { _T("vb_dim_new"), vb_branch_t::vb_dim_new }, { _T("vb_case_range"), vb_branch_t::vb_case_range }, { _T("vb_case_relation"), vb_branch_t::vb_case_relation }, { _T("vb_array_bound"), vb_branch_t::vb_array_bound }, { _T("vb_array_lengths"), vb_branch_t::vb_array_lengths }, { _T("vb_array_lengths_empty"), vb_branch_t::vb_array_lengths_empty },
             { _T("vb_try_cast"), vb_branch_t::vb_try_cast },    { _T("vb_typeof_is"), vb_branch_t::vb_typeof_is }, { _T("vb_is_pattern"), vb_branch_t::vb_is_pattern }, { _T("vb_type_pattern"), vb_branch_t::vb_type_pattern },
             { _T("vb_if_expression"), vb_branch_t::vb_if_expression }, { _T("vb_address_of"), vb_branch_t::vb_address_of },
         };
@@ -86,6 +86,7 @@ namespace X_ROOT_NS::modules::lang_vb {
         X_C(vb_pow, _T("vb_pow"), _T("power"))
         X_C(vb_new_sized_array, _T("vb_new_sized_array"), _T("new sized array"))
         X_C(vb_inline_st, _T("vb_inline_st"), _T("inline statement"))
+        X_C(vb_implements_item, _T("vb_implements_item"), _T("implements item"))
         X_C(vb_array_bound, _T("vb_array_bound"), _T("array bound"))
         X_C(vb_array_lengths, _T("vb_array_lengths"), _T("array lengths"))
         X_C(vb_array_lengths_empty, _T("vb_array_lengths_empty"), _T("array ranks"))

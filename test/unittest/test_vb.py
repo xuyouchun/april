@@ -184,6 +184,11 @@ def test_inherits_and_implements_in_vb(tmp_path):
     assert _run_sample(tmp_path, 'implements.vb') == ['16,base', '12,12']
 
 
+def test_a_method_implements_more_than_one_member_in_vb(tmp_path):
+    """The clause Implements has a list: Function Get1() As Integer Implements IA.Value, IB.Value."""
+    assert _run_sample(tmp_path, 'implements_multi.vb') == ['9,box3', '7,7']
+
+
 def test_an_indexer_is_called_with_parentheses_in_vb(tmp_path):
     """M5: d("a") = 1, d("b") = d("a") + 4, l(0) = l(1) * 2 of a Dictionary and a List (the calls of get_Item and set_Item), also in a lambda."""
     assert _run_sample(tmp_path, 'indexer.vb') == ['13', '5,16,8', '12,5,10']
@@ -274,3 +279,24 @@ def test_the_first_1000_digits_of_pi_are_computed_in_vb(tmp_path):
     out, code = _run(tmp_path, source)
     assert code == 0, out
     assert out.split() == expect
+
+
+def test_a_field_is_declared_by_its_bound_in_vb(tmp_path):
+    """Public Cells(3) As Integer is Public Cells As Integer() = New Integer(3) {}; Table(1, 2) has two dimensions; Private works too."""
+    source = ('Imports Package System\r\nImports System\r\n\r\nClass Grid\r\n    Public Cells(3) As Integer\r\n    Public Table(1, 2) As Integer\r\n'
+              '    Private Names(1) As String\r\n    Public Function Fill() As Integer\r\n        Cells(3) = 8\r\n        Table(1, 2) = 5\r\n'
+              '        Names(0) = "a"\r\n        Return Cells.Length + Table.Length + Cells(3) + Table(1, 2)\r\n    End Function\r\n'
+              '    Public Function First() As String\r\n        Return Names(0)\r\n    End Function\r\nEnd Class\r\n\r\n'
+              'Module Program\r\n    <EntryPoint>\r\n    Sub Main()\r\n        Dim g As Grid = New Grid()\r\n'
+              '        Console.WriteLine(g.Fill() & "," & g.First())\r\n    End Sub\r\nEnd Module\r\n')
+    out, code = _run(tmp_path, source)
+    assert (out, code) == ('23,a', 0)
+
+
+def test_a_one_line_if_can_have_a_statement_that_ends_by_itself_in_vb(tmp_path):
+    """If a Then Dim y As Integer = 3 (the statement is not one of the inline ones) still works."""
+    source = ('Imports Package System\r\nImports System\r\n\r\nModule Program\r\n    <EntryPoint>\r\n    Sub Main()\r\n'
+              '        Dim x As Integer = 1\r\n        If x = 1 Then Dim y As Integer = 3\r\n        If x = 1 Then x = 5 Else x = 6\r\n'
+              '        If x = 6 Then Console.WriteLine("six") Else Console.WriteLine("not six")\r\n    End Sub\r\nEnd Module\r\n')
+    out, code = _run(tmp_path, source)
+    assert (out, code) == ('not six', 0)

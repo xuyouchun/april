@@ -465,22 +465,43 @@ namespace X_ROOT_NS::modules::lang_vb {
         }
 
         // The clause Implements IShape.Area: the node of the type of the interface has the name of the method; the method takes it.
-        std::unordered_map<const ast_node_t *, name_t> __implements;
+        // (A clause can have more than one: Implements IShape.Area, IDrawable.Draw; the first node has all of them.)
+        typedef std::vector<std::pair<ast_node_t *, name_t>> __implements_list_t;
+        std::unordered_map<const ast_node_t *, __implements_list_t> __implements;
 
-        void __set_implements(const ast_node_t * type_name, name_t name)
+        void __set_implements(ast_node_t * type_name, name_t name)
         {
             std::lock_guard<std::mutex> lock(__constraints_mutex);
-            __implements[type_name] = name;
+            __implements[type_name] = { { type_name, name } };
         }
 
-        bool __take_implements(const ast_node_t * type_name, name_t & name)
+        // Joins the items of a clause: the list is kept for the first one.
+        void __join_implements(const std::vector<ast_node_t *> & items)
+        {
+            std::lock_guard<std::mutex> lock(__constraints_mutex);
+            __implements_list_t list;
+            for (ast_node_t * item : items)
+            {
+                auto it = __implements.find(item);
+                if (it == __implements.end())
+                    continue;
+
+                list.insert(list.end(), it->second.begin(), it->second.end());
+                __implements.erase(it);
+            }
+
+            if (!list.empty())
+                __implements[list[0].first] = list;
+        }
+
+        bool __take_implements(const ast_node_t * type_name, __implements_list_t & list)
         {
             std::lock_guard<std::mutex> lock(__constraints_mutex);
             auto it = __implements.find(type_name);
             if (it == __implements.end())
                 return false;
 
-            name = it->second;
+            list = it->second;
             __implements.erase(it);
             return true;
         }
@@ -504,8 +525,7 @@ namespace X_ROOT_NS::modules::lang_vb {
         class __constraints_elements_t : public ast_build_elements_t
         {
         public:
-            ast_node_t *    implements_type_name = nullptr;     // The clause Implements of a method.
-            name_t          implements_name = name_t::null;
+            __implements_list_t implements;                     // The clause Implements of a method.
 
             __constraints_elements_t(ast_build_elements_t & base) : __base(base) { }
 
@@ -521,8 +541,8 @@ namespace X_ROOT_NS::modules::lang_vb {
                 analyze_element_t * element = __base.next();
                 if (element != nullptr && element->type == analyze_element_type_t::ast_node)
                 {
-                    if (implements_type_name == nullptr && __take_implements(element->ast_node, implements_name))
-                        implements_type_name = element->ast_node;
+                    if (implements.empty())
+                        __take_implements(element->ast_node, implements);
 
                     __pending = __take_constraints(element->ast_node);
                     if (__pending != nullptr)
@@ -945,8 +965,97 @@ namespace X_ROOT_NS::modules::lang_vb {
 
             // The item of a field: Count As Integer = 1 .
             case vb_branch_t::vb_fields_item: {
+                __vector_elements_t all;
+                analyze_element_t * element;
+                bool bounded = false;
+
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    all.items.push_back(*element);
+                    if (element->type == analyze_element_type_t::token
+                            && (common_token_value_t)element->token->value == common_token_value_t::left_bracket)
+                        bounded = true;
+                }
+
+                // Public A(9) As Integer: the value is New Integer(9) {}, the type of the field is Integer().
+                if (bounded)
+                {
+                    common_node_maker_t maker(context);
+                    token_t * name_token = nullptr;
+                    ast_node_t * lengths = nullptr, * type = nullptr;
+
+                    for (analyze_element_t & item : all.items)
+                    {
+                        if (item.type == analyze_element_type_t::token)
+                        {
+                            if (name_token == nullptr)
+                                name_token = item.token;
+                        }
+                        else if (item.type == analyze_element_type_t::ast_node)
+                        {
+                            if (lengths == nullptr)
+                                lengths = item.ast_node;
+                            else if (type == nullptr)
+                                type = item.ast_node;
+                        }
+                    }
+
+                    if (name_token == nullptr || lengths == nullptr || type == nullptr)
+                        return nullptr;
+
+                    __vector_elements_t array_elements;
+                    auto add_token = [&](__vector_elements_t & elements, common_token_value_t value) {
+                        elements.items.push_back(analyze_element_t(maker.token(value, type)));
+                    };
+
+                    add_token(array_elements, common_token_value_t::k_new);
+                    array_elements.items.push_back(analyze_element_t(type));
+                    add_token(array_elements, common_token_value_t::left_square);
+                    array_elements.items.push_back(analyze_element_t(lengths));
+                    add_token(array_elements, common_token_value_t::right_square);
+
+                    lang_ast_build_args_t array_args(__super_t::get_node_value(
+                        context.compile_context.global_context, _T("cs_new_array"), analyze_node_type_t::branch
+                    ), array_elements);
+
+                    ast_node_t * array = __super_t::build_ast(context, array_args);
+                    if (array == nullptr)
+                        return nullptr;
+
+                    // The type of the field: T[] (T[,] for two dimensions).
+                    __vector_elements_t type_elements;
+                    type_elements.items.push_back(analyze_element_t(type));
+                    add_token(type_elements, common_token_value_t::left_square);
+                    auto * lengths_node = dynamic_cast<array_lengths_ast_node_t *>(lengths);
+                    size_t rank = lengths_node == nullptr? 1 : lengths_node->child_count(array_lengths_ast_node_t::__lengths__);
+                    for (size_t k = 1; k < rank; k++)
+                        add_token(type_elements, common_token_value_t::comma);
+                    add_token(type_elements, common_token_value_t::right_square);
+
+                    lang_ast_build_args_t type_args(__super_t::get_node_value(
+                        context.compile_context.global_context, _T("cs_array_type_name"), analyze_node_type_t::branch
+                    ), type_elements);
+
+                    ast_node_t * array_type = __super_t::build_ast(context, type_args);
+                    if (array_type == nullptr)
+                        return nullptr;
+
+                    __vector_elements_t item_elements;
+                    item_elements.items.push_back(analyze_element_t(name_token));
+                    item_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::assign, type)));
+                    item_elements.items.push_back(analyze_element_t(maker.expression(array, type)));
+
+                    lang_ast_build_args_t bounded_args(__super_t::get_node_value(
+                        context.compile_context.global_context, _T("cs_fields.__item"), analyze_node_type_t::branch
+                    ), item_elements);
+
+                    ast_node_t * bounded_node = __super_t::build_ast(context, bounded_args);
+                    __field_type = array_type;
+                    return bounded_node;
+                }
+
                 // As New T(args): the value is New T(args), and the type of the field is T.
-                __dim_new_filter_t new_filter(args.elements, context, __super_t::get_node_value(
+                __dim_new_filter_t new_filter(all, context, __super_t::get_node_value(
                     context.compile_context.global_context, _T("cs_new"), analyze_node_type_t::branch
                 ), true);
                 __type_filter_t filter(new_filter, __super_t::get_node_value(
@@ -1787,10 +1896,15 @@ namespace X_ROOT_NS::modules::lang_vb {
 
                 // Implements IShape.Area: the method is bound to the one of the interface.
                 auto * method = dynamic_cast<method_ast_node_t *>(node);
-                if (method != nullptr && with_constraints.implements_type_name != nullptr)
+                if (method != nullptr && !with_constraints.implements.empty())
                 {
-                    method->set_child(method_ast_node_t::__implements_type_name__, with_constraints.implements_type_name);
-                    method->set_implements_name(with_constraints.implements_name);
+                    method->clear_implements_names();
+                    for (auto & item : with_constraints.implements)
+                    {
+                        method->append_child(method_ast_node_t::__implements_type_name__, item.first);
+                        method->add_implements_name(item.second);
+                    }
+
                     method->on_commit();
                 }
 
@@ -1868,6 +1982,23 @@ namespace X_ROOT_NS::modules::lang_vb {
 
             // Implements IShape.Area of a method: the clause has no node (the method implements the one of the interface that has its name and params).
             case vb_branch_t::vb_implements: {
+                std::vector<ast_node_t *> items;
+                analyze_element_t * element;
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    if (element->type == analyze_element_type_t::ast_node)
+                        items.push_back(element->ast_node);
+                }
+
+                if (items.empty())
+                    return nullptr;
+
+                __join_implements(items);
+                return items[0];
+            }
+
+            // One item of the clause: IShape.Area.
+            case vb_branch_t::vb_implements_item: {
                 ast_node_t * type_name = nullptr;
                 token_t * name_token = nullptr;
                 analyze_element_t * element;

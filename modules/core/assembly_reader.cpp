@@ -1477,6 +1477,24 @@ namespace X_ROOT_NS::modules::core {
             method->attributes      = __to_attributes(mt.attributes, method);
             __apply_default_attributes(method->type_name, method->attributes);
 
+            // Implements IShape.Area: the interfaces and the names of their methods.
+            __fill_type_names<__tidx_t::super_type>(__super_types, method->implements_type_names,
+                                                mt.implements_types, _T("implements type"));
+            if (mt.implements_names != res_t::null)
+            {
+                string_t names = (string_t)__to_name(mt.implements_names);
+                size_t start = 0;
+                while (start <= names.length())
+                {
+                    size_t end = names.find(_T(','), start);
+                    if (end == string_t::npos)
+                        end = names.length();
+
+                    method->implements_names.push_back(__XPool.to_name(names.substr(start, end - start)));
+                    start = end + 1;
+                }
+            }
+
             method->variable        = __new_obj<method_variable_t>(method);
         }
 

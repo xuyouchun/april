@@ -674,7 +674,7 @@ namespace X_ROOT_NS::modules::core {
     __DefineEntityIOFunctions
         __M(name), __M(decorate), __M(type), __M(is_explicit),
         __M(attributes), __M(generic_params), __M(params), __M(body), __M(trait), __M(nullable),
-        __M(value_constraint), __M(value_constraint_text), __M(constraints),
+        __M(value_constraint), __M(value_constraint_text), __M(constraints), __M(implements_types), __M(implements_names),
         __V(1),
     __EndDefineEntityIOFunctions
 

@@ -56,6 +56,7 @@ namespace X_ROOT_NS::modules::lang_vb {
         vb_new_array,
         vb_new_sized_array,
         vb_inline_st,
+        vb_implements_item,
         vb_pow,
         vb_implements,
         vb_lambda_block,

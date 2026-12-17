@@ -556,6 +556,23 @@ namespace X_ROOT_NS::modules::core {
             mt->value_constraint      = __W->__commit_value_constraint(method->value_constraint);
             mt->value_constraint_text = method->value_constraint == nullptr? res_t::null : __S(__XPool.to_name(method->value_constraint->text));
             mt->constraints           = __W->__commit_generic_constraints(method->constraints);
+
+            // Implements IShape.Area: the interfaces and the names of their methods.
+            std::vector<type_name_t *> & implements_type_names = method->implements_type_names;
+            std::vector<name_t> & names = method->implements_names;
+
+            mt->implements_types = __W->__commit_super_type_names(implements_type_names);
+
+            string_t implements_names;
+            for (name_t name : names)
+            {
+                if (!implements_names.empty())
+                    implements_names += _T(",");
+
+                implements_names += (string_t)name;
+            }
+
+            mt->implements_names = implements_names.empty()? res_t::null : __S(__XPool.to_name(implements_names));
         }
 
         // Assigns generic method metadata.

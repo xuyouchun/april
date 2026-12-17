@@ -5537,7 +5537,8 @@ namespace X_ROOT_NS::modules::compile {
         bool has_this_param() const;
 
         // The name of the method of the interface that it implements (Implements IShape.Area).
-        void set_implements_name(name_t name) { this->implements_name = name; }
+        void add_implements_name(name_t name) { this->implements_names.push_back(name); }
+        void clear_implements_names() { this->implements_names.clear(); }
 
         // The declaration of a partial method that has an implementation in another part: it is
         // not a member of the type, it is not walked.

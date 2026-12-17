@@ -6727,8 +6727,14 @@ namespace X_ROOT_NS::modules::compile {
         // the name of the method may differ.
         bool __is_bound_to(method_t * m, method_t * method, type_t * interface_type)
         {
-            return m->implements_type_name != nullptr && to_type(m->implements_type_name) == interface_type
-                && m->implements_name == method->name && __same_signature(m, method, false);
+            for (size_t k = 0; k < m->implements_type_names.size() && k < m->implements_names.size(); k++)
+            {
+                if (to_type(m->implements_type_names[k]) == interface_type && m->implements_names[k] == method->name
+                        && __same_signature(m, method, false))
+                    return true;
+            }
+
+            return false;
         }
 
         // Whether a method has a body: the method of an instance of a generic interface has not its own, the one of its template does.
@@ -6819,6 +6825,10 @@ namespace X_ROOT_NS::modules::compile {
                         explicit_method = m;
                         continue;
                     }
+
+                    // A method that is bound to other interface members (Implements, void IShape.Area() of a library) is not found by its name.
+                    if (!m->implements_type_names.empty())
+                        continue;
 
                     // The ToString of an enum that hides the one of System.Enum is not the implementation (the interface has the one of System.Enum).
                     if (m->is_new() && t->this_ttype() == ttype_t::enum_)
@@ -15710,7 +15720,8 @@ namespace X_ROOT_NS::modules::compile {
         this->params          = __to_eobject<params_t *>(__params__);
         this->generic_params  = __to_eobject<generic_params_t *>(__generic_params__);
         this->owner_type_name = __to_eobject<type_name_t *>(__owner_type_name__);
-        this->implements_type_name = __to_eobject<type_name_t *>(__implements_type_name__);
+        this->implements_type_names.clear();
+        this->transform_child_to(__implements_type_name__, this->implements_type_names);
         this->body            = __to_eobject<method_body_t *>(__body__);
         this->constraints     = __to_eobject<generic_constraints_t *>(__generic_constraints__);
         if (auto constraints_node = dynamic_cast<generic_constraints_ast_node_t *>(this->constraints))
