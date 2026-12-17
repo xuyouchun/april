@@ -161,4 +161,9 @@ public static class ArrayHelper
     public static ref T Item<T>(T[] array, Int32 index) => ref array[index];
 
     public static ref T Item<T>(T[,] array, Int32 row, Int32 column) => ref array[row, column];
+
+    // a(1..3) is the slice, a(^1) the item from the end (the language ranges in vb).
+    public static T[] Item<T>(T[] array, Range range) => RangeHelper.Slice(array, range);
+
+    public static ref T Item<T>(T[] array, Index index) => ref array[RangeHelper.Offset(index, array.Length)];
 }

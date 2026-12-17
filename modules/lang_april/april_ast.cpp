@@ -105,6 +105,7 @@ namespace X_ROOT_NS::modules::lang_april {
                         break;
 
                     case __t::assign:
+                    case __t::equal:        // (vb writes = with the value of the comparison)
                         __assigned = true;
                         break;
 
@@ -121,6 +122,23 @@ namespace X_ROOT_NS::modules::lang_april {
 
             virtual void on_completed(__completed_args_t & args) override
             {
+                // using language xx = a.b; : the name that the file gives to the language (the loader read it).
+                if (__names == 2 && __assigned && __first != nullptr)
+                {
+                    string_t word = _str(__first);
+                    for (auto & c : word)
+                    {
+                        if (c >= _T('A') && c <= _T('Z'))
+                            c = (char_t)(c + (_T('a') - _T('A')));
+                    }
+
+                    if (word == _T("language"))
+                    {
+                        this->__node->is_language = true;
+                        return;
+                    }
+                }
+
                 // using language a.b; : a name and no =. The word `language` is not a keyword: the grammar has taken the form, and it is told here.
                 if (__names == 1 && !__assigned)
                 {

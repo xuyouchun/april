@@ -4784,7 +4784,9 @@ namespace X_ROOT_NS::modules::compile {
         // using lang xx = Full.Name; has two names before the =.
         if (!this->alias.empty())
         {
-            if (this->alias != _T("lang") || this->is_language)
+            // (using language xx = Full.Name; too, the language that a file says: `Language` of vb is written with a capital.)
+            string_t first = fold_case(string_t(this->alias));
+            if ((first != _T("lang") && first != _T("language")) || this->is_language)
             {
                 this->__log(el, __c_t::unexpected_using_namespace, string_t(this->alias) + _T(" ") + string_t(name));
                 return;

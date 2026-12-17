@@ -29,8 +29,8 @@ and what is wrong with them is an error (AP0034) at the site: the code of the bl
 
 * **Main languages** are the ones that a file is written in (its extension says it): cs, and vb. They have the classes and the methods (c is not one: it has the
   statements only). A main language **takes no parameters**: it only gives the **environment**, the values that the languages written in it have by default
-  (`is_main_language`, `publish_default_params`): the keys `case` (`sensitive` | `insensitive`), `block` (`brace` | `end`) and `phrases` (`joined` | `split`:
-  `orderby` or `Order By`). The keys are a vocabulary that the languages agree on (the main language says the ones that it knows; a language takes the ones
+  (`is_main_language`, `publish_default_params`): the keys `case` (`sensitive` | `insensitive`), `block` (`brace` | `end`), `phrases` (`joined` | `split`:
+  `orderby` or `Order By`) and `index` (`square` | `paren`: the brackets of an index, `a[i]` or `a(i)`; collections takes it). The keys are a vocabulary that the languages agree on (the main language says the ones that it knows; a language takes the ones
   that it declares and ignores the others). cs gives `case: sensitive`, `block: brace`, `phrases: joined`; a file of `.ap` has no main language of its own and has
   the values of cs.
 * **The environment of a block** is the one of the code that has it, with what the language of the block resolved for the keys that it declares: the code that is
@@ -71,3 +71,11 @@ language of its own in a block, so the parameters that a block says have no plac
 (the contextual words): `Begin`, `begin` and `BEGIN` are the same word, and the text of the token is the one that the code has. It is a property of the language that reads
 (its reader), not a parameter of the others: the words of the languages of a file are matched by the reader that reads them. (The names of the code, the lookup of
 a variable or a member without the case, are not in the lexicon: they are for the nodes that the language that is not sensitive builds.)
+
+
+## Names of the languages
+
+* The **name and the aliases** of a language (`collections`, `lm`, `lq`) are **not sensitive to the case**: `using language Collections;`, `Imports Language LM` are the same language (`simple_lang_factory_t::get_lang_id`: the exact name first, then the one with the case folded).
+  Two languages cannot have names that are the same without the case: the second one is refused (`language name "x" is used twice`). The **full name** (the namespace and the name of the class, `System.ScientificComputing.Scientific`) is sensitive to the case.
+* When two languages have the same name, the file chooses the language by its full name and gives it a name of its own: `using language xx = Full.Name;` (cs), `Imports Language xx = Full.Name` (vb). `xx` is the name that the language has in the file
+  for the code that it embeds (`<%xx ... %>`); the names that the language had are not names of it in the file any more (`using lang xx = Full.Name;` is the same for the blocks only).

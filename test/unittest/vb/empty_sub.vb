@@ -1,4 +1,3 @@
-Import System
 Imports System
 Module Program
     Sub Nothing1()

@@ -9,6 +9,25 @@ namespace X_ROOT_NS::modules::lang_ranges {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // The token reader of the language: the common reader and the symbols `..` and `^` that the language reads itself (its probe).
+    class ranges_token_reader_t : public common_token_reader_t
+    {
+        typedef common_token_reader_t __super_t;
+
+    public:
+        ranges_token_reader_t(token_reader_context_t & context, const contextual_keywords_t & keywords, token_value_t dots, token_value_t hat)
+            : __super_t(context, nullptr), __keywords(keywords), __dots(dots), __hat(hat)
+        { }
+
+        virtual token_enumerator_t * read(const char_t * code, size_t length, const code_file_t * file) override;
+        virtual token_probe_t * probe(const char_t * code, size_t length, const code_file_t * file) override;
+
+    private:
+        const contextual_keywords_t &   __keywords;
+        token_value_t                   __dots;
+        token_value_t                   __hat;
+    };
+
     // The services of the language: the services of cs, with the patterns of the language, the values of the nodes and the building of the
     // ast nodes of its forms.
     class ranges_lang_service_t : public lang_service_extension_t
@@ -17,6 +36,14 @@ namespace X_ROOT_NS::modules::lang_ranges {
 
     public:
         ranges_lang_service_t(lang_service_base_t * base_service, lang_id_t lang_id);
+
+        // lang_token_read_service_t
+        virtual token_reader_t * create_token_reader(token_reader_context_t & context) override;
+        virtual bool has_own_lexer() override { return true; }
+
+        // lang_token_property_service_t
+        virtual const token_property_t * get_token_property(token_value_t value) override;
+        virtual const string_t get_token_string(token_value_t value) override;
 
         // The service of the language over the services of the languages before it in a file, and its rules as a segment of the rules of the file.
         virtual lang_service_base_t * create_merged_service(global_context_t & context, lang_service_base_t * base, lang_id_t lang_id) override;
@@ -40,6 +67,8 @@ namespace X_ROOT_NS::modules::lang_ranges {
         X_TO_STRING_IMPL(_T("ranges_lang_service_t"))
 
     private:
+        lang_token_range_t          __range;            // The range of the values of the tokens of the language.
+        contextual_keywords_t       __keywords;         // None: the language has no words.
         lang_branch_range_t         __branches;         // The range of the values of the branches of the language.
         bool                        __merged = false;   // Made over the services of other languages, in a file.
     };

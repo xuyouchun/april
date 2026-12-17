@@ -40,6 +40,15 @@ namespace X_ROOT_NS::modules::lang_ranges {
                         break;
 
                     default:
+                        // The symbols of the language (rng_dots, rng_hat) are read where the host has none (vb): the text tells.
+                        if (token->code_unit.length == 2 && token->code_unit.s[0] == _T('.') && token->code_unit.s[1] == _T('.'))
+                        {
+                            __dots = true;
+                            __node->dots = true;
+                        }
+                        else if (token->code_unit.length == 1 && token->code_unit.s[0] == _T('^'))
+                            __hat = true;
+
                         break;
                 }
             }

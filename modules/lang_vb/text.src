@@ -13,13 +13,13 @@ __pattern
 # more than that is one of the branches of vb (vb_tree.h), with a builder of its own that uses the builder of cs.
 
 # Imports: Imports System.Text . It is the using of a file (a node of april).
-# Imports Language lq : the languages of the file (the loader reads the line before the grammar; the node does nothing, as `using language lq;` of cs).
-$vb_imports: Imports $mname line_end | Imports name $mname (\( ((name | Case) \: (name | cvalue) (, (name | Case) \: (name | cvalue))*)? \))? line_end ;
+# Imports Language lq , Imports Language xx = System.ScientificComputing.Language (xx is the name that the file gives to the language, when the names are the same): the languages of the file (the loader reads the line before the grammar; the node does nothing, as `using language lq;` of cs).
+$vb_imports: Imports $mname line_end | Imports name (name =)? $mname (\( ((name | Case) \: (name | cvalue) (, (name | Case) \: (name | cvalue))*)? \))? line_end ;
 
 $+using_directive: $vb_imports ;
 
-# Import: the assembly of the library, as the import of april: Import System (the namespaces of it are the ones that Imports opens).
-$+import: Import imp:$mname line_end ;
+# Imports Package: the assembly of the library, as the import of april: Imports Package System (the namespaces of it are the ones that Imports opens).
+$+import: Imports Package imp:$mname line_end ;
 $+declaration: $vb_imports ;
 
 # An attribute group: <EntryPoint> , <Obsolete("old"), Trace> .

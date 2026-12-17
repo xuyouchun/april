@@ -8,8 +8,53 @@ namespace X_ROOT_NS::modules::lang_collections {
     ////////// ////////// ////////// ////////// //////////
 
     collections_lang_service_t::collections_lang_service_t(lang_service_base_t * base_service, lang_id_t lang_id)
-        : __super_t(base_service), __branches(lang_id)
+        : __super_t(base_service), __range(lang_id), __keywords((token_value_t)common_token_value_t::name), __branches(lang_id)
     { }
+
+    // The tokens, read at the places that the probes say: the tokens of the common reader and the ones of the language.
+    token_enumerator_t * collections_token_reader_t::read(const char_t * code, size_t length, const code_file_t * file)
+    {
+        std::vector<merged_token_member_t> members = {
+            { __context.new_obj<common_token_reader_t>(__context, nullptr) },
+            { this },
+        };
+
+        return __context.new_obj<merged_token_reader_t>(__context, std::move(members))->read(code, length, file);
+    }
+
+    token_probe_t * collections_token_reader_t::probe(const char_t * code, size_t length, const code_file_t * file)
+    {
+        // `...` is the one of the host.
+        return new_contextual_symbol_probe(__context, __keywords, { { _T(".."), __dots, _T(".") } }, code, length, file);
+    }
+
+    // Returns token reader.
+    token_reader_t * collections_lang_service_t::create_token_reader(token_reader_context_t & context)
+    {
+        if (__merged)
+            return context.new_obj<contextual_keyword_reader_t>(context, __super_t::create_token_reader(context), __keywords);
+
+        return context.new_obj<collections_token_reader_t>(context, __keywords, (token_value_t)__range.value(collections_token_t::k_dots));
+    }
+
+    // The tokens of the language are symbols: they are not operators, they are seen.
+    static const token_property_t __symbol_property = { false, false, false };
+
+    const token_property_t * collections_lang_service_t::get_token_property(token_value_t value)
+    {
+        if (__range.contains(value))
+            return &__symbol_property;
+
+        return __super_t::get_token_property(value);
+    }
+
+    const string_t collections_lang_service_t::get_token_string(token_value_t value)
+    {
+        if (__range.contains(value))
+            return _title((collections_token_t)__range.code(value));
+
+        return __super_t::get_token_string(value);
+    }
 
     // The service of the language over the services of the languages before it in a file.
     lang_service_base_t * collections_lang_service_t::create_merged_service(global_context_t & context, lang_service_base_t * base, lang_id_t lang_id)
@@ -24,6 +69,12 @@ namespace X_ROOT_NS::modules::lang_collections {
     void collections_lang_service_t::merge_analyze_pattern(global_context_t & context, string_t & pattern)
     {
         merge_collections_analyze_pattern(pattern);
+    }
+
+    // Adds the patterns of the language to the patterns of a file, with its parameters.
+    void collections_lang_service_t::merge_analyze_pattern_with_params(global_context_t & context, string_t & pattern, const lang_params_t & params)
+    {
+        merge_collections_analyze_pattern(pattern, false, &params);
     }
 
     // The patterns of the language as the language of a block (<%collections ... %>): the segment keeps its root.
@@ -66,6 +117,13 @@ namespace X_ROOT_NS::modules::lang_collections {
             collections_branch_t branch = find_collections_branch(own);
             if (branch != collections_branch_t::__unknown__)
                 return (analyze_node_value_t)__branches.value(branch);
+        }
+
+        if (mine && node_type == analyze_node_type_t::token)
+        {
+            collections_token_t token = find_collections_token(own);
+            if (token != collections_token_t::__unknown__)
+                return (analyze_node_value_t)__range.value(token);
         }
 
         return __super_t::get_node_value(context, own, node_type);

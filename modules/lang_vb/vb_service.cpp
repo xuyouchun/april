@@ -208,6 +208,7 @@ namespace X_ROOT_NS::modules::lang_vb {
         defaults[_T("case")]    = _T("insensitive");
         defaults[_T("block")]   = _T("end");
         defaults[_T("phrases")] = _T("split");
+        defaults[_T("index")]   = _T("paren");
     }
 
     // Returns token reader.

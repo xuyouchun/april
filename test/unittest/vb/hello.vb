@@ -1,4 +1,4 @@
-Import System
+Imports Package System
 Imports System
 
 Module Program

@@ -10240,6 +10240,30 @@ namespace X_ROOT_NS::modules::core {
             }
         }
 
+        // The package System is referenced by every file (a file does not import it): its types are those of the language.
+        {
+            mname_operate_context_t ctx = to_mname_operate_context();
+            const mname_t * system_name = mname_t::parse(ctx, CoreAssembly);
+
+            if (system_name != nullptr && context.assembly.name != system_name)
+            {
+                auto * import = context.new_obj<import_t>();
+                import->assembly = context.new_obj<emname_t>(system_name);
+                document->add_import(import);
+
+                try
+                {
+                    assembly_t * system = context.load_assembly(nullptr, system_name);
+                    if (system != nullptr)
+                        context.assembly.references.add_reference(nullptr, system);
+                }
+                catch (...)
+                {
+                    // (The file that needs it tells the error: a type of it is not found.)
+                }
+            }
+        }
+
         bool r = __super_t::on_walk(context, step, tag);
         context.pop();
 

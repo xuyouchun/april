@@ -1,4 +1,3 @@
-Import System
 Imports System
 
 Class Box

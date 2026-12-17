@@ -51,6 +51,7 @@ namespace X_ROOT_NS::modules::lang_cs {
             defaults[_T("case")]    = _T("sensitive");
             defaults[_T("block")]   = _T("brace");
             defaults[_T("phrases")] = _T("joined");
+            defaults[_T("index")]   = _T("square");
         }
 
         // lang_ast_build_service_t

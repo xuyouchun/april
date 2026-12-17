@@ -85,10 +85,12 @@ namespace X_ROOT_NS::modules::lang_collections {
                 switch ((__cs_token_t)token->value)
                 {
                     case __cs_token_t::left_square:
+                    case __cs_token_t::left_bracket:
                         __node->is_index = true;
                         break;
 
                     case __cs_token_t::right_square:
+                    case __cs_token_t::right_bracket:
                         __keys_done = true;
                         break;
 
@@ -190,6 +192,9 @@ namespace X_ROOT_NS::modules::lang_collections {
                         break;
 
                     default:
+                        // The dots of the language (col_dots) are read where the host has no `..` (vb): the text tells.
+                        if (token->code_unit.length == 2 && token->code_unit.s[0] == _T('.') && token->code_unit.s[1] == _T('.'))
+                            __spread = true;
                         break;
                 }
             }

@@ -24,6 +24,12 @@ namespace X_ROOT_NS::modules::lang_ranges {
         pattern += string_t(_T("\n%language ")) + ranges_owner_name + _T("\n") + rules + _T("\n");
     }
 
+    // Returns the token of the name, or ranges_token_t::__unknown__ when the name is not one of the language.
+    ranges_token_t find_ranges_token(const string_t & name)
+    {
+        return (ranges_token_t)X_ET(ranges_token_t, name);
+    }
+
     // Returns the branch of the name, or ranges_branch_t::__unknown__ when the name is not one of the language.
     ranges_branch_t find_ranges_branch(const string_t & name)
     {
@@ -31,6 +37,14 @@ namespace X_ROOT_NS::modules::lang_ranges {
     }
 
     ////////// ////////// ////////// ////////// //////////
+
+    // Ranges token.
+    X_ENUM_INFO(ranges_token_t)
+
+        X_C(k_dots, _T("rng_dots"))
+        X_C(k_hat,  _T("rng_hat"))
+
+    X_ENUM_INFO_END
 
     // Ranges branch.
     X_ENUM_INFO(ranges_branch_t)

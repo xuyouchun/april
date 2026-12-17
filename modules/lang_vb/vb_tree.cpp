@@ -166,7 +166,7 @@ namespace X_ROOT_NS::modules::lang_vb {
             _T("Or"), _T("OrElse"), _T("Overridable"), _T("Overrides"), _T("ParamArray"), _T("Private"), _T("Property"), _T("Protected"),
             _T("Public"), _T("ReadOnly"), _T("Return"), _T("Select"), _T("Set"), _T("Shared"), _T("Step"), _T("Structure"), _T("Sub"),
             _T("SyncLock"), _T("Then"), _T("Throw"), _T("To"), _T("True"), _T("Try"), _T("TryCast"), _T("TypeOf"), _T("Until"), _T("Using"),
-            _T("When"), _T("Import"), _T("MustOverride"), _T("Shadows"), _T("Partial"), _T("ByVal"), _T("ByRef"), _T("While"), _T("With"), _T("Xor"),
+            _T("When"), _T("Package"), _T("MustOverride"), _T("Shadows"), _T("Partial"), _T("ByVal"), _T("ByRef"), _T("While"), _T("With"), _T("Xor"),
             _T("Integer"), _T("Long"), _T("Short"), _T("Byte"), _T("SByte"), _T("UInteger"), _T("ULong"), _T("UShort"), _T("Single"),
             _T("Double"), _T("Decimal"), _T("Boolean"), _T("Char"), _T("String"), _T("Object"),
 

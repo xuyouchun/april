@@ -59,7 +59,7 @@ def _run(tmp_path, text, name='p.vb'):
     return r.stdout.replace('\r', '').strip(), r.returncode
 
 
-HELLO = ('Import System\r\nImports System\r\n\r\n\' a comment\r\nModule Program\r\n    <EntryPoint>\r\n    Sub Main()\r\n'
+HELLO = ('Imports Package System\r\nImports System\r\n\r\n\' a comment\r\nModule Program\r\n    <EntryPoint>\r\n    Sub Main()\r\n'
          '        Console.WriteLine("hi")\r\n    End Sub\r\nEnd Module\r\n')
 
 
@@ -170,3 +170,10 @@ def test_members_without_access_are_public_in_vb(tmp_path):
 def test_a_sub_that_has_no_statement_runs_in_vb(tmp_path):
     """M5: Sub Nothing1() / End Sub is a method that has an empty body (it was a method without a body: the call crashed)."""
     assert _run_sample(tmp_path, 'empty_sub.vb') == ['a']
+
+
+def test_ranges_and_collections_work_in_a_vb_file(tmp_path):
+    """M7: ranges (a(1..3), a(2..), a(^1), a(..^1): the symbols .. and ^ are read by the language) and collections (`index: paren`: a collection
+    expression is written in braces, {1, ..a, 9}, {"x": 1})."""
+    assert _run_sample(tmp_path, 'lang_ranges.vb') == ['2,20,3,50,4']
+    assert _run_sample(tmp_path, 'lang_collections.vb') == ['3,5,2,9,6']

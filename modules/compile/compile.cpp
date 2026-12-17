@@ -207,6 +207,7 @@ namespace X_ROOT_NS::modules::compile {
     {
         string_t        name;
         lang_params_t   params;
+        string_t        alias;      // `using language xx = Full.Name;`: the name that the file gives to the language (the name is the full name).
     };
 
     static std::vector<__using_language_t> __take_using_languages(const string_t & code, bool vb = false)
@@ -283,6 +284,17 @@ namespace X_ROOT_NS::modules::compile {
                     string_t name = read_word();
                     skip();
 
+                    // xx = Full.Name: the name that the file gives to the language, when the names of two of them are the same.
+                    string_t alias;
+                    if (!name.empty() && p < end && code[p] == _T('='))
+                    {
+                        alias = name;
+                        p++;
+                        skip();
+                        name = read_word();
+                        skip();
+                    }
+
                     // The parameters: (key: value, key: value). A value is a word, or a text in quotes.
                     lang_params_t params;
                     bool well_formed = true;
@@ -310,7 +322,7 @@ namespace X_ROOT_NS::modules::compile {
 
                     if (well_formed && !name.empty() && p == end)
                     {
-                        names.push_back(__using_language_t { name, std::move(params) });
+                        names.push_back(__using_language_t { name, std::move(params), alias });
                     }
                 }
             }
@@ -361,7 +373,7 @@ namespace X_ROOT_NS::modules::compile {
     {
         std::vector<__using_language_t> project_items;
         for (const string_t & name : project_names)
-            project_items.push_back(__using_language_t { name, lang_params_t() });
+            project_items.push_back(__using_language_t { name, lang_params_t(), string_t() });
 
         std::vector<lang_id_t> project = __lang_ids_of(global_context, project_items);
         std::vector<lang_params_t> own_params;
@@ -414,9 +426,19 @@ namespace X_ROOT_NS::modules::compile {
         // The file of cs (`.cs`) or of april (`.ap`) has the languages that the project says, those of its head, and cs when it is a `.cs` (the order is the
         // one of __file_lang_id).
         lang_id_t lang_id;
+        std::vector<std::pair<string_t, lang_id_t>> file_aliases;
         if (s_lang == _T("ap") || s_lang == _T("cs") || s_lang == _T("vb"))
         {
-            lang_id = __file_lang_id(global_context, languages, __take_using_languages(code, s_lang == _T("vb")), s_lang == _T("ap")? _T("") : s_lang.c_str());
+            std::vector<__using_language_t> said = __take_using_languages(code, s_lang == _T("vb"));
+            lang_id = __file_lang_id(global_context, languages, said, s_lang == _T("ap")? _T("") : s_lang.c_str());
+
+            // The names that the file gives to the languages (`xx = Full.Name`): the language has them in the code that it embeds (<%xx ... %>), and
+            // the names that it had are not names of it in the file any more.
+            for (const __using_language_t & item : said)
+            {
+                if (!item.alias.empty())
+                    file_aliases.push_back({ item.alias, global_context.lang_id_of(item.name) });
+            }
 
             // The forms of literals are those of the language literals, when the file has it.
             lang_id_t literals_id = global_context.lang_factory->get_lang_id(_T("literals"));
@@ -436,6 +458,19 @@ namespace X_ROOT_NS::modules::compile {
         }
         file->code = memory_t::new_obj<code_t>(memory, global_context, std::move(code),
                                                                         lang_id, file);
+
+        if (!file_aliases.empty())
+        {
+            lang_scope_t scope;
+            for (auto & item : file_aliases)
+            {
+                scope.aliases[item.first] = item.second;
+                for (const string_t & short_name : global_context.lang_factory->get_lang_short_names(item.second))
+                    scope.hidden.insert(short_name);
+            }
+
+            global_context.set_lang_scope(file->code, std::move(scope));
+        }
 
         return file;
     }
@@ -1228,7 +1263,13 @@ namespace X_ROOT_NS::modules::compile {
     void global_context_t::set_lang_scope(const code_t * code, lang_scope_t && scope)
     {
         _L(__lang_scope_lock);
-        __lang_scopes[code] = std::move(scope);
+
+        // The directives of the head are read twice (the loader, the code sections): what is given is added to what is there.
+        lang_scope_t & scopes = __lang_scopes[code];
+        for (auto & item : scope.aliases)
+            scopes.aliases[item.first] = item.second;
+
+        scopes.hidden.insert(scope.hidden.begin(), scope.hidden.end());
     }
 
     // Returns the id of the language that a name has in the code of a file.
@@ -2237,10 +2278,16 @@ namespace X_ROOT_NS::modules::compile {
         if (__packages.count(name) != 0)
             throw _E(compile_error_code_t::unknown_lang, sprintf(_T("language name \"%1%\" is the name of a package of languages"), name));
 
+        string_t folded = fold_case(string_t(name));
+        auto folded_it = __folded_names.find(folded);
+        if (folded_it != __folded_names.end())
+            throw _E(compile_error_code_t::unknown_lang, sprintf(_T("language name \"%1%\" is used twice (the names of the languages are not sensitive to the case: give one of them a name with `Imports Language x = Full.Name`)"), name));
+
         lang_id_t lang_id = __next_lang_id();
         __creators[lang_id] = creator;
         __id_name_map[lang_id] = name;
         __name_id_map[name] = lang_id;
+        __folded_names[folded] = lang_id;
 
         return lang_id;
     }
@@ -2273,6 +2320,16 @@ namespace X_ROOT_NS::modules::compile {
         if (it != __name_id_map.end() && it->second != lang_id)
             throw _E(compile_error_code_t::unknown_lang, sprintf(_T("language name \"%1%\" is used twice"), alias));
 
+        if (!full_name)
+        {
+            string_t folded = fold_case(string_t(alias));
+            auto folded_it = __folded_names.find(folded);
+            if (folded_it != __folded_names.end() && folded_it->second != lang_id)
+                throw _E(compile_error_code_t::unknown_lang, sprintf(_T("language name \"%1%\" is used twice (the names of the languages are not sensitive to the case: give one of them a name with `Imports Language x = Full.Name`)"), alias));
+
+            __folded_names[folded] = lang_id;
+        }
+
         __name_id_map[alias] = lang_id;
 
         if (full_name)
@@ -2299,7 +2356,18 @@ namespace X_ROOT_NS::modules::compile {
         _L(__lock);
 
         auto it = __packages.find(name);
-        return it == __packages.end()? nullptr : &it->second;
+        if (it != __packages.end())
+            return &it->second;
+
+        // (The name of a package is not sensitive to the case, as the names of the languages.)
+        string_t folded = fold_case(name);
+        for (auto & package : __packages)
+        {
+            if (fold_case(package.first) == folded)
+                return &package.second;
+        }
+
+        return nullptr;
     }
 
     // Sets an extension of the factory (what a package gives besides its languages).
@@ -2340,7 +2408,12 @@ namespace X_ROOT_NS::modules::compile {
         al::concurrent_lock_t<std::mutex> lock(__lock);
 
         auto it = __name_id_map.find(name);
-        return it != __name_id_map.end()? it->second : unknown_lang_id;
+        if (it != __name_id_map.end())
+            return it->second;
+
+        // The name and the aliases are not sensitive to the case, the full name is.
+        auto folded = __folded_names.find(fold_case(name));
+        return folded != __folded_names.end()? folded->second : unknown_lang_id;
     }
 
     // Returns language name of language id.

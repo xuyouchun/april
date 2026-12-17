@@ -11,8 +11,13 @@ __pattern
 #   new Dictionary<String, Int32> { ["a"] = 1, ["b"] = 2 }          the indexer is set
 #   new Q { Inner = { X = 2, Y = 3 }, List = { 4, 5 } }             the members of the member are set (it is not made again)
 
-# [key] = value, [a, b] = value.
+# [key] = value, [a, b] = value. When the key `index` is `paren` (vb: a(i) is the index there) the brackets of the keys are parentheses, and a collection
+# expression is written in braces: (a, b) would be a tuple and (a) a group, as they are in cs and in vb.
+%if index == paren
+$col_index_init: \( $expression (, $expression)* \) = $expression ;
+%else
 $col_index_init: [ $expression (, $expression)* ] = $expression ;
+%end
 
 # Name = { A = 1, 2, [3] = 4 }.
 $col_nested_init: name = { ($new_init_item (, $new_init_item)* ,?)? } ;
@@ -21,7 +26,11 @@ $+new_init_item: $col_index_init | $col_nested_init ;
 
 # A collection expression: [1, 2, ..a] (a value, ..a the items of a collection that are added), [k: v, ..d] (a key and its value). It has no type of its own,
 # the type that the context wants tells what it makes (List<Int32> l = [1, 2]).
-$col_list: [ ((\.\. $expression | $expression (\: $expression)?) (, (\.\. $expression | $expression (\: $expression)?))* ,?)? ] ;
+%if index == paren
+$col_list: { ((col_dots $expression | $expression (\: $expression)?) (, (col_dots $expression | $expression (\: $expression)?))* ,?)? } ;
+%else
+$col_list: [ ((col_dots $expression | $expression (\: $expression)?) (, (col_dots $expression | $expression (\: $expression)?))* ,?)? ] ;
+%end
 
 # An element of a simple expression (the alternatives of the public rule $primary): [1, 2].Length, [1, 2][0].
 $+primary: $col_list ;

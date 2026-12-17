@@ -2638,6 +2638,7 @@ namespace X_ROOT_NS::modules::compile {
         std::map<lang_id_t, string_t> __id_name_map;
         std::map<string_t, lang_id_t> __name_id_map;
         std::set<string_t> __full_names;
+        std::map<string_t, lang_id_t> __folded_names;      // The names that are not full names, with the case folded: they are not sensitive to the case.
         std::map<string_t, std::vector<string_t>> __packages;
         std::map<string_t, std::shared_ptr<void>> __extensions;
 
