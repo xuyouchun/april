@@ -1027,7 +1027,75 @@ namespace X_ROOT_NS::modules::lang_vb {
 
             // The item of Dim: the type is read here and kept for the statement.
             case vb_branch_t::vb_dim_item: {
-                __dim_new_filter_t new_filter(args.elements, context, __super_t::get_node_value(
+                __vector_elements_t all;
+                analyze_element_t * element;
+                bool bounded = false;
+
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    all.items.push_back(*element);
+                    if (element->type == analyze_element_type_t::token
+                            && (common_token_value_t)element->token->value == common_token_value_t::left_bracket)
+                        bounded = true;
+                }
+
+                // Dim a(9) As Integer: the value is New Integer(9) {} (the length is the bound + 1), the type of the variable is the one of the value.
+                if (bounded)
+                {
+                    common_node_maker_t maker(context);
+                    token_t * name_token = nullptr;
+                    ast_node_t * lengths = nullptr, * type = nullptr;
+
+                    for (analyze_element_t & item : all.items)
+                    {
+                        if (item.type == analyze_element_type_t::token)
+                        {
+                            if (name_token == nullptr)
+                                name_token = item.token;
+                        }
+                        else if (item.type == analyze_element_type_t::ast_node)
+                        {
+                            if (lengths == nullptr)
+                                lengths = item.ast_node;
+                            else if (type == nullptr)
+                                type = item.ast_node;
+                        }
+                    }
+
+                    if (name_token == nullptr || lengths == nullptr || type == nullptr)
+                        return nullptr;
+
+                    __vector_elements_t array_elements;
+                    auto add_token = [&](common_token_value_t value) { array_elements.items.push_back(analyze_element_t(maker.token(value, type))); };
+                    add_token(common_token_value_t::k_new);
+                    array_elements.items.push_back(analyze_element_t(type));
+                    add_token(common_token_value_t::left_square);
+                    array_elements.items.push_back(analyze_element_t(lengths));
+                    add_token(common_token_value_t::right_square);
+
+                    lang_ast_build_args_t array_args(__super_t::get_node_value(
+                        context.compile_context.global_context, _T("cs_new_array"), analyze_node_type_t::branch
+                    ), array_elements);
+
+                    ast_node_t * array = __super_t::build_ast(context, array_args);
+                    if (array == nullptr)
+                        return nullptr;
+
+                    __vector_elements_t item_elements;
+                    item_elements.items.push_back(analyze_element_t(name_token));
+                    item_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::assign, type)));
+                    item_elements.items.push_back(analyze_element_t(maker.expression(array, type)));
+
+                    lang_ast_build_args_t bounded_args(__super_t::get_node_value(
+                        context.compile_context.global_context, _T("cs_defination_st.__item"), analyze_node_type_t::branch
+                    ), item_elements);
+
+                    ast_node_t * bounded_node = __super_t::build_ast(context, bounded_args);
+                    __field_type = nullptr;
+                    return bounded_node;
+                }
+
+                __dim_new_filter_t new_filter(all, context, __super_t::get_node_value(
                     context.compile_context.global_context, _T("vb_dim_new"), analyze_node_type_t::branch
                 ));
                 __type_filter_t filter(new_filter, __super_t::get_node_value(
@@ -1862,6 +1930,61 @@ namespace X_ROOT_NS::modules::lang_vb {
                     context.compile_context.global_context, _T("cs_type_name"), analyze_node_type_t::branch
                 ), args.elements);
                 return __super_t::build_ast(context, type_args);
+            }
+
+            // The statement of a one-line If: the statement of cs, that has the end of its line (the If has the one of vb).
+            case vb_branch_t::vb_inline_st: {
+                __vector_elements_t elements;
+                analyze_element_t * element;
+                token_t * first_token = nullptr;
+                ast_node_t * first_node = nullptr;
+                string_t word;
+                bool is_loop = false;
+
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    elements.items.push_back(*element);
+
+                    if (element->type == analyze_element_type_t::token)
+                    {
+                        if (first_token == nullptr && first_node == nullptr)
+                        {
+                            first_token = element->token;
+                            word = __lower_text(element->token);
+                        }
+
+                        common_token_value_t value = (common_token_value_t)element->token->value;
+                        is_loop = is_loop || value == common_token_value_t::k_for || value == common_token_value_t::k_while
+                                          || value == common_token_value_t::k_do;
+                    }
+                    else if (element->type == analyze_element_type_t::ast_node && first_token == nullptr && first_node == nullptr)
+                        first_node = element->ast_node;
+                }
+
+                if (first_token == nullptr && first_node == nullptr)
+                    return nullptr;
+
+                const char_t * rule = _T("cs_expression_st");
+                if (first_token != nullptr)
+                {
+                    if (word == _T("return"))           rule = _T("cs_return_st");
+                    else if (word == _T("throw"))       rule = _T("cs_throw_st");
+                    else if (word == _T("continue"))    rule = _T("cs_continue_st");
+                    else if (word == _T("exit"))        rule = is_loop? _T("cs_break_st") : _T("cs_return_st");
+                }
+
+                // The end of the line, that the statement of cs wants.
+                if (first_token != nullptr)
+                    elements.items.push_back(analyze_element_t(context.compile_context.new_obj<token_t>(
+                        (token_value_t)common_token_value_t::line_end, &first_token->code_unit)));
+                else
+                {
+                    common_node_maker_t maker(context);
+                    elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::line_end, first_node)));
+                }
+
+                lang_ast_build_args_t inline_args(args.node_value, elements);
+                return __forward_as_statement(context, inline_args, rule);
             }
 
             // Sub: the type void.

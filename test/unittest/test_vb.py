@@ -242,3 +242,35 @@ def test_null_conditional_member_call_and_index_in_vb(tmp_path):
 def test_with_statement_in_vb(tmp_path):
     """M5: With x ... End With: .Name = v, .Count += 2, .Items.Add(7), .Count = .Count + 1 and a With in a With."""
     assert _run_sample(tmp_path, 'with_statement.vb') == ['bob,10,2,inner,1']
+
+
+def test_an_array_that_is_declared_by_its_bound_in_vb(tmp_path):
+    """Dim a(4) As Integer is New Integer(4) {} (the length is the bound + 1), Dim m(1, 2) As Integer has two dimensions."""
+    source = ('Imports Package System\r\nImports System\r\n\r\nModule Program\r\n    <EntryPoint>\r\n    Sub Main()\r\n'
+              '        Dim a(4) As Integer\r\n        Dim m(1, 2) As Integer\r\n        a(4) = 9\r\n        m(1, 2) = 7\r\n'
+              '        Console.WriteLine(a.Length & "," & a(4) & "," & m.Length & "," & m(1, 2))\r\n    End Sub\r\nEnd Module\r\n')
+    out, code = _run(tmp_path, source)
+    assert (out, code) == ('5,9,6,7', 0)
+
+
+def test_a_one_line_if_has_an_else_in_vb(tmp_path):
+    """If a Then b = 1 Else b = 2 , If a Then Return 1 Else Return 2 , If a Then Console.WriteLine(..) Else Console.WriteLine(..) ."""
+    source = ('Imports Package System\r\nImports System\r\n\r\nModule Program\r\n    <EntryPoint>\r\n    Sub Main()\r\n'
+              '        Dim x As Integer = 0\r\n        If x = 0 Then x = 5 Else x = 6\r\n        Console.WriteLine(x)\r\n'
+              '        If x = 0 Then x = 5 Else x = 6\r\n        Console.WriteLine(x)\r\n'
+              '        If x > 100 Then Console.WriteLine("big") Else Console.WriteLine("small")\r\n'
+              '        If x = 6 Then Console.WriteLine("six")\r\n        Console.WriteLine(Pick(3) + Pick(-3))\r\n    End Sub\r\n\r\n'
+              '    Function Pick(n As Integer) As Integer\r\n        If n > 0 Then Return 1 Else Return 2\r\n    End Function\r\nEnd Module\r\n')
+    out, code = _run(tmp_path, source)
+    assert (out.split('\n'), code) == (['5', '6', 'small', 'six', '3'], 0)
+
+
+def test_the_first_1000_digits_of_pi_are_computed_in_vb(tmp_path):
+    """math/pi_spigot.vb: the spigot algorithm, with Dim a(n) As Integer and one-line If ... Else; its output is the digits of math/pi_ramanujan.cs."""
+    import re
+    math_path = os.path.join(common.get_test_path(), 'math')
+    expect = re.search(r'/\* EXPECT(.*?)\*/', open(os.path.join(math_path, 'pi_ramanujan.cs'), encoding='utf-8').read(), re.S).group(1).split()
+    source = open(os.path.join(math_path, 'pi_spigot.vb'), encoding='utf-8', newline='').read()
+    out, code = _run(tmp_path, source)
+    assert code == 0, out
+    assert out.split() == expect

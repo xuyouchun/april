@@ -315,7 +315,8 @@ $+throw_statement: $vb_throw_st ;
 # Dim x As New T(args) is Dim x = New T(args).
 $vb_dim_new: New $vb_new_type (\( $vb_arguments? \))? $vb_new_init? ;
 
-$vb_dim: (Dim | Const) ($__item: name (As ($type_name | $vb_dim_new))? (= $expression)?) line_end ;
+# Dim a(9) As Integer : the upper bound of the array (the length is the bound + 1), Dim m(2, 3) As Integer : more dimensions. It is Dim a = New Integer(9) {}.
+$vb_dim: (Dim | Const) ($__item: name (\( $vb_array_lengths \))? (As ($type_name | $vb_dim_new))? (= $expression)?) line_end ;
 
 $+variable_statement: $vb_dim ;
 
@@ -330,8 +331,16 @@ $vb_if_st:
         line_end if_body:$vb_block
         (else_body:$vb_elseif | Else line_end else_body:$vb_block)?
         End If line_end
-      | if_body:$statement          # on one line: If a Then Return b
+      | if_body:$vb_inline_st (Else else_body:$vb_inline_st)? line_end     # on one line: If a Then Return b , If a Then b = 1 Else b = 2
     ) ;
+
+# The statement of a one-line If: it has not the end of its line (the If has it).
+$vb_inline_st:
+    ($vb_assign | $expression)
+  | Return $expression?
+  | Throw $expression?
+  | Exit (Sub | Function | For | While | Do)
+  | Continue (For | While | Do) ;
 
 $+if_statement: $vb_if_st ;
 
