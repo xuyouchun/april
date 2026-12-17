@@ -122,51 +122,53 @@ namespace X_ROOT_NS::modules::core {
     // Metadata table index
     X_ENUM_INFO(mt_table_index_t)
 
-        X_C(guide,              _T("guide"))
-        X_C(header,             _T("header"))
-        X_C(table,              _T("table"))
-        X_C(assembly,           _T("assembly"))
-        X_C(assembly_ref,       _T("assembly_ref"))
+        X_C(guide,                  _T("guide"))
+        X_C(header,                 _T("header"))
+        X_C(table,                  _T("table"))
 
-        X_C(constant,           _T("constant"))
-        X_C(type_ref,           _T("type_ref"))
-        X_C(type,               _T("type"))
-        X_C(generic_type,       _T("generic_type"))
-        X_C(array_type,         _T("array_type"))
+        X_C(assembly,               _T("assembly"))
+        X_C(assembly_ref,           _T("assembly_ref"))
+        X_C(constant,               _T("constant"))
+        X_C(range,                  _T("range"))
 
-        X_C(super_type,         _T("super_type"))
-        X_C(nest_type,          _T("nest_type"))
-        X_C(field,              _T("field"))
-        X_C(method,             _T("method"))
-        X_C(property,           _T("property"))
-        X_C(event,              _T("event"))
-        X_C(type_def,           _T("type_def"))
+        X_C(type_ref,               _T("type_ref"))
+        X_C(type,                   _T("type"))
+        X_C(generic_type,           _T("generic_type"))
+        X_C(array_type,             _T("array_type"))
+        X_C(super_type,             _T("super_type"))
+        X_C(nest_type,              _T("nest_type"))
+        X_C(type_def,               _T("type_def"))
+        X_C(generic_type_def,       _T("generic_type_def"))
+        X_C(type_def_param,         _T("type_def_param"))
 
-        X_C(field_ref,          _T("field_ref"))
-        X_C(method_ref,         _T("method_ref"))
-        X_C(property_ref,       _T("property_ref"))
-        X_C(event_ref,          _T("event_ref"))
+        X_C(generic_param,          _T("generic_param"))
+        X_C(generic_constraint_node,_T("generic_constraint_node"))
+        X_C(generic_constraint,     _T("generic_constraint"))
+        X_C(const_value_type,       _T("const_value_type"))
+        X_C(generic_argument,       _T("generic_argument"))
 
-        X_C(generic_field,      _T("generic_field"))
-        X_C(position_field,     _T("position_field"))
-        X_C(generic_method,     _T("generic_method"))
-        X_C(generic_property,   _T("generic_property"))
-        X_C(generic_event,      _T("generic_event"))
-        X_C(generic_type_def,   _T("generic_type_def"))
+        X_C(param,                  _T("param"))
+        X_C(field,                  _T("field"))
+        X_C(property,               _T("property"))
+        X_C(event,                  _T("event"))
+        X_C(method,                 _T("method"))
 
-        X_C(type_def_param,     _T("type_def_param"))
+        X_C(field_ref,              _T("field_ref"))
+        X_C(property_ref,           _T("property_ref"))
+        X_C(event_ref,              _T("event_ref"))
+        X_C(method_ref,             _T("method_ref"))
+        X_C(method_ref_param,       _T("method_ref_param"))
+        X_C(generic_field,          _T("generic_field"))
+        X_C(position_field,         _T("position_field"))
+        X_C(generic_property,       _T("generic_property"))
+        X_C(generic_event,          _T("generic_event"))
+        X_C(generic_method,         _T("generic_method"))
 
-        X_C(generic_param,      _T("generic_param"))
-        X_C(param,              _T("param"))
-        X_C(generic_argument,   _T("generic_argument"))
+        X_C(interface_impl,          _T("interface_impl"))
 
-        X_C(attribute,          _T("attribute"))
-        X_C(attribute_argument, _T("attribute_argument"))
-        X_C(resource,           _T("resource"))
-        X_C(const_value_type,   _T("const_value_type"))
-        X_C(generic_constraint_node, _T("generic_constraint_node"))
-        X_C(generic_constraint, _T("generic_constraint"))
-        X_C(range,              _T("range"))
+        X_C(attribute,              _T("attribute"))
+        X_C(attribute_argument,     _T("attribute_argument"))
+        X_C(resource,               _T("resource"))
 
     X_ENUM_INFO_END
 
@@ -480,7 +482,7 @@ namespace X_ROOT_NS::modules::core {
     // Metadata: General type
     __DefineEntityIOFunctions
         __M(name), __M(attributes), __M(decorate), __M(namespace_), __M(__tv_type),
-        __M(mtype), __M(generic_params), __M(super_types), __M(methods), __M(properties),
+        __M(mtype), __M(generic_params), __M(super_types), __M(impls), __M(methods), __M(properties),
         __M(fields), __M(events), __M(nest_types), __M(inline_length), __M(value_constraint), __M(value_constraint_text), __M(constraints), __V(1),
     __EndDefineEntityIOFunctions
 
@@ -620,6 +622,17 @@ namespace X_ROOT_NS::modules::core {
 
     //-------- ---------- ---------- ---------- ----------
 
+    #define __Mt mt_interface_impl_t
+
+    // Metadata: Interface impl.
+    __DefineEntityIOFunctions
+        __M(interface_method), __M(impl_method), __M(flags), __V(1),
+    __EndDefineEntityIOFunctions
+
+    #undef  __Mt
+
+    //-------- ---------- ---------- ---------- ----------
+
     #define __Mt mt_nest_type_t
 
     // Metadata: Nest type.
@@ -659,7 +672,7 @@ namespace X_ROOT_NS::modules::core {
 
     // Metadata: Method.
     __DefineEntityIOFunctions
-        __M(name), __M(decorate), __M(type), __M(owner),
+        __M(name), __M(decorate), __M(type), __M(is_explicit),
         __M(attributes), __M(generic_params), __M(params), __M(body), __M(trait), __M(nullable),
         __M(value_constraint), __M(value_constraint_text), __M(constraints),
         __V(1),

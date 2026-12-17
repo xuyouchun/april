@@ -464,6 +464,27 @@ namespace X_ROOT_NS::modules::lang_vb {
             return constraints;
         }
 
+        // The clause Implements IShape.Area: the node of the type of the interface has the name of the method; the method takes it.
+        std::unordered_map<const ast_node_t *, name_t> __implements;
+
+        void __set_implements(const ast_node_t * type_name, name_t name)
+        {
+            std::lock_guard<std::mutex> lock(__constraints_mutex);
+            __implements[type_name] = name;
+        }
+
+        bool __take_implements(const ast_node_t * type_name, name_t & name)
+        {
+            std::lock_guard<std::mutex> lock(__constraints_mutex);
+            auto it = __implements.find(type_name);
+            if (it == __implements.end())
+                return false;
+
+            name = it->second;
+            __implements.erase(it);
+            return true;
+        }
+
         // The elements of a vector.
         class __vector_elements_t : public ast_build_elements_t
         {
@@ -483,6 +504,9 @@ namespace X_ROOT_NS::modules::lang_vb {
         class __constraints_elements_t : public ast_build_elements_t
         {
         public:
+            ast_node_t *    implements_type_name = nullptr;     // The clause Implements of a method.
+            name_t          implements_name = name_t::null;
+
             __constraints_elements_t(ast_build_elements_t & base) : __base(base) { }
 
             virtual analyze_element_t * next() override
@@ -497,6 +521,9 @@ namespace X_ROOT_NS::modules::lang_vb {
                 analyze_element_t * element = __base.next();
                 if (element != nullptr && element->type == analyze_element_type_t::ast_node)
                 {
+                    if (implements_type_name == nullptr && __take_implements(element->ast_node, implements_name))
+                        implements_type_name = element->ast_node;
+
                     __pending = __take_constraints(element->ast_node);
                     if (__pending != nullptr)
                         __extra = analyze_element_t(__pending);
@@ -1688,7 +1715,18 @@ namespace X_ROOT_NS::modules::lang_vb {
                     context.compile_context.global_context, _T("cs_method"), analyze_node_type_t::branch
                 ), with_constraints);
 
-                return __super_t::build_ast(context, method_args);
+                ast_node_t * node = __super_t::build_ast(context, method_args);
+
+                // Implements IShape.Area: the method is bound to the one of the interface.
+                auto * method = dynamic_cast<method_ast_node_t *>(node);
+                if (method != nullptr && with_constraints.implements_type_name != nullptr)
+                {
+                    method->set_child(method_ast_node_t::__implements_type_name__, with_constraints.implements_type_name);
+                    method->set_implements_name(with_constraints.implements_name);
+                    method->on_commit();
+                }
+
+                return node;
             }
 
             // An auto property: the property of cs that has the accessors without bodies ({ get; set; }, with ReadOnly only the get).
@@ -1761,9 +1799,27 @@ namespace X_ROOT_NS::modules::lang_vb {
             }
 
             // Implements IShape.Area of a method: the clause has no node (the method implements the one of the interface that has its name and params).
-            case vb_branch_t::vb_implements:
-                while (args.elements.next() != nullptr) { }
-                return nullptr;
+            case vb_branch_t::vb_implements: {
+                ast_node_t * type_name = nullptr;
+                token_t * name_token = nullptr;
+                analyze_element_t * element;
+
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    if (element->type == analyze_element_type_t::ast_node)
+                        type_name = element->ast_node;
+                    else if (element->type == analyze_element_type_t::token
+                                && (common_token_value_t)element->token->value == common_token_value_t::name)
+                        name_token = element->token;
+                }
+
+                if (type_name == nullptr || name_token == nullptr)
+                    return nullptr;
+
+                common_node_maker_t maker(context);
+                __set_implements(type_name, maker.name_of(name_token));
+                return type_name;
+            }
 
             // a ^ b ^ c: System.Math.Pow(System.Math.Pow(a, b), c).
             case vb_branch_t::vb_pow: {

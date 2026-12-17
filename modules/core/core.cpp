@@ -2200,6 +2200,8 @@ namespace X_ROOT_NS::modules::core {
         this->raw = raw;
 
         this->owner_type_name = raw->owner_type_name;
+        this->implements_type_name = raw->implements_type_name;
+        this->implements_name = raw->implements_name;
         this->type_name   = transformer.transform_type_name(raw->type_name);
         this->generic_params = raw->generic_params;
         this->name        = raw->name;
@@ -6861,6 +6863,8 @@ namespace X_ROOT_NS::modules::core {
         new_method->raw = method;
 
         new_method->owner_type_name = __transform_type_name(tctx, method->owner_type_name);
+        new_method->implements_type_name = __transform_type_name(tctx, method->implements_type_name);
+        new_method->implements_name = method->implements_name;
         new_method->type_name   = __transform_type_name(tctx, method->type_name);
         new_method->generic_params = method->generic_params;
         new_method->name        = method->name;
@@ -7790,6 +7794,8 @@ namespace X_ROOT_NS::modules::core {
         }
 
         new_method->owner_type_name = method->owner_type_name;
+        new_method->implements_type_name = method->implements_type_name;
+        new_method->implements_name = method->implements_name;
         new_method->type_name       = method->type_name;
         new_method->generic_params  = method->generic_params;
         new_method->name            = method->name;

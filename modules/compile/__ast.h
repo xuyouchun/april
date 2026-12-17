@@ -3757,6 +3757,8 @@ namespace X_ROOT_NS::modules::compile {
         // Walks analysis step.
         bool __walk_analysis(ast_walk_context_t & context, void * tag);
 
+        bool __analysis_checked = false;
+
         // Walks init fields.
         bool __walk_analysis_init_fields(ast_walk_context_t & context);
 
@@ -5489,16 +5491,19 @@ namespace X_ROOT_NS::modules::compile {
         
         // Owner type name.
         __owner_type_name__,
-        
+
+        // The interface of the method that it implements (Implements IShape.Area).
+        __implements_type_name__,
+
         // Typename
         __type_name__,
 
         // Conversion typename.
         __conversion_type_name__,
-        
+
         // Generic params.
         __generic_params__,
-        
+
         // Params.
         __params__,
 
@@ -5530,6 +5535,9 @@ namespace X_ROOT_NS::modules::compile {
 
         // Returns whether the first param is (this Type name): it's an extension method.
         bool has_this_param() const;
+
+        // The name of the method of the interface that it implements (Implements IShape.Area).
+        void set_implements_name(name_t name) { this->implements_name = name; }
 
         // The declaration of a partial method that has an implementation in another part: it is
         // not a member of the type, it is not walked.

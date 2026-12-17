@@ -138,8 +138,8 @@ $vb_method:
     (ret:$type_name name $vb_generic_params? | Sub New | Function name $vb_generic_params?) \( $parameter_list? \) (As ret:$type_name)? ($vb_implements)? line_end
     ($vb_method_body End (Sub | Function) line_end?)? ;
 
-# Function Area() As Integer Implements IShape.Area : the method has the name of the one that it implements (the clause is read, the type tells it).
-$vb_implements: Implements $mname (, $mname)* ;
+# Function Area() As Integer Implements IShape.Area : the clause binds the method to the one of the interface; the names may differ (Function GetArea() Implements IShape.Area).
+$vb_implements: Implements $type_name . name ;
 
 $+method_declaration: $vb_method ;
 

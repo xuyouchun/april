@@ -1,7 +1,7 @@
-# The language vb: a main language in C++ (plan, nothing of it is written)
+# The language vb: a main language in C++
 
 
-Status: plan. It is what was found when the code was read (2026-12-16), and the milestones that follow from it. `docs/lang-params.md` has the rules for the parameters
+Status: M0-M7 are done (section 3.2 lists what a program can use today and what is left). The plan below is what was found when the code was read (2026-12-16), and the milestones that follow from it. `docs/lang-params.md` has the rules for the parameters
 and the environment that a main language gives; this file is about the language itself.
 
 ## 1. What vb is
@@ -59,7 +59,7 @@ contract of that file names (a `type`, a `method`, a `param`, a `decorate` ...),
   `TypeOf x Is T`, `GetType`, `AddressOf`, lambdas (`Function(x) x + 1`), `Me`, `MyBase`, `Nothing`.
 - **The names without the case** (the core looks the exact name up first, then the only one without the case).
 
-Left out until a program needs it: `With`, `Event`/`RaiseEvent`/`Handles`, `Option` statements, `On Error`, `ReDim`, `Select Case` with `To`/`Is`, XML literals, `Iterator`, `Operator`, `Custom Event`.
+Left out until a program needs it: `Event`/`RaiseEvent`/`Handles`, `Option` statements, `On Error`, `ReDim`, `Select Case` with `To`/`Is`, XML literals, `Iterator`, `Operator`, `Custom Event`.
 
 ## 3.1 Milestones (each one has a test that runs, in `test/unittest/vb/`)
 
@@ -70,7 +70,7 @@ Left out until a program needs it: `With`, `Event`/`RaiseEvent`/`Handles`, `Opti
 | M2 | **the vertical slice**: `Module`, `Sub Main`, `Console.WriteLine("hi")`, `Imports System`: grammar, builders, the entry point, all the way to the run. It proves that the nodes of the contract are enough, and it fixes the shape of a builder of vb | `hello.vb` runs — **done**: rules `vb_X` are built by the cs builder of `cs_X` (words with a cs meaning have the cs token value, `vb_cs_token_of`); own branches `vb_module` (cs type + static patch), `vb_imports` (using), `vb_void` (Sub); `Imports Package X` (the assembly, as `import`; the package System is referenced by every file, in every language: `document_ast_node_t::on_walk` adds it) and `Imports System` (the using); the entry point is `<EntryPoint>` for now |
 | M3 | the declarations: `Class`, `Structure`, `Interface`, `Enum`, `Function`, `Property`, fields, `Const`, the modifiers, `Inherits`/`Implements`, `(Of T)` | a class with fields, a property, a method, called from `Main` — **done** (`vb/decl.vb`): Class/Structure/Interface/Enum/Module, `(Of T)`, fields (`vb_fields` + item read the type that comes after the name), `Const`, `ReadOnly Property` with `Get` (`vb_property` drops the cs readonly), `Function` with params, `Sub New` (named as the type by the type builder), `Inherits`/`Implements`; left: `Set`/auto properties need assignment (M4), constraints `(Of T As ...)`, `Implements` on a method |
 | M4 | the statements and the operators: `Dim`, `If`, `While`, `Do`, `For`, `For Each`, `Select Case` (a list of values, `1 To 5`, `Is > 5`), `Try`, `Return`, `Exit` | programs that compute: a loop that sums, a recursive function, an exception that is caught — **done** (`vb/stmt.vb`, `loops.vb`, `ops.vb`): operators are the cs tokens (`vb_cs_token_of`: `&`→+, `\\`→/, And/Or/Xor→& | ^, AndAlso/OrElse, Not, Is/IsNot→==/!=), unary -/+ by the first token of an expression, `=` assigns in `vb_assign` and compares elsewhere; Dim/Const, If/ElseIf/Else (also one line), While, Do/Loop (While/Until, both places), For (Step; lowered to the for of cs), For Each, Select Case (a break is added), Try/Catch/Finally, Using, SyncLock, Exit, Continue, Throw, Return; left: `^`, `Do ... Loop` without a test, the step that is a variable, single-line `If ... Else`, `Set`/auto properties |
-| M5 (done: `Dim x As New T(args)`, multi-line lambdas `Function(x) ... End Function`, members without access are public, an empty `Sub` runs, `Implements I.M` clause on a method (ignored; the name must match), indexers `d("k")` = `get_Item`/`set_Item` (`function_expression_t::lowered`), power `a ^ b` = `Math.Pow`, tuple literals `(1, "a")`, `d(k) += v` (key a name or a constant), `obj.d(k)` of a field or a property, `New T From {..}` / `New T With {.A = 1}`) | the rest of the expressions: `New`, casts, `TypeOf`, `GetType`, `If(a,b,c)`, `AddressOf`, lambdas, `Me`/`MyBase` | the same programs written with objects and delegates |
+| M5 (done: `Dim x As New T(args)`, multi-line lambdas `Function(x) ... End Function`, members without access are public, an empty `Sub` runs, `Implements I.M` clause on a method (see 3.2: it binds the method to the one of the interface, the names may differ), indexers `d("k")` = `get_Item`/`set_Item` (`function_expression_t::lowered`), power `a ^ b` = `Math.Pow`, tuple literals `(1, "a")`, `d(k) += v` (key a name or a constant), `obj.d(k)` of a field or a property, `New T From {..}` / `New T With {.A = 1}`) | the rest of the expressions: `New`, casts, `TypeOf`, `GetType`, `If(a,b,c)`, `AddressOf`, lambdas, `Me`/`MyBase` | the same programs written with objects and delegates |
 | M6 (done: variables, fields, methods, members, types, namespaces of the imports; `ignore_case_now()` in core) | the names without the case in the core (exact first, then the only one, two of them is an error) | `console.writeline`, `DIM X`, `x` and `X` as one variable; an error for two members that differ only by case |
 | M7 (done for lq, async, lm, patterns, records, c, literals, dynamic, extensions, ranges (`a(1..3)`, `a(^1)`: the symbols `..` and `^` are read by the language, as lm reads `|`) and collections (the key `index`: cs gives `square`, vb gives `paren`: the keys of an initializer are `(k) = v`, and a collection expression is written in braces, `{1, ..a, 9}`, `{"x": 1}`, because `(a, b)` is a tuple and `(a)` a group); the names of the languages are not sensitive to the case (`Imports Language Collections`), `Imports Language xx = Full.Name` names one when two have the same name): `Imports Language x` for lq, async, lm, patterns and records (records declares `block`: vb gives `block: end`, a declaration ends with the line or with `End Record`); lm reads its own symbols `lm_bar` (`|`) and `lm_dots` (`..`) and has `block` (`For i In 0 .. n Par` ... `Next`, `Par` ... `End Par`), extensions has `block` (`Extension(s As String)` ... `End Extension`), the warning AP0008 is not told when the language that loses is the main one (vb), patterns its `pat_arrow` (`=>`), with `new_contextual_symbol_probe`, not the ones of the host; patterns in vb: `x Is > 3 And < 10`, `Is Not`, `Switch { ... }`, `Case > 5`, a type is a pattern only with and/or/not (`x Is String And Not Nothing`; a bare `Is T` is the reference compare of vb); c: `Integer*`, `&x`, `*p`, `SizeOf` work (c reads its own symbols `->` and `c_amp` with a probe; the `&` of vb is the token `ampersand`, mapped to `+` in the expression); literals: `$"n is {n}"` and `"abc"u8` work; the `@""`, here document and `%if block == end` forms are not tried) | the small languages in a vb file: `Imports Language x`, the environment (`case: insensitive`, `block: end`), the `%if block == end` text of their literals, the words `From`/`In`/`Where` | lq, lm, records, async, patterns each in a `.vb` file |
 
@@ -78,6 +78,24 @@ The order is by risk: M2 is a thin line through everything (lexer, grammar, buil
 constructs at a time, each with its programs. M6 and M7 are what only vb has (the case) and what joins it to the other languages.
 
 Open: the form of the statement that turns a small language on in a vb file (cs: `using language lq;`). The proposal is `Imports Language lq`; the project file (`<language>`) works in both without a new form.
+
+## 3.2 What a program can use today (2026-12)
+
+- **The entry point.** `<EntryPoint>` marks it; when no method has the attribute, the compiler gives it to a `Main` (a `Sub Main` of a module needs no mark).
+- **Properties.** `Property P As T` with `Get`/`Set`, and auto properties: `Property Age As Integer`, `Property Age As Integer = 3`, `ReadOnly Property Id As Integer = 7`.
+- **Generics.** `(Of T)` on types and methods, constraints as the `where` of cs: `(Of T As IComparable(Of T))`, `(Of T As {Class, New})`, `Function F(Of T As ...)(...)`.
+- **Namespaces and names.** `Namespace A.B` ... `End Namespace`; `New Shapes.Pt()` (a dotted type); the names are looked up without the case. In an expression `New T` needs the parentheses (`New T()`).
+- **Fields.** `Public P As New Pt()`, `Public L As New List(Of Integer) From {1, 2}`; `Dim x As New T(args)` in a method.
+- **`?.`.** `a?.Name`, `a?.Hello()`, `a?.Items(0)` (the indexer `a?.d(k)` is `(a?.d)?.get_Item(k)`); on `Nothing` the result is `Nothing`.
+- **`With`.** `With x` ... `End With`: `.Name = v`, `.Count += 2`, `.Items.Add(7)`; a `With` in a `With`.
+- **Interfaces.** `Implements I` on a type, and the clause `Implements IShape.Area` on a method: it **binds** the method to that method of the interface, the names may differ
+  (`Function GetArea() As Integer Implements IShape.Area`; the method is still called by its own name). One clause per method. The compiler writes the binding as a row of the table
+  `interface_impl` like any other implementation; the runtime reads the row and does not look for the method by the name.
+- **Indexers, power, tuples, array indexing, ranges, collections, the small languages** as in the milestones above.
+
+Not done yet: events (`Event`, `RaiseEvent`, `Handles`), `Using` with several resources, `Select Case` forms other than values, `To` and `Is`, `Option Strict`/`Option Explicit`, query
+syntax (`From x In ... Select`; `From` is a reserved word for the collection initializer), XML literals, `Implements` with a list of interface methods on one method, compound assignment
+`d(k) op= v` with a call as the key, `obj.d(k) op=` when the owner is not a name or `Me`.
 
 ## 4. Risks
 

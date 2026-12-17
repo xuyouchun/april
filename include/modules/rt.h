@@ -1458,8 +1458,8 @@ namespace X_ROOT_NS::modules::rt {
         // Gets host type.
         virtual rt_type_t * get_host_type() = 0;
 
-        // Gets owner type.
-        virtual rt_type_t * get_owner_type(analyzer_env_t & env) = 0;
+        // Returns whether it is an explicit implementation of an interface method (IFoo.Bar).
+        virtual bool is_explicit() = 0;
 
         // Gets return type.
         virtual rt_type_t * get_return_type(analyzer_env_t & env) = 0;
@@ -1516,8 +1516,8 @@ namespace X_ROOT_NS::modules::rt {
         // Gets assembly.
         virtual rt_assembly_t * get_assembly() override;
 
-        // Gets owner type.
-        virtual rt_type_t * get_owner_type(analyzer_env_t & env) override { return nullptr; }
+        // Returns whether it is an explicit implementation of an interface method.
+        virtual bool is_explicit() override { return false; }
 
         // Gets return type.
         virtual rt_type_t * get_return_type(analyzer_env_t & env) override { return return_type; }
@@ -1874,8 +1874,8 @@ namespace X_ROOT_NS::modules::rt {
         // Gets host type.
         rt_type_t * get_host_type() override;
 
-        // Gets owner type (an interface type).
-        virtual rt_type_t * get_owner_type(analyzer_env_t & env) override;
+        // Returns whether it is an explicit implementation of an interface method.
+        virtual bool is_explicit() override;
 
         // Gets return type.
         virtual rt_type_t * get_return_type(analyzer_env_t & env) override;
@@ -1935,8 +1935,8 @@ namespace X_ROOT_NS::modules::rt {
         // Returns host type.
         rt_type_t * get_host_type() override;
 
-        // Gets owner type.
-        virtual rt_type_t * get_owner_type(analyzer_env_t & env) override;
+        // Returns whether it is an explicit implementation of an interface method.
+        virtual bool is_explicit() override;
 
         // Gets return type.
         virtual rt_type_t * get_return_type(analyzer_env_t & env) override;
@@ -2361,6 +2361,10 @@ namespace X_ROOT_NS::modules::rt {
         // Enums all params.
         typedef each_func_t<__tidx_t::param> __each_param_func_t;
         virtual bool each_params(ref_t params, __each_param_func_t f) = 0;
+
+        // Enums the implementations of the interface methods of a type (the table interface_impl).
+        typedef each_func_t<__tidx_t::interface_impl> __each_interface_impl_func_t;
+        virtual bool each_interface_impls(ref_t impls, __each_interface_impl_func_t f) = 0;
 
         // Gets host type by method ref.
         virtual rt_general_type_t * get_host_by_method_ref(ref_t method_ref) = 0;

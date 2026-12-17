@@ -1332,221 +1332,153 @@ namespace X_ROOT_NS::modules::rt {
         });
     }
 
-    static rt_type_t * __owner_type_of(analyzer_env_t & env, rt_method_base_t * method,
-                                       const generic_param_manager_t * gp_mgr);
-
-    // Builds virtual functions for an interface method.
-    static bool __build_interface(assembly_analyzer_t & analyzer, rt_type_t * type,
-        __rt_interface_vfunctions_t & vfs, int index, rt_type_t * interface_type,
-        method_prototype_t & prototype)
+    // Registers the interfaces of the type, its base types and their super interfaces: an interface that has no slot (a marker,
+    // one that has static members only) is in the table of the interfaces too, the checks of the types (is, as) look at it.
+    static void __register_interfaces(analyzer_env_t & env, rt_type_t * type, __rt_interfaces_t & interfaces)
     {
-        analyzer_env_t & env = analyzer.env;
-        rt_method_base_t * matched_method = nullptr;
+        std::function<void (rt_type_t *)> visit = [&](rt_type_t * interface_type) {
 
-        rt_type_t * base_type = type->get_base_type(env);
-        if (base_type != nullptr)
-            __build_interface(analyzer, base_type, vfs, index, interface_type, prototype);
-
-        if (index < vfs.size())
-            matched_method = vfs[index].method;
-
-        bool found_new = false;
-        ref_t method_ref;
-
-        // The types of the methods of the type are those of its own generic params, the manager of
-        // the interface has other ones (W<T> : IEnumerator<List<T>>: the T of the interface is
-        // List<Int32>, the one of W<Int32> is Int32).
-        generic_param_manager_t type_gp_mgr(env, type);
-
-        type->each_method(env, [&](ref_t method_ref0, rt_method_base_t * method) {
-
-            if (!__compare_method(env, prototype, method, &type_gp_mgr))
+            interface_type->each_super_type(env, [&](rt_type_t * super_type) {
+                visit(super_type);
                 return true;
+            });
 
-            rt_type_t * owner_type = __owner_type_of(env, method, &type_gp_mgr);
+            al::map_get(interfaces, interface_type);
+        };
 
-            if (owner_type != nullptr)
-            {
-                if (owner_type != interface_type)
-                    return true;
-            }
-
-            matched_method = method;
-            method_ref = method_ref0;
-            found_new = true;
-
-            return owner_type == nullptr;   // if owner_type is not nullptr, stop search.
-
-        });
-
-        if (matched_method == nullptr)
-            return false;
-
-        if (found_new)
-        {
-            _A(index <= vfs.size());
-
-            uint32_t assembly_index = type->get_assembly()->index;
-            uint32_t method_index = method_ref.index;
-
-            #define __RtInterfaceVFunction() __rt_interface_vfunction_t {               \
-                matched_method, assembly_index, method_index }
-
-            if (index == vfs.size())
-                vfs.push_back(__RtInterfaceVFunction());
-            else
-                vfs[index] = __RtInterfaceVFunction();
-
-            #undef __RtInterfaceVFunction
-        }
-
-        return true;
-    }
-
-    // The type of the interface that a method implements explicitly (IReadOnlyCollection<T>.Count).
-    // It has the generic params of the type of the method: W<Int32> has the interface of Int32.
-    static rt_type_t * __owner_type_of(analyzer_env_t & env, rt_method_base_t * method,
-                                       const generic_param_manager_t * gp_mgr)
-    {
-        if (method->this_type() != rt_member_type_t::general)
-            return method->get_owner_type(env);
-
-        rt_method_t * rt_method = (rt_method_t *)method;
-
-        ref_t owner_type_ref = (*rt_method)->owner;
-        if (owner_type_ref == ref_t::null)
-            return nullptr;
-
-        assembly_analyzer_t analyzer(env, rt_method->get_assembly(), gp_mgr);
-        return analyzer.get_type(owner_type_ref);
-    }
-
-    // Builds virtual functions for an interface method.
-    // Returns stop means stop build.
-    static bool __build_interface_override(assembly_analyzer_t & analyzer, rt_type_t * type,
-        __rt_interface_vfunctions_t & vfs, int index, rt_type_t * interface_type,
-        method_prototype_t & prototype)
-    {
-        _A(index < vfs.size());
-
-        analyzer_env_t & env = analyzer.env;
-        bool stop_build = false;
-
-        generic_param_manager_t type_gp_mgr(env, type);
-
-        type->each_method(env, [&](ref_t ref, rt_method_base_t * method) {
-
-            if (__owner_type_of(env, method, &type_gp_mgr) != nullptr)
-                return true;
-
-            if (!__compare_method(env, prototype, method, &type_gp_mgr))
-                return true;
-
-            if (method->is_override())
-            {
-                vfs[index] = __rt_interface_vfunction_t {
-                    method, (uint32_t)type->get_assembly()->index, ref.index
-                };
-            }
-            else
-            {
-                stop_build = true;
-            }
-
-            return false;
-        });
-
-        return stop_build;
-    }
-
-    // Builds virtual functions for interfaces.
-    static void __build_interfaces(analyzer_env_t & env, rt_type_t * type,
-            __rt_interfaces_t & interfaces, rt_type_t * interface_type,
-            rt_type_t * raw_type, const generic_param_manager_t * gp_mgr)
-    {
-        interface_type->each_super_type(env, [&](rt_type_t * super_type) {
-
-            _A(super_type->get_ttype(env) == ttype_t::interface_);
-            __build_interfaces(env, type, interfaces, super_type, raw_type, gp_mgr);
-
-            return true;
-
-        });
-
-        __rt_interface_vfunctions_t & vfs = al::map_get(interfaces, interface_type);
-
-        generic_param_manager_t gp_mgr1(env, interface_type, gp_mgr);
-        assembly_analyzer_t analyzer(env, interface_type->get_assembly(), &gp_mgr1);
-        int index = 0;
-
-        interface_type->each_method(env, [&](ref_t method_ref, rt_method_base_t * method) {
-
-            if (method_ref == ref_t::null)
-                return true;
-
-            // The static methods of the interfaces are not virtual: they have no slot.
-            if (method->is_static())
-                return true;
-
-            method_prototype_t prototype;
-            analyzer.get_prototype(method_ref, &prototype);
-
-            if (!__build_interface(analyzer, type, vfs, index, interface_type, prototype))
-            {
-                // The default method: the interface has the body, the type does not implement the method.
-                bool has_body = method->this_type() == rt_member_type_t::general
-                                    && (*(rt_method_t *)method)->body != res_t::null;
-
-                // The type is an interface itself (a tuple of ITuple<..> that is made by `new`): its methods have no body, and the table keeps them.
-                if (!has_body && type->get_ttype(env) != ttype_t::interface_)
-                {
-                    throw __RtAssemblyErrorF("cannot find member '%1%.%2%' in type '%3%'",
-                        interface_type->get_name(env), method->get_name(), type->get_name(env)
-                    );
-                }
-
-                __rt_interface_vfunction_t item { method, (uint32_t)interface_type->get_assembly()->index, method_ref.index };
-
-                if (index == (int)vfs.size())
-                    vfs.push_back(item);
-                else
-                    vfs[index] = item;
-            }
-
-            rt_method_base_t * method1 = vfs[index].method;
-            if (method1->is_virtual() && method1->get_owner_type(env) == nullptr)
-            {
-                rt_type_t * type1 = raw_type;
-                while (type1 != type)
-                {
-                    if (!__build_interface_override(analyzer, type1, vfs, index,
-                                                            interface_type, prototype))
-                        break;
-
-                    type1 = type1->get_base_type(env);
-                }
-            }
-
-            index++;
-            return true;
-
-        });
-    }
-
-    // Builds virtual functions for interfaces.
-    static void __build_interfaces(analyzer_env_t & env, rt_type_t * type,
-                    __rt_interfaces_t & interfaces, rt_type_t * raw_type,
-                    const generic_param_manager_t * gp_mgr)
-    {
-        rt_type_t * base_type = type->get_base_type(env);
-
-        if (base_type != nullptr)
-            __build_interfaces(env, base_type, interfaces, raw_type, gp_mgr);
+        if (rt_type_t * base_type = type->get_base_type(env))
+            __register_interfaces(env, base_type, interfaces);
 
         type->each_super_type(env, [&](rt_type_t * super_type) {
 
             if (super_type->get_ttype(env) == ttype_t::interface_)
-                __build_interfaces(env, type, interfaces, super_type, raw_type, gp_mgr);
+                visit(super_type);
+
+            return true;
+        });
+    }
+
+    // Fills the virtual functions of the interfaces from the table of the implementations of the type: every row says which
+    // method (of which class) implements the slot, nothing is searched by name. Returns false if the type has no table (an
+    // interface, a type whose table the compiler could not make).
+    static bool __build_interfaces_by_table(analyzer_env_t & env, rt_type_t * type,
+                                            __rt_interfaces_t & interfaces)
+    {
+        rt_general_type_t * general = nullptr;
+
+        switch (type->get_kind())
+        {
+            case rt_type_kind_t::general:
+                general = (rt_general_type_t *)type;
+                break;
+
+            case rt_type_kind_t::generic:
+                general = ((rt_generic_type_t *)type)->template_;
+                break;
+
+            default:
+                break;
+        }
+
+        if (type->get_ttype(env) == ttype_t::interface_)
+            return false;
+
+        ref_t impls = general != nullptr? (*general)->impls : ref_t::null;
+        if (impls == ref_t::null)
+        {
+            // A type that has no table: the compiler makes none for a type that has no slot (the interfaces are markers, or have static members
+            // only), an array and an enum have the one of their base type.
+            __register_interfaces(env, type, interfaces);
+
+            rt_type_t * base_type = type->get_base_type(env);
+            if (base_type != nullptr)
+                return __build_interfaces_by_table(env, base_type, interfaces);
+
+            return true;
+        }
+
+        rt_assembly_t * assembly = general->get_assembly();
+
+        generic_param_manager_t type_gp(env, type);
+        assembly_analyzer_t analyzer(env, assembly, &type_gp);
+
+        // The method of a ref, and the place of its definition (the assembly, and the row of the table `method`).
+        auto resolve = [&](ref_t ref, uint32_t * out_assembly_index, uint32_t * out_method_index) {
+
+            // A method of a generic type that has generic params of its own is a generic method of a generic method.
+            while ((mt_member_extra_t)ref.extra == mt_member_extra_t::generic)
+                ref = assembly->mt_of_generic_method(ref)->template_;
+
+            ref_t def_ref;
+            rt_method_base_t * method = analyzer.get_method(ref, &def_ref);
+
+            *out_assembly_index = (uint32_t)method->get_assembly()->index;
+            *out_method_index   = def_ref.index;
+
+            return method;
+        };
+
+        __register_interfaces(env, type, interfaces);
+
+        assembly->each_interface_impls(impls, [&](int, rt_mt_t<__tidx_t::interface_impl> & mt) {
+
+            rt_method_base_t * interface_method = analyzer.get_method(mt.interface_method);
+            rt_type_t * interface_type = interface_method->get_host_type();
+
+            // A static abstract (or virtual) method has a row but no slot: T.Method() finds it in the table (resolve_constrained_static).
+            if (interface_method->is_static())
+                return true;
+
+            if (mt.impl_method == ref_t::null)
+            {
+                throw __RtAssemblyErrorF("cannot find member '%1%.%2%' in type '%3%'",
+                    interface_type->get_name(env), interface_method->get_name(), type->get_name(env));
+            }
+
+            uint32_t assembly_index, method_index;
+            rt_method_base_t * impl = resolve(mt.impl_method, &assembly_index, &method_index);
+
+            al::map_get(interfaces, interface_type).push_back(
+                __rt_interface_vfunction_t { impl, assembly_index, method_index }
+            );
+
+            return true;
+        });
+
+        return true;
+    }
+
+    // The slots of an interface type itself (a tuple of ITuple<..> that is made by `new`): the methods of its interfaces, they have no implementation.
+    static void __build_interface_type_slots(analyzer_env_t & env, rt_type_t * type, __rt_interfaces_t & interfaces)
+    {
+        std::function<void (rt_type_t *)> visit = [&](rt_type_t * interface_type) {
+
+            interface_type->each_super_type(env, [&](rt_type_t * super_type) {
+                visit(super_type);
+                return true;
+            });
+
+            __rt_interface_vfunctions_t & vfs = al::map_get(interfaces, interface_type);
+            if (!vfs.empty())
+                return;
+
+            interface_type->each_method(env, [&](ref_t method_ref, rt_method_base_t * method) {
+
+                if (method_ref != ref_t::null && !method->is_static())
+                {
+                    vfs.push_back(__rt_interface_vfunction_t {
+                        method, (uint32_t)interface_type->get_assembly()->index, method_ref.index
+                    });
+                }
+
+                return true;
+            });
+        };
+
+        type->each_super_type(env, [&](rt_type_t * super_type) {
+
+            if (super_type->get_ttype(env) == ttype_t::interface_)
+                visit(super_type);
 
             return true;
         });
@@ -1563,7 +1495,12 @@ namespace X_ROOT_NS::modules::rt {
         rt::__build_vfunctions(env, type, vfuncs, vfunc_owners, gp_mgr);
 
         __rt_interfaces_t interfaces;
-        rt::__build_interfaces(env, type, interfaces, type, gp_mgr);
+
+        // Every row of the table says which method implements the slot: nothing is searched by the names.
+        if (type->get_ttype(env) == ttype_t::interface_)
+            rt::__build_interface_type_slots(env, type, interfaces);
+        else if (!rt::__build_interfaces_by_table(env, type, interfaces))
+            throw __RtAssemblyErrorF("the implementations of the interfaces of type '%1%' are not known", type->get_name(env));
 
         // Builds virtual table.
         size_t interface_vfunction_count = 0;
@@ -2649,15 +2586,10 @@ namespace X_ROOT_NS::modules::rt {
         return host_type;
     }
 
-    // Gets owner type (an interface type).
-    rt_type_t * rt_method_t::get_owner_type(analyzer_env_t & env)
+    // Returns whether it is an explicit implementation of an interface method.
+    bool rt_method_t::is_explicit()
     {
-        ref_t owner_type_ref = (*this)->owner;
-        if (owner_type_ref == ref_t::null)
-            return nullptr;
-
-        assembly_analyzer_t analyzer(env, get_assembly());
-        return analyzer.get_type(owner_type_ref);;
+        return (*this)->is_explicit != 0;
     }
 
     // Gets return type.
@@ -2968,12 +2900,12 @@ namespace X_ROOT_NS::modules::rt {
         return host_type;
     }
 
-    // Gets owner type (an interface type).
-    rt_type_t * rt_generic_method_t::get_owner_type(analyzer_env_t & env)
+    // Returns whether it is an explicit implementation of an interface method.
+    bool rt_generic_method_t::is_explicit()
     {
         _A(template_ != nullptr);
 
-        return template_->get_owner_type(env);
+        return template_->is_explicit();
     }
 
     // Gets return type.
@@ -4601,6 +4533,91 @@ namespace X_ROOT_NS::modules::rt {
         return found;
     }
 
+    // Finds the method that a type has for a method of an interface (static abstract or virtual, or an instance one) in the table of the
+    // implementations of the type (nothing is searched by the names). A type that has no table (an array, an enum) has the one of its base
+    // type. Returns null when the type has no row for it, or the row is the default method of the interface (it has the body).
+    static rt_method_base_t * __find_implementation_row(analyzer_env_t & env, rt_type_t * receiver,
+                                    rt_type_t * interface_type, rt_method_t * template_, bool want_static,
+                                    rt_type_t ** out_type, ref_t * out_ref)
+    {
+        rt_general_type_t * general = nullptr;
+
+        switch (receiver->get_kind())
+        {
+            case rt_type_kind_t::general:
+                general = (rt_general_type_t *)receiver;
+                break;
+
+            case rt_type_kind_t::generic:
+                general = ((rt_generic_type_t *)receiver)->template_;
+                break;
+
+            default:
+                return nullptr;
+        }
+
+        ref_t impls = (*general)->impls;
+        if (impls == ref_t::null)
+        {
+            rt_type_t * base_type = receiver->get_base_type(env);
+            return base_type == nullptr? nullptr : __find_implementation_row(env, base_type, interface_type,
+                                                    template_, want_static, out_type, out_ref);
+        }
+
+        rt_assembly_t * assembly = general->get_assembly();
+
+        generic_param_manager_t type_gp(env, receiver);
+        assembly_analyzer_t analyzer(env, assembly, &type_gp);
+
+        rt_method_base_t * found = nullptr;
+
+        assembly->each_interface_impls(impls, [&](int, rt_mt_t<__tidx_t::interface_impl> & mt) {
+
+            rt_method_base_t * interface_method = analyzer.get_method(mt.interface_method);
+            if (interface_method->is_static() != want_static || interface_method->get_host_type() != interface_type)
+                return true;
+
+            rt_method_t * row_template = interface_method->this_type() == rt_member_type_t::general?
+                    static_cast<rt_method_t *>(interface_method)
+                  : static_cast<rt_generic_method_t *>(interface_method)->template_;
+
+            if (row_template != template_)
+                return true;
+
+            ref_t ref = mt.impl_method;
+            while ((mt_member_extra_t)ref.extra == mt_member_extra_t::generic)
+                ref = assembly->mt_of_generic_method(ref)->template_;
+
+            found = analyzer.get_method(ref, out_ref);
+            return false;
+        });
+
+        if (found == nullptr)
+            return nullptr;
+
+        // The row of a default method (static virtual that has the body) points at the method of the interface itself.
+        if (found->get_host_type()->get_ttype(env) == ttype_t::interface_)
+            return nullptr;
+
+        // The type that has the method: the receiver or one of its base types.
+        rt_type_t * host = found->get_host_type();
+        *out_type = host;
+
+        for (rt_type_t * type = receiver; type != nullptr; type = type->get_base_type(env))
+        {
+            rt_type_t * type_template = type->get_kind() == rt_type_kind_t::generic?
+                    (rt_type_t *)((rt_generic_type_t *)type)->template_ : type;
+
+            if (type == host || type_template == host)
+            {
+                *out_type = type;
+                break;
+            }
+        }
+
+        return found;
+    }
+
     // A static abstract (or virtual) method of an interface that is called through a generic
     // param (T.MaxValue): the method has as its host the type that the param is. Returns the
     // method of that type that implements it; or the default method of the interface, if it
@@ -4642,31 +4659,10 @@ namespace X_ROOT_NS::modules::rt {
                 receiver->get_name(env), interface_template->get_name(env));
         }
 
-        // The prototype of the method, in the terms of the type that implements.
-        generic_param_manager_t interface_gp(env, interface_type);
-        assembly_analyzer_t analyzer(env, template_->get_assembly(), &interface_gp);
-
-        method_prototype_t prototype;
-        analyzer.get_prototype(template_, &prototype);
-
-        rt_method_base_t * found = nullptr;
+        // The row of the table of the implementations of the type says which method implements it.
         rt_type_t * found_type = nullptr;
-        for (rt_type_t * type = receiver; type != nullptr && found == nullptr;
-                                                            type = type->get_base_type(env))
-        {
-            generic_param_manager_t type_gp(env, type);
-
-            type->each_method(env, [&](ref_t, rt_method_base_t * m) {
-                if (m->is_static() && m->compare_to(env, prototype, &type_gp))
-                {
-                    found = m;
-                    found_type = type;
-                    return false;
-                }
-
-                return true;
-            });
-        }
+        ref_t found_ref;
+        rt_method_base_t * found = __find_implementation_row(env, receiver, interface_type, template_, true, &found_type, &found_ref);
 
         // The method of a generic type is the one of its instance (Num<Int32>, UInt<24>).
         if (found != nullptr && own_count == 0 && found_type->get_kind() == rt_type_kind_t::generic
@@ -4724,27 +4720,25 @@ namespace X_ROOT_NS::modules::rt {
                 receiver->get_name(env), template_->get_name());
         }
 
-        // The prototype of the method, in the terms of the type that has it.
-        generic_param_manager_t owner_gp(env, owner_type);
-        assembly_analyzer_t analyzer(env, template_->get_assembly(), &owner_gp);
-
-        method_prototype_t prototype;
-        analyzer.get_prototype(template_, &prototype);
-
-        rt_method_base_t * found = nullptr;
+        // The row of the table of the implementations of the type says which method implements it.
         rt_type_t * found_type = nullptr;
         ref_t found_ref = ref_t::null;
+        rt_method_base_t * found = nullptr;
 
-        for (rt_type_t * type = receiver; type != nullptr && found == nullptr;
-                                                            type = type->get_base_type(env))
+        if (owner_type->get_ttype(env) == ttype_t::interface_)
+            found = __find_implementation_row(env, receiver, owner_type, template_, false, &found_type, &found_ref);
+        else
         {
-            generic_param_manager_t type_gp(env, type);
+            // The constraint is a class: the method is a member of it, there is nothing to map.
+            found_type = owner_type;
+            owner_type->each_method(env, [&](ref_t ref, rt_method_base_t * m) {
 
-            type->each_method(env, [&](ref_t ref, rt_method_base_t * m) {
-                if (!m->is_static() && m->compare_to(env, prototype, &type_gp))
+                rt_method_t * m_template = m->this_type() == rt_member_type_t::general?
+                        static_cast<rt_method_t *>(m) : static_cast<rt_generic_method_t *>(m)->template_;
+
+                if (m_template == template_)
                 {
                     found = m;
-                    found_type = type;
                     found_ref = ref;
                     return false;
                 }
@@ -4783,7 +4777,8 @@ namespace X_ROOT_NS::modules::rt {
                 && (found->is_virtual() || found->is_override());
 
         // The slot of the virtual table is the one of the method that declares it: an override
-        // takes it from a base type (that may be a generic type).
+        // takes it from a base type (that may be a generic type). The method that is overridden is
+        // found in the base types by the prototype (the overrides of the classes, not the mapping of the interface).
         int virtual_offset = -1;
         if (is_virtual)
         {
@@ -4792,6 +4787,12 @@ namespace X_ROOT_NS::modules::rt {
 
             if (found->is_override())
             {
+                generic_param_manager_t owner_gp(env, owner_type);
+                assembly_analyzer_t analyzer(env, template_->get_assembly(), &owner_gp);
+
+                method_prototype_t prototype;
+                analyzer.get_prototype(template_, &prototype);
+
                 bool done = false;
 
                 for (rt_type_t * type = found_type->get_base_type(env);

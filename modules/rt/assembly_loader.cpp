@@ -710,6 +710,12 @@ namespace X_ROOT_NS::modules::rt {
             return __mt_manager<__tidx_t::param>().each(params, f);
         }
 
+        // Enums the implementations of the interface methods.
+        virtual bool each_interface_impls(ref_t impls, __each_interface_impl_func_t f) override
+        {
+            return __mt_manager<__tidx_t::interface_impl>().each(impls, f);
+        }
+
         // Resolves a ref of a range of items.
         virtual ref_range_t range_of(ref_t ref) override
         {

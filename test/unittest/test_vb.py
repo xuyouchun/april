@@ -180,8 +180,8 @@ def test_ranges_and_collections_work_in_a_vb_file(tmp_path):
 
 
 def test_inherits_and_implements_in_vb(tmp_path):
-    """M5: Inherits Base, Implements IShape, and the clause Implements IShape.Area of a method (the method has the name of the one that it implements)."""
-    assert _run_sample(tmp_path, 'implements.vb') == ['16,base']
+    """M5: Inherits Base, Implements IShape, and the clause Implements IShape.Area of a method (the names may differ: Function GetArea() Implements IShape.Area)."""
+    assert _run_sample(tmp_path, 'implements.vb') == ['16,base', '12,12']
 
 
 def test_an_indexer_is_called_with_parentheses_in_vb(tmp_path):

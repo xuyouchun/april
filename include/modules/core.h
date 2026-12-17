@@ -4104,6 +4104,8 @@ namespace X_ROOT_NS::modules::core {
         typedef method_t * itype_t;
 
         type_name_t *       owner_type_name = nullptr;      // Interface type defined the method.
+        type_name_t *       implements_type_name = nullptr; // Interface type of the method that it implements: the name may differ (VB: Implements IShape.Area).
+        name_t              implements_name = name_t::null; // Name of the method of the interface that it implements.
         type_name_t *       type_name       = nullptr;      // Returns type of the method.
         generic_params_t *  generic_params  = nullptr;      // Generic parameters.
         params_t *          params          = nullptr;      // Params.
@@ -5021,6 +5023,20 @@ namespace X_ROOT_NS::modules::core {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // A slot of an interface of a type, and the method that implements it. The table of a
+    // type has all the slots of all its interfaces (the ones of its base types and the super
+    // interfaces too), in the order that the virtual table is built, so that no lookup by
+    // name is needed after the compile.
+    struct interface_impl_t
+    {
+        type_t *    interface_type   = nullptr;     // The interface that declares the method.
+        method_t *  interface_method = nullptr;     // The method of the interface.
+        method_t *  impl_method      = nullptr;     // The implementation: a method of the type, or of its base type.
+                                                    // The interface method itself for a default one.
+        bool        is_explicit      = false;       // Explicit implementation (IShape.Area).
+        bool        is_default       = false;       // The type does not implement it: the interface has the body.
+    };
+
     // General like type.
     class __general_type_like_base_t : public type_t
     {
@@ -5053,6 +5069,8 @@ namespace X_ROOT_NS::modules::core {
         event_list_t            events;                 // Events.
         nest_type_list_t        nest_types;             // Nest types.
         type_def_list_t         type_defs;              // Typedefs.
+
+        std::vector<interface_impl_t> interface_impls;  // The implementations of the interface methods (class and struct).
 
         // Returns member descripted by specified args.
         virtual member_t * get_member(analyze_member_args_t & args) override;

@@ -6689,9 +6689,9 @@ namespace X_ROOT_NS::modules::compile {
     {
         // Whether two methods have the same signature. The types that depend on generic
         // arguments are not compared (they are equal as far as it is known).
-        bool __same_signature(method_t * m1, method_t * m2)
+        bool __same_signature(method_t * m1, method_t * m2, bool compare_name = true)
         {
-            if (m1->name != m2->name || m1->generic_param_count() != m2->generic_param_count())
+            if ((compare_name && m1->name != m2->name) || m1->generic_param_count() != m2->generic_param_count())
                 return false;
 
             size_t count = m1->param_count();
@@ -6723,38 +6723,131 @@ namespace X_ROOT_NS::modules::compile {
             return true;
         }
 
-        // Whether a method of the type or its base types implements the method.
-        // The owner of an explicit implementation is its interface.
-        bool __is_implemented(type_t * type, method_t * method, type_t * interface_type)
+        // Whether the method m has the binding to the method of the interface (Implements IShape.Area):
+        // the name of the method may differ.
+        bool __is_bound_to(method_t * m, method_t * method, type_t * interface_type)
         {
-            // A static abstract method needs a static one.
+            return m->implements_type_name != nullptr && to_type(m->implements_type_name) == interface_type
+                && m->implements_name == method->name && __same_signature(m, method, false);
+        }
+
+        // Whether a method has a body: the method of an instance of a generic interface has not its own, the one of its template does.
+        bool __has_body(method_t * method)
+        {
+            while (auto * impl = dynamic_cast<impl_method_t *>(method))
+            {
+                if (impl->raw == nullptr)
+                    break;
+
+                method = impl->raw;
+            }
+
+            // A static virtual method of an interface has the body (the one of an imported type is not loaded).
+            if (method->is_static() && method->is_virtual())
+                return true;
+
+            return method->body != nullptr;
+        }
+
+        // Whether the method m can implement the method of an interface: it is not a constructor (a constructor is named
+        // as its class: Both() implements nothing of IPair.Both()), and it returns the same type.
+        bool __can_implement(method_t * m, method_t * method)
+        {
+            if (is_constructor_or_destructor(m))
+                return false;
+
+            type_t * r1 = m->get_type(), * r2 = method->get_type();
+            return r1 == nullptr || r2 == nullptr || r1 == r2 || !is_general(r1) || !is_general(r2);
+        }
+
+        // The override of the method that is found in the type or its base types: the nearest one from the type
+        // to the type that declares the method.
+        method_t * __overridden_by(type_t * type, type_t * declarer, method_t * method)
+        {
+            if (!method->is_virtual() && !method->is_abstract() && !method->is_override())
+                return method;
+
+            for (type_t * t = type; t != nullptr && t != declarer; t = t->get_base_type())
+            {
+                auto * like = dynamic_cast<__general_type_like_base_t *>(t);
+                if (like == nullptr)
+                    break;
+
+                for (method_t * m : like->methods)
+                {
+                    if (m != method && m->is_override() && m->get_owner_type() == nullptr
+                                                        && __same_signature(m, method) && __can_implement(m, method))
+                        return m;
+                }
+            }
+
+            return method;
+        }
+
+        // Finds the method of the type or its base types that implements the method of the interface.
+        // The derived one wins; an explicit implementation (its owner is the interface) wins in a type;
+        // the implementation that is virtual is replaced by its nearest override.
+        // judged is false when a type is not known (the result is not meaningful).
+        method_t * __find_implementation(type_t * type, method_t * method, type_t * interface_type,
+                                         bool * out_explicit, bool & judged)
+        {
+            judged = true;
             bool want_static = method->is_static();
 
             for (type_t * t = type; t != nullptr; t = t->get_base_type())
             {
                 auto * like = dynamic_cast<__general_type_like_base_t *>(t);
                 if (like == nullptr)
-                    return true;    // Unknown: not judged.
+                {
+                    judged = false;
+                    return nullptr;
+                }
+
+                method_t * explicit_method = nullptr, * implicit_method = nullptr;
 
                 for (method_t * m : like->methods)
                 {
                     if (m == method || m->is_static() != want_static)
                         continue;
 
-                    // The static method that implements is not abstract.
                     if (want_static && m->is_abstract())
+                        continue;
+
+                    // Bound by the clause Implements: the name may differ, it is explicit.
+                    if (__is_bound_to(m, method, interface_type))
+                    {
+                        explicit_method = m;
+                        continue;
+                    }
+
+                    // The ToString of an enum that hides the one of System.Enum is not the implementation (the interface has the one of System.Enum).
+                    if (m->is_new() && t->this_ttype() == ttype_t::enum_)
                         continue;
 
                     type_t * owner = m->get_owner_type();
                     if (owner != nullptr && owner != interface_type)
                         continue;
 
-                    if (__same_signature(m, method))
-                        return true;
+                    if (!__same_signature(m, method) || !__can_implement(m, method))
+                        continue;
+
+                    (owner != nullptr? explicit_method : implicit_method) = m;
+                }
+
+                if (explicit_method != nullptr)
+                {
+                    *out_explicit = true;
+                    return explicit_method;
+                }
+
+                if (implicit_method != nullptr)
+                {
+                    *out_explicit = false;
+                    return __overridden_by(type, t, implicit_method);
                 }
             }
 
-            return false;
+            return nullptr;
         }
     }
 
@@ -6763,8 +6856,15 @@ namespace X_ROOT_NS::modules::compile {
     {
         general_type_t * type = (general_type_t *)this;
 
-        if (!al::in(type->this_ttype(), ttype_t::class_, ttype_t::struct_))
+        if (!al::in(type->this_ttype(), ttype_t::class_, ttype_t::struct_, ttype_t::enum_))
             return;
+
+
+        // The methods get_Item1 ... of the interface of a tuple are not virtual: the tuples read them by their own.
+        auto is_tuple_item = [](type_t * interface_type, method_t * method) {
+            return core::is_generic(interface_type) && is_tuple(((generic_type_t *)interface_type)->template_)
+                    && string_t(method->name).compare(0, 8, _T("get_Item")) == 0;
+        };
 
         // The abstract members of the base types: an abstract type needs not implement them.
         for (type_t * base = this->is_abstract()? nullptr : type->get_base_type();
@@ -6827,11 +6927,15 @@ namespace X_ROOT_NS::modules::compile {
                     if (method->is_static() && !method->is_abstract())
                         continue;
 
-                    // The default method of an interface (it has a body): a type that does not implement it has it.
-                    if (!method->is_static() && method->body != nullptr)
+                    if (is_tuple_item(interface_type, method))
                         continue;
 
-                    if (!__is_implemented(type, method, interface_type))
+                    // The default method of an interface (it has a body): a type that does not implement it has it.
+                    if (!method->is_static() && __has_body(method))
+                        continue;
+
+                    bool judged = true, is_explicit = false;
+                    if (__find_implementation(type, method, interface_type, &is_explicit, judged) == nullptr && judged)
                     {
                         this->__log(__name_el, __c_t::interface_member_not_implemented,
                             type->to_full_name(), method->to_prototype());
@@ -6848,13 +6952,95 @@ namespace X_ROOT_NS::modules::compile {
 
         for (type_t * t = type; t != nullptr && !failed; t = t->get_base_type())
             t->each_super_type(check_interface);
+
+        if (failed)
+        {
+            return;
+        }
+
+        // The table of the implementations: all the slots of all the interfaces, in the order that the
+        // virtual table is built (the base type first, the super interfaces before the interface, the
+        // methods in the order of the interface).
+        type->interface_impls.clear();
+
+        std::set<type_t *> seen;
+        bool incomplete = false;    // A slot that has no implementation (it is not known): the table is not kept, the runtime finds them by the names.
+
+        std::function<bool (type_t *)> visit = [&](type_t * interface_type) -> bool {
+
+            if (interface_type == nullptr || interface_type->this_ttype() != ttype_t::interface_)
+                return true;
+
+            interface_type->each_super_type(visit);
+
+            if (!seen.insert(interface_type).second)
+                return true;
+
+            auto * like = dynamic_cast<__general_type_like_base_t *>(interface_type);
+            if (like == nullptr)
+                return true;
+
+            for (method_t * method : like->methods)
+            {
+                // A static method that is not abstract or virtual has no implementation to find; the others have a row (the virtual table skips it).
+                if ((method->is_static() && !method->is_abstract() && !method->is_virtual()) || is_tuple_item(interface_type, method))
+                    continue;
+
+                bool judged = true, is_explicit = false;
+                method_t * impl = __find_implementation(type, method, interface_type, &is_explicit, judged);
+                if (!judged)
+                {
+                    incomplete = true;
+                    continue;
+                }
+
+                interface_impl_t row;
+                row.interface_type   = interface_type;
+                row.interface_method = method;
+                row.impl_method      = impl;
+                row.is_explicit      = is_explicit;
+
+                if (impl == nullptr && __has_body(method))
+                {
+                    row.impl_method = method;
+                    row.is_default  = true;
+                }
+
+                if (row.impl_method == nullptr)
+                    incomplete = true;
+
+                type->interface_impls.push_back(row);
+            }
+
+            return true;
+        };
+
+        std::function<void (type_t *)> collect = [&](type_t * t) {
+
+            if (type_t * base = t->get_base_type())
+                collect(base);
+
+            t->each_super_type([&](type_t * super_type) -> bool {
+                return visit(super_type);
+            });
+        };
+
+        collect(type);
+
+        if (incomplete)
+        {
+            type->interface_impls.clear();
+        }
     }
 
     // Walks analysis step.
     bool type_ast_node_t::__walk_analysis(ast_walk_context_t & context, void * tag)
     {
-        if (tag == nullptr)
+        // The checks are made once: a type that has a tag (a default constructor to make, fields to initialize) is walked with the tag only.
+        if (!__analysis_checked)
         {
+            __analysis_checked = true;
+
             // Check circle base types.
             type_t * circle_type = __check_circle_base_types();
             if (circle_type != nullptr)
@@ -15524,6 +15710,7 @@ namespace X_ROOT_NS::modules::compile {
         this->params          = __to_eobject<params_t *>(__params__);
         this->generic_params  = __to_eobject<generic_params_t *>(__generic_params__);
         this->owner_type_name = __to_eobject<type_name_t *>(__owner_type_name__);
+        this->implements_type_name = __to_eobject<type_name_t *>(__implements_type_name__);
         this->body            = __to_eobject<method_body_t *>(__body__);
         this->constraints     = __to_eobject<generic_constraints_t *>(__generic_constraints__);
         if (auto constraints_node = dynamic_cast<generic_constraints_ast_node_t *>(this->constraints))

@@ -99,123 +99,132 @@ namespace X_ROOT_NS::modules::core {
 
         // Guide, Magic code.
         guide = __default__,
-        
+
         // Header
         header              =   1,
-        
+
         // Table informations.
         table               =   2,
-        
+
+
         // Assembly information.
         assembly            =   3,
-        
-        // Constants.
-        constant            =   4,
-        
+
         // Assembly ref.
-        assembly_ref        =   5,
-        
+        assembly_ref        =   4,
+
+        // Constants.
+        constant            =   5,
+
+        // The range of items that is too long for the count of a ref (X_REF_INDIRECT or more items): the index and the count in 32 bits. Before the tables that use it.
+        range               =   6,
+
+
         // Type ref.
-        type_ref            =   6,
+        type_ref            =   7,
 
         // Type.
-        type                =   7,
-        
+        type                =   8,
+
         // Generic type.
-        generic_type        =   8,
-        
+        generic_type        =   9,
+
         // Array type.
-        array_type          =   9,
+        array_type          =  10,
 
-        // Field ref.
-        field_ref           =   10,
-        
-        // Method ref
-        method_ref          =   11,
-        
-        // Method ref param.
-        method_ref_param    =   12,
-        
-        // Property ref.
-        property_ref        =   13,
-        
-        // Event ref.
-        event_ref           =   14,
-        
         // Super type
-        super_type          =   15,
-        
+        super_type          =  11,
+
         // Nest type.
-        nest_type           =   16,
-        
-        // Field.
-        field               =   17,
-        
-        // Method
-        method              =   18,
-        
-        // Property
-        property            =   19,
-        
-        // Event
-        event               =   20,
-        
+        nest_type           =  12,
+
         // Typedef
-        type_def            =   21,
-        
-        // Generic field.
-        generic_field       =   22,
-
-        // Tuple field.
-        position_field      =   23,
-
-        // Generic method.
-        generic_method      =   24,
-
-        // Generic property.
-        generic_property    =   25,
-
-        // Generic event.
-        generic_event       =   26,
+        type_def            =  13,
 
         // Generic typedef.
-        generic_type_def    =   27,
-        
+        generic_type_def    =  14,
+
         // Typedef param.
-        type_def_param      =   28,
-        
+        type_def_param      =  15,
+
+
         // Generic param
-        generic_param       =   29,
-        
-        // Param
-        param               =   30,
-        
-        // Generic argument
-        generic_argument    =   31,
-
-        // Attribute
-        attribute           =   32,
-        
-        // Attribute argument.
-        attribute_argument  =   33,
-
-        // Resource.
-        resource            =   34,
-
-        // The type of a constant that is a generic argument (4 of InlineArray<Int32, 4>).
-        const_value_type    =   35,
+        generic_param       =  16,
 
         // A node of the condition on the values of the generic params that are constants (where N >= 0).
-        generic_constraint_node = 36,
+        generic_constraint_node =  17,
 
         // A constraint of a generic param of a method (where T : INumberBase<T>).
-        generic_constraint  =   37,
+        generic_constraint  =  18,
 
-        // The range of items that is too long for the count of a ref (X_REF_INDIRECT or more items): the index and the count in 32 bits.
-        range               =   38,
+        // The type of a constant that is a generic argument (4 of InlineArray<Int32, 4>).
+        const_value_type    =  19,
 
-        // Vesion1 assembly.
-        __V1 = range,
+        // Generic argument
+        generic_argument    =  20,
+
+
+        // Param
+        param               =  21,
+
+        // Field.
+        field               =  22,
+
+        // Property
+        property            =  23,
+
+        // Event
+        event               =  24,
+
+        // Method
+        method              =  25,
+
+
+        // Field ref.
+        field_ref           =  26,
+
+        // Property ref.
+        property_ref        =  27,
+
+        // Event ref.
+        event_ref           =  28,
+
+        // Method ref
+        method_ref          =  29,
+
+        // Method ref param.
+        method_ref_param    =  30,
+
+        // Generic field.
+        generic_field       =  31,
+
+        // Tuple field.
+        position_field      =  32,
+
+        // Generic property.
+        generic_property    =  33,
+
+        // Generic event.
+        generic_event       =  34,
+
+        // Generic method.
+        generic_method      =  35,
+
+
+        // The method that implements a slot of an interface of a type (the rows of a type are contiguous, in the order of the virtual table).
+        interface_impl      =  36,
+
+        // Attribute
+        attribute           =  37,
+
+        // Attribute argument.
+        attribute_argument  =  38,
+
+        // Resource.
+        resource            =  39,
+
+        // Version1 assembly.
+        __V1 = resource,
 
     X_ENUM_END
 
@@ -429,6 +438,7 @@ namespace X_ROOT_NS::modules::core {
             case __tidx_t::event:
             case __tidx_t::nest_type:
             case __tidx_t::type_def:
+            case __tidx_t::interface_impl:
                 return true;
 
             default:
@@ -1035,6 +1045,7 @@ namespace X_ROOT_NS::modules::core {
         uint8_t         mtype;              // mtype
         ref_t           generic_params;     // Generic params
         ref_t           super_types;        // Super types
+        ref_t           impls;              // The implementations of the interface methods (interface_impl): all the slots of all the interfaces.
         ref_t           methods;            // Methods
         ref_t           properties;         // Properties
         ref_t           fields;             // Fields
@@ -1212,6 +1223,28 @@ namespace X_ROOT_NS::modules::core {
     __EndDefineMt(super_type)
 
     ////////// ////////// ////////// ////////// //////////
+    // mt_interface_impl_t
+
+    // Flags of a row of interface_impl.
+    enum class mt_interface_impl_flags_t : uint8_t
+    {
+        none        = 0,
+        explicit_   = 1,        // Explicit implementation (IShape.Area).
+        default_    = 2,        // The type does not implement the method: the interface has the body.
+    };
+
+    struct interface_impl_t;
+
+    // Metadata: Interface impl (a slot of an interface of a type, and the method that implements it; the method is of the type or of its base types: no lookup by name).
+    __DefineMt(interface_impl, interface_impl_t *)
+
+        ref_t   interface_method;           // The method of the interface (method, method_ref or generic_method, by the extra of the ref).
+        ref_t   impl_method;                // The implementation (the same kinds); the interface method itself for a default one, null if the type is abstract and has not it.
+        uint8_t flags;                      // mt_interface_impl_flags_t.
+
+    __EndDefineMt(interface_impl)
+
+    ////////// ////////// ////////// ////////// //////////
     // mt_nest_type_t
 
     // Metadata: Nest type
@@ -1269,7 +1302,7 @@ namespace X_ROOT_NS::modules::core {
         __decorate_t    decorate;           // Method decorate
 
         ref_t           type;               // Method type
-        ref_t           owner;              // Owner type
+        uint8_t         is_explicit;        // An explicit implementation of an interface method (IFoo.Bar): it is not found by its name.
         ref_t           attributes;         // Method attributes
         ref_t           generic_params;     // Method generic params
         ref_t           params;             // Method params

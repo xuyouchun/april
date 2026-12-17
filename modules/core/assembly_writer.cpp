@@ -165,6 +165,7 @@ namespace X_ROOT_NS::modules::core {
             mt->type_defs       = __W->__commit_type_defs(type->type_defs);
             mt->nest_types      = __W->__commit_nest_types(type->nest_types);
             mt->super_types     = __W->__commit_super_type_names(type->super_type_names);
+            mt->impls           = __W->__commit_interface_impls(type->interface_impls);
             mt->attributes      = __W->__commit_attributes(type->attributes);
 
             mt->ttype           = (uint8_t)type->ttype;
@@ -546,7 +547,7 @@ namespace X_ROOT_NS::modules::core {
             __CheckEmptyV(method, method_type, "method", "type");
             mt->generic_params = __W->__commit_generic_params(method->generic_params);
             mt->type  = __W->__commit_type(method_type);
-            mt->owner = __W->__commit_type(to_type(method->owner_type_name));
+            mt->is_explicit = method->owner_type_name != nullptr;
 
             mt->attributes = __W->__commit_attributes(__with_default_attributes(method->attributes, method->type_name));
             mt->params     = __W->__commit_params(method->params);
@@ -718,6 +719,22 @@ namespace X_ROOT_NS::modules::core {
         {
             mt->type = __W->__commit_type(type);
         }
+
+        // Assigns interface impl: the methods are the ones that the table of the type has, no lookup by name is left for the runtime.
+        void __assign_mt(mt_interface_impl_t * mt, interface_impl_t * impl)
+        {
+            mt->interface_method = __W->__commit_method(impl->interface_method);
+            mt->impl_method      = __W->__commit_method(impl->impl_method);
+
+            uint8_t flags = (uint8_t)mt_interface_impl_flags_t::none;
+            if (impl->is_explicit)
+                flags |= (uint8_t)mt_interface_impl_flags_t::explicit_;
+
+            if (impl->is_default)
+                flags |= (uint8_t)mt_interface_impl_flags_t::default_;
+
+            mt->flags = flags;
+        }
     };
 
     ////////// ////////// ////////// ////////// //////////
@@ -856,6 +873,7 @@ namespace X_ROOT_NS::modules::core {
                     __AssignMtCase(method_ref_param)
                     __AssignMtCase(nest_type)
                     __AssignMtCase(super_type)
+                    __AssignMtCase(interface_impl)
 
                     default: ;
                         _PP(it.tidx);
@@ -1259,6 +1277,23 @@ namespace X_ROOT_NS::modules::core {
 
             return mgr.acquire(types, [this](ref_t ref0, type_t * type, mt_super_type_t * mt) {
                 __enque_assign(__tidx_t::super_type, mt, type);
+            });
+        }
+
+        // Commits the implementations of the interface methods of a type: the rows are contiguous.
+        ref_t __commit_interface_impls(std::vector<interface_impl_t> & impls)
+        {
+            auto & mgr = __mt_manager<__tidx_t::interface_impl>();
+
+            if (impls.empty())
+                return mgr.current_null();
+
+            al::svector_t<interface_impl_t *> items;
+            for (interface_impl_t & impl : impls)
+                items.push_back(&impl);
+
+            return mgr.acquire(items, [this](ref_t ref0, interface_impl_t * impl, mt_interface_impl_t * mt) {
+                __enque_assign(__tidx_t::interface_impl, mt, impl);
             });
         }
 
