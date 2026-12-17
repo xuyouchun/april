@@ -300,3 +300,24 @@ def test_a_one_line_if_can_have_a_statement_that_ends_by_itself_in_vb(tmp_path):
               '        If x = 6 Then Console.WriteLine("six") Else Console.WriteLine("not six")\r\n    End Sub\r\nEnd Module\r\n')
     out, code = _run(tmp_path, source)
     assert (out, code) == ('not six', 0)
+
+
+def test_the_first_1000_digits_of_pi_by_the_series_of_ramanujan_in_vb(tmp_path):
+    """math/pi_ramanujan_series.vb: fixed point numbers with limbs, a Module without <EntryPoint> and Imports Package; the digits of math/pi_ramanujan.cs."""
+    import re
+    math_path = os.path.join(common.get_test_path(), 'math')
+    expect = re.search(r'/\* EXPECT(.*?)\*/', open(os.path.join(math_path, 'pi_ramanujan.cs'), encoding='utf-8').read(), re.S).group(1).split()
+    source = open(os.path.join(math_path, 'pi_ramanujan_series.vb'), encoding='utf-8', newline='').read()
+    out, code = _run(tmp_path, source)
+    assert code == 0, out
+    assert out.split() == expect
+
+
+def test_a_module_method_is_called_with_a_conversion_of_the_argument_in_vb(tmp_path):
+    """A method of a Module is in the type once: Make(5) of Make(value As Long) is not a conflict of the method with itself; a & in the value of an assignment concatenates."""
+    source = ('Imports System\r\n\r\nModule Program\r\n    Function Make(value As Long) As Long\r\n        Return value * 2\r\n    End Function\r\n\r\n'
+              '    Sub Main()\r\n        Dim m As Long = Make(5)\r\n        Dim text As String = "x"\r\n        text = "0" & text\r\n'
+              '        Console.WriteLine(m.ToString() & text)\r\n    End Sub\r\nEnd Module\r\n')
+    out, code = _run(tmp_path, source)
+    assert (out, code) == ('100x', 0)
+

@@ -5358,13 +5358,27 @@ namespace X_ROOT_NS::modules::compile {
             constraints_node->owner_params = this->params;
         __link_constraints(this->params, this->constraints);
 
-        this->transform_child_to(__methods__,           this->methods);
-        this->transform_child_to(__properties__,        this->properties);
-        this->transform_child_to(__fields__,            this->fields);
-        this->transform_child_to(__events__,            this->events);
-        this->transform_child_to(__nest_types__,        this->nest_types);
-        this->transform_child_to(__type_defs__,         this->type_defs);
-        this->transform_child_to(__super_type_names__,  this->super_type_names);
+        // The node can be committed again (a module of vb gets its static after it was built): a member that is in the list is not added twice.
+        auto transform = [this](auto index, auto & container) {
+            typedef typename std::remove_reference_t<decltype(container)>::value_type item_t;
+
+            std::vector<item_t> items;
+            this->transform_child_to(index, items);
+
+            for (item_t item : items)
+            {
+                if (std::find(container.begin(), container.end(), item) == container.end())
+                    container.push_back(item);
+            }
+        };
+
+        transform(__methods__,           this->methods);
+        transform(__properties__,        this->properties);
+        transform(__fields__,            this->fields);
+        transform(__events__,            this->events);
+        transform(__nest_types__,        this->nest_types);
+        transform(__type_defs__,         this->type_defs);
+        transform(__super_type_names__,  this->super_type_names);
     }
 
     // Returns this eobject.

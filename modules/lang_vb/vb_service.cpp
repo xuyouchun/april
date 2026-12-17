@@ -1093,7 +1093,9 @@ namespace X_ROOT_NS::modules::lang_vb {
 
             // An assignment: it is the expression of cs, with = that assigns.
             case vb_branch_t::vb_assign: {
-                __token_map_t map(args.elements, context, false, { { common_token_value_t::equal, common_token_value_t::assign } });
+                __token_map_t map(args.elements, context, false, {
+                    { common_token_value_t::equal, common_token_value_t::assign }, { common_token_value_t::ampersand, common_token_value_t::add }
+                });
 
                 lang_ast_build_args_t expression_args(__super_t::get_node_value(
                     context.compile_context.global_context, _T("expression"), analyze_node_type_t::branch
