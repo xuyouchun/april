@@ -1,5 +1,6 @@
 #include "vb_service.h"
 #include <mutex>
+#include <unordered_map>
 #include <modules/common_ast_maker.h>
 #include <modules/lang_april.h>
 
@@ -396,8 +397,8 @@ namespace X_ROOT_NS::modules::lang_vb {
         class __dim_new_filter_t : public ast_build_elements_t
         {
         public:
-            __dim_new_filter_t(ast_build_elements_t & base, ast_context_t & context, analyze_node_value_t new_value)
-                : __base(base), __context(context), __new_value(new_value) { }
+            __dim_new_filter_t(ast_build_elements_t & base, ast_context_t & context, analyze_node_value_t new_value, bool as_expression = false)
+                : __base(base), __context(context), __new_value(new_value), __as_expression(as_expression) { }
 
             virtual analyze_element_t * next() override
             {
@@ -413,6 +414,12 @@ namespace X_ROOT_NS::modules::lang_vb {
                 {
                     common_node_maker_t maker(__context);
                     __node = *element;
+                    __new_node = element->ast_node;
+
+                    // (The initial value of a field is an expression.)
+                    if (__as_expression)
+                        __node = analyze_element_t(maker.expression(element->ast_node, element->ast_node));
+
                     __pending = true;
                     __assign = analyze_element_t(maker.token(common_token_value_t::assign, element->ast_node));
                     return &__assign;
@@ -421,13 +428,41 @@ namespace X_ROOT_NS::modules::lang_vb {
                 return element;
             }
 
+            // The node of New T(args), when there was one.
+            ast_node_t * new_node() const { return __new_node; }
+
         private:
             ast_build_elements_t &  __base;
             ast_context_t &         __context;
             analyze_node_value_t    __new_value;
             analyze_element_t       __node, __assign;
+            ast_node_t *            __new_node = nullptr;
+            bool                    __as_expression = false;
             bool                    __pending = false;
         };
+
+        // The constraints of the generic parameters (Of T As IComparable): the node of a parameter has the constraint of it, the node of the parameters has the
+        // node of all the constraints; the declaration (a type, a method) takes it (where of cs). The files are read by many threads.
+        std::mutex                                  __constraints_mutex;
+        std::unordered_map<const ast_node_t *, ast_node_t *> __constraints;
+
+        void __set_constraints(const ast_node_t * owner, ast_node_t * constraints)
+        {
+            std::lock_guard<std::mutex> lock(__constraints_mutex);
+            __constraints[owner] = constraints;
+        }
+
+        ast_node_t * __take_constraints(const ast_node_t * owner)
+        {
+            std::lock_guard<std::mutex> lock(__constraints_mutex);
+            auto it = __constraints.find(owner);
+            if (it == __constraints.end())
+                return nullptr;
+
+            ast_node_t * constraints = it->second;
+            __constraints.erase(it);
+            return constraints;
+        }
 
         // The elements of a vector.
         class __vector_elements_t : public ast_build_elements_t
@@ -442,6 +477,38 @@ namespace X_ROOT_NS::modules::lang_vb {
 
         private:
             size_t __index = 0;
+        };
+
+        // The elements that a builder of a declaration reads: after the node of the generic parameters comes the node of their constraints (where of cs).
+        class __constraints_elements_t : public ast_build_elements_t
+        {
+        public:
+            __constraints_elements_t(ast_build_elements_t & base) : __base(base) { }
+
+            virtual analyze_element_t * next() override
+            {
+                if (__pending != nullptr)
+                {
+                    analyze_element_t * element = &__extra;
+                    __pending = nullptr;
+                    return element;
+                }
+
+                analyze_element_t * element = __base.next();
+                if (element != nullptr && element->type == analyze_element_type_t::ast_node)
+                {
+                    __pending = __take_constraints(element->ast_node);
+                    if (__pending != nullptr)
+                        __extra = analyze_element_t(__pending);
+                }
+
+                return element;
+            }
+
+        private:
+            ast_build_elements_t &  __base;
+            ast_node_t *            __pending = nullptr;
+            analyze_element_t       __extra;
         };
 
         // The elements that a builder reads, with the value of some tokens changed (the first token of an expression that is - or + is the sign, the = of an assignment assigns).
@@ -773,7 +840,8 @@ namespace X_ROOT_NS::modules::lang_vb {
                     context.compile_context.global_context, _T("cs_type"), analyze_node_type_t::branch
                 );
 
-                __recorder_t recorder(args.elements);
+                __constraints_elements_t with_constraints(args.elements);
+                __recorder_t recorder(with_constraints);
                 lang_ast_build_args_t type_args(type_value, recorder);
 
                 ast_node_t * node = __super_t::build_ast(context, type_args);
@@ -850,7 +918,11 @@ namespace X_ROOT_NS::modules::lang_vb {
 
             // The item of a field: Count As Integer = 1 .
             case vb_branch_t::vb_fields_item: {
-                __type_filter_t filter(args.elements, __super_t::get_node_value(
+                // As New T(args): the value is New T(args), and the type of the field is T.
+                __dim_new_filter_t new_filter(args.elements, context, __super_t::get_node_value(
+                    context.compile_context.global_context, _T("cs_new"), analyze_node_type_t::branch
+                ), true);
+                __type_filter_t filter(new_filter, __super_t::get_node_value(
                     context.compile_context.global_context, _T("type_name"), analyze_node_type_t::branch
                 ));
                 lang_ast_build_args_t item_args(__super_t::get_node_value(
@@ -859,6 +931,10 @@ namespace X_ROOT_NS::modules::lang_vb {
 
                 ast_node_t * node = __super_t::build_ast(context, item_args);
                 __field_type = filter.type();
+
+                if (__field_type == nullptr && new_filter.new_node() != nullptr)
+                    __field_type = new_filter.new_node()->child_at(new_ast_node_t::__type_name__);
+
                 return node;
             }
 
@@ -1432,6 +1508,221 @@ namespace X_ROOT_NS::modules::lang_vb {
                     }
                 }
 
+                return node;
+            }
+
+            // With x ... End With: { var __with = x; the statements } (the members that begin with a dot are the ones of __with).
+            case vb_branch_t::vb_with_st: {
+                ast_node_t * value = nullptr, * block = nullptr;
+                analyze_element_t * element;
+
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    if (element->type != analyze_element_type_t::ast_node)
+                        continue;
+
+                    if (value == nullptr)
+                        value = element->ast_node;
+                    else if (block == nullptr)
+                        block = element->ast_node;
+                }
+
+                if (value == nullptr || block == nullptr)
+                    return nullptr;
+
+                common_node_maker_t maker(context);
+
+                // var __with = x; (the item and the statement are built by the builders of cs: a token has the name that the item declares)
+                static const char_t with_name[] = _T("__with");
+                __vector_elements_t item_elements;
+                item_elements.items.push_back(analyze_element_t(context.compile_context.new_obj<token_t>(
+                    (token_value_t)common_token_value_t::name, with_name, (int32_t)6,
+                    value->get_code_unit() == nullptr? (const code_file_t *)nullptr : value->get_code_unit()->file
+                )));
+                item_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::assign, value)));
+                item_elements.items.push_back(analyze_element_t(value));
+
+                lang_ast_build_args_t item_args(__super_t::get_node_value(
+                    context.compile_context.global_context, _T("cs_defination_st.__item"), analyze_node_type_t::branch
+                ), item_elements);
+                ast_node_t * item = __super_t::build_ast(context, item_args);
+                if (item == nullptr)
+                    return nullptr;
+
+                __vector_elements_t define_elements;
+                define_elements.items.push_back(analyze_element_t(item));
+
+                lang_ast_build_args_t define_args(__super_t::get_node_value(
+                    context.compile_context.global_context, _T("cs_defination_st"), analyze_node_type_t::branch
+                ), define_elements);
+                ast_node_t * define = __super_t::build_ast(context, define_args);
+                if (define == nullptr)
+                    return nullptr;
+
+                define->set_child(defination_st_ast_node_t::__type_name__, __var_type(maker, value));
+                define->on_commit();
+
+                __vector_elements_t statements;
+                statements.items.push_back(analyze_element_t(__as_statement(context, define)));
+                statements.items.push_back(analyze_element_t(block));
+
+                lang_ast_build_args_t group_args(__super_t::get_node_value(
+                    context.compile_context.global_context, _T("cs_statement_group_st"), analyze_node_type_t::branch
+                ), statements);
+
+                ast_node_t * group = __super_t::build_ast(context, group_args);
+                return group == nullptr? nullptr : __as_statement(context, group);
+            }
+
+            // .Name inside With: __with.Name (the tokens of a chain: the name of the variable that With declares, the dot, the name).
+            case vb_branch_t::vb_with_dot: {
+                static const char_t with_name[] = _T("__with");
+                __vector_elements_t chain;
+                analyze_element_t * element;
+                bool first = true;
+
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    if (first && element->type == analyze_element_type_t::token)
+                    {
+                        const token_t * dot = element->token;
+                        chain.items.push_back(analyze_element_t(context.compile_context.new_obj<token_t>(
+                            (token_value_t)common_token_value_t::name, with_name, (int32_t)6, dot->code_unit.file
+                        )));
+                        first = false;
+                    }
+
+                    chain.items.push_back(*element);
+                }
+
+                lang_ast_build_args_t chain_args(__super_t::get_node_value(
+                    context.compile_context.global_context, _T("cs_single_expression"), analyze_node_type_t::branch
+                ), chain);
+
+                return __super_t::build_ast(context, chain_args);
+            }
+
+            // A generic parameter: Of T As IComparable . The parameter is the one of cs, the constraint is the one that where makes (kept for the declaration).
+            case vb_branch_t::vb_generic_param: {
+                __vector_elements_t name_only, constraint;
+                analyze_element_t * element;
+                bool name_seen = false;
+
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    if (element->type == analyze_element_type_t::token)
+                    {
+                        common_token_value_t value = (common_token_value_t)element->token->value;
+                        if (!name_seen && value == common_token_value_t::name)
+                        {
+                            name_only.items.push_back(*element);
+                            constraint.items.push_back(*element);
+                            name_seen = true;
+                        }
+                        else if (value == common_token_value_t::k_class || value == common_token_value_t::k_struct || value == common_token_value_t::k_new)
+                            constraint.items.push_back(*element);
+
+                        continue;
+                    }
+
+                    constraint.items.push_back(*element);
+                }
+
+                lang_ast_build_args_t param_args(__super_t::get_node_value(
+                    context.compile_context.global_context, _T("cs_generic_param"), analyze_node_type_t::branch
+                ), name_only);
+                ast_node_t * param = __super_t::build_ast(context, param_args);
+
+                if (param != nullptr && constraint.items.size() > 1)
+                {
+                    lang_ast_build_args_t constraint_args(__super_t::get_node_value(
+                        context.compile_context.global_context, _T("cs_generic_constraint"), analyze_node_type_t::branch
+                    ), constraint);
+
+                    ast_node_t * node = __super_t::build_ast(context, constraint_args);
+                    if (node != nullptr)
+                        __set_constraints(param, node);
+                }
+
+                return param;
+            }
+
+            // The generic parameters: the constraints of the parameters are one node (the constraints of a declaration).
+            case vb_branch_t::vb_generic_params: {
+                __vector_elements_t forwarded, constraints;
+                analyze_element_t * element;
+
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    forwarded.items.push_back(*element);
+
+                    if (element->type == analyze_element_type_t::ast_node)
+                    {
+                        if (ast_node_t * constraint = __take_constraints(element->ast_node))
+                            constraints.items.push_back(analyze_element_t(constraint));
+                    }
+                }
+
+                lang_ast_build_args_t params_args(__super_t::get_node_value(
+                    context.compile_context.global_context, _T("cs_generic_params"), analyze_node_type_t::branch
+                ), forwarded);
+                ast_node_t * params = __super_t::build_ast(context, params_args);
+
+                if (params != nullptr && !constraints.items.empty())
+                {
+                    lang_ast_build_args_t all_args(__super_t::get_node_value(
+                        context.compile_context.global_context, _T("cs_generic_constraints"), analyze_node_type_t::branch
+                    ), constraints);
+
+                    if (ast_node_t * all = __super_t::build_ast(context, all_args))
+                        __set_constraints(params, all);
+                }
+
+                return params;
+            }
+
+            // A method: the node of cs, it has the constraints of its generic parameters.
+            case vb_branch_t::vb_method: {
+                __constraints_elements_t with_constraints(args.elements);
+                lang_ast_build_args_t method_args(__super_t::get_node_value(
+                    context.compile_context.global_context, _T("cs_method"), analyze_node_type_t::branch
+                ), with_constraints);
+
+                return __super_t::build_ast(context, method_args);
+            }
+
+            // An auto property: the property of cs that has the accessors without bodies ({ get; set; }, with ReadOnly only the get).
+            case vb_branch_t::vb_auto_property: {
+                lang_ast_build_args_t property_args(__super_t::get_node_value(
+                    context.compile_context.global_context, _T("cs_property"), analyze_node_type_t::branch
+                ), args.elements);
+
+                auto * node = dynamic_cast<property_ast_node_t *>(__super_t::build_ast(context, property_args));
+                if (node == nullptr)
+                    return nullptr;
+
+                common_node_maker_t maker(context);
+                auto accessor = [&](common_token_value_t value, const char_t * name) {
+                    auto * method = maker.new_node<_fake_method_ast_node_t>();
+                    method->token_value = value;
+                    method->set_name(maker.to_name(name), nullptr);
+                    common_node_maker_t::at(method, node);
+                    method->on_commit();
+                    return method;
+                };
+
+                node->set_child(property_ast_node_t::__get_method__, accessor(common_token_value_t::k_get, _T("get")));
+
+                auto * decorate = dynamic_cast<decorate_ast_node_t *>(node->child_at(property_ast_node_t::__decorate__));
+                if (decorate != nullptr && decorate->is_readonly)
+                {
+                    decorate->is_readonly = false;
+                    decorate->on_commit();
+                }
+                else
+                    node->set_child(property_ast_node_t::__set_method__, accessor(common_token_value_t::k_set, _T("set")));
+
+                node->on_commit();
                 return node;
             }
 

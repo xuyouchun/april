@@ -5749,6 +5749,164 @@ namespace X_ROOT_NS::modules::compile {
         __merge_scope(types, logger);
     }
 
+    static string_t __compact_lower(const string_t & text);
+
+    // Adds the attributes of a node to the method.
+    void method_ast_node_t::add_attributes(ast_node_t * attributes_node)
+    {
+        auto * existing = dynamic_cast<attributes_ast_node_t *>(this->child_at(__attributes__));
+        if (existing == nullptr)
+        {
+            this->set_child(__attributes__, attributes_node);
+        }
+        else
+        {
+            // The children are the groups of attributes ([A, B]), or attributes: they are walked as the ones of the method, the attributes are in its list.
+            std::function<void (ast_node_t *)> collect = [&](ast_node_t * node) {
+                if (auto * attribute = dynamic_cast<attribute_ast_node_t *>(node))
+                {
+                    existing->push_back((attribute_t *)attribute);
+                    return;
+                }
+
+                for (size_t k = 0, count = node == nullptr? 0 : node->child_count(); k < count; k++)
+                    collect(node->child_at(k));
+            };
+
+            for (size_t k = 0, count = attributes_node->child_count(); k < count; k++)
+            {
+                ast_node_t * child = attributes_node->child_at(k);
+                existing->append_child(attributes_ast_node_t::__attributes__, child);
+                collect(child);
+            }
+        }
+
+        this->attributes = __to_eobject_with_owner<attributes_t *>(__attributes__, (method_t *)this);
+    }
+
+    // Gives the attribute EntryPoint to the method: the snippet has it.
+    void type_ast_node_t::mark_entry_point(method_ast_node_t * method)
+    {
+        ast_node_t * root = __parse_snippet(_T("public class __Snippet { [System.EntryPoint] public static void Main() { } }"));
+        if (root == nullptr || root->child_count() == 0)
+            return;
+
+        auto * snippet = dynamic_cast<type_ast_node_t *>(root->child_at(0));
+        ast_node_t * methods_node = snippet == nullptr? nullptr : snippet->child_at(__methods__);
+        if (methods_node == nullptr || methods_node->child_count() == 0)
+            return;
+
+        auto * source = (method_ast_node_t *)methods_node->child_at(0);
+        ast_node_t * attributes_node = source->child_at(method_ast_node_t::__attributes__);
+        if (attributes_node == nullptr)
+            return;
+
+        method->add_attributes(attributes_node);
+
+        // The runtime calls it: a method of the program that is private (static void Main() of C#) is public.
+        if (method->decorate != nullptr)
+            ((decorate_ast_node_t *)method->decorate)->access = access_value_t::public_;
+    }
+
+    namespace
+    {
+        // Whether the type name is one of the types of the entry point (void, Int32, Task, Task<Int32>), in lower case without spaces.
+        bool __is_entry_result(const string_t & text)
+        {
+            return text == _T("void") || text == _T("system.void") || text == _T("int") || text == _T("int32") || text == _T("system.int32")
+                || text == _T("task") || text == _T("system.threading.tasks.task") || text.compare(0, 5, _T("task<")) == 0
+                || text.compare(0, 28, _T("system.threading.tasks.task<")) == 0;
+        }
+
+        // Whether the method is a Main that can be the entry point: static, not generic, no params or one String[].
+        bool __is_main_method(method_ast_node_t * method)
+        {
+            if (_str(method->name) != _T("Main") || !method->is_static() || method->type_name == nullptr)
+                return false;
+
+            if (method->generic_params != nullptr && method->generic_params->size() > 0)
+                return false;
+
+            if (!__is_entry_result(__compact_lower(_str(method->type_name))))
+                return false;
+
+            size_t count = method->params == nullptr? 0 : method->params->size();
+            if (count > 1)
+                return false;
+
+            if (count == 1)
+            {
+                string_t param = __compact_lower(_str((*method->params)[0]->type_name));
+                return param == _T("string[]") || param == _T("system.string[]");
+            }
+
+            return true;
+        }
+
+        // Whether the method has the attribute EntryPoint.
+        bool __has_entry_attribute(method_ast_node_t * method)
+        {
+            if (method->attributes == nullptr)
+                return false;
+
+            for (attribute_t * attribute : *method->attributes)
+            {
+                if (attribute->type_name != nullptr && _str(attribute->type_name).find(_T("EntryPoint")) != string_t::npos)
+                    return true;
+            }
+
+            return false;
+        }
+
+        // The types, and the types that they have.
+        void __all_types(type_ast_node_t * type, std::vector<type_ast_node_t *> & types)
+        {
+            types.push_back(type);
+
+            ast_node_t * nest = type->child_at(type_ast_node_t::__nest_types__);
+            for (size_t k = 0, count = nest == nullptr? 0 : nest->child_count(); k < count; k++)
+            {
+                if (auto * nested = dynamic_cast<type_ast_node_t *>(nest->child_at(k)))
+                    __all_types(nested, types);
+            }
+        }
+    }
+
+    // Gives the attribute EntryPoint to the Main of a program that has no entry point.
+    void mark_default_entry_point(const std::vector<ast_node_t *> & roots)
+    {
+        std::vector<std::pair<string_t, type_ast_node_t *>> roots_types;
+        for (ast_node_t * root : roots)
+            __collect_types(root, string_t(), roots_types);
+
+        std::vector<type_ast_node_t *> types;
+        for (auto & item : roots_types)
+            __all_types(item.second, types);
+
+        method_ast_node_t * main_method = nullptr;
+        type_ast_node_t * main_type = nullptr;
+
+        for (type_ast_node_t * type : types)
+        {
+            bool has_entry = false;
+            type->each_child_node<method_ast_node_t>(type_ast_node_t::__methods__, [&](method_ast_node_t * method) {
+                if (method == nullptr)
+                    return;
+
+                has_entry = has_entry || __has_entry_attribute(method);
+                if (main_method == nullptr && __is_main_method(method))
+                    main_method = method, main_type = type;
+            });
+
+            // The program has the entry point that its author marked.
+            if (has_entry)
+                return;
+        }
+
+        if (main_method != nullptr)
+            main_type->mark_entry_point(main_method);
+    }
+
     // Walks default step.
     bool type_ast_node_t::__walk_default(ast_walk_context_t & context, int step, void * tag)
     {

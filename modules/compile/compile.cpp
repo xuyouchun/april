@@ -2076,6 +2076,9 @@ namespace X_ROOT_NS::modules::compile {
             // The parts of the partial types have one type.
             merge_partial_types(nodes, logger);
 
+            // A program without a method that has EntryPoint: its Main has it (without Main it is a package).
+            mark_default_entry_point(nodes);
+
             ast_walk<__module_ast_node_t>(walk_context, nodes);
         }
 

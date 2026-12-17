@@ -75,7 +75,10 @@ $vb_generic_args: \( Of $generic_argument (, $generic_argument)* \) ;
 
 $+generic_arguments: $vb_generic_args ;
 
-$vb_generic_param: name ;
+# A constraint: (Of T As IComparable) , (Of T As {IComparable, New}) , (Of T As Class) , (Of T As Structure) , (Of T As New) (the where of cs).
+$vb_constraint_item: $type_name | Class | Structure | New ;
+
+$vb_generic_param: name (As ($vb_constraint_item | { $vb_constraint_item (, $vb_constraint_item)* }))? ;
 
 $vb_generic_params: \( Of $vb_generic_param (, $vb_generic_param)* \) ;
 
@@ -109,9 +112,14 @@ $+enum_fields: $vb_enum_fields ;
 
 $+type_declaration: $vb_module | $vb_type ;
 
-$+declaration: $type_declaration ;
+# A namespace: Namespace Shapes ... End Namespace (the types and the namespaces in it).
+$vb_namespace: Namespace $mname line_end $namespace_item* End Namespace line_end? ;
 
-$+namespace_item: $type_declaration ;
+$+namespace_declaration: $vb_namespace ;
+
+$+declaration: $type_declaration | $namespace_declaration ;
+
+$+namespace_item: $type_declaration | $namespace_declaration ;
 
 # The parameters: ByVal x As Integer, ByRef y As String, Optional z As Integer = 1, ParamArray rest As Integer .
 $vb_param: $vb_attributes Optional? (ByVal | ByRef | ParamArray)? name As $type_name (= $expression)? ;
@@ -127,7 +135,7 @@ $vb_method_body: $statement* ;
 
 $vb_method:
     $vb_attributes $vb_decorate
-    (ret:$type_name name | Sub New | Function name) \( $parameter_list? \) (As ret:$type_name)? ($vb_implements)? line_end
+    (ret:$type_name name $vb_generic_params? | Sub New | Function name $vb_generic_params?) \( $parameter_list? \) (As ret:$type_name)? ($vb_implements)? line_end
     ($vb_method_body End (Sub | Function) line_end?)? ;
 
 # Function Area() As Integer Implements IShape.Area : the method has the name of the one that it implements (the clause is read, the type tells it).
@@ -137,7 +145,7 @@ $+method_declaration: $vb_method ;
 
 # A field: Private count As Integer = 1 , Public Const Max As Integer = 10 , Dim x As Integer . The type is read by the item (it comes after the name).
 $vb_fields:
-    $vb_attributes $vb_decorate Dim? ($__item: name As $type_name (= $expression)?) line_end ;
+    $vb_attributes $vb_decorate Dim? ($__item: name As ($type_name (= $expression)? | $vb_dim_new)) line_end ;
 
 $+field_declaration: $vb_fields ;
 
@@ -153,7 +161,11 @@ $vb_property:
         $property_accessor*
     End Property line_end? ;
 
-$+property_declaration: $vb_property ;
+# An auto property: Public Property Age As Integer , Public Property Tag As String = "t" , ReadOnly Property Id As Integer = 7 (no accessors, no End Property).
+$vb_auto_property:
+    $vb_attributes $vb_decorate Property name As ret:$type_name (= init:$expression)? line_end ;
+
+$+property_declaration: $vb_property | $vb_auto_property ;
 
 $+member: $method_declaration | $property_declaration | $field_declaration | $type_declaration ;
 
@@ -177,7 +189,8 @@ $vb_new_type: $named_type_name ;
 # (the items are the ones of the initializer of cs: the item is a value, .Name = value, or a pair in braces).
 $vb_new_assign: (\. name =)? $expression | { $expression (, $expression)+ } ;
 $vb_new_init: (From | With) { ($vb_new_assign (, $vb_new_assign)*)? } ;
-$vb_new: New $vb_new_type (\( $vb_arguments? \))? $vb_new_init? ;
+# (In an expression the parentheses or the initializer are written: `New A.B()` is not `(New A).B()`.)
+$vb_new: New $vb_new_type (\( $vb_arguments? \) $vb_new_init? | $vb_new_init) ;
 
 $+new_expression: $vb_new ;
 
@@ -237,13 +250,16 @@ $vb_function: $vb_function_name_expression \( $vb_arguments? \) ;
 
 $+call_expression: $vb_function ;
 
+# .Name inside With (see $vb_with_st): the member of the object of the With. (Before the rules of the expressions: they are a left cycle.)
+$vb_with_dot: . name ;
+
 $+primary:
     name | $vb_cvalue | Me | MyBase | $call_expression | $new_expression | $new_array_expression | $vb_generic_name | \( $expression (, $expression)* \)
   | $cast_expression | $typeof_expression | $vb_try_cast | $vb_typeof_is | $vb_if_expression | $vb_address_of | $lambda_expression ;
 
-$+accessor: . ;
+$+accessor: . | \?. ;
 
-$vb_single_expression: $primary !!? ( $accessor $primary !!? )* ;
+$vb_single_expression: ($primary | $vb_with_dot) !!? ( $accessor $primary !!? )* ;
 
 $+simple_expression: $vb_single_expression ;
 
@@ -384,7 +400,10 @@ $vb_lock_st: SyncLock $expression line_end $vb_block End SyncLock line_end ;
 
 $+lock_statement: $vb_lock_st ;
 
+# With: With x ... End With ; the members that begin with a dot (.Name, .Items.Add(1)) are the ones of x (the variable __with that it declares: an inner With has its own).
+$vb_with_st: With $expression line_end $vb_block End With line_end ;
+
 $+statement:
     $expression_statement | $return_statement | $throw_statement | $variable_statement | $if_statement | $while_statement
   | $continue_statement | $break_statement | $for_each_statement | $for_statement | $do_while_statement | $switch_statement | $try_statement
-  | $using_statement | $lock_statement ;
+  | $using_statement | $lock_statement | $vb_with_st ;

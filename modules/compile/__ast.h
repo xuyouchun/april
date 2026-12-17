@@ -3645,6 +3645,10 @@ namespace X_ROOT_NS::modules::compile {
     // first part has all the members, the others only walk their members in their own context.
     void merge_partial_types(const std::vector<ast_node_t *> & roots, logger_t & logger);
 
+    // When no method of the files has the attribute EntryPoint, the method Main (static, no params or String[] args) gets it. Without Main the assembly has no
+    // entry point: it is a package.
+    void mark_default_entry_point(const std::vector<ast_node_t *> & roots);
+
     // Type
     Ast(type, __cvalue_t::type)
 
@@ -3780,6 +3784,13 @@ namespace X_ROOT_NS::modules::compile {
         // Makes the entry point that the runtime calls (no params, no result) for an entry point that has the params String[] args
         // and/or returns Int32: it calls the method of the user with the arguments of the program and keeps the result as the exit code.
         void __lower_entry_point(ast_walk_context_t & context, method_ast_node_t * method);
+
+    public:
+
+        // Gives the attribute EntryPoint to a method (the Main of a program that has no method with it); it is public.
+        void mark_entry_point(method_ast_node_t * method);
+
+    private:
     };
 
     ////////// ////////// ////////// ////////// //////////
@@ -5527,6 +5538,9 @@ namespace X_ROOT_NS::modules::compile {
 
         // The declaration of a partial method that has no implementation: its body is empty.
         void set_partial_empty() { __partial_empty = true; }
+
+        // Adds the attributes of a node (the attributes node of a snippet) to the method: it has the attributes that it had.
+        void add_attributes(ast_node_t * attributes_node);
 
         // Sets name.
         void set_name(name_t name, __el_t * el);

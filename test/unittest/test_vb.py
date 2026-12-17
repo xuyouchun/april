@@ -212,3 +212,33 @@ def test_new_from_and_with_initializers_in_vb(tmp_path):
 def test_ranges_collections_and_lm_share_the_dots_in_one_vb_file(tmp_path):
     """The dots `..` are one token for ranges, collections and lm: `For i In 0 .. 4 Par` (lm), a(1..3), (..2) (ranges), {0, ..s, 9} (collections)."""
     assert _run_sample(tmp_path, 'lang_dots.vb') == ['9,2,50,2,4']
+
+
+def test_main_is_the_entry_point_when_nothing_is_marked_in_vb(tmp_path):
+    """A Sub Main without <EntryPoint> is the entry point (the compiler gives the attribute to Main when no method has it)."""
+    assert _run_sample(tmp_path, 'main_default.vb') == ['vb main']
+
+
+def test_properties_with_set_and_auto_properties_in_vb(tmp_path):
+    """M5: Property with Get/Set, auto properties (Property Age As Integer, = initial value, ReadOnly Property Id As Integer = 7)."""
+    assert _run_sample(tmp_path, 'properties.vb') == ['bob,7,7,t']
+
+
+def test_generic_constraints_and_generic_methods_in_vb(tmp_path):
+    """M5: (Of T As IComparable(Of T)), (Of T As {Class, New}), Function F(Of T As ...)(...) (the where of cs)."""
+    assert _run_sample(tmp_path, 'generic_constraints.vb') == ['True,4,9']
+
+
+def test_namespace_new_with_a_dotted_type_and_fields_as_new_in_vb(tmp_path):
+    """M5: Namespace ... End Namespace, New Shapes.Pt() (a dotted type), a field Public P As New Pt(), a field As New List(Of Integer) From {1, 2}."""
+    assert _run_sample(tmp_path, 'namespace_new.vb') == ['3,3,2']
+
+
+def test_null_conditional_member_call_and_index_in_vb(tmp_path):
+    """M5: a?.Name, a?.Hello(), a?.Items(0) (a?.d(k) is (a?.d)?.get_Item(k)); on Nothing the result is Nothing."""
+    assert _run_sample(tmp_path, 'null_conditional.vb') == ['n,hi,True,5,']
+
+
+def test_with_statement_in_vb(tmp_path):
+    """M5: With x ... End With: .Name = v, .Count += 2, .Items.Add(7), .Count = .Count + 1 and a With in a With."""
+    assert _run_sample(tmp_path, 'with_statement.vb') == ['bob,10,2,inner,1']

@@ -27,6 +27,10 @@ namespace X_ROOT_NS::modules::lang_vb {
             { _T("vb_module"), vb_branch_t::vb_module },        { _T("vb_type"), vb_branch_t::vb_type },
             { _T("vb_imports"), vb_branch_t::vb_imports },      { _T("vb_void"), vb_branch_t::vb_void },
             { _T("vb_fields"), vb_branch_t::vb_fields },        { _T("vb_property"), vb_branch_t::vb_property },
+            { _T("vb_auto_property"), vb_branch_t::vb_auto_property },
+            { _T("vb_generic_param"), vb_branch_t::vb_generic_param }, { _T("vb_generic_params"), vb_branch_t::vb_generic_params },
+            { _T("vb_method"), vb_branch_t::vb_method },
+            { _T("vb_with_st"), vb_branch_t::vb_with_st }, { _T("vb_with_dot"), vb_branch_t::vb_with_dot },
             { _T("vb_generic_name"), vb_branch_t::vb_generic_name }, { _T("vb_fields.__item"), vb_branch_t::vb_fields_item },
             { _T("vb_assign"), vb_branch_t::vb_assign },
             { _T("vb_block"), vb_branch_t::vb_block },          { _T("vb_elseif"), vb_branch_t::vb_elseif },
@@ -53,6 +57,12 @@ namespace X_ROOT_NS::modules::lang_vb {
         X_C(vb_void,    _T("vb_void"),      _T("void"))
         X_C(vb_fields,  _T("vb_fields"),    _T("fields"))
         X_C(vb_property, _T("vb_property"), _T("property"))
+        X_C(vb_auto_property, _T("vb_auto_property"), _T("auto property"))
+        X_C(vb_generic_param, _T("vb_generic_param"), _T("generic parameter"))
+        X_C(vb_generic_params, _T("vb_generic_params"), _T("generic parameters"))
+        X_C(vb_method, _T("vb_method"), _T("method"))
+        X_C(vb_with_st, _T("vb_with_st"), _T("with"))
+        X_C(vb_with_dot, _T("vb_with_dot"), _T("member of with"))
         X_C(vb_generic_name, _T("vb_generic_name"), _T("generic_name"))
         X_C(vb_fields_item, _T("vb_fields.__item"), _T("fields_item"))
         X_C(vb_assign,  _T("vb_assign"),    _T("assign"))
@@ -123,7 +133,7 @@ namespace X_ROOT_NS::modules::lang_vb {
             { _T("/"), (int)t::div },               { _T("\\"), (int)t::div },              { _T("&"), (int)t::ampersand },
             { _T("="), (int)t::equal },             { _T("<>"), (int)t::not_equal },        { _T("+="), (int)t::add_assign },
             { _T("-="), (int)t::sub_assign },       { _T("*="), (int)t::mul_assign },       { _T("/="), (int)t::div_assign },
-            { _T("\\="), (int)t::div_assign },      { _T("&="), (int)t::add_assign },       { _T(":"), (int)t::base_mark },
+            { _T("\\="), (int)t::div_assign },      { _T("&="), (int)t::add_assign },       { _T(":"), (int)t::base_mark },    { _T("?."), (int)t::null_conditional },
         };
 
         // The words are written as they are in the lexicon (Module): the case of the code is not the one of the word.
@@ -174,7 +184,7 @@ namespace X_ROOT_NS::modules::lang_vb {
 
             // The punctuation.
             _T("("), _T(")"), _T(","), _T("."), _T("="), _T("+"), _T("-"), _T("*"), _T("/"), _T("\\"), _T("^"), _T("&"), _T("<"), _T(">"),
-            _T("<="), _T(">="), _T("<>"), _T(":"), _T("{"), _T("}"), _T("+="), _T("-="), _T("*="), _T("/="), _T("\\="), _T("^="), _T("&="),
+            _T("<="), _T(">="), _T("<>"), _T("?."), _T(":"), _T("{"), _T("}"), _T("+="), _T("-="), _T("*="), _T("/="), _T("\\="), _T("^="), _T("&="),
         };
 
         return literals;

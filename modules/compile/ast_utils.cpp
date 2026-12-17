@@ -3501,10 +3501,10 @@ namespace X_ROOT_NS::modules::compile {
             }
 
             // obj.arr(i) of a field or a property of an array type (the index of vb): the member of the type ArrayHelper, ArrayHelper.Item(obj.arr, i).
-            if (exp2->this_family() == expression_family_t::function && !exp->null_conditional)
+            if (exp2->this_family() == expression_family_t::function)
             {
                 auto * call = (function_expression_t *)exp2;
-                type_t * helper = __system_type_of(_T("ArrayHelper"));
+                type_t * helper = exp->null_conditional? nullptr : __system_type_of(_T("ArrayHelper"));
 
                 if (helper != nullptr && call->namex != nullptr && call->namex->this_family() == expression_family_t::name
                         && call->arguments() != nullptr && !call->arguments()->empty()
@@ -3547,6 +3547,7 @@ namespace X_ROOT_NS::modules::compile {
                     member_name->walked = false;
 
                     auto * holder = __new_obj<system_expression_t<binary_expression_t>>(operator_t::member_point, exp1, member_name);
+                    holder->null_conditional = exp->null_conditional;       // a?.d(k) is (a?.d)?.get_Item(k)
                     exp1->parent = holder;
                     member_name->parent = holder;
                     holder->parent = exp;
