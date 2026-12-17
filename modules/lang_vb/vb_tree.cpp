@@ -35,7 +35,7 @@ namespace X_ROOT_NS::modules::lang_vb {
             { _T("vb_for_each_st"), vb_branch_t::vb_for_each_st }, { _T("vb_for_st"), vb_branch_t::vb_for_st },
             { _T("vb_do_st"), vb_branch_t::vb_do_st },          { _T("vb_statements"), vb_branch_t::vb_statements },
             { _T("vb_array_type"), vb_branch_t::vb_array_type }, { _T("vb_new_type"), vb_branch_t::vb_new_type }, { _T("vb_new_array"), vb_branch_t::vb_new_array },
-            { _T("vb_new_sized_array"), vb_branch_t::vb_new_sized_array }, { _T("vb_lambda_block"), vb_branch_t::vb_lambda_block }, { _T("vb_dim_new"), vb_branch_t::vb_dim_new }, { _T("vb_case_range"), vb_branch_t::vb_case_range }, { _T("vb_case_relation"), vb_branch_t::vb_case_relation }, { _T("vb_array_bound"), vb_branch_t::vb_array_bound }, { _T("vb_array_lengths"), vb_branch_t::vb_array_lengths }, { _T("vb_array_lengths_empty"), vb_branch_t::vb_array_lengths_empty },
+            { _T("vb_new_sized_array"), vb_branch_t::vb_new_sized_array }, { _T("vb_pow"), vb_branch_t::vb_pow }, { _T("vb_implements"), vb_branch_t::vb_implements }, { _T("vb_lambda_block"), vb_branch_t::vb_lambda_block }, { _T("vb_dim_new"), vb_branch_t::vb_dim_new }, { _T("vb_case_range"), vb_branch_t::vb_case_range }, { _T("vb_case_relation"), vb_branch_t::vb_case_relation }, { _T("vb_array_bound"), vb_branch_t::vb_array_bound }, { _T("vb_array_lengths"), vb_branch_t::vb_array_lengths }, { _T("vb_array_lengths_empty"), vb_branch_t::vb_array_lengths_empty },
             { _T("vb_try_cast"), vb_branch_t::vb_try_cast },    { _T("vb_typeof_is"), vb_branch_t::vb_typeof_is }, { _T("vb_is_pattern"), vb_branch_t::vb_is_pattern }, { _T("vb_type_pattern"), vb_branch_t::vb_type_pattern },
             { _T("vb_if_expression"), vb_branch_t::vb_if_expression }, { _T("vb_address_of"), vb_branch_t::vb_address_of },
         };
@@ -72,6 +72,8 @@ namespace X_ROOT_NS::modules::lang_vb {
         X_C(vb_case_relation, _T("vb_case_relation"), _T("case comparison"))
         X_C(vb_dim_new, _T("vb_dim_new"), _T("new"))
         X_C(vb_lambda_block, _T("vb_lambda_block"), _T("lambda"))
+        X_C(vb_implements, _T("vb_implements"), _T("implements"))
+        X_C(vb_pow, _T("vb_pow"), _T("power"))
         X_C(vb_new_sized_array, _T("vb_new_sized_array"), _T("new sized array"))
         X_C(vb_array_bound, _T("vb_array_bound"), _T("array bound"))
         X_C(vb_array_lengths, _T("vb_array_lengths"), _T("array lengths"))
@@ -121,7 +123,7 @@ namespace X_ROOT_NS::modules::lang_vb {
             { _T("/"), (int)t::div },               { _T("\\"), (int)t::div },              { _T("&"), (int)t::ampersand },
             { _T("="), (int)t::equal },             { _T("<>"), (int)t::not_equal },        { _T("+="), (int)t::add_assign },
             { _T("-="), (int)t::sub_assign },       { _T("*="), (int)t::mul_assign },       { _T("/="), (int)t::div_assign },
-            { _T("\\="), (int)t::div_assign },      { _T("&="), (int)t::add_assign },    { _T(":"), (int)t::base_mark },
+            { _T("\\="), (int)t::div_assign },      { _T("&="), (int)t::add_assign },       { _T(":"), (int)t::base_mark },
         };
 
         // The words are written as they are in the lexicon (Module): the case of the code is not the one of the word.
@@ -166,7 +168,7 @@ namespace X_ROOT_NS::modules::lang_vb {
             _T("Or"), _T("OrElse"), _T("Overridable"), _T("Overrides"), _T("ParamArray"), _T("Private"), _T("Property"), _T("Protected"),
             _T("Public"), _T("ReadOnly"), _T("Return"), _T("Select"), _T("Set"), _T("Shared"), _T("Step"), _T("Structure"), _T("Sub"),
             _T("SyncLock"), _T("Then"), _T("Throw"), _T("To"), _T("True"), _T("Try"), _T("TryCast"), _T("TypeOf"), _T("Until"), _T("Using"),
-            _T("When"), _T("Package"), _T("MustOverride"), _T("Shadows"), _T("Partial"), _T("ByVal"), _T("ByRef"), _T("While"), _T("With"), _T("Xor"),
+            _T("When"), _T("Package"), _T("From"), _T("MustOverride"), _T("Shadows"), _T("Partial"), _T("ByVal"), _T("ByRef"), _T("While"), _T("With"), _T("Xor"),
             _T("Integer"), _T("Long"), _T("Short"), _T("Byte"), _T("SByte"), _T("UInteger"), _T("ULong"), _T("UShort"), _T("Single"),
             _T("Double"), _T("Decimal"), _T("Boolean"), _T("Char"), _T("String"), _T("Object"),
 

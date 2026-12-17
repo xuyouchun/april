@@ -1445,6 +1445,10 @@ namespace X_ROOT_NS::modules::compile {
                             break;
 
                         default:
+                            // d(k) = v of an indexer (vb).
+                            if (__lower_indexer_assign((binary_expression_t *)exp))
+                                break;
+
                             __each(exp);
                             __walk_op_expression((binary_expression_t *)exp);
                             break;
@@ -3533,6 +3537,27 @@ namespace X_ROOT_NS::modules::compile {
                     __walk_member(exp);
                     return;
                 }
+
+                // obj.d(k) of a field or a property that has an indexer: (obj.d).get_Item(k).
+                if (call->namex != nullptr && call->namex->this_family() == expression_family_t::name
+                        && call->arguments() != nullptr && !call->arguments()->empty()
+                        && __is_indexer_member(get_expression_type(__cctx, exp1), ((name_expression_t *)call->namex)->name))
+                {
+                    expression_t * member_name = call->namex;
+                    member_name->walked = false;
+
+                    auto * holder = __new_obj<system_expression_t<binary_expression_t>>(operator_t::member_point, exp1, member_name);
+                    exp1->parent = holder;
+                    member_name->parent = holder;
+                    holder->parent = exp;
+
+                    auto * accessor = __new_obj<system_expression_t<name_expression_t>>(__to_name_of(_T("get_Item")));
+                    accessor->parent = call;
+                    call->set_namex(accessor);
+                    exp->exps[0] = holder;
+                    __walk_member(exp);
+                    return;
+                }
             }
 
             if (__walk_dynamic_member(exp, exp1, exp2))
@@ -5177,6 +5202,17 @@ namespace X_ROOT_NS::modules::compile {
                     name_expression_t * name_exp = (name_expression_t *)namex_exp;
                     variable_t * variable;
 
+                    // d(k) of a variable that has an indexer (the index of vb): the call d.get_Item(k) (the call is what the expression is).
+                    if (type == nullptr && __region != nullptr && (variable = __region->get(name_exp->name)) != nullptr
+                            && variable->this_type() != variable_type_t::method && variable->this_type() != variable_type_t::event
+                            && function_exp->arguments() != nullptr && !function_exp->arguments()->empty()
+                            && __has_indexer(variable->get_type()))
+                    {
+                        function_exp->lowered = __indexer_call(name_exp, _T("get_Item"), function_exp->arguments(), nullptr, function_exp);
+                        __walk(function_exp->lowered);
+                        return;
+                    }
+
                     // a(i), a(i, j) of an array (the index of vb): the call ArrayHelper.Item(a, i), which returns the element as a reference
                     // (so that a(i) = x and a(i) += 1 work too).
                     if (type == nullptr && __region != nullptr && (variable = __region->get(name_exp->name)) != nullptr
@@ -5390,11 +5426,161 @@ namespace X_ROOT_NS::modules::compile {
             }
         }
 
-        // Whether the member of the type is a field or a property of an array type (and not a method).
-        bool __is_array_member(type_t * type, name_t name)
+        // Whether the type has an indexer that takes the arguments as a call: d(k) of a Dictionary, l(i) of a List (the index of vb): the accessors are the
+        // methods get_Item and set_Item. (An array, a delegate and a dynamic value are not: they have their own calls.)
+        bool __has_indexer(type_t * type)
+        {
+            if (type == nullptr || type->this_gtype() == gtype_t::array || __is_delegate_type(type) || __is_dynamic_type(type))
+                return false;
+
+            try
+            {
+                analyze_member_args_t args(member_type_t::all, __to_name_of(_T("get_Item")));
+                return type->get_member(args, true) != nullptr;
+            }
+            catch (const logic_error_t<common_error_code_t> &)
+            {
+                return false;
+            }
+            catch (const method_compare_error_t &)
+            {
+                return false;
+            }
+        }
+
+        // The call name.accessor(args, value): the accessor of the indexer of the variable.
+        expression_t * __indexer_call(expression_t * object, const char_t * accessor, arguments_t * args, expression_t * value, expression_t * parent)
+        {
+            auto * call = __new_obj<system_expression_t<function_expression_t>>();
+            call->set_namex(__new_obj<system_expression_t<name_expression_t>>(__to_name_of(accessor)));
+
+            arguments_t * arguments = __new_obj<arguments_t>();
+            for (argument_t * argument : *args)
+                arguments->push_back(argument);
+
+            if (value != nullptr)
+            {
+                argument_t * last = __new_obj<argument_t>();
+                last->expression = value;
+                arguments->push_back(last);
+            }
+
+            call->set_arguments(arguments);
+
+            auto * member = __new_obj<system_expression_t<binary_expression_t>>(
+                operator_t::member_point, object, call
+            );
+
+            // (The name of the variable is the object: a lambda finds the variables that it captures in its own names.)
+            object->walked = false;
+            object->parent = member;
+            member->parent = parent;
+            call->parent = member;
+            return member;
+        }
+
+        // d(k) = v of a variable that has an indexer: the call d.set_Item(k, v) is what the assignment is.
+        // The operator of d(k) op= v: the operator that is applied to the old value (none for =).
+        static bool __indexer_assign_op(operator_t op, operator_t * out)
+        {
+            switch (op)
+            {
+                case operator_t::assign:        *out = operator_t::assign; return true;
+                case operator_t::add_assign:    *out = operator_t::add; return true;
+                case operator_t::sub_assign:    *out = operator_t::sub; return true;
+                case operator_t::mul_assign:    *out = operator_t::mul; return true;
+                case operator_t::div_assign:    *out = operator_t::div; return true;
+                case operator_t::mod_assign:    *out = operator_t::mod; return true;
+                default:                        return false;
+            }
+        }
+
+        bool __lower_indexer_assign(binary_expression_t * exp)
+        {
+            operator_t binary_op;
+            if (exp->expression_count() != 2 || !__indexer_assign_op(exp->op(), &binary_op) || __region == nullptr)
+                return false;
+
+            // The target is d(k) (d is a variable) or obj.d(k) (d is a field or a property of obj).
+            function_expression_t * target = nullptr;
+            expression_t * object = nullptr;
+            expression_t * first = exp->exps[0];
+
+            if (first->this_family() == expression_family_t::function)
+            {
+                target = (function_expression_t *)first;
+                if (target->namex == nullptr || target->namex->this_family() != expression_family_t::name)
+                    return false;
+
+                auto * name_exp = (name_expression_t *)target->namex;
+                variable_t * variable = __region->get(name_exp->name);
+                if (variable == nullptr || variable->this_type() == variable_type_t::method || variable->this_type() == variable_type_t::event
+                        || !__has_indexer(variable->get_type()))
+                    return false;
+
+                object = name_exp;
+            }
+            else if (first->this_family() == expression_family_t::binary && ((binary_expression_t *)first)->op() == operator_t::member_point
+                        && ((binary_expression_t *)first)->expression_count() == 2
+                        && ((binary_expression_t *)first)->exps[1]->this_family() == expression_family_t::function)
+            {
+                auto * member = (binary_expression_t *)first;
+                target = (function_expression_t *)member->exps[1];
+                expression_t * owner = member->exps[0];
+                if (target->namex == nullptr || target->namex->this_family() != expression_family_t::name
+                        || (owner->this_family() != expression_family_t::name && owner->this_family() != expression_family_t::this_))
+                    return false;
+
+                // (The owner is walked here to know its type: the calls that follow see it as walked.)
+                __walk(owner);
+                if (!__is_indexer_member(get_expression_type(__cctx, owner), ((name_expression_t *)target->namex)->name))
+                    return false;
+
+                auto * holder = __new_obj<system_expression_t<binary_expression_t>>(operator_t::member_point, owner, target->namex);
+                target->namex->walked = false;
+                holder->parent = exp;
+                owner->parent = holder;
+                target->namex->parent = holder;
+                object = holder;
+            }
+            else
+                return false;
+
+            if (target->arguments() == nullptr || target->arguments()->empty())
+                return false;
+
+            expression_t * value = exp->exps[1];
+
+            // d(k) += v is d.set_Item(k, d.get_Item(k) + v): the key is used twice, so it is a name or a constant (nothing is evaluated twice).
+            if (binary_op != operator_t::assign)
+            {
+                for (argument_t * argument : *target->arguments())
+                {
+                    expression_family_t family = argument->expression->this_family();
+                    if (family != expression_family_t::name && family != expression_family_t::cvalue)
+                        return false;
+                }
+
+                auto * old_value = __indexer_call(object, _T("get_Item"), target->arguments(), nullptr, exp);
+                auto * sum = __new_obj<system_expression_t<binary_expression_t>>(binary_op, old_value, value);
+                old_value->parent = sum;
+                value->parent = sum;
+                sum->parent = exp;
+                value = sum;
+
+            }
+
+            exp->lowered = __indexer_call(object, _T("set_Item"), target->arguments(), value, exp);
+
+            __walk(exp->lowered);
+            return true;
+        }
+
+        // The type of the field or the property of the type that has the name (nullptr: there is no such member, or it is a method).
+        type_t * __member_value_type(type_t * type, name_t name)
         {
             if (type == nullptr)
-                return false;
+                return nullptr;
 
             member_t * member = nullptr;
 
@@ -5405,20 +5591,33 @@ namespace X_ROOT_NS::modules::compile {
             }
             catch (const logic_error_t<common_error_code_t> &)
             {
-                return false;
+                return nullptr;
             }
             catch (const method_compare_error_t &)
             {
-                return false;
+                return nullptr;
             }
 
-            type_t * member_type = nullptr;
             if (member != nullptr && member->this_type() == member_type_t::field)
-                member_type = ((field_t *)member)->get_type();
-            else if (member != nullptr && member->this_type() == member_type_t::property)
-                member_type = ((property_t *)member)->get_type();
+                return ((field_t *)member)->get_type();
 
+            if (member != nullptr && member->this_type() == member_type_t::property)
+                return ((property_t *)member)->get_type();
+
+            return nullptr;
+        }
+
+        // Whether the member of the type is a field or a property of an array type (and not a method).
+        bool __is_array_member(type_t * type, name_t name)
+        {
+            type_t * member_type = __member_value_type(type, name);
             return member_type != nullptr && member_type->this_gtype() == gtype_t::array;
+        }
+
+        // Whether the member of the type is a field or a property that has an indexer (a List, a Dictionary).
+        bool __is_indexer_member(type_t * type, name_t name)
+        {
+            return __has_indexer(__member_value_type(type, name));
         }
 
         // obj.Field(args): the field of the type holds a delegate, that is called. Returns whether the

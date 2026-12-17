@@ -84,6 +84,34 @@ namespace X_ROOT_NS::modules::lang_ranges {
         };
 
         //-------- ---------- ---------- ---------- ----------
+
+        // The argument of an index or of a call that is a range (a[1..3], a(1..3)): the argument has an expression, and the expression has the range.
+        class __argument_builder_t : public tast_builder_t<argument_ast_node_t>
+        {
+            typedef tast_builder_t<argument_ast_node_t> __super_t;
+
+        public:
+            using __super_t::__super_t;
+
+            virtual void apply_token(token_t * token, __apply_token_args_t & args) override { }
+
+            virtual void apply_ast(ast_node_t * node, __apply_ast_args_t & args) override
+            {
+                if (dynamic_cast<index_range_ast_node_t *>(node) == nullptr)
+                    return;
+
+                common_node_maker_t maker(__context);
+                __node->set_child(argument_ast_node_t::__expression__, maker.expression(node, node));
+                maker.at(__node, node);
+            }
+
+            virtual void completed(__completed_args_t & args) override
+            {
+                __node->on_commit();
+            }
+        };
+
+        //-------- ---------- ---------- ---------- ----------
     }
 
     ////////// ////////// ////////// ////////// //////////
@@ -91,6 +119,9 @@ namespace X_ROOT_NS::modules::lang_ranges {
     // Builds the ast node of a branch of the language.
     ast_node_t * build_ranges_ast(ast_context_t & context, lang_ast_build_args_t & args, ranges_branch_t branch)
     {
+        if (branch == ranges_branch_t::rng_arg)
+            return __argument_builder_t(context, args).build();
+
         return __range_builder_t(context, args).build();
     }
 

@@ -15,8 +15,10 @@ using language csharp;
 | `^1`, `^k`, `^(n - 1)` | an `Index` counted from the end: `RangeHelper.FromEnd(1)` |
 | `1..3`, `1..`, `..3`, `..`, `^3..^1`, `1..^1` | a `Range`: `RangeHelper.Of(start, startFromEnd, end, endFromEnd)` |
 
-They are operands, so they are values too: `Index last = ^1; Range middle = 1..3;`. The ends of a range are simple expressions (a name, a number, a call, a
-member, an expression in brackets): as in C# the range is before `*` and `+`, so `1..n - 1` is `(1..n) - 1`: write `1..(n - 1)`.
+`^1` is an operand, so it is a value too: `Index last = ^1;`. The dots are an argument of an index or of a call (`a[1..3]`, `a(1..3)` in vb), or a value in brackets:
+`Range middle = (1..3);`. A bare `1..3` is not a range: the dots are one token of the languages ranges, lm and collections (the common `..`), and the place
+tells which language they are for (`For i In 0 .. n Par` is lm's). The ends of a range are simple expressions (a name, a number, a call, a
+member, an expression in brackets): as in C# the range is before `*` and `+`, so `(1..n - 1)` is `((1..n) - 1)`: write `(1..(n - 1))`.
 `1..^1` is read as the range (the grammar can read it as `(1..) ^ 1`, the operator of the bits, and the expression takes the second reading back:
 `expression_ast_node_t::__join_range_ends`).
 

@@ -290,7 +290,8 @@ namespace X_ROOT_NS::modules::lang_vb {
                 if (cs_token >= 0)
                     return (analyze_node_value_t)cs_token;
 
-                if (__is_word_literal(own))
+                // The words, and the signs that cs has not as vb has them (^ is the power, not the xor of cs): the tokens of vb.
+                if (__is_word_literal(own) || own == _T("^") || own == _T("^="))
                     return (analyze_node_value_t)__range.value(kind + 1);
             }
 
@@ -1466,6 +1467,38 @@ namespace X_ROOT_NS::modules::lang_vb {
                 ), elements);
 
                 return __super_t::build_ast(context, lambda_args);
+            }
+
+            // Implements IShape.Area of a method: the clause has no node (the method implements the one of the interface that has its name and params).
+            case vb_branch_t::vb_implements:
+                while (args.elements.next() != nullptr) { }
+                return nullptr;
+
+            // a ^ b ^ c: System.Math.Pow(System.Math.Pow(a, b), c).
+            case vb_branch_t::vb_pow: {
+                std::vector<ast_node_t *> operands;
+                analyze_element_t * element;
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    if (element->type == analyze_element_type_t::ast_node)
+                        operands.push_back(element->ast_node);
+                }
+
+                if (operands.empty())
+                    return nullptr;
+
+                if (operands.size() == 1)
+                    return operands[0];
+
+                common_node_maker_t maker(context);
+                ast_node_t * result = operands[0];
+                for (size_t index = 1; index < operands.size(); index++)
+                {
+                    ast_node_t * math = maker.member(nullptr, maker.name_expression(maker.to_name(_T("System")), operands[0]), _T("Math"), operands[0]);
+                    result = maker.call(nullptr, math, _T("Pow"), { result, operands[index] }, operands[0]);
+                }
+
+                return maker.expression(result, operands[0]);
             }
 
             // As New T(args) of a Dim: the New of cs.

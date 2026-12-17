@@ -11047,6 +11047,9 @@ namespace X_ROOT_NS::modules::core {
 
     type_t * function_expression_t::get_type() const
     {
+        if (lowered != nullptr)
+            return lowered->get_type();
+
         switch (get_ftype())
         {
             case __ftype_t::method: {
@@ -11081,6 +11084,9 @@ namespace X_ROOT_NS::modules::core {
     // Returns vtype of function_expression.
     vtype_t function_expression_t::get_vtype() const
     {
+        if (lowered != nullptr)
+            return lowered->get_vtype();
+
         return __get_vtype(get_type());
     }
 

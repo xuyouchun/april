@@ -941,14 +941,20 @@ namespace X_ROOT_NS::modules::compile {
                 {
                     const token_t * token = item.candidate.tokens[0];
 
+                    // (A value is once in the list: two languages can read the same token, as the dots of a range.)
+                    auto add = [&values](token_value_t value) {
+                        if (std::find(values.begin(), values.end(), value) == values.end())
+                            values.push_back(value);
+                    };
+
                     if (token->value != unknown_token_value)
                     {
-                        values.push_back(token->value);
+                        add(token->value);
                     }
                     else if (token->data != nullptr && token->data->possible_values != nullptr)
                     {
                         for (const token_value_t * v = token->data->possible_values; *v != unknown_token_value; v++)
-                            values.push_back(*v);
+                            add(*v);
                     }
                 }
 

@@ -49,6 +49,8 @@ namespace X_ROOT_NS::modules::lang_vb {
         vb_new_type,
         vb_new_array,
         vb_new_sized_array,
+        vb_pow,
+        vb_implements,
         vb_lambda_block,
         vb_dim_new,
         vb_case_range,

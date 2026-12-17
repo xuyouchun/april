@@ -36,7 +36,7 @@ namespace X_ROOT_NS::modules::lang_ranges {
         if (__merged)
             return context.new_obj<contextual_keyword_reader_t>(context, __super_t::create_token_reader(context), __keywords);
 
-        return context.new_obj<ranges_token_reader_t>(context, __keywords, (token_value_t)__range.value(ranges_token_t::k_dots),
+        return context.new_obj<ranges_token_reader_t>(context, __keywords, (token_value_t)common_token_value_t::dot_dot,
                                                                           (token_value_t)__range.value(ranges_token_t::k_hat));
     }
 
@@ -119,6 +119,11 @@ namespace X_ROOT_NS::modules::lang_ranges {
         if (mine && node_type == analyze_node_type_t::token)
         {
             ranges_token_t token = find_ranges_token(own);
+
+            // The dots are the `..` of the common vocabulary (the languages that read it, lm and collections, read the same token).
+            if (token == ranges_token_t::k_dots)
+                return (analyze_node_value_t)common_token_value_t::dot_dot;
+
             if (token != ranges_token_t::__unknown__)
                 return (analyze_node_value_t)__range.value(token);
         }

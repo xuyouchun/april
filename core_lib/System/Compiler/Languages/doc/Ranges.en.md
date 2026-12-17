@@ -1,7 +1,7 @@
 <!-- test: import System; using System; using System.Collections; using language ranges; using language csharp; -->
 # The language ranges {#summary}
 
-`ranges` (the alias is `rng`) adds to C# the index counted from the end, `^1`, and the range of the items, `1..3`. They are operands of an expression, so they are values (`Index`, `Range`) and the arguments of an index: `a[^1]` is the last item, `a[1..3]` is a slice of an array, a string or a list.
+`ranges` (the alias is `rng`) adds to C# the index counted from the end, `^1`, and the range of the items, `1..3`. `^1` is an operand of an expression, and a range is written as the argument of an index or in brackets, so they are values (`Index`, `Range`) and the arguments of an index (a bare `1..3` is not a range: the dots `..` are also read by `lm` and `collections`): `a[^1]` is the last item, `a[1..3]` is a slice of an array, a string or a list.
 
 Names: `ranges` (the name), `rng` (the alias), `System.Compiler.Languages.Ranges` (the full name). Read this document with `april lang document ranges`, one part of it with `april lang document ranges --section syntax`; `--lang zh` is the Chinese one.
 
@@ -32,7 +32,7 @@ o ell
 a..b   a..   ..b   ..    a Range; an end can be ^k: ^3..^1, 1..^1
 ```
 
-An end of a range is a simple expression: a number, a name, a call, a member, or an expression in brackets. As in C#, the range binds before `*` and `+`, so `1..n - 1` is `(1..n) - 1`: write `1..(n - 1)`. What `a[x]` means depends on the type of `x`:
+An end of a range is a simple expression: a number, a name, a call, a member, or an expression in brackets. As in C#, the range binds before `*` and `+`, so `(1..n - 1)` is `((1..n) - 1)`: write `(1..(n - 1))`. What `a[x]` means depends on the type of `x`:
 
 | `x` | the object | the result |
 |-----|------------|------------|
@@ -45,7 +45,7 @@ An open end is the start or the end: `..3` is `0..3`, `2..` is `2..^0`, `..` is 
 
 ```csharp
 Index last = ^1;
-Range middle = 1..3;
+Range middle = (1..3);
 Console.WriteLine(last + " " + middle + " " + Index.End + " " + Range.All);
 Console.WriteLine((2..) + " " + (..3) + " " + (^2..^1) + " " + (1..^1));
 ```

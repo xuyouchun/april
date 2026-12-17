@@ -37,7 +37,7 @@ namespace X_ROOT_NS::modules::lang_ranges {
     // code in the range of the language (lang_branch_range_t).
     X_ENUM_(ranges_branch_t, sizeof(int16_t))
 
-        rng_range,
+        rng_range, rng_arg, rng_group, rng_index,
 
     X_ENUM_END
 

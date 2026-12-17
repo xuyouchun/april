@@ -50,6 +50,9 @@ namespace X_ROOT_NS::modules::lang_ranges {
     X_ENUM_INFO(ranges_branch_t)
 
         X_C(rng_range,          _T("rng_range"),        _T("range"))
+        X_C(rng_arg,            _T("rng_arg"),          _T("range argument"))
+        X_C(rng_group,          _T("rng_group"),        _T("range in brackets"))
+        X_C(rng_index,          _T("rng_index"),        _T("index from the end"))
 
     X_ENUM_INFO_END
 

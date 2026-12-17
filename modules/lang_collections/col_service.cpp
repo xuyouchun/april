@@ -34,7 +34,7 @@ namespace X_ROOT_NS::modules::lang_collections {
         if (__merged)
             return context.new_obj<contextual_keyword_reader_t>(context, __super_t::create_token_reader(context), __keywords);
 
-        return context.new_obj<collections_token_reader_t>(context, __keywords, (token_value_t)__range.value(collections_token_t::k_dots));
+        return context.new_obj<collections_token_reader_t>(context, __keywords, (token_value_t)common_token_value_t::dot_dot);
     }
 
     // The tokens of the language are symbols: they are not operators, they are seen.
@@ -122,6 +122,11 @@ namespace X_ROOT_NS::modules::lang_collections {
         if (mine && node_type == analyze_node_type_t::token)
         {
             collections_token_t token = find_collections_token(own);
+
+            // The dots are the `..` of the common vocabulary (ranges and lm read the same token).
+            if (token == collections_token_t::k_dots)
+                return (analyze_node_value_t)common_token_value_t::dot_dot;
+
             if (token != collections_token_t::__unknown__)
                 return (analyze_node_value_t)__range.value(token);
         }

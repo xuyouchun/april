@@ -177,3 +177,38 @@ def test_ranges_and_collections_work_in_a_vb_file(tmp_path):
     expression is written in braces, {1, ..a, 9}, {"x": 1})."""
     assert _run_sample(tmp_path, 'lang_ranges.vb') == ['2,20,3,50,4']
     assert _run_sample(tmp_path, 'lang_collections.vb') == ['3,5,2,9,6']
+
+
+def test_inherits_and_implements_in_vb(tmp_path):
+    """M5: Inherits Base, Implements IShape, and the clause Implements IShape.Area of a method (the method has the name of the one that it implements)."""
+    assert _run_sample(tmp_path, 'implements.vb') == ['16,base']
+
+
+def test_an_indexer_is_called_with_parentheses_in_vb(tmp_path):
+    """M5: d("a") = 1, d("b") = d("a") + 4, l(0) = l(1) * 2 of a Dictionary and a List (the calls of get_Item and set_Item), also in a lambda."""
+    assert _run_sample(tmp_path, 'indexer.vb') == ['13', '5,16,8', '12,5,10']
+
+
+def test_power_in_vb(tmp_path):
+    """M5: a ^ b is System.Math.Pow(a, b): -2 ^ 2 is -4, 2 ^ 3 ^ 2 goes from left to right, ^ binds closer than +."""
+    assert _run_sample(tmp_path, 'power.vb') == ['8,9,-4,64,9']
+
+
+def test_tuple_literal_in_vb(tmp_path):
+    """M5: (1, "two") is a tuple (Item1, Item2); (3 + 4) * 2 is still a group."""
+    assert _run_sample(tmp_path, 'tuple.vb') == ['1,two', '14']
+
+
+def test_an_indexer_of_a_member_and_compound_assignment_in_vb(tmp_path):
+    """M5: obj.d(k) and Me.d(k) of a field (read, =, +=), d(k) += v of a variable: get_Item / set_Item."""
+    assert _run_sample(tmp_path, 'indexer_member.vb') == ['7,16,7,14', '23']
+
+
+def test_new_from_and_with_initializers_in_vb(tmp_path):
+    """M5: New List(Of Integer) From {1, 2, 3}, a dictionary From {{k, v}}, New Point With {.X = 3}, also after Dim x As."""
+    assert _run_sample(tmp_path, 'new_init.vb') == ['3,3,2,34,5,y']
+
+
+def test_ranges_collections_and_lm_share_the_dots_in_one_vb_file(tmp_path):
+    """The dots `..` are one token for ranges, collections and lm: `For i In 0 .. 4 Par` (lm), a(1..3), (..2) (ranges), {0, ..s, 9} (collections)."""
+    assert _run_sample(tmp_path, 'lang_dots.vb') == ['9,2,50,2,4']

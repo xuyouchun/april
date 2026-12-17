@@ -8747,6 +8747,9 @@ namespace X_ROOT_NS::modules::core {
         // The call of a local function before its declaration (the method is called, with the environment that is made here).
         bool              forward_local_call = false;
 
+        // d(k) of vb for a variable that has an indexer: the call that it is, d.get_Item(k). It is what is compiled and what the type is told by.
+        expression_t *    lowered = nullptr;
+
         // The call is left out: the method has [Conditional("X")] and X is not defined for the file. Its arguments are checked, not run.
         bool              omitted = false;
 

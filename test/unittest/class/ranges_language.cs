@@ -106,7 +106,7 @@ class Program
     public static void Main()
     {
         Index last = ^1;
-        Range middle = 1..3;
+        Range middle = (1..3);
         Console.WriteLine("values " + last + " " + middle + " " + Index.End + " " + Range.All);
         Console.WriteLine("equals " + (last == Index.FromEnd(1)) + " " + (middle == (1..4)));
 
@@ -126,7 +126,7 @@ class Program
         Console.WriteLine("list assign " + list[0] + " " + list[1] + " " + list[2]);
 
         Index i = ^2;
-        Range r = 1..3;
+        Range r = (1..3);
         Int32[] b = new Int32[] { 1, 2, 3, 4, 5 };
         Console.WriteLine("variable " + b[i] + " " + (b[r].Length + 1));
 

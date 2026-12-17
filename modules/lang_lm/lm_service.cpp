@@ -58,7 +58,7 @@ namespace X_ROOT_NS::modules::lang_lm {
         holder->keywords.set_ignore_case(true);
 
         return context.new_obj<lm_token_reader_t>(context, holder->keywords, (token_value_t)__range.value(lm_token_t::k_lm_bar),
-                                                                            (token_value_t)__range.value(lm_token_t::k_lm_dots));
+                                                                            (token_value_t)__cs_token_t::dot_dot);
     }
 
     // Returns token reader.
@@ -69,7 +69,7 @@ namespace X_ROOT_NS::modules::lang_lm {
             return context.new_obj<contextual_keyword_reader_t>(context, __super_t::create_token_reader(context), __keywords);
 
         return context.new_obj<lm_token_reader_t>(context, __keywords, (token_value_t)__range.value(lm_token_t::k_lm_bar),
-                                                                       (token_value_t)__range.value(lm_token_t::k_lm_dots));
+                                                                       (token_value_t)__cs_token_t::dot_dot);
     }
 
     // The service of lm over the services of the languages before it in a file.
@@ -160,6 +160,11 @@ namespace X_ROOT_NS::modules::lang_lm {
         if (mine && node_type == analyze_node_type_t::token)
         {
             lm_token_t token = find_lm_token(own);
+
+            // The dots of a range are the `..` of the common vocabulary (ranges and collections read the same token).
+            if (token == lm_token_t::k_lm_dots)
+                return (analyze_node_value_t)__cs_token_t::dot_dot;
+
             if (token != lm_token_t::__unknown__)
                 return (analyze_node_value_t)__range.value(token);
         }

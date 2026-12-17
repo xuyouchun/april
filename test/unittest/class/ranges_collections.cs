@@ -30,7 +30,7 @@ class Program
         Console.WriteLine("range in spread " + d.Length + " " + d[0] + " " + d[2]);
 
         // A range as an item of a collection expression (a range that has no start is a spread: Range.EndAt(2) is ..2).
-        List<Range> ranges = [Range.EndAt(2), 1..3];
+        List<Range> ranges = [Range.EndAt(2), (1..3)];
         Console.WriteLine("range as item " + ranges.Count);
     }
 }

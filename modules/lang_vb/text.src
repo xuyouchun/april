@@ -127,8 +127,11 @@ $vb_method_body: $statement* ;
 
 $vb_method:
     $vb_attributes $vb_decorate
-    (ret:$type_name name | Sub New | Function name) \( $parameter_list? \) (As ret:$type_name)? line_end
+    (ret:$type_name name | Sub New | Function name) \( $parameter_list? \) (As ret:$type_name)? ($vb_implements)? line_end
     ($vb_method_body End (Sub | Function) line_end?)? ;
+
+# Function Area() As Integer Implements IShape.Area : the method has the name of the one that it implements (the clause is read, the type tells it).
+$vb_implements: Implements $mname (, $mname)* ;
 
 $+method_declaration: $vb_method ;
 
@@ -170,7 +173,11 @@ $+constant: $vb_cvalue ;
 
 # New: New Counter(), New List(Of Integer).
 $vb_new_type: $named_type_name ;
-$vb_new: New $vb_new_type (\( $vb_arguments? \))? ;
+# The initializers: New List(Of Integer) From {1, 2, 3} , New Point With {.X = 1, .Y = 2} , New Dictionary(Of String, Integer) From {{"a", 1}, {"b", 2}}
+# (the items are the ones of the initializer of cs: the item is a value, .Name = value, or a pair in braces).
+$vb_new_assign: (\. name =)? $expression | { $expression (, $expression)+ } ;
+$vb_new_init: (From | With) { ($vb_new_assign (, $vb_new_assign)*)? } ;
+$vb_new: New $vb_new_type (\( $vb_arguments? \))? $vb_new_init? ;
 
 $+new_expression: $vb_new ;
 
@@ -231,7 +238,7 @@ $vb_function: $vb_function_name_expression \( $vb_arguments? \) ;
 $+call_expression: $vb_function ;
 
 $+primary:
-    name | $vb_cvalue | Me | MyBase | $call_expression | $new_expression | $new_array_expression | $vb_generic_name | \( $expression \)
+    name | $vb_cvalue | Me | MyBase | $call_expression | $new_expression | $new_array_expression | $vb_generic_name | \( $expression (, $expression)* \)
   | $cast_expression | $typeof_expression | $vb_try_cast | $vb_typeof_is | $vb_if_expression | $vb_address_of | $lambda_expression ;
 
 $+accessor: . ;
@@ -240,7 +247,6 @@ $vb_single_expression: $primary !!? ( $accessor $primary !!? )* ;
 
 $+simple_expression: $vb_single_expression ;
 
-$+operand: $vb_single_expression ;
 
 # The operators: the words and the signs mean the operators of cs (vb_tree.cpp, vb_cs_token_of). - and + are the unary ones when they begin an expression (the
 # builder of vb_expression tells).
@@ -258,6 +264,11 @@ $vb_is_pattern: Is $is_pattern ;
 $vb_type_pattern: $type_name ;
 
 $+type_pattern: $vb_type_pattern ;
+
+# The power: a ^ b is System.Math.Pow(a, b) (it binds the operands closer than the sign: -2 ^ 2 is -(2 ^ 2); it goes from left to right).
+$vb_pow: $vb_single_expression (\^ $vb_single_expression)* ;
+
+$+operand: $vb_pow ;
 
 $vb_expression:
     $operand ($binary_operator $vb_expression | $vb_is_pattern)*
@@ -286,7 +297,7 @@ $+throw_statement: $vb_throw_st ;
 
 # Dim: Dim x As Integer = 1 , Dim y = 2 , Const Max As Integer = 10 . The type is after the name: the item reads it.
 # Dim x As New T(args) is Dim x = New T(args).
-$vb_dim_new: New $vb_new_type (\( $vb_arguments? \))? ;
+$vb_dim_new: New $vb_new_type (\( $vb_arguments? \))? $vb_new_init? ;
 
 $vb_dim: (Dim | Const) ($__item: name (As ($type_name | $vb_dim_new))? (= $expression)?) line_end ;
 

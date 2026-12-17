@@ -5,18 +5,30 @@ __pattern
 
 #----------------------------------------
 
-# The patterns of the language ranges: the index counted from the end (^1) and the range of the items (1..3, ..2, 1.., ^3.., ..^1, ..) that cs has not,
-# as the operands of an expression. What they do is told by the types: an Index, or a Range, as the argument of an index (a[^1], a[1..3]), or a value
-# (Index i = ^1; Range r = 1..3;). The ends of a range are simple expressions (a name, a call, a member, a number, an expression in brackets): as in C#
-# the range is before the operators * and +, 1..n - 1 is (1..n) - 1; write 1..(n - 1).
+# The patterns of the language ranges: the index counted from the end (^1) and the range of the items (1..3, ..2, 1.., ^3.., ..^1, ..) that cs has not.
+# What they do is told by the types: an Index, or a Range, as the argument of an index (a[^1], a[1..3], a(1..3) in vb) or a value (Index i = ^1; Range r = (1..3);).
+# The dots are written as an argument of an index or of a call, or in brackets: a bare 0 .. n is not a range (the languages that have `..` of their own, as
+# lm in `For i In 0 .. n Par`, read it themselves: it is the same token). The ends of a range are simple expressions (a name, a call, a member, a number,
+# an expression in brackets): as in C# the range is before the operators * and +, (1..n - 1) is ((1..n) - 1); write (1..(n - 1)).
 
 # An end of a range: 3, ^3.
 $rng_bound: rng_hat? $simple_expression ;
 
-# 1..3, ..2, 1.., .., ^3.., ^1 (the index counted from the end).
+# 1..3, ..2, 1.., .., ^3.., ^1 (the index counted from the end): the argument of an index or of a call.
 $rng_range: $rng_bound? rng_dots $rng_bound? | rng_hat $simple_expression ;
 
-$+operand: $rng_range ;
+# (1..3), (..2): the range as a value, in brackets.
+$rng_group: \( $rng_bound? rng_dots $rng_bound? \) ;
+
+# ^1: the index counted from the end, as a value.
+$rng_index: rng_hat $simple_expression ;
+
+# The argument that is a range (the node is an argument).
+$rng_arg: $rng_range ;
+
+$+call_argument: $rng_arg ;
+
+$+operand: $rng_group | $rng_index ;
 
 # Root, entrypoint of code analyzer.
 $: $rng_range code_end? ;

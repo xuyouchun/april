@@ -1,7 +1,7 @@
 <!-- test: import System; using System; using System.Collections; using language ranges; using language csharp; -->
 # 语言 ranges {#summary}
 
-`ranges`（别名 `rng`）给 C# 加上从末尾数的索引 `^1` 和项的范围 `1..3`。它们是表达式的操作数，所以既是值（`Index`、`Range`），也是索引的参数：`a[^1]` 是最后一项，`a[1..3]` 是数组、字符串或列表的一段切片。
+`ranges`（别名 `rng`）给 C# 加上从末尾数的索引 `^1` 和项的范围 `1..3`。`^1` 是表达式的操作数，范围写成索引的参数或放在括号里，所以既是值（`Index`、`Range`），也是索引的参数（裸的 `1..3` 不是范围：`..` 也被 `lm` 和 `collections` 读取）：`a[^1]` 是最后一项，`a[1..3]` 是数组、字符串或列表的一段切片。
 
 名字：`ranges`（名字）、`rng`（别名）、`System.Compiler.Languages.Ranges`（全名）。用 `april lang document ranges` 阅读本文，用 `april lang document ranges --section syntax` 阅读其中一节；`--lang zh` 是中文版。
 
@@ -32,7 +32,7 @@ o ell
 a..b   a..   ..b   ..    Range；端点可以是 ^k：^3..^1、1..^1
 ```
 
-范围的端点是简单表达式：数字、名字、调用、成员，或括号里的表达式。和 C# 一样，范围的优先级高于 `*` 和 `+`，所以 `1..n - 1` 是 `(1..n) - 1`：要写 `1..(n - 1)`。`a[x]` 的含义取决于 `x` 的类型：
+范围的端点是简单表达式：数字、名字、调用、成员，或括号里的表达式。和 C# 一样，范围的优先级高于 `*` 和 `+`，所以 `(1..n - 1)` 是 `((1..n) - 1)`：要写 `(1..(n - 1))`。`a[x]` 的含义取决于 `x` 的类型：
 
 | `x` | 对象 | 结果 |
 |-----|------|------|
@@ -45,7 +45,7 @@ a..b   a..   ..b   ..    Range；端点可以是 ^k：^3..^1、1..^1
 
 ```csharp
 Index last = ^1;
-Range middle = 1..3;
+Range middle = (1..3);
 Console.WriteLine(last + " " + middle + " " + Index.End + " " + Range.All);
 Console.WriteLine((2..) + " " + (..3) + " " + (^2..^1) + " " + (1..^1));
 ```

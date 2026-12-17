@@ -6420,6 +6420,13 @@ namespace X_ROOT_NS::modules::compile {
     void __sys_t<function_expression_t>::compile(__cctx_t & ctx, xil_pool_t & pool,
                                                     const __environment_t & env)
     {
+        // d(k) of an indexer: the call of the accessor.
+        if (this->lowered != nullptr)
+        {
+            this->lowered->compile(ctx, pool, env);
+            return;
+        }
+
         // [Conditional("X")] with X not defined: the call is not made.
         if (this->omitted)
             return;
