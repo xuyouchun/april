@@ -1405,6 +1405,27 @@ namespace X_ROOT_NS::modules::compile {
                 if (!__check_walk(exp))  return;                                        \
             } while (false)
 
+        // (Double)-x is the subtraction of x from the type Double (the keyword types are casts, the others are not: as in C#): the type is not a value.
+        void __check_type_operand(binary_expression_t * exp)
+        {
+            if (exp->expression_count() != 2 || (exp->op() != operator_t::add && exp->op() != operator_t::sub))
+                return;
+
+            expression_t * left = exp->exps[0];
+            while (left != nullptr && left->this_family() == expression_family_t::expressions && left->expression_count() == 1)
+                left = left->expression_at(0);
+
+            bool is_type = left != nullptr && left->this_family() == expression_family_t::type_name;
+            if (left != nullptr && left->this_family() == expression_family_t::name)
+            {
+                name_expression_type_t kind = ((name_expression_t *)left)->expression_type;
+                is_type = kind == name_expression_type_t::type || kind == name_expression_type_t::type_def;
+            }
+
+            if (is_type)
+                ast_log(__cctx, exp, __c_t::type_used_as_value, _str(left));
+        }
+
         // Walks expression.
         void __walk(expression_t * exp)
         {
@@ -1450,6 +1471,7 @@ namespace X_ROOT_NS::modules::compile {
                                 break;
 
                             __each(exp);
+                            __check_type_operand((binary_expression_t *)exp);
                             __walk_op_expression((binary_expression_t *)exp);
                             break;
                     }   break;

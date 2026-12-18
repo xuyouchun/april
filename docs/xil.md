@@ -28,7 +28,7 @@ Only the code that is compiled is shown: the library `System.apl` is compiled on
   ...
 ```
 
-The semantic check of the xils is the one of the back ends: the JIT and native generators check the stack of every method strictly
+The bodies are checked before they are run by the verifier (`docs/verifier.md`, `april dump verify x.apl`). The semantic check of the xils is also the one of the back ends: the JIT and native generators check the stack of every method strictly
 ("inconsistent evaluation stack", "jump out of the method"), a program that they reject runs with the interpreter and the test suites
 tell it (`test_jit.py` says xfail). So the way to check a pass is to run the three suites with the pass on (below).
 

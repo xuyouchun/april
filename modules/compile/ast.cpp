@@ -951,6 +951,8 @@ namespace X_ROOT_NS::modules::compile {
 
         X_D(generic_condition_not_value, _T("\"%1%\" has constraints of types: it is a clause of its own, it is not a value of && || !"))
 
+        X_D(type_used_as_value, _T("\"%1%\" is a type, not a value: (%1%)-x subtracts x from it, the cast of a negative value is written (%1%)(-x)"))
+
         X_D(generic_condition_empty, _T("\"%1%\" has no where clause: there is no condition"))
 
         // A throw expression is where the type of its value is not known.

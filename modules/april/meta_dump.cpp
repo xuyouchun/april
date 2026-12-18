@@ -5,8 +5,11 @@
 #include <april.h>
 #include <exec.h>
 #include "util.h"
+#include "../exec/verifier.h"
 
 #include <cstring>
+#include <map>
+#include <algorithm>
 #include <ostream>
 
 namespace X_ROOT_NS::modules::april {
@@ -541,6 +544,66 @@ namespace X_ROOT_NS::modules::april {
                 }
             }
 
+            // Verifies the bodies of the methods that have the text in their names: tells each one that is not valid. Returns whether all are.
+            bool verify_bodies(memory_t * memory)
+            {
+                size_t checked = 0, failed = 0, xils = 0, known = 0;
+                std::map<std::string, size_t> unknown;
+
+                for (int index = 0, count = __assembly->get_type_count(); index < count; index++)
+                {
+                    rt_general_type_t * type = __assembly->get_type(ref_t(index));
+                    if (type == nullptr)
+                        continue;
+
+                    ref_range_t methods = __assembly->range_of(type->mt->methods);
+                    for (uint32_t i = 0; i < methods.count; i++)
+                    {
+                        rt_method_t * method = __assembly->get_method(methods[i]);
+                        if (method == nullptr)
+                            continue;
+
+                        rt_bytes_t body = __assembly->get_method_body(method);
+                        if (body.length == 0)
+                            continue;
+
+                        std::string name = __type_name(type) + "." + __method_text(method, false);
+                        if (!__matches(__filter, name))
+                            continue;
+
+                        checked++;
+
+                        exec::verify_stats_t stats;
+                        // The calls of a generic type or method are resolved with the arguments that the program gives: not known here.
+                        assembly_analyzer_t analyzer = to_analyzer(__env, type);
+                        bool generic = type->is_generic_template() || method->generic_param_count() > 0;
+                        std::string error = exec::verify_method_body(body.bytes, body.length, memory, &stats,
+                                                    generic? exec::verify_call_effect_t() : exec::make_call_effect(__env, analyzer));
+                        xils += stats.xils;
+                        known += stats.known_depth;
+                        for (auto & item : stats.unknown) unknown[item.first] += item.second;
+                        if (!error.empty())
+                        {
+                            failed++;
+                            __out << name << ": " << error << "\n";
+                        }
+                    }
+                }
+
+                if (std::getenv("APRIL_VERIFY_STATS") != nullptr)
+                {
+                    std::vector<std::pair<size_t, std::string>> sorted;
+                    for (auto & item : unknown) sorted.push_back({ item.second, item.first });
+                    std::sort(sorted.rbegin(), sorted.rend());
+                    for (size_t k = 0; k < sorted.size() && k < 40; k++)
+                        __out << "  " << sorted[k].first << "  " << sorted[k].second << "\n";
+                }
+
+                __out << checked << " methods checked, " << failed << " not valid (" << xils << " xils, the depth of the stack is known at "
+                      << known << ")\n";
+                return failed == 0;
+            }
+
         private:
 
             void __dump_resources()
@@ -719,6 +782,13 @@ namespace X_ROOT_NS::modules::april {
                             const std::string & filter, memory_t * memory)
     {
         __meta_dumper_t(ctx, assembly, out, filter).dump_xils(memory);
+    }
+
+    // Verifies the bodies of the methods of the assembly (the filter is a text of their names). Returns whether all are valid.
+    bool verify_assembly_bodies(rt_context_t & ctx, rt_assembly_t * assembly, std::ostream & out,
+                                const std::string & filter, memory_t * memory)
+    {
+        return __meta_dumper_t(ctx, assembly, out, filter).verify_bodies(memory);
     }
 
     // Writes the declarations of the assembly.

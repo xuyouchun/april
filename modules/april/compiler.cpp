@@ -913,6 +913,10 @@ namespace X_ROOT_NS::modules::april {
     void dump_assembly_xils(rt_context_t & ctx, rt_assembly_t * assembly, std::ostream & out,
                             const std::string & filter, memory_t * memory);
 
+    // Verifies the bodies of the methods of an assembly (meta_dump.cpp).
+    bool verify_assembly_bodies(rt_context_t & ctx, rt_assembly_t * assembly, std::ostream & out,
+                                const std::string & filter, memory_t * memory);
+
     // Shows the languages that are written in April that the build and its libraries have: each one with its names, its pattern and its lexicon,
     // and the text that it gives for the sample tree (lang_tree.h). It uses the host of the languages (exec), as the compiler does.
     bool april_xcompiler_t::__dump_languages()
@@ -1380,7 +1384,7 @@ namespace X_ROOT_NS::modules::april {
     {
         // The files are assemblies only: the xils and the metadata are read from them, nothing is compiled.
         int file_count = 0, assembly_count = 0;
-        lib::path_t system_path;
+        lib::path_t system_path, first_assembly;
 
         __each_files([&](const __path_t & path) {
             file_count++;
@@ -1391,8 +1395,12 @@ namespace X_ROOT_NS::modules::april {
 
                 if (__get_assembly_name(path) == _T("System"))
                     system_path = path;
+                else if (first_assembly.empty())
+                    first_assembly = path;
             }
         });
+
+        bool only_assemblies = file_count > 0 && file_count == assembly_count;
 
         bool from_assemblies = file_count > 0 && file_count == assembly_count;
 
@@ -1410,7 +1418,7 @@ namespace X_ROOT_NS::modules::april {
         if (kind == "languages")
             return __dump_languages();
 
-        if (kind == "meta" || kind == "xil")
+        if (kind == "meta" || kind == "xil" || kind == "verify")
         {
             string_t output = __options.output_path;
 
@@ -1418,8 +1426,27 @@ namespace X_ROOT_NS::modules::april {
             __build_t build;
             if (!system_path.empty())
                 build.main = system_path;
-            else if (!__prepare_build(build))
-                return false;
+            else
+            {
+                bool prepared = false;
+
+                try
+                {
+                    prepared = __prepare_build(build);
+                }
+                catch (...)
+                {
+                    // A library that is not a program (System.ScientificComputing.apl) is read as the first of the assemblies: the others are its libraries.
+                    if (!only_assemblies || first_assembly.empty())
+                        throw;
+
+                    build.main = first_assembly;
+                    prepared = true;
+                }
+
+                if (!prepared)
+                    return false;
+            }
 
             __rt_assembly_provider_t provider(build.main);
             for (auto & assembly : build.assemblies)
@@ -1429,9 +1456,12 @@ namespace X_ROOT_NS::modules::april {
             rt_context_t rt_ctx(&__xheap, create_heap(&__xheap), &provider);
             rt_assembly_t * main = rt_ctx.assemblies.load_main_assembly();
 
+            bool valid = true;
             auto write = [&](std::ostream & out) {
                 if (kind == "xil")
                     dump_assembly_xils(rt_ctx, main, out, filter, &__xheap);
+                else if (kind == "verify")
+                    valid = verify_assembly_bodies(rt_ctx, main, out, filter, &__xheap);
                 else
                     dump_assembly_metadata(rt_ctx, main, out, filter);
             };
@@ -1440,7 +1470,7 @@ namespace X_ROOT_NS::modules::april {
             {
                 write(std::cout);
                 std::cout.flush();
-                return true;
+                return valid;
             }
 
             std::ofstream out(string_convert<char_t, char>(output), std::ios::binary);
@@ -1448,7 +1478,7 @@ namespace X_ROOT_NS::modules::april {
                 throw _ED(__e_t::open_file_failed, output);
 
             write(out);
-            return true;
+            return valid;
         }
 
         string_t output = __options.output_path;

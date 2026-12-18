@@ -305,7 +305,7 @@ public partial struct Single
             if ((n & 1) == 0)
                 return NaN;
 
-            return (Single)(-(Single)(Internal.Math_Pow((Double)-x, (Double)1 / n)));
+            return (Single)(-(Single)(Internal.Math_Pow((Double)(-x), (Double)1 / n)));
         }
 
         return (Single)(Internal.Math_Pow((Double)x, (Double)1 / n));

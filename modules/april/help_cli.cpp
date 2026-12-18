@@ -154,6 +154,12 @@ namespace X_ROOT_NS::modules::april {
                           "april dump meta out/main.apl\n"
                           "april dump meta main.cs --filter Shape\n"
                           "april dump meta bin/lib/System.apl --filter Thread_Sleep" },
+                        { "verify", "<files ...>", "check the bodies of the methods of an assembly (see APRIL_VERIFY)", "output method filter " __SOURCES,
+                          "Checks the body of every method of an assembly (.apl): the xils are complete, the jumps and the blocks are inside the method, the stack has what the xils\n"
+                          "take, the local variables have a value before they are read. Tells each method that is not valid, and the count; the exit code is 1 when there is one.\n"
+                          "--method keeps the methods that have its text in their names.",
+                          "april dump verify out/main.apl\n"
+                          "april dump verify bin/lib/System.apl --method Console" },
                     }
                 },
                 {

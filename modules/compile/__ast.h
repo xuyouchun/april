@@ -1236,6 +1236,9 @@ namespace X_ROOT_NS::modules::compile {
         // where Name<T>, a condition that has constraints of types, in a boolean expression (&&, ||, !).
         generic_condition_not_value = 5343,
 
+        // (Double)-x : a type name in the parentheses is not a cast of what follows when it is not a keyword: it is a type as an operand of - or + .
+        type_used_as_value = 5344,
+
         // ---- AP6100 - AP6199: generics and constraints.
 
         // Class1<T>' does not define type parameter 'K'

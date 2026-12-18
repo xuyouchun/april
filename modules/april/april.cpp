@@ -746,16 +746,16 @@ namespace X_ROOT_NS::modules::april {
 
         if (parser.rest().empty())
         {
-            __report_usage_error(_T("what to dump is missing: ir, xil or meta"));
+            __report_usage_error(_T("what to dump is missing: ir, xil, meta or verify"));
             exit_code = exit_usage;
             return false;
         }
 
         std::string kind = parser.rest()[0];
         // lang-tree-sample and languages are for the tests of the languages that are written in April: they are not told in the help.
-        if (kind != "ir" && kind != "xil" && kind != "meta" && kind != "lang-tree-sample" && kind != "languages" && kind != "lexicon")
+        if (kind != "ir" && kind != "xil" && kind != "meta" && kind != "verify" && kind != "lang-tree-sample" && kind != "languages" && kind != "lexicon")
         {
-            __report_usage_error(_F(_T("cannot dump '%1%': ir, xil or meta"), string_convert<char, char_t>(kind)));
+            __report_usage_error(_F(_T("cannot dump '%1%': ir, xil, meta or verify"), string_convert<char, char_t>(kind)));
             exit_code = exit_usage;
             return false;
         }

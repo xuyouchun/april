@@ -1,0 +1,116 @@
+# The verifier of method bodies (docs/verifier.md): `april dump verify` and APRIL_VERIFY=full refuse a body of a wrong format.
+# The bodies are made wrong by changing the bytes of the xils in a built assembly (the patterns are the encoding of the xils of the program).
+
+import os
+import subprocess
+
+import pytest
+
+import common
+
+PROGRAM = """
+using System;
+
+class P
+{
+    static Int32 F(Int32 x) { return x + 1; }
+    static Int32 G(Int32 a) { Int32 x = a; return x; }
+    static Int32 H(Int32 x) { if (x > 0) return 11; return 22; }
+
+    [EntryPoint] public static void Main() { Console.WriteLine(F(1) + G(2) + H(3)); }
+}
+"""
+
+# F: push argument; push constant 1; add; ret.   G: push argument; pop local; push local; ret.   H: ... jmp false +3; push constant 11 ...
+F_BODY = bytes.fromhex("2105" "910501000000" "1755" "26")
+G_BODY = bytes.fromhex("2105" "1205" "1105" "26")
+H_JMP = bytes.fromhex("2503" "91050b000000")
+
+
+def _april():
+    return common.get_absolute_path("bin/april.exe") if os.name == "nt" else common.get_absolute_path("bin/april")
+
+
+def _run(args, tmp_path, env_extra=None):
+    env = dict(os.environ, APRIL_CACHE=str(tmp_path / "cache"))
+    env.update(env_extra or {})
+    return subprocess.run([_april()] + args, capture_output=True, text=True, cwd=tmp_path, env=env, encoding="utf-8")
+
+
+@pytest.fixture(scope="module")
+def built(tmp_path_factory):
+    tmp = tmp_path_factory.mktemp("verifier")
+    (tmp / "p.cs").write_text(PROGRAM)
+    r = _run(["build", "p.cs", "-o", "out"], tmp)
+    assert r.returncode == 0, r.stdout + r.stderr
+    return tmp, (tmp / "out" / "p.apl").read_bytes()
+
+
+def _patched(built, old, new):
+    tmp, data = built
+    assert data.count(old) == 1, "the pattern of the xils is not in the assembly once"
+    path = tmp / "bad.apl"
+    path.write_bytes(data.replace(old, new))
+    return path
+
+
+def test_a_right_assembly_is_valid(built):
+    tmp, _ = built
+    r = _run(["dump", "verify", "out/p.apl"], tmp)
+    assert r.returncode == 0 and "0 not valid" in r.stdout, r.stdout + r.stderr
+
+
+def test_the_library_is_valid(tmp_path):
+    r = _run(["dump", "verify", common.get_absolute_path("bin/lib/System.apl")], tmp_path)
+    assert r.returncode == 0 and " 0 not valid" in r.stdout, r.stdout[-2000:] + r.stderr
+
+
+def test_a_pop_of_an_empty_stack_is_told(built):
+    # push argument -> two labels: the add finds one value.
+    bad = _patched(built, F_BODY, bytes.fromhex("1616" "910501000000" "1755" "26"))
+    r = _run(["dump", "verify", str(bad)], built[0])
+    assert r.returncode == 1 and "P.F(Int32 x): xil 3: the stack has 1 values, the xil takes 2" in r.stdout, r.stdout + r.stderr
+
+
+def test_a_value_of_a_wrong_type_is_told(built):
+    # add int32 int32 -> add int64 int64: the two values at the top are int32.
+    bad = _patched(built, F_BODY, bytes.fromhex("2105" "910501000000" "1777" "26"))
+    r = _run(["dump", "verify", str(bad)], built[0])
+    assert r.returncode == 1 and "P.F(Int32 x): xil 2: the value 0 from the top of the stack is int32, the xil takes int64" in r.stdout, r.stdout + r.stderr
+
+
+def test_a_variable_that_has_no_value_is_told(built):
+    # pop local -> push argument: the local is read, no value was put in it.
+    bad = _patched(built, G_BODY, bytes.fromhex("2105" "2105" "1105" "26"))
+    r = _run(["dump", "verify", str(bad)], built[0])
+    assert r.returncode == 1 and "xil 2: the local variable 0 is read before it is assigned" in r.stdout, r.stdout + r.stderr
+
+
+def test_a_jump_out_of_the_method_is_told(built):
+    bad = _patched(built, H_JMP, bytes.fromhex("2570" "91050b000000"))
+    r = _run(["dump", "verify", str(bad)], built[0])
+    assert r.returncode == 1 and "P.H(Int32 x): xil 3: the jump goes to 115, out of 0 - 8" in r.stdout, r.stdout + r.stderr
+
+
+def test_a_xil_that_is_not_a_command_is_told(built):
+    bad = _patched(built, F_BODY, bytes.fromhex("2105" "910501000000" "1755" "0e"))
+    r = _run(["dump", "verify", str(bad)], built[0])
+    assert r.returncode == 1 and "P.F(Int32 x): the body is cut short" in r.stdout, r.stdout + r.stderr
+
+
+def test_filter_keeps_the_methods(built):
+    bad = _patched(built, F_BODY, bytes.fromhex("1616" "910501000000" "1755" "26"))
+    r = _run(["dump", "verify", str(bad), "--method", "G"], built[0])
+    assert r.returncode == 0 and "1 methods checked, 0 not valid" in r.stdout, r.stdout + r.stderr
+
+
+def test_run_refuses_a_wrong_body(built):
+    bad = _patched(built, G_BODY, bytes.fromhex("2105" "2105" "1105" "26"))
+    r = _run(["run", "-i", str(bad)], built[0], {"APRIL_VERIFY": "full"})
+    assert r.returncode == 1 and "the method 'G' is not valid" in (r.stdout + r.stderr), r.stdout + r.stderr
+
+
+def test_run_of_a_right_assembly_with_verify(built):
+    tmp, _ = built
+    r = _run(["run", "-i", "out/p.apl"], tmp, {"APRIL_VERIFY": "full"})
+    assert r.returncode == 0 and r.stdout.strip() == "15", r.stdout + r.stderr

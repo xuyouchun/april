@@ -41,6 +41,9 @@ namespace X_ROOT_NS::modules::exec {
         // Xil block index out of range.
         X_D(xil_block_index_out_of_range, _T("xil block index out of range"))
 
+        // The body of a method did not pass the verification.
+        X_D(verify_failed, _T("the method '%1%' is not valid: %2%"))
+
     X_ENUM_INFO_END
 
     ////////// ////////// ////////// ////////// //////////

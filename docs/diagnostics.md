@@ -303,6 +303,7 @@ the others are errors.
 | AP5341 | error | `positional_pattern_count` | a positional pattern has %1% items, and the tuple has %2% |
 | AP5342 | error | `generic_condition_unknown` | "%1%" is not a generic type or method (found once) that has a condition: %2% |
 | AP5343 | error | `generic_condition_not_value` | "%1%" has constraints of types: it is a clause of its own, it is not a value of && \|\| ! |
+| AP5344 | error | `type_used_as_value` | "%1%" is a type, not a value: (%1%)-x subtracts x from it, the cast of a negative value is written (%1%)(-x) |
 | AP6100 | error | `generic_parameter_not_defined` | "%1%" does not define type parameter "%2%" |
 | AP6101 | error | `constraint_no_implicit_conversion` | type "%1%" cannot be used as type parameter "%2%" in "%3%": there is no implicit reference conversion from "%1%" to "%4%" |
 | AP6102 | error | `constraint_expect_value_type` | type "%1%" must be a non-nullable value type to be used as parameter "%2%" in "%3%" |

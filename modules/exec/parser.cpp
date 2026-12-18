@@ -3,6 +3,9 @@
 #include "utils.h"
 #include "exec_profile.h"
 #include "fusion.h"
+#include "verifier.h"
+#include <mutex>
+#include <set>
 #include <lib.h>
 #include <chrono>
 
@@ -118,6 +121,31 @@ namespace X_ROOT_NS::modules::exec {
 
         rt_bytes_t body = __assembly->get_method_body(__method);
         __method_reader = __pool.new_obj<method_reader_t>(body.bytes, body.length, __env.memory);
+
+        // A body of a wrong format is refused here, before the commands of it are made (once for each body).
+        if (verify_level() != verify_level_t::none && body.bytes != nullptr)
+        {
+            static std::mutex __mutex;
+            static std::set<const byte_t *> __verified;
+
+            bool done;
+            {
+                std::lock_guard<std::mutex> lock(__mutex);
+                done = !__verified.insert(body.bytes).second;
+            }
+
+            if (!done)
+            {
+                // The calls of a generic method, or of a method of a generic type, are resolved with the arguments of an instance: not known yet.
+                bool plain = __raw_method->this_type() == rt_member_type_t::general && __host_type->get_kind() == rt_type_kind_t::general
+                    && !((rt_general_type_t *)__host_type)->is_generic_template() && ((rt_method_t *)__raw_method)->generic_param_count() == 0;
+
+                std::string error = verify_method_body(body.bytes, body.length, __env.memory, nullptr,
+                                                       plain? make_call_effect(__env, *__analyzer) : verify_call_effect_t());
+                if (!error.empty())
+                    throw _ED(__e_t::verify_failed, __raw_method->get_name(), string_convert<char, char_t>(error));
+            }
+        }
     }
 
     // Initialize.

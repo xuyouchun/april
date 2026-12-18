@@ -5,6 +5,10 @@
 #include "utils.h"
 #include "commands.h"
 
+namespace X_ROOT_NS::modules::core {
+    size_t __size_of(const xil_t * xil) _NE;
+}
+
 namespace X_ROOT_NS::modules::exec {
 
     ////////// ////////// ////////// ////////// //////////
@@ -98,6 +102,27 @@ namespace X_ROOT_NS::modules::exec {
             while (reader.read(&xil))
             {
                 f(xil);
+            }
+        }
+
+        // Enums all xils of a body that is not trusted: a xil that is not complete, or has no known command, is an error.
+        template<typename f_t> void each_xil_checked(f_t f)
+        {
+            method_xil_stub_t * stub = __read_stub<method_xil_stub_t>();
+            if (stub == nullptr)
+                return;
+
+            const byte_t * bytes = __bytes;
+            while (bytes < __bytes_end)
+            {
+                const xil_base_t * xil = (const xil_base_t *)bytes;
+                size_t size = core::__size_of(xil);
+
+                if (size == 0 || size > (size_t)(__bytes_end - bytes))
+                    throw _EC(overflow, _T("a xil is not complete"));
+
+                f(xil);
+                bytes += size;
             }
         }
 

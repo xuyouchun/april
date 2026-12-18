@@ -7030,7 +7030,11 @@ namespace X_ROOT_NS::modules::compile {
     {
         _A(this->expression_count() > 0);
 
-        for (size_t index = 0, count = this->expression_count() - 1; index < count; index++)
+        // The expressions that nothing uses (the increase of a for statement: a++, b--): the value of the last one is not used either, as
+        // the one of the others (b-- does not leave the old value in the stack).
+        size_t count = this->expression_count() - (expressions_t::parent == nullptr? 0 : 1);
+
+        for (size_t index = 0; index < count; index++)
         {
             expression_t * exp = this->expression_at(index);
             expression_t * parent = exp->parent;
@@ -7040,7 +7044,8 @@ namespace X_ROOT_NS::modules::compile {
             exp->parent = parent;
         }
 
-        this->expression_at(this->expression_count() - 1)->compile(ctx, pool, env);
+        if (expressions_t::parent != nullptr)
+            this->expression_at(this->expression_count() - 1)->compile(ctx, pool, env);
     }
 
     ////////// ////////// ////////// ////////// //////////

@@ -323,7 +323,7 @@ def test_dump(tmp_path):
     assert r.returncode == 2
 
     r = _april_run(["dump", "frob", str(source)], cache, tmp_path)
-    assert r.returncode == 2 and "ir, xil or meta" in r.stdout
+    assert r.returncode == 2 and "ir, xil, meta or verify" in r.stdout
 
 
 META_PROGRAM = """import System;

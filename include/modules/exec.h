@@ -72,6 +72,9 @@ namespace X_ROOT_NS::modules::exec {
         // Block index out of range.
         xil_block_index_out_of_range,
 
+        // The body of a method did not pass the verification.
+        verify_failed,
+
     X_ENUM_END
 
     ////////// ////////// ////////// ////////// //////////
