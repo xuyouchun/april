@@ -308,9 +308,28 @@ namespace X_ROOT_NS::modules::exec {
                     return __fx(1, 1);
 
                 case xil_command_t::copy: {
-                    // What a copy of a generic param leaves is not the same for each argument (a struct stays, a reference does not).
+                    // What a copy of a generic param does is not the same for each argument for some kinds (ret, store, call_ret: a struct is written at an
+                    // address, a reference or a number is a value). The kinds that take and put the same number of values for each argument are known.
                     if (((const copy_xil_t *)xil)->copy_type() == xil_copy_type_t::generic_copy)
-                        return __effect_t();
+                    {
+                        switch (((const copy_xil_t *)xil)->copy_kind())
+                        {
+                            case xil_copy_kind_t::box:          // The object at the address (a reference is loaded, a value is boxed).
+                            case xil_copy_kind_t::unbox:
+                            case xil_copy_kind_t::receiver:     // The object of a call: the value, or the address of the struct.
+                                return __fx(1, 1);
+
+                            case xil_copy_kind_t::zero:
+                                return __fx(1, 0);
+
+                            case xil_copy_kind_t::default_:
+                            case xil_copy_kind_t::reverse:
+                                return __fx(2, 0);
+
+                            default:
+                                return __effect_t();
+                        }
+                    }
 
                     switch (((const copy_xil_t *)xil)->copy_kind())
                     {
@@ -1256,6 +1275,218 @@ namespace X_ROOT_NS::modules::exec {
             return __nothing;
 
         return __xil_of(env, ret);
+    }
+
+
+    namespace {
+
+        // What a type ref is for the stack, without the arguments of the generics: nothing (void), a value, a struct (written at an address), or not known.
+        enum class __ret_kind_t { unknown, nothing, value, custom_struct };
+
+        __ret_kind_t __ret_kind(analyzer_env_t & env, assembly_analyzer_t & analyzer, ref_t ref)
+        {
+            if (ref.empty() && ref.index == 0)
+                return __ret_kind_t::nothing;
+
+            auto of_type = [&](rt_type_t * type) -> __ret_kind_t {
+                if (type == nullptr || type->get_kind() == rt_type_kind_t::place_holder)
+                    return __ret_kind_t::unknown;
+
+                if (type->get_vtype(env) == vtype_t::void_)
+                    return __ret_kind_t::nothing;
+
+                return is_custom_struct(env, type)? __ret_kind_t::custom_struct : __ret_kind_t::value;
+            };
+
+            switch ((mt_type_extra_t)ref.extra)
+            {
+                case mt_type_extra_t::general:
+                case mt_type_extra_t::type_ref:
+                    return of_type(analyzer.get_type(ref));
+
+                case mt_type_extra_t::array:
+                    return __ret_kind_t::value;
+
+                case mt_type_extra_t::generic: {        // List<T>: what the template is (a struct is a struct for each argument).
+                    ref_t template_;
+                    if (!analyzer.current->get_generic_type_template(ref, &template_))
+                        return __ret_kind_t::unknown;
+
+                    if ((mt_type_extra_t)template_.extra != mt_type_extra_t::general && (mt_type_extra_t)template_.extra != mt_type_extra_t::type_ref)
+                        return __ret_kind_t::unknown;
+
+                    return of_type(analyzer.get_type(template_));
+                }
+
+                default:        // A generic param: a struct or not.
+                    return __ret_kind_t::unknown;
+            }
+        }
+
+    }
+
+    namespace {
+
+        // The xil type of a value of the type that a ref is (not known for a generic param or a struct).
+        uint8_t __value_type_byte(analyzer_env_t & env, assembly_analyzer_t & analyzer, ref_t ref)
+        {
+            if (__ret_kind(env, analyzer, ref) != __ret_kind_t::value)
+                return __any;
+
+            switch ((mt_type_extra_t)ref.extra)
+            {
+                case mt_type_extra_t::general:
+                case mt_type_extra_t::type_ref:
+                    return __xil_of(env, analyzer.get_type(ref));
+
+                case mt_type_extra_t::generic: {        // Ptr<T> is a pointer, List<T> an object: what the template is.
+                    ref_t template_;
+                    if (!analyzer.current->get_generic_type_template(ref, &template_))
+                        return __any;
+
+                    return __xil_of(env, analyzer.get_type(template_));
+                }
+
+                default:        // An array.
+                    return (uint8_t)xil_type_t::object;
+            }
+        }
+
+    }
+
+    // The effect of the xils in the body of a generic method, or of a method of a generic type: the arguments of the generics are not known, so
+    // the types are not resolved; the counts come from the metadata of the method that is called.
+    verify_call_effect_t make_generic_call_effect(analyzer_env_t & env, assembly_analyzer_t & analyzer)
+    {
+        return [&env, &analyzer](const xil_base_t * xil, int & pops, int & pushes, std::vector<uint8_t> & expect, uint8_t & result) -> bool {
+            rt_assembly_t * assembly = analyzer.current;
+
+            if (xil->command() == xil_command_t::push || xil->command() == xil_command_t::pop)
+            {
+                bool push = xil->command() == xil_command_t::push;
+                ref_t ref = push? ((const push_xil_t *)xil)->get_ref() : ((const pop_xil_t *)xil)->get_ref();
+                if ((mt_type_extra_t)ref.extra != mt_type_extra_t::array)
+                    return false;
+
+                int rank = assembly->get_array_dimension(ref);
+                if (rank < 0)
+                    return false;
+
+                pops = push? rank + 1 : rank + 2;
+                pushes = push? 1 : 0;
+                return true;
+            }
+
+            if (xil->command() == xil_command_t::new_)
+            {
+                ref_t ref = ((const new_xil_t *)xil)->type_ref();
+
+                if (((const new_xil_t *)xil)->new_type() == xil_new_type_t::array)
+                {
+                    if ((mt_type_extra_t)ref.extra != mt_type_extra_t::array)
+                        return false;
+
+                    int rank = assembly->get_array_dimension(ref);
+                    if (rank < 0)
+                        return false;
+
+                    pops = rank;
+                    pushes = 1;
+                    return true;
+                }
+
+                // The new of a class (what the new of a struct, or of a generic param, does is another matter).
+                if (((const new_xil_t *)xil)->new_type() != xil_new_type_t::default_ || __ret_kind(env, analyzer, ref) != __ret_kind_t::value)
+                    return false;
+
+                pops = 0;
+                pushes = 1;
+                return true;
+            }
+
+            if (xil->command() != xil_command_t::call)
+                return false;
+
+            const call_xil_t * call = (const call_xil_t *)xil;
+            bool has_this;
+
+            switch (call->call_type())
+            {
+                case xil_call_type_t::static_:      has_this = false; break;
+                case xil_call_type_t::instance:
+                case xil_call_type_t::virtual_:     has_this = true; break;
+                default:                            return false;
+            }
+
+            rt_assembly_t::method_shape_t shape = assembly->get_method_shape(call->method_ref());
+            if (!shape.ok)
+                return false;
+
+            __ret_kind_t kind = __ret_kind(env, analyzer, shape.ret_type);
+            if (kind == __ret_kind_t::unknown || (kind == __ret_kind_t::custom_struct && shape.generic_instance))
+                return false;
+
+            pops = shape.param_count + (has_this? 1 : 0) + (kind == __ret_kind_t::custom_struct? 1 : 0);
+            pushes = kind == __ret_kind_t::value? 1 : 0;
+
+            // The types of the arguments, from the top (the params of a generic method are those of its arguments: they are not asked).
+            if (!shape.generic_instance && (int)shape.param_types.size() == shape.param_count)
+            {
+                for (int k = shape.param_count - 1; k >= 0; k--)
+                {
+                    if (shape.param_ptypes[k] == param_type_t::params || shape.param_ptypes[k] == param_type_t::extends)
+                    {
+                        expect.clear();
+                        break;
+                    }
+
+                    expect.push_back(is_addr_param(shape.param_ptypes[k])? (uint8_t)xil_type_t::arch_uint
+                                                                         : __value_type_byte(env, analyzer, shape.param_types[k]));
+                }
+            }
+
+            if (kind == __ret_kind_t::value && !shape.generic_instance)
+                result = __value_type_byte(env, analyzer, shape.ret_type);
+
+            return true;
+        };
+    }
+
+    uint8_t verify_generic_return_type(analyzer_env_t & env, assembly_analyzer_t & analyzer, rt_method_base_t * method)
+    {
+        if (method == nullptr || method->this_type() != rt_member_type_t::general)
+            return __any;
+
+        ref_t ref = (*(rt_method_t *)method)->type;
+
+        switch (__ret_kind(env, analyzer, ref))
+        {
+            case __ret_kind_t::nothing:
+            case __ret_kind_t::custom_struct:
+                return __nothing;
+
+            case __ret_kind_t::value:
+                switch ((mt_type_extra_t)ref.extra)
+                {
+                    case mt_type_extra_t::general:
+                    case mt_type_extra_t::type_ref:
+                        return __xil_of(env, analyzer.get_type(ref));
+
+                    case mt_type_extra_t::generic: {        // Ptr<T> is a pointer, List<T> an object: what the template is.
+                        ref_t template_;
+                        if (!analyzer.current->get_generic_type_template(ref, &template_))
+                            return __any;
+
+                        return __xil_of(env, analyzer.get_type(template_));
+                    }
+
+                    default:        // An array.
+                        return (uint8_t)xil_type_t::object;
+                }
+
+            default:
+                return __any;
+        }
     }
 
     verify_call_effect_t make_call_effect(analyzer_env_t & env, assembly_analyzer_t & analyzer)

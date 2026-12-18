@@ -142,8 +142,8 @@ namespace X_ROOT_NS::modules::exec {
                     && !((rt_general_type_t *)__host_type)->is_generic_template() && ((rt_method_t *)__raw_method)->generic_param_count() == 0;
 
                 std::string error = verify_method_body(body.bytes, body.length, __env.memory, nullptr,
-                                                       plain? make_call_effect(__env, *__analyzer) : verify_call_effect_t(),
-                                                       plain? verify_return_type(__env, __raw_method) : (uint8_t)0xFF,
+                                                       plain? make_call_effect(__env, *__analyzer) : make_generic_call_effect(__env, *__analyzer),
+                                                       plain? verify_return_type(__env, __raw_method) : verify_generic_return_type(__env, *__analyzer, __raw_method),
                                                        plain? make_ref_check(*__analyzer) : verify_ref_check_t());
                 if (!error.empty())
                     throw _ED(__e_t::verify_failed, __raw_method->get_name(), string_convert<char, char_t>(error));

@@ -30,6 +30,12 @@ namespace X_ROOT_NS::modules::exec {
     // `expect` are the xil types that the values taken must have, from the top (0xFF: not known), `result` the type of the value that is put.
     typedef std::function<bool (const core::xil_base_t *, int & pops, int & pushes, std::vector<uint8_t> & expect, uint8_t & result)> verify_call_effect_t;
 
+    // The same for the body of a generic method, or of a method of a generic type (the types are not resolved: the counts are read from the metadata).
+    X_EXEC_API verify_call_effect_t make_generic_call_effect(analyzer_env_t & env, assembly_analyzer_t & analyzer);
+
+    // The same for a generic method, or a method of a generic type (read from the metadata: not known for a generic param).
+    X_EXEC_API uint8_t verify_generic_return_type(analyzer_env_t & env, assembly_analyzer_t & analyzer, rt_method_base_t * method);
+
     // Looks at the refs that a xil holds (a method, a type, a field): an empty string when they are rows of their tables, else what is wrong.
     typedef std::function<std::string (const core::xil_base_t *)> verify_ref_check_t;
 

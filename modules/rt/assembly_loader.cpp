@@ -340,6 +340,10 @@ namespace X_ROOT_NS::modules::rt {
             auto check_res = [&](res_t res, const char * table, size_t row, const char * field) {
                 if (res.pos != 0 && res.pos >= heap_size)
                     fail(std::string("the ") + field + " of " + table + " " + std::to_string(row) + " is out of the heap");
+
+                // A string ends with a 0 (it is read up to it).
+                if (res.pos != 0 && std::memchr(this->__heap.at(res.pos), 0, heap_size - res.pos) == nullptr)
+                    fail(std::string("the ") + field + " of " + table + " " + std::to_string(row) + " is a string that does not end");
             };
 
             // A block of the heap: its length (a varint) and its bytes.
@@ -579,6 +583,48 @@ namespace X_ROOT_NS::modules::rt {
                 check_type(mt.value_type, "attribute_argument", k, "value_type");
             }
 
+            // The string constants are strings of the heap.
+            for (size_t k = 0, n = __RowsOf(constant); k < n; k++)
+            {
+                auto & mt = __mt_manager<__tidx_t::constant>()[k];
+                if (mt.constant_type == constant_type_t::string_)
+                    check_res(*(res_t *)mt.data2, "constant", k, "string");
+            }
+
+            // The conditions on the generic params and the constants that are generic arguments.
+            for (size_t k = 0, n = __RowsOf(type); k < n; k++)
+            {
+                auto & mt = __mt_manager<__tidx_t::type>()[k];
+                check_range(mt.value_constraint, __RowsOf(generic_constraint_node), "type", k, "value_constraint");
+                check_range(mt.constraints, __RowsOf(generic_constraint), "type", k, "constraints");
+                check_res(mt.value_constraint_text, "type", k, "value_constraint_text");
+            }
+
+            for (size_t k = 0, n = __RowsOf(method); k < n; k++)
+            {
+                auto & mt = __mt_manager<__tidx_t::method>()[k];
+                check_range(mt.value_constraint, __RowsOf(generic_constraint_node), "method", k, "value_constraint");
+                check_range(mt.constraints, __RowsOf(generic_constraint), "method", k, "constraints");
+                check_range(mt.implements_types, __RowsOf(super_type), "method", k, "implements_types");
+                check_type(mt.owner, "method", k, "owner");
+                check_res(mt.implements_names, "method", k, "implements_names");
+            }
+
+            for (size_t k = 0, n = __RowsOf(const_value_type); k < n; k++)
+            {
+                auto & mt = __mt_manager<__tidx_t::const_value_type>()[k];
+                check_type(mt.enum_type, "const_value_type", k, "enum_type");
+                check_range(mt.expr_nodes, __RowsOf(generic_constraint_node), "const_value_type", k, "expr_nodes");
+                check_range(mt.expr_params, __RowsOf(generic_argument), "const_value_type", k, "expr_params");
+            }
+
+            for (size_t k = 0, n = __RowsOf(generic_constraint_node); k < n; k++)
+            {
+                auto & mt = __mt_manager<__tidx_t::generic_constraint_node>()[k];
+                if (mt.left < -1 || mt.right < -1 || (size_t)(mt.left + 1) > n || (size_t)(mt.right + 1) > n)
+                    fail("the operands of generic_constraint_node " + std::to_string(k) + " are not nodes");
+            }
+
             // The attributes of the types, the methods, the fields and the params.
             for (size_t k = 0, n = __RowsOf(type); k < n; k++)
                 check_range(__mt_manager<__tidx_t::type>()[k].attributes, __RowsOf(attribute), "type", k, "attributes");
@@ -789,6 +835,92 @@ namespace X_ROOT_NS::modules::rt {
                 if (host != nullptr && !host->is_generic_template())
                     f(ref);
             }
+        }
+
+        virtual method_shape_t get_method_shape(ref_t ref) override
+        {
+            method_shape_t shape;
+
+            switch ((mt_member_extra_t)ref.extra)
+            {
+                case mt_member_extra_t::internal: {
+                    auto & methods = __mt_manager<__tidx_t::method>();
+                    if (ref.index >= methods.count())
+                        return shape;
+
+                    auto & mt = methods[ref.index];
+                    shape.ok = true;
+                    ref_range_t range = __mt_manager<__tidx_t::param>().resolve(mt.params);
+                    shape.param_count = (int)range.count;
+                    if (range.count > 0 && (size_t)range.index + range.count <= __mt_manager<__tidx_t::param>().count())
+                    {
+                        for (size_t k = range.index, end = k + range.count; k < end; k++)
+                        {
+                            shape.param_types.push_back(__mt_manager<__tidx_t::param>()[k].type);
+                            shape.param_ptypes.push_back(__mt_manager<__tidx_t::param>()[k].param_type);
+                        }
+                    }
+
+                    shape.ret_type = mt.type;
+                    shape.static_known = true;
+                    shape.is_static = ((decorate_value_t)mt.decorate).is_static;
+                }   break;
+
+                case mt_member_extra_t::import: {
+                    auto & methods = __mt_manager<__tidx_t::method_ref>();
+                    if (ref.index >= methods.count())
+                        return shape;
+
+                    auto & mt = methods[ref.index];
+                    shape.ok = true;
+                    ref_range_t range = __mt_manager<__tidx_t::method_ref_param>().resolve(mt.params);
+                    shape.param_count = (int)range.count;
+                    if (range.count > 0 && (size_t)range.index + range.count <= __mt_manager<__tidx_t::method_ref_param>().count())
+                    {
+                        for (size_t k = range.index, end = k + range.count; k < end; k++)
+                        {
+                            shape.param_types.push_back(__mt_manager<__tidx_t::method_ref_param>()[k].type);
+                            shape.param_ptypes.push_back(__mt_manager<__tidx_t::method_ref_param>()[k].ptype);
+                        }
+                    }
+
+                    shape.ret_type = mt.type;
+                }   break;
+
+                case mt_member_extra_t::generic: {
+                    auto & methods = __mt_manager<__tidx_t::generic_method>();
+                    if (ref.index >= methods.count())
+                        return shape;
+
+                    ref_t template_ = methods[ref.index].template_;
+                    if ((mt_member_extra_t)template_.extra == mt_member_extra_t::generic)
+                        return shape;
+
+                    shape = get_method_shape(template_);
+                    shape.generic_instance = true;
+                }   break;
+
+                default:
+                    break;
+            }
+
+            return shape;
+        }
+
+        virtual int get_array_dimension(ref_t ref) override
+        {
+            auto & types = __mt_manager<__tidx_t::array_type>();
+            return ref.index < types.count()? (int)types[ref.index].dimension : -1;
+        }
+
+        virtual bool get_generic_type_template(ref_t ref, ref_t * out_template) override
+        {
+            auto & types = __mt_manager<__tidx_t::generic_type>();
+            if (ref.index >= types.count())
+                return false;
+
+            *out_template = types[ref.index].template_;
+            return true;
         }
 
         // The rows of a metadata table.

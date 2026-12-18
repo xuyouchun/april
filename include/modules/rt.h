@@ -2229,6 +2229,27 @@ namespace X_ROOT_NS::modules::rt {
         // The rows of a metadata table (the verifier asks it of the refs of the xils). -1: not a table that it knows.
         virtual size_t get_table_rows(mt_table_index_t table) = 0;
 
+        // What a method ref says of the method without the arguments of the generics (the verifier uses it where the types are not resolved).
+        struct method_shape_t
+        {
+            bool    ok                  = false;        // The ref is a method of a kind that is known.
+            int     param_count         = 0;
+            std::vector<ref_t>          param_types;        // The type refs of the params.
+            std::vector<param_type_t>   param_ptypes;       // ref, out, params.
+            ref_t   ret_type;                           // The type ref of the return type (empty: nothing).
+            bool    generic_instance    = false;        // The method is an instance of a generic method, or of a method of a generic type.
+            bool    static_known        = false;        // `is_static` is known (a method of this assembly has a decorate, a ref has not).
+            bool    is_static           = false;
+        };
+
+        virtual method_shape_t get_method_shape(ref_t method_ref) = 0;
+
+        // The dimension of the array type of a ref (-1: it is not a row of the array types).
+        virtual int get_array_dimension(ref_t array_type_ref) = 0;
+
+        // The template of the generic type of a ref (false: it is not a row of the generic types).
+        virtual bool get_generic_type_template(ref_t generic_type_ref, ref_t * out_template) = 0;
+
         // The resources: bytes that are embedded in the assembly. The count, and the name and the bytes of the
         // one at the index.
         virtual int get_resource_count() = 0;

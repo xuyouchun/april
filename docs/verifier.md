@@ -34,14 +34,14 @@ A body that is not valid stops the run with `the method 'X' is not valid: xil N:
 The depth is followed through the xils whose effect is known: push of a constant, a variable, an address, a field or an item of an array; pop to a
 variable, a field, an address or an item; the arithmetic, the compare, the logic and the bit commands; the jumps; `ret` and `throw`; `box`, the casts; `stack_alloc`;
 `new` of a class and `new array` (a length for each dimension); and the calls (static, instance, virtual and internal calls, with `params`: the arguments and the object are taken, a value is put unless the method returns void; a struct that is returned is written at an address that is one more argument, and nothing is put). The effect of a call, of an array item and of a `new` is read from the
-types (`make_call_effect`, it is given by the parser, with the analyzer of the method); a generic caller has none of these, because its types are those of an instance. A callee that is a generic method, or a method of a generic type, has the count of the params of its template, and its return type with the arguments of the call (its params are not typed).
+types (`make_call_effect`, it is given by the parser, with the analyzer of the method); a generic caller (the body of a generic method, or of a method of a generic type) has its own reading (`make_generic_call_effect`): its types are those of an instance, so they are not resolved; the counts come from the metadata of the method that is called (`rt_assembly_t::get_method_shape`: the params, the return type ref, the generic instance), and the return type ref is told by what it is (void, a class or a primitive value, a struct; a generic param is not known). A callee that is a generic method, or a method of a generic type, has the count of the params of its template, and its return type with the arguments of the call (its params are not typed).
 
 A struct that is made on the stack is two slots: `stack_alloc` puts the region of the struct, and the address of the region above it. The copy of an object
 (default and reverse) takes the two addresses and puts nothing, and the constructor of a struct takes its `this` (the address): so the region stays on the stack when it was
 made by `stack_alloc`, and when the destination was the address of a variable nothing stays. (This was found after the first attempts, that counted `stack_alloc` as one
 slot, had to be taken back: they made false reports on System.apl.)
 
-What is *not* known on purpose: the `new` of a struct, the generic copy (and the other kinds of copy: store, ret, call_ret, receiver, box), the calls of a generic caller, `extends` calls, the constrained calls and the commands, the
+What is *not* known on purpose: the `new` of a struct, the generic copy (and the other kinds of copy: store, ret, call_ret, receiver, box), the calls of a generic caller that return a generic param or a struct of a generic method, `extends` calls, the constrained calls and the commands, the
 generic call that returns a struct. They make the depth *unknown*, and the check goes on without it until the flow meets a path that knows it. So the check never refuses a body because of a xil that it
 does not model; each effect that was added had to give no report on System.apl, System.ScientificComputing.apl and the test programs.
 
@@ -66,12 +66,12 @@ has no value, and a `switch` on a local that the cases set. So the analysis keep
 ## What is not checked yet
 
 - the types of the values of fields and arrays, and of the arguments of a struct (the primitive values, the arguments of a call and the value that `ret` returns are checked: see "Types of the stack");
-- the effect of the calls of a generic caller, of an `extends` call, the `new` of a struct, the other kinds of copy;
-- the constants of the metadata (their bytes are read by the type of the constant), the nodes of the generic constraints, the layout of the fields;
+- the effect of a call of a generic caller that returns a generic param, of an `extends` call, the `new` of a struct, the other kinds of copy;
+- the layout of the fields, the bytes of the number constants, the meaning of the nodes of the generic constraints (only their ranges and operands are checked);
 
 ## To do
 
-1. the `new` of a struct, the generic copy and the calls of a generic caller; then the types of the params of a generic callee;
+1. the `new` of a struct, the generic copy and the returns of a generic param; then the types of the params of a generic callee, the return type of a generic method;
 2. the default `APRIL_VERIFY=full` for an assembly that april did not make, after the corpus runs with no false report;
 3. a stamp in the cache (the hash of the file and the version of the verifier) was thought of and not made: the verifier of a program is lazy (a method is verified when it is first parsed), and the cost of all the 10035 methods of System.apl is about 100 ms, less than the stamp would cost (the hash of the file) and it would be a place to bypass the check.
 
@@ -103,7 +103,8 @@ loader builds the runtime types from the tables. It checks:
   and the assembly of a type ref is an assembly ref;
 - the types of the assembly have no cycle of base types.
 
-The reader of the tables refuses a table of more than 2^20 rows (the index of a ref has 20 bits; the rows were on the stack).
+The strings are checked to end inside the heap (they are read up to a 0), the string constants too, the ranges of the conditions and constraints of the generic params, the
+types of the constants that are generic arguments, the operands of the nodes of a condition. The reader of the tables refuses a table of more than 2^20 rows (the index of a ref has 20 bits; the rows were on the stack).
 
 The verifier asks of a xil that its refs are rows of their tables (`make_ref_check`: the method of a call, the type of a new or a cast, the
 field of a field access, the type of an array item or a box), that a constant has a type, that a method has xils and a body, and that no
@@ -124,7 +125,12 @@ A generic body is verified once: the verifier keeps the bodies that it has seen 
 the body of the template.
 
 `begin init array` and `end init array` leave the stack as it is (the array stays), `init array element` takes the value; `unbox` replaces the object by
-its value. About 86% of the xils of System.apl have a known depth.
+its value. About 94% of the xils of System.apl have a known depth.
 
 `test_the_test_programs_are_valid` verifies each 5th program of the tests (all with `APRIL_VERIFY_ALL=1`): the libraries were not enough, a wrong effect of a
 generic call that returns a struct was found by a test program only.
+
+A copy of a generic param has a known effect for the kinds that take and put the same count for each argument (box, unbox, receiver, zero, default, reverse);
+`ret`, `store` and `call_ret` are a value for a reference or a number and an address for a struct, so the depth is not the same for each argument: they, and the calls
+that return a generic param, are not known on purpose. A generic method has the type that it returns checked as well (from the metadata: not for a generic param),
+and the arguments of the calls in its body are checked against the params of the method that is called (not for an instance of a generic method).

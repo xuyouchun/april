@@ -578,8 +578,8 @@ namespace X_ROOT_NS::modules::april {
                         assembly_analyzer_t analyzer = to_analyzer(__env, type);
                         bool generic = type->is_generic_template() || method->generic_param_count() > 0;
                         std::string error = exec::verify_method_body(body.bytes, body.length, memory, &stats,
-                                                    generic? exec::verify_call_effect_t() : exec::make_call_effect(__env, analyzer),
-                                                    generic? (uint8_t)0xFF : exec::verify_return_type(__env, method),
+                                                    generic? exec::make_generic_call_effect(__env, analyzer) : exec::make_call_effect(__env, analyzer),
+                                                    generic? exec::verify_generic_return_type(__env, analyzer, method) : exec::verify_return_type(__env, method),
                                                     generic? exec::verify_ref_check_t() : exec::make_ref_check(analyzer));
                         xils += stats.xils;
                         known += stats.known_depth;
