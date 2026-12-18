@@ -1,7 +1,7 @@
 // GetAttributes of the members and of the types: the attributes are made with the constructor and
 // the arguments that were written (strings, numbers, a bool, an enum), in the order that they were
 // written; GetAttributes(type) keeps the ones of a type (or of a type that is derived from it);
-// Method.NewInstance makes an object with a constructor.
+// Activator.NewInstance makes an object with a constructor.
 
 /* EXPECT
 
@@ -168,7 +168,7 @@ class Program
         Object?[] args = new Object?[2];
         args[0] = 7;
         args[1] = "seven";
-        Seven made = (Seven)seven.GetMethods()[0].NewInstance(args);
+        Seven made = (Seven)Activator.NewInstance(seven.GetMethods()[0], args);
         Console.WriteLine("instance " + made.Number + " " + made.Name);
 
         // A type is an object of reflection too.

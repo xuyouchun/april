@@ -86,7 +86,7 @@ writing of the objects by `Type`, `Property`, `Field`, `Method`: the members of 
 surrogate are kept as they are in the assemblies (WTF-8), so `"\uD800"` is a valid literal.
 
 The serializer uses what the reflection of the runtime has: arrays (`Array.CreateInstance(type, n)`, `GetValue`, `SetValue`,
-`Type.IsArray`, `GetElementType`), the attributes (`typeof(C)` as an argument), `Method.NewInstance`. On the native back end the classes that
+`Type.IsArray`, `GetElementType`), the attributes (`typeof(C)` as an argument), `Activator.NewInstance`. On the native back end the classes that
 an attribute names with `typeof` are generated with their constructors, so that `NewInstance` can make the converter.
 
 ### Derived types

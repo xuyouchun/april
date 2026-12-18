@@ -40,7 +40,7 @@ class Program
 
             if (method.IsConstructor && method.GetParameters().Length == 0)
             {
-                Object made = method.NewInstance(new Object?[0]);
+                Object made = Activator.NewInstance(method, new Object?[0]);
                 Console.WriteLine("ctor " + (made != null));
 
                 Object?[] none = new Object?[0];

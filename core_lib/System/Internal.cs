@@ -497,6 +497,18 @@ internal static class Internal
     [Internal]
     public static extern Int32 Reflection_CheckInvoke(Method method, Object? target, Object? args);
 
+    // The members of a kind (0 fields, 1 methods, 2 properties, 3 events) that have a name: their count, and the one at a
+    // position (null if there is none). The runtime keeps an index for the types that have many members.
+    [Internal]
+    public static extern Int32 Reflection_FindMemberCount(Type type, Int32 kind, String name);
+
+    [Internal]
+    public static extern ReflectionInfo? Reflection_FindMember(Type type, Int32 kind, String name, Int32 position);
+
+    // The constructor without parameters of a type (known by its trait), null if there is none.
+    [Internal]
+    public static extern ReflectionInfo? Reflection_FindDefaultConstructor(Type type);
+
     // What Method.Invoke checks before the call: 0 ok, 1 cannot be invoked, 2 argument count, 3 ref/out/params parameter.
     [Internal]
     public static extern Int32 Reflection_CheckMethod(Method method, Int32 count);

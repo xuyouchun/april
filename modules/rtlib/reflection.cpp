@@ -1,4 +1,5 @@
 #include <rtlib.h>
+#include <reflect_index.h>
 #include <mm.h>
 
 namespace X_ROOT_NS::modules::rtlib {
@@ -869,6 +870,46 @@ namespace X_ROOT_NS::modules::rtlib {
         }
 
         ctx.return_<int32_t>(0);
+    }
+
+    // Reflection_FindMemberCount(type, kind, name), Reflection_FindMember(type, kind, name, position): the members of a
+    // kind that have a name (the overloads of a method), by the index of the type (reflect_index.h).
+    struct __find_args_t : __type_kind_args_t
+    {
+        rstring_t               name;
+    };
+
+    struct __find_at_args_t : __find_args_t
+    {
+        rint32_t                position;
+    };
+
+    void reflection_find_member_count(rtlib_context_t & ctx)
+    {
+        __find_args_t * args = ctx.args<__find_args_t>();
+        rt_reflection_t & reflection = __reflection_of(ctx);
+
+        _A(args->kind >= 0 && args->kind < 4);
+        ctx.return_<int32_t>(reflection.index_cache().count_of(reflection.get_type(args->type), args->kind, *args->name));
+    }
+
+    void reflection_find_member(rtlib_context_t & ctx)
+    {
+        __find_at_args_t * args = ctx.args<__find_at_args_t>();
+        rt_reflection_t & reflection = __reflection_of(ctx);
+
+        _A(args->kind >= 0 && args->kind < 4);
+        ctx.return_<void *>(reflection.index_cache().member_at(reflection.get_type(args->type), args->kind,
+                                                               *args->name, *args->position));
+    }
+
+    // Reflection_FindDefaultConstructor(type): the constructor without parameters, null if there is none.
+    void reflection_find_default_constructor(rtlib_context_t & ctx)
+    {
+        rt_reflection_t & reflection = __reflection_of(ctx);
+        rt_type_t * type = ctx.args<__type_args_t>()->type;
+
+        ctx.return_<void *>(reflection.index_cache().default_constructor(reflection.get_type(type)));
     }
 
     // Reflection_IsMember: whether the object of reflection is the table of a member (and not a

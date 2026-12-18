@@ -3060,13 +3060,19 @@ namespace X_ROOT_NS::modules::rt {
         ref_t           refs     = ref_t::null;
     };
 
+    class reflect_index_cache_t;
+
     // Builds the tables of reflection of the types, when they are asked for.
     class rt_reflection_t
     {
     public:
 
         // Constructor.
-        rt_reflection_t(analyzer_env_t & env) : __env(env) { }
+        rt_reflection_t(analyzer_env_t & env);
+        ~rt_reflection_t();
+
+        // The indexes that make the search of the members by name fast (reflect_index.h).
+        reflect_index_cache_t & index_cache() { return *__index_cache; }
 
         // Returns the reflection of a type; the members are built the first time. Types that
         // have no members (arrays, tuples) have empty lists.
@@ -3087,6 +3093,7 @@ namespace X_ROOT_NS::modules::rt {
         rt_reflect_member_t * get_assembly_object(rt_assembly_t * assembly) { return __assembly_of(assembly); }
 
     private:
+        std::unique_ptr<reflect_index_cache_t>  __index_cache;
         std::set<void *>    __member_set;
         std::map<void *, rt_reflect_attributes_t>   __attributes;
         void __set_attributes(void * key, rt_assembly_t * assembly, ref_t refs);

@@ -1,4 +1,5 @@
 #include <rt.h>
+#include <reflect_index.h>
 #include "utils.h"
 
 namespace X_ROOT_NS::modules::rt {
@@ -29,6 +30,13 @@ namespace X_ROOT_NS::modules::rt {
 
     // Makes a member.
     // The class of the reflection that a table is an object of: Reflection.Method ...
+    rt_reflection_t::rt_reflection_t(analyzer_env_t & env)
+        : __env(env), __index_cache(std::make_unique<reflect_index_cache_t>())
+    {
+    }
+
+    rt_reflection_t::~rt_reflection_t() = default;
+
     rt_type_t * rt_reflection_t::__class_of(const char_t * class_name)
     {
         auto it = __classes.find(class_name);

@@ -2,6 +2,7 @@
 #include <rtlib.h>
 #include "native_abi.h"
 #include "native_gc.h"
+#include <reflect_index.h>
 
 #include <cmath>
 #include <cstdio>
@@ -750,6 +751,42 @@ extern "C" {
         {
             memcpy(address, value, (size_t)member->size);
         }
+    }
+
+    namespace
+    {
+        // The indexes of the tables of the program (reflect_index.h); the functions lock it by themselves.
+        X_ROOT_NS::modules::rt::reflect_index_cache_t & __index_cache()
+        {
+            static X_ROOT_NS::modules::rt::reflect_index_cache_t cache;
+            return cache;
+        }
+    }
+
+    int32_t april_native_reflect_find_count(const void * table, int32_t kind, const void * name)
+    {
+        if (table == nullptr || name == nullptr || kind < 0 || kind > 3)
+            return 0;
+
+        return __index_cache().count_of((X_ROOT_NS::modules::rt::rt_reflect_type_t *)table, kind,
+                                        X_ROOT_NS::modules::rt::rt_string_chars_of(name));
+    }
+
+    void * april_native_reflect_find(const void * table, int32_t kind, const void * name, int32_t position)
+    {
+        if (table == nullptr || name == nullptr || kind < 0 || kind > 3)
+            return nullptr;
+
+        return __index_cache().member_at((X_ROOT_NS::modules::rt::rt_reflect_type_t *)table, kind,
+                                         X_ROOT_NS::modules::rt::rt_string_chars_of(name), position);
+    }
+
+    void * april_native_reflect_find_default_constructor(const void * table)
+    {
+        if (table == nullptr)
+            return nullptr;
+
+        return __index_cache().default_constructor((X_ROOT_NS::modules::rt::rt_reflect_type_t *)table);
     }
 
     int32_t april_native_reflect_check_method(const april_native_member_t * member, int32_t count)

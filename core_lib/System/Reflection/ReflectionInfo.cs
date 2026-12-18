@@ -68,7 +68,7 @@ public abstract class ReflectionInfo : IStringable
                                 : Internal.Reflection_GetTypeAttributeArgument(this, k, i);
             }
 
-            Attribute attribute = (Attribute)constructor.NewInstance(args);
+            Attribute attribute = (Attribute)Activator.NewInstance(constructor, args);
 
             // The named arguments assign the fields and the properties.
             Int32 named = member? Internal.Reflection_GetAttributeNamedCount(this, k)

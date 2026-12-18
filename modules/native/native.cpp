@@ -491,6 +491,9 @@ namespace X_ROOT_NS::modules::native {
             bool                                       __uses_field_access = false;
             bool                                       __uses_new_array = false;       // Reflection_NewArray: any array type may be made.
             bool                                       __uses_enum_number = false;
+
+            // The search of the members by name: the runtime functions that use the indexes.
+            bool                                       __uses_find_member = false;
             bool                                       __uses_thread_static = false;
             bool                                       __uses_poll = false;        // The jumps that go back are safepoints.
             bool                                       __uses_thread_start = false;
@@ -1214,6 +1217,27 @@ namespace X_ROOT_NS::modules::native {
                 __uses_invoke = true;
                 return f.call("i32", APRIL_NATIVE_SYM_REFLECT_CHECK_INVOKE,
                               { args.at(0), args.at(1), args.at(2) });
+            }
+
+            if (name == "Reflection_FindMemberCount" || name == "Reflection_FindMember"
+                    || name == "Reflection_FindDefaultConstructor")
+            {
+                __uses_reflection = true;
+                __uses_find_member = true;
+
+                // The table of the type: after the table of the descriptor (+48 + 8 * the count of the virtual functions).
+                llb::value_t count = f.load("i64", llb::value_t { llb::types::ptr, "@april.vcount" });
+                llb::value_t offset = f.binop("add", f.binop("mul", count, llb::const_int("i64", 8)),
+                                                     llb::const_int("i64", 48));
+                llb::value_t table = f.load("ptr", f.gep(llb::types::i8, args.at(0), offset));
+
+                if (name == "Reflection_FindDefaultConstructor")
+                    return f.call("ptr", APRIL_NATIVE_SYM_REFLECT_FIND_CTOR, { table });
+
+                if (name == "Reflection_FindMemberCount")
+                    return f.call("i32", APRIL_NATIVE_SYM_REFLECT_FIND_COUNT, { table, args.at(1), args.at(2) });
+
+                return f.call("ptr", APRIL_NATIVE_SYM_REFLECT_FIND, { table, args.at(1), args.at(2), args.at(3) });
             }
 
             if (name == "Reflection_CheckMethod")
@@ -6461,6 +6485,13 @@ namespace X_ROOT_NS::modules::native {
                 __module.declare(APRIL_NATIVE_SYM_REFLECT_CHECK, "i32", { "ptr", "ptr", "ptr", "i32" });
                 __module.declare(APRIL_NATIVE_SYM_REFLECT_GET,   "ptr", { "ptr", "ptr" });
                 __module.declare(APRIL_NATIVE_SYM_REFLECT_SET,   "void", { "ptr", "ptr", "ptr" });
+            }
+
+            if (__uses_find_member)
+            {
+                __module.declare(APRIL_NATIVE_SYM_REFLECT_FIND_COUNT, "i32", { "ptr", "i32", "ptr" });
+                __module.declare(APRIL_NATIVE_SYM_REFLECT_FIND, "ptr", { "ptr", "i32", "ptr", "i32" });
+                __module.declare(APRIL_NATIVE_SYM_REFLECT_FIND_CTOR, "ptr", { "ptr" });
             }
 
             if (__uses_enum_number)

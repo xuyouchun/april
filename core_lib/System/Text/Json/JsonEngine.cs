@@ -77,7 +77,7 @@ internal static class JsonEngine
         Method? ctor = converterType.GetDefaultConstructor();
 
         if (ctor != null)
-            return (JsonConverter)ctor.NewInstance(new Object?[0]);
+            return (JsonConverter)Activator.NewInstance(ctor, new Object?[0]);
 
         throw new InvalidOperationException("The converter " + converterType.FullName + " has no constructor without parameters.");
     }
@@ -1026,7 +1026,7 @@ internal static class JsonEngine
         for (Int32 k = 0; k < methods.Length; k++)
         {
             if (methods[k].IsConstructor && methods[k].IsPublic && methods[k].GetParameters().Length == 0)
-                return type.IsClass ? methods[k].NewInstance(new Object?[0]) : Internal.Reflection_NewObject(type);
+                return type.IsClass ? Activator.NewInstance(methods[k], new Object?[0]) : Internal.Reflection_NewObject(type);
         }
 
         if (type.IsStruct)

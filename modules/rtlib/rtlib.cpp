@@ -170,6 +170,9 @@ namespace X_ROOT_NS::modules::rtlib {
             __append_libfunc(_T("Reflection_GetFieldValue"), reflection_get_field_value);
             __append_libfunc(_T("Reflection_CheckInvoke"), reflection_check_invoke);
             __append_libfunc(_T("Reflection_CheckMethod"), reflection_check_method);
+            __append_libfunc(_T("Reflection_FindMemberCount"), reflection_find_member_count);
+            __append_libfunc(_T("Reflection_FindMember"), reflection_find_member);
+            __append_libfunc(_T("Reflection_FindDefaultConstructor"), reflection_find_default_constructor);
             __append_libfunc(_T("Reflection_IsMember"), reflection_is_member);
             __append_libfunc(_T("Reflection_GetAttributeNamedCount"), reflection_attribute_named_count);
             __append_libfunc(_T("Reflection_GetTypeAttributeNamedCount"), reflection_type_attribute_named_count);

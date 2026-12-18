@@ -123,25 +123,6 @@ public sealed class Method : Member
     }
 
     /// <summary>
-    /// Makes an object of the class that has the constructor, and runs the constructor.
-    /// </summary>
-    /// <param name="args">The arguments of the constructor, as <see cref="Invoke"/> says.</param>
-    /// <returns>The new object.</returns>
-    /// <exception cref="InvalidOperationException">The method is not a constructor of a class.</exception>
-    /// <exception cref="ArgumentException">The count of the arguments is not that of the parameters.</exception>
-    /// <exception cref="InvalidCastException">An argument is not of the type of its parameter.</exception>
-    public Object NewInstance(Array<Object?> args)
-    {
-        if (!this.IsConstructor || !this.DeclaringType.IsClass)
-            throw new InvalidOperationException("The method is not the constructor of a class.");
-
-        Object obj = Internal.Reflection_NewObject(this.DeclaringType);
-        this.Invoke(obj, args);
-
-        return obj;
-    }
-
-    /// <summary>
     /// Gets the generic parameters of the method, in the order that they are declared in.
     /// </summary>
     /// <returns>The generic parameters; an empty array if the method is not generic.</returns>

@@ -33,6 +33,9 @@
 #define APRIL_NATIVE_SYM_ENUM_PARSE     "april_native_enum_parse"
 #define APRIL_NATIVE_SYM_REFLECT_CHECK_INVOKE "april_native_reflect_check_invoke"
 #define APRIL_NATIVE_SYM_REFLECT_CHECK_METHOD "april_native_reflect_check_method"
+#define APRIL_NATIVE_SYM_REFLECT_FIND_COUNT "april_native_reflect_find_count"
+#define APRIL_NATIVE_SYM_REFLECT_FIND "april_native_reflect_find"
+#define APRIL_NATIVE_SYM_REFLECT_FIND_CTOR "april_native_reflect_find_default_constructor"
 #define APRIL_NATIVE_SYM_REFLECT_INVOKE "april_native_reflect_invoke"
 #define APRIL_NATIVE_SYM_ATTR_COUNT     "april_native_reflect_attribute_count"
 #define APRIL_NATIVE_SYM_ATTR_CTOR      "april_native_reflect_attribute_constructor"
@@ -319,6 +322,13 @@ extern "C" {
     // constructor, a generic method), 2 the count of the arguments is not that of the parameters,
     // 3 a parameter is ref, out or params.
     int32_t april_native_reflect_check_method(const april_native_member_t * member, int32_t count);
+
+    // The members of a kind (0 field, 1 method, 2 property, 3 event) of the table of a type that have the
+    // name (a string): their count, the one at a position, and the constructor without parameters (null
+    // if there is none). The tables of the types that have many members get an index (reflect_index.h).
+    int32_t april_native_reflect_find_count(const void * table, int32_t kind, const void * name);
+    void * april_native_reflect_find(const void * table, int32_t kind, const void * name, int32_t position);
+    void * april_native_reflect_find_default_constructor(const void * table);
 
     // Calls the method (it was checked), returns its result: a reference is the object, a number,
     // an enum, a bool, a char and a string are boxed, null for a method of void.

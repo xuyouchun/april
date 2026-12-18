@@ -284,7 +284,7 @@ public static partial class DynamicBinder
             try
             {
                 if (name == null)
-                    return method.NewInstance(__Convert(args, method.GetParameters()));
+                    return Activator.NewInstance(method, __Convert(args, method.GetParameters()));
 
                 return method.Invoke(target, __Convert(args, method.GetParameters()));
             }

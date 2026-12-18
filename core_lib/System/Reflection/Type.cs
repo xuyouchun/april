@@ -120,36 +120,18 @@ public sealed class Type : ReflectionInfo
     /// <returns>The field, or null if there is none.</returns>
     public Field? GetField(String name)
     {
-        Int32 count = Internal.Reflection_GetMemberCount(this, 0);
-
-        for (Int32 k = 0; k < count; k++)
-        {
-            Field field = Internal.Reflection_GetField(this, k);
-            if (field.Name == name)
-                return field;
-        }
-
-        return null;
+        return (Field?)Internal.Reflection_FindMember(this, 0, name, 0);
     }
 
     /// <summary>
     /// Gets the constructor without parameters that the type declares. The constructors are known
-    /// by the trait of the method, not by its name.
+    /// by the trait of the method, not by its name. A type that has many members is searched by an
+    /// index of the runtime, not one by one.
     /// </summary>
     /// <returns>The constructor; null if the type has none.</returns>
     public Method? GetDefaultConstructor()
     {
-        Int32 count = Internal.Reflection_GetMemberCount(this, 1);
-
-        for (Int32 k = 0; k < count; k++)
-        {
-            Method method = Internal.Reflection_GetMethod(this, k);
-
-            if (method.IsConstructor && Internal.Reflection_GetParameterCount(method) == 0)
-                return method;
-        }
-
-        return null;
+        return (Method?)Internal.Reflection_FindDefaultConstructor(this);
     }
 
     /// <summary>
@@ -175,24 +157,11 @@ public sealed class Type : ReflectionInfo
     /// <returns>The methods; an empty array if there is none.</returns>
     public Array<Method> GetMethods(String name)
     {
-        Int32 count = Internal.Reflection_GetMemberCount(this, 1);
-        Int32 matched = 0;
+        Int32 count = Internal.Reflection_FindMemberCount(this, 1, name);
+        Method[] methods = new Method[count];
 
         for (Int32 k = 0; k < count; k++)
-        {
-            if (Internal.Reflection_GetMethod(this, k).Name == name)
-                matched++;
-        }
-
-        Method[] methods = new Method[matched];
-        Int32 index = 0;
-
-        for (Int32 k = 0; k < count; k++)
-        {
-            Method method = Internal.Reflection_GetMethod(this, k);
-            if (method.Name == name)
-                methods[index++] = method;
-        }
+            methods[k] = (Method)Internal.Reflection_FindMember(this, 1, name, k)!;
 
         return methods;
     }
@@ -254,16 +223,7 @@ public sealed class Type : ReflectionInfo
     /// <returns>The property, or null if there is none.</returns>
     public Property? GetProperty(String name)
     {
-        Int32 count = Internal.Reflection_GetMemberCount(this, 2);
-
-        for (Int32 k = 0; k < count; k++)
-        {
-            Property property = Internal.Reflection_GetProperty(this, k);
-            if (property.Name == name)
-                return property;
-        }
-
-        return null;
+        return (Property?)Internal.Reflection_FindMember(this, 2, name, 0);
     }
 
     /// <summary>
@@ -288,16 +248,7 @@ public sealed class Type : ReflectionInfo
     /// <returns>The event, or null if there is none.</returns>
     public Event? GetEvent(String name)
     {
-        Int32 count = Internal.Reflection_GetMemberCount(this, 3);
-
-        for (Int32 k = 0; k < count; k++)
-        {
-            Event e = Internal.Reflection_GetEvent(this, k);
-            if (e.Name == name)
-                return e;
-        }
-
-        return null;
+        return (Event?)Internal.Reflection_FindMember(this, 3, name, 0);
     }
 
     /// <summary>

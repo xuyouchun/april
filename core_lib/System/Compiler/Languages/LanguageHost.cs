@@ -52,7 +52,7 @@ public static class LanguageHost
                 Method method = methods[k];
                 if (method.IsConstructor && method.GetParameters().Length == 0)
                 {
-                    Object instance = method.NewInstance(new Object?[0]);
+                    Object instance = Activator.NewInstance(method, new Object?[0]);
                     Language? language = instance as Language;
                     if (language == null)
                         throw new InvalidOperationException("the class " + type.FullName + " is not derived from Language");
