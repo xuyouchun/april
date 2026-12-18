@@ -3448,6 +3448,9 @@ namespace X_ROOT_NS::modules::rt {
     rt_assembly_t * assembly_analyzer_t::get_assembly(ref_t assembly_ref)
     {
         rt_assembly_ref_t * rt = current->get_assembly_ref(assembly_ref);
+        if (rt == nullptr)
+            throw __RtAssemblyError(_T("an assembly ref is not found"));
+
         return get_assembly(rt);
     }
 
@@ -3739,7 +3742,8 @@ namespace X_ROOT_NS::modules::rt {
     {
         rt_method_ref_t * rt_method_ref;
         rt_type_t * rt_type = get_host_type_by_method_ref(method_ref, &rt_method_ref);
-        _A(rt_type != nullptr);
+        if (rt_type == nullptr)
+            throw __RtAssemblyErrorF("the host type of the method ref %1% is not found", (int)method_ref.index);
 
         rt_assembly_t * rt_assembly = rt_type->get_assembly();
         rt_method_base_t * rt_method;
@@ -3820,7 +3824,9 @@ namespace X_ROOT_NS::modules::rt {
             });
         }
 
-        _A(rt_method != nullptr);
+        if (rt_method == nullptr)
+            throw __RtAssemblyErrorF("the method of the method ref %1% is not found in the type '%2%'", (int)method_ref.index, rt_type->get_name(env));
+
         return rt_method;
     }
 
@@ -4483,7 +4489,8 @@ namespace X_ROOT_NS::modules::rt {
         method->mt = mt;
         method->host_type = analyzer.get_host_type_by_method_ref(ref);
 
-        _A(method->host_type != nullptr);
+        if (method->host_type == nullptr)
+            throw __RtAssemblyErrorF("the host type of the method ref %1% is not found", (int)ref.index);
 
         return method;
     }

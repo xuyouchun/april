@@ -265,8 +265,8 @@ namespace X_ROOT_NS::modules::exec {
                 case xil_command_t::new_: {
                     switch (((const new_xil_t *)xil)->new_type())
                     {
-                        case xil_new_type_t::stack_alloc:
-                            return __fx(0, 1);
+                        case xil_new_type_t::stack_alloc:       // The region of a struct stays on the stack, and its address is put above it.
+                            return __fx(0, 2);
 
                         case xil_new_type_t::default_: {    // An object of a class (what the new of a struct does is another matter).
                             return __call_fx(call_effect, xil);
@@ -298,7 +298,11 @@ namespace X_ROOT_NS::modules::exec {
                         case xil_copy_kind_t::zero:
                             return __fx(1, 0);
 
-                        default:        // default and reverse: the destination stays when it is the region of a struct that was allocated (stack_alloc), it does not when it is an address.
+                        case xil_copy_kind_t::default_:     // Both addresses are taken.
+                        case xil_copy_kind_t::reverse:
+                            return __fx(2, 0);
+
+                        default:
                             return __effect_t();
                     }
                 }
@@ -448,6 +452,9 @@ namespace X_ROOT_NS::modules::exec {
                     __stats->locals = __body.variables.size();
                 }
 
+                if (count == 0)
+                    return "the method has no xil";
+
                 std::string error = __check_structure();
                 if (!error.empty())
                     return error;
@@ -574,7 +581,12 @@ namespace X_ROOT_NS::modules::exec {
             void __merge(size_t target, const __state_t & from, size_t source, bool handler = false)
             {
                 if (target >= __states.size() - 1)
-                    return;     // The end of the method.
+                {
+                    // The flow runs out of the method (a method ends with ret, throw or a jump).
+                    if (__error.empty())
+                        __error = __at(source, "the flow goes out of the end of the method");
+                    return;
+                }
 
                 std::vector<__state_t> & list = __states[target];
                 __state_t incoming = from;
@@ -773,6 +785,12 @@ namespace X_ROOT_NS::modules::exec {
                         switch (push->stype())
                         {
                             case xil_storage_type_t::constant:
+                                if (!__is_xil_type(push->dtype()))
+                                {
+                                    __error = __at(index, "a constant has no type");
+                                    return;
+                                }
+
                                 if (__constant_of(push, value))
                                     state.consts[__top] = value;
                                 break;
@@ -878,6 +896,17 @@ namespace X_ROOT_NS::modules::exec {
 
                 if (!__error.empty())
                     return;
+
+                // The refs that the xil holds are rows of their tables.
+                if (__body.ref_check)
+                {
+                    std::string text = __body.ref_check(xil);
+                    if (!text.empty())
+                    {
+                        __error = __at(index, text);
+                        return;
+                    }
+                }
 
                 // A return finds a value of the type that the method returns at the top.
                 if (xil->command() == xil_command_t::smp && ((const smp_xil_t *)xil)->smp() == xil_smp_t::ret
@@ -1041,6 +1070,120 @@ namespace X_ROOT_NS::modules::exec {
 
     }
 
+    verify_ref_check_t make_ref_check(assembly_analyzer_t & analyzer)
+    {
+        return [&analyzer](const xil_base_t * xil) -> std::string {
+            rt_assembly_t * assembly = analyzer.current;
+
+            auto rows_of = [&](mt_table_index_t table, ref_t ref, const char * what) -> std::string {
+                size_t rows = assembly->get_table_rows(table);
+                if (rows != (size_t)-1 && (size_t)ref.index >= rows)
+                    return std::string("the ") + what + " " + std::to_string(ref.index) + " is out of the " + std::to_string(rows) + " rows";
+
+                return std::string();
+            };
+
+            // The ref of a type: its `extra` tells the table.
+            auto check_type = [&](ref_t ref) -> std::string {
+                switch ((mt_type_extra_t)ref.extra)
+                {
+                    case mt_type_extra_t::general:          return rows_of(mt_table_index_t::type, ref, "type");
+                    case mt_type_extra_t::type_ref:         return rows_of(mt_table_index_t::type_ref, ref, "type ref");
+                    case mt_type_extra_t::generic:          return rows_of(mt_table_index_t::generic_type, ref, "generic type");
+                    case mt_type_extra_t::array:            return rows_of(mt_table_index_t::array_type, ref, "array type");
+                    case mt_type_extra_t::generic_param:    return rows_of(mt_table_index_t::generic_param, ref, "generic param");
+                    case mt_type_extra_t::type_def_param:   return rows_of(mt_table_index_t::type_def_param, ref, "typedef param");
+                    case mt_type_extra_t::const_value:      return rows_of(mt_table_index_t::const_value_type, ref, "constant type");
+                    case mt_type_extra_t::generic_param_index:
+                        return std::string();
+
+                    default:
+                        return "the type ref has the kind " + std::to_string((int)ref.extra);
+                }
+            };
+
+            auto check_method = [&](ref_t ref) -> std::string {
+                switch ((mt_member_extra_t)ref.extra)
+                {
+                    case mt_member_extra_t::internal:   return rows_of(mt_table_index_t::method, ref, "method");
+                    case mt_member_extra_t::import:     return rows_of(mt_table_index_t::method_ref, ref, "method ref");
+                    case mt_member_extra_t::generic:    return rows_of(mt_table_index_t::generic_method, ref, "generic method");
+                    default:                            return "the method ref has the kind " + std::to_string((int)ref.extra);
+                }
+            };
+
+            auto check_field = [&](ref_t ref) -> std::string {
+                switch ((mt_member_extra_t)ref.extra)
+                {
+                    case mt_member_extra_t::internal:   return rows_of(mt_table_index_t::field, ref, "field");
+                    case mt_member_extra_t::import:     return rows_of(mt_table_index_t::field_ref, ref, "field ref");
+                    case mt_member_extra_t::generic:    return rows_of(mt_table_index_t::generic_field, ref, "generic field");
+                    case mt_member_extra_t::position:   return rows_of(mt_table_index_t::position_field, ref, "position field");
+                    default:                            return "the field ref has the kind " + std::to_string((int)ref.extra);
+                }
+            };
+
+            switch (xil->command())
+            {
+                case xil_command_t::call: {
+                    const call_xil_t * call = (const call_xil_t *)xil;
+                    switch (call->call_type())
+                    {
+                        case xil_call_type_t::static_:
+                        case xil_call_type_t::instance:
+                        case xil_call_type_t::virtual_:
+                            if (call->method_ref().empty())
+                                return "the method that is called is not given";
+
+                            return check_method(call->method_ref());
+
+                        default:
+                            return std::string();
+                    }
+                }
+
+                case xil_command_t::new_:       return check_type(((const new_xil_t *)xil)->type_ref());
+                case xil_command_t::cast:       return check_type(((const cast_xil_t *)xil)->type_ref());
+
+                case xil_command_t::push: {
+                    const push_xil_t * push = (const push_xil_t *)xil;
+                    switch (push->stype())
+                    {
+                        case xil_storage_type_t::field:
+                        case xil_storage_type_t::field_addr:
+                            return check_field(push->get_ref());
+
+                        case xil_storage_type_t::array_element:
+                        case xil_storage_type_t::array_element_addr:
+                        case xil_storage_type_t::box:
+                            return check_type(push->get_ref());
+
+                        default:
+                            return std::string();
+                    }
+                }
+
+                case xil_command_t::pop: {
+                    const pop_xil_t * pop = (const pop_xil_t *)xil;
+                    switch (pop->stype())
+                    {
+                        case xil_storage_type_t::field:
+                            return check_field(pop->get_ref());
+
+                        case xil_storage_type_t::array_element:
+                            return check_type(pop->get_ref());
+
+                        default:
+                            return std::string();
+                    }
+                }
+
+                default:
+                    return std::string();
+            }
+        };
+    }
+
     uint8_t verify_return_type(analyzer_env_t & env, rt_method_base_t * method)
     {
         return method == nullptr? __any : __xil_of(env, method->get_return_type(env));
@@ -1166,8 +1309,6 @@ namespace X_ROOT_NS::modules::exec {
 
             // The constructor of a struct leaves the struct when its place was made by stack_alloc, and does not when the place is an address (a
             // variable): the xil does not tell.
-            if ((*method)->trait == method_trait_t::constructor && is_custom_struct(env, host))
-                return false;
             return true;
         };
     }
@@ -1178,9 +1319,11 @@ namespace X_ROOT_NS::modules::exec {
     }
 
     std::string verify_method_body(const byte_t * bytes, size_t length, memory_t * memory, verify_stats_t * stats,
-                                   const verify_call_effect_t & call_effect, uint8_t return_type)
+                                   const verify_call_effect_t & call_effect, uint8_t return_type,
+                                   const verify_ref_check_t & ref_check)
     {
         verify_body_t body;
+        body.ref_check = ref_check;
         body.call_effect = call_effect;
         body.return_type = return_type;
 

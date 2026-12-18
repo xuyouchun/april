@@ -2226,6 +2226,9 @@ namespace X_ROOT_NS::modules::rt {
         // Gets method body.
         virtual rt_bytes_t get_method_body(rt_method_t * method) = 0;
 
+        // The rows of a metadata table (the verifier asks it of the refs of the xils). -1: not a table that it knows.
+        virtual size_t get_table_rows(mt_table_index_t table) = 0;
+
         // The resources: bytes that are embedded in the assembly. The count, and the name and the bytes of the
         // one at the index.
         virtual int get_resource_count() = 0;

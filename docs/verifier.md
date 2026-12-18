@@ -37,10 +37,14 @@ variable, a field, an address or an item; the arithmetic, the compare, the logic
 calls: the arguments and the object are taken, a value is put unless the method returns void). The effect of a call, of an array item and of a `new` is read from the
 types (`make_call_effect`, it is given by the parser, with the analyzer of the method); a generic caller has none of these, because its types are those of an instance.
 
-What is *not* known on purpose, because the xil does not tell it: the copy of an object (the destination stays when it is the place that `stack_alloc` made, and does not when it
-is an address), the constructor of a struct (the same), the `new` of a struct, the generic copy, a generic or internal call. They make the depth *unknown*, and the check goes on
-without it until the flow meets a path that knows it. So the check never refuses a body because of a xil that it does not model; each effect that was added had to give no
-report on System.apl, System.ScientificComputing.apl and the test programs (the copy and the constructor of a struct were taken back because they did).
+A struct that is made on the stack is two slots: `stack_alloc` puts the region of the struct, and the address of the region above it. The copy of an object
+(default and reverse) takes the two addresses and puts nothing, and the constructor of a struct takes its `this` (the address): so the region stays on the stack when it was
+made by `stack_alloc`, and when the destination was the address of a variable nothing stays. (This was found after the first attempts, that counted `stack_alloc` as one
+slot, had to be taken back: they made false reports on System.apl.)
+
+What is *not* known on purpose: the `new` of a struct, the generic copy (and the other kinds of copy: store, ret, call_ret, receiver, box), a generic or internal call, the
+`begin init`. They make the depth *unknown*, and the check goes on without it until the flow meets a path that knows it. So the check never refuses a body because of a xil that it
+does not model; each effect that was added had to give no report on System.apl, System.ScientificComputing.apl and the test programs.
 
 How much is known: `april dump verify bin/lib/System.apl` ends with the count of the xils, and the ones that the depth is known at (60% of the 222693 of the
 library, 22% of System.ScientificComputing); `APRIL_VERIFY_STATS=1` adds the kinds of the xils that stopped the depth most often. `APRIL_VERIFY_TRACE=1`
@@ -63,16 +67,15 @@ has no value, and a `switch` on a local that the cases set. So the analysis keep
 ## What is not checked yet
 
 - the types of the values of fields and arrays, and of the arguments of a struct (the primitive values, the arguments of a call and the value that `ret` returns are checked: see "Types of the stack");
-- the effect of a generic call, an internal call, the xils of a struct (copy, constructor, new): they need to know how the place of the struct was made;
-- the metadata of the assembly (the tables, the references, the hierarchy of the types);
-- the stamp for a body that was verified (see "To do"), and the generic bodies once for all of their instances.
+- the effect of a generic call, an internal call, the `new` of a struct, the other kinds of copy;
+- the metadata that the loader does not read at once: the refs inside the attributes, the constants, the generic constraints, the layout of the fields and the tables of the interface impls;
+- the generic bodies once for all of their instances.
 
 ## To do
 
-1. to follow what a slot of the stack is (a value, the place of a struct, an address) to model the copy and the constructor of a struct; then the rest of the types of the stack;
+1. the `new` of a struct, the generic copy and the generic calls; then the rest of the types of the stack;
 2. the default `APRIL_VERIFY=full` for an assembly that april did not make, after the corpus runs with no false report;
-3. the metadata checks of the assembly (when it is loaded);
-4. a stamp in the cache (the hash of the file and the version of the verifier) to not verify the same file again.
+3. a stamp in the cache (the hash of the file and the version of the verifier) was thought of and not made: the verifier of a program is lazy (a method is verified when it is first parsed), and the cost of all the 10035 methods of System.apl is about 100 ms, less than the stamp would cost (the hash of the file) and it would be a place to bypass the check.
 
 
 ## Types of the stack
@@ -87,3 +90,26 @@ one. Two paths that bring different types to a xil make the slot "not known".
 The arguments of a call are checked against the parameters of the method (a `ref` or `out` parameter is an address: `arch_uint`; a struct, a
 generic param, `params` and a generic callee are not checked), and `ret` against the return type of the method (not for a generic method or a
 method of a generic type). A call leaves the value of the return type.
+
+## The metadata of the assembly
+
+`__verify_metadata` (modules/rt/assembly_loader.cpp) runs when an assembly is loaded (APRIL_VERIFY=none turns it off), before the
+loader builds the runtime types from the tables. It checks:
+
+- the strings (names, namespaces) and the blocks (method bodies, resources) are inside the heap;
+- the ranges of the members of a type (generic params, super types, impls, methods, properties, fields, events, typedefs, nest types) and of
+  a method (generic params, params) are rows of their tables; an indirect range is a row of `range`;
+- the type refs of the fields, params, super types, method refs and field refs are rows of the table that their `extra` tells (the type of a
+  field or a param is given), and the assembly of a type ref is an assembly ref;
+- the types of the assembly have no cycle of base types.
+
+The reader of the tables refuses a table of more than 2^20 rows (the index of a ref has 20 bits; the rows were on the stack).
+
+The verifier asks of a xil that its refs are rows of their tables (`make_ref_check`: the method of a call, the type of a new or a cast, the
+field of a field access, the type of an array item or a box), that a constant has a type, that a method has xils and a body, and that no
+flow goes out of the end of the method.
+
+`test_a_broken_assembly_does_not_crash` changes four bytes of a built assembly to 0, 1 and -1 (at each 16 bytes) and runs it: it ends with an
+error or runs, with no assertion or crash. The same check on every byte position of a small assembly found, and fixed, a stack overflow
+(the rows of a table), three assertions of the runtime that are errors now (a method ref that has no host or no method, an assembly ref
+that is not there), and a method without a body.

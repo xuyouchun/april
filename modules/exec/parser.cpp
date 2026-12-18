@@ -120,6 +120,7 @@ namespace X_ROOT_NS::modules::exec {
         __initialize();
 
         rt_bytes_t body = __assembly->get_method_body(__method);
+
         __method_reader = __pool.new_obj<method_reader_t>(body.bytes, body.length, __env.memory);
 
         // A body of a wrong format is refused here, before the commands of it are made (once for each body).
@@ -142,7 +143,8 @@ namespace X_ROOT_NS::modules::exec {
 
                 std::string error = verify_method_body(body.bytes, body.length, __env.memory, nullptr,
                                                        plain? make_call_effect(__env, *__analyzer) : verify_call_effect_t(),
-                                                       plain? verify_return_type(__env, __raw_method) : (uint8_t)0xFF);
+                                                       plain? verify_return_type(__env, __raw_method) : (uint8_t)0xFF,
+                                                       plain? make_ref_check(*__analyzer) : verify_ref_check_t());
                 if (!error.empty())
                     throw _ED(__e_t::verify_failed, __raw_method->get_name(), string_convert<char, char_t>(error));
             }
@@ -989,6 +991,13 @@ namespace X_ROOT_NS::modules::exec {
     // Parse method info.
     void method_parser_t::__parse_normal_info()
     {
+        // The code of a method is read here: a body that is not there (a method that is not abstract, extern or internal) was read at address 0.
+        if (verify_level() != verify_level_t::none && __method_reader->empty() && __raw_method->this_type() == rt_member_type_t::general
+            && __host_type->get_ttype(__env) != ttype_t::interface_
+            && !((decorate_value_t)(*(rt_method_t *)__raw_method)->decorate).is_abstract
+            && !((decorate_value_t)(*(rt_method_t *)__raw_method)->decorate).is_extern)
+            throw _ED(__e_t::verify_failed, __raw_method->get_name(), _T("the method has no body"));
+
         // Read local variables
         uint16_t ref_objects = 0;
 

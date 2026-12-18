@@ -1825,13 +1825,17 @@ namespace X_ROOT_NS::modules::core {
                 mt_table_t * mt_table = ctx.tables[(int)tidx - __mttbl_count];
                 size_t rows = mt_table->rows;
 
+                // A ref has 20 bits of index: a table has no more rows (a greater count is a wrong file, and the stack would not hold the rows).
+                if (rows > (size_t)X_REF_MAX_INDEX + 1)
+                    throw _ED(assembly_error_code_t::overlimit, _F(_T("the table %1% has %2% rows"), _str(tidx), rows));
+
                 if (rows > 0)
                 {
-                    __mt_t * mts[rows];
-                    mgr.append_rows(rows, mts);
+                    std::vector<__mt_t *> mts(rows);
+                    mgr.append_rows(rows, mts.begin());
 
                     int field_count = __entity_operation_t<__mt_t>::get_field_count(_lv);
-                    for (__mt_t ** p_mt = mts, ** p_mt_end = p_mt + rows; p_mt < p_mt_end; p_mt++)
+                    for (auto p_mt = mts.begin(); p_mt != mts.end(); p_mt++)
                     {
                         __mt_t * mt = *p_mt;
                         __mt_t::init(*mt);

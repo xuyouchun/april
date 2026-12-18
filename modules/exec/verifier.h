@@ -30,6 +30,11 @@ namespace X_ROOT_NS::modules::exec {
     // `expect` are the xil types that the values taken must have, from the top (0xFF: not known), `result` the type of the value that is put.
     typedef std::function<bool (const core::xil_base_t *, int & pops, int & pushes, std::vector<uint8_t> & expect, uint8_t & result)> verify_call_effect_t;
 
+    // Looks at the refs that a xil holds (a method, a type, a field): an empty string when they are rows of their tables, else what is wrong.
+    typedef std::function<std::string (const core::xil_base_t *)> verify_ref_check_t;
+
+    X_EXEC_API verify_ref_check_t make_ref_check(assembly_analyzer_t & analyzer);
+
     // The xil type that a method returns (0xFF: not known, a struct, a generic param, nothing).
     X_EXEC_API uint8_t verify_return_type(analyzer_env_t & env, rt_method_base_t * method);
 
@@ -47,7 +52,8 @@ namespace X_ROOT_NS::modules::exec {
 
     // Verifies a body. Returns an empty string when it is right, else what is wrong (with the index of the xil).
     X_EXEC_API std::string verify_method_body(const byte_t * bytes, size_t length, memory_t * memory, verify_stats_t * stats = nullptr,
-                                               const verify_call_effect_t & call_effect = nullptr, uint8_t return_type = 0xFF);
+                                               const verify_call_effect_t & call_effect = nullptr, uint8_t return_type = 0xFF,
+                                               const verify_ref_check_t & ref_check = nullptr);
 
     // The same for a body that was made already (the pieces of it).
     struct verify_body_t
@@ -58,6 +64,7 @@ namespace X_ROOT_NS::modules::exec {
         std::vector<int32_t>                        table_defaults;         // The step of the default of each table.
         std::vector<core::local_variable_defination_t> variables;
         uint8_t                                     return_type = 0xFF;     // What `ret` must find at the top (0xFF: not known).
+        verify_ref_check_t                          ref_check;              // May be empty.
         verify_call_effect_t                        call_effect;            // May be empty: a call makes the depth unknown then.
     };
 

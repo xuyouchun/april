@@ -19,6 +19,9 @@ namespace X_ROOT_NS::modules::exec {
     public:
 
         // Constructor.
+        // Whether the body is not there (a method that has no code).
+        bool empty() const { return __bytes == nullptr || __bytes_end == __bytes; }
+
         method_reader_t(const byte_t * bytes, size_t length, memory_t * memory)
             : __memory(memory), __bytes(bytes), __bytes_end(bytes + length)
         { }

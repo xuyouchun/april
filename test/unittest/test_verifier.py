@@ -93,6 +93,30 @@ def test_an_argument_of_a_wrong_type_is_told(built):
     assert r.returncode == 1 and "P.Main(): xil 3: the value 0 from the top of the stack is float, the xil takes int32" in r.stdout, r.stdout + r.stderr
 
 
+def test_a_method_that_does_not_end_is_told(built):
+    # ret -> a label: the flow runs out of the method.
+    bad = _patched(built, F_BODY, bytes.fromhex("2105" "910501000000" "1755" "16"))
+    r = _run(["dump", "verify", str(bad)], built[0])
+    assert r.returncode == 1 and "P.F(Int32 x): xil 3: the flow goes out of the end of the method" in r.stdout, r.stdout + r.stderr
+
+
+def test_a_broken_assembly_does_not_crash(built):
+    # Four bytes of the file are changed to a value, each 16 bytes: a program is refused with an error, or it runs. It does not stop with an
+    # assertion, a crash or a hang.
+    tmp, data = built
+    path = tmp / "fuzz.apl"
+    for value in (b"\x00\x00\x00\x00", b"\x01\x00\x00\x00", b"\xff\xff\xff\xff"):
+        for pos in range(0, len(data) - 3, 16):
+            changed = bytearray(data)
+            changed[pos:pos + 4] = value
+            path.write_bytes(changed)
+            r = subprocess.run([_april(), "run", "--interpret", str(path)], capture_output=True, text=True, cwd=tmp, timeout=60,
+                               env=dict(os.environ, APRIL_CACHE=str(tmp / "cache")), encoding="utf-8", errors="replace")
+            out = r.stdout + r.stderr
+            # 0: ran, 1: refused, 70: the program threw (a changed constant, an entry point that is not a method of the program).
+            assert r.returncode in (0, 1, 70) and "Assert error" not in out, "%s at %d: %d %s" % (value.hex(), pos, r.returncode, out[-300:])
+
+
 def test_a_variable_that_has_no_value_is_told(built):
     # pop local -> push argument: the local is read, no value was put in it.
     bad = _patched(built, G_BODY, bytes.fromhex("2105" "2105" "1105" "26"))

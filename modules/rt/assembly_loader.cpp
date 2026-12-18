@@ -55,6 +55,7 @@ namespace X_ROOT_NS::modules::rt {
                 __stream, this->__mt_objects, &__heap
             );
 
+            __verify_metadata();
             __read_assembly();
             __init_search_datas();
         }
@@ -316,6 +317,258 @@ namespace X_ROOT_NS::modules::rt {
         //-------- ---------- ---------- ---------- ----------
 
         // Init searching data.
+        // Refuses metadata whose refs go out of their tables or out of the heap (the loader would read what is not there): the ranges of the
+        // members of the types and the methods, the strings and blocks of the heap, the entry point, the hierarchy of the types.
+        // (APRIL_VERIFY=none: not asked.)
+        void __verify_metadata()
+        {
+            static const bool none = []() {
+                const char * value = std::getenv("APRIL_VERIFY");
+                return value != nullptr && std::strcmp(value, "none") == 0;
+            }();
+
+            if (none)
+                return;
+
+            const size_t heap_size = this->__heap.size();
+
+            auto fail = [](const std::string & text) {
+                throw _ED(assembly_error_code_t::format_error, string_convert<char, char_t>(text));
+            };
+
+            // A string of the heap.
+            auto check_res = [&](res_t res, const char * table, size_t row, const char * field) {
+                if (res.pos != 0 && res.pos >= heap_size)
+                    fail(std::string("the ") + field + " of " + table + " " + std::to_string(row) + " is out of the heap");
+            };
+
+            // A block of the heap: its length (a varint) and its bytes.
+            auto check_block = [&](res_t res, const char * table, size_t row, const char * field) {
+                if (res == res_t::null)
+                    return;
+
+                size_t pos = res.pos, length = 0;
+                int shift = 0;
+                for (;;)
+                {
+                    if (pos >= heap_size || shift > 28)
+                        fail(std::string("the ") + field + " of " + table + " " + std::to_string(row) + " is out of the heap");
+
+                    uint8_t b = *this->__heap.at(pos++);
+                    length |= (size_t)(b & 0x7F) << shift;
+                    if ((b & 0x80) == 0)
+                        break;
+
+                    shift += 7;
+                }
+
+                if (length > heap_size || pos + length > heap_size)
+                    fail(std::string("the ") + field + " of " + table + " " + std::to_string(row) + " is out of the heap");
+            };
+
+            // A ref of a range of the rows of a table.
+            auto check_range = [&](ref_t ref, size_t rows, const char * table, size_t row, const char * field) {
+                size_t index = ref.index, count = ref.count;
+
+                if (ref.is_indirect())
+                {
+                    auto & ranges = __mt_manager<__tidx_t::range>();
+                    if (ref.index >= ranges.count())
+                        fail(std::string("the ") + field + " of " + table + " " + std::to_string(row) + " is not a row of the ranges");
+
+                    ref_range_t range = ranges.resolve(ref);
+                    index = range.index;
+                    count = range.count;
+                }
+
+                if (count > 0 && (index > rows || count > rows - index))
+                    fail(std::string("the ") + field + " of " + table + " " + std::to_string(row) + " goes out of the " + std::to_string(rows) + " rows");
+            };
+
+            #define __RowsOf(_tidx)     (__mt_manager<__tidx_t::_tidx>().count())
+
+            // The ref of a type: the row is in the table that its `extra` tells (an empty ref is not asked).
+            auto check_type = [&](ref_t ref, const char * table, size_t row, const char * field, bool required = false) {
+                if (ref.empty() && ref.index == 0)
+                {
+                    if (required)
+                        fail(std::string("the ") + field + " of " + table + " " + std::to_string(row) + " is not given");
+
+                    return;
+                }
+
+                size_t rows = 0;
+                switch ((mt_type_extra_t)ref.extra)
+                {
+                    case mt_type_extra_t::general:          rows = __RowsOf(type); break;
+                    case mt_type_extra_t::type_ref:         rows = __RowsOf(type_ref); break;
+                    case mt_type_extra_t::generic:          rows = __RowsOf(generic_type); break;
+                    case mt_type_extra_t::array:            rows = __RowsOf(array_type); break;
+                    case mt_type_extra_t::generic_param:    rows = __RowsOf(generic_param); break;
+                    case mt_type_extra_t::type_def_param:   rows = __RowsOf(type_def_param); break;
+                    case mt_type_extra_t::const_value:      rows = __RowsOf(const_value_type); break;
+                    case mt_type_extra_t::generic_param_index:  return;
+                    default:
+                        fail(std::string("the ") + field + " of " + table + " " + std::to_string(row) + " is a type ref of the kind "
+                             + std::to_string((int)ref.extra));
+                }
+
+                if (ref.index >= rows)
+                    fail(std::string("the ") + field + " of " + table + " " + std::to_string(row) + " is not a row of the types ("
+                         + std::to_string(ref.index) + " of " + std::to_string(rows) + ")");
+            };
+
+            for (size_t k = 0, n = __RowsOf(type_ref); k < n; k++)
+            {
+                auto & mt = __mt_manager<__tidx_t::type_ref>()[k];
+                check_res(mt.name, "type_ref", k, "name");
+                check_res(mt.namespace_, "type_ref", k, "namespace");
+                check_type(mt.host, "type_ref", k, "host");
+
+                if (!mt.assembly.empty() && mt.assembly.index >= __RowsOf(assembly_ref))
+                    fail("the assembly of type_ref " + std::to_string(k) + " is not a row of the assembly refs");
+            }
+
+            for (size_t k = 0, n = __RowsOf(assembly_ref); k < n; k++)
+            {
+                check_res(__mt_manager<__tidx_t::assembly_ref>()[k].name, "assembly_ref", k, "name");
+                check_res(__mt_manager<__tidx_t::assembly_ref>()[k].package, "assembly_ref", k, "package");
+            }
+
+            for (size_t k = 0, n = __RowsOf(method_ref); k < n; k++)
+            {
+                auto & mt = __mt_manager<__tidx_t::method_ref>()[k];
+                check_res(mt.name, "method_ref", k, "name");
+                check_type(mt.host, "method_ref", k, "host");
+                check_type(mt.type, "method_ref", k, "type");
+                check_type(mt.owner, "method_ref", k, "owner");
+                check_range(mt.params, __RowsOf(method_ref_param), "method_ref", k, "params");
+            }
+
+            for (size_t k = 0, n = __RowsOf(method_ref_param); k < n; k++)
+                check_type(__mt_manager<__tidx_t::method_ref_param>()[k].type, "method_ref_param", k, "type", true);
+
+            for (size_t k = 0, n = __RowsOf(field_ref); k < n; k++)
+            {
+                auto & mt = __mt_manager<__tidx_t::field_ref>()[k];
+                check_res(mt.name, "field_ref", k, "name");
+                check_type(mt.host, "field_ref", k, "host");
+                check_type(mt.type, "field_ref", k, "type", true);
+            }
+
+            for (size_t k = 0, n = __RowsOf(field); k < n; k++)
+            {
+                auto & mt = __mt_manager<__tidx_t::field>()[k];
+                check_res(mt.name, "field", k, "name");
+                check_type(mt.type, "field", k, "type", true);
+            }
+
+            for (size_t k = 0, n = __RowsOf(param); k < n; k++)
+            {
+                auto & mt = __mt_manager<__tidx_t::param>()[k];
+                check_res(mt.name, "param", k, "name");
+                check_type(mt.type, "param", k, "type", true);
+            }
+
+            for (size_t k = 0, n = __RowsOf(super_type); k < n; k++)
+                check_type(__mt_manager<__tidx_t::super_type>()[k].type, "super_type", k, "type");
+
+            auto & types = __mt_manager<__tidx_t::type>();
+            for (size_t k = 0, n = types.count(); k < n; k++)
+            {
+                auto & mt = types[k];
+                check_res(mt.name, "type", k, "name");
+                check_res(mt.namespace_, "type", k, "namespace");
+                check_range(mt.generic_params, __RowsOf(generic_param), "type", k, "generic_params");
+                check_range(mt.super_types, __RowsOf(super_type), "type", k, "super_types");
+                check_range(mt.impls, __RowsOf(interface_impl), "type", k, "impls");
+                check_range(mt.methods, __RowsOf(method), "type", k, "methods");
+                check_range(mt.properties, __RowsOf(property), "type", k, "properties");
+                check_range(mt.fields, __RowsOf(field), "type", k, "fields");
+                check_range(mt.events, __RowsOf(event), "type", k, "events");
+                check_range(mt.type_defs, __RowsOf(type_def), "type", k, "type_defs");
+                check_range(mt.nest_types, __RowsOf(nest_type), "type", k, "nest_types");
+            }
+
+            auto & methods = __mt_manager<__tidx_t::method>();
+            for (size_t k = 0, n = methods.count(); k < n; k++)
+            {
+                auto & mt = methods[k];
+                check_res(mt.name, "method", k, "name");
+                check_block(mt.body, "method", k, "body");
+                check_type(mt.type, "method", k, "type");
+                check_range(mt.generic_params, __RowsOf(generic_param), "method", k, "generic_params");
+                check_range(mt.params, __RowsOf(param), "method", k, "params");
+            }
+
+            auto & resources = __mt_manager<__tidx_t::resource>();
+            for (size_t k = 0, n = resources.count(); k < n; k++)
+            {
+                check_res(resources[k].name, "resource", k, "name");
+                check_block(resources[k].data, "resource", k, "data");
+            }
+
+            // The entry point is a method that has code (the others may be abstract, internal or native).
+            if (__RowsOf(assembly) > 0)
+            {
+                ref_t entry = __mt_manager<__tidx_t::assembly>()[0].entry_point;
+                if (!entry.empty())
+                {
+                    if (entry.index >= methods.count())
+                        fail("the entry point is not a method of the assembly");
+
+                    if (methods[entry.index].body == res_t::null)
+                        fail("the entry point has no body");
+                }
+            }
+
+            // The hierarchy of the types of this assembly has no cycle (a type that is its own base would not end).
+            auto & supers = __mt_manager<__tidx_t::super_type>();
+            std::vector<uint8_t> mark(types.count(), 0);       // 0: not seen, 1: on the path, 2: done.
+            std::vector<std::pair<size_t, size_t>> path;       // (type, the next super type to see)
+
+            for (size_t start = 0, n = types.count(); start < n; start++)
+            {
+                if (mark[start] != 0)
+                    continue;
+
+                path.push_back({ start, 0 });
+                mark[start] = 1;
+
+                while (!path.empty())
+                {
+                    size_t type = path.back().first, next = path.back().second++;
+                    ref_t list = types[type].super_types;
+
+                    if (list.is_indirect() || next >= list.count)
+                    {
+                        mark[type] = 2;
+                        path.pop_back();
+                        continue;
+                    }
+
+                    size_t row = (size_t)list.index + next;
+                    if (row >= supers.count())
+                        continue;
+
+                    ref_t base = supers[row].type;
+                    if (base.extra != (int32_t)mt_type_extra_t::general || base.index >= types.count())
+                        continue;
+
+                    if (mark[base.index] == 1)
+                        fail("the type " + std::to_string(base.index) + " is its own base type (through the type " + std::to_string(type) + ")");
+
+                    if (mark[base.index] == 0)
+                    {
+                        mark[base.index] = 1;
+                        path.push_back({ (size_t)base.index, 0 });
+                    }
+                }
+            }
+
+            #undef __RowsOf
+        }
+
         void __init_search_datas()
         {
             // init type search map
@@ -419,6 +672,24 @@ namespace X_ROOT_NS::modules::rt {
                 rt_general_type_t * host = get_host_by_method_ref(ref);
                 if (host != nullptr && !host->is_generic_template())
                     f(ref);
+            }
+        }
+
+        // The rows of a metadata table.
+        virtual size_t get_table_rows(mt_table_index_t table) override
+        {
+            switch (table)
+            {
+                #define __Rows(_t)  case __tidx_t::_t: return __mt_manager<__tidx_t::_t>().count();
+
+                __Rows(type) __Rows(type_ref) __Rows(generic_type) __Rows(array_type) __Rows(generic_param) __Rows(type_def_param)
+                __Rows(const_value_type) __Rows(method) __Rows(method_ref) __Rows(generic_method) __Rows(field) __Rows(field_ref)
+                __Rows(generic_field) __Rows(position_field)
+
+                #undef __Rows
+
+                default:
+                    return (size_t)-1;
             }
         }
 
