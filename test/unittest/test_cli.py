@@ -405,7 +405,7 @@ def test_dump_meta(tmp_path):
     assert "{" not in r.stdout, r.stdout
 
     # System.apl is not a program, and has the attributes of its libfuncs.
-    r = _april_run(["dump", "meta", "--filter", "Thread_Sleep", common.get_absolute_path("System.apl")], cache, tmp_path)
+    r = _april_run(["dump", "meta", "--filter", "Thread_Sleep", common.get_absolute_path("bin/lib/System.apl")], cache, tmp_path)
     assert r.returncode == 0 and "assembly System" in r.stdout and "attr    [InternalAttribute]" in r.stdout, r.stdout
 
 
@@ -666,3 +666,13 @@ def test_paths_with_unicode_characters(tmp_path):
     assert r.returncode == 1
     assert "not exists" in r.stdout
     assert "terminating" not in r.stdout
+
+
+def test_the_mark_of_an_error_in_the_first_line_has_the_line_as_it_is(tmp_path):
+    """The first line has no line break before it: the shown line must not start before the code."""
+    source = tmp_path / 'first.cs'
+    source.write_bytes(b'class P { static void Main() { Int32 x = "a"; } }\n')
+    r = subprocess.run([common.get_april_path(), 'check', str(source)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, errors='replace')
+    lines = r.stdout.replace('\r', '').split('\n')
+    shown = [i for i, line in enumerate(lines) if line.strip().endswith('}') and 'class P' in line]
+    assert r.returncode == 1 and shown and lines[shown[0]] == 'class P { static void Main() { Int32 x = "a"; } }'

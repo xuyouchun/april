@@ -321,3 +321,10 @@ def test_a_module_method_is_called_with_a_conversion_of_the_argument_in_vb(tmp_p
     out, code = _run(tmp_path, source)
     assert (out, code) == ('100x', 0)
 
+
+
+def test_a_type_error_in_a_dim_is_told_and_does_not_crash(tmp_path):
+    """The statement Dim was committed twice (its items twice): the second error was told at an element that was not there, and april crashed."""
+    text = 'Imports Package System\r\nModule M\r\n    <EntryPoint>\r\n    Sub Main()\r\n        Dim x As Integer = "a"\r\n    End Sub\r\nEnd Module\r\n'
+    out, code = _build(tmp_path, text)
+    assert code == 1 and out.count('AP5302') == 1 and ':5:' in out

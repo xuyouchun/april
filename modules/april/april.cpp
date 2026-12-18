@@ -619,7 +619,7 @@ namespace X_ROOT_NS::modules::april {
 
         if (parser.exist("help"))
         {
-            std::cout << parser.usage();
+            std::cout << parser.usage().c_str() << std::endl;
             exit_code = exit_ok;
             return false;
         }

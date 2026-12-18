@@ -9847,6 +9847,8 @@ namespace X_ROOT_NS::modules::compile {
     {
         this->type_name = __to_eobject<type_name_t *>(__type_name__);
 
+        // A language that sets the type after the node is built commits it again: the items are the same ones, not added again.
+        this->items.clear();
         this->transform_child_to(__items__, *this);
     }
 

@@ -773,6 +773,10 @@ namespace X_ROOT_NS::modules::core {
                     break;
                 }
             }
+
+            // The first line has no line break before it: the line starts at the start of the code.
+            if (start < source_code)
+                start = source_code;
         }
 
         for (; *end != _T('\0'); end++)
