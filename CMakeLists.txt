@@ -171,8 +171,13 @@ april_add_module(rt      "modules/rt")
 april_add_module(native  "modules/native")   # LLVM IR back end + native runtime support
 
 # The directory of the static libraries, where the executables of the native programs are linked
-# with them: it is searched when nothing else tells where they are.
-target_compile_definitions(native_objects PRIVATE APRIL_BUILD_LIBS_DIR="${CMAKE_BINARY_DIR}")
+# with them: it is searched when nothing else tells where they are. A build for a package
+# (-DAPRIL_PORTABLE=ON, tools/package.py) does not have the path of the build directory in it: it
+# finds its libraries next to itself (bin/native/lib), or by APRIL_LIBS and --libs.
+option(APRIL_PORTABLE "Build for a package: no path of this machine in the binaries" OFF)
+if(NOT APRIL_PORTABLE)
+    target_compile_definitions(native_objects PRIVATE APRIL_BUILD_LIBS_DIR="${CMAKE_BINARY_DIR}")
+endif()
 
 # The JIT back end: a shared library with LLVM, that april loads when it is there. Without LLVM it
 # is not built, and the programs are built with clang, or run with the interpreter.
@@ -711,6 +716,29 @@ target_include_directories(lang_april_objects PRIVATE "${__april_csec_dir}")
 file(GLOB __april_sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/modules/april/*.cpp")
 add_executable(april ${__april_sources})
 target_link_libraries(april PRIVATE april_options)
+
+# Windows: the manifest (the code page of the process is UTF-8: paths with Chinese letters work) and the version of the file. The version is the one of
+# include/modules/jc.h (JC_VERSION).
+if(WIN32)
+    enable_language(RC)
+    file(STRINGS "${CMAKE_SOURCE_DIR}/include/modules/jc.h" __jc_version REGEX "define JC_VERSION")
+    string(REGEX MATCH "\"([0-9]+(\\.[0-9]+)*)\"" __jc_match "${__jc_version}")
+    set(__version_text "${CMAKE_MATCH_1}")
+    if(NOT __version_text)
+        set(__version_text "0.0")
+    endif()
+    string(REPLACE "." ";" __version_parts "${__version_text}.0.0.0.0")
+    list(GET __version_parts 0 __v0)
+    list(GET __version_parts 1 __v1)
+    list(GET __version_parts 2 __v2)
+    list(GET __version_parts 3 __v3)
+    set(APRIL_VERSION_TEXT "${__version_text}")
+    set(APRIL_VERSION_NUMBERS "${__v0},${__v1},${__v2},${__v3}")
+    set(APRIL_MANIFEST_PATH "${CMAKE_SOURCE_DIR}/os/windows/april.manifest")
+    configure_file("${CMAKE_SOURCE_DIR}/os/windows/april.rc.in" "${CMAKE_BINARY_DIR}/april.rc" @ONLY)
+    set_source_files_properties("${CMAKE_BINARY_DIR}/april.rc" PROPERTIES OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/os/windows/april.manifest")
+    target_sources(april PRIVATE "${CMAKE_BINARY_DIR}/april.rc")
+endif()
 april_link_modules(april)
 
 # The build that links all in the program (no shared libraries): the packages are called, not loaded.

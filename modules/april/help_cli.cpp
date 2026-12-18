@@ -23,14 +23,14 @@ namespace X_ROOT_NS::modules::april {
             { "output",         'o', 's', "<path>",    "",       "build", "the directory of the assemblies, or the executable with --native" },
             { "output",         'o', 's', "<file>",    "",       "dump",  "the file to write (default: the standard output)" },
             { "output",         'o', 's', "<file>",    "",       "lang",  "document: write the HTML to this file (the document is HTML then)" },
-            { "native",         'n', 'f', nullptr,     nullptr,  "build", "build a native executable (needs clang)" },
-            { "native",         'n', 'f', nullptr,     nullptr,  "run",   "build a native executable (clang) and run it; no other way when it cannot" },
+            { "native",         'n', 'f', nullptr,     nullptr,  "build", "build a native executable (links with the bundled linker, or clang when there is none)" },
+            { "native",         'n', 'f', nullptr,     nullptr,  "run",   "build a native executable and run it; no other way when it cannot" },
             { "interpret",      'i', 'f', nullptr,     nullptr,  nullptr, "run with the interpreter" },
             { "jit",            'j', 'f', nullptr,     nullptr,  nullptr, "run with the JIT, in this process; no other way when it cannot" },
             { "diagnostics",    0,   's', "<text|json>", "text", nullptr, "how the errors are shown: text, or json (an object a line)" },
             { "all-errors",     0,   'f', nullptr,     nullptr,  nullptr, "tell the errors that another error caused too" },
             { "color",          0,   's', "<when>",    "auto",   nullptr, "colors of the errors: auto, always or never" },
-            { "clang",          0,   's', "<path>",    "",       nullptr, "the clang++ driver of the native builds" },
+            { "clang",          0,   's', "<path>",    "",       nullptr, "the clang++ driver of the native builds (optional: the bundled linker is used when it is there)" },
             { "libs",           0,   's', "<dir>",     "",       nullptr, "the directory of the static libraries of april" },
             { "no-pie",         0,   'f', nullptr,     nullptr,  nullptr, "link the native executables with -no-pie" },
             { "nullable",       0,   'f', nullptr,     nullptr,  nullptr, "analyze the null states of the references, as #nullable enable" },
@@ -139,7 +139,7 @@ namespace X_ROOT_NS::modules::april {
                     "april dump meta out/main.apl",
                     {
                         { "ir", "<files ...>", "the LLVM IR of the program", "optimize output " __SOURCES,
-                          "Writes the LLVM IR that the native build would give to clang: to the standard output, or to the file of --output.",
+                          "Writes the LLVM IR that the native build would link: to the standard output, or to the file of --output.",
                           "april dump ir main.cs\n"
                           "april dump ir main.cs -O 2 -o main.ll" },
                         { "xil", "<files ...>", "the xils (the code of the interpreter) of the methods", "optimize output method filter " __SOURCES,
@@ -159,7 +159,7 @@ namespace X_ROOT_NS::modules::april {
                 {
                     "env", "", "show what april finds in the system: libraries, JIT, clang, cache",
                     "",
-                    "Tells the version of april, where System.apl and the libraries next to it are, whether the JIT and clang (the native builds) are there, and the directory of the cache.\n"
+                    "Tells the version of april, where System.apl and the libraries next to it are, whether the JIT and the linker of the native builds (bundled, or clang) are there, and the directory of the cache.\n"
                     "The environment variables that tune april (APRIL_CACHE, APRIL_SYSTEM, ...) change what it tells; so do the options -X of the other commands.",
                     "april env",
                     {}

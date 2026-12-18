@@ -685,6 +685,14 @@ namespace X_ROOT_NS::modules::core {
                 }
             }
 
+            // A value that does not fit the type (Int32 x = "a") has been reported by the compiler: it is not committed.
+            if (init_value != nullptr && field_type != nullptr && !is_enum(field_type))
+            {
+                type_t * value_type = init_value->get_type();
+                if (value_type != nullptr && !is_type_compatible(value_type, field_type))
+                    init_value = nullptr;
+            }
+
             mt->init_value = __W->__commit_constant(init_value, field_type);
         }
 

@@ -1,0 +1,27 @@
+#include <winver.h>
+
+// The manifest: the code page of the process is UTF-8 (os/windows/april.manifest). The version comes from include/modules/jc.h: CMakeLists.txt makes april.rc of this file.
+1 24 "@APRIL_MANIFEST_PATH@"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION     @APRIL_VERSION_NUMBERS@
+PRODUCTVERSION  @APRIL_VERSION_NUMBERS@
+FILEOS          VOS_NT_WINDOWS32
+FILETYPE        VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "ProductName",      "April"
+            VALUE "FileDescription",  "April: the compiler and the tools of the language"
+            VALUE "FileVersion",      "@APRIL_VERSION_TEXT@"
+            VALUE "ProductVersion",   "@APRIL_VERSION_TEXT@"
+            VALUE "OriginalFilename", "april.exe"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

@@ -11,6 +11,7 @@
 #include "lang_cli.h"
 #include "lang_packages.h"
 #include <os_system.h>
+#include <os_process.h>
 
 #include <algorithm>
 #include <chrono>
@@ -1758,13 +1759,27 @@ namespace X_ROOT_NS::modules::april {
         line("jit", jit.empty()? std::string("not available") : jit);
 
         // The static libraries of the native executables, and clang.
-        try
+        // The bundled toolchain (the linker and the libraries next to april: no compiler is needed for a native executable of the JIT), else the
+        // directory of the static libraries that clang links with.
+        bool bundled = false;
         {
-            line("native libs", native::find_libs_dir(native::build_options_t()));
-        }
-        catch (const native::driver_error_t &)
-        {
-            line("native libs", "not found");
+            std::string linker, sysroot;
+            if (!jit.empty() && os::bundled_toolchain(native::executable_path(), linker, sysroot))
+            {
+                bundled = true;
+                line("native", "bundled linker (" + sysroot + ")");
+            }
+            else
+            {
+                try
+                {
+                    line("native libs", native::find_libs_dir(native::build_options_t()));
+                }
+                catch (const native::driver_error_t &)
+                {
+                    line("native libs", "not found");
+                }
+            }
         }
 
         {
@@ -1786,7 +1801,11 @@ namespace X_ROOT_NS::modules::april {
                 // Not found.
             }
 
-            line("clang", clang + " (" + version + ")");
+            // With the bundled linker clang is not needed: it is only used when --clang or CLANG is given.
+            if (bundled && version == "not found")
+                line("clang", "not needed (the bundled linker links the native programs)");
+            else
+                line("clang", clang + " (" + version + ")");
         }
 
         // The variables of the environment that april reads.

@@ -296,6 +296,14 @@ def test_check(tmp_path):
     assert r.returncode == 1 and "error" in r.stdout, r.stdout
 
 
+def test_check_a_field_of_a_wrong_type(tmp_path):
+    # The initial value of a field is checked, it does not crash the compiler.
+    bad = tmp_path / "field.cs"
+    bad.write_text('using System;\nclass P { Int32 x = "a"; static void Main() { } }\n')
+    r = _april_run(["check", str(bad)], tmp_path / "cache", tmp_path)
+    assert r.returncode == 1 and "AP5302" in r.stdout, r.stdout + r.stderr
+
+
 def test_dump(tmp_path):
     source = tmp_path / "main.cs"
     cache = tmp_path / "cache"
@@ -412,9 +420,11 @@ def test_dump_meta(tmp_path):
 def test_env(tmp_path):
     r = _april_run(["env"], tmp_path / "cache", tmp_path, {"APRIL_GC_STRESS": ""})
     assert r.returncode == 0
-    for name in ("version:", "april:", "System.apl:", "cache:", "jit:", "native libs:", "clang:"):
+    for name in ("version:", "april:", "System.apl:", "cache:", "jit:", "clang:"):
         assert name in r.stdout, r.stdout
 
+    # The native programs are linked by the libs of a build, or by the bundled linker.
+    assert "native libs:" in r.stdout or "native:" in r.stdout, r.stdout
     assert str(tmp_path / "cache") in r.stdout.replace("\\", "/") or "cache" in r.stdout
 
 

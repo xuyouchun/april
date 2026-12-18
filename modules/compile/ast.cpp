@@ -5135,6 +5135,15 @@ namespace X_ROOT_NS::modules::compile {
                         }
                     }
 
+                    // The value of a type that the field does not accept (Int32 x = "a").
+                    type_t * value_type = init_exp->get_type();
+                    if (value_type != nullptr && !is_type_compatible(value_type, field_type)
+                            && !is_constant_compatible(init_exp, field_type))
+                    {
+                        this->__log(field, __c_t::invalid_type_cast, value_type->to_prototype(), field_type->to_prototype());
+                        continue;
+                    }
+
                     statements.push_back(__new_expression_statement<binary_expression_t>(
                         operator_t::assign, __new_field_expression(field), init_exp
                     ));
