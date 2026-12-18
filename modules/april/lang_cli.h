@@ -32,6 +32,9 @@ namespace X_ROOT_NS::modules::april {
         std::string section;        // document: only this section (its id, or its title).
         std::string format = "md";  // md or json (list, info and document).
         bool        list = false;   // document: the languages and the sections that it has, not the text.
+        bool        html = false;   // document: the text as a web page (to the standard output, or to `output`).
+        bool        open = false;   // document: the web page is shown in the default browser.
+        std::string output;         // document: the file of the web page.
     };
 
     // Reads the text of the document `entry` (from 0) of a language of the host, or (a language of the compiler: the host index is -1) the resource of that name

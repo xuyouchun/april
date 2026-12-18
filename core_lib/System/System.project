@@ -153,6 +153,8 @@
         <resource><path>Compiler/Languages/doc/Collections.zh.md</path><name>System.Compiler.Languages.Collections.zh.md</name></resource>
         <resource><path>Compiler/Languages/doc/CSharp.en.md</path><name>System.Compiler.Languages.CSharp.en.md</name></resource>
         <resource><path>Compiler/Languages/doc/CSharp.zh.md</path><name>System.Compiler.Languages.CSharp.zh.md</name></resource>
+        <resource><path>Compiler/Languages/doc/VisualBasic.en.md</path><name>System.Compiler.Languages.VisualBasic.en.md</name></resource>
+        <resource><path>Compiler/Languages/doc/VisualBasic.zh.md</path><name>System.Compiler.Languages.VisualBasic.zh.md</name></resource>
         <resource><path>Compiler/Languages/doc/Dynamic.en.md</path><name>System.Compiler.Languages.Dynamic.en.md</name></resource>
         <resource><path>Compiler/Languages/doc/Dynamic.zh.md</path><name>System.Compiler.Languages.Dynamic.zh.md</name></resource>
         <resource><path>Compiler/Languages/doc/Extensions.en.md</path><name>System.Compiler.Languages.Extensions.en.md</name></resource>

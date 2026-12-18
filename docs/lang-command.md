@@ -5,8 +5,9 @@ given (or the ones that are next to `System.apl`: `System.*.apl`), asks their la
 from the resources of the assemblies.
 
 ```
-april lang list [files ...]                    the languages: name, aliases, source, a summary
+april lang list [files ...]                    the languages: name, aliases, full name, source, a summary
 april lang check [files ...]                   the documents of the languages: are they there, are they read, have they a summary
+april lang rules                               the public rules of the common patterns
 april lang info <language> [files ...]         the details of one language (not its document)
 april lang document <language> [files ...]     the document of one language
 april lang translate <language> <code> [files ...]   the C# text that the language makes of a block
@@ -18,28 +19,33 @@ april lang new <Namespace.Class> [--dir d] [--kind csharp]   the files of a new 
 `files` are libraries (`.apl`), or sources and projects (they are built as `april run` does, and the languages of their libraries are found). Without files the libraries next to
 `System.apl` are used. `<language>` is its name (`sci`'s `science`), an alias, or its full name (`System.ScientificComputing.Scientific`).
 
-The languages of the compiler (`dialect`, `linq`, `loom`, `c`, `csharp`, `async`, `collections`, `dynamic`, `extensions`, `literals`, `patterns`, `ranges`, `records`) are always in the list, with the source `built-in`, and they have documents (below): the resources `Compiler/Languages/doc/<Name>.en.md` and `.zh.md` of `System.apl` (`core_lib/System/System.project`). The examples of a document are run by `test/unittest/test_lang_docs.py`; a block ` ```members ` holds declarations that the examples need (members of the class of the program), a block ` ```types ` holds types of the file (a static class of extension methods), neither has an output block. A language has a **name** (`linq`) and,
+The languages of the compiler (`dialect`, `linq`, `loom`, `c`, `csharp`, `visualbasic`, `async`, `collections`, `dynamic`, `extensions`, `literals`, `patterns`, `ranges`, `records`) are always in the list, with the source `built-in`, and they have documents (below): the resources `Compiler/Languages/doc/<Name>.en.md` and `.zh.md` of `System.apl` (`core_lib/System/System.project`). The examples of a document are run by `test/unittest/test_lang_docs.py`; a block ` ```members ` holds declarations that the examples need (members of the class of the program), a block ` ```types ` holds types of the file (a static class of extension methods), neither has an output block. A language has a **name** (`linq`) and,
 when it has one, an **alias** that is its short form (`lq`); the alias is the usual extension of its files (`.lq`), and the name can be one too. Both tell the language in a block
 (`<%lq ... %>`, `<%linq ... %>`) and in the command (`april lang info lq`).
 
 ## list
 
 ```
-NAME     ALIASES  SOURCE                      SUMMARY
-dialect           built-in                    `dialect` is the language that makes languages: a `.dialect` file is the text of a lang...
-linq     lq       built-in                    `linq` (the alias is `lq`) is the language of queries: a block `<%lq ... %>` in C# code...
-science  sci      System.ScientificComputing  Numbers, vectors and matrices as expressions in a block of C#: ...
+NAME         ALIASES  FULL NAME                              SOURCE                      SUMMARY
+dialect      dl       System.Compiler.Languages.Dialect      built-in                    The language that makes languages (.dialect)
+linq         lq       System.Compiler.Languages.Linq         built-in                    Queries over collections
+visualbasic  vb       System.Compiler.Languages.VisualBasic  built-in                    Visual Basic as a main language (.vb files)
+science      sci      System.ScientificComputing.Scientific  System.ScientificComputing  Numbers, vectors and matrices as expressions
 ```
 
-The summary is the first paragraph of the document (its first text that is not a title, a comment, a table or a block of code, in one line, cut to 90 characters), in the
-language that `document` would choose; a language that has no document shows its `description`. `--format json` gives an array of objects (`name`, `aliases`, `class`,
-`source`, `summary`, `documents`).
+The full name of a language that is written in April is its class. The full name of a language of the compiler (written in C++: `System.Compiler.Languages.Linq`, `VisualBasic`) is
+only an identifier: there is no class of that name; it is the prefix of the resources of the documents, and a name that no language of a library has.
+
+The summary is **one short line** that the language gives about itself: `info { summary "..."; }` of a dialect, `<summary>` in the `Info` of `[Language]`, the `make(...)` of the languages
+of the compiler (`modules/april/lang_cli.cpp`). A language that does not give one shows the first paragraph of its document (its first text that is not a title, a comment, a table or a
+block of code, in one line, in the language that `document` would choose), else its `description`; a line of more than 60 characters is cut with `...`, and `check` says it (a warning).
+`--format json` gives an array of objects (`name`, `aliases`, `class`, `source`, `summary`, `documents`).
 
 ## check
 
 `april lang check [files ...]` looks at the documents that every language says that it has (`Doc = "en=...;zh=..."`, `doc { }` of a dialect) and tells what is wrong, as a build would
 need it: the resource is not there or cannot be read (an **error**), it is empty (error), a culture is told twice (error), the language says no document at all (**warning**), the document
-has no summary, a first paragraph after the title (warning). Each language is a line, `name  ok|warning|ERROR  cultures`, with its problems under it, and the end tells the numbers
+has no summary, a first paragraph after the title (warning), the language gives no short `summary` for the list, or one of more than 60 characters (warning). Each language is a line, `name  ok|warning|ERROR  cultures`, with its problems under it, and the end tells the numbers
 (`4 languages, 0 errors, 1 warnings`). `--format json` gives `{"languages": [{"name", "documents", "problems": [{"level", "message"}]}], "errors", "warnings"}`.
 The exit code is 1 when there is an error (`error: the check found N errors`), so it can be a step of a build; warnings do not change it.
 
@@ -56,7 +62,16 @@ april lang document sci --lang zh               the Chinese one
 april lang document sci --list                  the languages and the sections of the document
 april lang document sci --section operators     only one section (with its sub sections)
 april lang document sci --format json           {"language", "culture", "resource", "text"}
+april lang document sci --open                  the document as a web page, in the default browser
+april lang document sci --html                  the web page (HTML) on the standard output
+april lang document sci -o sci.html             the web page in a file
 ```
+
+**The page.** `--html`, `--output <file>` (`-o`) and `--open` make the Markdown a web page (`modules/april/md_html.cpp`: headings with their ids, paragraphs, lists, tables, quotes, rules, blocks of code, `code`, **strong**,
+*emphasis*, links; the text of the document is escaped, the style is in the page, nothing comes from the net; a list of the headings is at the side). `--html` writes it to the standard output;
+`--output` to that file; `--open` shows it in the default browser (`os::open_with_default_app`: `ShellExecute`, `xdg-open`), from the file of `--output` or from a file of the temporary directory,
+`april-doc/<language>.<culture>[.<section>].html`, that the next `--open` of the same document replaces; the path is told on the error stream (`note: the page is ...`), and with the variable
+`APRIL_NO_OPEN` set the page is made and not opened (the tests). `--section` and `--lang` choose what is in the page; `--format json` and `--list` are not pages (a usage error).
 
 **The language of the document.** `--lang` (`en`, `zh`, `zh-CN`; the case and `_` or `-` do not matter), else the environment: `APRIL_LANG`, `LC_ALL`, `LC_MESSAGES`, `LANG`,
 `LANGUAGE`, and on Windows the language of the user. For each wish: the same culture, then the language of it (`zh-CN` takes `zh`), then a culture of the language
@@ -158,6 +173,19 @@ The usual sections of a document (the ids are the same in all the languages, so 
 **The examples.** A block of code (```` ```csharp ````) that is followed by a block ```` ```output ```` is run by `test/unittest/lang_docs.py` (`python lang_docs.py fill doc.md` writes the output, `check` compares it;
 the top of the document tells the program what it imports: `<!-- test: import System; using System; -->`), and `test_lang_docs.py` runs them for every document, and checks that the languages of
 a document have the same examples (the comments of the code may differ) and the same sections. A comment of one line (`<!-- ... -->`) is not shown by `document`.
+
+## The help
+
+The help of the command line is one table (`modules/april/help_cli.cpp`): the commands, their actions and the options that each action takes. The parser of the options is made from it, so
+an option that an action does not take is a mistake that says whom it is for (`ERROR: --section is for document`, exit code 2).
+
+```
+april lang -h                    what the command is, each action with the names of its options, then the options (their texts once), examples
+april lang list -h               one action: usage, details, its options with their texts, examples (also april help lang list)
+april lang document --help       the same for every action, and for the other commands: april dump xil -h, april cache clean -h, april build -h
+```
+
+The options of the compiler that mean nothing for an action (`-O`, `-e`, `--clang`, `--libs`, `--no-pie`, `-v` for `lang`, the ones of the native builds for `check`) are not options of it.
 
 ## Exit codes and errors
 

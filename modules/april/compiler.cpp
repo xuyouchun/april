@@ -1070,7 +1070,7 @@ namespace X_ROOT_NS::modules::april {
     // april lang: the languages that the files have (the sources and the projects are built, the libraries are loaded), or those of the libraries that are next to System.apl.
     bool april_xcompiler_t::lang(const std::string & action, const std::string & name, const std::string & culture, const std::string & section,
                                  const std::string & format, bool list, const std::string & code, bool statement,
-                                 const std::string & prelude)
+                                 const std::string & prelude, bool html, bool open, const std::string & output)
     {
         // The files: when all of them are assemblies, they are loaded as they are (there is nothing to build); no file: the libraries next to System.apl (System.*.apl).
         int file_count = 0, assembly_count = 0;
@@ -1319,6 +1319,9 @@ namespace X_ROOT_NS::modules::april {
         request.section = section;
         request.format = format;
         request.list = list;
+        request.html = html;
+        request.open = open;
+        request.output = output;
 
         // The documents of the languages of the compiler are resources of System.apl: the libraries that are loaded have it, else it is loaded for the reading.
         core::apl_language_host_t * host_pointer = host.get();

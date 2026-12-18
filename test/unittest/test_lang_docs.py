@@ -92,7 +92,7 @@ def test_the_document_is_shown(library):
     code, out, err = run('list', library)
     assert code == 0, err
     row = [line for line in out.split('\n') if line.startswith('science')][0]
-    assert 'numbers, vectors and matrices' in row
+    assert 'numbers, vectors and matrices' in row.lower()
 
     code, out, err = run('document', 'sci', library, '--section', 'indexing')
     assert code == 0, err
@@ -108,9 +108,11 @@ def test_the_document_is_shown(library):
 # The documents of the languages of the compiler: resources of System.apl (core_lib/System/System.project).
 BUILTIN_DIRECTORY = os.path.join(common.get_root_path(), 'core_lib', 'System', 'Compiler', 'Languages', 'doc')
 LANGUAGE_DOCS = ['CSharp', 'Async', 'Collections', 'Dynamic', 'Extensions', 'Literals', 'Patterns', 'Ranges', 'Records']
-BUILTIN = ['Linq', 'Loom', 'C', 'Dialect'] + LANGUAGE_DOCS
+# VisualBasic: its examples are blocks `vb`, which the runner of the documents does not run (the programs of vb are tested in test_vb.py).
+BUILTIN = ['Linq', 'Loom', 'C', 'Dialect', 'VisualBasic'] + LANGUAGE_DOCS
 BUILTIN_WORDS = {'Linq': 'linq', 'Loom': 'loom', 'C': 'c', 'Dialect': 'dialect', 'CSharp': 'csharp', 'Async': 'async', 'Collections': 'collections',
-                 'Dynamic': 'dynamic', 'Extensions': 'extensions', 'Literals': 'literals', 'Patterns': 'patterns', 'Ranges': 'ranges', 'Records': 'records'}
+                 'Dynamic': 'dynamic', 'Extensions': 'extensions', 'Literals': 'literals', 'Patterns': 'patterns', 'Ranges': 'ranges', 'Records': 'records',
+                 'VisualBasic': 'visualbasic'}
 BUILTIN_SECTIONS = ('summary', 'quickstart', 'syntax', 'host', 'examples', 'errors', 'limits')
 
 
@@ -203,7 +205,9 @@ def test_the_documents_of_the_languages_of_the_compiler_are_shown():
     code, out, err = run('list')
     assert code == 0, err
     rows = {line.split()[0]: line for line in out.split('\n')[1:] if line}
-    assert 'is the language of queries' in rows['linq']
-    assert 'is the language of parallel computing' in rows['loom']
-    assert 'is the language of pointers' in rows['c']
+    # The summary is the short line that the language gives, not the first paragraph of its document.
+    assert 'Queries over collections' in rows['linq']
+    assert 'Parallel pipelines' in rows['loom']
+    assert 'C code in a block of C#' in rows['c']
     assert 'language that makes languages' in rows['dialect']
+    assert 'System.Compiler.Languages.VisualBasic' in rows['visualbasic'] and ' vb ' in rows['visualbasic']

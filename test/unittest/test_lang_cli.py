@@ -15,7 +15,7 @@ dialect Docs.Languages.DocsLang
 {
     name "docs";
     alias "dc";
-    info { author "Ann"; version "2.0"; description "A language that has documents."; }
+    info { author "Ann"; version "2.0"; @SUMMARY@ description "A language that has documents."; }
     %s
     tokens { space skip = [ \\t\\r\\n]+ ; number = [0-9]+ ; }
     rule atom { number => number + "L" ; }
@@ -78,11 +78,11 @@ def _run(*args, env=None, cwd=None):
     return result.returncode, result.stdout.decode('utf-8', errors='replace').replace('\r\n', '\n'), result.stderr.decode('utf-8', errors='replace').replace('\r\n', '\n')
 
 
-def _make(directory, doc_line, en=DOC_EN, zh=DOC_ZH):
+def _make(directory, doc_line, en=DOC_EN, zh=DOC_ZH, summary=''):
     # The assembly has the name of the directory of the project.
     directory = directory / 'Docs'
     directory.mkdir(parents=True, exist_ok=True)
-    (directory / 'docs.dialect').write_text(DIALECT % doc_line, encoding='utf-8')
+    (directory / 'docs.dialect').write_text((DIALECT % doc_line).replace('@SUMMARY@', 'summary "%s";' % summary if summary else ''), encoding='utf-8')
     (directory / 'docs.project').write_text(PROJECT, encoding='utf-8')
     (directory / 'Docs.en.md').write_text(en, encoding='utf-8')
     (directory / 'Docs.zhcn.md').write_text(zh, encoding='utf-8')
@@ -106,10 +106,10 @@ class TestLangList:
         assert code == 0, err
 
         lines = out.split('\n')
-        assert lines[0].split() == ['NAME', 'ALIASES', 'SOURCE', 'SUMMARY']
+        assert lines[0].split() == ['NAME', 'ALIASES', 'FULL', 'NAME', 'SOURCE', 'SUMMARY']
 
         names = [line.split()[0] for line in lines[1:] if line]
-        assert names == ['dialect', 'linq', 'loom', 'c', 'csharp', 'async', 'collections', 'dynamic', 'extensions', 'literals', 'patterns', 'ranges', 'records', 'docs']
+        assert names == ['dialect', 'linq', 'loom', 'c', 'csharp', 'visualbasic', 'async', 'collections', 'dynamic', 'extensions', 'literals', 'patterns', 'ranges', 'records', 'docs']
 
         # The summary is the first paragraph of the document, in a line (the comment and the title are not in it).
         row = [line for line in lines if line.startswith('docs')][0]
@@ -306,9 +306,34 @@ class TestLangCheck:
     def test_the_documents_are_there(self, lib):
         code, out, err = _run('lang', 'check', lib)
         assert code == 0, err
-        assert re.search(r'^docs\s+ok\s+en, zh-cn$', out, re.M), out
+        # The documents are right; the language gives no short summary for the list, which is a warning.
+        assert re.search(r'^docs\s+warning\s+en, zh-cn$', out, re.M), out
+        assert 'warning: has no summary for the list' in out
         assert re.search(r'^linq\s+ok\s+en, zh$', out, re.M), out
+        assert out.rstrip().endswith('0 errors, 1 warnings')
+
+    def test_a_language_with_a_short_summary_is_ok(self, tmp_path):
+        code, output, path = _make(tmp_path, 'doc { en "Docs.en.md"; "zh-CN" "Docs.zhcn.md"; }', summary='A number in a line')
+        assert code == 0, output
+
+        code, out, err = _run('lang', 'check', path)
+        assert re.search(r'^docs\s+ok\s+en, zh-cn$', out, re.M), out
         assert out.rstrip().endswith('0 errors, 0 warnings')
+
+        # The list shows the summary, not the first paragraph of the document.
+        code, out, err = _run('lang', 'list', path)
+        row = [line for line in out.split('\n') if line.startswith('docs')][0]
+        assert 'A number in a line' in row and 'is a number' not in row
+
+        code, out, err = _run('lang', 'info', 'docs', path)
+        assert re.search(r'summary:\s+A number in a line', out), out
+
+    def test_a_summary_that_is_too_long_is_a_warning(self, tmp_path):
+        code, output, path = _make(tmp_path, 'doc { en "Docs.en.md"; "zh-CN" "Docs.zhcn.md"; }', summary='x' * 70)
+        assert code == 0, output
+
+        code, out, err = _run('lang', 'check', path)
+        assert 'its summary is longer than 60 characters' in out
 
     def test_without_files_the_languages_of_the_compiler_and_the_libraries_are_checked(self):
         code, out, err = _run('lang', 'check')
@@ -391,7 +416,7 @@ class TestDialectDoc:
         ('doc { en "A=B.md"; }', 'the name of the resource of a document is not empty'),
     ])
     def test_errors(self, tmp_path, doc_line, message):
-        (tmp_path / 'bad.dialect').write_text(DIALECT % doc_line, encoding='utf-8')
+        (tmp_path / 'bad.dialect').write_text((DIALECT % doc_line).replace('@SUMMARY@', ''), encoding='utf-8')
         code, out, err = _run('build', str(tmp_path / 'bad.dialect'), '-o', str(tmp_path))
         assert code == 1, out + err
         assert message in re.sub(r'\x1b\[[0-9;]*m', '', out + err)
@@ -571,7 +596,8 @@ class TestLangNew:
         code, out, err = _run('lang', 'list', library)
         assert code == 0, err
         row = [line for line in out.split('\n') if line.startswith('calc')][0]
-        assert 'is a small language for arithmetic' in row
+        # The list shows the short summary that `lang new` writes into the language, not the first paragraph of its document.
+        assert 'Arithmetic with Int64' in row
         assert '<!--' not in row
 
         code, out, err = _run('lang', 'document', 'calc', library, '--list')
@@ -724,3 +750,219 @@ class TestLangNewCsharp:
     def test_kind_is_only_for_new(self):
         code, out, err = _run('lang', 'list', '--kind', 'csharp')
         assert code == 2
+
+
+class TestLangHelp:
+    """The pages of the help (docs/lang-command.md): what each action is, which options it takes, then the details of one action."""
+
+    def test_the_page_of_the_command_tells_the_options_of_each_action(self):
+        code, out, err = _run('lang', '-h')
+        assert code == 0 and err == ''
+        assert out.startswith('usage: april lang <action> [options] [arguments]')
+
+        # The names of the options are in the line of the action; the texts of the options are told once, below.
+        lines = out.split('\n')
+        position = {name: next(k for k, line in enumerate(lines) if re.match(r'^  %s\b' % name, line)) for name in ('list', 'rules', 'document', 'new')}
+        assert '--section' in lines[position['document'] + 1] and '--open' in lines[position['document'] + 1]
+        assert '--section' not in lines[position['list'] + 1]
+        assert lines[position['rules'] + 1].strip() == 'options: --format'
+        assert lines[position['new'] + 1].strip() == 'options: --dir --name --kind --force'
+        assert out.count('--section <id>') == 1
+        assert 'april lang <action> -h' in out
+
+    def test_the_page_of_an_action(self):
+        code, out, err = _run('lang', 'list', '-h')
+        assert code == 0 and err == ''
+        assert out.startswith('usage: april lang list [options] [files ...]')
+        assert 'examples:' in out and 'april lang list --format json' in out
+
+        # Only the options that the action takes.
+        assert '--format' in out and '--lang' in out
+        assert '--section' not in out and '--dir' not in out and '--clang' not in out
+
+        code, rules, err = _run('lang', 'rules', '--help')
+        assert code == 0
+        assert '--format' in rules and '--lang' not in rules and '--define' not in rules
+
+    @pytest.mark.parametrize('command', ['lang list', 'lang document', 'dump xil', 'cache clean', 'build', 'run'])
+    def test_help_of_a_command_is_the_same_as_the_option(self, command):
+        words = command.split()
+        code1, with_option, err1 = _run(*(words + ['-h']))
+        code2, with_command, err2 = _run('help', *words)
+        assert code1 == code2 == 0
+        assert with_option == with_command and with_option.startswith('usage: april ' + command)
+
+    def test_the_options_of_the_other_commands_are_told_by_action(self):
+        code, out, err = _run('cache', '-h')
+        assert code == 0
+        assert re.search(r'^  clean\s+remove the builds\n\s+options: --older-than', out, re.M)
+
+        code, out, err = _run('cache', 'path', '-h')
+        assert code == 0 and '--older-than' not in out
+
+        code, out, err = _run('dump', 'meta', '-h')
+        assert code == 0 and '--filter' in out and '--optimize' not in out
+
+        code, out, err = _run('check', '-h')
+        assert code == 0 and '--diagnostics' in out and '--clang' not in out and '--optimize' not in out
+
+    @pytest.mark.parametrize('args, message', [
+        (['lang', 'list', '--section', 'x'], '--section is for document'),
+        (['lang', 'info', 'lq', '--file', 'x'], '--file is for translate, eval and tokens'),
+        (['lang', 'list', '--dir', 'x'], '--dir is for new'),
+        (['lang', 'tokens', 'lq', '1', '--statement'], '--statement is for translate and eval'),
+        (['cache', 'path', '--older-than', '3'], '--older-than is for clean'),
+        (['lang', 'list', '-O', '2'], 'undefined short option'),
+        (['lang', 'list', '--clang', 'x'], 'undefined option'),
+        (['check', '-e', 'x', 'a.cs'], 'undefined short option'),
+    ])
+    def test_an_option_that_the_action_does_not_take(self, args, message):
+        code, out, err = _run(*args)
+        assert code == 2 and message in err, (out, err)
+
+    def test_help_of_an_action_that_does_not_exist(self):
+        code, out, err = _run('help', 'lang', 'nothing')
+        assert code == 2 and 'has no action nothing' in err and 'document' in err
+
+        code, out, err = _run('help', 'env', 'list')
+        assert code == 2 and 'it has no actions' in err
+
+
+class TestLangListColumns:
+    def test_the_full_name_and_a_short_summary(self):
+        code, out, err = _run('lang', 'list')
+        assert code == 0, err
+        lines = out.split('\n')
+        assert re.match(r'^NAME\s+ALIASES\s+FULL NAME\s+SOURCE\s+SUMMARY$', lines[0])
+
+        rows = {line.split()[0]: line for line in lines[1:] if line}
+        assert 'System.Compiler.Languages.VisualBasic' in rows['visualbasic']
+        assert re.match(r'^visualbasic\s+vb\s+System', rows['visualbasic'])
+        assert 'System.ScientificComputing.Scientific' in rows['science']
+
+        # A summary is a short line (the list does not cut it).
+        for line in lines[1:]:
+            if line:
+                assert '...' not in line and len(line.split('  ')[-1]) <= 60, line
+
+    def test_visualbasic_is_a_language_with_documents(self):
+        for word in ('visualbasic', 'vb', 'System.Compiler.Languages.VisualBasic'):
+            code, out, err = _run('lang', 'info', word)
+            assert code == 0, err
+            assert 'full name:' in out and 'summary:' in out and re.search(r'documents:\s+en, zh', out)
+
+        code, out, err = _run('lang', 'document', 'vb', '--section', 'syntax')
+        assert code == 0 and out.startswith('## Syntax')
+
+        code, out, err = _run('lang', 'document', 'vb', '--lang', 'zh', '--section', 'syntax')
+        assert code == 0 and out.startswith('## 语法')
+
+    def test_the_summary_of_the_language_is_in_the_list_and_the_check(self, lib):
+        # The language of the library says no summary: the list shows the first paragraph of the document, cut, and the check says it.
+        code, out, err = _run('lang', 'list', lib)
+        assert code == 0, err
+        assert 'The language `docs` is a number in a line.' in out
+
+        code, out, err = _run('lang', 'check', lib)
+        assert 'has no summary for the list' in out
+
+
+RICH = '''# Rich {#summary}
+
+Text with `code <b>`, **strong**, *emphasis*, [link](http://x.y/a?b=1&c=2) and <script>alert(1)</script>.
+The second line of the paragraph.
+
+- one
+- two
+  - nested
+
+1. first
+2. second
+
+| a | b |
+|---|--:|
+| `x\\|y` | 2 |
+
+> quote
+
+---
+
+## Code {#code}
+
+```text
+a < b && c
+```
+'''
+
+
+@pytest.fixture(scope='module')
+def rich(tmp_path_factory):
+    code, output, path = _make(tmp_path_factory.mktemp('langrich'), 'doc "Docs.en.md";', en=RICH)
+    assert code == 0, output
+    return path
+
+
+class TestLangDocumentPage:
+    """document --html, --output, --open: the Markdown of a document as a web page."""
+
+    def test_html_to_the_standard_output(self, rich):
+        code, out, err = _run('lang', 'document', 'docs', rich, '--html')
+        assert code == 0, err
+        assert out.startswith('<!DOCTYPE html>') and '<title>Rich</title>' in out
+        assert '<meta charset="utf-8">' in out
+        assert '<h1 id="summary">Rich</h1>' in out and '<h2 id="code">Code</h2>' in out
+
+        # The text is HTML: what is code, strong, emphasis, a link; and what is not markup is escaped.
+        assert '<code>code &lt;b&gt;</code>' in out
+        assert '<strong>strong</strong>' in out and '<em>emphasis</em>' in out
+        assert '<a href="http://x.y/a?b=1&amp;c=2">link</a>' in out
+        assert '&lt;script&gt;alert(1)&lt;/script&gt;' in out and '<script>' not in out
+
+        # A paragraph, the lists (nested), the table, the quote, the rule, the block of code.
+        assert 'second line of the paragraph.</p>' in out
+        assert re.search(r'<ul>\s*<li>one\s*</li>\s*<li>two\s*<ul>\s*<li>nested', out)
+        assert re.search(r'<ol>\s*<li>first\s*</li>\s*<li>second', out)
+        assert '<th>a</th><th style="text-align:right">b</th>' in out
+        assert '<td><code>x|y</code></td><td style="text-align:right">2</td>' in out
+        assert '<blockquote>' in out and '<hr>' in out
+        assert '<pre class="code lang-text"' in out and 'a &lt; b &amp;&amp; c' in out
+
+        # Nothing comes from the net: no script, no link to a file or a font.
+        assert 'src=' not in out and 'http://' not in out.replace('http://x.y', '')
+
+    def test_one_section_and_the_language_of_the_page(self, lib):
+        code, out, err = _run('lang', 'document', 'docs', lib, '--html', '--section', 'syntax', '--lang', 'zh')
+        assert code == 0, err
+        assert '<html lang="zh-cn">' in out
+        assert 'id="syntax"' in out and 'id="summary"' not in out
+
+    def test_output_writes_a_file(self, rich, tmp_path):
+        target = tmp_path / 'sub' / 'page.html'
+        code, out, err = _run('lang', 'document', 'docs', rich, '--output', str(target))
+        assert code == 0, err
+        assert out == ''
+        assert target.read_text(encoding='utf-8').startswith('<!DOCTYPE html>')
+
+    def test_open_writes_the_page_and_tells_where(self, rich, tmp_path):
+        # APRIL_NO_OPEN: the page is made, the browser is not started (a test must not open a window).
+        code, out, err = _run('lang', 'document', 'docs', rich, '--open', env={'APRIL_NO_OPEN': '1', 'TEMP': str(tmp_path), 'TMP': str(tmp_path), 'TMPDIR': str(tmp_path)})
+        assert code == 0, err
+        match = re.search(r'note: the page is (.+)', err)
+        assert match, err
+        page = match.group(1).strip()
+        assert page.endswith('.html') and os.path.isfile(page)
+        assert '<h1 id="summary">Rich</h1>' in open(page, encoding='utf-8').read()
+
+        # With --output the page is that file.
+        target = tmp_path / 'mine.html'
+        code, out, err = _run('lang', 'document', 'docs', rich, '--open', '-o', str(target), env={'APRIL_NO_OPEN': '1'})
+        assert code == 0 and os.path.isfile(target) and str(target) in err
+
+    @pytest.mark.parametrize('args', [['--open', '--format', 'json'], ['--html', '--list'], ['--output', 'x.html', '--format', 'json']])
+    def test_a_page_is_not_json_and_not_the_list(self, rich, args):
+        code, out, err = _run('lang', 'document', 'docs', rich, *args)
+        assert code == 2 and 'as HTML' in err, err
+
+    def test_the_options_of_the_page_are_for_document(self):
+        code, out, err = _run('lang', 'list', '--open')
+        assert code == 2 and '--open is for document' in err

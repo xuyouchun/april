@@ -261,7 +261,7 @@ namespace X_ROOT_NS::modules::april {
         int exit_code = exit_ok;
 
         // Shows help.
-        void show_help(april_command_t command);
+        void show_help(april_command_t command, const string_t & action = string_t());
 
         // Shows help.
         void show_help();
@@ -345,6 +345,11 @@ namespace X_ROOT_NS::modules::april {
             string_t word;
             string_t kind;                  // new: dialect (the default) or csharp.
             bool     force = false;
+
+            // document: show the page in the browser, write the HTML (to the standard output, or to the file of output).
+            bool     open = false;
+            bool     html = false;
+            string_t output;
         };
 
         //-------- ---------- ---------- ---------- ----------
@@ -362,6 +367,7 @@ namespace X_ROOT_NS::modules::april {
         struct help_options_t : object_t
         {
             string_t sub_command;
+            string_t sub_action;            // The action of the command that the help is about (empty: the whole command).
         };
 
         //-------- ---------- ---------- ---------- ----------
@@ -411,8 +417,8 @@ namespace X_ROOT_NS::modules::april {
         // Parses version options.
         bool __parse_version(__cmdline_parser_t & parser, int argc, char ** argv);
 
-        // Initializes compile parser.
-        void __init_compile_parser(__cmdline_parser_t & parser);
+        // Adds the options that the command takes.
+        void __add_options(__cmdline_parser_t & parser);
 
         // Reads compile options.
         bool __read_compile_options(__cmdline_parser_t & parser, compile_options_t & options, size_t skip_words = 0, bool no_files_is_ok = false);

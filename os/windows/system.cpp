@@ -151,6 +151,13 @@ namespace X_ROOT_NS::os {
         return std::filesystem::path(text);     // The path is not in the code page.
     }
 
+    // Opens a file with the program of the system.
+    bool open_with_default_app(const std::filesystem::path & path)
+    {
+        HINSTANCE result = ShellExecuteW(nullptr, L"open", path.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        return (INT_PTR)result > 32;
+    }
+
     ////////// ////////// ////////// ////////// //////////
     // Random, certificates, calls.
 

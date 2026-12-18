@@ -64,6 +64,9 @@ namespace X_ROOT_NS::os {
     // The path of a text, to open a file: the path is not in the code page of the system.
     std::filesystem::path path_of_text(const std::wstring & text);
 
+    // Opens a file, or an address, with the program that the system has for it (the default browser for a page); false when it cannot.
+    bool open_with_default_app(const std::filesystem::path & path);
+
     // Opens a file (fopen).
     FILE * open_file(const std::filesystem::path & path, const char * mode);
 

@@ -1,10 +1,13 @@
 #include <april.h>
 #include "lang_cli.h"
+#include "md_html.h"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <map>
 #include <set>
@@ -374,7 +377,7 @@ namespace X_ROOT_NS::modules::april {
         }
 
         // The text of the lines, the ids of the headings are not shown ({#id} is for `--section`).
-        std::string __show_lines(const std::vector<std::string> & lines, size_t from, size_t to)
+        std::string __show_lines(const std::vector<std::string> & lines, size_t from, size_t to, bool keep_ids = false)
         {
             std::string text;
             bool fenced = false;
@@ -393,7 +396,7 @@ namespace X_ROOT_NS::modules::april {
                     fenced = !fenced;
                     text += lines[k];
                 }
-                else if (!fenced && __parse_heading(lines[k], heading) && !heading.id.empty())
+                else if (!keep_ids && !fenced && __parse_heading(lines[k], heading) && !heading.id.empty())
                 {
                     text += std::string((size_t)heading.level, '#') + " " + heading.title;
                 }
@@ -558,7 +561,7 @@ namespace X_ROOT_NS::modules::april {
             if (!request.culture.empty())
                 wanted.insert(wanted.begin(), __culture_of(request.culture));
 
-            struct row_t { std::string name, aliases, source, summary, docs; };
+            struct row_t { std::string name, aliases, full_name, source, summary, docs; };
             std::vector<row_t> rows;
 
             for (const lang_entry_t & language : languages)
@@ -566,11 +569,15 @@ namespace X_ROOT_NS::modules::april {
                 row_t row;
                 row.name = __display_name(language);
                 row.aliases = __join(language.aliases, ", ");
+                row.full_name = language.class_name;
                 row.source = language.source;
+
+                // The summary that the language gives (info { summary "..."; }), else the first paragraph of its document, else its description.
+                row.summary = __info_value(language, "summary");
 
                 __document_t document;
                 std::string error;
-                if (__read_document(language, wanted, reader, document, error))
+                if (__read_document(language, wanted, reader, document, error) && row.summary.empty())
                     row.summary = april_doc_summary(document.text);
 
                 if (row.summary.empty())
@@ -600,23 +607,25 @@ namespace X_ROOT_NS::modules::april {
                 return true;
             }
 
-            size_t w_name = 4, w_aliases = 7, w_source = 6;
+            size_t w_name = 4, w_aliases = 7, w_full = 9, w_source = 6;
             for (const row_t & row : rows)
             {
                 w_name = std::max(w_name, __length_of(row.name));
                 w_aliases = std::max(w_aliases, __length_of(row.aliases));
+                w_full = std::max(w_full, __length_of(row.full_name));
                 w_source = std::max(w_source, __length_of(row.source));
             }
 
-            std::cout << __pad("NAME", w_name) << "  " << __pad("ALIASES", w_aliases) << "  " << __pad("SOURCE", w_source) << "  SUMMARY" << "\n";
+            std::cout << __pad("NAME", w_name) << "  " << __pad("ALIASES", w_aliases) << "  " << __pad("FULL NAME", w_full) << "  " << __pad("SOURCE", w_source) << "  SUMMARY" << "\n";
 
             for (const row_t & row : rows)
             {
+                // A summary is a short line; one that is not (the first paragraph of a document) is cut.
                 std::string summary = row.summary;
-                if (__length_of(summary) > 90)
-                    summary = __left_of(summary, 87) + "...";
+                if (__length_of(summary) > 60)
+                    summary = __left_of(summary, 57) + "...";
 
-                std::cout << __pad(row.name, w_name) << "  " << __pad(row.aliases, w_aliases) << "  " << __pad(row.source, w_source) << "  " << summary << "\n";
+                std::cout << __pad(row.name, w_name) << "  " << __pad(row.aliases, w_aliases) << "  " << __pad(row.full_name, w_full) << "  " << __pad(row.source, w_source) << "  " << summary << "\n";
             }
 
             std::cout.flush();
@@ -727,6 +736,12 @@ namespace X_ROOT_NS::modules::april {
                         result.problems.push_back({ false, label + " has no summary (a first paragraph after the title)" });
                 }
 
+                // The short line of `list`: info { summary "..."; }. Without it the list cuts the first paragraph of the document.
+                if (__info_value(language, "summary").empty())
+                    result.problems.push_back({ false, "has no summary for the list (info { summary \"...\"; }: a short line)" });
+                else if (__length_of(__info_value(language, "summary")) > 60)
+                    result.problems.push_back({ false, "its summary is longer than 60 characters: the list cuts it" });
+
                 result.cultures = __join(cultures, ", ");
 
                 for (const problem_t & problem : result.problems)
@@ -819,7 +834,7 @@ namespace X_ROOT_NS::modules::april {
             line("source", language.source);
 
             // The known keys first, in their order; then the others.
-            static const char * known[] = { "author", "copyright", "url", "version", "description", "usage" };
+            static const char * known[] = { "author", "copyright", "url", "version", "summary", "description", "usage" };
             std::vector<bool> shown(items.size(), false);
 
             for (const char * key : known)
@@ -850,6 +865,75 @@ namespace X_ROOT_NS::modules::april {
             }
 
             std::cout.flush();
+            return true;
+        }
+
+        // document --html, --open, --output: the text as a web page. It goes to the standard output (--html alone), or to a file: the one of --output, else one in the temporary
+        // directory (april-doc) that the next page of the same document replaces. --open shows the file in the default browser (APRIL_NO_OPEN: the file is only written).
+        bool __show_page(const lang_entry_t & language, const __document_t & document, const lang_request_t & request, const std::string & text)
+        {
+            std::string page = april_markdown_to_html(text, document.culture);
+
+            if (request.output.empty() && !request.open)
+            {
+                std::cout << page;
+                std::cout.flush();
+                return true;
+            }
+
+            std::filesystem::path target;
+
+            if (!request.output.empty())
+            {
+                target = std::filesystem::path(request.output);
+            }
+            else
+            {
+                std::string name = __display_name(language) + "." + (document.culture.empty()? std::string("doc") : document.culture);
+                if (!request.section.empty())
+                    name += "." + request.section;
+
+                for (char & c : name)
+                {
+                    if (!std::isalnum((unsigned char)c) && c != '.' && c != '-')
+                        c = '_';
+                }
+
+                std::error_code ec;
+                std::filesystem::path directory = std::filesystem::temp_directory_path(ec) / "april-doc";
+                std::filesystem::create_directories(directory, ec);
+                target = directory / (name + ".html");
+            }
+
+            {
+                std::error_code ec;
+                if (target.has_parent_path())
+                    std::filesystem::create_directories(target.parent_path(), ec);
+
+                std::ofstream out(target, std::ios::binary);
+                if (!out)
+                {
+                    __error("cannot write the file '" + target.string() + "'");
+                    return false;
+                }
+
+                out << page;
+            }
+
+            if (!request.open)
+                return true;
+
+            std::error_code ec;
+            std::filesystem::path full = std::filesystem::absolute(target, ec);
+            std::cerr << "note: the page is " << full.string() << std::endl;
+
+            const char * no_open = std::getenv("APRIL_NO_OPEN");
+            if (no_open != nullptr && no_open[0] != '\0')
+                return true;
+
+            if (!os::open_with_default_app(full))
+                std::cerr << "note: the default browser cannot be opened; open the file" << std::endl;
+
             return true;
         }
 
@@ -947,6 +1031,10 @@ namespace X_ROOT_NS::modules::april {
                 from = found->line;
                 to = found->end;
             }
+
+            // A page keeps the ids of the headings: they are its anchors.
+            if (request.html || request.open || !request.output.empty())
+                return __show_page(language, document, request, __show_lines(lines, from, to, true));
 
             std::string text = __show_lines(lines, from, to);
 
@@ -1124,31 +1212,32 @@ namespace X_ROOT_NS::modules::april {
     std::vector<lang_entry_t> april_builtin_languages()
     {
         // The name, the alias that is its short form (and the extension of its files, as the name is too), and the documents: resources of System.apl.
-        auto make = [](const char * name, std::vector<std::string> aliases, const char * class_name, const char * description) {
+        auto make = [](const char * name, std::vector<std::string> aliases, const char * class_name, const char * summary, const char * description) {
             lang_entry_t language;
             language.name = name;
             language.aliases = aliases;
             language.class_name = class_name;
             language.source = "built-in";
             language.doc = std::string("en=") + class_name + ".en.md;zh=" + class_name + ".zh.md";
-            language.info = std::string("<info><description>") + description + "</description></info>";
+            language.info = std::string("<info><summary>") + summary + "</summary><description>" + description + "</description></info>";
             return language;
         };
 
         std::vector<lang_entry_t> languages;
-        languages.push_back(make("dialect", { "dl" },"System.Compiler.Languages.Dialect", "The text of a language that is written in a few lines (a .dialect file)."));
-        languages.push_back(make("linq", { "lq" }, "System.Compiler.Languages.Linq", "Queries over collections (from ... where ... select ...)."));
-        languages.push_back(make("loom", { "lm" }, "System.Compiler.Languages.Loom", "Parallel computing: pipelines, groups and reductions over collections."));
-        languages.push_back(make("c", { }, "System.Compiler.Languages.C", "C code in a block of C#."));
-        languages.push_back(make("csharp", { "cs" }, "System.Compiler.Languages.CSharp", "The main language: C# with the types and the words of april."));
-        languages.push_back(make("async", { "asy" }, "System.Compiler.Languages.Async", "await expressions, await foreach, await using and async lambdas."));
-        languages.push_back(make("collections", { "col" }, "System.Compiler.Languages.Collections", "Collection literals and expressions."));
-        languages.push_back(make("dynamic", { "dyn" }, "System.Compiler.Languages.Dynamic", "The type dynamic and the late-bound operations on it."));
-        languages.push_back(make("extensions", { "ext" }, "System.Compiler.Languages.Extensions", "Extension methods: this parameters and their calls."));
-        languages.push_back(make("literals", { "lit" }, "System.Compiler.Languages.Literals", "Tagged raw strings: json and xml with holes."));
-        languages.push_back(make("patterns", { "pat" }, "System.Compiler.Languages.Patterns", "Patterns: is, switch, positional, list and property patterns."));
-        languages.push_back(make("ranges", { "rng" }, "System.Compiler.Languages.Ranges", "Index from the end (^1) and ranges (1..3)."));
-        languages.push_back(make("records", { "rec" }, "System.Compiler.Languages.Records", "Records: types with value equality, with and deconstruction."));
+        languages.push_back(make("dialect", { "dl" },"System.Compiler.Languages.Dialect", "The language that makes languages (.dialect)", "The text of a language that is written in a few lines (a .dialect file)."));
+        languages.push_back(make("linq", { "lq" }, "System.Compiler.Languages.Linq", "Queries over collections", "Queries over collections (from ... where ... select ...)."));
+        languages.push_back(make("loom", { "lm" }, "System.Compiler.Languages.Loom", "Parallel pipelines, groups and reductions", "Parallel computing: pipelines, groups and reductions over collections."));
+        languages.push_back(make("c", { }, "System.Compiler.Languages.C", "C code in a block of C#", "C code in a block of C#."));
+        languages.push_back(make("csharp", { "cs" }, "System.Compiler.Languages.CSharp", "The main language: C# with the words of april", "The main language: C# with the types and the words of april."));
+        languages.push_back(make("visualbasic", { "vb" }, "System.Compiler.Languages.VisualBasic", "Visual Basic as a main language (.vb files)", "A main language: Visual Basic, with the types and the words of april."));
+        languages.push_back(make("async", { "asy" }, "System.Compiler.Languages.Async", "await expressions and async lambdas", "await expressions, await foreach, await using and async lambdas."));
+        languages.push_back(make("collections", { "col" }, "System.Compiler.Languages.Collections", "Collection literals and expressions", "Collection literals and expressions."));
+        languages.push_back(make("dynamic", { "dyn" }, "System.Compiler.Languages.Dynamic", "The type dynamic and late-bound operations", "The type dynamic and the late-bound operations on it."));
+        languages.push_back(make("extensions", { "ext" }, "System.Compiler.Languages.Extensions", "Extension methods and extension blocks", "Extension methods: this parameters and their calls."));
+        languages.push_back(make("literals", { "lit" }, "System.Compiler.Languages.Literals", "Tagged raw strings: json and xml with holes", "Tagged raw strings: json and xml with holes."));
+        languages.push_back(make("patterns", { "pat" }, "System.Compiler.Languages.Patterns", "is, switch, positional, list and property patterns", "Patterns: is, switch, positional, list and property patterns."));
+        languages.push_back(make("ranges", { "rng" }, "System.Compiler.Languages.Ranges", "Index from the end (^1) and ranges (1..3)", "Index from the end (^1) and ranges (1..3)."));
+        languages.push_back(make("records", { "rec" }, "System.Compiler.Languages.Records", "Records: value equality, with, deconstruction", "Records: types with value equality, with and deconstruction."));
         return languages;
     }
 

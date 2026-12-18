@@ -141,7 +141,7 @@ namespace X_ROOT_NS::modules::april {
         // whether the languages and the sections are wanted, not the text.
         bool lang(const std::string & action, const std::string & name, const std::string & culture, const std::string & section,
                   const std::string & format, bool list, const std::string & code = std::string(), bool statement = false,
-                  const std::string & prelude = std::string());
+                  const std::string & prelude = std::string(), bool html = false, bool open = false, const std::string & output = std::string());
 
         X_TO_STRING_IMPL(_T("april_xcompiler_t"))
 

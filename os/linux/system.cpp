@@ -7,6 +7,7 @@
 #include <execinfo.h>
 #include <fstream>
 #include <sstream>
+#include <sys/wait.h>
 #include <unistd.h>
 
 namespace X_ROOT_NS::os {
@@ -138,6 +139,30 @@ namespace X_ROOT_NS::os {
     std::filesystem::path path_of_text(const std::wstring & text)
     {
         return std::filesystem::path(string_convert<char_t, char>(text));
+    }
+
+    // Opens a file with the program of the system (xdg-open; open on macOS).
+    bool open_with_default_app(const std::filesystem::path & path)
+    {
+        std::string text = path.string();
+        pid_t child = fork();
+
+        if (child < 0)
+            return false;
+
+        if (child == 0)
+        {
+        #ifdef __APPLE__
+            execlp("open", "open", text.c_str(), (char *)nullptr);
+        #else
+            execlp("xdg-open", "xdg-open", text.c_str(), (char *)nullptr);
+        #endif
+            _exit(127);
+        }
+
+        int status = 0;
+        waitpid(child, &status, 0);
+        return WIFEXITED(status) && WEXITSTATUS(status) == 0;
     }
 
     ////////// ////////// ////////// ////////// //////////

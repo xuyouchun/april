@@ -3,6 +3,7 @@
 #include <lib.h>
 #include <phase_times.h>
 #include "lang_new.h"
+#include "help_cli.h"
 
 #include <filesystem>
 
@@ -158,10 +159,32 @@ namespace X_ROOT_NS::modules::april {
 
     ////////// ////////// ////////// ////////// /////////
 
+    // The options that a command does not have are not in its parser: they are not set, and read as the empty text, or the default.
+    static bool __exists(const __cmdline_parser_t & parser, const char * name)
+    {
+        try { return parser.exist(name); } catch (const std::exception &) { return false; }
+    }
+
+    static std::string __get_str(const __cmdline_parser_t & parser, const char * name)
+    {
+        try { return parser.get<std::string>(name); } catch (const std::exception &) { return std::string(); }
+    }
+
+    static int __get_int(const __cmdline_parser_t & parser, const char * name, int def)
+    {
+        try { return parser.get<int>(name); } catch (const std::exception &) { return def; }
+    }
+
     // Reads string.
     static string_t __read_string(__cmdline_parser_t & parser, const char * name)
     {
-        return string_convert<char, char_t>(parser.get<std::string>(name));
+        return string_convert<char, char_t>(__get_str(parser, name));
+    }
+
+    // The name of a command, as it is written in the command line.
+    static std::string __command_name(april_command_t command)
+    {
+        return string_convert<char_t, char>(_F(_T("%1%"), command));
     }
 
     ////////// ////////// ////////// ////////// /////////
@@ -202,7 +225,8 @@ namespace X_ROOT_NS::modules::april {
         _T("\n")
         _T("april file.cs [-- arguments] is april run file.cs [-- arguments].\n")
         _T("\n")
-        _T("Use \"april help <command>\" for more information about a command.\n");
+        _T("Use \"april help <command>\" (or \"april <command> -h\") for more information about a command; for a command that has actions,\n")
+        _T("\"april <command> <action> -h\" gives the details of one action.\n");
 
     // Converts to april command.
     static april_command_t __to_april_command(const char_t * cmd)
@@ -546,15 +570,10 @@ namespace X_ROOT_NS::modules::april {
     }
 
     // Shows help.
-    void april_options_t::show_help(april_command_t command)
+    void april_options_t::show_help(april_command_t command, const string_t & action)
     {
         this->command = command;
-
-        __cmdline_parser_t parser;
-        if (__parse(command, parser, 0, nullptr))
-        {
-            std::cout << parser.usage().c_str() << std::endl;
-        }
+        april_help_show(std::cout, __command_name(command), string_convert<char_t, char>(action));
     }
 
     // Shows help.
@@ -610,18 +629,54 @@ namespace X_ROOT_NS::modules::april {
     // Parses the arguments with the parser.
     bool april_options_t::__check_parse(__cmdline_parser_t & parser, int argc, char ** argv)
     {
+        std::string command = __command_name(this->command);
+
         if (!parser.parse(argc, argv))
         {
-            std::cerr << "ERROR: " << parser.error() << std::endl << std::endl << parser.usage();
+            std::cerr << "ERROR: " << parser.error() << std::endl << std::endl
+                      << "Use \"april " << command << (april_help_actions(command).empty()? "" : " <action>") << " -h\" for the options." << std::endl;
             exit_code = exit_usage;
             return false;
         }
 
-        if (parser.exist("help"))
+        // The action is the first word, when the command has actions and it is one of them.
+        const std::vector<std::string> & words = parser.rest();
+        bool known = !words.empty() && april_help_has_action(command, words[0]);
+
+        if (__exists(parser, "help"))
         {
-            std::cout << parser.usage().c_str() << std::endl;
+            april_help_show(std::cout, command, known? words[0] : std::string());
             exit_code = exit_ok;
             return false;
+        }
+
+        // The options that the action does not take. (An action of a command that has actions is told by the first word, `list` when it is not told;
+        // a word that is not an action is a mistake that the command tells.)
+        std::string action;
+        if (!april_help_actions(command).empty())
+        {
+            if (known)
+                action = words[0];
+            else if (words.empty() && (command == "lang" || command == "cache"))
+                action = "list";
+            else if (!words.empty() && command == "dump" && april_help_has_action(command, words[0]) == false)
+                action = words[0];
+            else
+                return true;
+        }
+
+        for (const std::string & name : april_help_command_options(command))
+        {
+            if (!__exists(parser, name.c_str()))
+                continue;
+
+            std::string error = april_help_option_error(command, action, name);
+            if (!error.empty())
+            {
+                __report_usage_error(string_convert<char, char_t>(error));
+                exit_code = exit_usage;
+                return false;
+            }
         }
 
         return true;
@@ -630,21 +685,14 @@ namespace X_ROOT_NS::modules::april {
     // Parses running command.
     bool april_options_t::__parse_run(__cmdline_parser_t & parser, int argc, char ** argv)
     {
-        __init_compile_parser(parser);
-        parser.add("interpret", 'i', "run with the interpreter");
-        parser.add("jit", 'j', "run with the JIT, in this process; no other way when it cannot");
-        parser.add("native", 'n', "build a native executable (clang) and run it; no other way when it cannot");
-        parser.footer("files ... [-- arguments of the program]");
-
-        if (argc == 0)
-            return true;
+        __add_options(parser);
 
         if (!__check_parse(parser, argc, argv))
             return false;
 
         run_options_t & options = init_options<run_options_t>();
 
-        int modes = (int)parser.exist("interpret") + (int)parser.exist("jit") + (int)parser.exist("native");
+        int modes = (int)__exists(parser, "interpret") + (int)__exists(parser, "jit") + (int)__exists(parser, "native");
         if (modes > 1)
         {
             __report_usage_error(_T("--interpret, --jit and --native cannot be used together"));
@@ -652,11 +700,11 @@ namespace X_ROOT_NS::modules::april {
             return false;
         }
 
-        if (parser.exist("interpret"))
+        if (__exists(parser, "interpret"))
             options.mode = run_mode_t::interpret;
-        else if (parser.exist("jit"))
+        else if (__exists(parser, "jit"))
             options.mode = run_mode_t::jit;
-        else if (parser.exist("native"))
+        else if (__exists(parser, "native"))
             options.mode = run_mode_t::native;
 
         __copy_strings(__program_args, options.program_args);
@@ -667,10 +715,7 @@ namespace X_ROOT_NS::modules::april {
     // Parses building command.
     bool april_options_t::__parse_build(__cmdline_parser_t & parser, int argc, char ** argv)
     {
-        __init_compile_parser(parser);
-
-        if (argc == 0)
-            return true;
+        __add_options(parser);
 
         if (!__check_parse(parser, argc, argv))
             return false;
@@ -682,10 +727,7 @@ namespace X_ROOT_NS::modules::april {
     // Parses checking command.
     bool april_options_t::__parse_check(__cmdline_parser_t & parser, int argc, char ** argv)
     {
-        __init_compile_parser(parser);
-
-        if (argc == 0)
-            return true;
+        __add_options(parser);
 
         if (!__check_parse(parser, argc, argv))
             return false;
@@ -697,13 +739,7 @@ namespace X_ROOT_NS::modules::april {
     // Parses dumping command.
     bool april_options_t::__parse_dump(__cmdline_parser_t & parser, int argc, char ** argv)
     {
-        __init_compile_parser(parser);
-        parser.add<std::string>("method", 'm', "xil: only the methods that have this text in their names; meta: only the types and members", false, "");
-        parser.add<std::string>("filter", 0, "the same as --method (meta: the types and members that have this text in their names)", false, "");
-        parser.footer("<ir|xil|meta> files ...");
-
-        if (argc == 0)
-            return true;
+        __add_options(parser);
 
         if (!__check_parse(parser, argc, argv))
             return false;
@@ -736,10 +772,7 @@ namespace X_ROOT_NS::modules::april {
     // Parses env command.
     bool april_options_t::__parse_env(__cmdline_parser_t & parser, int argc, char ** argv)
     {
-        parser.add("help", 'h', "print this message");
-
-        if (argc == 0)
-            return true;
+        __add_options(parser);
 
         if (!__check_parse(parser, argc, argv))
             return false;
@@ -757,12 +790,7 @@ namespace X_ROOT_NS::modules::april {
     // Parses cache command.
     bool april_options_t::__parse_cache(__cmdline_parser_t & parser, int argc, char ** argv)
     {
-        parser.add("help", 'h', "print this message");
-        parser.add<int>("older-than", 0, "clean: remove only the builds that are older than this number of days", false, -1);
-        parser.footer("[list | path | clean]");
-
-        if (argc == 0)
-            return true;
+        __add_options(parser);
 
         if (!__check_parse(parser, argc, argv))
             return false;
@@ -776,16 +804,9 @@ namespace X_ROOT_NS::modules::april {
             return false;
         }
 
-        if (parser.exist("older-than") && action != "clean")
-        {
-            __report_usage_error(_T("--older-than is for clean"));
-            exit_code = exit_usage;
-            return false;
-        }
-
         cache_options_t & options = init_options<cache_options_t>();
         options.action = string_convert<char, char_t>(action);
-        options.older_than_days = parser.get<int>("older-than");
+        options.older_than_days = __get_int(parser, "older-than", -1);
 
         return true;
     }
@@ -793,22 +814,7 @@ namespace X_ROOT_NS::modules::april {
     // Parses lang command.
     bool april_options_t::__parse_lang(__cmdline_parser_t & parser, int argc, char ** argv)
     {
-        __init_compile_parser(parser);
-        parser.add<std::string>("lang", 0, "document: the language of the document (en, zh, zh-CN); default: the one of the system (APRIL_LANG, LANG)", false, "");
-        parser.add<std::string>("section", 0, "document: only this section (its id, or its title; --list tells them)", false, "");
-        parser.add<std::string>("format", 0, "md (default) or json", false, "md");
-        parser.add("list", 0, "document: the languages and the sections of the document, not its text");
-        parser.add<std::string>("file", 0, "translate, eval, tokens: the code is in this file (- is the standard input)", false, "");
-        parser.add("statement", 0, "translate, eval: the block is a statement (<%name code %>;), not an expression");
-        parser.add<std::string>("with", 0, "translate, eval: C# statements before the block (the variables that it uses), e.g. \"Double x = 2;\"", false, "");
-        parser.add<std::string>("dir", 0, "new: the directory where the project is made (default: the current one)", false, "");
-        parser.add<std::string>("name", 0, "new: the name of the language, 1-16 lowercase letters (default: the class in lowercase)", false, "");
-        parser.add<std::string>("kind", 0, "new: dialect (default; a .dialect file) or csharp (a class of Language written in April)", false, "");
-        parser.add("force", 0, "new: write the files that are there again");
-        parser.footer("new <Namespace.Class> [--dir d] | list [files ...] | check [files ...] | rules | info <language> [files ...] | document <language> [files ...] | translate|eval|tokens <language> <code> [files ...]");
-
-        if (argc == 0)
-            return true;
+        __add_options(parser);
 
         if (!__check_parse(parser, argc, argv))
             return false;
@@ -843,7 +849,7 @@ namespace X_ROOT_NS::modules::april {
 
         if (is_code)
         {
-            std::string file = parser.get<std::string>("file");
+            std::string file = __get_str(parser, "file");
 
             if (!file.empty())
             {
@@ -878,19 +884,7 @@ namespace X_ROOT_NS::modules::april {
                 skip = 3;
             }
         }
-        else if (parser.exist("file") || parser.exist("statement") || parser.exist("with"))
-        {
-            __report_usage_error(_T("--file, --statement and --with are for translate, eval and tokens"));
-            exit_code = exit_usage;
-            return false;
-        }
 
-        if ((parser.exist("statement") || parser.exist("with")) && action == "tokens")
-        {
-            __report_usage_error(_T("--statement and --with are for translate and eval"));
-            exit_code = exit_usage;
-            return false;
-        }
 
         if (action == "new")
         {
@@ -901,14 +895,8 @@ namespace X_ROOT_NS::modules::april {
                 return false;
             }
         }
-        else if (parser.exist("dir") || parser.exist("name") || parser.exist("force") || parser.exist("kind"))
-        {
-            __report_usage_error(_T("--dir, --name, --kind and --force are for new"));
-            exit_code = exit_usage;
-            return false;
-        }
 
-        std::string format = parser.get<std::string>("format");
+        std::string format = __get_str(parser, "format");
         if (format != "md" && format != "json")
         {
             __report_usage_error(_T("--format is md or json"));
@@ -916,19 +904,18 @@ namespace X_ROOT_NS::modules::april {
             return false;
         }
 
-        if (action != "document" && (parser.exist("lang") || parser.exist("section") || parser.exist("list")))
-        {
-            if (!(action == "list" && parser.exist("lang") && !parser.exist("section") && !parser.exist("list")))
-            {
-                __report_usage_error(_T("--lang, --section and --list are for document (list takes --lang, for the summaries)"));
-                exit_code = exit_usage;
-                return false;
-            }
-        }
-
-        if (parser.exist("list") && parser.exist("section"))
+        if (__exists(parser, "list") && __exists(parser, "section"))
         {
             __report_usage_error(_T("--list and --section cannot be used together"));
+            exit_code = exit_usage;
+            return false;
+        }
+
+        // The page: --open, --html and --output are the HTML of the document, not the JSON of it, and not the list of the sections.
+        bool page = __exists(parser, "open") || __exists(parser, "html") || !__get_str(parser, "output").empty();
+        if (page && (format != "md" || __exists(parser, "list")))
+        {
+            __report_usage_error(_T("--open, --html and --output give the document as HTML: not with --format json or --list"));
             exit_code = exit_usage;
             return false;
         }
@@ -936,17 +923,20 @@ namespace X_ROOT_NS::modules::april {
         lang_options_t & options = init_options<lang_options_t>();
         options.action  = string_convert<char, char_t>(action);
         options.name    = string_convert<char, char_t>(name);
-        options.culture = string_convert<char, char_t>(parser.get<std::string>("lang"));
-        options.section = string_convert<char, char_t>(parser.get<std::string>("section"));
+        options.culture = string_convert<char, char_t>(__get_str(parser, "lang"));
+        options.section = string_convert<char, char_t>(__get_str(parser, "section"));
         options.format  = string_convert<char, char_t>(format);
-        options.list    = parser.exist("list");
+        options.list    = __exists(parser, "list");
         options.code    = string_convert<char, char_t>(code);
-        options.statement = parser.exist("statement");
-        options.prelude = string_convert<char, char_t>(parser.get<std::string>("with"));
-        options.directory = string_convert<char, char_t>(parser.get<std::string>("dir"));
-        options.word    = string_convert<char, char_t>(parser.get<std::string>("name"));
-        options.kind    = string_convert<char, char_t>(parser.get<std::string>("kind"));
-        options.force   = parser.exist("force");
+        options.statement = __exists(parser, "statement");
+        options.prelude = string_convert<char, char_t>(__get_str(parser, "with"));
+        options.directory = string_convert<char, char_t>(__get_str(parser, "dir"));
+        options.word    = string_convert<char, char_t>(__get_str(parser, "name"));
+        options.kind    = string_convert<char, char_t>(__get_str(parser, "kind"));
+        options.force   = __exists(parser, "force");
+        options.open    = __exists(parser, "open");
+        options.html    = __exists(parser, "html");
+        options.output  = string_convert<char, char_t>(__get_str(parser, "output"));
 
         // No file: the libraries that are next to System.apl.
         return __read_compile_options(parser, options, skip, true);
@@ -955,13 +945,7 @@ namespace X_ROOT_NS::modules::april {
     // Parses helping command.
     bool april_options_t::__parse_help(__cmdline_parser_t & parser, int argc, char ** argv)
     {
-        parser.add("help", 'h', "print this message");
-        parser.footer(string_convert<char_t, char>(
-            _F(_T("<command: %1%>"), __all_commands())
-        ));
-
-        if (argc == 0)
-            return true;
+        __add_options(parser);
 
         if (!__check_parse(parser, argc, argv))
             return false;
@@ -973,15 +957,17 @@ namespace X_ROOT_NS::modules::april {
             return false;
         }
 
-        if (parser.rest().size() > 1)
+        if (parser.rest().size() > 2)
         {
-            __report_usage_error(_T("only one command can be asked about"));
+            __report_usage_error(_T("only one command, and one of its actions, can be asked about"));
             exit_code = exit_usage;
             return false;
         }
 
         help_options_t & options = init_options<help_options_t>();
         options.sub_command = string_convert<char, char_t>(parser.rest()[0]);
+        if (parser.rest().size() > 1)
+            options.sub_action = string_convert<char, char_t>(parser.rest()[1]);
 
         return true;
     }
@@ -992,36 +978,33 @@ namespace X_ROOT_NS::modules::april {
         return true;
     }
 
-    // Initialize compile parser.
-    void april_options_t::__init_compile_parser(__cmdline_parser_t & parser)
+    // Adds the options that the command takes (the table of help_cli.cpp: the same that tells the help).
+    void april_options_t::__add_options(__cmdline_parser_t & parser)
     {
+        std::string command = __command_name(this->command);
         parser.add("help", 'h', "print this message");
-        parser.footer("files ...");
-        parser.add<int>("optimize", 'O', "optimize level, <0|1|2|3>", false, 0);
-        parser.add<std::string>("execute", 'e', "execute assembly name", false, "");
 
-        // The compiler makes the assemblies in a directory, and the native executable.
-        if (this->command == april_command_t::build)
+        for (const std::string & name : april_help_command_options(command))
         {
-            parser.add<std::string>("output", 'o',
-                        "output directory, or the executable with --native", false, "");
+            const help_option_t * option = april_help_option(name, command);
+            if (option == nullptr || name == "help")
+                continue;
 
-            parser.add("native", 'n', "build a native executable");
-        }
-        else if (this->command == april_command_t::dump)
-        {
-            parser.add<std::string>("output", 'o', "ir, meta, xil of an assembly: the file to write (default: the standard output)", false, "");
-        }
+            switch (option->kind)
+            {
+                case 'f':
+                    parser.add(name, option->short_name, option->text);
+                    break;
 
-        parser.add<std::string>("diagnostics", 0, "how errors are shown: text or json (a JSON object a line)", false, "text");
-        parser.add("all-errors", 0, "tell the errors that another error caused too");
-        parser.add<std::string>("color", 0, "colors of the errors: auto, always or never", false, "auto");
-        parser.add<std::string>("clang", 0, "clang++ driver for native builds", false, "");
-        parser.add<std::string>("libs", 0, "directory of april static libraries", false, "");
-        parser.add("no-pie", 0, "link native executables with -no-pie");
-        parser.add("nullable", 0, "analyze the null states of the references, as #nullable enable");
-        parser.add<std::string>("define", 'D', "symbols that are defined for the files, separated by , or ; (the calls of [Conditional(\"DEBUG\")] methods are kept)", false, "");
-        parser.add("verbose", 'v', "tell why a program is not run native, show the commands of the build");
+                case 'i':
+                    parser.add<int>(name, option->short_name, option->text, false, std::atoi(option->def));
+                    break;
+
+                default:
+                    parser.add<std::string>(name, option->short_name, option->text, false, option->def);
+                    break;
+            }
+        }
     }
 
     // Reads compile options.
@@ -1034,19 +1017,19 @@ namespace X_ROOT_NS::modules::april {
 
             __copy_strings(words, options.files);
         }
-        options.optimize    = parser.get<int>("optimize");
+        options.optimize    = __get_int(parser, "optimize", 0);
 
         // The native code is optimized by default.
-        if (parser.exist("optimize"))
+        if (__exists(parser, "optimize"))
             options.native_optimize = options.optimize;
 
         options.diagnostics      = __read_string(parser, "diagnostics");
         options.color            = __read_string(parser, "color");
-        options.all_errors       = parser.exist("all-errors");
+        options.all_errors       = __exists(parser, "all-errors");
         options.execute_assembly = __read_string(parser, "execute");
-        options.native_no_pie    = parser.exist("no-pie");
-        options.verbose          = parser.exist("verbose");
-        options.nullable         = parser.exist("nullable");
+        options.native_no_pie    = __exists(parser, "no-pie");
+        options.verbose          = __exists(parser, "verbose");
+        options.nullable         = __exists(parser, "nullable");
 
         {
             string_t defined = __read_string(parser, "define") + _T(",");
@@ -1073,7 +1056,7 @@ namespace X_ROOT_NS::modules::april {
         if (this->command == april_command_t::build)
         {
             options.output_path = __read_string(parser, "output");
-            options.native      = parser.exist("native");
+            options.native      = __exists(parser, "native");
         }
         else if (this->command == april_command_t::dump)
         {
@@ -1292,7 +1275,8 @@ namespace X_ROOT_NS::modules::april {
         return april_xcompiler_t(options).lang(string_convert<char_t, char>(options.action), string_convert<char_t, char>(options.name),
                                                string_convert<char_t, char>(options.culture), string_convert<char_t, char>(options.section),
                                                string_convert<char_t, char>(options.format), options.list, string_convert<char_t, char>(options.code),
-                                               options.statement, string_convert<char_t, char>(options.prelude));
+                                               options.statement, string_convert<char_t, char>(options.prelude),
+                                               options.html, options.open, string_convert<char_t, char>(options.output));
     }
 
     // Executes env command.
@@ -1332,7 +1316,19 @@ namespace X_ROOT_NS::modules::april {
             return false;
         }
 
-        __options.show_help(command);
+        if (!options.sub_action.empty() && !april_help_has_action(__command_name(command), string_convert<char_t, char>(options.sub_action)))
+        {
+            std::string actions;
+            for (const std::string & name : april_help_actions(__command_name(command)))
+                actions += (actions.empty()? "" : ", ") + name;
+
+            __report_usage_error(_F(_T("the command %1% has no action %2%%3%"), options.sub_command, options.sub_action,
+                string_convert<char, char_t>(actions.empty()? std::string(" (it has no actions)") : " (the actions: " + actions + ")")));
+            __options.exit_code = exit_usage;
+            return false;
+        }
+
+        __options.show_help(command, options.sub_action);
         return true;
     }
 

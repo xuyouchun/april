@@ -26,6 +26,7 @@ dialect System.ScientificComputing.Scientific
     doc { en "System.ScientificComputing.Scientific.en.md"; zh "System.ScientificComputing.Scientific.zh.md"; }
     info
     {
+        summary "Numbers, vectors and matrices as expressions";
         description "Scientific computing: numbers, vectors and matrices as expressions.";
         version "1.0";
         usage "<%sci A \\ b %>";

@@ -24,7 +24,7 @@ using System;
 dialect @FULL@
 {
     name "@WORD@";
-    info { description "Arithmetic with Int64."; version "1.0"; }
+    info { summary "Arithmetic with Int64"; description "Arithmetic with Int64."; version "1.0"; }
     doc { en "@FULL@.en.md"; zh "@FULL@.zh.md"; }
 
     tokens
@@ -58,7 +58,7 @@ using System;
 using System.Compiler.Languages;
 
 @NAMESPACE_LINE@
-[Language("@WORD@", Doc = "en=@FULL@.en.md;zh=@FULL@.zh.md", Info = "<info><description>Arithmetic with Int64.</description><version>1.0</version></info>")]
+[Language("@WORD@", Doc = "en=@FULL@.en.md;zh=@FULL@.zh.md", Info = "<info><summary>Arithmetic with Int64</summary><description>Arithmetic with Int64.</description><version>1.0</version></info>")]
 public class @CLASS@ : Language
 {
     // The grammar: the rules are $name, the tokens are the names of the lexicon (number) and the literals; `$:` is the whole code.
