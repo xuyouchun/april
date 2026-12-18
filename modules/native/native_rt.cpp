@@ -752,6 +752,27 @@ extern "C" {
         }
     }
 
+    int32_t april_native_reflect_check_method(const april_native_member_t * member, int32_t count)
+    {
+        // The trait of a method is in the bits 16..23 of its flags: 3 is a static constructor.
+        if (((member->flags >> 16) & 255) == 3 || member->gparam_count > 0)
+            return 1;
+
+        if (member->param_count != (int64_t)count)
+            return 2;
+
+        april_native_member_t ** params = (april_native_member_t **)member->params;
+        for (int64_t k = 0; k < member->param_count; k++)
+        {
+            // ref, out, params: 1, 2, 3.
+            int64_t kind = (params[k]->flags >> 16) & 255;
+            if (kind >= 1 && kind <= 3)
+                return 3;
+        }
+
+        return 0;
+    }
+
     int32_t april_native_reflect_check_invoke(const april_native_member_t * member, void * object,
                                               void ** args)
     {

@@ -1216,6 +1216,14 @@ namespace X_ROOT_NS::modules::native {
                               { args.at(0), args.at(1), args.at(2) });
             }
 
+            if (name == "Reflection_CheckMethod")
+            {
+                __uses_reflection = true;
+                __uses_invoke = true;
+                return f.call("i32", APRIL_NATIVE_SYM_REFLECT_CHECK_METHOD,
+                              { args.at(0), args.at(1) });
+            }
+
             if (name == "Reflection_Invoke")
             {
                 __uses_reflection = true;
@@ -6476,6 +6484,7 @@ namespace X_ROOT_NS::modules::native {
             if (__uses_invoke)
             {
                 __module.declare(APRIL_NATIVE_SYM_REFLECT_CHECK_INVOKE, "i32", { "ptr", "ptr", "ptr" });
+                __module.declare(APRIL_NATIVE_SYM_REFLECT_CHECK_METHOD, "i32", { "ptr", "i32" });
                 __module.declare(APRIL_NATIVE_SYM_REFLECT_INVOKE, "ptr", { "ptr", "ptr", "ptr" });
             }
 

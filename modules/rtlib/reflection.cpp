@@ -841,6 +841,36 @@ namespace X_ROOT_NS::modules::rtlib {
         ctx.return_<int32_t>(0);
     }
 
+    // Reflection_CheckMethod(method, count): what Method.Invoke checks before the call, in one step:
+    // 0 it can be called, 1 it cannot (a static constructor, a generic method), 2 the count of the
+    // arguments is not that of the parameters, 3 a parameter is ref, out or params.
+    struct __check_method_args_t : __info_args_t
+    {
+        rint32_t                count;
+    };
+
+    void reflection_check_method(rtlib_context_t & ctx)
+    {
+        __check_method_args_t * args = ctx.args<__check_method_args_t>();
+        rt_reflect_member_t * member = args->info;
+
+        int64_t trait = (member->flags >> reflect_flag_trait_shift) & 255;
+        if (trait == (int64_t)method_trait_t::static_constructor || member->gparam_count > 0)
+            return ctx.return_<int32_t>(1);
+
+        if (member->param_count != (int64_t)*args->count)
+            return ctx.return_<int32_t>(2);
+
+        for (int64_t k = 0; k < member->param_count; k++)
+        {
+            int64_t kind = (member->params[k]->flags >> reflect_flag_param_shift) & 255;
+            if (kind >= 1 && kind <= 3)
+                return ctx.return_<int32_t>(3);
+        }
+
+        ctx.return_<int32_t>(0);
+    }
+
     // Reflection_IsMember: whether the object of reflection is the table of a member (and not a
     // Type).
     void reflection_is_member(rtlib_context_t & ctx)

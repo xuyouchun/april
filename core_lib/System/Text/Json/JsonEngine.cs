@@ -74,13 +74,10 @@ internal static class JsonEngine
 
     private static JsonConverter MakeConverter(Type converterType)
     {
-        Array<Method> methods = converterType.GetMethods();
+        Method? ctor = converterType.GetDefaultConstructor();
 
-        for (Int32 k = 0; k < methods.Length; k++)
-        {
-            if (methods[k].IsConstructor && methods[k].GetParameters().Length == 0)
-                return (JsonConverter)methods[k].NewInstance(new Object?[0]);
-        }
+        if (ctor != null)
+            return (JsonConverter)ctor.NewInstance(new Object?[0]);
 
         throw new InvalidOperationException("The converter " + converterType.FullName + " has no constructor without parameters.");
     }

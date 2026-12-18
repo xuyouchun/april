@@ -354,6 +354,7 @@ namespace X_ROOT_NS::modules::rtlib {
     __DefineFunc(reflection_event_raiser);
     __DefineFunc(reflection_get_field_value);
     __DefineFunc(reflection_check_invoke);
+    __DefineFunc(reflection_check_method);
     __DefineFunc(reflection_is_member);
     __DefineFunc(reflection_attribute_named_count);
     __DefineFunc(reflection_type_attribute_named_count);

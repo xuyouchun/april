@@ -79,19 +79,21 @@ public sealed class Method : Member
     /// </exception>
     public Object? Invoke(Object? target, Array<Object?> args)
     {
-        if (this.IsStaticConstructor || this.IsGenericMethod)
-            throw new InvalidOperationException("The method cannot be invoked.");
+        Int32 shape = Internal.Reflection_CheckMethod(this, args == null? 0 : args.Length);
 
-        Array<Parameter> parameters = this.GetParameters();
-        Int32 count = args == null? 0 : args.Length;
-
-        if (count != parameters.Length)
-            throw new ArgumentException("The count of the arguments is not the count of the parameters.");
-
-        for (Int32 k = 0; k < count; k++)
+        if (shape != 0)
         {
-            if (parameters[k].IsRef || parameters[k].IsOut || parameters[k].IsParams)
-                throw new InvalidOperationException("A parameter that is ref, out or params is not supported.");
+            switch (shape)
+            {
+                case 1:
+                    throw new InvalidOperationException("The method cannot be invoked.");
+
+                case 2:
+                    throw new ArgumentException("The count of the arguments is not the count of the parameters.");
+                
+                case 3:
+                    throw new InvalidOperationException("A parameter that is ref, out or params is not supported.");
+            }
         }
 
         // The constructor of Object has nothing to run: the native back ends make no function for it.
@@ -105,11 +107,17 @@ public sealed class Method : Member
 
         Int32 code = Internal.Reflection_CheckInvoke(this, target, args);
 
-        if (code == 1)
-            throw new NullReferenceException();
+        if (code != 0)
+        {
+            switch (code)
+            {
+                case 1:
+                    throw new NullReferenceException();
 
-        if (code == 2)
-            throw new InvalidCastException();
+                case 2:
+                    throw new InvalidCastException();
+            }
+        }
 
         return Internal.Reflection_Invoke(this, target, args);
     }

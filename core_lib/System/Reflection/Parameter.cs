@@ -30,6 +30,18 @@ public sealed class Parameter : ReflectionInfo
     /// </summary>
     public Int32 Position => (Int32)((__Flags >> 24) & 65535);
 
+    /// <summary>
+    /// Whether the parameter is ref, out or params (one read of the flags, not three).
+    /// </summary>
+    public Boolean IsSpecial
+    {
+        get
+        {
+            Int64 kind = (__Flags >> 16) & 255;
+            return kind >= 1 && kind <= 3;
+        }
+    }
+
     /// <summary>Gets whether the parameter is passed by reference (<c>ref</c>).</summary>
     public Boolean IsRef => ((__Flags >> 16) & 255) == 1;
 

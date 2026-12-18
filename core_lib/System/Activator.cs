@@ -29,15 +29,10 @@ public static class Activator
 
         if (type.IsClass)
         {
-            Array<Method> methods = type.GetMethods();
+            Method? ctor = type.GetDefaultConstructor();
 
-            for (Int32 k = 0; k < methods.Length; k++)
-            {
-                Method method = methods[k];
-
-                if (method.IsConstructor && method.GetParameters().Length == 0)
-                    return (T)method.NewInstance(new Object?[0]);
-            }
+            if (ctor != null)
+                return (T)ctor.NewInstance(new Object?[0]);
 
             throw new InvalidOperationException("The type has no constructor without parameters.");
         }

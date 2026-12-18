@@ -133,6 +133,26 @@ public sealed class Type : ReflectionInfo
     }
 
     /// <summary>
+    /// Gets the constructor without parameters that the type declares. The constructors are known
+    /// by the trait of the method, not by its name.
+    /// </summary>
+    /// <returns>The constructor; null if the type has none.</returns>
+    public Method? GetDefaultConstructor()
+    {
+        Int32 count = Internal.Reflection_GetMemberCount(this, 1);
+
+        for (Int32 k = 0; k < count; k++)
+        {
+            Method method = Internal.Reflection_GetMethod(this, k);
+
+            if (method.IsConstructor && Internal.Reflection_GetParameterCount(method) == 0)
+                return method;
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Gets the methods that the type declares, the constructors and the accessors of properties
     /// and events too. The methods of the base types are not included.
     /// </summary>

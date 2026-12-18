@@ -497,6 +497,10 @@ internal static class Internal
     [Internal]
     public static extern Int32 Reflection_CheckInvoke(Method method, Object? target, Object? args);
 
+    // What Method.Invoke checks before the call: 0 ok, 1 cannot be invoked, 2 argument count, 3 ref/out/params parameter.
+    [Internal]
+    public static extern Int32 Reflection_CheckMethod(Method method, Int32 count);
+
     // Calls the method of the object with the arguments (each of them is the object that is passed,
     // or the box of the value that is passed); returns what the method returns, in the same way.
     [Internal]

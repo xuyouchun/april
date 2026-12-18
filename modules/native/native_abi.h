@@ -32,6 +32,7 @@
 #define APRIL_NATIVE_SYM_ENUM_TO_STRING "april_native_enum_to_string"
 #define APRIL_NATIVE_SYM_ENUM_PARSE     "april_native_enum_parse"
 #define APRIL_NATIVE_SYM_REFLECT_CHECK_INVOKE "april_native_reflect_check_invoke"
+#define APRIL_NATIVE_SYM_REFLECT_CHECK_METHOD "april_native_reflect_check_method"
 #define APRIL_NATIVE_SYM_REFLECT_INVOKE "april_native_reflect_invoke"
 #define APRIL_NATIVE_SYM_ATTR_COUNT     "april_native_reflect_attribute_count"
 #define APRIL_NATIVE_SYM_ATTR_CTOR      "april_native_reflect_attribute_constructor"
@@ -313,6 +314,11 @@ extern "C" {
     // cannot be called. `args` is the array of the arguments (the objects and the boxes).
     int32_t april_native_reflect_check_invoke(const april_native_member_t * member, void * object,
                                               void ** args);
+
+    // What Method.Invoke checks before the call: 0 it can be called, 1 it cannot (a static
+    // constructor, a generic method), 2 the count of the arguments is not that of the parameters,
+    // 3 a parameter is ref, out or params.
+    int32_t april_native_reflect_check_method(const april_native_member_t * member, int32_t count);
 
     // Calls the method (it was checked), returns its result: a reference is the object, a number,
     // an enum, a bool, a char and a string are boxed, null for a method of void.
