@@ -62,7 +62,7 @@ has no value, and a `switch` on a local that the cases set. So the analysis keep
 
 ## What is not checked yet
 
-- the types of the stack for the values of calls, fields and arrays, and the type that `ret` returns (the types of the primitive values are checked: see "Types of the stack");
+- the types of the values of fields and arrays, and of the arguments of a struct (the primitive values, the arguments of a call and the value that `ret` returns are checked: see "Types of the stack");
 - the effect of a generic call, an internal call, the xils of a struct (copy, constructor, new): they need to know how the place of the struct was made;
 - the metadata of the assembly (the tables, the references, the hierarchy of the types);
 - the stamp for a body that was verified (see "To do"), and the generic bodies once for all of their instances.
@@ -83,3 +83,7 @@ command of two equal types that type. The values that `pop local/argument`, `con
 names. The types are compared by what a slot is: integers of up to 32 bits are one class (they are widened), the 64-bit and the pointer-wide
 integers (`int64`, `uint64`, `arch_int`, `arch_uint`) another (the compiler adds a pointer to an `int64`), `float`, `double` and `object` each
 one. Two paths that bring different types to a xil make the slot "not known".
+
+The arguments of a call are checked against the parameters of the method (a `ref` or `out` parameter is an address: `arch_uint`; a struct, a
+generic param, `params` and a generic callee are not checked), and `ret` against the return type of the method (not for a generic method or a
+method of a generic type). A call leaves the value of the return type.

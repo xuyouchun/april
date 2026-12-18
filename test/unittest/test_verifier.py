@@ -79,6 +79,20 @@ def test_a_value_of_a_wrong_type_is_told(built):
     assert r.returncode == 1 and "P.F(Int32 x): xil 2: the value 0 from the top of the stack is int32, the xil takes int64" in r.stdout, r.stdout + r.stderr
 
 
+def test_a_return_of_a_wrong_type_is_told(built):
+    # push local int32 -> push local int64: the method returns an Int32.
+    bad = _patched(built, G_BODY, bytes.fromhex("2105" "1205" "1107" "26"))
+    r = _run(["dump", "verify", str(bad)], built[0])
+    assert r.returncode == 1 and "P.G(Int32 a): xil 3: the method returns int32, the value at the top of the stack is int64" in r.stdout, r.stdout + r.stderr
+
+
+def test_an_argument_of_a_wrong_type_is_told(built):
+    # G(2): push constant int32 2 -> a float: G takes an Int32.
+    bad = _patched(built, bytes.fromhex("910502000000"), bytes.fromhex("910902000000"))
+    r = _run(["dump", "verify", str(bad)], built[0])
+    assert r.returncode == 1 and "P.Main(): xil 3: the value 0 from the top of the stack is float, the xil takes int32" in r.stdout, r.stdout + r.stderr
+
+
 def test_a_variable_that_has_no_value_is_told(built):
     # pop local -> push argument: the local is read, no value was put in it.
     bad = _patched(built, G_BODY, bytes.fromhex("2105" "2105" "1105" "26"))

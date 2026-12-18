@@ -27,7 +27,11 @@ namespace X_ROOT_NS::modules::exec {
 
     // The effect of a call (or of the copy of an object) on the stack, from the signature of the method that it calls: it takes `pops` values (the object, the arguments) and puts
     // `pushes`. false when it is not simple (a custom struct or a generic param is the return type, params / extends, a command, a dynamic method).
-    typedef std::function<bool (const core::xil_base_t *, int & pops, int & pushes)> verify_call_effect_t;
+    // `expect` are the xil types that the values taken must have, from the top (0xFF: not known), `result` the type of the value that is put.
+    typedef std::function<bool (const core::xil_base_t *, int & pops, int & pushes, std::vector<uint8_t> & expect, uint8_t & result)> verify_call_effect_t;
+
+    // The xil type that a method returns (0xFF: not known, a struct, a generic param, nothing).
+    X_EXEC_API uint8_t verify_return_type(analyzer_env_t & env, rt_method_base_t * method);
 
     // The effect of the calls, as the analyzer of a method sees the methods that it calls.
     X_EXEC_API verify_call_effect_t make_call_effect(analyzer_env_t & env, assembly_analyzer_t & analyzer);
@@ -43,7 +47,7 @@ namespace X_ROOT_NS::modules::exec {
 
     // Verifies a body. Returns an empty string when it is right, else what is wrong (with the index of the xil).
     X_EXEC_API std::string verify_method_body(const byte_t * bytes, size_t length, memory_t * memory, verify_stats_t * stats = nullptr,
-                                               const verify_call_effect_t & call_effect = nullptr);
+                                               const verify_call_effect_t & call_effect = nullptr, uint8_t return_type = 0xFF);
 
     // The same for a body that was made already (the pieces of it).
     struct verify_body_t
@@ -53,6 +57,7 @@ namespace X_ROOT_NS::modules::exec {
         std::vector<std::vector<std::pair<int32_t, int32_t>>> tables;      // The rows of each switch table (value, step).
         std::vector<int32_t>                        table_defaults;         // The step of the default of each table.
         std::vector<core::local_variable_defination_t> variables;
+        uint8_t                                     return_type = 0xFF;     // What `ret` must find at the top (0xFF: not known).
         verify_call_effect_t                        call_effect;            // May be empty: a call makes the depth unknown then.
     };
 

@@ -41,18 +41,34 @@ namespace X_ROOT_NS::modules::exec {
 
         // The effect of a xil on the depth of the stack: it takes `pops` values (they must be there) and puts `pushes`.
         // known = false: the verifier does not know it.
+        const uint8_t __any = 0xFF;
+
         struct __effect_t
         {
+            std::vector<uint8_t> expect;    // The types that the values taken must have, from the top.
+            uint8_t result = __any;
             bool known  = false;
             int  pops   = 0;
             int  pushes = 0;
         };
 
-        __effect_t __fx(int pops, int pushes) { return __effect_t { true, pops, pushes }; }
+        __effect_t __fx(int pops, int pushes) { __effect_t e; e.known = true; e.pops = pops; e.pushes = pushes; return e; }
+
+        __effect_t __call_fx(const verify_call_effect_t & call_effect, const xil_base_t * xil)
+        {
+            int pops = 0, pushes = 0;
+            std::vector<uint8_t> expect;
+            uint8_t result = __any;
+            if (!call_effect || !call_effect(xil, pops, pushes, expect, result))
+                return __effect_t();
+
+            __effect_t e = __fx(pops, pushes);
+            e.expect = expect;
+            e.result = result;
+            return e;
+        }
 
         // The type of a value on the stack (an xil_type_t), or not known.
-        const uint8_t __any = 0xFF;
-
         uint8_t __type_byte(xil_type_t type)
         {
             return type == xil_type_t::empty? __any : (uint8_t)type;
@@ -61,7 +77,7 @@ namespace X_ROOT_NS::modules::exec {
         // The types that a xil asks the values at the top to have (expect[0] is the top), and the type of the value that it leaves.
         struct __typing_t
         {
-            uint8_t expect[2]   = { __any, __any };
+            std::vector<uint8_t> expect = { __any, __any };
             uint8_t result      = __any;
             bool    duplicate   = false;        // Leaves the value that it found.
         };
@@ -209,11 +225,7 @@ namespace X_ROOT_NS::modules::exec {
 
                         case xil_storage_type_t::array_element:     // The array and the indices are replaced by the item (or by its address).
                         case xil_storage_type_t::array_element_addr: {
-                            int pops = 0, pushes = 0;
-                            if (call_effect && call_effect(xil, pops, pushes))
-                                return __fx(pops, pushes);
-
-                            return __effect_t();
+                            return __call_fx(call_effect, xil);
                         }
 
                         case xil_storage_type_t::box:               // pop: the value is replaced by the object; pick: it stays.
@@ -239,11 +251,7 @@ namespace X_ROOT_NS::modules::exec {
                             return __fx(1, 0);
 
                         case xil_storage_type_t::array_element: {   // The value, the indices and the array.
-                            int pops = 0, pushes = 0;
-                            if (call_effect && call_effect(xil, pops, pushes))
-                                return __fx(pops, pushes);
-
-                            return __effect_t();
+                            return __call_fx(call_effect, xil);
                         }
 
                         case xil_storage_type_t::empty:             // Drops the value at the top (a pop of a struct, or of a result of a call, is another matter).
@@ -261,19 +269,11 @@ namespace X_ROOT_NS::modules::exec {
                             return __fx(0, 1);
 
                         case xil_new_type_t::default_: {    // An object of a class (what the new of a struct does is another matter).
-                            int pops = 0, pushes = 0;
-                            if (call_effect && call_effect(xil, pops, pushes))
-                                return __fx(pops, pushes);
-
-                            return __effect_t();
+                            return __call_fx(call_effect, xil);
                         }
 
                         case xil_new_type_t::array: {       // The lengths of the dimensions are replaced by the array.
-                            int pops = 0, pushes = 0;
-                            if (call_effect && call_effect(xil, pops, pushes))
-                                return __fx(pops, pushes);
-
-                            return __effect_t();
+                            return __call_fx(call_effect, xil);
                         }
 
                         default:
@@ -282,11 +282,7 @@ namespace X_ROOT_NS::modules::exec {
                 }
 
                 case xil_command_t::call: {
-                    int pops = 0, pushes = 0;
-                    if (call_effect && call_effect(xil, pops, pushes))
-                        return __fx(pops, pushes);
-
-                    return __effect_t();
+                    return __call_fx(call_effect, xil);
                 }
 
                 case xil_command_t::cast:           // The object is replaced by the cast of it (or by the answer of is / as).
@@ -883,6 +879,19 @@ namespace X_ROOT_NS::modules::exec {
                 if (!__error.empty())
                     return;
 
+                // A return finds a value of the type that the method returns at the top.
+                if (xil->command() == xil_command_t::smp && ((const smp_xil_t *)xil)->smp() == xil_smp_t::ret
+                    && __body.return_type != __any && state.depth > 0 && (size_t)state.depth == state.types.size())
+                {
+                    uint8_t found = state.types.back();
+                    if (found != __any && __stack_class(found) != __stack_class(__body.return_type))
+                    {
+                        __error = __at(index, "the method returns " + __type_name(__body.return_type) + ", the value at the top of the stack is "
+                                       + __type_name(found));
+                        return;
+                    }
+                }
+
                 // The stack.
                 __effect_t effect = __effect_of(xil, __body.call_effect);
                 if (effect.known)
@@ -900,7 +909,13 @@ namespace X_ROOT_NS::modules::exec {
                         __typing_t typing = __typing_of(xil);
                         state.types.resize(state.depth, __any);
 
-                        for (int k = 0; k < 2 && k < effect.pops; k++)
+                        if (!effect.expect.empty())
+                            typing.expect = effect.expect;
+
+                        if (effect.result != __any)
+                            typing.result = effect.result;
+
+                        for (int k = 0; k < (int)typing.expect.size() && k < effect.pops; k++)
                         {
                             uint8_t found = state.types[state.depth - 1 - k];
                             if (typing.expect[k] != __any && found != __any && __stack_class(found) != __stack_class(typing.expect[k]))
@@ -1013,9 +1028,27 @@ namespace X_ROOT_NS::modules::exec {
 
     ////////// ////////// ////////// ////////// //////////
 
+    namespace {
+
+        // The xil type of a value of a type (a struct that is written to an address, a generic param: not known).
+        uint8_t __xil_of(analyzer_env_t & env, rt_type_t * type)
+        {
+            if (type == nullptr || type->get_kind() == rt_type_kind_t::place_holder || is_custom_struct(env, type))
+                return __any;
+
+            return __type_byte(to_xil_type(type->get_vtype(env)));
+        }
+
+    }
+
+    uint8_t verify_return_type(analyzer_env_t & env, rt_method_base_t * method)
+    {
+        return method == nullptr? __any : __xil_of(env, method->get_return_type(env));
+    }
+
     verify_call_effect_t make_call_effect(analyzer_env_t & env, assembly_analyzer_t & analyzer)
     {
-        return [&env, &analyzer](const xil_base_t * xil, int & pops, int & pushes) -> bool {
+        return [&env, &analyzer](const xil_base_t * xil, int & pops, int & pushes, std::vector<uint8_t> & expect, uint8_t & result) -> bool {
             // An item of an array: an index for each dimension.
             if (xil->command() == xil_command_t::push || xil->command() == xil_command_t::pop)
             {
@@ -1093,8 +1126,15 @@ namespace X_ROOT_NS::modules::exec {
 
             int count = 0;
             bool simple = true;
+            assembly_analyzer_t callee(env, method->get_assembly());
+            std::vector<uint8_t> types;
+            bool typed = method->generic_param_count() == 0;     // The types of a generic method are those of its arguments.
             method->get_assembly()->each_params((*method)->params, [&](int, mt_param_t & param) {
                 count++;
+                if (!typed)
+                    types.push_back(__any);
+                else
+                    types.push_back(is_addr_param(param.param_type)? (uint8_t)xil_type_t::arch_uint : __xil_of(env, callee.get_type(param.type)));
                 if (param.param_type == param_type_t::params || param.param_type == param_type_t::extends)
                     simple = false;
 
@@ -1120,6 +1160,10 @@ namespace X_ROOT_NS::modules::exec {
             pops = count + (is_static? 0 : 1);
             pushes = has_value? 1 : 0;
 
+            // The arguments from the top (the object, when there is one, is not asked).
+            expect.assign(types.rbegin(), types.rend());
+            result = has_value && typed? __xil_of(env, ret) : __any;
+
             // The constructor of a struct leaves the struct when its place was made by stack_alloc, and does not when the place is an address (a
             // variable): the xil does not tell.
             if ((*method)->trait == method_trait_t::constructor && is_custom_struct(env, host))
@@ -1134,10 +1178,11 @@ namespace X_ROOT_NS::modules::exec {
     }
 
     std::string verify_method_body(const byte_t * bytes, size_t length, memory_t * memory, verify_stats_t * stats,
-                                   const verify_call_effect_t & call_effect)
+                                   const verify_call_effect_t & call_effect, uint8_t return_type)
     {
         verify_body_t body;
         body.call_effect = call_effect;
+        body.return_type = return_type;
 
         try
         {
