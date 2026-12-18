@@ -473,6 +473,122 @@ namespace X_ROOT_NS::modules::rt {
             for (size_t k = 0, n = __RowsOf(super_type); k < n; k++)
                 check_type(__mt_manager<__tidx_t::super_type>()[k].type, "super_type", k, "type");
 
+            // The ref of a method: its `extra` tells the table.
+            auto check_method = [&](ref_t ref, const char * table, size_t row, const char * field) {
+                if (ref.empty() && ref.index == 0)
+                    return;
+
+                size_t rows = 0;
+                switch ((mt_member_extra_t)ref.extra)
+                {
+                    case mt_member_extra_t::internal:   rows = __RowsOf(method); break;
+                    case mt_member_extra_t::import:     rows = __RowsOf(method_ref); break;
+                    case mt_member_extra_t::generic:    rows = __RowsOf(generic_method); break;
+                    default:
+                        fail(std::string("the ") + field + " of " + table + " " + std::to_string(row) + " is a method ref of the kind "
+                             + std::to_string((int)ref.extra));
+                }
+
+                if (ref.index >= rows)
+                    fail(std::string("the ") + field + " of " + table + " " + std::to_string(row) + " is not a row of the methods");
+            };
+
+            for (size_t k = 0, n = __RowsOf(generic_type); k < n; k++)
+            {
+                auto & mt = __mt_manager<__tidx_t::generic_type>()[k];
+                check_type(mt.template_, "generic_type", k, "template", true);
+                check_type(mt.host, "generic_type", k, "host");
+                check_range(mt.args, __RowsOf(generic_argument), "generic_type", k, "args");
+            }
+
+            for (size_t k = 0, n = __RowsOf(generic_argument); k < n; k++)
+                check_type(__mt_manager<__tidx_t::generic_argument>()[k].type, "generic_argument", k, "type");
+
+            for (size_t k = 0, n = __RowsOf(array_type); k < n; k++)
+                check_type(__mt_manager<__tidx_t::array_type>()[k].element_type, "array_type", k, "element_type", true);
+
+            for (size_t k = 0, n = __RowsOf(generic_param); k < n; k++)
+            {
+                auto & mt = __mt_manager<__tidx_t::generic_param>()[k];
+                check_res(mt.name, "generic_param", k, "name");
+                check_range(mt.attributes, __RowsOf(attribute), "generic_param", k, "attributes");
+            }
+
+            for (size_t k = 0, n = __RowsOf(generic_constraint); k < n; k++)
+            {
+                auto & mt = __mt_manager<__tidx_t::generic_constraint>()[k];
+                check_res(mt.param_name, "generic_constraint", k, "param_name");
+                check_range(mt.types, __RowsOf(super_type), "generic_constraint", k, "types");
+            }
+
+            for (size_t k = 0, n = __RowsOf(interface_impl); k < n; k++)
+            {
+                auto & mt = __mt_manager<__tidx_t::interface_impl>()[k];
+                check_method(mt.interface_method, "interface_impl", k, "interface_method");
+                check_method(mt.impl_method, "interface_impl", k, "impl_method");
+            }
+
+            for (size_t k = 0, n = __RowsOf(nest_type); k < n; k++)
+                check_type(__mt_manager<__tidx_t::nest_type>()[k].type, "nest_type", k, "type");
+
+            for (size_t k = 0, n = __RowsOf(property); k < n; k++)
+            {
+                auto & mt = __mt_manager<__tidx_t::property>()[k];
+                check_res(mt.name, "property", k, "name");
+                check_type(mt.type, "property", k, "type", true);
+                check_type(mt.owner, "property", k, "owner");
+                check_range(mt.params, __RowsOf(param), "property", k, "params");
+                check_range(mt.attributes, __RowsOf(attribute), "property", k, "attributes");
+                check_method(mt.get_method, "property", k, "get_method");
+                check_method(mt.set_method, "property", k, "set_method");
+            }
+
+            for (size_t k = 0, n = __RowsOf(event); k < n; k++)
+            {
+                auto & mt = __mt_manager<__tidx_t::event>()[k];
+                check_res(mt.name, "event", k, "name");
+                check_type(mt.type, "event", k, "type", true);
+                check_type(mt.owner, "event", k, "owner");
+                check_range(mt.attributes, __RowsOf(attribute), "event", k, "attributes");
+                check_method(mt.add_method, "event", k, "add_method");
+                check_method(mt.remove_method, "event", k, "remove_method");
+                check_method(mt.raise_method, "event", k, "raise_method");
+            }
+
+            for (size_t k = 0, n = __RowsOf(type_def); k < n; k++)
+            {
+                auto & mt = __mt_manager<__tidx_t::type_def>()[k];
+                check_res(mt.name, "type_def", k, "name");
+                check_res(mt.namespace_, "type_def", k, "namespace");
+                check_type(mt.type, "type_def", k, "type");
+                check_range(mt.params, __RowsOf(type_def_param), "type_def", k, "params");
+            }
+
+            for (size_t k = 0, n = __RowsOf(attribute); k < n; k++)
+            {
+                auto & mt = __mt_manager<__tidx_t::attribute>()[k];
+                check_type(mt.type, "attribute", k, "type");
+                check_method(mt.constructor, "attribute", k, "constructor");
+                check_range(mt.arguments, __RowsOf(attribute_argument), "attribute", k, "arguments");
+            }
+
+            for (size_t k = 0, n = __RowsOf(attribute_argument); k < n; k++)
+            {
+                auto & mt = __mt_manager<__tidx_t::attribute_argument>()[k];
+                check_res(mt.name, "attribute_argument", k, "name");
+                check_type(mt.value_type, "attribute_argument", k, "value_type");
+            }
+
+            // The attributes of the types, the methods, the fields and the params.
+            for (size_t k = 0, n = __RowsOf(type); k < n; k++)
+                check_range(__mt_manager<__tidx_t::type>()[k].attributes, __RowsOf(attribute), "type", k, "attributes");
+            for (size_t k = 0, n = __RowsOf(method); k < n; k++)
+                check_range(__mt_manager<__tidx_t::method>()[k].attributes, __RowsOf(attribute), "method", k, "attributes");
+            for (size_t k = 0, n = __RowsOf(field); k < n; k++)
+                check_range(__mt_manager<__tidx_t::field>()[k].attributes, __RowsOf(attribute), "field", k, "attributes");
+            for (size_t k = 0, n = __RowsOf(param); k < n; k++)
+                check_range(__mt_manager<__tidx_t::param>()[k].attributes, __RowsOf(attribute), "param", k, "attributes");
+
             auto & types = __mt_manager<__tidx_t::type>();
             for (size_t k = 0, n = types.count(); k < n; k++)
             {

@@ -42,6 +42,7 @@ namespace X_ROOT_NS::modules::exec {
         // The effect of a xil on the depth of the stack: it takes `pops` values (they must be there) and puts `pushes`.
         // known = false: the verifier does not know it.
         const uint8_t __any = 0xFF;
+        const uint8_t __nothing = 0xFE;      // A method that returns no value on the stack (void, or a struct that is written at an address).
 
         struct __effect_t
         {
@@ -228,6 +229,9 @@ namespace X_ROOT_NS::modules::exec {
                             return __call_fx(call_effect, xil);
                         }
 
+                        case xil_storage_type_t::unbox:             // The object is replaced by its value (or by the address of it).
+                            return __fx(1, 1);
+
                         case xil_storage_type_t::box:               // pop: the value is replaced by the object; pick: it stays.
                             return ((const push_xil_t *)xil)->get_box_type() == xil_box_type_t::pick? __fx(1, 2) : __fx(1, 1);
 
@@ -283,6 +287,21 @@ namespace X_ROOT_NS::modules::exec {
 
                 case xil_command_t::call: {
                     return __call_fx(call_effect, xil);
+                }
+
+                case xil_command_t::init: {         // The array stays at the stack (begin, end); an item is taken from the stack.
+                    switch (((const init_xil_t *)xil)->init_type())
+                    {
+                        case xil_init_type_t::array_begin:
+                        case xil_init_type_t::array_end:
+                            return __fx(0, 0);
+
+                        case xil_init_type_t::array_element:
+                            return __fx(1, 0);
+
+                        default:
+                            return __effect_t();
+                    }
                 }
 
                 case xil_command_t::cast:           // The object is replaced by the cast of it (or by the answer of is / as).
@@ -908,16 +927,28 @@ namespace X_ROOT_NS::modules::exec {
                     }
                 }
 
-                // A return finds a value of the type that the method returns at the top.
-                if (xil->command() == xil_command_t::smp && ((const smp_xil_t *)xil)->smp() == xil_smp_t::ret
-                    && __body.return_type != __any && state.depth > 0 && (size_t)state.depth == state.types.size())
+                // A return: a method that returns a value leaves one at the top (of the type that it returns), another one (a void method, or a struct
+                // that is written at an address) leaves nothing.
+                if (xil->command() == xil_command_t::smp && ((const smp_xil_t *)xil)->smp() == xil_smp_t::ret && state.depth != __unknown
+                    && __body.return_type != __any)
                 {
-                    uint8_t found = state.types.back();
-                    if (found != __any && __stack_class(found) != __stack_class(__body.return_type))
+                    const int wanted = __body.return_type == __nothing? 0 : 1;
+                    if (state.depth != wanted)
                     {
-                        __error = __at(index, "the method returns " + __type_name(__body.return_type) + ", the value at the top of the stack is "
-                                       + __type_name(found));
+                        __error = __at(index, std::string("the method returns ") + (wanted == 0? "nothing" : "a value") + ", the stack has "
+                                       + std::to_string(state.depth) + " values at the return");
                         return;
+                    }
+
+                    if (wanted == 1 && (size_t)state.depth == state.types.size())
+                    {
+                        uint8_t found = state.types.back();
+                        if (found != __any && __stack_class(found) != __stack_class(__body.return_type))
+                        {
+                            __error = __at(index, "the method returns " + __type_name(__body.return_type) + ", the value at the top of the stack is "
+                                           + __type_name(found));
+                            return;
+                        }
                     }
                 }
 
@@ -1184,9 +1215,47 @@ namespace X_ROOT_NS::modules::exec {
         };
     }
 
+    namespace {
+
+        // Why a call has no known effect (APRIL_VERIFY_STATS=1 prints the counts when the program ends).
+        bool __why(int reason)
+        {
+            static const char * names[] = {
+                "array item: the type is not an array", "new: the type is unknown or a struct", "new array: the type is not an array",
+                "call: not a static, instance or virtual call", "call: the method is not found", "call: a generic method or a method of a generic type",
+                "call: the host is not a general type", "call: no method", "call: params or extends", "call: returns a struct or a generic param",
+                "call: the constructor of a struct" };
+
+            struct counter_t
+            {
+                std::map<int, size_t> counts;
+                bool on = std::getenv("APRIL_VERIFY_STATS") != nullptr;
+                ~counter_t()
+                {
+                    for (auto & item : counts)
+                        std::cerr << "  no effect: " << item.second << "  " << (item.first < 11? names[item.first] : "?") << "\n";
+                }
+            };
+
+            static counter_t counter;
+            if (counter.on)
+                counter.counts[reason]++;
+
+            return false;
+        }
+
+    }
+
     uint8_t verify_return_type(analyzer_env_t & env, rt_method_base_t * method)
     {
-        return method == nullptr? __any : __xil_of(env, method->get_return_type(env));
+        if (method == nullptr)
+            return __any;
+
+        rt_type_t * ret = method->get_return_type(env);
+        if (ret != nullptr && (ret->get_vtype(env) == vtype_t::void_ || (ret->get_kind() != rt_type_kind_t::place_holder && is_custom_struct(env, ret))))
+            return __nothing;
+
+        return __xil_of(env, ret);
     }
 
     verify_call_effect_t make_call_effect(analyzer_env_t & env, assembly_analyzer_t & analyzer)
@@ -1200,7 +1269,7 @@ namespace X_ROOT_NS::modules::exec {
 
                 rt_type_t * type = analyzer.get_type(ref);
                 if (type == nullptr || type->get_kind() != rt_type_kind_t::array)
-                    return false;
+                    return __why(0);
 
                 int rank = (int)((rt_array_type_t *)type)->dimension;
                 pops = push? rank + 1 : rank + 2;
@@ -1213,7 +1282,7 @@ namespace X_ROOT_NS::modules::exec {
             {
                 rt_type_t * type = analyzer.get_type(((const new_xil_t *)xil)->type_ref());
                 if (type == nullptr || is_custom_struct(env, type))
-                    return false;
+                    return __why(1);
 
                 pops = 0;
                 pushes = 1;
@@ -1225,7 +1294,7 @@ namespace X_ROOT_NS::modules::exec {
             {
                 rt_type_t * type = analyzer.get_type(((const new_xil_t *)xil)->type_ref());
                 if (type == nullptr || type->get_kind() != rt_type_kind_t::array)
-                    return false;
+                    return __why(2);
 
                 pops = (int)((rt_array_type_t *)type)->dimension;
                 pushes = 1;
@@ -1239,68 +1308,88 @@ namespace X_ROOT_NS::modules::exec {
                 case xil_call_type_t::static_:
                 case xil_call_type_t::instance:
                 case xil_call_type_t::virtual_:
+                case xil_call_type_t::internal:
                     break;
 
                 default:
-                    return false;
+                    return __why(3);
             }
 
             rt_method_base_t * base = analyzer.get_method(call->method_ref());
             if (base == nullptr)
-                return false;
+                return __why(4);
 
             rt_method_t * method = nullptr;
+            bool instance_of_generic = false;
             switch (base->this_type())
             {
                 case rt_member_type_t::general:
                     method = (rt_method_t *)base;
                     break;
 
-                default:        // A generic method (or a method of a generic type): its return type depends on the arguments.
-                    return false;
+                case rt_member_type_t::generic:     // A generic method, or a method of a generic type: the count of the params is the template's.
+                    method = ((rt_generic_method_t *)base)->template_;
+                    instance_of_generic = true;
+                    break;
+
+                default:
+                    return __why(5);
             }
 
+            if (method == nullptr)
+                return __why(7);
+
             rt_type_t * host = method->get_host_type();
-            if (host == nullptr || host->get_kind() != rt_type_kind_t::general)
-                return false;
+            if (!instance_of_generic && (host == nullptr || host->get_kind() != rt_type_kind_t::general))
+                return __why(6);
 
             if (method == nullptr)
-                return false;
+                return __why(7);
 
             int count = 0;
             bool simple = true;
             assembly_analyzer_t callee(env, method->get_assembly());
             std::vector<uint8_t> types;
-            bool typed = method->generic_param_count() == 0;     // The types of a generic method are those of its arguments.
+            bool typed = !instance_of_generic && method->generic_param_count() == 0;     // The types of a generic method are those of its arguments.
             method->get_assembly()->each_params((*method)->params, [&](int, mt_param_t & param) {
                 count++;
                 if (!typed)
                     types.push_back(__any);
                 else
                     types.push_back(is_addr_param(param.param_type)? (uint8_t)xil_type_t::arch_uint : __xil_of(env, callee.get_type(param.type)));
-                if (param.param_type == param_type_t::params || param.param_type == param_type_t::extends)
+                if (param.param_type == param_type_t::extends)
                     simple = false;
 
                 return true;
             });
 
             if (!simple)
-                return false;
+                return __why(8);
 
             // The type that the method returns: nothing, or a value of one place. A custom struct is written to an address that the caller gives;
             // a generic param is what its argument is.
             rt_type_t * ret = base->get_return_type(env);
-            bool has_value = false;
+            bool has_value = false, struct_ret = false;
             if (ret != nullptr && ret->get_vtype(env) != vtype_t::void_)
             {
-                if (ret->get_kind() == rt_type_kind_t::place_holder || is_custom_struct(env, ret))
-                    return false;
+                if (ret->get_kind() == rt_type_kind_t::place_holder)
+                    return __why(9);
 
-                has_value = true;
+                // A struct is written at the address that the caller gives (the region that stack_alloc made): the address is one more argument.
+                if (is_custom_struct(env, ret))
+                {
+                    // (The instance of a generic method does not write it so: the value is left at the stack.)
+                    if (instance_of_generic)
+                        return __why(9);
+
+                    struct_ret = true;
+                }
+                else
+                    has_value = true;
             }
 
             bool is_static = ((decorate_value_t)(*method)->decorate).is_static;
-            pops = count + (is_static? 0 : 1);
+            pops = count + (is_static? 0 : 1) + (struct_ret? 1 : 0);
             pushes = has_value? 1 : 0;
 
             // The arguments from the top (the object, when there is one, is not asked).

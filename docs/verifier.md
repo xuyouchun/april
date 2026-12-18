@@ -33,17 +33,16 @@ A body that is not valid stops the run with `the method 'X' is not valid: xil N:
 
 The depth is followed through the xils whose effect is known: push of a constant, a variable, an address, a field or an item of an array; pop to a
 variable, a field, an address or an item; the arithmetic, the compare, the logic and the bit commands; the jumps; `ret` and `throw`; `box`, the casts; `stack_alloc`;
-`new` of a class and `new array` (a length for each dimension); and the calls of a method that is not generic (static, instance and virtual
-calls: the arguments and the object are taken, a value is put unless the method returns void). The effect of a call, of an array item and of a `new` is read from the
-types (`make_call_effect`, it is given by the parser, with the analyzer of the method); a generic caller has none of these, because its types are those of an instance.
+`new` of a class and `new array` (a length for each dimension); and the calls (static, instance, virtual and internal calls, with `params`: the arguments and the object are taken, a value is put unless the method returns void; a struct that is returned is written at an address that is one more argument, and nothing is put). The effect of a call, of an array item and of a `new` is read from the
+types (`make_call_effect`, it is given by the parser, with the analyzer of the method); a generic caller has none of these, because its types are those of an instance. A callee that is a generic method, or a method of a generic type, has the count of the params of its template, and its return type with the arguments of the call (its params are not typed).
 
 A struct that is made on the stack is two slots: `stack_alloc` puts the region of the struct, and the address of the region above it. The copy of an object
 (default and reverse) takes the two addresses and puts nothing, and the constructor of a struct takes its `this` (the address): so the region stays on the stack when it was
 made by `stack_alloc`, and when the destination was the address of a variable nothing stays. (This was found after the first attempts, that counted `stack_alloc` as one
 slot, had to be taken back: they made false reports on System.apl.)
 
-What is *not* known on purpose: the `new` of a struct, the generic copy (and the other kinds of copy: store, ret, call_ret, receiver, box), a generic or internal call, the
-`begin init`. They make the depth *unknown*, and the check goes on without it until the flow meets a path that knows it. So the check never refuses a body because of a xil that it
+What is *not* known on purpose: the `new` of a struct, the generic copy (and the other kinds of copy: store, ret, call_ret, receiver, box), the calls of a generic caller, `extends` calls, the constrained calls and the commands, the
+generic call that returns a struct. They make the depth *unknown*, and the check goes on without it until the flow meets a path that knows it. So the check never refuses a body because of a xil that it
 does not model; each effect that was added had to give no report on System.apl, System.ScientificComputing.apl and the test programs.
 
 How much is known: `april dump verify bin/lib/System.apl` ends with the count of the xils, and the ones that the depth is known at (60% of the 222693 of the
@@ -67,13 +66,12 @@ has no value, and a `switch` on a local that the cases set. So the analysis keep
 ## What is not checked yet
 
 - the types of the values of fields and arrays, and of the arguments of a struct (the primitive values, the arguments of a call and the value that `ret` returns are checked: see "Types of the stack");
-- the effect of a generic call, an internal call, the `new` of a struct, the other kinds of copy;
-- the metadata that the loader does not read at once: the refs inside the attributes, the constants, the generic constraints, the layout of the fields and the tables of the interface impls;
-- the generic bodies once for all of their instances.
+- the effect of the calls of a generic caller, of an `extends` call, the `new` of a struct, the other kinds of copy;
+- the constants of the metadata (their bytes are read by the type of the constant), the nodes of the generic constraints, the layout of the fields;
 
 ## To do
 
-1. the `new` of a struct, the generic copy and the generic calls; then the rest of the types of the stack;
+1. the `new` of a struct, the generic copy and the calls of a generic caller; then the types of the params of a generic callee;
 2. the default `APRIL_VERIFY=full` for an assembly that april did not make, after the corpus runs with no false report;
 3. a stamp in the cache (the hash of the file and the version of the verifier) was thought of and not made: the verifier of a program is lazy (a method is verified when it is first parsed), and the cost of all the 10035 methods of System.apl is about 100 ms, less than the stamp would cost (the hash of the file) and it would be a place to bypass the check.
 
@@ -99,8 +97,10 @@ loader builds the runtime types from the tables. It checks:
 - the strings (names, namespaces) and the blocks (method bodies, resources) are inside the heap;
 - the ranges of the members of a type (generic params, super types, impls, methods, properties, fields, events, typedefs, nest types) and of
   a method (generic params, params) are rows of their tables; an indirect range is a row of `range`;
-- the type refs of the fields, params, super types, method refs and field refs are rows of the table that their `extra` tells (the type of a
-  field or a param is given), and the assembly of a type ref is an assembly ref;
+- the type refs of the fields, params, super types, method refs, field refs, generic types and arguments, arrays, properties, events, typedefs, attributes
+  and nest types are rows of the table that their `extra` tells (the type of a field, a param, an array, a property or an event is given), the method refs
+  of the interface impls, the accessors, the attribute constructors likewise, the attribute ranges of the types, methods, fields and params are rows of `attribute`,
+  and the assembly of a type ref is an assembly ref;
 - the types of the assembly have no cycle of base types.
 
 The reader of the tables refuses a table of more than 2^20 rows (the index of a ref has 20 bits; the rows were on the stack).
@@ -113,3 +113,18 @@ flow goes out of the end of the method.
 error or runs, with no assertion or crash. The same check on every byte position of a small assembly found, and fixed, a stack overflow
 (the rows of a table), three assertions of the runtime that are errors now (a method ref that has no host or no method, an assembly ref
 that is not there), and a method without a body.
+
+## The stack at the return
+
+A method that returns a value has one value at the top at `ret` (of the type that it returns), a method that returns nothing, or a struct
+(written at the address that the caller gives), has none. This is checked where the depth is known: it was an observation first (on the 20
+thousand returns of System.apl and System.ScientificComputing.apl the depth was 0 or 1, and only so), then a rule.
+
+A generic body is verified once: the verifier keeps the bodies that it has seen (by their address), and the instances of a generic method share
+the body of the template.
+
+`begin init array` and `end init array` leave the stack as it is (the array stays), `init array element` takes the value; `unbox` replaces the object by
+its value. About 86% of the xils of System.apl have a known depth.
+
+`test_the_test_programs_are_valid` verifies each 5th program of the tests (all with `APRIL_VERIFY_ALL=1`): the libraries were not enough, a wrong effect of a
+generic call that returns a struct was found by a test program only.

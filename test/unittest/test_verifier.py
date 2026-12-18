@@ -2,6 +2,7 @@
 # The bodies are made wrong by changing the bytes of the xils in a built assembly (the patterns are the encoding of the xils of the program).
 
 import os
+import pathlib
 import subprocess
 
 import pytest
@@ -115,6 +116,27 @@ def test_a_broken_assembly_does_not_crash(built):
             out = r.stdout + r.stderr
             # 0: ran, 1: refused, 70: the program threw (a changed constant, an entry point that is not a method of the program).
             assert r.returncode in (0, 1, 70) and "Assert error" not in out, "%s at %d: %d %s" % (value.hex(), pos, r.returncode, out[-300:])
+
+
+def test_a_stack_that_is_not_empty_at_the_return_is_told(built):
+    # add -> two labels: the two values stay, F returns one.
+    bad = _patched(built, F_BODY, bytes.fromhex("2105" "910501000000" "1616" "26"))
+    r = _run(["dump", "verify", str(bad)], built[0])
+    assert r.returncode == 1 and "P.F(Int32 x): xil 4: the method returns a value, the stack has 2 values at the return" in r.stdout, r.stdout + r.stderr
+
+
+def test_the_test_programs_are_valid(tmp_path):
+    # The libraries are not the only ones that the effects of the xils must fit: the programs of the tests use calls, structs and generics in other ways
+    # (an effect that is wrong makes a false report here, and in a run). Each 5th program of the tests is verified (all of them: APRIL_VERIFY_ALL=1).
+    root = pathlib.Path(__file__).parent
+    files = sorted(f for f in root.rglob("*.cs") if "errors" not in f.parts)
+    step = 1 if os.environ.get("APRIL_VERIFY_ALL") else 5
+    for f in files[::step]:
+        r = subprocess.run([_april(), "dump", "verify", str(f)], capture_output=True, text=True, cwd=f.parent, timeout=120,
+                           env=dict(os.environ, APRIL_CACHE=str(tmp_path / "cache")), encoding="utf-8", errors="replace")
+        out = r.stdout + r.stderr
+        if "methods checked" in out:       # (a file that is a part of a program, or needs a language, has no assembly to check)
+            assert " 0 not valid" in out, "%s: %s" % (f.name, out[-500:])
 
 
 def test_a_variable_that_has_no_value_is_told(built):
