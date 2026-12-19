@@ -914,8 +914,6 @@ internal class XmlTextWriterImpl : XmlWriter
             if (__Lookup(p) == null)
                 return p;
         }
-
-        return "p";
     }
 
     // The text of an attribute that was escaped is the namespace.

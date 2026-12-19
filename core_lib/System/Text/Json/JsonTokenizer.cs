@@ -117,8 +117,6 @@ internal class JsonTokenizer
             __ReadToken(c);
             return true;
         }
-
-        return false;
     }
 
     // A comma after a value: the next token is a value or a name. Returns true when the character was a comma.

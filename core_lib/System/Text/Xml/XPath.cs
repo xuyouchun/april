@@ -1361,8 +1361,6 @@ internal class XPathParser
             else
                 return left;
         }
-
-        return left;
     }
 
     private XPathExpr __Relational()
@@ -1382,8 +1380,6 @@ internal class XPathParser
             else
                 return left;
         }
-
-        return left;
     }
 
     private XPathExpr __Additive()
@@ -1399,8 +1395,6 @@ internal class XPathParser
             else
                 return left;
         }
-
-        return left;
     }
 
     private XPathExpr __Multiplicative()
@@ -1418,8 +1412,6 @@ internal class XPathParser
             else
                 return left;
         }
-
-        return left;
     }
 
     private XPathExpr __Unary()

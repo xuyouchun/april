@@ -236,3 +236,86 @@ def test_generic_instances_that_meet_their_constraints_are_valid(tmp_path):
 
     r = _run(["dump", "verify", "out/c.apl"], tmp_path)
     assert r.returncode == 0 and " 0 not valid" in r.stdout, r.stdout + r.stderr
+
+
+LIB_OPEN = """
+using System;
+namespace Gen
+{
+    public class Box<T> { public T Value; }
+    public class Cell<T> { public T Value; }
+    public class Sort<T> { public T Value; }
+    public class Make<T> { public T Value; }
+    public class Raw<T> { public T Value; }
+    public class Arr<Int32 N> { public Int32 Len() { return N; } }
+    public class Item : IComparable<Item> { public Int32 CompareTo(Item o) { return 0; } }
+    public struct Val { public Int32 X; }
+    public struct Holder { public String S; }
+    public class NoCtor { public NoCtor(Int32 x) { } }
+    public class Util { public static T Pick<T>(T a) { return a; } }
+}
+"""
+
+APP_USES = """
+import System;
+import lib;
+using System;
+using lib.Gen;
+class P
+{
+    [EntryPoint] public static void Main()
+    {
+        Box<Val> a = new Box<Val>();
+        Cell<Item> b = new Cell<Item>();
+        Sort<Val> c = new Sort<Val>();
+        Make<NoCtor> d = new Make<NoCtor>();
+        Raw<Holder> r = new Raw<Holder>();
+        Arr<3> e = new Arr<3>();
+        Val v = Util.Pick<Val>(new Val());
+        Console.WriteLine(1);
+    }
+}
+"""
+
+SOLUTION = """<?xml version="1.0" encoding="utf-8" ?>
+<solution><name>s</name><projects>
+<project><path>lib/lib.project</path></project>
+<project><path>app/app.project</path></projects></solution>
+"""
+
+
+def _project(name, file):
+    return '<?xml version="1.0" encoding="utf-8" ?>\n<project><name>%s</name><files><file><path>%s</path></file></files></project>\n' % (name, file)
+
+
+def test_generic_instances_that_break_the_constraints_are_told(tmp_path):
+    # The application is built with a library that has no constraints, then checked against a library that has them: the metadata
+    # of the application has instances that the new library does not allow.
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "app").mkdir()
+    (tmp_path / "lib" / "lib.project").write_text(_project("lib", "lib.cs"), encoding="utf-8")
+    (tmp_path / "app" / "app.project").write_text(_project("app", "app.cs"), encoding="utf-8")
+    (tmp_path / "s.solution").write_text(SOLUTION.replace("</projects></solution>", "</project></projects></solution>"), encoding="utf-8")
+    (tmp_path / "lib" / "lib.cs").write_text(LIB_OPEN, encoding="utf-8")
+    (tmp_path / "app" / "app.cs").write_text(APP_USES, encoding="utf-8")
+
+    r = _run(["build", "s.solution", "-o", "out1"], tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    r = _run(["dump", "verify", "out1/app.apl"], tmp_path)
+    assert r.returncode == 0 and " 0 not valid" in r.stdout, r.stdout + r.stderr
+
+    constrained = (LIB_OPEN.replace("Box<T> {", "Box<T> where T : class {").replace("Cell<T> {", "Cell<T> where T : struct {")
+                   .replace("Sort<T> {", "Sort<T> where T : IComparable<T> {").replace("Make<T> {", "Make<T> where T : new() {")
+                   .replace("Raw<T> {", "Raw<T> where T : unmanaged {").replace("Arr<Int32 N> {", "Arr<Int32 N> where N % 2 == 0 {")
+                   .replace("Pick<T>(T a)", "Pick<T>(T a) where T : class"))
+    (tmp_path / "lib" / "lib.cs").write_text(constrained, encoding="utf-8")
+    r = _run(["build", "lib/lib.project", "-o", "out2"], tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+    (tmp_path / "out2" / "app.apl").write_bytes((tmp_path / "out1" / "app.apl").read_bytes())
+    r = _run(["dump", "verify", "out2/app.apl"], tmp_path)
+    assert r.returncode == 1, r.stdout + r.stderr
+    for text in ("is not a reference type (class constraint)", "is not a value type (struct constraint)", "is not compatible with IComparable",
+                 "(new() constraint)", "(unmanaged constraint)", "do not satisfy the condition N % 2 == 0", "method Gen.Util.Pick"):
+        assert text in r.stdout, text + "\n" + r.stdout
+    assert "7 not valid" in r.stdout, r.stdout

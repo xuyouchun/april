@@ -305,8 +305,6 @@ public abstract class XmlReader : IDisposable
             if (!Read())
                 return sb.ToString();
         }
-
-        return sb.ToString();
     }
 
     public Boolean ReadContentAsBoolean() => XmlConvert.ToBoolean(ReadContentAsString());

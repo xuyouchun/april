@@ -143,4 +143,11 @@ and the arguments of the calls in its body are checked against the params of the
 
 ## Generic instances and constraints
 
-`dump verify` (and the self-check of `april build`) also checks the closed instances of generic types (the rows of the table `generic_type`) against the constraints of their templates (`verify_generic_instances`, `modules/exec/verify_generics.cpp`): `class` (the argument is a reference type), `struct` (a value type), and the base types and interfaces (looked for in the super types of the argument, the interfaces of the interfaces too). An instance that has generic params, an open one (`typeof(List<>)`) and the numbers of the runtime (they have no interfaces in the metadata) are not checked. `new()`, `unmanaged`, the constraints of generic methods and variance are left to the compiler.
+`dump verify` (and the self-check of `april build`) also checks the closed instances of generic types and generic methods (the rows of the tables `generic_type` and `generic_method`) against the declarations of their templates (`verify_generic_instances`, `modules/exec/verify_generics.cpp`):
+
+- the count of the arguments (a `params` pack takes the rest);
+- the kind of each argument: a type for a type param, a constant for a param that is a constant (`Int32 N`), and the value fits the type of the param (`Byte N` and 300);
+- the condition on the values (`where N % 2 == 0`, `where A < B`) with the values of the arguments;
+- the constraints on the types: `class`, `struct`, `new()` (a value type, or a class that is not abstract and has a public constructor without params), `unmanaged` (no references in the type, the fields of structs too), and the base types and interfaces (looked for in the super types of the argument, the interfaces of the interfaces too, and by the variance of the generic params).
+
+Not checked: an instance that has generic params, an open one (`typeof(List<>)`), and the super type constraints of the numbers of the runtime (Int32, Double have no interfaces in the metadata). The compiler checks the source code the same way; this check is for assemblies that were made against another version of a library, or by other tools.

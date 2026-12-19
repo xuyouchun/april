@@ -453,8 +453,6 @@ internal class XmlTextReaderImpl : XmlReader
 
             return true;
         }
-
-        return true;
     }
 
     private Boolean __IsFiltered()
@@ -576,8 +574,6 @@ internal class XmlTextReaderImpl : XmlReader
             __ReadText();
             return true;
         }
-
-        return false;
     }
 
     private Boolean __Starts(String text)
