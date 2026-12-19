@@ -17,3 +17,4 @@ __pycache__
 
 .*
 test/temp
+core_lib/*/native/

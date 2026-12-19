@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<solution>
+
+    <name>Forms</name>
+    <projects>
+
+        <project>
+            <path>../System.Drawing/System.Drawing.project</path>
+        </project>
+
+        <project>
+            <path>System.Forms.project</path>
+        </project>
+
+    </projects>
+
+</solution>

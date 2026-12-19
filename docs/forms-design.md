@@ -234,3 +234,53 @@ are written now.
 - **IME and complex scripts** are the longest tail: v1 has composition for the editor and TextBox, no shaping/bidi.
 - **Wayland**: through XWayland in v1; a native backend later.
 - **Not decided**: the JPEG decoder, an animation system, whether `Popup` can leave the window.
+
+## As built: D0 (System.Drawing)
+
+- The native part is `include/os_drawing.h` (C ABI, version `APRIL_DRAWING_ABI_VERSION`), made of `modules/drawing_native/*.cpp` (pixels, builtin font, glyph cache) and
+  `os/<APRIL_OS>/drawing/*.cpp` (the font backend: GDI on Windows, a stub with the builtin font on Linux). The backends are in a **subdirectory** because
+  `april_add_module(os ...)` compiles only the files of `os/<APRIL_OS>/` itself. CMake target `april_drawing` (function `april_add_native_part`) puts the library into
+  `core_lib/System.Drawing/native/<rid>/`; the project embeds that directory as a resource, so build the native part first, then the apl.
+- The text is drawn by **runs**, not by glyphs: `drawing_draw_text` / `drawing_measure` take code points, the glyph masks are cached in the native part (one
+  call for a line of text, not one call for each glyph). The strides are in pixels. Pixels are premultiplied BGRA (0xAARRGGBB).
+- Managed side (`core_lib/System.Drawing`, namespace `System.Drawing`, `Imaging`): `Color`, `Point/Size/Rectangle(+F)`, `Bitmap` (native memory), `Graphics` (translate,
+  clip stack, shapes, lines, gradients, images, text), `Pen`, `SolidBrush`, `LinearGradientBrush`, `Font` (`Font.Builtin(px)` is the same on all systems), `Png`
+  (reads 8/16 bit gray/RGB/palette/alpha, all filters; writes RGBA), `Bmp` (24/32 bit). Tests: `test/unittest/test_drawing.py` (programs in `core_lib/System.Drawing/`,
+  interpreter and native executable). Not there yet: `TextLayout` (wrapping, hit test, caret) and the Linux font backend; they come with F1.
+- Language notes found on the way: a file's `namespace X;` is relative to the assembly name; `UInt32` arithmetic widens to `Int64` (cast back); `from` is a keyword.
+
+## As built: F0 (the platform layer of System.Forms)
+
+- `include/os_window.h` (C ABI, version `APRIL_FORMS_ABI_VERSION`): the queue of the events (`forms_next_event`, `forms_wake`, `forms_test_post_event`), timers, windows (create,
+  title, state, position, client size, min size, bounds, scale, cursor, focus, mouse capture, IME rect, invalidate, `present` of a rectangle of a bitmap), clipboard text
+  (lines are `\n` for the library), `forms_platform_info`, `forms_screen`. Events are a fixed 48-byte struct read with `Marshal`. Menus and dialogs are not in F0.
+- Code: `modules/forms_native/forms.cpp` (exports, queue; no STL), `null_backend.cpp` (windows are records; `forms_init(app, "null")`, used by the tests and as the fallback),
+  `os/windows/forms/window.cpp` (Win32: per-monitor DPI v2, wndproc -> events, thread timers, `StretchDIBits` present, clipboard CF_UNICODETEXT, IME candidate position),
+  `os/linux/forms/window.cpp` (no backend yet: null is used). CMake target `april_forms` -> `core_lib/System.Forms/native/<rid>/`.
+- Managed (`core_lib/System.Forms`, namespace `System.Forms.Platform`): `Host` (Initialize/NextEvent/Wake/PostEvent/timers/clipboard/Info/Screens), `NativeWindow`,
+  `PlatformEvent`, `EventKind`, `Key`, `Modifiers`, `MouseButton`, `CursorKind`, `WindowState`, `WindowFlags`. (The class is `Host`, not `Platform`: a type with the name of its
+  namespace is ambiguous.) Build: `april build core_lib/System.Forms/Forms.solution -o <dir>` makes System.Drawing.apl and System.Forms.apl together.
+- Tests: `test/unittest/test_forms.py` (`platform_null.cs` on the null backend, `platform_system.cs` on the system backend with a window that is never shown), interpreter and
+  native executable.
+- Known limits: while Windows runs its own loop (dragging or sizing the frame) no events come (the program does not repaint until it ends); an IME composition is not
+  shown inline yet (the committed text arrives as Text events); `forms_next_event` blocks with the runtime lock held in JIT/native programs (only the interpreter lets go),
+  so other April threads wait while the UI thread waits (use short timeouts or fix with the F1 loop); no menus, dialogs, drop of files yet.
+
+## As built: F1 (controls)
+
+- Files (`core_lib/System.Forms`, root namespace `System.Forms`): `Control.cs` (tree, bounds, Dock/Margin/Padding, text/font/colors, painting, input hooks, focus flags), `Window.cs`
+  (top level window: back buffer, dirty rectangle + layout flag, mouse routing with hover/capture, focus, Tab, default/cancel button, `Flush`), `Application.cs`
+  (`Initialize/Run/Step/RunUntilIdle/Exit/Invoke/StartTimer`, `Timer`), `Theme.cs` (light/dark colors, metrics, fonts; `Theme.UseBuiltinFont` for the tests), `Layout.cs`
+  (`Dock`, `Thickness`, `Orientation`, `TextAlign`), `Input.cs` (`MouseEvent`, `KeyEvent`), `Panel.cs` (`Panel`, `StackPanel`), `Label.cs`, `Button.cs`, `TextBox.cs`,
+  `Text/TextBuffer.cs` (gap buffer + line index + undo with merge of typing).
+- Units are **device pixels**; `Theme.Px(n)` scales metrics and `Window(title, w, h)` takes sizes at 96 dpi and multiplies them by the scale. The `Scale` event rebuilds the theme.
+- One loop step (`Application.Step`): paint what is dirty, wait, handle a batch of events, run `Invoke`d actions, paint. A window paints only the union of its dirty rectangles; a
+  `Paint` event of the system only shows the back buffer again.
+- Layout: `Dock` in the order of adding (Fill last), `StackPanel`, free bounds. No Anchor/Grid/WrapPanel yet (F2). `GetPreferredSize()` is what a docked control asks for.
+- `TextBox`: one or many lines, caret and selection by keys (arrows, ctrl+arrows words, Home/End, PageUp/Down, shift extends) and mouse (drag, double click word), clipboard, undo/redo
+  (ctrl+Z/Y), tabs as stops, caret blink, scrolling (no scroll bars yet), IME composition drawn at the caret. The native window sends `Composition` events (text through
+  `Host.GetCompositionText()`); the committed text comes as `Text` events. The IME path is written but **not tested** (no input method here).
+- Tests: `test/unittest/core_lib/System.Forms/`: `textbuffer.cs`, `controls.cs` (the null backend, built-in font, hash of the pixels), plus the F0 ones.
+- Fixed on the way: `StretchDIBits` with a source offset of a top-down picture showed the wrong rows for partial presents; now the rectangle is a picture that starts at its first pixel.
+- Not done (F2): ScrollBar/ScrollView, ListBox, Popup, ComboBox, CheckBox, Tab/Tree, menus, dialogs, `Anchor`, `Grid`, text wrapping (`TextLayout`).
+

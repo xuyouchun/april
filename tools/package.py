@@ -11,7 +11,7 @@ Editions:
 
 The package is made from the files that are built (bin/): the script does not build. It is built for a package with
     cmake -S . -B ../april-build-win-release -DAPRIL_PORTABLE=ON -DCMAKE_BUILD_TYPE=Release && ninja
-(the binaries have no path of this machine in them), and System.apl and System.ScientificComputing.apl are built again (tools: README.md).
+(the binaries have no path of this machine in them), and System.apl, System.ScientificComputing.apl, System.Drawing.apl and System.Forms.apl are built again (tools: README.md).
 The script checks that, makes the folder, the zip and SHA256SUMS.txt, then tries the zip in a folder that has a space and Chinese letters in its name,
 with an environment that has nothing but the system (the packages must not need anything of this machine).
 
@@ -247,7 +247,7 @@ The documents of the languages are also here as web pages: docs\\index.html. The
 Where the files are
 -------------------
     bin\\                 the program and its libraries
-    bin\\lib\\             System.apl (the library of the language) and System.ScientificComputing.apl
+    bin\\lib\\             System.apl (the library of the language), System.ScientificComputing.apl, System.Drawing.apl and System.Forms.apl
     bin\\languages\\       the languages that are in April
     docs\\                the documents
     examples\\            small programs

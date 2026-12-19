@@ -1,0 +1,865 @@
+// The backend of april_forms for Windows (Win32): windows, the input, timers, the clipboard, the information of the system. The windows are per-monitor DPI aware
+// (the sizes of the interface are device pixels, forms_window_scale tells the factor). The messages are handled in pump(), on the thread of forms_init.
+
+#ifndef UNICODE
+#define UNICODE
+#endif
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <windowsx.h>
+#include <imm.h>
+#include <os_window.h>
+#include <string.h>
+
+int64_t os_forms_tick_ms() { return (int64_t)GetTickCount64(); }
+void os_forms_sleep_ms(int32_t ms) { Sleep(ms < 0 ? 0 : ms); }
+
+namespace {
+
+const wchar_t * CLASS_NAME = L"AprilFormsWindow";
+const UINT WM_FORMS_WAKE = WM_APP + 1;
+
+struct __window_data_t
+{
+    int32_t flags;
+    int32_t cursor;
+    int32_t min_width, min_height;      // of the client area
+    int32_t tracking;                   // the mouse is inside (TrackMouseEvent is on)
+    uint16_t high_surrogate;
+};
+
+struct __timer_t { UINT_PTR id; int32_t repeat; };
+
+DWORD       __ui_thread;
+HINSTANCE   __instance;
+__timer_t   __timers[64];
+int         __dpi_aware;
+
+typedef BOOL (WINAPI * set_dpi_context_t)(HANDLE);
+typedef UINT (WINAPI * get_dpi_for_window_t)(HWND);
+typedef BOOL (WINAPI * adjust_rect_dpi_t)(LPRECT, DWORD, BOOL, DWORD, UINT);
+typedef LONG (WINAPI * rtl_get_version_t)(OSVERSIONINFOW *);
+typedef HRESULT (WINAPI * get_dpi_for_monitor_t)(HMONITOR, int, UINT *, UINT *);
+
+FARPROC __user32(const char * name) { return GetProcAddress(GetModuleHandleW(L"user32.dll"), name); }
+
+UINT __dpi(HWND hwnd)
+{
+    static get_dpi_for_window_t get = (get_dpi_for_window_t)__user32("GetDpiForWindow");
+    UINT dpi = (get != nullptr && hwnd != nullptr) ? get(hwnd) : 0;
+    if (dpi != 0)
+        return dpi;
+
+    HDC dc = GetDC(nullptr);
+    dpi = (UINT)GetDeviceCaps(dc, LOGPIXELSX);
+    ReleaseDC(nullptr, dc);
+    return dpi ? dpi : 96;
+}
+
+// The size of a window that has the given client area.
+void __adjust(RECT * rect, DWORD style, DWORD ex_style, UINT dpi)
+{
+    static adjust_rect_dpi_t adjust = (adjust_rect_dpi_t)__user32("AdjustWindowRectExForDpi");
+
+    if (adjust != nullptr)
+        adjust(rect, style, FALSE, ex_style, dpi);
+    else
+        AdjustWindowRectEx(rect, style, FALSE, ex_style);
+}
+
+int32_t __mods()
+{
+    int32_t m = 0;
+    if (GetKeyState(VK_SHIFT) & 0x8000) m |= FORMS_MOD_SHIFT;
+    if (GetKeyState(VK_CONTROL) & 0x8000) m |= FORMS_MOD_CTRL;
+    if (GetKeyState(VK_MENU) & 0x8000) m |= FORMS_MOD_ALT;
+    if ((GetKeyState(VK_LWIN) & 0x8000) || (GetKeyState(VK_RWIN) & 0x8000)) m |= FORMS_MOD_META;
+    return m;
+}
+
+void __emit(HWND hwnd, int kind, int a = 0, int b = 0, int c = 0, int d = 0, int64_t id = 0)
+{
+    forms_event_t e;
+    memset(&e, 0, sizeof(e));
+    e.kind = kind;
+    e.mods = __mods();
+    e.window = (int64_t)(intptr_t)hwnd;
+    e.id = id;
+    e.a = a; e.b = b; e.c = c; e.d = d;
+    forms_push_event(&e);
+}
+
+__window_data_t * __data(HWND hwnd) { return (__window_data_t *)GetWindowLongPtrW(hwnd, GWLP_USERDATA); }
+HWND __hwnd(int64_t window) { return (HWND)(intptr_t)window; }
+
+bool __is_dark()
+{
+    DWORD light = 1, size = sizeof(light);
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &light,
+                     &size) != ERROR_SUCCESS)
+        return false;
+
+    return light == 0;
+}
+
+LPCWSTR __cursor_id(int32_t cursor)
+{
+    switch (cursor)
+    {
+        case FORMS_CURSOR_IBEAM:     return IDC_IBEAM;
+        case FORMS_CURSOR_HAND:      return IDC_HAND;
+        case FORMS_CURSOR_WAIT:      return IDC_WAIT;
+        case FORMS_CURSOR_CROSS:     return IDC_CROSS;
+        case FORMS_CURSOR_SIZE_WE:   return IDC_SIZEWE;
+        case FORMS_CURSOR_SIZE_NS:   return IDC_SIZENS;
+        case FORMS_CURSOR_SIZE_NWSE: return IDC_SIZENWSE;
+        case FORMS_CURSOR_SIZE_NESW: return IDC_SIZENESW;
+        case FORMS_CURSOR_SIZE_ALL:  return IDC_SIZEALL;
+        case FORMS_CURSOR_NO:        return IDC_NO;
+        default:                     return IDC_ARROW;
+    }
+}
+
+void __mouse_button(HWND hwnd, int kind, int button, int clicks, LPARAM lparam)
+{
+    __emit(hwnd, kind, GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam), button, clicks);
+}
+
+LRESULT CALLBACK __wndproc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam)
+{
+    __window_data_t * data = __data(hwnd);
+
+    switch (message)
+    {
+        case WM_NCCREATE:
+        {
+            CREATESTRUCTW * cs = (CREATESTRUCTW *)lparam;
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)cs->lpCreateParams);
+            break;
+        }
+
+        case WM_CLOSE:
+            __emit(hwnd, FORMS_EVENT_CLOSE);
+            return 0;
+
+        case WM_DESTROY:
+            if (data != nullptr)
+            {
+                SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+                LocalFree(data);
+            }
+            return 0;
+
+        case WM_ERASEBKGND:
+            return 1;
+
+        case WM_PAINT:
+        {
+            PAINTSTRUCT ps;
+            BeginPaint(hwnd, &ps);
+            EndPaint(hwnd, &ps);
+            __emit(hwnd, FORMS_EVENT_PAINT, ps.rcPaint.left, ps.rcPaint.top, ps.rcPaint.right - ps.rcPaint.left, ps.rcPaint.bottom - ps.rcPaint.top);
+            return 0;
+        }
+
+        case WM_SIZE:
+            if (wparam != SIZE_MINIMIZED)
+                __emit(hwnd, FORMS_EVENT_RESIZE, LOWORD(lparam), HIWORD(lparam));
+            return 0;
+
+        case WM_MOVE:
+            __emit(hwnd, FORMS_EVENT_MOVE, (int)(short)LOWORD(lparam), (int)(short)HIWORD(lparam));
+            return 0;
+
+        case WM_SETFOCUS:  __emit(hwnd, FORMS_EVENT_FOCUS, 1); return 0;
+        case WM_KILLFOCUS: __emit(hwnd, FORMS_EVENT_FOCUS, 0); return 0;
+
+        case WM_GETMINMAXINFO:
+            if (data != nullptr && (data->min_width > 0 || data->min_height > 0))
+            {
+                RECT r = { 0, 0, data->min_width, data->min_height };
+                __adjust(&r, (DWORD)GetWindowLongPtrW(hwnd, GWL_STYLE), (DWORD)GetWindowLongPtrW(hwnd, GWL_EXSTYLE), __dpi(hwnd));
+
+                MINMAXINFO * info = (MINMAXINFO *)lparam;
+                info->ptMinTrackSize.x = r.right - r.left;
+                info->ptMinTrackSize.y = r.bottom - r.top;
+                return 0;
+            }
+            break;
+
+        case WM_DPICHANGED:
+        {
+            __emit(hwnd, FORMS_EVENT_SCALE, (int)HIWORD(wparam) * 100 / 96);
+
+            const RECT * r = (const RECT *)lparam;
+            SetWindowPos(hwnd, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
+            return 0;
+        }
+
+        case WM_SETTINGCHANGE:
+            if (lparam != 0 && wcscmp((const wchar_t *)lparam, L"ImmersiveColorSet") == 0)
+                __emit(hwnd, FORMS_EVENT_THEME, __is_dark() ? 1 : 0);
+            break;
+
+        case WM_SETCURSOR:
+            if (LOWORD(lparam) == HTCLIENT && data != nullptr)
+            {
+                SetCursor(data->cursor == FORMS_CURSOR_NONE ? nullptr : LoadCursorW(nullptr, __cursor_id(data->cursor)));
+                return TRUE;
+            }
+            break;
+
+        case WM_KEYDOWN:
+        case WM_SYSKEYDOWN:
+        {
+            int key = (int)wparam;
+
+            // Alt+F4 and Alt+Space are the ones of the system.
+            if (message == WM_SYSKEYDOWN && (key == VK_F4 || key == VK_SPACE))
+                break;
+
+            __emit(hwnd, FORMS_EVENT_KEY_DOWN, key, (lparam & 0x40000000) ? 1 : 0, (int)((lparam >> 16) & 0xFF));
+            return 0;
+        }
+
+        case WM_KEYUP:
+        case WM_SYSKEYUP:
+            if (message == WM_SYSKEYUP && (wparam == VK_F4 || wparam == VK_SPACE))
+                break;
+
+            __emit(hwnd, FORMS_EVENT_KEY_UP, (int)wparam, 0, (int)((lparam >> 16) & 0xFF));
+            return 0;
+
+        case WM_SYSCHAR:
+            return 0;
+
+        // The composition of an input method is drawn by the program: the window of the system is not shown, the result is sent as text.
+        case WM_IME_STARTCOMPOSITION:
+            return 0;
+
+        case WM_IME_ENDCOMPOSITION:
+            forms_push_composition((int64_t)(intptr_t)hwnd, nullptr, 0, 0);
+            return 0;
+
+        case WM_IME_COMPOSITION:
+        {
+            HIMC imc = ImmGetContext(hwnd);
+            if (imc == nullptr)
+                break;
+
+            uint16_t text[1024];
+
+            if (lparam & GCS_RESULTSTR)
+            {
+                LONG bytes = ImmGetCompositionStringW(imc, GCS_RESULTSTR, text, sizeof(text));
+                for (LONG i = 0; i < bytes / 2; i++)
+                {
+                    int code = text[i];
+                    if (code >= 0xD800 && code < 0xDC00 && i + 1 < bytes / 2)
+                        code = 0x10000 + ((code - 0xD800) << 10) + (text[++i] - 0xDC00);
+
+                    __emit(hwnd, FORMS_EVENT_TEXT, code);
+                }
+            }
+
+            if (lparam & GCS_COMPSTR)
+            {
+                LONG bytes = ImmGetCompositionStringW(imc, GCS_COMPSTR, text, sizeof(text));
+                LONG cursor = ImmGetCompositionStringW(imc, GCS_CURSORPOS, nullptr, 0);
+                forms_push_composition((int64_t)(intptr_t)hwnd, text, bytes > 0 ? bytes / 2 : 0, (int)cursor);
+            }
+            else if (lparam & GCS_RESULTSTR)
+            {
+                forms_push_composition((int64_t)(intptr_t)hwnd, nullptr, 0, 0);
+            }
+
+            ImmReleaseContext(hwnd, imc);
+            return 0;
+        }
+
+        case WM_CHAR:
+        {
+            uint16_t unit = (uint16_t)wparam;
+            if (data == nullptr)
+                break;
+
+            if (unit >= 0xD800 && unit < 0xDC00)
+            {
+                data->high_surrogate = unit;
+                return 0;
+            }
+
+            int code = unit;
+            if (unit >= 0xDC00 && unit < 0xE000)
+            {
+                if (data->high_surrogate == 0)
+                    return 0;
+
+                code = 0x10000 + ((data->high_surrogate - 0xD800) << 10) + (unit - 0xDC00);
+            }
+
+            data->high_surrogate = 0;
+            if (code >= 32 && code != 127)
+                __emit(hwnd, FORMS_EVENT_TEXT, code);
+
+            return 0;
+        }
+
+        case WM_MOUSEMOVE:
+            if (data != nullptr && !data->tracking)
+            {
+                TRACKMOUSEEVENT t = { sizeof(t), TME_LEAVE, hwnd, 0 };
+                TrackMouseEvent(&t);
+                data->tracking = 1;
+                __emit(hwnd, FORMS_EVENT_MOUSE_ENTER, GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam));
+            }
+
+            __emit(hwnd, FORMS_EVENT_MOUSE_MOVE, GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam));
+            return 0;
+
+        case WM_MOUSELEAVE:
+            if (data != nullptr)
+                data->tracking = 0;
+
+            __emit(hwnd, FORMS_EVENT_MOUSE_LEAVE);
+            return 0;
+
+        case WM_LBUTTONDOWN:   __mouse_button(hwnd, FORMS_EVENT_MOUSE_DOWN, FORMS_BUTTON_LEFT, 1, lparam); return 0;
+        case WM_LBUTTONDBLCLK: __mouse_button(hwnd, FORMS_EVENT_MOUSE_DOWN, FORMS_BUTTON_LEFT, 2, lparam); return 0;
+        case WM_LBUTTONUP:     __mouse_button(hwnd, FORMS_EVENT_MOUSE_UP, FORMS_BUTTON_LEFT, 1, lparam); return 0;
+        case WM_RBUTTONDOWN:   __mouse_button(hwnd, FORMS_EVENT_MOUSE_DOWN, FORMS_BUTTON_RIGHT, 1, lparam); return 0;
+        case WM_RBUTTONDBLCLK: __mouse_button(hwnd, FORMS_EVENT_MOUSE_DOWN, FORMS_BUTTON_RIGHT, 2, lparam); return 0;
+        case WM_RBUTTONUP:     __mouse_button(hwnd, FORMS_EVENT_MOUSE_UP, FORMS_BUTTON_RIGHT, 1, lparam); return 0;
+        case WM_MBUTTONDOWN:   __mouse_button(hwnd, FORMS_EVENT_MOUSE_DOWN, FORMS_BUTTON_MIDDLE, 1, lparam); return 0;
+        case WM_MBUTTONDBLCLK: __mouse_button(hwnd, FORMS_EVENT_MOUSE_DOWN, FORMS_BUTTON_MIDDLE, 2, lparam); return 0;
+        case WM_MBUTTONUP:     __mouse_button(hwnd, FORMS_EVENT_MOUSE_UP, FORMS_BUTTON_MIDDLE, 1, lparam); return 0;
+
+        case WM_XBUTTONDOWN:
+        case WM_XBUTTONDBLCLK:
+        case WM_XBUTTONUP:
+        {
+            int button = GET_XBUTTON_WPARAM(wparam) == XBUTTON1 ? FORMS_BUTTON_X1 : FORMS_BUTTON_X2;
+            __mouse_button(hwnd, message == WM_XBUTTONUP ? FORMS_EVENT_MOUSE_UP : FORMS_EVENT_MOUSE_DOWN, button, message == WM_XBUTTONDBLCLK ? 2 : 1, lparam);
+            return TRUE;
+        }
+
+        case WM_MOUSEWHEEL:
+        case WM_MOUSEHWHEEL:
+        {
+            POINT p = { GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam) };
+            ScreenToClient(hwnd, &p);
+
+            int delta = GET_WHEEL_DELTA_WPARAM(wparam);
+            __emit(hwnd, FORMS_EVENT_MOUSE_WHEEL, p.x, p.y, message == WM_MOUSEHWHEEL ? delta : 0, message == WM_MOUSEWHEEL ? delta : 0);
+            return 0;
+        }
+    }
+
+    return DefWindowProcW(hwnd, message, wparam, lparam);
+}
+
+int __init(const uint16_t *)
+{
+    __ui_thread = GetCurrentThreadId();
+    __instance = GetModuleHandleW(nullptr);
+
+    if (!__dpi_aware)
+    {
+        set_dpi_context_t set = (set_dpi_context_t)__user32("SetProcessDpiAwarenessContext");
+        if (set != nullptr)
+            set((HANDLE)-4);            // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+        else
+            SetProcessDPIAware();
+
+        __dpi_aware = 1;
+    }
+
+    WNDCLASSEXW wc;
+    memset(&wc, 0, sizeof(wc));
+    wc.cbSize = sizeof(wc);
+    wc.style = CS_DBLCLKS;
+    wc.lpfnWndProc = __wndproc;
+    wc.hInstance = __instance;
+    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    wc.lpszClassName = CLASS_NAME;
+    wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+
+    if (!RegisterClassExW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
+        return 0;
+
+    MSG msg;
+    PeekMessageW(&msg, nullptr, WM_USER, WM_USER, PM_NOREMOVE);     // makes the queue of the thread
+    memset(__timers, 0, sizeof(__timers));
+    return 1;
+}
+
+void __shutdown()
+{
+    for (int i = 0; i < 64; i++)
+        if (__timers[i].id != 0)
+            KillTimer(nullptr, __timers[i].id);
+
+    memset(__timers, 0, sizeof(__timers));
+}
+
+void __handle_timer(UINT_PTR id)
+{
+    for (int i = 0; i < 64; i++)
+    {
+        if (__timers[i].id == id)
+        {
+            if (!__timers[i].repeat)
+            {
+                KillTimer(nullptr, id);
+                __timers[i].id = 0;
+            }
+
+            __emit(nullptr, FORMS_EVENT_TIMER, 0, 0, 0, 0, (int64_t)id);
+            return;
+        }
+    }
+}
+
+void __pump(int32_t timeout_ms)
+{
+    int64_t start = (int64_t)GetTickCount64();
+
+    for (;;)
+    {
+        MSG msg;
+        while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE))
+        {
+            if (msg.hwnd == nullptr && msg.message == WM_TIMER)
+                __handle_timer(msg.wParam);
+            else if (msg.hwnd == nullptr && msg.message == WM_FORMS_WAKE)
+                { }
+            else
+            {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        }
+
+        if (timeout_ms == 0 || forms_queue_count() > 0)
+            return;
+
+        DWORD wait = INFINITE;
+        if (timeout_ms > 0)
+        {
+            int64_t left = timeout_ms - ((int64_t)GetTickCount64() - start);
+            if (left <= 0)
+                return;
+
+            wait = (DWORD)left;
+        }
+
+        if (MsgWaitForMultipleObjectsEx(0, nullptr, wait, QS_ALLINPUT, MWMO_INPUTAVAILABLE) == WAIT_TIMEOUT)
+            return;
+    }
+}
+
+void __wake() { PostThreadMessageW(__ui_thread, WM_FORMS_WAKE, 0, 0); }
+
+int64_t __timer_start(int32_t ms, int32_t repeat)
+{
+    UINT_PTR id = SetTimer(nullptr, 0, ms < 1 ? 1 : (UINT)ms, nullptr);
+    if (id == 0)
+        return 0;
+
+    for (int i = 0; i < 64; i++)
+    {
+        if (__timers[i].id == 0)
+        {
+            __timers[i].id = id;
+            __timers[i].repeat = repeat;
+            return (int64_t)id;
+        }
+    }
+
+    KillTimer(nullptr, id);
+    return 0;
+}
+
+void __timer_cancel(int64_t id)
+{
+    for (int i = 0; i < 64; i++)
+    {
+        if (__timers[i].id == (UINT_PTR)id && id != 0)
+        {
+            KillTimer(nullptr, __timers[i].id);
+            __timers[i].id = 0;
+        }
+    }
+}
+
+void __styles(int32_t flags, DWORD * style, DWORD * ex_style)
+{
+    if (flags & FORMS_WINDOW_NO_FRAME)
+        *style = WS_POPUP;
+    else if (flags & FORMS_WINDOW_RESIZABLE)
+        *style = WS_OVERLAPPEDWINDOW;
+    else
+        *style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+
+    *ex_style = 0;
+    if (flags & FORMS_WINDOW_TOOL) *ex_style |= WS_EX_TOOLWINDOW;
+    if (flags & FORMS_WINDOW_TOPMOST) *ex_style |= WS_EX_TOPMOST;
+    if (flags & FORMS_WINDOW_NO_ACTIVATE) *ex_style |= WS_EX_NOACTIVATE;
+}
+
+int64_t __window_create(const uint16_t * title, int32_t width, int32_t height, int32_t flags, int64_t parent)
+{
+    DWORD style, ex_style;
+    __styles(flags, &style, &ex_style);
+
+    RECT r = { 0, 0, width, height };
+    __adjust(&r, style, ex_style, __dpi(nullptr));
+
+    __window_data_t * data = (__window_data_t *)LocalAlloc(LPTR, sizeof(__window_data_t));
+    if (data == nullptr)
+        return 0;
+
+    data->flags = flags;
+
+    HWND hwnd = CreateWindowExW(ex_style, CLASS_NAME, (const wchar_t *)title, style, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top,
+                                __hwnd(parent), nullptr, __instance, data);
+    if (hwnd == nullptr)
+    {
+        LocalFree(data);
+        return 0;
+    }
+
+    // The window may be on a monitor of another scale than the system: the size is made again for it.
+    UINT dpi = __dpi(hwnd);
+    if (dpi != __dpi(nullptr))
+    {
+        RECT again = { 0, 0, width, height };
+        __adjust(&again, style, ex_style, dpi);
+        SetWindowPos(hwnd, nullptr, 0, 0, again.right - again.left, again.bottom - again.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+
+    return (int64_t)(intptr_t)hwnd;
+}
+
+void __window_destroy(int64_t window) { DestroyWindow(__hwnd(window)); }
+void __window_set_title(int64_t window, const uint16_t * title) { SetWindowTextW(__hwnd(window), (const wchar_t *)title); }
+
+void __window_set_state(int64_t window, int32_t state)
+{
+    HWND hwnd = __hwnd(window);
+    __window_data_t * data = __data(hwnd);
+    bool no_activate = data != nullptr && (data->flags & FORMS_WINDOW_NO_ACTIVATE);
+
+    switch (state)
+    {
+        case FORMS_STATE_HIDDEN:    ShowWindow(hwnd, SW_HIDE); break;
+        case FORMS_STATE_MINIMIZED: ShowWindow(hwnd, SW_SHOWMINIMIZED); break;
+        case FORMS_STATE_MAXIMIZED: ShowWindow(hwnd, SW_SHOWMAXIMIZED); break;
+        default:                    ShowWindow(hwnd, no_activate ? SW_SHOWNOACTIVATE : SW_SHOWNORMAL); break;
+    }
+
+    if (state != FORMS_STATE_HIDDEN && state != FORMS_STATE_MINIMIZED)
+        UpdateWindow(hwnd);
+}
+
+int32_t __window_get_state(int64_t window)
+{
+    HWND hwnd = __hwnd(window);
+
+    if (!IsWindowVisible(hwnd))
+        return IsIconic(hwnd) ? FORMS_STATE_MINIMIZED : FORMS_STATE_HIDDEN;
+
+    if (IsIconic(hwnd)) return FORMS_STATE_MINIMIZED;
+    if (IsZoomed(hwnd)) return FORMS_STATE_MAXIMIZED;
+    return FORMS_STATE_NORMAL;
+}
+
+void __window_set_position(int64_t window, int32_t x, int32_t y)
+{
+    HWND hwnd = __hwnd(window);
+
+    // The position is the one of the client area: the frame is the difference between the window and its client origin.
+    RECT w;
+    GetWindowRect(hwnd, &w);
+    POINT origin = { 0, 0 };
+    ClientToScreen(hwnd, &origin);
+
+    SetWindowPos(hwnd, nullptr, x - (origin.x - w.left), y - (origin.y - w.top), 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+void __window_set_size(int64_t window, int32_t width, int32_t height)
+{
+    HWND hwnd = __hwnd(window);
+    RECT r = { 0, 0, width, height };
+    __adjust(&r, (DWORD)GetWindowLongPtrW(hwnd, GWL_STYLE), (DWORD)GetWindowLongPtrW(hwnd, GWL_EXSTYLE), __dpi(hwnd));
+
+    SetWindowPos(hwnd, nullptr, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+void __window_set_min_size(int64_t window, int32_t width, int32_t height)
+{
+    __window_data_t * data = __data(__hwnd(window));
+    if (data != nullptr)
+    {
+        data->min_width = width;
+        data->min_height = height;
+    }
+}
+
+void __window_get_bounds(int64_t window, int32_t * out)
+{
+    HWND hwnd = __hwnd(window);
+    RECT client;
+    POINT origin = { 0, 0 };
+
+    GetClientRect(hwnd, &client);
+    ClientToScreen(hwnd, &origin);
+    out[0] = origin.x;
+    out[1] = origin.y;
+    out[2] = client.right;
+    out[3] = client.bottom;
+}
+
+float __window_scale(int64_t window) { return (float)__dpi(__hwnd(window)) / 96.0f; }
+
+void __window_set_cursor(int64_t window, int32_t cursor)
+{
+    HWND hwnd = __hwnd(window);
+    __window_data_t * data = __data(hwnd);
+    if (data == nullptr)
+        return;
+
+    data->cursor = cursor;
+
+    // At once when the mouse is over the window.
+    POINT p;
+    if (GetCursorPos(&p) && WindowFromPoint(p) == hwnd)
+        SetCursor(cursor == FORMS_CURSOR_NONE ? nullptr : LoadCursorW(nullptr, __cursor_id(cursor)));
+}
+
+void __window_focus(int64_t window) { SetForegroundWindow(__hwnd(window)); SetFocus(__hwnd(window)); }
+int32_t __window_has_focus(int64_t window) { return GetFocus() == __hwnd(window) ? 1 : 0; }
+
+void __window_capture_mouse(int64_t window, int32_t capture)
+{
+    if (capture)
+        SetCapture(__hwnd(window));
+    else if (GetCapture() == __hwnd(window))
+        ReleaseCapture();
+}
+
+void __window_set_ime_rect(int64_t window, int32_t x, int32_t y, int32_t width, int32_t height)
+{
+    HWND hwnd = __hwnd(window);
+    HIMC imc = ImmGetContext(hwnd);
+    if (imc == nullptr)
+        return;
+
+    COMPOSITIONFORM cf;
+    cf.dwStyle = CFS_POINT;
+    cf.ptCurrentPos.x = x;
+    cf.ptCurrentPos.y = y;
+    ImmSetCompositionWindow(imc, &cf);
+
+    CANDIDATEFORM cand;
+    cand.dwIndex = 0;
+    cand.dwStyle = CFS_CANDIDATEPOS;
+    cand.ptCurrentPos.x = x;
+    cand.ptCurrentPos.y = y + height;
+    ImmSetCandidateWindow(imc, &cand);
+
+    ImmReleaseContext(hwnd, imc);
+}
+
+void __window_invalidate(int64_t window) { InvalidateRect(__hwnd(window), nullptr, FALSE); }
+
+void __window_present(int64_t window, const uint32_t * pixels, int32_t buffer_width, int32_t buffer_height, int32_t stride, int32_t x, int32_t y, int32_t width,
+                      int32_t height)
+{
+    HWND hwnd = __hwnd(window);
+    HDC dc = GetDC(hwnd);
+    if (dc == nullptr)
+        return;
+
+    // The rectangle is a picture of its own that starts at its first pixel (the vertical origin of a top-down picture is easy to get wrong with a source offset).
+    BITMAPINFO bmi;
+    memset(&bmi, 0, sizeof(bmi));
+    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bmi.bmiHeader.biWidth = stride;
+    bmi.bmiHeader.biHeight = -height;               // top-down
+    bmi.bmiHeader.biPlanes = 1;
+    bmi.bmiHeader.biBitCount = 32;
+    bmi.bmiHeader.biCompression = BI_RGB;
+
+    (void)buffer_width;
+    (void)buffer_height;
+    StretchDIBits(dc, x, y, width, height, 0, 0, width, height, pixels + (int64_t)y * stride + x, &bmi, DIB_RGB_COLORS, SRCCOPY);
+    ReleaseDC(hwnd, dc);
+}
+
+int32_t __clipboard_get(uint16_t * buffer, int32_t capacity)
+{
+    int32_t length = 0;
+
+    if (!IsClipboardFormatAvailable(CF_UNICODETEXT) || !OpenClipboard(nullptr))
+        return 0;
+
+    HANDLE handle = GetClipboardData(CF_UNICODETEXT);
+    if (handle != nullptr)
+    {
+        const uint16_t * text = (const uint16_t *)GlobalLock(handle);
+        if (text != nullptr)
+        {
+            // The lines end with \n for the library.
+            for (const uint16_t * p = text; *p; p++)
+            {
+                if (*p == '\r' && p[1] == '\n')
+                    continue;
+
+                if (length < capacity && buffer != nullptr)
+                    buffer[length] = *p;
+
+                length++;
+            }
+
+            GlobalUnlock(handle);
+        }
+    }
+
+    CloseClipboard();
+    return length;
+}
+
+void __clipboard_set(const uint16_t * text, int32_t length)
+{
+    int32_t extra = 0;
+    for (int32_t i = 0; i < length; i++)
+        if (text[i] == '\n' && (i == 0 || text[i - 1] != '\r'))
+            extra++;
+
+    HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, (SIZE_T)(length + extra + 1) * 2);
+    if (mem == nullptr)
+        return;
+
+    uint16_t * out = (uint16_t *)GlobalLock(mem);
+    int32_t n = 0;
+    for (int32_t i = 0; i < length; i++)
+    {
+        if (text[i] == '\n' && (i == 0 || text[i - 1] != '\r'))
+            out[n++] = '\r';
+
+        out[n++] = text[i];
+    }
+
+    out[n] = 0;
+    GlobalUnlock(mem);
+
+    if (OpenClipboard(nullptr))
+    {
+        EmptyClipboard();
+        if (SetClipboardData(CF_UNICODETEXT, mem) == nullptr)
+            GlobalFree(mem);
+
+        CloseClipboard();
+    }
+    else
+    {
+        GlobalFree(mem);
+    }
+}
+
+void __platform_info(forms_platform_info_t * info)
+{
+    info->kind = FORMS_PLATFORM_WINDOWS;
+
+    rtl_get_version_t get = (rtl_get_version_t)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion");
+    if (get != nullptr)
+    {
+        OSVERSIONINFOW v;
+        memset(&v, 0, sizeof(v));
+        v.dwOSVersionInfoSize = sizeof(v);
+        get(&v);
+        info->version_major = (int32_t)v.dwMajorVersion;
+        info->version_minor = (int32_t)v.dwMinorVersion;
+        info->version_build = (int32_t)v.dwBuildNumber;
+    }
+
+    info->double_click_ms = (int32_t)GetDoubleClickTime();
+
+    UINT blink = GetCaretBlinkTime();
+    info->caret_blink_ms = blink == INFINITE ? 0 : (int32_t)blink;
+
+    UINT lines = 3;
+    SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, &lines, 0);
+    info->scroll_lines = (int32_t)lines;
+
+    info->dark = __is_dark() ? 1 : 0;
+
+    DWORD accent = 0xFF0078D4u, size = sizeof(accent);
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\DWM", L"AccentColor", RRF_RT_REG_DWORD, nullptr, &accent, &size) == ERROR_SUCCESS)
+    {
+        // 0xAABBGGRR -> 0xFFRRGGBB
+        uint32_t abgr = accent;
+        info->accent = 0xFF000000u | ((abgr & 0xFF) << 16) | (abgr & 0xFF00) | ((abgr >> 16) & 0xFF);
+    }
+    else
+    {
+        info->accent = 0xFF0078D4u;
+    }
+
+    info->scroll_bar_width = GetSystemMetrics(SM_CXVSCROLL);
+    info->drag_distance = GetSystemMetrics(SM_CXDRAG);
+}
+
+struct __screen_collect_t
+{
+    int32_t index, count;
+    int32_t * out;
+};
+
+BOOL CALLBACK __screen_proc(HMONITOR monitor, HDC, LPRECT, LPARAM param)
+{
+    __screen_collect_t * c = (__screen_collect_t *)param;
+
+    if (c->count == c->index && c->out != nullptr)
+    {
+        MONITORINFO mi;
+        mi.cbSize = sizeof(mi);
+        GetMonitorInfoW(monitor, &mi);
+
+        UINT dx = 96, dy = 96;
+        static get_dpi_for_monitor_t get = (get_dpi_for_monitor_t)GetProcAddress(LoadLibraryW(L"shcore.dll"), "GetDpiForMonitor");
+        if (get != nullptr)
+            get(monitor, 0, &dx, &dy);       // MDT_EFFECTIVE_DPI
+
+        c->out[0] = mi.rcWork.left;
+        c->out[1] = mi.rcWork.top;
+        c->out[2] = mi.rcWork.right - mi.rcWork.left;
+        c->out[3] = mi.rcWork.bottom - mi.rcWork.top;
+        c->out[4] = (int32_t)(dx * 100 / 96);
+        c->out[5] = (mi.dwFlags & MONITORINFOF_PRIMARY) ? 1 : 0;
+    }
+
+    c->count++;
+    return TRUE;
+}
+
+int32_t __screen(int32_t index, int32_t * out)
+{
+    __screen_collect_t c = { index, 0, out };
+    EnumDisplayMonitors(nullptr, nullptr, __screen_proc, (LPARAM)&c);
+    return c.count;
+}
+
+const forms_backend_t __windows_backend =
+{
+    "windows", __init, __shutdown, __pump, __wake, __timer_start, __timer_cancel, __window_create, __window_destroy, __window_set_title, __window_set_state,
+    __window_get_state, __window_set_position, __window_set_size, __window_set_min_size, __window_get_bounds, __window_scale, __window_set_cursor,
+    __window_focus, __window_has_focus, __window_capture_mouse, __window_set_ime_rect, __window_invalidate, __window_present, __clipboard_get, __clipboard_set,
+    __platform_info, __screen,
+};
+
+} // namespace
+
+const forms_backend_t * os_forms_backend() { return &__windows_backend; }

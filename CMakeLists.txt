@@ -415,6 +415,45 @@ function(april_link_modules TARGET)
 endfunction()
 
 #---------- ---------- ---------- ---------- ----------
+# The native parts of the libraries that are written in April (System.Drawing, System.Forms): plain libraries of C/C++ that do not use anything of april
+# (no STL, no exceptions: they have no dependencies but the system) and are resources of the assembly that owns them, see docs/forms-design.md section 3. The
+# files are made to core_lib/<Owner>/native/<platform>/, where the project of the library takes them (<resource><path>native</path></resource>).
+
+string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" __processor)
+if(__processor MATCHES "aarch64|arm64")
+    set(APRIL_RID_ARCH "arm64")
+else()
+    set(APRIL_RID_ARCH "x64")
+endif()
+set(APRIL_RID "${APRIL_OS}-${APRIL_RID_ARCH}")
+
+function(april_add_native_part NAME OWNER DEFINITION)
+    add_library(${NAME} SHARED ${ARGN})
+    target_include_directories(${NAME} PRIVATE "${CMAKE_SOURCE_DIR}/include" "${CMAKE_SOURCE_DIR}/os/${APRIL_OS}")
+    target_compile_definitions(${NAME} PRIVATE ${DEFINITION})
+    target_compile_options(${NAME} PRIVATE -O2 -fno-exceptions -fno-rtti -fvisibility=hidden -fno-strict-aliasing -fno-threadsafe-statics)
+    target_link_options(${NAME} PRIVATE -nostdlib++)
+    set_target_properties(${NAME} PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/core_lib/${OWNER}/native/${APRIL_RID}"
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/core_lib/${OWNER}/native/${APRIL_RID}")
+    if(WIN32)
+        set_target_properties(${NAME} PROPERTIES PREFIX "")
+    endif()
+endfunction()
+
+file(GLOB __drawing_sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/modules/drawing_native/*.cpp" "${CMAKE_SOURCE_DIR}/os/${APRIL_OS}/drawing/*.cpp")
+april_add_native_part(april_drawing System.Drawing APRIL_DRAWING_BUILD ${__drawing_sources})
+if(WIN32)
+    target_link_libraries(april_drawing PRIVATE gdi32)
+endif()
+
+file(GLOB __forms_sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/modules/forms_native/*.cpp" "${CMAKE_SOURCE_DIR}/os/${APRIL_OS}/forms/*.cpp")
+april_add_native_part(april_forms System.Forms APRIL_FORMS_BUILD ${__forms_sources})
+if(WIN32)
+    target_link_libraries(april_forms PRIVATE user32 gdi32 imm32 advapi32)
+endif()
+
+#---------- ---------- ---------- ---------- ----------
 # lang_cs: text.src -> text.csec (legacy: tools/csec rule in Makefile.rule)
 
 set(__csec_dir  "${CMAKE_BINARY_DIR}/generated/lang_cs")

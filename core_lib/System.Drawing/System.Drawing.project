@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<project>
+
+    <name>System.Drawing</name>
+
+    <languages>
+        <language>csharp</language>
+    </languages>
+
+    <files>
+
+        <file>
+            <path>*.cs</path>
+        </file>
+
+        <file>
+            <path>Imaging/*.cs</path>
+        </file>
+
+    </files>
+
+    <resources>
+
+        <resource>
+            <path>native</path>
+        </resource>
+
+    </resources>
+
+</project>
