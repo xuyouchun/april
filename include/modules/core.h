@@ -2192,6 +2192,9 @@ namespace X_ROOT_NS::modules::core {
         // The argument was made for a param that a named argument skipped: its value is the default value of the param (expression).
         bool                 is_default = false;
 
+        // The argument of a language that writes no ref at the call (ByRef of vb): it is passed by reference when the param is ref, whatever it is.
+        bool                 implicit_ref = false;
+
         // Returns argument type.
         type_t * get_type() const;
 
@@ -2523,6 +2526,9 @@ namespace X_ROOT_NS::modules::core {
 
         type_t * type = nullptr;
         param_type_t ptype = param_type_t::__default__;
+
+        // The argument can be given to a param that is ref (see argument_t::implicit_ref).
+        bool implicit_ref = false;
 
         // The name of a named argument (F(b: 1)), name_t::null for the others.
         name_t name = name_t::null;

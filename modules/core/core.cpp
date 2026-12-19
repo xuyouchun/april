@@ -4376,7 +4376,8 @@ namespace X_ROOT_NS::modules::core {
                                             param_type_t::__default__ : param->ptype;
 
             // The argument that is the one of a params of a delegate type (Delegate<Int32, params Int32[]>) is the array.
-            if (ptype != (atype.ptype == param_type_t::params? param_type_t::__default__ : atype.ptype))
+            if (ptype != (atype.ptype == param_type_t::params? param_type_t::__default__ : atype.ptype)
+                    && !(atype.implicit_ref && ptype == param_type_t::ref))
                 return __member_compare_t::not_match;
 
             // A type that is undefined has been reported.
@@ -10243,11 +10244,18 @@ namespace X_ROOT_NS::modules::core {
         if (const std::vector<string_t> * usings = file == nullptr? nullptr : file->get_default_usings())
         {
             mname_operate_context_t ctx = to_mname_operate_context();
-            for (const string_t & name : *usings)
+            for (const string_t & text : *usings)
             {
+                // `static X.Y`: the static members of the type are names of the code (using static).
+                bool is_static = text.compare(0, 7, _T("static ")) == 0;
+                string_t name = is_static? text.substr(7) : text;
                 const mname_t * mname = mname_t::parse(ctx, name);
                 if (mname != nullptr)
-                    document->add_using(context.new_obj<using_namespace_t>(context.new_obj<emname_t>(mname), name_t::null));
+                {
+                    auto * using_node = context.new_obj<using_namespace_t>(context.new_obj<emname_t>(mname), name_t::null);
+                    using_node->is_static = is_static;
+                    document->add_using(using_node);
+                }
             }
         }
 

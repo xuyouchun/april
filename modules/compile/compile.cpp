@@ -423,6 +423,13 @@ namespace X_ROOT_NS::modules::compile {
         file_t * file = memory_t::new_obj<file_t>(memory, global_context, lib::to_str(path), s_name);
         file->default_usings = usings;
 
+        // A file of vb has the functions of vb (Len, Mid, vbCrLf ...) as names of its own: the static members of the classes of the library.
+        if (s_lang == _T("vb"))
+        {
+            for (const char_t * type_name : { _T("Strings"), _T("Conversion"), _T("Information"), _T("Constants"), _T("Conversions") })
+                file->default_usings.push_back(string_t(_T("static System.Compiler.Languages.VisualBasic.")) + type_name);
+        }
+
         // The file of cs (`.cs`) or of april (`.ap`) has the languages that the project says, those of its head, and cs when it is a `.cs` (the order is the
         // one of __file_lang_id).
         lang_id_t lang_id;

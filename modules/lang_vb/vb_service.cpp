@@ -1,5 +1,9 @@
 #include "vb_service.h"
 #include <mutex>
+#include <functional>
+#include <map>
+#include <set>
+#include <list>
 #include <unordered_map>
 #include <modules/common_ast_maker.h>
 #include <modules/lang_april.h>
@@ -54,12 +58,34 @@ namespace X_ROOT_NS::modules::lang_vb {
                 compile_context_t & cc = context.compile_context;
                 const __entry_t & entry = __entries[kind];
 
+                // Let y = x * 2 (the clause of the language lq): the = gives a value, it does not compare (the token of the word is read two tokens before).
+                {
+                    string_t text(begin, length);
+                    for (char_t & c : text)
+                        c = (char_t)((c >= _T('A') && c <= _T('Z'))? c + 32 : c);
+
+                    bool is_assign = text == _T("=") && __before_last == _T("let");
+                    __before_last = __last;
+                    __last = text;
+
+                    if (is_assign)
+                        return cc.new_obj<token_t>((token_value_t)__cs_token_t::assign, begin, length, (token_data_t *)nullptr, file);
+                }
+
+                // Date is the type DateTime of System.
+                if (entry.value == (token_value_t)__cs_token_t::name && length == 4 && (begin[0] | 0x20) == _T('d') && (begin[1] | 0x20) == _T('a')
+                        && (begin[2] | 0x20) == _T('t') && (begin[3] | 0x20) == _T('e'))
+                {
+                    static const char_t date_time[] = _T("DateTime");
+                    return cc.new_obj<token_t>(entry.value, date_time, 8, (token_data_t *)nullptr, file);
+                }
+
                 switch (entry.action)
                 {
                     case __action_t::constant: {
                         // The constants are read by the reader of the common vocabulary, from the text of C# that is the same value: it makes the value (the
                         // number, the string) and the errors.
-                        token_t * read = __read_common(context, __csharp_text(entry.name, begin, length));
+                        token_t * read = __read_common(context, entry.name == _T("date") || entry.name == _T("xml")? string_t(_T("\"\"")) : __csharp_text(entry.name, begin, length));
                         if (read != nullptr && read->value == (token_value_t)__cs_token_t::cvalue)
                             return cc.new_obj<token_t>(read->value, begin, length, read->data, file);
 
@@ -87,6 +113,7 @@ namespace X_ROOT_NS::modules::lang_vb {
             lang_token_range_t      __range;
             std::once_flag          __once;
             std::vector<__entry_t>  __entries;
+            string_t                __last, __before_last;
 
             // Reads a text with the reader of the common vocabulary: the first token.
             token_t * __read_common(token_reader_context_t & context, const string_t & text)
@@ -101,8 +128,83 @@ namespace X_ROOT_NS::modules::lang_vb {
             {
                 string_t text(begin, length);
 
+                // The suffix of a number: L U UL are those of C#, F is f, D is m (decimal), R (double) is none, and S I US UI are the plain integers.
+
                 if (kind == _T("hex"))
-                    return string_t(_T("0x")) + text.substr(2);
+                {
+                    // &H1F, &HFFL: the letters of the digits are part of the number, so the suffix is told by the last letters only when they are L S I U.
+                    string_t digits = text.substr(2);
+                    string_t suffix;
+                    while (!digits.empty())
+                    {
+                        char_t c = digits.back();
+                        if (c == _T('L') || c == _T('l') || c == _T('S') || c == _T('s') || c == _T('I') || c == _T('i') || c == _T('U') || c == _T('u'))
+                        {
+                            suffix.insert(suffix.begin(), c);
+                            digits.pop_back();
+                        }
+                        else
+                            break;
+                    }
+
+                    string_t cs_suffix;
+                    for (char_t c : suffix)
+                    {
+                        if (c == _T('L') || c == _T('l'))
+                            cs_suffix += _T("L");
+                        else if (c == _T('U') || c == _T('u'))
+                            cs_suffix += _T("U");
+                    }
+
+                    // UL, LU are the same: U goes before L.
+                    if (cs_suffix == _T("LU"))
+                        cs_suffix = _T("UL");
+
+                    return string_t(_T("0x")) + digits + cs_suffix;
+                }
+
+                if (kind == _T("integer") || kind == _T("real"))
+                {
+                    string_t digits = text, suffix;
+                    while (!digits.empty() && ((digits.back() >= _T('A') && digits.back() <= _T('Z')) || (digits.back() >= _T('a') && digits.back() <= _T('z')))
+                                           && !(digits.size() > 1 && (digits[digits.size() - 2] == _T('e') || digits[digits.size() - 2] == _T('E')) && false))
+                    {
+                        suffix.insert(suffix.begin(), digits.back());
+                        digits.pop_back();
+                    }
+
+                    string_t lower;
+                    for (char_t c : suffix)
+                        lower += (char_t)((c >= _T('A') && c <= _T('Z'))? c + 32 : c);
+
+                    if (lower == _T("l"))       return digits + _T("L");
+                    if (lower == _T("ul"))      return digits + _T("UL");
+                    if (lower == _T("ui"))      return digits + _T("U");
+                    if (lower == _T("f"))       return digits + _T("f");
+                    if (lower == _T("d"))       return digits + _T("m");
+                    return digits;              // S I US R
+                }
+
+                if (kind == _T("char"))
+                {
+                    string_t inner;
+                    for (size_t k = 1; k + 2 < text.length(); k++)
+                    {
+                        char_t c = text[k];
+                        if (c == _T('"'))
+                            k++;
+
+                        inner += c;
+                    }
+
+                    if (inner.length() != 1)
+                        return _T("''");
+
+                    if (inner[0] == _T('\\') || inner[0] == _T('\''))
+                        return string_t(_T("'\\")) + inner + _T("'");
+
+                    return string_t(_T("'")) + inner + _T("'");
+                }
 
                 if (kind == _T("string"))
                 {
@@ -149,7 +251,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                             entry.value = (token_value_t)__cs_token_t::name;
                         else if (name == _T("line_end"))
                             entry.value = (token_value_t)__cs_token_t::line_end;
-                        else if (name == _T("integer") || name == _T("real") || name == _T("hex") || name == _T("string"))
+                        else if (name == _T("integer") || name == _T("date") || name == _T("xml") || name == _T("real") || name == _T("hex") || name == _T("string") || name == _T("char"))
                             entry.action = __action_t::constant, entry.value = (token_value_t)__cs_token_t::cvalue;
                         else
                             entry.value = __range.value((int)k + 1);
@@ -194,6 +296,130 @@ namespace X_ROOT_NS::modules::lang_vb {
                 return read != nullptr && read->value != unknown_token_value? read->value : __range.value(kind + 1);
             }
         };
+
+        // Lines that go on, and the colon: the reader of the lexicon is wrapped. The end of a line after a comma, an operator or an open bracket is not
+        // the end of a statement (a line can go on without the `_`), nor is the one before a closing bracket; a colon separates statements (it is the end of
+        // a line); a line end after another one (a line that has nothing but a colon) is not read.
+        class __lines_enumerator_t : public token_enumerator_t, public object_t
+        {
+        public:
+            __lines_enumerator_t(token_reader_context_t & context, token_enumerator_t * base) : __context(context), __base(base) { }
+
+            virtual token_t * next() override
+            {
+                for (;;)
+                {
+                    token_t * token = __pending != nullptr? __pending : __base->next();
+                    __pending = nullptr;
+
+                    if (token == nullptr)
+                        return nullptr;
+
+                    string_t text = __text(token);
+
+                    // `:` (not `:=`, that is a token of its own) is the end of a line.
+                    // `Top:` alone on a line is a label (the colon stays); the other colons end a statement.
+                    bool label = false;
+                    if (text == _T(":") && __line_tokens == 1 && __last_was_name)
+                    {
+                        token_t * following = __base->next();
+                        label = following != nullptr && following->value == (token_value_t)__cs_token_t::line_end;
+                        __pending = following;
+                    }
+
+                    if (text == _T(":") && !label)
+                    {
+                        const code_unit_t & cu = token->code_unit;
+                        token = __context.compile_context.new_obj<token_t>((token_value_t)__cs_token_t::line_end, cu.s, (int32_t)cu.length, cu.file);
+                    }
+
+                    bool is_line_end = token->value == (token_value_t)__cs_token_t::line_end;
+                    if (is_line_end)
+                    {
+                        // After a token that wants more, or after a line end: nothing.
+                        if (__last_line_end || __continues)
+                            continue;
+
+                        // Before a closing bracket: the next token tells.
+                        token_t * following = __base->next();
+                        if (following != nullptr && (__text(following) == _T(")") || __text(following) == _T("}")))
+                            return __emit(following, text);
+
+                        __pending = following;
+                    }
+
+                    return __emit(token, text);
+                }
+            }
+
+        private:
+            token_reader_context_t &    __context;
+            token_enumerator_t *        __base;
+            token_t *                   __pending = nullptr;
+            bool                        __last_line_end = true;     // the start of a file is like a line end
+            bool                        __continues = false;
+            int                         __line_tokens = 0;          // the tokens of the line that are read
+            bool                        __last_was_name = false;
+
+            static string_t __text(const token_t * token)
+            {
+                string_t text(token->code_unit.s, (size_t)token->code_unit.length);
+                for (char_t & c : text)
+                    c = (char_t)((c >= _T('A') && c <= _T('Z'))? c + 32 : c);
+
+                return text;
+            }
+
+            token_t * __emit(token_t * token, const string_t & text)
+            {
+                static const char_t * continuing[] = {
+                    _T(","), _T("("), _T("{"), _T("+"), _T("-"), _T("*"), _T("/"), _T("\\"), _T("^"), _T("&"), _T("="), _T("<="), _T(">="), _T("<>"),
+                    _T("+="), _T("-="), _T("*="), _T("/="), _T("\\="), _T("^="), _T("&="), _T("<<"), _T(">>"), _T(":="), _T("?."),
+                    _T("and"), _T("andalso"), _T("or"), _T("orelse"), _T("xor"), _T("not"), _T("is"), _T("isnot"), _T("mod"), _T("like"),
+                };
+
+                __last_line_end = token->value == (token_value_t)__cs_token_t::line_end;
+                __line_tokens = __last_line_end? 0 : __line_tokens + 1;
+                __last_was_name = token->value == (token_value_t)__cs_token_t::name;
+                string_t own = __text(token);
+                __continues = false;
+                for (const char_t * word : continuing)
+                {
+                    if (own == word)
+                    {
+                        __continues = true;
+                        break;
+                    }
+                }
+
+                return token;
+            }
+        };
+
+        class __lines_reader_t : public token_reader_t, public object_t
+        {
+        public:
+            __lines_reader_t(token_reader_context_t & context, token_reader_t * base) : __context(context), __base(base) { }
+
+            virtual token_enumerator_t * read(const char_t * code, size_t length, const code_file_t * file) override
+            {
+                return __context.new_obj<__lines_enumerator_t>(__context, __base->read(code, length, file));
+            }
+
+            virtual token_probe_t * probe(const char_t * code, size_t length, const code_file_t * file) override
+            {
+                return __base->probe(code, length, file);
+            }
+
+            virtual bool reads_literal_forms() override { return __base->reads_literal_forms(); }
+            virtual bool reads_newlines() override { return __base->reads_newlines(); }
+
+            X_TO_STRING_IMPL(_T("vb_lines_reader_t"))
+
+        private:
+            token_reader_context_t &    __context;
+            token_reader_t *            __base;
+        };
     }
 
     ////////// ////////// ////////// ////////// //////////
@@ -218,7 +444,7 @@ namespace X_ROOT_NS::modules::lang_vb {
         static std::shared_ptr<lexicon_t> lexicon = __lexicon();
 
         auto * maker = context.new_obj<__token_maker_t>(*lexicon, __range);
-        return new_lexicon_token_reader(context, *lexicon, __range, true, maker);
+        return context.new_obj<__lines_reader_t>(context, new_lexicon_token_reader(context, *lexicon, __range, true, maker));
     }
 
     // The service of vb over the services of the languages before it in a file.
@@ -567,8 +793,18 @@ namespace X_ROOT_NS::modules::lang_vb {
                 : __base(base), __context(context), __first_only(first_only), __map(map)
             { }
 
+            // The & of vb turns the left side to a string: a & b is a + "" + b (1 & 2 is "12", not 3).
+            __token_map_t & concat() { __concat = true; return *this; }
+
             virtual analyze_element_t * next() override
             {
+                if (!__queue.empty())
+                {
+                    __holder = __queue.back();
+                    __queue.pop_back();
+                    return &__holder;
+                }
+
                 analyze_element_t * element = __base.next();
                 if (element == nullptr || element->type != analyze_element_type_t::token || (__first_only && __seen))
                 {
@@ -584,6 +820,24 @@ namespace X_ROOT_NS::modules::lang_vb {
                         const code_unit_t & cu = element->token->code_unit;
                         __holder = *element;
                         __holder.token = __context.compile_context.new_obj<token_t>((token_value_t)pair.second, cu.s, (int32_t)cu.length, cu.file);
+
+                        if (__concat && pair.first == common_token_value_t::ampersand)
+                        {
+                            analyze_element_t plus = __holder;
+                            common_node_maker_t maker(__context);
+                            auto * empty_value = maker.new_node<cvalue_ast_node_t>();
+                            empty_value->set_value(cvalue_t(_T("")));
+                            empty_value->on_commit();
+                            auto * empty = maker.new_node<expression_ast_node_t>();
+                            empty->append_cvalue(empty_value);
+                            empty->code_unit = __context.compile_context.new_obj<code_unit_t>(cu);
+                            empty->on_commit();
+                            analyze_element_t text(empty);
+
+                            __queue.push_back(plus);        // The last one comes first (it is popped from the back).
+                            __queue.push_back(text);
+                        }
+
                         return &__holder;
                     }
                 }
@@ -596,6 +850,8 @@ namespace X_ROOT_NS::modules::lang_vb {
             ast_context_t &         __context;
             bool                    __first_only;
             bool                    __seen = false;
+            bool                    __concat = false;
+            std::vector<analyze_element_t> __queue;
             analyze_element_t       __holder;
             std::vector<std::pair<common_token_value_t, common_token_value_t>> __map;
         };
@@ -784,6 +1040,123 @@ namespace X_ROOT_NS::modules::lang_vb {
         // The type of the item of the field that was built last (the item is built before the fields that have it).
         thread_local ast_node_t * __field_type = nullptr;
 
+        // The result of a Function is a variable that has its name (F = 7, Exit Function). The statements of a body are built before the method, so
+        // what they say is kept until the method is built: the texts of the left sides of the assignments (lower case), and the returns of the
+        // Exit Function (a return that has no value yet).
+        // Whether the Select Case that is built has the value True (its labels are conditions): one flag for each Select that is open.
+        thread_local std::vector<bool>                  __select_true;
+
+        // The braces {1, 2} of an initializer of an array that has no New (Dim a() As Integer = {1, 2}): the node, for the item of the declaration.
+        thread_local ast_node_t *                       __brace_initializer = nullptr;
+        thread_local std::vector<string_t>              __assigned_texts;
+
+        // Static n As Integer: the fields that the statements of the bodies made (they belong to the type), by the method that has them.
+        thread_local std::vector<ast_node_t *>          __static_fields;
+        thread_local std::map<ast_node_t *, std::vector<ast_node_t *>> __method_static_fields;
+
+        // On Error of the statements of a body: the statement that stands for it, the kind (0 Resume Next, 1 GoTo 0, 2 GoTo label) and the label.
+        struct __on_error_t { ast_node_t * node; int kind; const token_t * label; };
+        thread_local std::vector<__on_error_t> __on_error_pending;
+
+        // Handles of the methods (by the node of the method): the names of the field and of the event, and the name of the method.
+        struct __handler_t { string_t field, event; const token_t * where; };
+        thread_local std::map<ast_node_t *, std::vector<__handler_t>> __method_handlers;
+        thread_local std::vector<return_st_ast_node_t *> __exit_function_returns;
+
+        string_t __lower_text(const code_unit_t * unit)
+        {
+            string_t text;
+            if (unit != nullptr && unit->s != nullptr)
+            {
+                for (size_t k = 0; k < (size_t)unit->length; k++)
+                    text.push_back((char_t)((unit->s[k] >= _T('A') && unit->s[k] <= _T('Z'))? unit->s[k] + 32 : unit->s[k]));
+            }
+
+            return text;
+        }
+
+        // The elements of a method, and what it is: a Function (the word is among its tokens) and the token of its name.
+        class __method_scan_t : public ast_build_elements_t
+        {
+        public:
+            __method_scan_t(ast_build_elements_t & base) : __base(base) { }
+
+            virtual analyze_element_t * next() override
+            {
+                analyze_element_t * element = __base.next();
+
+                // Handles src.Changed, src.Other: the clause is kept apart (the tokens of it are not for the node of the method).
+                while (element != nullptr && element->type == analyze_element_type_t::token)
+                {
+                    token_t * token = element->token;
+                    if (!__handles && __lower_text(&token->code_unit) == _T("handles"))
+                        __handles = true;
+                    else if (__handles && token->value == (token_value_t)common_token_value_t::line_end)
+                    {
+                        __handles = false;
+                        break;
+                    }
+                    else if (!__handles)
+                        break;
+
+                    if (__handles && token->value == (token_value_t)common_token_value_t::name && __lower_text(&token->code_unit) != _T("handles"))
+                    {
+                        if (__handles_field == nullptr)
+                            __handles_field = token;
+                        else
+                        {
+                            handles.push_back({ __handles_field, token });
+                            __handles_field = nullptr;
+                        }
+                    }
+
+                    element = __base.next();
+                }
+
+                if (element != nullptr && element->type == analyze_element_type_t::token)
+                {
+                    token_t * token = element->token;
+                    if (is_function == false && __lower_text(&token->code_unit) == _T("function"))
+                        is_function = true;
+
+                    if (name_token == nullptr && token->value == (token_value_t)common_token_value_t::name)
+                        name_token = token;
+                }
+
+                return element;
+            }
+
+            bool        is_function = false;
+            token_t *   name_token = nullptr;
+            std::vector<std::pair<token_t *, token_t *>> handles;   // Handles field.Event: the tokens of the field and of the event.
+
+        private:
+            ast_build_elements_t &  __base;
+            bool                    __handles = false;
+            token_t *               __handles_field = nullptr;
+        };
+
+        // The first node of the elements (the left side of an assignment).
+        class __first_node_scan_t : public ast_build_elements_t
+        {
+        public:
+            __first_node_scan_t(ast_build_elements_t & base) : __base(base) { }
+
+            virtual analyze_element_t * next() override
+            {
+                analyze_element_t * element = __base.next();
+                if (element != nullptr && first == nullptr && element->type == analyze_element_type_t::ast_node)
+                    first = element->ast_node;
+
+                return element;
+            }
+
+            ast_node_t * first = nullptr;
+
+        private:
+            ast_build_elements_t &  __base;
+        };
+
         // A member that has no access is public in vb (the methods, the constructors and the properties of a class; the fields are private).
         void __make_public(common_node_maker_t & maker, ast_node_t * member, int decorate_child, token_t * token)
         {
@@ -840,6 +1213,159 @@ namespace X_ROOT_NS::modules::lang_vb {
         return __as_statement(context, node);
     }
 
+    // The types of the parameters of a node (a params node), in the order that they are written.
+    static std::vector<ast_node_t *> __param_types(ast_node_t * params)
+    {
+        std::vector<ast_node_t *> types;
+        std::function<void(ast_node_t *)> collect = [&](ast_node_t * node) {
+            if (node == nullptr)
+                return;
+
+            if (auto * param = dynamic_cast<param_ast_node_t *>(node))
+            {
+                types.push_back(param->child_at(param_ast_node_t::__type_name__));
+                return;
+            }
+
+            for (size_t k = 0, n = node->child_count(); k < n; k++)
+                collect(node->child_at(k));
+        };
+
+        collect(params);
+        return types;
+    }
+
+    // The type name System.Name<types>: the type of an event (Action) or of a delegate (Delegate).
+    ast_node_t * vb_lang_service_t::__system_type(ast_context_t & context, const char_t * name, const std::vector<ast_node_t *> & types,
+                                                  ast_node_t * position, const code_file_t * file)
+    {
+        common_node_maker_t maker(context);
+
+        // The text of a token must live as long as the token does: the words are kept (a set does not move its items).
+        auto word = [&](const char_t * text) {
+            static thread_local std::set<string_t> kept;
+            const string_t & stable = *kept.insert(text).first;
+            return analyze_element_t(context.compile_context.new_obj<token_t>(
+                (token_value_t)common_token_value_t::name, stable.c_str(), (int32_t)stable.length(), file
+            ));
+        };
+
+        auto build = [&](const char_t * rule, __vector_elements_t & elements) {
+            lang_ast_build_args_t build_args(__super_t::get_node_value(
+                context.compile_context.global_context, rule, analyze_node_type_t::branch
+            ), elements);
+
+            return __super_t::build_ast(context, build_args);
+        };
+
+        __vector_elements_t system_unit;
+        system_unit.items.push_back(word(_T("System")));
+        ast_node_t * unit_system = build(_T("cs_name_unit"), system_unit);
+
+        // Name is the path after System: Action, Runtime.InteropServices.DllImport (the last unit has the generic arguments).
+        static thread_local std::vector<string_t> path_storage;
+        path_storage.clear();
+        {
+            string_t text = name, part;
+            for (char_t c : text)
+            {
+                if (c == _T('.')) { path_storage.push_back(part); part.clear(); }
+                else part += c;
+            }
+
+            path_storage.push_back(part);
+        }
+
+        std::vector<ast_node_t *> units;
+        units.push_back(unit_system);
+        for (size_t k = 0; k + 1 < path_storage.size(); k++)
+        {
+            __vector_elements_t middle;
+            middle.items.push_back(word(path_storage[k].c_str()));
+            units.push_back(build(_T("cs_name_unit"), middle));
+        }
+
+        __vector_elements_t named_unit;
+        named_unit.items.push_back(word(path_storage.back().c_str()));
+
+        if (!types.empty())
+        {
+            __vector_elements_t generic;
+            generic.items.push_back(analyze_element_t(maker.token(common_token_value_t::left_bracket, position)));
+            for (size_t k = 0; k < types.size(); k++)
+            {
+                if (k > 0)
+                    generic.items.push_back(analyze_element_t(maker.token(common_token_value_t::comma, position)));
+
+                __vector_elements_t one;
+                one.items.push_back(analyze_element_t(types[k]));
+                generic.items.push_back(analyze_element_t(build(_T("cs_generic_arg"), one)));
+            }
+
+            generic.items.push_back(analyze_element_t(maker.token(common_token_value_t::right_bracket, position)));
+            named_unit.items.push_back(analyze_element_t(build(_T("cs_generic_args"), generic)));
+        }
+
+        ast_node_t * unit_named = build(_T("cs_name_unit"), named_unit);
+
+        units.push_back(unit_named);
+
+        __vector_elements_t general;
+        for (size_t k = 0; k < units.size(); k++)
+        {
+            if (units[k] == nullptr)
+                return nullptr;
+
+            if (k > 0)
+                general.items.push_back(analyze_element_t(maker.token(common_token_value_t::member_point, position)));
+
+            general.items.push_back(analyze_element_t(units[k]));
+        }
+
+        ast_node_t * general_node = build(_T("cs_general_type_name"), general);
+        if (unit_system == nullptr || unit_named == nullptr || general_node == nullptr)
+            return nullptr;
+
+        auto * wrapper = maker.new_node<type_name_ast_node_t>();
+        wrapper->set_child(type_name_ast_node_t::__underlying__, general_node);
+        maker.at(wrapper, position != nullptr? position : general_node);
+        wrapper->on_commit();
+        return wrapper;
+    }
+
+    // An expression as a statement.
+    ast_node_t * vb_lang_service_t::__expression_statement(ast_context_t & context, ast_node_t * expression)
+    {
+        common_node_maker_t maker(context);
+        __vector_elements_t elements;
+        elements.items.push_back(analyze_element_t(expression));
+        elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::semicolon, expression)));
+
+        lang_ast_build_args_t statement_args(__super_t::get_node_value(
+            context.compile_context.global_context, _T("cs_expression_st"), analyze_node_type_t::branch
+        ), elements);
+
+        ast_node_t * statement = __super_t::build_ast(context, statement_args);
+        return statement == nullptr? nullptr : __as_statement(context, statement);
+    }
+
+    // name = value; as a statement.
+    ast_node_t * vb_lang_service_t::__assign_statement(ast_context_t & context, token_t * name_token, ast_node_t * value)
+    {
+        common_node_maker_t maker(context);
+        __vector_elements_t elements;
+        elements.items.push_back(analyze_element_t(maker.expression(maker.name_expression(maker.name_of(name_token), value), value)));
+        elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::assign, value)));
+        elements.items.push_back(analyze_element_t(value));
+
+        lang_ast_build_args_t expression_args(__super_t::get_node_value(
+            context.compile_context.global_context, _T("expression"), analyze_node_type_t::branch
+        ), elements);
+
+        ast_node_t * expression = __super_t::build_ast(context, expression_args);
+        return expression == nullptr? nullptr : __expression_statement(context, expression);
+    }
+
     // Makes a node a statement (the node of the public rule statement has it).
     ast_node_t * vb_lang_service_t::__as_statement(ast_context_t & context, ast_node_t * node)
     {
@@ -851,6 +1377,114 @@ namespace X_ROOT_NS::modules::lang_vb {
         ), one);
 
         return __super_t::build_ast(context, statement_args);
+    }
+
+    bool vb_lang_service_t::find_marker(const char_t * code, size_t length, size_t start,
+            const char_t * const * markers, size_t marker_count, size_t & position, size_t & marker_index)
+    {
+        size_t i = start;
+        while (i < length)
+        {
+            size_t next = skip_non_code(code, length, i);
+            if (next != i)
+            {
+                i = next;
+                continue;
+            }
+
+            for (size_t k = 0; k < marker_count; k++)
+            {
+                const char_t * marker = markers[k];
+                size_t n = std::char_traits<char_t>::length(marker);
+
+                if (i + n <= length && std::equal(marker, marker + n, code + i))
+                {
+                    position = i, marker_index = k;
+                    return true;
+                }
+            }
+
+            i++;
+        }
+
+        return false;
+    }
+
+    // The comments, the strings and the XML literals are not code for the markers of the embedded languages.
+    size_t vb_lang_service_t::skip_non_code(const char_t * code, size_t length, size_t i)
+    {
+        auto line_end = [&](size_t from) {
+            while (from < length && code[from] != _T('\n'))
+                from++;
+
+            return from;
+        };
+
+        switch (code[i])
+        {
+            case _T('\''):
+                return line_end(i);
+
+            case _T('"'): {
+                size_t j = i + 1;
+                while (j < length && code[j] != _T('\n'))
+                {
+                    if (code[j] == _T('"'))
+                    {
+                        if (j + 1 < length && code[j + 1] == _T('"')) { j += 2; continue; }
+                        return j + 1;
+                    }
+
+                    j++;
+                }
+
+                return j;
+            }
+
+            case _T('<'): {
+                if (i + 1 >= length || !((code[i + 1] >= _T('A') && code[i + 1] <= _T('Z')) || (code[i + 1] >= _T('a') && code[i + 1] <= _T('z')) || code[i + 1] == _T('_')))
+                    return i;
+
+                // Where a value begins: after = ( , & + or one of the words Return Then Else.
+                size_t b = i;
+                while (b > 0 && (code[b - 1] == _T(' ') || code[b - 1] == _T('\t')))
+                    b--;
+
+                bool value_begins = b > 0 && std::char_traits<char_t>::find(_T("=(,&+"), 5, code[b - 1]) != nullptr;
+                if (!value_begins)
+                {
+                    static const char_t * const words[] = { _T("return"), _T("then"), _T("else") };
+                    for (const char_t * word : words)
+                    {
+                        size_t n = std::char_traits<char_t>::length(word);
+                        if (b >= n)
+                        {
+                            bool same = true;
+                            for (size_t k = 0; k < n && same; k++)
+                                same = (char_t)(code[b - n + k] | 0x20) == word[k];
+
+                            value_begins = value_begins || same;
+                        }
+                    }
+                }
+
+                if (!value_begins)
+                    return i;
+
+                // Up to the last > of the line (the one that ends the literal).
+                size_t end = line_end(i), last = i;
+                for (size_t k = i; k < end; k++)
+                {
+                    if (code[k] == _T('>'))
+                        last = k + 1;
+                }
+
+                return last;
+            }
+
+            default:
+                return i;
+        }
     }
 
     // Builds ast node.
@@ -866,6 +1500,7 @@ namespace X_ROOT_NS::modules::lang_vb {
             {
                 // The & of vb (the concatenation) has a value of its own (it is not the prefix + for the languages that read & as a prefix, `&x` of c): it is the + of cs here.
                 __token_map_t concat_map(args.elements, context, false, { { common_token_value_t::ampersand, common_token_value_t::add } });
+                concat_map.concat();
                 __is_pattern_map_t is_map(concat_map, context);
                 __token_map_t map(is_map, context, true, {
                     { common_token_value_t::sub, common_token_value_t::minus }, { common_token_value_t::add, common_token_value_t::positive }
@@ -908,6 +1543,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                 if (is_module)
                     __make_static(maker, type, type_ast_node_t::__decorate__, token);
 
+                bool statics_added = false;
                 type->each_child_node<method_ast_node_t>(type_ast_node_t::__methods__, [&](method_ast_node_t * method) {
                     // Sub New: the constructor, it has the name of the type.
                     if (method->name.empty() && recorder.name_token() != nullptr)
@@ -918,13 +1554,31 @@ namespace X_ROOT_NS::modules::lang_vb {
 
                     // A method that has End Sub and no statement has the body that is empty (the rule of the statements matches nothing and makes no node).
                     auto * decorate = (decorate_ast_node_t *)method->child_at(method_ast_node_t::__decorate__);
-                    if (!is_interface && method->child_at(method_ast_node_t::__body__) == nullptr && (decorate == nullptr || !decorate->is_abstract))
+                    if (!is_interface && method->child_at(method_ast_node_t::__body__) == nullptr && (decorate == nullptr || (!decorate->is_abstract && !decorate->is_extern)))
                     {
                         auto * empty = maker.new_node<method_body_ast_node_t>();
                         maker.at(empty, method);
                         empty->on_commit();
                         method->set_child(method_ast_node_t::__body__, empty);
                         method->on_commit();
+                    }
+
+                    // The Static variables of the method: fields of the type (instance fields, but in a module or a Shared method).
+                    auto statics = __method_static_fields.find(method);
+                    if (statics != __method_static_fields.end())
+                    {
+                        auto * method_decorate = (decorate_ast_node_t *)method->child_at(method_ast_node_t::__decorate__);
+                        bool shared = is_module || (method_decorate != nullptr && method_decorate->is_static);
+                        for (ast_node_t * field : statics->second)
+                        {
+                            if (shared)
+                                __make_static(maker, field, _fields_ast_node_t::__decorate__, token);
+
+                            type->append_child(type_ast_node_t::__fields__, field);
+                        }
+
+                        __method_static_fields.erase(statics);
+                        statics_added = true;
                     }
 
                     if (is_module)
@@ -934,6 +1588,125 @@ namespace X_ROOT_NS::modules::lang_vb {
 
                     return true;
                 });
+
+                // Handles of the methods: the constructors hook the events (src.Changed += OnChanged) before their own statements; a type that has none gets one.
+                {
+                    std::vector<std::pair<__handler_t, name_t>> hooks;
+                    type->each_child_node<method_ast_node_t>(type_ast_node_t::__methods__, [&](method_ast_node_t * method) {
+                        auto found = __method_handlers.find(method);
+                        if (found != __method_handlers.end())
+                        {
+                            for (const __handler_t & handler : found->second)
+                                hooks.push_back({ handler, method->name });
+
+                            __method_handlers.erase(found);
+                        }
+
+                        return true;
+                    });
+
+                    if (!hooks.empty() && recorder.name_token() != nullptr)
+                    {
+                        name_t type_name = maker.name_of(recorder.name_token());
+                        std::vector<method_ast_node_t *> constructors;
+                        type->each_child_node<method_ast_node_t>(type_ast_node_t::__methods__, [&](method_ast_node_t * method) {
+                            auto * method_decorate = (decorate_ast_node_t *)method->child_at(method_ast_node_t::__decorate__);
+                            if (method->name == type_name && (method_decorate == nullptr || !method_decorate->is_static))
+                                constructors.push_back(method);
+
+                            return true;
+                        });
+
+                        if (constructors.empty())
+                        {
+                            __vector_elements_t constructor_elements;
+                            token_t * name_token = recorder.name_token();
+                            constructor_elements.items.push_back(analyze_element_t(name_token));
+                            constructor_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::left_bracket, type)));
+                            constructor_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::right_bracket, type)));
+                            constructor_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::semicolon, type)));
+                            lang_ast_build_args_t constructor_args(__super_t::get_node_value(
+                                context.compile_context.global_context, _T("cs_method"), analyze_node_type_t::branch
+                            ), constructor_elements);
+
+                            if (auto * constructor = dynamic_cast<method_ast_node_t *>(__super_t::build_ast(context, constructor_args)))
+                            {
+                                auto * empty = maker.new_node<method_body_ast_node_t>();
+                                maker.at(empty, constructor);
+                                empty->on_commit();
+                                constructor->set_child(method_ast_node_t::__body__, empty);
+                                constructor->on_commit();
+                                __make_public(maker, constructor, method_ast_node_t::__decorate__, token);
+                                type->append_child(type_ast_node_t::__methods__, constructor);
+                                constructors.push_back(constructor);
+                                statics_added = true;
+                            }
+                        }
+
+                        for (method_ast_node_t * constructor : constructors)
+                        {
+                            auto * body = (method_body_ast_node_t *)constructor->child_at(method_ast_node_t::__body__);
+                            if (body == nullptr)
+                                continue;
+
+                            std::vector<ast_node_t *> hook_statements;
+                            for (auto & hook : hooks)
+                            {
+                                const token_t * where = hook.first.where;
+                                auto * place = maker.new_node<expression_ast_node_t>();
+                                place->code_unit = context.compile_context.new_obj<code_unit_t>(where->code_unit);
+                                place->on_commit();
+
+                                ast_node_t * target = maker.expression(maker.member_expression(maker.to_name(hook.first.field), { hook.first.event.c_str() }, place), place);
+                                ast_node_t * handler = maker.expression(maker.name_expression(hook.second, place), place);
+
+                                __vector_elements_t expression_elements;
+                                expression_elements.items.push_back(analyze_element_t(target));
+                                expression_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::add_assign, place)));
+                                expression_elements.items.push_back(analyze_element_t(handler));
+                                lang_ast_build_args_t expression_args(__super_t::get_node_value(
+                                    context.compile_context.global_context, _T("expression"), analyze_node_type_t::branch
+                                ), expression_elements);
+
+                                __vector_elements_t statement_elements;
+                                statement_elements.items.push_back(analyze_element_t(__super_t::build_ast(context, expression_args)));
+                                statement_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::semicolon, place)));
+                                lang_ast_build_args_t statement_args(__super_t::get_node_value(
+                                    context.compile_context.global_context, _T("cs_expression_st"), analyze_node_type_t::branch
+                                ), statement_elements);
+
+                                if (ast_node_t * statement = __super_t::build_ast(context, statement_args))
+                                    hook_statements.push_back(__as_statement(context, statement));
+                            }
+
+                            size_t added = hook_statements.size();
+                            if (auto * list = dynamic_cast<multipy_ast_node_t *>(body->child_at(method_body_ast_node_t::__statements__)))
+                            {
+                                size_t count = list->child_count();
+                                for (size_t k = 0; k < added; k++)
+                                    list->append(hook_statements[k]);
+
+                                for (size_t k = count + added; k-- > added; )
+                                    list->set_child(k, list->child_at(k - added));
+
+                                for (size_t k = 0; k < added; k++)
+                                    list->set_child(k, hook_statements[k]);
+                            }
+                            else
+                            {
+                                for (ast_node_t * statement : hook_statements)
+                                    body->append_child(method_body_ast_node_t::__statements__, statement);
+                            }
+
+                            body->statements.eobjects.clear();
+                            body->on_commit();
+                            constructor->on_commit();
+                        }
+                    }
+                }
+
+                if (statics_added)
+                    type->on_commit();
 
                 // The fields and the properties of a module are static too.
                 if (is_module)
@@ -964,6 +1737,7 @@ namespace X_ROOT_NS::modules::lang_vb {
             }
 
             // The item of a field: Count As Integer = 1 .
+            case vb_branch_t::vb_static_item:
             case vb_branch_t::vb_fields_item: {
                 __vector_elements_t all;
                 analyze_element_t * element;
@@ -1075,6 +1849,91 @@ namespace X_ROOT_NS::modules::lang_vb {
             }
 
             // The fields: the type that the item has read is theirs.
+            // On Error Resume Next / GoTo label / GoTo 0: an empty statement, the method gives it its meaning (see vb_method).
+            case vb_branch_t::vb_on_error_st: {
+                common_node_maker_t maker(context);
+                const token_t * label = nullptr, * first = nullptr;
+                int kind = 0;
+                analyze_element_t * element;
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    if (element->type != analyze_element_type_t::token)
+                        continue;
+
+                    if (first == nullptr)
+                        first = element->token;
+
+                    common_token_value_t value = (common_token_value_t)element->token->value;
+                    if (value == common_token_value_t::name)
+                        label = element->token, kind = 2;
+                    else if (value == common_token_value_t::cvalue)
+                        kind = 1;
+                }
+
+                if (first == nullptr)
+                    return nullptr;
+
+                auto * place = maker.new_node<expression_ast_node_t>();
+                place->code_unit = context.compile_context.new_obj<code_unit_t>(first->code_unit);
+                place->on_commit();
+
+                __vector_elements_t empty;
+                empty.items.push_back(analyze_element_t(maker.token(common_token_value_t::semicolon, place)));
+                lang_ast_build_args_t empty_args(__super_t::get_node_value(
+                    context.compile_context.global_context, _T("cs_empty_st"), analyze_node_type_t::branch
+                ), empty);
+
+                ast_node_t * node = __super_t::build_ast(context, empty_args);
+                node = node == nullptr? nullptr : __as_statement(context, node);
+                if (node != nullptr)
+                    __on_error_pending.push_back({ node, kind, label });
+
+                return node;
+            }
+
+            // Static n As T = v: a field of the type (the type takes it when it is built, see vb_module), and a statement that does nothing.
+            // An argument: it can be given to a ByRef param without a mark (the call tells nothing).
+            case vb_branch_t::vb_argument: {
+                lang_ast_build_args_t argument_args(__super_t::get_node_value(
+                    context.compile_context.global_context, _T("cs_argument"), analyze_node_type_t::branch
+                ), args.elements);
+
+                ast_node_t * node = __super_t::build_ast(context, argument_args);
+                if (auto * argument = dynamic_cast<argument_ast_node_t *>(node))
+                    argument->implicit_ref = true;
+
+                return node;
+            }
+
+            case vb_branch_t::vb_static_st: {
+                lang_ast_build_args_t fields_args(__super_t::get_node_value(
+                    context.compile_context.global_context, _T("cs_fields"), analyze_node_type_t::branch
+                ), args.elements);
+
+                ast_node_t * field = __super_t::build_ast(context, fields_args);
+                if (field == nullptr)
+                    return nullptr;
+
+                if (__field_type != nullptr)
+                {
+                    field->set_child(_fields_ast_node_t::__type_name__, __field_type);
+                    field->on_commit();
+                }
+
+                __field_type = nullptr;
+                __static_fields.push_back(field);
+
+                common_node_maker_t maker(context);
+                __vector_elements_t empty;
+                empty.items.push_back(analyze_element_t(maker.token(common_token_value_t::semicolon, field)));
+                lang_ast_build_args_t empty_args(__super_t::get_node_value(
+                    context.compile_context.global_context, _T("cs_empty_st"), analyze_node_type_t::branch
+                ), empty);
+
+                ast_node_t * node = __super_t::build_ast(context, empty_args);
+                return node == nullptr? nullptr : __as_statement(context, node);
+            }
+
             case vb_branch_t::vb_fields: {
                 lang_ast_build_args_t fields_args(__super_t::get_node_value(
                     context.compile_context.global_context, _T("cs_fields"), analyze_node_type_t::branch
@@ -1093,15 +1952,23 @@ namespace X_ROOT_NS::modules::lang_vb {
 
             // An assignment: it is the expression of cs, with = that assigns.
             case vb_branch_t::vb_assign: {
-                __token_map_t map(args.elements, context, false, {
+                __first_node_scan_t scan(args.elements);
+                __token_map_t map(scan, context, false, {
                     { common_token_value_t::equal, common_token_value_t::assign }, { common_token_value_t::ampersand, common_token_value_t::add }
                 });
+                map.concat();
 
                 lang_ast_build_args_t expression_args(__super_t::get_node_value(
                     context.compile_context.global_context, _T("expression"), analyze_node_type_t::branch
                 ), map);
 
-                return __super_t::build_ast(context, expression_args);
+                ast_node_t * assign = __super_t::build_ast(context, expression_args);
+
+                // F = 7: it can be the result of the function F.
+                if (scan.first != nullptr && scan.first->get_code_unit() != nullptr)
+                    __assigned_texts.push_back(__lower_text(scan.first->get_code_unit()));
+
+                return assign;
             }
 
             // The statements of a construct: a group, that is a statement.
@@ -1133,77 +2000,223 @@ namespace X_ROOT_NS::modules::lang_vb {
                     context.compile_context.global_context, is_loop? _T("cs_break_st") : _T("cs_return_st"), analyze_node_type_t::branch
                 ), elements);
 
-                return __super_t::build_ast(context, exit_args);
+                ast_node_t * exit_node = __super_t::build_ast(context, exit_args);
+
+                // Exit Function returns the variable of the result (the method gives it the value when it is built).
+                if (!is_loop && elements.items.size() > 1)
+                {
+                    const token_t * word = nullptr;
+                    for (analyze_element_t & item : elements.items)
+                    {
+                        if (item.type == analyze_element_type_t::token && __lower_text(&item.token->code_unit) == _T("function"))
+                            word = item.token;
+                    }
+
+                    if (word != nullptr)
+                    {
+                        if (auto * returns = dynamic_cast<return_st_ast_node_t *>(exit_node))
+                            __exit_function_returns.push_back(returns);
+                    }
+                }
+
+                return exit_node;
             }
 
             // The item of Dim: the type is read here and kept for the statement.
             case vb_branch_t::vb_dim_item: {
                 __vector_elements_t all;
                 analyze_element_t * element;
-                bool bounded = false;
 
                 while ((element = args.elements.next()) != nullptr)
-                {
                     all.items.push_back(*element);
-                    if (element->type == analyze_element_type_t::token
-                            && (common_token_value_t)element->token->value == common_token_value_t::left_bracket)
-                        bounded = true;
-                }
 
-                // Dim a(9) As Integer: the value is New Integer(9) {} (the length is the bound + 1), the type of the variable is the one of the value.
-                if (bounded)
+                // The arrays: Dim a(9) As Integer (the value is New Integer(9) {}: the length is the bound + 1), Dim a() As Integer = {1, 2},
+                // Dim a(1)() As Integer (an array of arrays), Dim a As Integer() = {1, 2}.
                 {
                     common_node_maker_t maker(context);
-                    token_t * name_token = nullptr;
-                    ast_node_t * lengths = nullptr, * type = nullptr;
+                    analyze_node_value_t type_value = __super_t::get_node_value(
+                        context.compile_context.global_context, _T("type_name"), analyze_node_type_t::branch
+                    );
 
+                    int groups = 0;
+                    bool in_parens = false, seen_value = false;
+                    token_t * name_token = nullptr;
+                    ast_node_t * lengths = nullptr, * type = nullptr, * brace = nullptr;
                     for (analyze_element_t & item : all.items)
                     {
                         if (item.type == analyze_element_type_t::token)
                         {
+                            common_token_value_t value = (common_token_value_t)item.token->value;
                             if (name_token == nullptr)
                                 name_token = item.token;
+
+                            if (value == common_token_value_t::left_bracket) { groups++; in_parens = true; }
+                            else if (value == common_token_value_t::right_bracket) in_parens = false;
+                            else if (value == common_token_value_t::equal || value == common_token_value_t::assign) seen_value = true;
                         }
                         else if (item.type == analyze_element_type_t::ast_node)
                         {
-                            if (lengths == nullptr)
+                            if (in_parens)
                                 lengths = item.ast_node;
-                            else if (type == nullptr)
+                            else if (item.ast_node == __brace_initializer)
+                                brace = item.ast_node;
+                            else if (type == nullptr && item.ast_node->value() == (element_value_t)type_value)
                                 type = item.ast_node;
                         }
                     }
 
-                    if (name_token == nullptr || lengths == nullptr || type == nullptr)
-                        return nullptr;
+                    __brace_initializer = nullptr;
 
-                    __vector_elements_t array_elements;
-                    auto add_token = [&](common_token_value_t value) { array_elements.items.push_back(analyze_element_t(maker.token(value, type))); };
-                    add_token(common_token_value_t::k_new);
-                    array_elements.items.push_back(analyze_element_t(type));
-                    add_token(common_token_value_t::left_square);
-                    array_elements.items.push_back(analyze_element_t(lengths));
-                    add_token(common_token_value_t::right_square);
+                    // An array type that has the node of the type as its element.
+                    auto wrap_array = [&](ast_node_t * element_type) -> ast_node_t * {
+                        auto * array = maker.new_node<array_type_name_ast_node_t>();
+                        maker.at(array, element_type);
+                        array->set_child(array_type_name_ast_node_t::__element_type_name__, element_type);
+                        array->append_child(array_type_name_ast_node_t::__dimensions__, nullptr);
+                        array->on_commit();
 
-                    lang_ast_build_args_t array_args(__super_t::get_node_value(
-                        context.compile_context.global_context, _T("cs_new_array"), analyze_node_type_t::branch
-                    ), array_elements);
+                        auto * wrapper = maker.new_node<type_name_ast_node_t>();
+                        maker.at(wrapper, element_type);
+                        wrapper->set_child(type_name_ast_node_t::__underlying__, array);
+                        wrapper->on_commit();
+                        return wrapper;
+                    };
 
-                    ast_node_t * array = __super_t::build_ast(context, array_args);
-                    if (array == nullptr)
-                        return nullptr;
+                    if (type != nullptr && name_token != nullptr && (groups > 0 || brace != nullptr))
+                    {
+                        // The type that the item of the array has, and the value that makes the array.
+                        ast_node_t * item_type = type;
+                        __vector_elements_t array_elements;
+                        auto add_token = [&](common_token_value_t value) { array_elements.items.push_back(analyze_element_t(maker.token(value, type))); };
+                        auto add_empty = [&](int count) { for (int k = 0; k < count; k++) { add_token(common_token_value_t::left_square); add_token(common_token_value_t::right_square); } };
+                        bool make_value = true;
 
-                    __vector_elements_t item_elements;
-                    item_elements.items.push_back(analyze_element_t(name_token));
-                    item_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::assign, type)));
-                    item_elements.items.push_back(analyze_element_t(maker.expression(array, type)));
+                        if (lengths != nullptr)
+                        {
+                            add_token(common_token_value_t::k_new);
+                            array_elements.items.push_back(analyze_element_t(type));
+                            add_token(common_token_value_t::left_square);
+                            array_elements.items.push_back(analyze_element_t(lengths));
+                            add_token(common_token_value_t::right_square);
+                            add_empty(groups - 1);
+                        }
+                        else if (brace != nullptr && groups > 0)
+                        {
+                            add_token(common_token_value_t::k_new);
+                            array_elements.items.push_back(analyze_element_t(type));
+                            add_empty(groups);
+                            array_elements.items.push_back(analyze_element_t(brace));
+                        }
+                        else if (brace != nullptr)
+                        {
+                            // Dim a As Integer() = {1, 2}: the element of the array type is the one of the new array.
+                            ast_node_t * element_type = nullptr;
+                            if (auto * array_type = dynamic_cast<array_type_name_ast_node_t *>(type->child_at(type_name_ast_node_t::__underlying__)))
+                                element_type = array_type->child_at(array_type_name_ast_node_t::__element_type_name__);
 
-                    lang_ast_build_args_t bounded_args(__super_t::get_node_value(
-                        context.compile_context.global_context, _T("cs_defination_st.__item"), analyze_node_type_t::branch
-                    ), item_elements);
+                            if (element_type == nullptr)
+                                return nullptr;
 
-                    ast_node_t * bounded_node = __super_t::build_ast(context, bounded_args);
-                    __field_type = nullptr;
-                    return bounded_node;
+                            add_token(common_token_value_t::k_new);
+                            array_elements.items.push_back(analyze_element_t(element_type));
+                            add_empty(1);
+                            array_elements.items.push_back(analyze_element_t(brace));
+                        }
+                        else
+                            make_value = false;
+
+                        if (make_value)
+                        {
+                            lang_ast_build_args_t array_args(__super_t::get_node_value(
+                                context.compile_context.global_context, _T("cs_new_array"), analyze_node_type_t::branch
+                            ), array_elements);
+
+                            ast_node_t * array = __super_t::build_ast(context, array_args);
+                            if (array == nullptr)
+                                return nullptr;
+
+                            __vector_elements_t item_elements;
+                            item_elements.items.push_back(analyze_element_t(name_token));
+                            item_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::assign, type)));
+                            item_elements.items.push_back(analyze_element_t(maker.expression(array, type)));
+
+                            lang_ast_build_args_t bounded_args(__super_t::get_node_value(
+                                context.compile_context.global_context, _T("cs_defination_st.__item"), analyze_node_type_t::branch
+                            ), item_elements);
+
+                            ast_node_t * bounded_node = __super_t::build_ast(context, bounded_args);
+                            __field_type = nullptr;
+                            return bounded_node;
+                        }
+
+                        // Dim a() As Integer: the type is the array (there is no value).
+                        for (int k = 0; k < groups; k++)
+                            item_type = wrap_array(item_type);
+
+                        __vector_elements_t rest;
+                        for (analyze_element_t & item : all.items)
+                        {
+                            if (item.type == analyze_element_type_t::token
+                                    && ((common_token_value_t)item.token->value == common_token_value_t::left_bracket
+                                        || (common_token_value_t)item.token->value == common_token_value_t::right_bracket))
+                                continue;
+
+                            if (item.type == analyze_element_type_t::ast_node && item.ast_node == type)
+                                rest.items.push_back(analyze_element_t(item_type));
+                            else
+                                rest.items.push_back(item);
+                        }
+
+                        all.items = rest.items;
+                    }
+                }
+
+                // Dim x As Integer: the variable starts with the default value (= default).
+                {
+                    analyze_node_value_t type_value = __super_t::get_node_value(
+                        context.compile_context.global_context, _T("type_name"), analyze_node_type_t::branch
+                    );
+                    analyze_node_value_t new_value = __super_t::get_node_value(
+                        context.compile_context.global_context, _T("vb_dim_new"), analyze_node_type_t::branch
+                    );
+
+                    bool has_type = false, has_value = false;
+                    const token_t * first_token = nullptr;
+                    for (analyze_element_t & item : all.items)
+                    {
+                        if (item.type == analyze_element_type_t::ast_node)
+                        {
+                            has_type = has_type || item.ast_node->value() == (element_value_t)type_value;
+                            has_value = has_value || item.ast_node->value() == (element_value_t)new_value;
+                        }
+                        else if (item.type == analyze_element_type_t::token)
+                        {
+                            if (first_token == nullptr)
+                                first_token = item.token;
+
+                            has_value = has_value || item.token->value == (token_value_t)common_token_value_t::equal
+                                                  || item.token->value == (token_value_t)common_token_value_t::assign;
+                        }
+                    }
+
+                    if (has_type && !has_value && first_token != nullptr)
+                    {
+                        common_node_maker_t maker(context);
+                        static const char_t default_word[] = _T("default");
+                        __vector_elements_t default_elements;
+                        default_elements.items.push_back(analyze_element_t(context.compile_context.new_obj<token_t>(
+                            (token_value_t)common_token_value_t::k_default, default_word, (int32_t)7, first_token->code_unit.file
+                        )));
+                        lang_ast_build_args_t default_args(__super_t::get_node_value(
+                            context.compile_context.global_context, _T("cs_default_value"), analyze_node_type_t::branch
+                        ), default_elements);
+                        ast_node_t * default_node = __super_t::build_ast(context, default_args);
+                        if (default_node != nullptr)
+                        {
+                            all.items.push_back(analyze_element_t(maker.token(common_token_value_t::assign, default_node)));
+                            all.items.push_back(analyze_element_t(maker.expression(default_node, default_node)));
+                        }
+                    }
                 }
 
                 __dim_new_filter_t new_filter(all, context, __super_t::get_node_value(
@@ -1464,6 +2477,854 @@ namespace X_ROOT_NS::modules::lang_vb {
                 return __super_t::build_ast(context, array_args);
             }
 
+            // Operator +(a As V, b As V) As V: operator + of cs. Widening / Narrowing Operator CType: implicit / explicit operator.
+            case vb_branch_t::vb_operator:
+            case vb_branch_t::vb_conversion: {
+                common_node_maker_t maker(context);
+                __vector_elements_t elements;
+                token_t * sign = nullptr, * operator_word = nullptr;
+                ast_node_t * params = nullptr;
+                bool after_operator = false;
+
+                analyze_element_t * element;
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    if (element->type == analyze_element_type_t::ast_node)
+                    {
+                        if (params == nullptr && dynamic_cast<params_ast_node_t *>(element->ast_node) != nullptr)
+                            params = element->ast_node;
+
+                        elements.items.push_back(*element);
+                        continue;
+                    }
+
+                    if (element->type != analyze_element_type_t::token)
+                        continue;
+
+                    string_t text = __lower_text(&element->token->code_unit);
+                    if (text == _T("widening") || text == _T("narrowing"))
+                    {
+                        elements.items.push_back(analyze_element_t(maker.token(
+                            text == _T("widening")? common_token_value_t::k_implicit : common_token_value_t::k_explicit, nullptr
+                        )));
+                    }
+                    else if (text == _T("operator") && operator_word == nullptr)
+                    {
+                        operator_word = element->token;
+                        after_operator = true;
+                        elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::k_operator, nullptr)));
+                    }
+                    else if (after_operator && sign == nullptr && text != _T("ctype") && text != _T("(") && params == nullptr)
+                        sign = element->token;
+                }
+
+                if (params == nullptr)
+                    return nullptr;
+
+                if (sign != nullptr)
+                {
+                    size_t count = 0;
+                    std::function<void(ast_node_t *)> collect = [&](ast_node_t * node) {
+                        if (node == nullptr)
+                            return;
+
+                        if (dynamic_cast<param_ast_node_t *>(node) != nullptr)
+                        {
+                            count++;
+                            return;
+                        }
+
+                        for (size_t k = 0, n = node->child_count(); k < n; k++)
+                            collect(node->child_at(k));
+                    };
+
+                    collect(params);
+
+                    string_t text = __lower_text(&sign->code_unit);
+                    common_token_value_t value = common_token_value_t::empty;
+                    if (text == _T("+"))        value = count == 1? common_token_value_t::positive : common_token_value_t::add;
+                    else if (text == _T("-"))   value = count == 1? common_token_value_t::minus : common_token_value_t::sub;
+                    else if (text == _T("*"))   value = common_token_value_t::mul;
+                    else if (text == _T("/"))   value = common_token_value_t::div;
+                    else if (text == _T("mod")) value = common_token_value_t::mod;
+                    else if (text == _T("and")) value = common_token_value_t::bit_and;
+                    else if (text == _T("or"))  value = common_token_value_t::bit_or;
+                    else if (text == _T("xor")) value = common_token_value_t::bit_xor;
+                    else if (text == _T("not")) value = common_token_value_t::bit_not;
+                    else if (text == _T("="))   value = common_token_value_t::equal;
+                    else if (text == _T("<>"))  value = common_token_value_t::not_equal;
+                    else if (text == _T("<"))   value = common_token_value_t::less;
+                    else if (text == _T(">"))   value = common_token_value_t::greater;
+                    else if (text == _T("<="))  value = common_token_value_t::less_equal;
+                    else if (text == _T(">="))  value = common_token_value_t::greater_equal;
+                    else if (text == _T("<<"))  value = common_token_value_t::left_shift;
+                    else if (text == _T(">>"))  value = common_token_value_t::right_shift;
+
+                    if (value == common_token_value_t::empty)
+                        return nullptr;
+
+                    __vector_elements_t sign_elements;
+                    sign_elements.items.push_back(analyze_element_t(context.compile_context.new_obj<token_t>(
+                        (token_value_t)value, sign->code_unit.s, (int32_t)sign->code_unit.length, sign->code_unit.file
+                    )));
+
+                    lang_ast_build_args_t sign_args(__super_t::get_node_value(
+                        context.compile_context.global_context, _T("cs_operator"), analyze_node_type_t::branch
+                    ), sign_elements);
+
+                    ast_node_t * sign_node = __super_t::build_ast(context, sign_args);
+                    if (sign_node == nullptr)
+                        return nullptr;
+
+                    elements.items.push_back(analyze_element_t(sign_node));
+                }
+
+                lang_ast_build_args_t method_args(__super_t::get_node_value(
+                    context.compile_context.global_context, _T("cs_method"), analyze_node_type_t::branch
+                ), elements);
+
+                return __super_t::build_ast(context, method_args);
+            }
+
+            // NameOf(x): the name as a string.
+            // #1/2/2020#: System.Compiler.Languages.VisualBasic.Conversions.ParseDate("1/2/2020").
+            case vb_branch_t::vb_cvalue: {
+                __vector_elements_t kept;
+                token_t * date_token = nullptr;
+                analyze_element_t * element;
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    kept.items.push_back(*element);
+                    if (element->type == analyze_element_type_t::token && date_token == nullptr
+                            && element->token->code_unit.length >= 3 && element->token->code_unit.s[0] == _T('#'))
+                        date_token = element->token;
+                }
+
+                // <a><b/></a>: System.Text.Xml.Linq.XmlLiteral.Of(template, holes) (a hole <%= a.b %> is a name or a chain of names).
+                if (date_token == nullptr)
+                {
+                    for (analyze_element_t & item : kept.items)
+                    {
+                        if (item.type == analyze_element_type_t::token && item.token->code_unit.length >= 4 && item.token->code_unit.s[0] == _T('<')
+                                && (common_token_value_t)item.token->value == common_token_value_t::cvalue)
+                            date_token = item.token;
+                    }
+
+                    if (date_token != nullptr)
+                    {
+                        common_node_maker_t maker(context);
+                        const code_unit_t & unit = date_token->code_unit;
+                        string_t template_text;
+                        std::vector<std::pair<string_t, bool>> holes;      // the text of the hole, and whether it is in a tag
+                        bool in_tag = false;
+                        for (size_t k = 0; k < (size_t)unit.length; k++)
+                        {
+                            char_t c = unit.s[k];
+                            if (c == _T('<') && k + 2 < (size_t)unit.length && unit.s[k + 1] == _T('%') && unit.s[k + 2] == _T('='))
+                            {
+                                size_t end = k + 3;
+                                while (end + 1 < (size_t)unit.length && !(unit.s[end] == _T('%') && unit.s[end + 1] == _T('>')))
+                                    end++;
+
+                                string_t text(unit.s + k + 3, end - (k + 3));
+                                holes.push_back({ text, in_tag });
+                                template_text.push_back(in_tag? (char_t)0xE001 : (char_t)0xE000);
+                                k = end + 1;
+                                continue;
+                            }
+
+                            if (c == _T('<'))
+                                in_tag = true;
+                            else if (c == _T('>'))
+                                in_tag = false;
+
+                            template_text.push_back(c);
+                        }
+
+                        auto make_string = [&](const string_t & text) {
+                            // The value keeps the pointer: the text must live on.
+                            static thread_local std::set<string_t> kept_texts;
+                            const string_t & stable = *kept_texts.insert(text).first;
+                            auto * value = maker.new_node<cvalue_ast_node_t>();
+                            value->set_value(cvalue_t(stable.c_str(), stable.length()));
+                            value->on_commit();
+                            auto * exp = maker.new_node<expression_ast_node_t>();
+                            exp->append_cvalue(value);
+                            exp->code_unit = context.compile_context.new_obj<code_unit_t>(unit);
+                            exp->on_commit();
+                            return (ast_node_t *)exp;
+                        };
+
+                        ast_node_t * first = make_string(template_text);
+                        std::vector<ast_node_t *> call_args = { first };
+                        for (auto & hole : holes)
+                        {
+                            // a.b.c: the names of the hole.
+                            std::vector<string_t> names;
+                            string_t part;
+                            for (char_t c : hole.first)
+                            {
+                                if (c == _T('.')) { names.push_back(part); part.clear(); }
+                                else if (c != _T(' ') && c != _T('\t')) part.push_back(c);
+                            }
+
+                            names.push_back(part);
+                            static thread_local std::list<string_t> kept_names;
+                            std::vector<const char_t *> rest;
+                            for (size_t k = 1; k < names.size(); k++)
+                            {
+                                kept_names.push_back(names[k]);
+                                rest.push_back(kept_names.back().c_str());
+                            }
+
+                            call_args.push_back(maker.expression(maker.member_expression(maker.to_name(names[0]), rest, first), first));
+                        }
+
+                        ast_node_t * receiver = maker.member_expression(maker.to_name(_T("System")),
+                            { _T("Text"), _T("Xml"), _T("Linq"), _T("XmlLiteral") }, first);
+                        ast_node_t * call = maker.call(nullptr, receiver, _T("Of"), call_args, first);
+                        return maker.expression(call, first);
+                    }
+
+                    lang_ast_build_args_t cvalue_args(__super_t::get_node_value(
+                        context.compile_context.global_context, _T("cs_cvalue"), analyze_node_type_t::branch
+                    ), kept);
+
+                    return __super_t::build_ast(context, cvalue_args);
+                }
+
+                common_node_maker_t maker(context);
+                auto * text = maker.new_node<cvalue_ast_node_t>();
+                text->set_value(cvalue_t(date_token->code_unit.s + 1, (size_t)date_token->code_unit.length - 2));
+                text->on_commit();
+
+                auto * arg = maker.new_node<expression_ast_node_t>();
+                arg->append_cvalue(text);
+                arg->code_unit = context.compile_context.new_obj<code_unit_t>(date_token->code_unit);
+                arg->on_commit();
+
+                ast_node_t * receiver = maker.member_expression(maker.to_name(_T("System")),
+                    { _T("Compiler"), _T("Languages"), _T("VisualBasic"), _T("Conversions") }, arg);
+                ast_node_t * call = maker.call(nullptr, receiver, _T("ParseDate"), { arg }, arg);
+                return maker.expression(call, arg);
+            }
+
+            case vb_branch_t::vb_nameof: {
+                ast_node_t * operand = nullptr;
+                analyze_element_t * element;
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    if (element->type == analyze_element_type_t::ast_node)
+                        operand = element->ast_node;
+                }
+
+                const code_unit_t * unit = operand == nullptr? nullptr : operand->get_code_unit();
+                if (unit == nullptr || unit->length == 0)
+                    return nullptr;
+
+                // The last name of a.b.c: the text after the last point (the text of the code is kept as it is).
+                size_t end = (size_t)unit->length, begin = end;
+                while (begin > 0 && unit->s[begin - 1] != _T('.') && unit->s[begin - 1] != _T(' '))
+                    begin--;
+
+                common_node_maker_t maker(context);
+                auto * text = maker.new_node<cvalue_ast_node_t>();
+                text->set_value(cvalue_t(unit->s + begin, end - begin));
+                text->on_commit();
+
+                auto * exp = maker.new_node<expression_ast_node_t>();
+                exp->append_cvalue(text);
+                maker.at(exp, operand);
+                exp->on_commit();
+                return exp;
+            }
+
+            // Erase a: a = default.
+            case vb_branch_t::vb_erase_st: {
+                common_node_maker_t maker(context);
+                token_t * name_token = nullptr;
+                analyze_element_t * element;
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    if (element->type == analyze_element_type_t::token && (common_token_value_t)element->token->value == common_token_value_t::name)
+                        name_token = element->token;
+                }
+
+                if (name_token == nullptr)
+                    return nullptr;
+
+                __vector_elements_t default_elements;
+                static const char_t default_word[] = _T("default");
+                default_elements.items.push_back(analyze_element_t(context.compile_context.new_obj<token_t>(
+                    (token_value_t)common_token_value_t::k_default, default_word, (int32_t)7, name_token->code_unit.file
+                )));
+                lang_ast_build_args_t default_args(__super_t::get_node_value(
+                    context.compile_context.global_context, _T("cs_default_value"), analyze_node_type_t::branch
+                ), default_elements);
+                ast_node_t * default_node = __super_t::build_ast(context, default_args);
+                if (default_node == nullptr)
+                    return nullptr;
+
+                return __assign_statement(context, name_token, maker.expression(default_node, default_node));
+            }
+
+            // ReDim [Preserve] a(n): a = System.Compiler.Languages.VisualBasic.Conversions.RedimArray(a, n + 1, Preserve).
+            case vb_branch_t::vb_redim_st: {
+                common_node_maker_t maker(context);
+                token_t * name_token = nullptr;
+                ast_node_t * length = nullptr;
+                bool preserve = false;
+                analyze_element_t * element;
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    if (element->type == analyze_element_type_t::token)
+                    {
+                        if ((common_token_value_t)element->token->value == common_token_value_t::name)
+                            name_token = element->token;
+                        else if (__lower_text(&element->token->code_unit) == _T("preserve"))
+                            preserve = true;
+                    }
+                    else if (element->type == analyze_element_type_t::ast_node)
+                        length = element->ast_node;
+                }
+
+                if (name_token == nullptr || length == nullptr)
+                    return nullptr;
+
+                auto * flag = maker.new_node<cvalue_ast_node_t>();
+                flag->set_value(cvalue_t(preserve));
+                flag->on_commit();
+                auto * flag_exp = maker.new_node<expression_ast_node_t>();
+                flag_exp->append_cvalue(flag);
+                maker.at(flag_exp, length);
+                flag_exp->on_commit();
+
+                ast_node_t * receiver = maker.member_expression(maker.to_name(_T("System")),
+                    { _T("Compiler"), _T("Languages"), _T("VisualBasic"), _T("Conversions") }, length);
+                ast_node_t * array = maker.expression(maker.name_expression(maker.name_of(name_token), length), length);
+                ast_node_t * call = maker.call(nullptr, receiver, _T("RedimArray"), { array, length, flag_exp }, length);
+
+                return __assign_statement(context, name_token, maker.expression(call, length));
+            }
+
+            // End: System.Environment.Exit(0).
+            case vb_branch_t::vb_end_st: {
+                common_node_maker_t maker(context);
+                analyze_element_t * first = args.elements.next();
+                const code_unit_t * where = first != nullptr && first->type == analyze_element_type_t::token
+                    ? context.compile_context.new_obj<code_unit_t>(first->token->code_unit) : nullptr;
+                auto * zero = maker.new_node<cvalue_ast_node_t>();
+                zero->set_value(cvalue_t(0));
+                zero->on_commit();
+                auto * zero_exp = maker.new_node<expression_ast_node_t>();
+                zero_exp->append_cvalue(zero);
+                zero_exp->code_unit = where;
+                zero_exp->on_commit();
+
+                ast_node_t * receiver = maker.member_expression(maker.to_name(_T("System")), { _T("Environment") }, zero_exp);
+                ast_node_t * call = maker.call(nullptr, receiver, _T("Exit"), { zero_exp }, zero_exp);
+                return __expression_statement(context, maker.expression(call, zero_exp));
+            }
+
+            // Using a As New T(), b As T = x ... End Using: using (var a = new T()) using (T b = x) { ... }
+            case vb_branch_t::vb_using_st: {
+                common_node_maker_t maker(context);
+                analyze_node_value_t new_value = __super_t::get_node_value(
+                    context.compile_context.global_context, _T("vb_dim_new"), analyze_node_type_t::branch
+                );
+                analyze_node_value_t type_value = __super_t::get_node_value(
+                    context.compile_context.global_context, _T("type_name"), analyze_node_type_t::branch
+                );
+
+                struct item_t { token_t * name = nullptr; ast_node_t * type = nullptr, * value = nullptr, * created = nullptr; };
+                std::vector<item_t> items;
+                ast_node_t * block = nullptr;
+
+                analyze_element_t * element;
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    if (element->type == analyze_element_type_t::token)
+                    {
+                        if ((common_token_value_t)element->token->value == common_token_value_t::name)
+                        {
+                            items.push_back(item_t());
+                            items.back().name = element->token;
+                        }
+
+                        continue;
+                    }
+
+                    if (element->type != analyze_element_type_t::ast_node || items.empty())
+                        continue;
+
+                    item_t & item = items.back();
+                    if (dynamic_cast<new_ast_node_t *>(element->ast_node) != nullptr)
+                    {
+                        item.value = maker.expression(element->ast_node, element->ast_node);
+                        item.created = element->ast_node;
+                    }
+                    else if (item.type == nullptr && item.value == nullptr && element->ast_node->value() == (element_value_t)type_value)
+                        item.type = element->ast_node;
+                    else if (item.value == nullptr && item.type != nullptr)
+                        item.value = element->ast_node;
+                    else
+                        block = element->ast_node;
+                }
+
+                if (block == nullptr)
+                    return nullptr;
+
+                ast_node_t * inner = block;
+                for (size_t k = items.size(); k > 0; k--)
+                {
+                    item_t & item = items[k - 1];
+                    if (item.name == nullptr || item.value == nullptr)
+                        return nullptr;
+
+                    __vector_elements_t elements;
+                    elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::k_using, item.value)));
+                    elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::left_bracket, item.value)));
+                    ast_node_t * created_type = item.created == nullptr? nullptr : item.created->child_at(new_ast_node_t::__type_name__);
+                    elements.items.push_back(analyze_element_t(item.type != nullptr? item.type : (created_type != nullptr? created_type : __var_type(maker, item.value))));
+                    elements.items.push_back(analyze_element_t(item.name));
+                    elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::assign, item.value)));
+                    elements.items.push_back(analyze_element_t(item.value));
+                    elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::right_bracket, item.value)));
+                    elements.items.push_back(analyze_element_t(inner));
+
+                    lang_ast_build_args_t using_args(__super_t::get_node_value(
+                        context.compile_context.global_context, _T("cs_using_st"), analyze_node_type_t::branch
+                    ), elements);
+
+                    ast_node_t * node = __super_t::build_ast(context, using_args);
+                    if (node == nullptr)
+                        return nullptr;
+
+                    inner = __as_statement(context, node);
+                }
+
+                return inner;
+            }
+
+            // Delegate Function Op(a As Integer) As Integer: typedef Op = System.Delegate<Int32, Int32>; Delegate Sub: System.Action<types>.
+            case vb_branch_t::vb_delegate: {
+                common_node_maker_t maker(context);
+                __vector_elements_t elements;
+                token_t * name_token = nullptr;
+                ast_node_t * params = nullptr, * ret = nullptr;
+                bool is_function = false;
+                analyze_node_value_t type_value = __super_t::get_node_value(
+                    context.compile_context.global_context, _T("type_name"), analyze_node_type_t::branch
+                );
+
+                analyze_element_t * element;
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    if (element->type == analyze_element_type_t::token)
+                    {
+                        if ((common_token_value_t)element->token->value == common_token_value_t::name && name_token == nullptr)
+                            name_token = element->token;
+                        else if (__lower_text(&element->token->code_unit) == _T("function"))
+                            is_function = true;
+
+                        continue;
+                    }
+
+                    if (element->type != analyze_element_type_t::ast_node)
+                        continue;
+
+                    if (element->ast_node->value() == (element_value_t)type_value)
+                        ret = element->ast_node;
+                    else if (dynamic_cast<params_ast_node_t *>(element->ast_node) != nullptr)
+                        params = element->ast_node;
+                    else
+                        elements.items.push_back(*element);
+                }
+
+                if (name_token == nullptr)
+                    return nullptr;
+
+                std::vector<ast_node_t *> types = __param_types(params);
+                if (is_function && ret != nullptr)
+                    types.insert(types.begin(), ret);
+
+                ast_node_t * type = __system_type(context, is_function && ret != nullptr? _T("Delegate") : _T("Action"), types, params, name_token->code_unit.file);
+                if (type == nullptr)
+                    return nullptr;
+
+                elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::k_typedef, type)));
+                elements.items.push_back(analyze_element_t(name_token));
+                elements.items.push_back(analyze_element_t(type));
+
+                lang_ast_build_args_t type_def_args(__super_t::get_node_value(
+                    context.compile_context.global_context, _T("cs_type_def"), analyze_node_type_t::branch
+                ), elements);
+
+                return __super_t::build_ast(context, type_def_args);
+            }
+
+            // Declare Function F Lib "x" Alias "y" (params) As T: [DllImport("x", EntryPoint = "y")] public static extern T F(params).
+            case vb_branch_t::vb_declare: {
+                common_node_maker_t maker(context);
+                token_t * name_token = nullptr;
+                ast_node_t * params = nullptr, * ret = nullptr, * attributes = nullptr, * decorate_node = nullptr;
+                std::vector<ast_node_t *> strings;
+                analyze_element_t ret_element;
+                analyze_node_value_t type_value = __super_t::get_node_value(
+                    context.compile_context.global_context, _T("type_name"), analyze_node_type_t::branch
+                );
+
+                analyze_element_t * element;
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    if (element->type == analyze_element_type_t::token)
+                    {
+                        if ((common_token_value_t)element->token->value == common_token_value_t::name && name_token == nullptr)
+                            name_token = element->token;
+
+                        continue;
+                    }
+
+                    if (element->type != analyze_element_type_t::ast_node)
+                        continue;
+
+                    if (element->ast_node->value() == (element_value_t)type_value || (name_token == nullptr && strings.empty() && dynamic_cast<params_ast_node_t *>(element->ast_node) == nullptr && dynamic_cast<attributes_ast_node_t *>(element->ast_node) == nullptr && dynamic_cast<decorate_ast_node_t *>(element->ast_node) == nullptr))
+                    {
+                        ret = element->ast_node;
+                        ret_element = *element;
+                    }
+                    else if (dynamic_cast<params_ast_node_t *>(element->ast_node) != nullptr)
+                        params = element->ast_node;
+                    else if (dynamic_cast<attributes_ast_node_t *>(element->ast_node) != nullptr)
+                        attributes = element->ast_node;
+                    else if (dynamic_cast<decorate_ast_node_t *>(element->ast_node) != nullptr)
+                        decorate_node = element->ast_node;
+                    else
+                        strings.push_back(element->ast_node);
+                }
+
+                if (name_token == nullptr || strings.empty())
+                    return nullptr;
+
+                ast_node_t * position = strings[0];
+                auto build = [&](const char_t * rule, __vector_elements_t & elements) {
+                    lang_ast_build_args_t build_args(__super_t::get_node_value(
+                        context.compile_context.global_context, rule, analyze_node_type_t::branch
+                    ), elements);
+
+                    return __super_t::build_ast(context, build_args);
+                };
+
+                // The arguments of the attribute: the library, and EntryPoint = alias.
+                __vector_elements_t argument_elements;
+                {
+                    __vector_elements_t one;
+                    one.items.push_back(analyze_element_t(strings[0]));
+                    argument_elements.items.push_back(analyze_element_t(build(_T("cs_argument"), one)));
+                }
+
+                if (strings.size() > 1)
+                {
+                    auto * named = maker.new_node<argument_ast_node_t>();
+                    named->set_child(argument_ast_node_t::__expression__, strings[1]);
+                    maker.at(named, strings[1]);
+                    named->on_commit();
+                    named->set_named_value(maker.to_name(_T("EntryPoint")), _M(expression_ast_t *, strings[1])->to_eobject());
+                    argument_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::comma, position)));
+                    argument_elements.items.push_back(analyze_element_t(named));
+                }
+
+                ast_node_t * arguments = build(_T("cs_arguments"), argument_elements);
+                ast_node_t * attribute_type = __system_type(context, _T("Runtime.InteropServices.DllImportAttribute"), { }, position, name_token->code_unit.file);
+                if (arguments == nullptr || attribute_type == nullptr)
+                    return nullptr;
+
+                __vector_elements_t item_elements;
+                item_elements.items.push_back(analyze_element_t(attribute_type));
+                item_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::left_bracket, position)));
+                item_elements.items.push_back(analyze_element_t(arguments));
+                item_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::right_bracket, position)));
+                ast_node_t * item = build(_T("cs_attribute_group.__item"), item_elements);
+
+                __vector_elements_t group_elements;
+                group_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::left_square, position)));
+                group_elements.items.push_back(analyze_element_t(item));
+                group_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::right_square, position)));
+                ast_node_t * group = build(_T("_attribute group"), group_elements);
+
+                __vector_elements_t decorate_elements;
+                decorate_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::k_public, position)));
+                decorate_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::k_static, position)));
+                decorate_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::k_extern, position)));
+                ast_node_t * decorate = build(_T("cs_decorate"), decorate_elements);
+
+                if (item == nullptr || group == nullptr || decorate == nullptr)
+                    return nullptr;
+
+                __vector_elements_t attribute_elements;
+                attribute_elements.items.push_back(analyze_element_t(group));
+                ast_node_t * attribute_list = build(_T("cs_attributes"), attribute_elements);
+
+                __vector_elements_t method_elements;
+                if (attribute_list != nullptr)
+                    method_elements.items.push_back(analyze_element_t(attribute_list));
+
+                method_elements.items.push_back(analyze_element_t(decorate));
+                if (ret != nullptr)
+                    method_elements.items.push_back(ret_element);
+                method_elements.items.push_back(analyze_element_t(name_token));
+                if (params != nullptr)
+                    method_elements.items.push_back(analyze_element_t(params));
+
+                method_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::semicolon, position)));
+                ast_node_t * method = build(_T("cs_method"), method_elements);
+                if (method == nullptr)
+                    return nullptr;
+
+                (void)attributes; (void)decorate_node;
+                return method;
+            }
+
+            // Event X(a As T, b As U): event Action<T, U> X; Event E As Handler: event Handler E; Custom Event: the accessors are the ones that it has.
+            case vb_branch_t::vb_event: {
+                common_node_maker_t maker(context);
+                __vector_elements_t kept;
+                ast_node_t * params = nullptr, * ret = nullptr, * first = nullptr;
+                token_t * name_token = nullptr;
+                analyze_node_value_t type_value = __super_t::get_node_value(
+                    context.compile_context.global_context, _T("type_name"), analyze_node_type_t::branch
+                );
+
+                analyze_element_t * element;
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    if (element->type == analyze_element_type_t::token)
+                    {
+                        common_token_value_t value = (common_token_value_t)element->token->value;
+                        if (value == common_token_value_t::name && name_token == nullptr)
+                            name_token = element->token;
+
+                        // Custom, As, the brackets and the ends of the lines are words of vb: the builder of cs has the name and the types.
+                        if (value == common_token_value_t::name || value == common_token_value_t::k_event)
+                            kept.items.push_back(*element);
+
+                        continue;
+                    }
+
+                    if (element->type != analyze_element_type_t::ast_node)
+                        continue;
+
+                    if (first == nullptr)
+                        first = element->ast_node;
+
+                    if (element->ast_node->value() == (element_value_t)type_value)
+                        ret = element->ast_node;
+                    else if (dynamic_cast<params_ast_node_t *>(element->ast_node) != nullptr)
+                        params = element->ast_node;
+                    else
+                        kept.items.push_back(*element);
+                }
+
+                if (name_token == nullptr)
+                    return nullptr;
+
+                // The type of the event: the one that is written, or Action of the types of the parameters.
+                if (ret == nullptr)
+                {
+                    // The place of the type: the parameters, or the name of the event when it has none.
+                    ast_node_t * place = params;
+                    if (place == nullptr)
+                    {
+                        auto * name_place = maker.new_node<expression_ast_node_t>();
+                        name_place->code_unit = context.compile_context.new_obj<code_unit_t>(name_token->code_unit);
+                        name_place->on_commit();
+                        place = name_place;
+                    }
+
+                    ret = __system_type(context, _T("Action"), __param_types(params), place, name_token->code_unit.file);
+                }
+
+                // attributes, the modifiers, event, the type, the name, the accessors (or the end).
+                __vector_elements_t ordered;
+                bool has_accessors = false;
+                for (analyze_element_t & item : kept.items)
+                {
+                    if (item.type == analyze_element_type_t::ast_node && dynamic_cast<_fake_method_ast_node_t *>(item.ast_node) != nullptr)
+                        has_accessors = true;
+                }
+
+                for (analyze_element_t & item : kept.items)
+                {
+                    if (item.type == analyze_element_type_t::ast_node && dynamic_cast<_fake_method_ast_node_t *>(item.ast_node) == nullptr)
+                        ordered.items.push_back(item);
+                }
+
+                ordered.items.push_back(analyze_element_t(maker.token(common_token_value_t::k_event, ret)));
+                ordered.items.push_back(analyze_element_t(name_token));
+                for (analyze_element_t & item : kept.items)
+                {
+                    if (item.type == analyze_element_type_t::ast_node && dynamic_cast<_fake_method_ast_node_t *>(item.ast_node) != nullptr)
+                        ordered.items.push_back(item);
+                }
+
+                if (!has_accessors)
+                    ordered.items.push_back(analyze_element_t(maker.token(common_token_value_t::semicolon, ret)));
+
+                lang_ast_build_args_t event_args(__super_t::get_node_value(
+                    context.compile_context.global_context, _T("cs_event"), analyze_node_type_t::branch
+                ), ordered);
+
+                ast_node_t * event_node = __super_t::build_ast(context, event_args);
+                if (event_node == nullptr)
+                    return nullptr;
+
+                // The type is told by the label of the rule (ret), which the types that are made here have not: it is set here.
+                event_node->set_child(event_ast_node_t::__type_name__, ret);
+                event_node->on_commit();
+                return event_node;
+            }
+
+            // RaiseEvent X(args): X?.Invoke(args).
+            case vb_branch_t::vb_raise_st: {
+                common_node_maker_t maker(context);
+                token_t * name_token = nullptr;
+                ast_node_t * arguments = nullptr;
+                analyze_element_t * element;
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    if (element->type == analyze_element_type_t::token && name_token == nullptr
+                            && (common_token_value_t)element->token->value == common_token_value_t::name)
+                        name_token = element->token;
+                    else if (element->type == analyze_element_type_t::ast_node)
+                        arguments = element->ast_node;
+                }
+
+                if (name_token == nullptr)
+                    return nullptr;
+
+                if (arguments == nullptr)
+                {
+                    arguments = maker.new_node<arguments_ast_node_t>();
+                    arguments->code_unit = context.compile_context.new_obj<code_unit_t>(name_token->code_unit);
+                    arguments->on_commit();
+                }
+
+                auto * invoke_name = maker.new_node<_function_name_expression_ast_node_t>();
+                invoke_name->append_name(maker.to_name(_T("Invoke")), name_token);
+                invoke_name->on_commit();
+
+                auto * function = maker.new_node<function_ast_node_t>();
+                function->set_child(function_ast_node_t::__namex__, invoke_name);
+                function->set_child(function_ast_node_t::__arguments__, arguments);
+                function->on_commit();
+
+                auto * single = maker.new_node<common_single_node_t>();
+                single->append_name(maker.name_of(name_token), name_token);
+                single->append_token(maker.token(common_token_value_t::null_conditional, arguments));
+                single->append_expression(function);
+                single->on_commit();
+
+                __vector_elements_t statement_elements;
+                statement_elements.items.push_back(analyze_element_t(maker.expression(single, arguments)));
+                statement_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::semicolon, arguments)));
+
+                lang_ast_build_args_t statement_args(__super_t::get_node_value(
+                    context.compile_context.global_context, _T("cs_expression_st"), analyze_node_type_t::branch
+                ), statement_elements);
+
+                ast_node_t * statement = __super_t::build_ast(context, statement_args);
+                return statement == nullptr? nullptr : __as_statement(context, statement);
+            }
+
+            // AddHandler c.E, handler: c.E += handler. RemoveHandler: -=.
+            case vb_branch_t::vb_handler_st: {
+                common_node_maker_t maker(context);
+                bool removing = false;
+                std::vector<ast_node_t *> nodes;
+                analyze_element_t * element;
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    if (element->type == analyze_element_type_t::token)
+                        removing = removing || (common_token_value_t)element->token->value == common_token_value_t::k_remove;
+                    else if (element->type == analyze_element_type_t::ast_node)
+                        nodes.push_back(element->ast_node);
+                }
+
+                if (nodes.size() != 2)
+                    return nullptr;
+
+                __vector_elements_t expression_elements;
+                expression_elements.items.push_back(analyze_element_t(nodes[0]));
+                expression_elements.items.push_back(analyze_element_t(maker.token(
+                    removing? common_token_value_t::sub_assign : common_token_value_t::add_assign, nodes[0]
+                )));
+                expression_elements.items.push_back(analyze_element_t(nodes[1]));
+
+                lang_ast_build_args_t expression_args(__super_t::get_node_value(
+                    context.compile_context.global_context, _T("expression"), analyze_node_type_t::branch
+                ), expression_elements);
+
+                __vector_elements_t statement_elements;
+                statement_elements.items.push_back(analyze_element_t(__super_t::build_ast(context, expression_args)));
+                statement_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::semicolon, nodes[0])));
+
+                lang_ast_build_args_t statement_args(__super_t::get_node_value(
+                    context.compile_context.global_context, _T("cs_expression_st"), analyze_node_type_t::branch
+                ), statement_elements);
+
+                ast_node_t * statement = __super_t::build_ast(context, statement_args);
+                return statement == nullptr? nullptr : __as_statement(context, statement);
+            }
+
+            // {1, 2} after the = of a declaration of an array.
+            case vb_branch_t::vb_dim_brace: {
+                analyze_element_t * element = args.elements.next();
+                if (element == nullptr || element->type != analyze_element_type_t::ast_node)
+                    return nullptr;
+
+                __brace_initializer = element->ast_node;
+                return element->ast_node;
+            }
+
+            // Select Case True: the value of the Select is remembered for the labels.
+            case vb_branch_t::vb_select_value: {
+                analyze_element_t * element = args.elements.next();
+                if (element == nullptr || element->type != analyze_element_type_t::ast_node)
+                    return nullptr;
+
+                const code_unit_t * unit = element->ast_node->get_code_unit();
+                __select_true.push_back(unit != nullptr && __lower_text(unit) == _T("true"));
+                return element->ast_node;
+            }
+
+            // A label: a condition when the value is True (it is compared with True), a value otherwise.
+            case vb_branch_t::vb_case_expression: {
+                analyze_element_t * element = args.elements.next();
+                if (element == nullptr || element->type != analyze_element_type_t::ast_node)
+                    return nullptr;
+
+                if (__select_true.empty() || !__select_true.back())
+                    return element->ast_node;
+
+                common_node_maker_t maker(context);
+                static int condition_counter = 0;
+                auto * node = maker.new_node<__case_node_t>();
+                auto * pattern = context.compile_context.new_obj<__case_pattern_t>(maker.to_name(_F(_T("__cond_%1%"), ++condition_counter)));
+                node->expression = pattern;
+                pattern->op = operator_t::equal;
+                pattern->low = _M(expression_ast_t *, element->ast_node)->to_eobject();
+                node->append_expression(element->ast_node);
+                maker.at(node, element->ast_node);
+                return node;
+            }
+
+            case vb_branch_t::vb_switch_st: {
+                if (!__select_true.empty())
+                    __select_true.pop_back();
+
+                return __forward_as_statement(context, args, _T("cs_switch_st"));
+            }
+
             // Case 1 To 5, Case Is > 5.
             case vb_branch_t::vb_case_range:
             case vb_branch_t::vb_case_relation: {
@@ -1691,16 +3552,251 @@ namespace X_ROOT_NS::modules::lang_vb {
             }
 
             // Imports: the using of april.
+            // A parameter: ParamArray rest() As Integer is `params Integer[] rest` (the brackets after the name make the type an array).
+            case vb_branch_t::vb_param: {
+                __vector_elements_t all;
+                analyze_element_t * element;
+                bool is_array = false;
+                token_t * left = nullptr, * right = nullptr;
+
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    if (element->type == analyze_element_type_t::token)
+                    {
+                        common_token_value_t value = (common_token_value_t)element->token->value;
+                        if (value == common_token_value_t::left_bracket || value == common_token_value_t::right_bracket)
+                        {
+                            is_array = true;
+                            (value == common_token_value_t::left_bracket? left : right) = element->token;
+                            continue;
+                        }
+                    }
+
+                    all.items.push_back(*element);
+                }
+
+                if (is_array)
+                {
+                    analyze_node_value_t type_value = __super_t::get_node_value(
+                        context.compile_context.global_context, _T("type_name"), analyze_node_type_t::branch
+                    );
+
+                    common_node_maker_t maker(context);
+                    for (analyze_element_t & item : all.items)
+                    {
+                        if (item.type != analyze_element_type_t::ast_node || item.ast_node->value() != (element_value_t)type_value)
+                            continue;
+
+                        // The array of the type (one dimension), wrapped as the type name of the public rule: the builder of cs wants that node. The
+                        // element keeps its tag and the node it matched.
+                        auto * array = maker.new_node<array_type_name_ast_node_t>();
+                        maker.at(array, item.ast_node);
+                        array->set_child(array_type_name_ast_node_t::__element_type_name__, item.ast_node);
+                        array->append_child(array_type_name_ast_node_t::__dimensions__, nullptr);
+                        array->on_commit();
+
+                        auto * wrapper = maker.new_node<type_name_ast_node_t>();
+                        maker.at(wrapper, item.ast_node);
+                        wrapper->set_child(type_name_ast_node_t::__underlying__, array);
+                        wrapper->on_commit();
+
+                        item.ast_node = wrapper;
+                        break;
+                    }
+                }
+
+                lang_ast_build_args_t param_args(__super_t::get_node_value(
+                    context.compile_context.global_context, _T("cs_param"), analyze_node_type_t::branch
+                ), all);
+
+                return __super_t::build_ast(context, param_args);
+            }
+
             case vb_branch_t::vb_imports: {
                 lang_ast_build_args_t using_args((analyze_node_value_t)common_branch_value_t::using_, args.elements);
                 return lang_april::build_april_ast(context, using_args);
             }
 
             // A property: ReadOnly is the one that has no Set (the readonly of cs is the one of a field).
+            // Get / Set accessors: Set(v As Integer) names the value that cs calls `value` (var v = value; is the first statement).
+            case vb_branch_t::vb_event_accessor:
+            case vb_branch_t::vb_fake_method: {
+                __vector_elements_t kept;
+                token_t * value_name = nullptr;
+                bool in_parens = false, raise = false;
+                analyze_element_t * element;
+
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    if (element->type == analyze_element_type_t::token)
+                    {
+                        common_token_value_t value = (common_token_value_t)element->token->value;
+                        raise = raise || value == common_token_value_t::k_raise;
+                        if (value == common_token_value_t::left_bracket && !raise) { in_parens = true; continue; }
+                        if (value == common_token_value_t::right_bracket && !raise) { in_parens = false; continue; }
+                        if (in_parens)
+                        {
+                            if (value == common_token_value_t::name)
+                                value_name = element->token;
+
+                            continue;
+                        }
+                    }
+                    else if (in_parens)
+                        continue;
+
+                    kept.items.push_back(*element);
+                }
+
+                if (value_name != nullptr && __lower_text(&value_name->code_unit) != _T("value"))
+                {
+                    for (analyze_element_t & item : kept.items)
+                    {
+                        auto * body = item.type == analyze_element_type_t::ast_node? dynamic_cast<method_body_ast_node_t *>(item.ast_node) : nullptr;
+                        auto * list = body == nullptr? nullptr : dynamic_cast<multipy_ast_node_t *>(body->child_at(method_body_ast_node_t::__statements__));
+                        if (list == nullptr)
+                            continue;
+
+                        common_node_maker_t maker(context);
+                        __vector_elements_t item_elements;
+                        item_elements.items.push_back(analyze_element_t(value_name));
+                        item_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::assign, body)));
+                        item_elements.items.push_back(analyze_element_t(maker.expression(
+                            maker.name_expression(maker.to_name(_T("value")), body), body
+                        )));
+
+                        lang_ast_build_args_t item_args(__super_t::get_node_value(
+                            context.compile_context.global_context, _T("cs_defination_st.__item"), analyze_node_type_t::branch
+                        ), item_elements);
+                        ast_node_t * define_item = __super_t::build_ast(context, item_args);
+
+                        __vector_elements_t define_elements;
+                        define_elements.items.push_back(analyze_element_t(define_item));
+                        lang_ast_build_args_t define_args(__super_t::get_node_value(
+                            context.compile_context.global_context, _T("cs_defination_st"), analyze_node_type_t::branch
+                        ), define_elements);
+                        ast_node_t * define = __super_t::build_ast(context, define_args);
+                        if (define_item == nullptr || define == nullptr)
+                            break;
+
+                        define->set_child(defination_st_ast_node_t::__type_name__, __var_type(maker, body));
+                        define->on_commit();
+
+                        size_t count = list->child_count();
+                        ast_node_t * first = __as_statement(context, define);
+                        if (count == 0)
+                            list->append(first);
+                        else
+                        {
+                            list->append(list->child_at(count - 1));
+                            for (size_t k = count; k >= 1; k--)
+                                list->set_child(k, list->child_at(k - 1));
+
+                            list->set_child(0, first);
+                        }
+
+                        body->statements.eobjects.clear();
+                        body->on_commit();
+                        break;
+                    }
+                }
+
+                lang_ast_build_args_t method_args(__super_t::get_node_value(
+                    context.compile_context.global_context, _T("cs_fake_method"), analyze_node_type_t::branch
+                ), kept);
+
+                return __super_t::build_ast(context, method_args);
+            }
+
             case vb_branch_t::vb_property: {
+                // A property that has parameters is the indexer of the type: Item(i As Integer) is this[int i].
+                __vector_elements_t property_elements;
+                bool indexer = false, is_default = false, has_set = false;
+                {
+                    analyze_element_t * element;
+                    while ((element = args.elements.next()) != nullptr)
+                    {
+                        if (element->type == analyze_element_type_t::token && __lower_text(&element->token->code_unit) == _T("default"))
+                        {
+                            is_default = true;
+                            continue;
+                        }
+
+                        if (auto * fake = element->type == analyze_element_type_t::ast_node? dynamic_cast<_fake_method_ast_node_t *>(element->ast_node) : nullptr)
+                            has_set = has_set || fake->token_value == common_token_value_t::k_set;
+
+                        property_elements.items.push_back(*element);
+                        indexer = indexer || (element->type == analyze_element_type_t::token
+                                              && element->token->value == (token_value_t)common_token_value_t::left_bracket);
+                    }
+                }
+
+                // A property that has parameters and is not Default, and has only Get: the method that has its name (a.Twice(3)).
+                if (indexer && !is_default && !has_set)
+                {
+                    common_node_maker_t maker(context);
+                    __vector_elements_t method_elements;
+                    ast_node_t * body = nullptr, * place = nullptr;
+                    bool name_seen = false;
+
+                    for (analyze_element_t & item : property_elements.items)
+                    {
+                        if (item.type == analyze_element_type_t::token)
+                        {
+                            if (!name_seen && item.token->value == (token_value_t)common_token_value_t::name)
+                            {
+                                name_seen = true;
+                                method_elements.items.push_back(item);
+                            }
+
+                            continue;
+                        }
+
+                        if (item.type != analyze_element_type_t::ast_node)
+                            continue;
+
+                        if (auto * fake = dynamic_cast<_fake_method_ast_node_t *>(item.ast_node))
+                        {
+                            body = fake->child_at(method_ast_node_t::__body__);
+                            continue;
+                        }
+
+                        if (place == nullptr)
+                            place = item.ast_node;
+
+                        method_elements.items.push_back(item);
+                    }
+
+                    if (name_seen && body != nullptr)
+                    {
+                        method_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::semicolon, place)));
+                        lang_ast_build_args_t method_args(__super_t::get_node_value(
+                            context.compile_context.global_context, _T("cs_method"), analyze_node_type_t::branch
+                        ), method_elements);
+
+                        if (auto * method = dynamic_cast<method_ast_node_t *>(__super_t::build_ast(context, method_args)))
+                        {
+                            auto * method_decorate = dynamic_cast<decorate_ast_node_t *>(method->child_at(method_ast_node_t::__decorate__));
+                            if (method_decorate != nullptr && method_decorate->is_readonly)
+                                method_decorate->is_readonly = false, method_decorate->on_commit();
+
+                            method->set_child(method_ast_node_t::__body__, body);
+                            method->on_commit();
+                            return method;
+                        }
+                    }
+                }
+
+                __token_map_t indexer_map(property_elements, context, false, {
+                    { common_token_value_t::name, common_token_value_t::k_this },
+                    { common_token_value_t::left_bracket, common_token_value_t::left_square },
+                    { common_token_value_t::right_bracket, common_token_value_t::right_square }
+                });
+                __token_map_t no_map(property_elements, context, false, { });
+
                 lang_ast_build_args_t property_args(__super_t::get_node_value(
                     context.compile_context.global_context, _T("cs_property"), analyze_node_type_t::branch
-                ), args.elements);
+                ), indexer? (ast_build_elements_t &)indexer_map : (ast_build_elements_t &)no_map);
 
                 ast_node_t * node = __super_t::build_ast(context, property_args);
                 if (node != nullptr)
@@ -1825,6 +3921,8 @@ namespace X_ROOT_NS::modules::lang_vb {
                             constraint.items.push_back(*element);
                             name_seen = true;
                         }
+                        else if (!name_seen && (value == common_token_value_t::k_in || value == common_token_value_t::k_out))
+                            name_only.items.push_back(*element);
                         else if (value == common_token_value_t::k_class || value == common_token_value_t::k_struct || value == common_token_value_t::k_new)
                             constraint.items.push_back(*element);
 
@@ -1890,11 +3988,280 @@ namespace X_ROOT_NS::modules::lang_vb {
             // A method: the node of cs, it has the constraints of its generic parameters.
             case vb_branch_t::vb_method: {
                 __constraints_elements_t with_constraints(args.elements);
+                __method_scan_t scan(with_constraints);
                 lang_ast_build_args_t method_args(__super_t::get_node_value(
                     context.compile_context.global_context, _T("cs_method"), analyze_node_type_t::branch
-                ), with_constraints);
+                ), scan);
 
+                std::vector<ast_node_t *> statics;
+                statics.swap(__static_fields);
                 ast_node_t * node = __super_t::build_ast(context, method_args);
+                if (node != nullptr && !__static_fields.empty())
+                {
+                    statics.insert(statics.end(), __static_fields.begin(), __static_fields.end());
+                    __static_fields.clear();
+                }
+
+                if (node != nullptr && !statics.empty())
+                    __method_static_fields[node] = statics;
+
+                if (node != nullptr && !scan.handles.empty())
+                {
+                    for (auto & pair : scan.handles)
+                    {
+                        __method_handlers[node].push_back({
+                            string_t(pair.first->code_unit.s, pair.first->code_unit.length),
+                            string_t(pair.second->code_unit.s, pair.second->code_unit.length), pair.first
+                        });
+                    }
+                }
+
+                // <Extension()>: the first parameter is the one that the method extends (this String text of cs).
+                if (auto * extension_method = dynamic_cast<method_ast_node_t *>(node))
+                {
+                    ast_node_t * attributes = extension_method->child_at(method_ast_node_t::__attributes__);
+                    ast_node_t * params = extension_method->child_at(method_ast_node_t::__params__);
+                    if (attributes != nullptr && params != nullptr && params->child_count() > 0 && attributes->get_code_unit() != nullptr)
+                    {
+                        string_t text = __lower_text(attributes->get_code_unit());
+                        param_ast_node_t * first = nullptr;
+                        for (ast_node_t * cursor = params; cursor != nullptr && first == nullptr && cursor->child_count() > 0; )
+                        {
+                            cursor = cursor->child_at(0);
+                            first = dynamic_cast<param_ast_node_t *>(cursor);
+                        }
+                        if (first != nullptr && text.find(_T("extension")) != string_t::npos)
+                            first->is_this = true;
+                    }
+                }
+
+                // On Error: the statements that it reaches are put in try statements.
+                {
+                    std::vector<__on_error_t> marks;
+                    marks.swap(__on_error_pending);
+                    auto * on_error_method = dynamic_cast<method_ast_node_t *>(node);
+                    ast_node_t * on_error_body = on_error_method == nullptr? nullptr : on_error_method->child_at(method_ast_node_t::__body__);
+                    auto * list = on_error_body == nullptr? nullptr : dynamic_cast<multipy_ast_node_t *>(on_error_body->child_at(method_body_ast_node_t::__statements__));
+
+                    if (!marks.empty() && list != nullptr)
+                    {
+                        common_node_maker_t maker(context);
+                        size_t count = list->child_count();
+                        std::vector<ast_node_t *> items(count), changed;
+                        for (size_t k = 0; k < count; k++)
+                            items[k] = list->child_at(k);
+
+                        changed = items;
+
+                        auto text_of = [&](ast_node_t * statement) { return statement == nullptr? string_t() : __lower_text(statement->get_code_unit()); };
+                        auto starts_with = [](const string_t & text, const string_t & word) { return text.compare(0, word.length(), word) == 0; };
+                        auto build_one = [&](const char_t * rule, __vector_elements_t & elements) {
+                            lang_ast_build_args_t build_args(__super_t::get_node_value(
+                                context.compile_context.global_context, rule, analyze_node_type_t::branch
+                            ), elements);
+
+                            return __super_t::build_ast(context, build_args);
+                        };
+
+                        auto empty_statement = [&](ast_node_t * place) {
+                            __vector_elements_t elements;
+                            elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::semicolon, place)));
+                            return __as_statement(context, build_one(_T("cs_empty_st"), elements));
+                        };
+
+                        auto group = [&](const std::vector<ast_node_t *> & statements, ast_node_t * place) {
+                            __vector_elements_t elements;
+                            elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::left_brace, place)));
+                            for (ast_node_t * statement : statements)
+                                elements.items.push_back(analyze_element_t(statement));
+
+                            elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::right_brace, place)));
+                            return __as_statement(context, build_one(_T("cs_statement_group_st"), elements));
+                        };
+
+                        // try { body } catch { handler }
+                        auto make_try = [&](ast_node_t * body, ast_node_t * handler, ast_node_t * place) {
+                            auto * try_node = maker.new_node<try_st_ast_node_t>();
+                            try_node->set_child(try_st_ast_node_t::__try__, body);
+                            auto * catch_node = maker.new_node<catch_ast_node_t>();
+                            catch_node->set_child(catch_ast_node_t::__body__, handler);
+                            maker.at(catch_node, place);
+                            catch_node->on_commit();
+                            try_node->append_child(try_st_ast_node_t::__catches__, catch_node);
+                            maker.at(try_node, place);
+                            try_node->on_commit();
+                            return __as_statement(context, try_node);
+                        };
+
+                        int mode = 0;
+                        for (size_t k = 0; k < count; k++)
+                        {
+                            auto mark = std::find_if(marks.begin(), marks.end(), [&](const __on_error_t & m) {
+                                return m.node == items[k] || (items[k] != nullptr && items[k]->child_count() > 0 && items[k]->child_at(0) == m.node);
+                            });
+                            if (mark != marks.end())
+                            {
+                                mode = mark->kind == 0? 1 : 0;
+                                if (mark->kind != 2)
+                                    continue;
+
+                                // GoTo label: the statements up to the label are in the try.
+                                string_t label = __lower_text(&mark->label->code_unit);
+                                size_t end = count;
+                                for (size_t j = k + 1; j < count; j++)
+                                {
+                                    string_t text = text_of(items[j]);
+                                    if (starts_with(text, label) && text.length() > label.length()
+                                            && (text[label.length()] == _T(':') || text[label.length()] == _T(' ') || text[label.length()] == _T('\t')))
+                                    {
+                                        end = j;
+                                        break;
+                                    }
+                                }
+
+                                if (end > k + 1)
+                                {
+                                    std::vector<ast_node_t *> region(items.begin() + k + 1, items.begin() + end);
+                                    __vector_elements_t goto_elements;
+                                    goto_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::k_goto, items[k])));
+                                    goto_elements.items.push_back(analyze_element_t(context.compile_context.new_obj<token_t>(
+                                        (token_value_t)common_token_value_t::name, mark->label->code_unit.s, (int32_t)mark->label->code_unit.length,
+                                        mark->label->code_unit.file
+                                    )));
+                                    goto_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::semicolon, items[k])));
+                                    ast_node_t * jump = __as_statement(context, build_one(_T("cs_goto_st"), goto_elements));
+
+                                    changed[k + 1] = make_try(group(region, items[k]), group({ jump }, items[k]), items[k]);
+                                    for (size_t j = k + 2; j < end; j++)
+                                        changed[j] = empty_statement(items[j]);
+
+                                    k = end - 1;
+                                }
+
+                                continue;
+                            }
+
+                            if (mode == 1)
+                            {
+                                string_t text = text_of(items[k]);
+                                bool is_definition = starts_with(text, _T("dim ")) || starts_with(text, _T("const ")) || starts_with(text, _T("static "));
+                                size_t colon = text.find(_T(':'));
+                                bool is_label = colon != string_t::npos && text.find_first_of(_T(" \t(\"")) > colon;
+                                if (!is_definition && !is_label && items[k] != nullptr)
+                                    changed[k] = make_try(group({ items[k] }, items[k]), group({ }, items[k]), items[k]);
+                            }
+                        }
+
+                        for (size_t k = 0; k < count; k++)
+                        {
+                            if (changed[k] != items[k])
+                                list->set_child(k, changed[k]);
+                        }
+
+                        ((method_body_ast_node_t *)on_error_body)->statements.eobjects.clear();
+                        on_error_body->on_commit();
+                        on_error_method->on_commit();
+                    }
+                }
+
+                // What the body said about the result of a function (the lists are of this method only).
+                std::vector<string_t> assigned;
+                std::vector<return_st_ast_node_t *> exits;
+                assigned.swap(__assigned_texts);
+                exits.swap(__exit_function_returns);
+
+                if (scan.is_function && scan.name_token != nullptr && dynamic_cast<method_ast_node_t *>(node) != nullptr)
+                {
+                    string_t name = __lower_text(&scan.name_token->code_unit);
+                    if (!exits.empty() || std::find(assigned.begin(), assigned.end(), name) != assigned.end())
+                    {
+                        method_ast_node_t * method = (method_ast_node_t *)node;
+                        ast_node_t * type_node = method->child_at(method_ast_node_t::__type_name__);
+                        ast_node_t * body = method->child_at(method_ast_node_t::__body__);
+                        ast_node_t * old_statements = body == nullptr? nullptr : body->child_at(method_body_ast_node_t::__statements__);
+                        common_node_maker_t maker(context);
+
+                        auto name_of = [&] (const token_t * token) {
+                            return analyze_element_t(context.compile_context.new_obj<token_t>(
+                                (token_value_t)common_token_value_t::name, token->code_unit.s, (int32_t)token->code_unit.length, token->code_unit.file
+                            ));
+                        };
+
+                        if (type_node != nullptr && old_statements != nullptr)
+                        {
+                            // T F;
+                            __vector_elements_t item_elements;
+                            item_elements.items.push_back(name_of(scan.name_token));
+
+                            // = default (the locals of vb start with the default value)
+                            static const char_t default_word[] = _T("default");
+                            __vector_elements_t default_elements;
+                            default_elements.items.push_back(analyze_element_t(context.compile_context.new_obj<token_t>(
+                                (token_value_t)common_token_value_t::k_default, default_word, (int32_t)7, scan.name_token->code_unit.file
+                            )));
+                            lang_ast_build_args_t default_args(__super_t::get_node_value(
+                                context.compile_context.global_context, _T("cs_default_value"), analyze_node_type_t::branch
+                            ), default_elements);
+                            ast_node_t * default_node = __super_t::build_ast(context, default_args);
+                            item_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::assign, type_node)));
+                            item_elements.items.push_back(analyze_element_t(maker.expression(default_node, type_node)));
+
+                            lang_ast_build_args_t item_args(__super_t::get_node_value(
+                                context.compile_context.global_context, _T("cs_defination_st.__item"), analyze_node_type_t::branch
+                            ), item_elements);
+                            ast_node_t * item = __super_t::build_ast(context, item_args);
+
+                            __vector_elements_t define_elements;
+                            define_elements.items.push_back(analyze_element_t(item));
+                            lang_ast_build_args_t define_args(__super_t::get_node_value(
+                                context.compile_context.global_context, _T("cs_defination_st"), analyze_node_type_t::branch
+                            ), define_elements);
+                            ast_node_t * define = __super_t::build_ast(context, define_args);
+                            define->set_child(defination_st_ast_node_t::__type_name__, type_node);
+                            define->on_commit();
+
+                            // return F; (the value of the Exit Function is the same)
+                            auto make_value = [&] () {
+                                return maker.expression(maker.name_expression(maker.to_name(string_t(scan.name_token->code_unit.s, scan.name_token->code_unit.length)), type_node), type_node);
+                            };
+
+                            __vector_elements_t return_elements;
+                            static const char_t return_word[] = _T("return");
+                            return_elements.items.push_back(analyze_element_t(context.compile_context.new_obj<token_t>(
+                                (token_value_t)common_token_value_t::k_return, return_word, (int32_t)6, scan.name_token->code_unit.file
+                            )));
+                            lang_ast_build_args_t return_args(__super_t::get_node_value(
+                                context.compile_context.global_context, _T("cs_return_st"), analyze_node_type_t::branch
+                            ), return_elements);
+                            ast_node_t * last = __super_t::build_ast(context, return_args);
+                            if (auto * last_return = dynamic_cast<return_st_ast_node_t *>(last))
+                            {
+                                last_return->set_child(return_st_ast_node_t::__expression__, make_value());
+                                last_return->on_commit();
+                            }
+
+                            for (return_st_ast_node_t * exit_return : exits)
+                            {
+                                exit_return->set_child(return_st_ast_node_t::__expression__, make_value());
+                                exit_return->on_commit();
+                            }
+
+                            // The statements of the body become: T F; <the statements> return F;
+                            if (auto * list = dynamic_cast<multipy_ast_node_t *>(old_statements))
+                            {
+                                size_t count = list->child_count();
+                                list->append(__as_statement(context, last));
+                                list->append(__as_statement(context, last));
+                                for (size_t k = count + 1; k >= 1; k--)
+                                    list->set_child(k, list->child_at(k - 1));
+
+                                list->set_child(0, __as_statement(context, define));
+                                ((method_body_ast_node_t *)body)->statements.eobjects.clear();
+                                body->on_commit();
+                            }
+                        }
+                    }
+                }
 
                 // Implements IShape.Area: the method is bound to the one of the interface.
                 auto * method = dynamic_cast<method_ast_node_t *>(node);
@@ -2023,6 +4390,63 @@ namespace X_ROOT_NS::modules::lang_vb {
             }
 
             // a ^ b ^ c: System.Math.Pow(System.Math.Pow(a, b), c).
+            // a(0)(1): the index of the result of a(0).
+            case vb_branch_t::vb_chain_call: {
+                common_node_maker_t maker(context);
+                std::vector<ast_node_t *> nodes;
+                analyze_element_t * element;
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    if (element->type == analyze_element_type_t::ast_node)
+                        nodes.push_back(element->ast_node);
+                }
+
+                if (nodes.empty())
+                    return nullptr;
+
+                ast_node_t * result = nodes[0];
+                for (size_t k = 1; k < nodes.size(); k++)
+                {
+                    __vector_elements_t index_elements;
+                    index_elements.items.push_back(analyze_element_t(maker.expression(result, nodes[0])));
+                    index_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::left_square, nodes[0])));
+                    index_elements.items.push_back(analyze_element_t(nodes[k]));
+                    index_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::right_square, nodes[0])));
+                    lang_ast_build_args_t index_args(__super_t::get_node_value(
+                        context.compile_context.global_context, _T("cs_index"), analyze_node_type_t::branch
+                    ), index_elements);
+
+                    result = __super_t::build_ast(context, index_args);
+                    if (result == nullptr)
+                        return nullptr;
+                }
+
+                return result;
+            }
+
+            // a Like p: Strings.Like(a, p).
+            case vb_branch_t::vb_like: {
+                std::vector<ast_node_t *> operands;
+                analyze_element_t * element;
+                while ((element = args.elements.next()) != nullptr)
+                {
+                    if (element->type == analyze_element_type_t::ast_node)
+                        operands.push_back(element->ast_node);
+                }
+
+                if (operands.empty())
+                    return nullptr;
+
+                if (operands.size() == 1)
+                    return operands[0];
+
+                common_node_maker_t maker(context);
+                ast_node_t * receiver = maker.member_expression(maker.to_name(_T("System")),
+                    { _T("Compiler"), _T("Languages"), _T("VisualBasic"), _T("Strings") }, operands[0]);
+                ast_node_t * call = maker.call(nullptr, receiver, _T("Like"), { operands[0], operands[1] }, operands[0]);
+                return maker.expression(call, operands[0]);
+            }
+
             case vb_branch_t::vb_pow: {
                 std::vector<ast_node_t *> operands;
                 analyze_element_t * element;

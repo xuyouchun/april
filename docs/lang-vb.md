@@ -1,7 +1,7 @@
 # The language vb: a main language in C++
 
 
-Status: M0-M7 are done (section 3.2 lists what a program can use today and what is left). The plan below is what was found when the code was read (2026-12-16), and the milestones that follow from it. `docs/lang-params.md` has the rules for the parameters
+Status: M0-M7 are done; the completion plan (section 3.2) added most of the rest of the language, and its last part lists what is left. The plan below is what was found when the code was read (2026-12-16), and the milestones that follow from it. `docs/lang-params.md` has the rules for the parameters
 and the environment that a main language gives; this file is about the language itself.
 
 ## 1. What vb is
@@ -93,9 +93,36 @@ Open: the form of the statement that turns a small language on in a vb file (cs:
   `interface_impl` like any other implementation; the runtime reads the row and does not look for the method by the name.
 - **Indexers, power, tuples, array indexing, ranges, collections, the small languages** as in the milestones above.
 
-Not done yet: events (`Event`, `RaiseEvent`, `Handles`), `Using` with several resources, `Select Case` forms other than values, `To` and `Is`, `Option Strict`/`Option Explicit`, query
-syntax (`From x In ... Select`; `From` is a reserved word for the collection initializer), XML literals, `Implements` with a list of interface methods on one method, compound assignment
-`d(k) op= v` with a call as the key, `obj.d(k) op=` when the owner is not a name or `Me`.
+### Added in the completion plan (the tests are in `test/unittest/vb_gaps/`, run by `test_vb_gaps.py`)
+
+- **More operators and literals.** `a & b` is `a + "" + b` (`1 & 2` is "12"; the `+` and `-` of the operands still bind tighter than in vb); `a Like p` is `Strings.Like(a, p)` (it binds as a power does); `#1/2/2020#` is `Conversions.ParseDate("1/2/2020")` and the type `Date` is `DateTime` (the file needs `Imports System`); `New With {.X = 1}` is an anonymous type; `Implements I.P` on a property is read (the property implements by name).
+- **WithEvents and Handles.** `Dim WithEvents src As New C()` is a plain field, and `Sub F() Handles src.Changed` makes every constructor of the type start with `src.Changed += F` (a type that has none gets one). The events are hooked once, when the object is made: a later `src = New C()` is not hooked again.
+- **A call on a call.** `a(0)(1)`, `l(0)(1)`, `F()(1)` is the index of the result (`(a(0))[1]`): it works for arrays and indexers, not for a call of a delegate that a call returns.
+- **Properties that have parameters.** With `Default` it is the indexer of the type (`a(i)`); without it, and with only a `Get`, it is the method that has the name (`a.Twice(3)`). One that has a `Set` and no `Default` is still an indexer. `Default` is a word of the language now (it was left out).
+- **XML literals.** `Dim x = <a b="1"><c/></a>` is `System.Text.Xml.Linq.XmlLiteral.Of("<a ...>")` (an `XElement`); `<%= a.b %>` in the content or in an attribute is a hole (a name or a chain of names, not any expression). The literal is one line: it begins where a value begins (after `=`, `(`, `,`, `&`, `+`, `Return`, `Then`, `Else`) and ends at the last `>` of the line, so there is one literal on a line, and no multi-line one. Because of this the markers `<% %>` of the embedded languages are not looked for in comments, strings and XML literals of a `.vb` file.
+- **On Error.** The statements of the body of a procedure are changed: after `On Error Resume Next` each statement (not a `Dim`, not a label) is in a `try { } catch { }` up to `On Error GoTo 0`; `On Error GoTo Label` puts the statements up to the label in one try whose catch is `goto Label`. Limits: only the statements at the top of the body (a failure in the middle of an `If` skips the whole `If`); a variable that a protected statement declares is not seen after it; `Resume`, `Resume Next` in the handler, and the object `Err` are not there.
+- **ByRef and Static.** An argument that is a name, an element or a member can be given to a `ByRef` parameter without a mark (`Inc(a)`): `argument_t::implicit_ref` makes the overload match it with a `ref` param and the call passes it by reference. `Static n As T = v` in a method is a field of the type (instance, but static in a module or a `Shared` method) that has the name `n`: two methods of one type that have a Static of the same name conflict.
+- **Functions.** The name of a Function is its result (`F = 7`, `Exit Function`), locals start with the default value (`Dim x As Integer` is 0), `Overloads` / `Default` are read and left out,
+  `ParamArray`, named arguments `f(b:=2)`, `Me.New(...)` / `MyBase.New(...)` / `MyClass.New(...)` as the first statement of a constructor, `MyClass`, `If(a, b)` and `If(c, a, b)`,
+  `<Extension()>` (the first parameter is the one that is extended), attributes `<X(...)>`.
+- **Properties.** `Default Property Item(i As Integer)` and any property that has parameters is the indexer of the type; `Set(v As T)` may name the value.
+- **Statements.** `Select Case True` (the cases are conditions), `Erase a`, `ReDim [Preserve] a(n)` (one dimension), `GoTo` and labels (`Top:` alone on a line), `End`, `Using a As New T(), b As T = x`,
+  `Yield`, `Iterator Function`, `Async Function` (with `Imports Language async`), `RaiseEvent`, `AddHandler` / `RemoveHandler`.
+- **Events.** `Event E(a As T)` is `event System.Action<T>`; `Event E As Handler`; `Custom Event` with `AddHandler` / `RemoveHandler` / `RaiseEvent` accessors.
+- **Operators.** `Operator + - * / Mod And Or Xor Not = <> < > <= >= << >>`, `Widening` / `Narrowing Operator CType` (implicit / explicit), `<<` `>>`, `NameOf(x)`, `Out` / `In` on generic parameters.
+- **Literals and lexer.** `1L 1S 1I 1UL 1UI 1.5F 1.5R 1.5D &HFFL`, `"a"c`, `Integer?`, a line goes on after a comma, an operator or an open bracket (and before `)`), `:` separates statements, `Option ...` lines are
+  read and left out, `Global.` is left out, `Dim a() As Integer = {1, 2}`, `Dim a(1)() As T`, `Dim a As T() = {...}`.
+- **The library** `System.Compiler.Languages.VisualBasic` (in `System.apl`): `Strings` (`Len Mid Left Right UCase LCase Trim LTrim RTrim InStr Replace Space StrDup StrReverse Asc Chr`), `Conversion` (`Val Int Fix Hex Oct`),
+  `Information` (`IsNothing IsNumeric TypeName`), `Constants` (`vbCrLf vbTab ...`), `Conversions` (`CInt CLng CShort CByte CSByte CUInt CULng CUShort CDbl CSng CDec CBool CStr CChar CObj`, `RedimArray`).
+  A `.vb` file has the static members of these classes as names of its own (`file_t::load` gives the default usings `static System.Compiler.Languages.VisualBasic.<class>`).
+- **The small languages** need `Imports Language ...`: `lq` (queries: `From x In xs Where ... OrderBy x Descending Select ...`, `Let y = ...`; `Order By` is written `OrderBy` and `Group By ... Into` is not there), `async`
+  (`Await`), `literals`, `lm`. A file that has `Imports Language` has no implicit line continuation and no `:` separator (the reader of such a file is the merged one): use `_`.
+
+### Not done yet (the known limits)
+
+- `Option Compare Text` (read, no effect).
+- `ReDim` of more than one dimension.
+- `Implements` with a list of interface methods on one method, compound assignment `d(k) op= v` with a call as the key.
 
 ## 4. Risks
 

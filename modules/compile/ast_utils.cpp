@@ -160,6 +160,13 @@ namespace X_ROOT_NS::modules::compile {
                     && ((tuple_expression_t *)argument->expression)->is_collection)
                 atype.collection = true;
 
+            if (argument->implicit_ref && argument->atype == param_type_t::__default__ && argument->expression != nullptr)
+            {
+                expression_t * e = argument->expression;
+                atype.implicit_ref = e->this_family() == expression_family_t::name || e->this_family() == expression_family_t::index
+                    || (e->this_family() == expression_family_t::binary && ((binary_expression_t *)e)->op() == operator_t::member_point);
+            }
+
             if (argument->name_type == argument_name_type_t::param)
                 atype.name = argument->name;
 
@@ -6617,6 +6624,18 @@ namespace X_ROOT_NS::modules::compile {
 
             // The arguments that have names are put in the order of the params.
             arrange_arguments(arguments, method);
+
+            // An argument of a language that writes no ref at the call (ByRef of vb) is passed by reference to a param that is ref.
+            if (arguments != nullptr)
+            {
+                for (size_t index = 0, count = std::min((size_t)arguments->size(), (size_t)method->param_count()); index < count; index++)
+                {
+                    argument_t * argument = arguments->at(index);
+                    if (argument->implicit_ref && argument->atype == param_type_t::__default__
+                            && method->param_object_at(index)->ptype == param_type_t::ref)
+                        argument->atype = param_type_t::ref;
+                }
+            }
 
             type_collection_t tc;
 

@@ -45,11 +45,24 @@ namespace X_ROOT_NS::modules::lang_vb {
                         const string_t & name, analyze_node_type_t node_type) override;
 
         ast_node_t * __as_statement(ast_context_t & context, ast_node_t * node);
+        ast_node_t * __system_type(ast_context_t & context, const char_t * name, const std::vector<ast_node_t *> & types, ast_node_t * position, const code_file_t * file);
+        ast_node_t * __expression_statement(ast_context_t & context, ast_node_t * expression);
+        ast_node_t * __assign_statement(ast_context_t & context, token_t * name_token, ast_node_t * value);
         ast_node_t * __forward_as_statement(ast_context_t & context, lang_ast_build_args_t & args, const char_t * cs_rule);
 
         // lang_ast_build_service_t
         virtual ast_node_t * build_ast(ast_context_t & context, lang_ast_build_args_t & args) override;
 
+        // lang_marker_service_t: the markers are looked for in the code only (see skip_non_code).
+        virtual bool find_marker(const char_t * code, size_t length, size_t start,
+                const char_t * const * markers, size_t marker_count,
+                size_t & position, size_t & marker_index) override;
+
+    protected:
+        // What is not code for the markers <% %>: a comment ('...), a string ("..."), an XML literal (<a><%= x %></a>: its <%= is not a block of a language).
+        virtual size_t skip_non_code(const char_t * code, size_t length, size_t position) override;
+
+    public:
         X_TO_STRING_IMPL(_T("vb_lang_service_t"))
 
     private:

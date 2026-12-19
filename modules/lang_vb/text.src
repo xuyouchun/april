@@ -14,7 +14,7 @@ __pattern
 
 # Imports: Imports System.Text . It is the using of a file (a node of april).
 # Imports Language lq , Imports Language xx = System.ScientificComputing.Language (xx is the name that the file gives to the language, when the names are the same): the languages of the file (the loader reads the line before the grammar; the node does nothing, as `using language lq;` of cs).
-$vb_imports: Imports $mname line_end | Imports name (name =)? $mname (\( ((name | Case) \: (name | cvalue) (, (name | Case) \: (name | cvalue))*)? \))? line_end ;
+$vb_imports: Imports $mname line_end | Imports name (name =)? ($mname | Async) (\( ((name | Case) \: (name | cvalue) (, (name | Case) \: (name | cvalue))*)? \))? line_end ;
 
 $+using_directive: $vb_imports ;
 
@@ -39,7 +39,7 @@ $+attribute_list: $vb_attributes ;
 $vb_decorate:
     (
       ($__complex: Protected Friend | Friend Protected | Private Protected)
-      | Public | Private | Protected | Friend | Shared | Overrides | Overridable | MustInherit | MustOverride | NotInheritable | ReadOnly | Const | Shadows | Partial
+      | Public | Private | Protected | Friend | Shared | Overrides | Overridable | MustInherit | MustOverride | NotInheritable | ReadOnly | Const | Shadows | Partial | Async | Iterator
     )* ;
 
 $+modifiers: $vb_decorate ;
@@ -48,8 +48,8 @@ $+modifiers: $vb_decorate ;
 $vb_name_unit: name $generic_arguments? ;
 
 $vb_general_type_name:
-    $vb_name_unit (. $vb_name_unit)*
- |  Integer | Long | Short | Byte | SByte | UInteger | ULong | UShort | Single | Double | Decimal | Boolean | Char | String | Object ;
+    ( $vb_name_unit (. $vb_name_unit)*
+ |  Integer | Long | Short | Byte | SByte | UInteger | ULong | UShort | Single | Double | Decimal | Boolean | Char | String | Object ) \??  ;
 
 # The type of a Sub: void (its builder is the one of the type names, the word Sub is the token of void).
 $vb_void: Sub ;
@@ -78,7 +78,7 @@ $+generic_arguments: $vb_generic_args ;
 # A constraint: (Of T As IComparable) , (Of T As {IComparable, New}) , (Of T As Class) , (Of T As Structure) , (Of T As New) (the where of cs).
 $vb_constraint_item: $type_name | Class | Structure | New ;
 
-$vb_generic_param: name (As ($vb_constraint_item | { $vb_constraint_item (, $vb_constraint_item)* }))? ;
+$vb_generic_param: (In | Out)? name (As ($vb_constraint_item | { $vb_constraint_item (, $vb_constraint_item)* }))? ;
 
 $vb_generic_params: \( Of $vb_generic_param (, $vb_generic_param)* \) ;
 
@@ -117,12 +117,13 @@ $vb_namespace: Namespace $mname line_end $namespace_item* End Namespace line_end
 
 $+namespace_declaration: $vb_namespace ;
 
-$+declaration: $type_declaration | $namespace_declaration ;
+$+declaration: $type_declaration | $namespace_declaration | $typedef_declaration ;
 
-$+namespace_item: $type_declaration | $namespace_declaration ;
+$+namespace_item: $type_declaration | $namespace_declaration | $typedef_declaration ;
 
 # The parameters: ByVal x As Integer, ByRef y As String, Optional z As Integer = 1, ParamArray rest As Integer .
-$vb_param: $vb_attributes Optional? (ByVal | ByRef | ParamArray)? name As $type_name (= $expression)? ;
+# ParamArray rest() As Integer : the array of the type (params of cs).
+$vb_param: $vb_attributes Optional? (ByVal | ByRef | ParamArray)? name (\( \))? As $type_name (= $expression)? ;
 
 $+parameter: $vb_param ;
 
@@ -135,8 +136,11 @@ $vb_method_body: $statement* ;
 
 $vb_method:
     $vb_attributes $vb_decorate
-    (ret:$type_name name $vb_generic_params? | Sub New | Function name $vb_generic_params?) \( $parameter_list? \) (As ret:$type_name)? ($vb_implements)? line_end
-    ($vb_method_body End (Sub | Function) line_end?)? ;
+    (ret:$type_name name $vb_generic_params? | Sub New | Function name $vb_generic_params?) \( $parameter_list? \) (As ret:$type_name)? ($vb_implements)? (Handles name \. name (, name \. name)*)? line_end
+    ($vb_ctor_chain? $vb_method_body End (Sub | Function) line_end?)? ;
+
+# The first statement of a constructor that calls another one: Me.New(1) , MyBase.New(a, b) (the : this(1) , : base(a, b) of cs).
+$vb_ctor_chain: (Me | MyClass | MyBase) \. New \( $vb_arguments? \) line_end ;
 
 # Function Area() As Integer Implements IShape.Area : the clause binds the method to the one of the interface; the names may differ (Function GetArea() Implements IShape.Area).
 # More than one: Implements IShape.Area, IDrawable.Draw (the method implements the members of both).
@@ -145,34 +149,49 @@ $vb_implements: Implements $vb_implements_item (, $vb_implements_item)* ;
 
 $+method_declaration: $vb_method ;
 
+# Operators: Public Shared Operator +(a As V, b As V) As V ... End Operator (the operator of cs), and the conversions: Public Shared Widening Operator CType(i As Integer) As V
+# (implicit), Narrowing (explicit). The operators that vb has and cs has not (\ & ^ Like) are not written.
+$vb_operator_sign: \+ | - | \* | / | Mod | And | Or | Xor | Not | = | <> | < | <= | > | >= | << | >> ;
+
+$vb_operator:
+    $vb_attributes $vb_decorate Operator $vb_operator_sign \( $parameter_list \) As ret:$type_name line_end
+    $vb_method_body End Operator line_end ;
+
+$vb_conversion:
+    $vb_attributes $vb_decorate (Widening | Narrowing) Operator CType \( $parameter_list \) As conversion:$type_name line_end
+    $vb_method_body End Operator line_end ;
+
+$+method_declaration: $vb_operator | $vb_conversion ;
+
 # A field: Private count As Integer = 1 , Public Const Max As Integer = 10 , Dim x As Integer . The type is read by the item (it comes after the name).
 $vb_fields:
-    $vb_attributes $vb_decorate Dim? ($__item: name (\( $vb_array_lengths \))? As ($type_name (= $expression)? | $vb_dim_new)) line_end ;
+    $vb_attributes $vb_decorate Dim? WithEvents? ($__item: name (\( $vb_array_lengths? \))? (\( \))* As ($type_name (= ($vb_dim_brace | $expression))? | $vb_dim_new)) line_end ;
 
 $+field_declaration: $vb_fields ;
 
 # A property: it has accessors (Get, Set) and ends with End Property.
 $vb_fake_method:
     $vb_attributes $vb_decorate
-    ( Get line_end $vb_method_body End Get | Set (\( $parameter_list \))? line_end $vb_method_body End Set ) line_end ;
+    ( Get line_end $vb_method_body End Get | Set (\( ByVal? name (As $type_name)? \))? line_end $vb_method_body End Set ) line_end ;
 
 $+property_accessor: $vb_fake_method ;
 
 $vb_property:
-    $vb_attributes $vb_decorate Property name As ret:$type_name line_end
+    $vb_attributes Default? $vb_decorate Default? Property name (\( $parameter_list? \))? As ret:$type_name ($vb_implements)? line_end
         $property_accessor*
     End Property line_end? ;
 
 # An auto property: Public Property Age As Integer , Public Property Tag As String = "t" , ReadOnly Property Id As Integer = 7 (no accessors, no End Property).
 $vb_auto_property:
-    $vb_attributes $vb_decorate Property name As ret:$type_name (= init:$expression)? line_end ;
+    $vb_attributes $vb_decorate Property name As ret:$type_name (= init:$expression)? ($vb_implements)? line_end ;
 
 $+property_declaration: $vb_property | $vb_auto_property ;
 
-$+member: $method_declaration | $property_declaration | $field_declaration | $type_declaration ;
+$+member: $method_declaration | $property_declaration | $event_declaration | $field_declaration | $type_declaration | $typedef_declaration ;
 
 # The arguments of a call: f(a, b).
-$vb_argument: $expression ;
+# A named argument: F(b := 2, a := 1) (the name: of cs).
+$vb_argument: (name \:=)? $expression ;
 
 $+call_argument: $vb_argument ;
 
@@ -181,6 +200,7 @@ $vb_arguments: $call_argument (, $call_argument)* ;
 $+argument_list: $vb_arguments ;
 
 # Constants.
+# #1/2/2020# is a cvalue that the lexicon makes (the text begins with #): Conversions.ParseDate("1/2/2020").
 $vb_cvalue: cvalue | True | False | Nothing ;
 
 $+constant: $vb_cvalue ;
@@ -192,7 +212,7 @@ $vb_new_type: $named_type_name ;
 $vb_new_assign: (\. name =)? $expression | { $expression (, $expression)+ } ;
 $vb_new_init: (From | With) { ($vb_new_assign (, $vb_new_assign)*)? } ;
 # (In an expression the parentheses or the initializer are written: `New A.B()` is not `(New A).B()`.)
-$vb_new: New $vb_new_type (\( $vb_arguments? \) $vb_new_init? | $vb_new_init) ;
+$vb_new: New ($vb_new_type (\( $vb_arguments? \) $vb_new_init? | $vb_new_init) | $vb_new_init) ;
 
 $+new_expression: $vb_new ;
 
@@ -246,7 +266,7 @@ $vb_new_sized_array: New $type_name \( $vb_array_lengths \) { } ;
 $+new_array_expression: $vb_new_sized_array ;
 
 # The elements of a simple expression: a name, a constant, a call. The links of the chain are the points.
-$vb_function_name_expression: name $generic_arguments? | Me | MyBase ;
+$vb_function_name_expression: name $generic_arguments? | Me | MyBase | MyClass ;
 
 $vb_function: $vb_function_name_expression \( $vb_arguments? \) ;
 
@@ -255,8 +275,14 @@ $+call_expression: $vb_function ;
 # .Name inside With (see $vb_with_st): the member of the object of the With. (Before the rules of the expressions: they are a left cycle.)
 $vb_with_dot: . name ;
 
+# NameOf(x), NameOf(a.b): the text of the last name.
+$vb_nameof: NameOf \( $expression \) ;
+
+# a(0)(1): the call that is called again is the index of the result: (a(0))[1] (jagged arrays, a list of lists).
+$vb_chain_call: $call_expression (\( $vb_arguments \))+ ;
+
 $+primary:
-    name | $vb_cvalue | Me | MyBase | $call_expression | $new_expression | $new_array_expression | $vb_generic_name | \( $expression (, $expression)* \)
+    name | $vb_nameof | $vb_cvalue | Me | MyBase | MyClass | $vb_chain_call | $call_expression | $new_expression | $new_array_expression | $vb_generic_name | \( $expression (, $expression)* \)
   | $cast_expression | $typeof_expression | $vb_try_cast | $vb_typeof_is | $vb_if_expression | $vb_address_of | $lambda_expression ;
 
 $+accessor: . | \?. ;
@@ -269,8 +295,8 @@ $+simple_expression: $vb_single_expression ;
 # The operators: the words and the signs mean the operators of cs (vb_tree.cpp, vb_cs_token_of). - and + are the unary ones when they begin an expression (the
 # builder of vb_expression tells).
 $+binary_operator:
-      \+ | - | \* | / | \\ | Mod | & | = | <> | < | <= | > | >= | And | Or | Xor | AndAlso | OrElse | Is | IsNot
-    | \+= | -= | \*= | /= | \\= | &= ;
+      \+ | - | \* | / | \\ | Mod | & | = | <> | < | <= | > | >= | And | Or | << | >> | Xor | AndAlso | OrElse | Is | IsNot
+    | \+= | -= | \*= | /= | \\= | &= | <<= | >>= ;
 
 $+prefix_operator: - | \+ | Not ;
 
@@ -286,7 +312,10 @@ $+type_pattern: $vb_type_pattern ;
 # The power: a ^ b is System.Math.Pow(a, b) (it binds the operands closer than the sign: -2 ^ 2 is -(2 ^ 2); it goes from left to right).
 $vb_pow: $vb_single_expression (\^ $vb_single_expression)* ;
 
-$+operand: $vb_pow ;
+# a Like "a*" is Strings.Like(a, "a*") (the pattern: ? one character, * any, # a digit, [abc] [a-z] [!a-z] a character of a list). It binds the operands as a power does.
+$vb_like: $vb_pow (Like $vb_pow)? ;
+
+$+operand: $vb_like ;
 
 $vb_expression:
     $operand ($binary_operator $vb_expression | $vb_is_pattern)*
@@ -309,6 +338,11 @@ $vb_return_st: Return $expression? line_end ;
 
 $+return_statement: $vb_return_st ;
 
+# Yield 1 (the iterator: the method that has it, Iterator Function, returns the items one after the other).
+$vb_yield_st: Yield $expression line_end ;
+
+$+yield_statement: $vb_yield_st ;
+
 $vb_throw_st: Throw $expression? line_end ;
 
 $+throw_statement: $vb_throw_st ;
@@ -318,7 +352,9 @@ $+throw_statement: $vb_throw_st ;
 $vb_dim_new: New $vb_new_type (\( $vb_arguments? \))? $vb_new_init? ;
 
 # Dim a(9) As Integer : the upper bound of the array (the length is the bound + 1), Dim m(2, 3) As Integer : more dimensions. It is Dim a = New Integer(9) {}.
-$vb_dim: (Dim | Const) ($__item: name (\( $vb_array_lengths \))? (As ($type_name | $vb_dim_new))? (= $expression)?) line_end ;
+$vb_dim_brace: $array_initialization ;
+
+$vb_dim: (Dim | Const) ($__item: name (\( $vb_array_lengths? \))? (\( \))* (As ($type_name | $vb_dim_new))? (= ($vb_dim_brace | $expression))?) line_end ;
 
 $+variable_statement: $vb_dim ;
 
@@ -377,7 +413,7 @@ $vb_do_st:
 $+do_while_statement: $vb_do_st ;
 
 # Select Case: the values of a case are a list (1, 2, 3); Case Else is the default. Nothing falls through from a case to the next one.
-$vb_switch_st: Select Case $expression line_end $switch_case* End Select line_end ;
+$vb_switch_st: Select Case $vb_select_value line_end $switch_case* End Select line_end ;
 
 $+switch_statement: $vb_switch_st ;
 
@@ -387,7 +423,11 @@ $vb_case: (Case $case_label (, $case_label)* | Case Else) line_end $vb_statement
 
 $+switch_case: $vb_case ;
 
-$+case_label: $expression ;
+# Select Case True: the labels are conditions (Case x > 3), the others are values.
+$vb_select_value: $expression ;
+$vb_case_expression: $expression ;
+
+$+case_label: $vb_case_expression ;
 
 # The labels that vb has: Case 1 To 5 (from 1 to 5), Case Is > 5 (a comparison with the value of the Select).
 $vb_case_range: $expression To $expression ;
@@ -404,7 +444,9 @@ $vb_catch: Catch (name (As $type_name)?)? (When $expression)? line_end $vb_block
 
 $+catch_clause: $vb_catch ;
 
-$vb_using_st: Using name As $type_name = $expression line_end $vb_block End Using line_end ;
+# Using a As New T(), b As T = x: the resources are the ones of the nested usings (the first one is the outer).
+$vb_using_st:
+    Using name As ($vb_dim_new | $type_name = $expression) (, name As ($vb_dim_new | $type_name = $expression))* line_end $vb_block End Using line_end ;
 
 $+using_statement: $vb_using_st ;
 
@@ -415,7 +457,62 @@ $+lock_statement: $vb_lock_st ;
 # With: With x ... End With ; the members that begin with a dot (.Name, .Items.Add(1)) are the ones of x (the variable __with that it declares: an inner With has its own).
 $vb_with_st: With $expression line_end $vb_block End With line_end ;
 
+# Events: Public Event Changed(x As Integer) (the delegate is Action of the types of the parameters), Public Event E As EventHandler, and
+# Public Custom Event E As EventHandler with AddHandler(v As T) ... End AddHandler, RemoveHandler, RaiseEvent(params) accessors.
+$vb_event_accessor:
+    $vb_attributes $vb_decorate
+    ( (AddHandler | RemoveHandler) \( ByVal? name (As $type_name)? \) line_end $vb_method_body End (AddHandler | RemoveHandler)
+    | RaiseEvent \( $parameter_list? \) line_end $vb_method_body End RaiseEvent ) line_end ;
+
+$+property_accessor: $vb_event_accessor ;
+
+$vb_event:
+    $vb_attributes $vb_decorate
+    ( Custom Event name As ret:$type_name line_end $property_accessor* End Event
+    | Event name (\( $parameter_list? \))? (As ret:$type_name)? ) line_end ;
+
+$+event_declaration: $vb_event ;
+
+# RaiseEvent Changed(5) is Changed?.Invoke(5). AddHandler c.Changed, AddressOf OnC is c.Changed += OnC; RemoveHandler is -=.
+$vb_raise_st: RaiseEvent name (\( $vb_arguments? \))? line_end ;
+
+$vb_handler_st: (AddHandler | RemoveHandler) $expression , $expression line_end ;
+
+# Erase a: a = Nothing. ReDim a(4), ReDim Preserve a(6): a new array of the length (the bound + 1), the items are kept by Preserve. End: the program ends.
+$vb_erase_st: Erase name line_end ;
+
+$vb_redim_st: ReDim Preserve? name \( $vb_array_bound \) line_end ;
+
+$vb_end_st: End line_end ;
+
+# GoTo label, and the label: Top: (the colon at the end of a line that has a name only).
+# On Error Resume Next: the statements that follow (of the body of the procedure) go on when they fail; On Error GoTo Label: the statements up to the label are
+# in a try and the failure goes to the label; On Error GoTo 0 ends it.
+$vb_on_error_st: On Error (Resume Next | GoTo (name | cvalue)) line_end ;
+
+$vb_goto_st: GoTo name line_end ;
+
+$+goto_statement: $vb_goto_st ;
+
+$vb_label_st: name \: line_end $statement ;
+
+$+label_statement: $vb_label_st ;
+
 $+statement:
     $expression_statement | $return_statement | $throw_statement | $variable_statement | $if_statement | $while_statement
   | $continue_statement | $break_statement | $for_each_statement | $for_statement | $do_while_statement | $switch_statement | $try_statement
-  | $using_statement | $lock_statement | $vb_with_st ;
+  | $using_statement | $lock_statement | $yield_statement | $vb_with_st | $vb_raise_st | $vb_handler_st | $vb_erase_st | $vb_static_st | $vb_on_error_st | $vb_redim_st | $vb_end_st | $goto_statement | $label_statement ;
+
+# Delegate Function Op(a As Integer, b As Integer) As Integer , Delegate Sub Done() : a name for System.Delegate<Integer, Integer, Integer> , System.Action.
+$vb_delegate: $vb_attributes $vb_decorate Delegate (Sub | Function) name \( $parameter_list? \) (As ret:$type_name)? line_end ;
+
+$+typedef_declaration: $vb_delegate ;
+
+# Declare Function GetTickCount Lib "kernel32" Alias "GetTickCount" () As Integer : a function of a library of C (DllImport of cs). Ansi, Unicode, Auto are read and left out.
+$vb_declare: $vb_attributes $vb_decorate Declare (Ansi | Unicode | Auto)? (ret:$type_name name | Function name) Lib $expression (Alias $expression)? \( $parameter_list? \) (As ret:$type_name)? line_end ;
+
+$+method_declaration: $vb_declare ;
+
+# Static n As Integer = 0 in a method: the variable lives as long as the object (the type, in a module or a Shared method): it is a field of the type.
+$vb_static_st:
+    Static ($__item: name (\( $vb_array_lengths? \))? (\( \))* As ($type_name (= ($vb_dim_brace | $expression))? | $vb_dim_new)) line_end ;

@@ -37,6 +37,10 @@
         </file>
 
         <file>
+            <path>Compiler/Languages/VisualBasic/*.cs</path>
+        </file>
+
+        <file>
             <path>Runtime/Dynamic/*.cs</path>
         </file>
 

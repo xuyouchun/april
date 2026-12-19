@@ -41,7 +41,7 @@ namespace X_ROOT_NS::modules::lang_vb {
             { _T("vb_array_type"), vb_branch_t::vb_array_type }, { _T("vb_new_type"), vb_branch_t::vb_new_type }, { _T("vb_new_array"), vb_branch_t::vb_new_array },
             { _T("vb_new_sized_array"), vb_branch_t::vb_new_sized_array }, { _T("vb_inline_st"), vb_branch_t::vb_inline_st }, { _T("vb_pow"), vb_branch_t::vb_pow }, { _T("vb_implements"), vb_branch_t::vb_implements }, { _T("vb_implements_item"), vb_branch_t::vb_implements_item }, { _T("vb_lambda_block"), vb_branch_t::vb_lambda_block }, { _T("vb_dim_new"), vb_branch_t::vb_dim_new }, { _T("vb_case_range"), vb_branch_t::vb_case_range }, { _T("vb_case_relation"), vb_branch_t::vb_case_relation }, { _T("vb_array_bound"), vb_branch_t::vb_array_bound }, { _T("vb_array_lengths"), vb_branch_t::vb_array_lengths }, { _T("vb_array_lengths_empty"), vb_branch_t::vb_array_lengths_empty },
             { _T("vb_try_cast"), vb_branch_t::vb_try_cast },    { _T("vb_typeof_is"), vb_branch_t::vb_typeof_is }, { _T("vb_is_pattern"), vb_branch_t::vb_is_pattern }, { _T("vb_type_pattern"), vb_branch_t::vb_type_pattern },
-            { _T("vb_if_expression"), vb_branch_t::vb_if_expression }, { _T("vb_address_of"), vb_branch_t::vb_address_of },
+            { _T("vb_param"), vb_branch_t::vb_param }, { _T("vb_select_value"), vb_branch_t::vb_select_value }, { _T("vb_event"), vb_branch_t::vb_event }, { _T("vb_declare"), vb_branch_t::vb_declare }, { _T("vb_delegate"), vb_branch_t::vb_delegate }, { _T("vb_using_st"), vb_branch_t::vb_using_st }, { _T("vb_erase_st"), vb_branch_t::vb_erase_st }, { _T("vb_on_error_st"), vb_branch_t::vb_on_error_st }, { _T("vb_chain_call"), vb_branch_t::vb_chain_call }, { _T("vb_like"), vb_branch_t::vb_like }, { _T("vb_cvalue"), vb_branch_t::vb_cvalue }, { _T("vb_argument"), vb_branch_t::vb_argument }, { _T("vb_static_st"), vb_branch_t::vb_static_st }, { _T("vb_static_st.__item"), vb_branch_t::vb_static_item }, { _T("vb_redim_st"), vb_branch_t::vb_redim_st }, { _T("vb_end_st"), vb_branch_t::vb_end_st }, { _T("vb_nameof"), vb_branch_t::vb_nameof }, { _T("vb_operator"), vb_branch_t::vb_operator }, { _T("vb_conversion"), vb_branch_t::vb_conversion }, { _T("vb_event_accessor"), vb_branch_t::vb_event_accessor }, { _T("vb_raise_st"), vb_branch_t::vb_raise_st }, { _T("vb_handler_st"), vb_branch_t::vb_handler_st }, { _T("vb_dim_brace"), vb_branch_t::vb_dim_brace }, { _T("vb_fake_method"), vb_branch_t::vb_fake_method }, { _T("vb_case_expression"), vb_branch_t::vb_case_expression }, { _T("vb_switch_st"), vb_branch_t::vb_switch_st }, { _T("vb_if_expression"), vb_branch_t::vb_if_expression }, { _T("vb_address_of"), vb_branch_t::vb_address_of },
         };
 
         auto it = branches.find(name);
@@ -65,6 +65,8 @@ namespace X_ROOT_NS::modules::lang_vb {
         X_C(vb_with_dot, _T("vb_with_dot"), _T("member of with"))
         X_C(vb_generic_name, _T("vb_generic_name"), _T("generic_name"))
         X_C(vb_fields_item, _T("vb_fields.__item"), _T("fields_item"))
+        X_C(vb_argument, _T("vb_argument"), _T("argument"))
+        X_C(vb_static_item, _T("vb_static_st.__item"), _T("static_item"))
         X_C(vb_assign,  _T("vb_assign"),    _T("assign"))
         X_C(vb_block,   _T("vb_block"),     _T("block"))
         X_C(vb_elseif,  _T("vb_elseif"),    _T("elseif"))
@@ -110,7 +112,7 @@ namespace X_ROOT_NS::modules::lang_vb {
             { _T("Friend"), (int)t::k_internal },   { _T("Shared"), (int)t::k_static },     { _T("Overrides"), (int)t::k_override },
             { _T("Overridable"), (int)t::k_virtual }, { _T("MustInherit"), (int)t::k_abstract }, { _T("NotInheritable"), (int)t::k_sealed },
             { _T("ReadOnly"), (int)t::k_readonly }, { _T("Const"), (int)t::k_const },       { _T("New"), (int)t::k_new },
-            { _T("Me"), (int)t::k_this },           { _T("MyBase"), (int)t::k_base },       { _T("True"), (int)t::k_true },
+            { _T("Me"), (int)t::k_this },           { _T("MyClass"), (int)t::k_this },           { _T("MyBase"), (int)t::k_base },       { _T("True"), (int)t::k_true },
             { _T("False"), (int)t::k_false },       { _T("Nothing"), (int)t::k_null },      { _T("Return"), (int)t::k_return },
             { _T("Throw"), (int)t::k_throw },
             { _T("Sub"), (int)t::k_void },          { _T("Integer"), (int)t::k_int },       { _T("Long"), (int)t::k_long },
@@ -120,7 +122,7 @@ namespace X_ROOT_NS::modules::lang_vb {
             { _T("Boolean"), (int)t::k_bool },      { _T("Char"), (int)t::k_char },         { _T("String"), (int)t::k_string },
             { _T("Object"), (int)t::k_object },
             { _T("ByRef"), (int)t::k_ref },         { _T("ParamArray"), (int)t::k_params }, { _T("MustOverride"), (int)t::k_abstract },
-            { _T("Shadows"), (int)t::k_new },       { _T("Partial"), (int)t::k_partial },   { _T("Get"), (int)t::k_get },
+            { _T("Shadows"), (int)t::k_new },       { _T("Partial"), (int)t::k_partial },   { _T("Get"), (int)t::k_get },        { _T("Out"), (int)t::k_out },        { _T("In"), (int)t::k_in },        { _T("GoTo"), (int)t::k_goto },        { _T("Event"), (int)t::k_event },       { _T("AddHandler"), (int)t::k_add },    { _T("RemoveHandler"), (int)t::k_remove }, { _T("RaiseEvent"), (int)t::k_raise },
             { _T("Set"), (int)t::k_set },
             // The statements.
             { _T("If"), (int)t::k_if },             { _T("Else"), (int)t::k_default },      { _T("While"), (int)t::k_while },
@@ -133,9 +135,9 @@ namespace X_ROOT_NS::modules::lang_vb {
             { _T("Not"), (int)t::logic_not },       { _T("Is"), (int)t::equal },            { _T("IsNot"), (int)t::not_equal },
             { _T("+"), (int)t::add },               { _T("-"), (int)t::sub },               { _T("*"), (int)t::mul },
             { _T("/"), (int)t::div },               { _T("\\"), (int)t::div },              { _T("&"), (int)t::ampersand },
-            { _T("="), (int)t::equal },             { _T("<>"), (int)t::not_equal },        { _T("+="), (int)t::add_assign },
+            { _T("="), (int)t::equal },             { _T("<>"), (int)t::not_equal },        { _T("<<"), (int)t::left_shift },       { _T(">>"), (int)t::right_shift },      { _T("<<="), (int)t::left_shift_assign }, { _T(">>="), (int)t::right_shift_assign },        { _T("+="), (int)t::add_assign },
             { _T("-="), (int)t::sub_assign },       { _T("*="), (int)t::mul_assign },       { _T("/="), (int)t::div_assign },
-            { _T("\\="), (int)t::div_assign },      { _T("&="), (int)t::add_assign },       { _T(":"), (int)t::base_mark },    { _T("?."), (int)t::null_conditional },
+            { _T("\\="), (int)t::div_assign },      { _T("&="), (int)t::add_assign },       { _T(":"), (int)t::base_mark },    { _T(":="), (int)t::base_mark },    { _T("?."), (int)t::null_conditional },
         };
 
         // The words are written as they are in the lexicon (Module): the case of the code is not the one of the word.
@@ -157,11 +159,23 @@ namespace X_ROOT_NS::modules::lang_vb {
             + _T("rem_line      skip = [Rr] [Ee] [Mm] ([ \\t] [^\\r\\n]*)? \"\\r\"? \"\\n\" when line_start ;\n")
             + _T("comment       skip = \"'\" [^\\r\\n]* ;\n")
             + _T("rem           skip = [Rr] [Ee] [Mm] [ \\t] [^\\r\\n]* ;\n")
+            // Option Explicit On, Option Strict Off, Option Infer On, Option Compare Text: read and left out (the compiler checks the names and the types in any case).
+            + _T("option_line    skip = [Oo][Pp][Tt][Ii][Oo][Nn] [ \\t]+ [A-Za-z]+ ([ \\t]+ [A-Za-z]+)? [ \\t]* (\"'\" [^\\r\\n]*)? \"\\r\"? \"\\n\" when line_start ;\n")
+            // Global.System.Math: the name that begins at the root; the names are the ones of the files (Global is left out).
+            + _T("global_dot     skip = [Gg][Ll][Oo][Bb][Aa][Ll] [ \\t]* \".\" ;\n")
+            // Overloads says nothing to the compiler: the methods of a name are overloads in any case (the word is left out).
+            + _T("overloads      skip = [Oo][Vv][Ee][Rr][Ll][Oo][Aa][Dd][Ss] [ \\t]+ ;\n")
             + _T("line_end           = \"\\r\"? \"\\n\" ;\n")
-            + _T("real               = [0-9]+ \".\" [0-9]+ ([Ee] [+\\-]? [0-9]+)? ;\n")
-            + _T("integer            = [0-9]+ ;\n")
-            + _T("hex                = \"&\" [Hh] [0-9A-Fa-f]+ ;\n")
+            // The suffixes of a number: L (Long), S (Short), I (Integer), U + one of them (unsigned), F (Single), R (Double), D (Decimal).
+            + _T("real               = [0-9]+ \".\" [0-9]+ ([Ee] [+\\-]? [0-9]+)? [FfRrDd]? | [0-9]+ [FfRrDd] ;\n")
+            + _T("integer            = [0-9]+ ([Uu]? [LlSsIi])? ;\n")
+            + _T("hex                = \"&\" [Hh] [0-9A-Fa-f]+ ([Uu]? [LlSsIi])? ;\n")
+            // #1/2/2020#: the date (it begins with a digit: #If and #Region are not it).
+            + _T("date               = \"#\" [0-9] [0-9/:\\- APMapm]* \"#\" ;\n")
+            // <a x="1"><b/></a>: an XML literal that is on one line (the text up to the last > of the line) where a value begins (not an attribute <Obsolete>).
+            + _T("xml                = \"<\" [A-Za-z_] [^\\r\\n]* \">\" when prev in (\"=\", \"(\", \",\", \"Return\", \"&\", \"Then\", \"Else\", \"+\") ;\n")
             + _T("string             = \"\\\"\" ([^\"\\r\\n] | \"\\\"\\\"\")* \"\\\"\" ;\n")
+            + _T("char               = \"\\\"\" ([^\"\\r\\n] | \"\\\"\\\"\")* \"\\\"\" [Cc] ;\n")
             + _T("name words nocase  = [A-Za-z_] [A-Za-z0-9_]* ;\n");
 
         return text;
@@ -172,7 +186,7 @@ namespace X_ROOT_NS::modules::lang_vb {
     {
         static const std::vector<string_t> literals = {
             // The words.
-            _T("AddressOf"), _T("And"), _T("AndAlso"), _T("As"), _T("Call"), _T("Case"), _T("Catch"), _T("Class"), _T("Const"), _T("Continue"),
+            _T("AddressOf"), _T("On"), _T("Error"), _T("Resume"), _T("Default"), _T("Static"), _T("Like"), _T("And"), _T("AndAlso"), _T("As"), _T("Call"), _T("Case"), _T("Catch"), _T("Class"), _T("Const"), _T("Continue"),
             _T("CType"), _T("Dim"), _T("DirectCast"), _T("Do"), _T("Each"), _T("Else"), _T("ElseIf"), _T("End"), _T("Enum"), _T("Exit"),
             _T("False"), _T("Finally"), _T("For"), _T("Friend"), _T("Function"), _T("Get"), _T("GetType"), _T("If"), _T("Implements"), _T("Imports"),
             _T("In"), _T("Inherits"), _T("Interface"), _T("Is"), _T("IsNot"), _T("Loop"), _T("Me"), _T("Mod"), _T("Module"), _T("MustInherit"),
@@ -180,13 +194,13 @@ namespace X_ROOT_NS::modules::lang_vb {
             _T("Or"), _T("OrElse"), _T("Overridable"), _T("Overrides"), _T("ParamArray"), _T("Private"), _T("Property"), _T("Protected"),
             _T("Public"), _T("ReadOnly"), _T("Return"), _T("Select"), _T("Set"), _T("Shared"), _T("Step"), _T("Structure"), _T("Sub"),
             _T("SyncLock"), _T("Then"), _T("Throw"), _T("To"), _T("True"), _T("Try"), _T("TryCast"), _T("TypeOf"), _T("Until"), _T("Using"),
-            _T("When"), _T("Package"), _T("From"), _T("MustOverride"), _T("Shadows"), _T("Partial"), _T("ByVal"), _T("ByRef"), _T("While"), _T("With"), _T("Xor"),
+            _T("When"), _T("Event"), _T("Declare"), _T("Lib"), _T("Alias"), _T("Ansi"), _T("Unicode"), _T("Auto"), _T("Delegate"), _T("Out"), _T("Erase"), _T("ReDim"), _T("Preserve"), _T("GoTo"), _T("NameOf"), _T("Operator"), _T("Widening"), _T("Narrowing"), _T("AddHandler"), _T("RemoveHandler"), _T("RaiseEvent"), _T("Custom"), _T("WithEvents"), _T("Handles"), _T("Async"), _T("Iterator"), _T("Yield"), _T("Package"), _T("MyClass"), _T("From"), _T("MustOverride"), _T("Shadows"), _T("Partial"), _T("ByVal"), _T("ByRef"), _T("While"), _T("With"), _T("Xor"),
             _T("Integer"), _T("Long"), _T("Short"), _T("Byte"), _T("SByte"), _T("UInteger"), _T("ULong"), _T("UShort"), _T("Single"),
             _T("Double"), _T("Decimal"), _T("Boolean"), _T("Char"), _T("String"), _T("Object"),
 
             // The punctuation.
             _T("("), _T(")"), _T(","), _T("."), _T("="), _T("+"), _T("-"), _T("*"), _T("/"), _T("\\"), _T("^"), _T("&"), _T("<"), _T(">"),
-            _T("<="), _T(">="), _T("<>"), _T("?."), _T(":"), _T("{"), _T("}"), _T("+="), _T("-="), _T("*="), _T("/="), _T("\\="), _T("^="), _T("&="),
+            _T("<="), _T(">="), _T("<>"), _T("<<"), _T(">>"), _T("<<="), _T(">>="), _T("?."), _T("?"), _T(":="), _T(":"), _T("{"), _T("}"), _T("+="), _T("-="), _T("*="), _T("/="), _T("\\="), _T("^="), _T("&="),
         };
 
         return literals;
