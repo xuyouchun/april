@@ -13,6 +13,43 @@ using System.Runtime.InteropServices;
 
 namespace Platform;
 
+// The structs of include/os_window.h: they have the layout of C, the functions take them by out / ref / Ptr<T>.
+
+// forms_event_t.
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeEvent
+{
+    public Int32 Kind, Modifiers;
+    public Int64 Window, Id;
+    public Int32 A, B, C, D;
+    public Int64 Time;
+}
+
+// forms_platform_info_t.
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeInfo
+{
+    public Int32 Kind, VersionMajor, VersionMinor, VersionBuild;
+    public Int32 DoubleClickMs, CaretBlinkMs, ScrollLines, Dark;
+    public UInt32 Accent;
+    public Int32 ScrollBarWidth, DragDistance;
+    public Int32 Reserved0, Reserved1, Reserved2, Reserved3, Reserved4;
+}
+
+// The six numbers of forms_screen.
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeScreen
+{
+    public Int32 X, Y, Width, Height, ScalePercent, Primary;
+}
+
+// x, y, width, height.
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeRect
+{
+    public Int32 X, Y, Width, Height;
+}
+
 internal static class NativeForms
 {
     private const String Lib = "april_forms";
@@ -20,17 +57,14 @@ internal static class NativeForms
     // The version of the interface that this code was written for (APRIL_FORMS_ABI_VERSION).
     public const Int32 AbiVersion = 1;
 
-    // forms_event_t: kind, mods, window (8), id (8), a, b, c, d, time (8).
-    public const Int32 EventSize = 48;
-
     [DllImport(Lib)] private static extern Int32 forms_abi_version();
     [DllImport(Lib, CharSet = CharSet.Utf16)] public static extern Int32 forms_init(String? appName, String? backend);
     [DllImport(Lib)] public static extern void forms_shutdown();
 
     [DllImport(Lib)] public static extern Int32 forms_composition_text(Ptr buffer, Int32 capacity);
-    [DllImport(Lib)] public static extern Int32 forms_next_event(Int32 timeoutMs, Ptr buffer);
+    [DllImport(Lib)] public static extern Int32 forms_next_event(Int32 timeoutMs, out NativeEvent e);
     [DllImport(Lib)] public static extern void forms_wake();
-    [DllImport(Lib)] public static extern void forms_test_post_event(Ptr buffer);
+    [DllImport(Lib)] public static extern void forms_test_post_event(ref NativeEvent e);
 
     [DllImport(Lib)] public static extern Int64 forms_timer_start(Int32 ms, Int32 repeat);
     [DllImport(Lib)] public static extern void forms_timer_cancel(Int64 timer);
@@ -43,7 +77,7 @@ internal static class NativeForms
     [DllImport(Lib)] public static extern void forms_window_set_position(Int64 window, Int32 x, Int32 y);
     [DllImport(Lib)] public static extern void forms_window_set_size(Int64 window, Int32 width, Int32 height);
     [DllImport(Lib)] public static extern void forms_window_set_min_size(Int64 window, Int32 width, Int32 height);
-    [DllImport(Lib)] public static extern void forms_window_get_bounds(Int64 window, Ptr xywh);
+    [DllImport(Lib)] public static extern void forms_window_get_bounds(Int64 window, out NativeRect bounds);
     [DllImport(Lib)] public static extern Single forms_window_scale(Int64 window);
     [DllImport(Lib)] public static extern void forms_window_set_cursor(Int64 window, Int32 cursor);
     [DllImport(Lib)] public static extern void forms_window_focus(Int64 window);
@@ -56,8 +90,8 @@ internal static class NativeForms
 
     [DllImport(Lib)] public static extern Int32 forms_clipboard_get_text(Ptr buffer, Int32 capacity);
     [DllImport(Lib)] public static extern void forms_clipboard_set_text(Ptr text, Int32 length);
-    [DllImport(Lib)] public static extern void forms_platform_info(Ptr info);
-    [DllImport(Lib)] public static extern Int32 forms_screen(Int32 index, Ptr out6);
+    [DllImport(Lib)] public static extern void forms_platform_info(out NativeInfo info);
+    [DllImport(Lib)] public static extern Int32 forms_screen(Int32 index, out NativeScreen screen);
 
     private static Boolean __checked;
 

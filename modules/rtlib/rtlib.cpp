@@ -113,6 +113,8 @@ namespace X_ROOT_NS::modules::rtlib {
             __append_libfunc(_T("Ptr_FromInt64"), ptr_from_int64);
             __append_libfunc(_T("Ptr_ToInt64"), ptr_to_int64);
             __append_libfunc(_T("Memory_Alloc"), memory_alloc);
+            __append_libfunc(_T("Callback_Create"), callback_create);
+            __append_libfunc(_T("Callback_Free"), callback_free);
             __append_libfunc(_T("Memory_Free"), memory_free);
             __append_libfunc(_T("Time_UtcNowTicks"), time_utc_now_ticks);
             __append_libfunc(_T("Time_MonotonicTicks"), time_monotonic_ticks);

@@ -96,3 +96,38 @@ EXPORT void ffi_wait(int32_t milliseconds) { Sleep((DWORD)milliseconds); }
 #include <unistd.h>
 EXPORT void ffi_wait(int32_t milliseconds) { usleep((useconds_t)milliseconds * 1000); }
 #endif
+
+/* A struct that C fills (and reads): [StructLayout(LayoutKind.Sequential)] on the side of the program. */
+typedef struct ffi_point_t { int32_t x; int32_t y; double weight; uint8_t flag; int64_t big; } ffi_point_t;
+
+EXPORT void ffi_point_fill(ffi_point_t * p) { p->x = 3; p->y = -4; p->weight = 2.5; p->flag = 1; p->big = 1234567890123LL; }
+
+EXPORT void ffi_point_scale(ffi_point_t * p, int32_t k) { p->x *= k; p->y *= k; p->weight *= k; p->big += k; }
+
+/* Callbacks: C calls a function pointer of the program. */
+EXPORT int32_t ffi_apply_int(int32_t (*f)(int32_t, int32_t), int32_t n)
+{
+    int32_t sum = 0;
+    for (int32_t i = 1; i <= n; i++)
+        sum += f(i, i * 2);
+    return sum;
+}
+
+EXPORT double ffi_apply_double(double (*f)(double, float, int64_t), double a)
+{
+    return f(a, 1.5f, 40) + f(a * 2, 0.5f, 2);
+}
+
+EXPORT void ffi_apply_void(void (*f)(const void *), int32_t * value)
+{
+    f(value);
+}
+
+EXPORT int32_t ffi_apply_bool(uint8_t (*f)(int32_t), int32_t n)
+{
+    int32_t count = 0;
+    for (int32_t i = 0; i < n; i++)
+        if (f(i))
+            count++;
+    return count;
+}

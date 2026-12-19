@@ -15,7 +15,7 @@ namespace Runtime.InteropServices;
 
 ////////// ////////// ////////// ////////// //////////
 
-public static class Marshal
+public static partial class Marshal
 {
     // The size of a character of the strings that are in the memory as UTF-16.
     public static Int32 SystemDefaultCharSize => 2;

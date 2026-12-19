@@ -500,7 +500,57 @@ namespace X_ROOT_NS::modules::exec {
         class __thread_host_t : public rtlib::thread_host_t
         {
         public:
-            __thread_host_t(executor_env_t & env, rt_heap_t * heap) : __env(env), __heap(heap) { }
+            __thread_host_t(executor_env_t & env, rt_heap_t * heap) : __env(env), __heap(heap)
+            {
+                __callback_owner = this;
+                rtlib::set_callback_dispatcher(&__dispatch_callback);
+            }
+
+            ~__thread_host_t()
+            {
+                if (__callback_owner == this)
+                {
+                    rtlib::set_callback_dispatcher(nullptr);
+                    __callback_owner = nullptr;
+                }
+            }
+
+            // A function of C calls a callback of the program: System.Runtime.InteropServices.Callbacks.__Dispatch(id, slots)
+            // runs in a nested execution on the stack of the thread.
+            void callback(int32_t id, void * slots)
+            {
+                rt_assembly_t * core_assembly = __env.get_core_assembly();
+                rt_general_type_t * type = __env.get_core_type(_T("Runtime.InteropServices"), _T("Callbacks"), 0);
+
+                ref_t dispatch_ref = ref_t::null;
+                rt_method_base_t * dispatch_method = nullptr;
+
+                type->each_method(__env, [&](ref_t ref, rt_method_base_t * method) {
+                    if (string_t(method->get_name()) == _T("__Dispatch"))
+                    {
+                        dispatch_ref = ref;
+                        dispatch_method = method;
+                        return false;
+                    }
+
+                    return true;
+                });
+
+                if (dispatch_method == nullptr)
+                    throw _ED(exec_error_code_t::method_no_body, _T("System.Runtime.InteropServices.Callbacks.__Dispatch"));
+
+                command_creating_context_t creating_ctx(__env, core_assembly, type, dispatch_method);
+
+                command_t * commands[] = {
+                    new_push_int32_command(id),
+                    new_push_ref_command(slots),
+                    new_static_call_command(creating_ctx, dispatch_ref),
+                    new_end_command(),
+                };
+
+                command_execute_context_t exec_ctx(__heap, __env);
+                execute_commands(exec_ctx, commands);
+            }
 
             virtual bool run(rtlib::thread_t * thread) override
             {
@@ -541,7 +591,17 @@ namespace X_ROOT_NS::modules::exec {
         private:
             executor_env_t &    __env;
             rt_heap_t *         __heap;
+
+            static __thread_host_t * __callback_owner;
+
+            static void __dispatch_callback(int32_t id, void * slots)
+            {
+                if (__callback_owner != nullptr)
+                    __callback_owner->callback(id, slots);
+            }
         };
+
+        __thread_host_t * __thread_host_t::__callback_owner = nullptr;
     }
 
     // Executes commands.

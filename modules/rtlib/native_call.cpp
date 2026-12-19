@@ -18,6 +18,12 @@
 // stack units, as they are for the functions of the library of the runtime; the marshaling of the types is made here, for the interpreter, the JIT
 // and the native programs (they give the units).
 
+namespace X_ROOT_NS::modules::rt {
+
+    // The alignment that the fields of a struct that has [StructLayout] give it, 0 when it has none (rt/struct_layout.cpp).
+    msize_t rt_struct_layout_align(analyzer_env_t & env, rt_general_type_t * type);
+}
+
 namespace X_ROOT_NS::modules::rtlib {
 
     enum class kind_t
@@ -554,6 +560,19 @@ namespace X_ROOT_NS::modules::rtlib {
         return letter == 0 || found == nullptr? kind_t::unsupported : (kind_t)(found - letters);
     }
 
+    // Whether the type is a struct that has [StructLayout] (Sequential or Explicit): it can be given to C by its address.
+    static bool __is_layout_struct(analyzer_env_t & env, rt_type_t * type)
+    {
+        if (type == nullptr || type->get_kind() != rt_type_kind_t::general)
+            return false;
+
+        rt_general_type_t * general = static_cast<rt_general_type_t *>(type);
+        if (general->get_ttype(env) != ttype_t::struct_ || general->get_vtype(env) != vtype_t::mobject_)
+            return false;
+
+        return rt::rt_struct_layout_align(env, general) != 0;
+    }
+
     // Describes a method that has [DllImport] (the generators of the native programs write it in the program); false when it has not.
     bool describe_native_call(analyzer_env_t & env, rt_method_t * method, native_call_description_t * out)
     {
@@ -573,10 +592,14 @@ namespace X_ROOT_NS::modules::rtlib {
             rt_type_t * type = analyzer.get_type(param.type);
             kind_t kind = __kind_of(env, type);
 
-            // A ref or out param is the address of a variable: it is passed as a pointer (a number, a Boolean, a Char, a Ptr).
+            // A ref or out param is the address of a variable: it is passed as a pointer (a number, a Boolean, a Char, a Ptr, or a struct that
+            // has [StructLayout]: its memory is the one of a struct of C).
             if (param.param_type == param_type_t::ref || param.param_type == param_type_t::out)
             {
                 bool value = kind != kind_t::unsupported && kind != kind_t::void_ && kind != kind_t::string && kind != kind_t::string_array;
+                if (!value && __is_layout_struct(env, type))
+                    value = true;
+
                 kind = value? kind_t::pointer : kind_t::unsupported;
             }
             else if (kind == kind_t::void_ || param.param_type != param_type_t::__default__)
@@ -832,6 +855,151 @@ namespace X_ROOT_NS::modules::rtlib {
         }
 
         return 0;
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // Callbacks.
+
+    namespace
+    {
+        callback_dispatcher_t __dispatcher = nullptr;
+
+        struct __callback_t
+        {
+            ffi_cif                 cif;
+            ffi_closure *           closure = nullptr;
+            void *                  code = nullptr;
+            int32_t                 id = 0;
+            kind_t                  ret = kind_t::void_;
+            std::vector<kind_t>     kinds;
+            std::vector<ffi_type *> types;
+        };
+
+        std::mutex                  __callback_mutex;
+        std::map<void *, __callback_t *> __callbacks;
+
+        void __callback_entry(ffi_cif *, void * result, void ** args, void * user)
+        {
+            __callback_t * callback = (__callback_t *)user;
+
+            std::vector<uint64_t> slots(callback->kinds.size() + 1, 0);
+            for (size_t k = 0; k < callback->kinds.size(); k++)
+                std::memcpy(&slots[k + 1], args[k], __ffi_type_of(callback->kinds[k])->size);
+
+            if (__dispatcher != nullptr)
+            {
+                thread_manager_t & threads = thread_manager_t::instance();
+                bool entered = threads.callback_enter();
+
+                __dispatcher(callback->id, slots.data());
+
+                threads.callback_leave(entered);
+            }
+
+            uint64_t value = slots[0];
+            switch (callback->ret)
+            {
+                case kind_t::void_:
+                    break;
+
+                case kind_t::int8:      *(ffi_sarg *)result = (int8_t)value;    break;
+                case kind_t::int16:     *(ffi_sarg *)result = (int16_t)value;   break;
+                case kind_t::int32:     *(ffi_sarg *)result = (int32_t)value;   break;
+                case kind_t::uint8:
+                case kind_t::boolean:   *(ffi_arg *)result = (uint8_t)value;    break;
+                case kind_t::uint16:
+                case kind_t::character: *(ffi_arg *)result = (uint16_t)value;   break;
+                case kind_t::uint32:    *(ffi_arg *)result = (uint32_t)value;   break;
+                case kind_t::float_:    std::memcpy(result, &value, 4);         break;
+                default:                std::memcpy(result, &value, 8);         break;
+            }
+        }
+    }
+
+    void set_callback_dispatcher(callback_dispatcher_t dispatcher)
+    {
+        __dispatcher = dispatcher;
+    }
+
+    void * callback_create(int32_t id, const std::string & signature)
+    {
+        size_t arrow = signature.find('>');
+        if (arrow == std::string::npos || arrow + 2 != signature.size())
+            return nullptr;
+
+        std::unique_ptr<__callback_t> callback(new __callback_t());
+        callback->id = id;
+        callback->ret = __kind_of_letter(signature[arrow + 1]);
+        if (callback->ret == kind_t::unsupported || callback->ret == kind_t::string || callback->ret == kind_t::string_array)
+            return nullptr;
+
+        for (size_t k = 0; k < arrow; k++)
+        {
+            kind_t kind = __kind_of_letter(signature[k]);
+            if (kind == kind_t::unsupported || kind == kind_t::void_ || kind == kind_t::string || kind == kind_t::string_array)
+                return nullptr;
+
+            callback->kinds.push_back(kind);
+            callback->types.push_back(__ffi_type_of(kind));
+        }
+
+        callback->closure = (ffi_closure *)ffi_closure_alloc(sizeof(ffi_closure), &callback->code);
+        if (callback->closure == nullptr)
+            return nullptr;
+
+        if (ffi_prep_cif(&callback->cif, FFI_DEFAULT_ABI, (unsigned)callback->types.size(), __ffi_type_of(callback->ret),
+                         callback->types.data()) != FFI_OK
+            || ffi_prep_closure_loc(callback->closure, &callback->cif, __callback_entry, callback.get(), callback->code) != FFI_OK)
+        {
+            ffi_closure_free(callback->closure);
+            return nullptr;
+        }
+
+        void * code = callback->code;
+        std::lock_guard<std::mutex> lock(__callback_mutex);
+        __callbacks[code] = callback.release();
+
+        return code;
+    }
+
+    void callback_free(void * code)
+    {
+        __callback_t * callback = nullptr;
+
+        {
+            std::lock_guard<std::mutex> lock(__callback_mutex);
+            auto it = __callbacks.find(code);
+            if (it == __callbacks.end())
+                return;
+
+            callback = it->second;
+            __callbacks.erase(it);
+        }
+
+        ffi_closure_free(callback->closure);
+        delete callback;
+    }
+
+    // Callback_Create(id, signature): the function pointer of a callback.
+    void callback_create(rtlib_context_t & ctx)
+    {
+        struct args_t { rint32_t id; rstring_t signature; };
+        args_t * args = ctx.args<args_t>();
+
+        const rt_char_t * text = *args->signature;
+        std::string signature;
+        for (size_t k = 0; text != nullptr && k < rt_string_length(text); k++)
+            signature += (char)text[k];
+
+        ctx.return_<void *>(callback_create(*args->id, signature));
+    }
+
+    // Callback_Free(ptr): the function pointer is not valid any more.
+    void callback_free(rtlib_context_t & ctx)
+    {
+        struct args_t { rptr_t ptr; };
+
+        callback_free(*ctx.args<args_t>()->ptr);
     }
 
     // The message of an error of the target.

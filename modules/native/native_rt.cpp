@@ -34,6 +34,13 @@ namespace X_ROOT_NS::modules::native {
 
         // The function that a thread runs: System.Threading.Thread.__Entry of the program.
         void (* __thread_entry)(void *) = nullptr;
+        void (* __callback_dispatch)(int32_t, void *) = nullptr;
+
+        void __run_callback(int32_t id, void * slots)
+        {
+            if (__callback_dispatch != nullptr)
+                __callback_dispatch(id, slots);
+        }
 
         april_native_gc::thread_record_t * __record_of(thread_t * thread)
         {
@@ -257,6 +264,12 @@ extern "C" {
 
         native::__thread_entry = (void (*)(void *))entry;
         return rtlib::thread_manager_t::instance().start(thread, background != 0)->id();
+    }
+
+    void april_native_set_callback(void * dispatch)
+    {
+        X_ROOT_NS::modules::native::__callback_dispatch = (void (*)(int32_t, void *))dispatch;
+        X_ROOT_NS::modules::rtlib::set_callback_dispatcher(&X_ROOT_NS::modules::native::__run_callback);
     }
 
     volatile uint8_t * april_native_yield_flag()

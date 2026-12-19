@@ -53,7 +53,7 @@ internal static class NativeDrawing
 
     [DllImport(Lib)] public static extern void drawing_font_close(Int64 font);
 
-    [DllImport(Lib)] public static extern void drawing_font_metrics(Int64 font, Ptr metrics);
+    [DllImport(Lib)] public static extern void drawing_font_metrics(Int64 font, out NativeFontMetrics metrics);
 
     [DllImport(Lib)] public static extern Int32 drawing_glyph_advance(Int64 font, UInt32 codePoint);
 

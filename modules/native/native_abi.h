@@ -26,6 +26,7 @@
 #define APRIL_NATIVE_SYM_ENUM_NUMBER    "april_native_enum_number"
 #define APRIL_NATIVE_SYM_THREAD_STATIC  "april_native_thread_static"
 #define APRIL_NATIVE_SYM_THREAD_START   "april_native_thread_start"
+#define APRIL_NATIVE_SYM_SET_CALLBACK   "april_native_set_callback"
 #define APRIL_NATIVE_SYM_YIELD_FLAG     "april_native_yield_flag"
 #define APRIL_NATIVE_SYM_SAFEPOINT      "april_native_safepoint"
 #define APRIL_NATIVE_SYM_EXCEPTION_SLOT "april_native_exception_slot"
@@ -178,6 +179,9 @@ extern "C" {
 
     // Starts a thread that runs `entry(thread)` (a function of the program, System.Threading.Thread.__Entry), returns its id.
     int64_t april_native_thread_start(void * entry, void * thread, int8_t background);
+
+    // Tells the runtime the function of the program that runs the callbacks of C (System.Runtime.InteropServices.Callbacks.__Dispatch(Int32, Ptr)).
+    void april_native_set_callback(void * dispatch);
 
     // The flag that tells that another thread asks the one that runs to give its turn: the jumps that go back read it, and
     // call april_native_safepoint when it is not 0.

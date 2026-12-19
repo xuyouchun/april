@@ -113,6 +113,18 @@ namespace X_ROOT_NS::modules::rtlib {
     // Calls the function. The arguments are the stack units (one each), the result is written in the first unit. Returns 0, or an error.
     int native_call(native_call_target_t * target, rt_stack_unit_t * units, bool release_lock = false);
 
+
+    // Callbacks: a C function pointer that calls a method of the program. The program registers a delegate (System.Runtime.
+    // InteropServices.Callbacks) under an id; the thunk packs the arguments of C into 8 byte slots (slots[0] is the result,
+    // slots[1..] the arguments), and asks the dispatcher of the engine to run Callbacks.__Dispatch(id, slots).
+    typedef void (*callback_dispatcher_t)(int32_t id, void * slots);
+
+    void set_callback_dispatcher(callback_dispatcher_t dispatcher);
+
+    // Makes the thunk, `signature` is like the one of a call ("ip>i"); returns the code address (null on error).
+    void * callback_create(int32_t id, const std::string & signature);
+    void callback_free(void * code);
+
     // The layout of the arrays that native_call reads (the strings of an array): the one of the native programs, or of the interpreter.
     void set_native_array_layout(bool native);
 
@@ -265,6 +277,8 @@ namespace X_ROOT_NS::modules::rtlib {
     __DefineFunc(ptr_from_int64);
     __DefineFunc(ptr_to_int64);
     __DefineFunc(memory_alloc);
+    __DefineFunc(callback_create);
+    __DefineFunc(callback_free);
     __DefineFunc(memory_free);
     __DefineFunc(time_utc_now_ticks);
     __DefineFunc(time_monotonic_ticks);

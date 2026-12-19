@@ -73,10 +73,9 @@ public class NativeWindow : IDisposable
     {
         get
         {
-            Ptr p = NativeMemory.Alloc(16);
-            NativeForms.forms_window_get_bounds(Handle, p);
-            Rectangle r = new Rectangle(Marshal.ReadInt32(p, 0), Marshal.ReadInt32(p, 4), Marshal.ReadInt32(p, 8), Marshal.ReadInt32(p, 12));
-            NativeMemory.Free(p);
+            NativeRect native;
+            NativeForms.forms_window_get_bounds(Handle, out native);
+            Rectangle r = new Rectangle(native.X, native.Y, native.Width, native.Height);
             return r;
         }
     }

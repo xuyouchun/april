@@ -37,13 +37,12 @@ public class Font : IDisposable
         if (__handle == 0)
             throw new InvalidOperationException("the font can not be opened: " + family);
 
-        Ptr buffer = NativeMemory.Alloc(20);
-        NativeDrawing.drawing_font_metrics(__handle, buffer);
-        __ascent = Marshal.ReadInt32(buffer, 0);
-        __descent = Marshal.ReadInt32(buffer, 4);
-        __lineGap = Marshal.ReadInt32(buffer, 8);
-        __space = Marshal.ReadInt32(buffer, 12);
-        NativeMemory.Free(buffer);
+        NativeFontMetrics metrics;
+        NativeDrawing.drawing_font_metrics(__handle, out metrics);
+        __ascent = metrics.Ascent;
+        __descent = metrics.Descent;
+        __lineGap = metrics.LineGap;
+        __space = metrics.SpaceAdvance;
     }
 
     ~Font() { Dispose(); }
@@ -151,23 +150,19 @@ public class Font : IDisposable
         Ptr buffer = NativeMemory.Alloc(65536 * 2);
         NativeDrawing.drawing_font_families(buffer, 65536);
         List<String> list = new List<String>();
-        System.Text.StringBuilder sb = new System.Text.StringBuilder();
 
+        // The names are 0 ended, the list ends with an empty name (two 0).
+        Int32 start = 0;
         for (Int32 i = 0; i < 65536; i++)
         {
-            Char c = (Char)Marshal.ReadInt16(buffer, i * 2);
-            if (c == (Char)0)
-            {
-                if (sb.Length == 0)
-                    break;                  // two 0: the end
+            if (Marshal.ReadInt16(buffer, i * 2) != 0)
+                continue;
 
-                list.Add(sb.ToString());
-                sb.Clear();
-            }
-            else
-            {
-                sb.Append(c);
-            }
+            if (i == start)
+                break;
+
+            list.Add(Marshal.PtrToStringUni(buffer + (Int64)(start * 2), i - start));
+            start = i + 1;
         }
 
         NativeMemory.Free(buffer);

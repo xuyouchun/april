@@ -498,6 +498,7 @@ namespace X_ROOT_NS::modules::native {
             bool                                       __uses_thread_static = false;
             bool                                       __uses_poll = false;        // The jumps that go back are safepoints.
             bool                                       __uses_thread_start = false;
+            __fn_t *                                   __callback_fn = nullptr;
 
             // Method.Invoke: the methods of the types of the program are generated, with the
             // functions that call them (one for each shape of signature).
@@ -1082,6 +1083,33 @@ namespace X_ROOT_NS::modules::native {
             // The number of a box of an enum: the table of reflection of its type holds the type of the number (the
             // table is after the names, see native_abi.h).
             // A thread runs System.Threading.Thread.__Entry of the program: its function is given to the runtime.
+            // A callback runs System.Runtime.InteropServices.Callbacks.__Dispatch of the program: its function is given to the runtime.
+            if (name == "Callback_Create" && __callback_fn == nullptr)
+            {
+                rt_general_type_t * callbacks_type = __env.get_core_type(_T("Runtime.InteropServices"), _T("Callbacks"), 0);
+
+                rt_method_base_t * dispatch_method = nullptr;
+                callbacks_type->each_method(__env, [&](ref_t, rt_method_base_t * method) {
+                    if (string_t(method->get_name()) == _T("__Dispatch"))
+                    {
+                        dispatch_method = method;
+                        return false;
+                    }
+
+                    return true;
+                });
+
+                if (dispatch_method == nullptr)
+                    throw _ED(__e_t::unsupported_method, caller.display, _T("Callbacks.__Dispatch"));
+
+                __callback_fn = __function_of(dispatch_method);
+                if (!__callback_fn->queued)
+                {
+                    __callback_fn->queued = true;
+                    __queue.push_back(__callback_fn);
+                }
+            }
+
             if (name == "Thread_Start")
             {
                 rt_general_type_t * thread_type = __env.get_core_type(_T("Threading"), _T("Thread"), 0);
@@ -6478,6 +6506,9 @@ namespace X_ROOT_NS::modules::native {
             if (__uses_thread_start)
                 __module.declare(APRIL_NATIVE_SYM_THREAD_START, "i64", { "ptr", "ptr", "i8" });
 
+            if (__callback_fn != nullptr)
+                __module.declare(APRIL_NATIVE_SYM_SET_CALLBACK, "void", { "ptr" });
+
             if (__uses_find_interface)
                 __module.declare(APRIL_NATIVE_SYM_FIND_IFACE, "ptr", { "ptr", "ptr", "i64" });
 
@@ -6598,6 +6629,8 @@ namespace X_ROOT_NS::modules::native {
             main_f.store(main_f.call("ptr", APRIL_NATIVE_SYM_YIELD_FLAG, { }),
                          llb::value_t { llb::types::ptr, "@april.yield" });
             main_f.call("void", "april.init_libfuncs", { });
+            if (__callback_fn != nullptr)
+                main_f.call("void", APRIL_NATIVE_SYM_SET_CALLBACK, { llb::value_t { llb::types::ptr, "@" + __callback_fn->name } });
 
             // The resources of the assemblies (Resource.GetBytes): they are constants of the program, that the
             // runtime finds by the name. Only a program that reads resources has them.

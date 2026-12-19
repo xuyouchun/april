@@ -57,8 +57,46 @@ class Native
 * `ref` and `out` params of a number, a `Boolean`, a `Char` or a `Ptr` are the address of the variable (`out Int32 q` is `int32_t *`).
 * An array of strings (`String[]`) is `char **` (`wchar_t **` / `uint16_t **` with `CharSet.Utf16`): the strings are copied, and the array ends with a null
   pointer. A null array is a null pointer.
-* Not yet: structs by value (the layout of the structs of april is not the one of C: the fields are in the order of their size), callbacks (delegates),
-  a result that must be freed by the caller, `ref` / `out` of a string or of a struct.
+* Not yet: structs by value (as a parameter or as a result), a result that must be freed by the caller, `ref` / `out` of a string.
+
+## Structs
+
+A struct that has `[StructLayout(LayoutKind.Sequential)]` (or `Explicit` with `[FieldOffset]`; `Pack` and `Size` are used) has the layout of C: the
+fields in the order of the declaration, aligned as the compiler of C does. Without the attribute the order is the one of april (by size), and the
+struct must not be given to C. Such a struct is given to C by its address:
+
+```
+[StructLayout(LayoutKind.Sequential)]
+struct Point { public Int32 X, Y; public Double Weight; }
+
+[DllImport("lib")] static extern void fill(out Point p);          // void fill(point_t * p)
+[DllImport("lib")] static extern void scale(ref Point p, Int32 k);
+[DllImport("lib")] static extern void draw(Ptr<Point> p);         // memory of NativeMemory.Alloc<Point>(n), p.Value, p[i]
+```
+
+`Ptr.AddressOf(ref s)` is the address of a variable, `Marshal.SizeOf<T>()` the size. The fields are read as the fields of any struct: no
+`Marshal.ReadInt32(p, 4)` with offsets is needed.
+
+## Callbacks
+
+A delegate (a method) becomes a function pointer of C, for the functions that take a callback (`qsort`, the procedures of the window system, ...):
+
+```
+static Int32 Compare(Ptr a, Ptr b) => ...;
+
+Ptr f = Marshal.GetFunctionPointerForDelegate<Int32, Ptr, Ptr>(Compare);   // the type args are the result first, then the parameters (as Func)
+qsort(array, count, 4, f);                                                  // [DllImport] static extern void qsort(Ptr b, Int64 n, Int64 size, Ptr cmp)
+Marshal.FreeFunctionPointer(f);
+```
+
+* The overloads take `Func<R, A1 .. An>` and `Action<A1 .. An>`, `n` from 0 to 6. The parameters and the result are the numbers, `Boolean`, `Char`,
+  `Ptr` (no strings, no structs by value; give a struct by `Ptr<T>`).
+* The delegate is kept alive until `FreeFunctionPointer`. The function pointer is a libffi closure (`Callback_Create` of the runtime).
+* The callback runs on the thread that called C, inside that call (the interpreter takes the lock of the runtime again while the callback runs).
+  A callback that C calls from a thread that it made itself is not supported.
+* An exception that the callback does not catch must not go through the frames of C: catch it in the callback.
+* How it runs: the thunk packs the arguments into 8 byte slots and the engine runs `System.Runtime.InteropServices.Callbacks.__Dispatch(id, slots)`
+  (the interpreter in a nested execution, the JIT and the native programs through `april_native_set_callback`).
 
 ## The moving of the objects (the collector does not move them today)
 

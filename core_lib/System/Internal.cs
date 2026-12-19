@@ -30,6 +30,11 @@ internal static class Internal
 
     // Memory (the memory of the program, not of the heap that is collected)
 
+    // Callbacks: the function pointer of a callback (see System.Runtime.InteropServices.Callbacks), signature like "ip>i".
+    public static extern Ptr Callback_Create(Int32 id, String signature);
+
+    public static extern Void Callback_Free(Ptr ptr);
+
     [Internal(ParallelSafe = true)]
     public static extern Ptr Memory_Alloc(Int64 bytes);
 

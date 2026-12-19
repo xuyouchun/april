@@ -190,6 +190,11 @@ namespace X_ROOT_NS::modules::rtlib {
         // threads go on (it must not use the objects of the program).
         void blocking(const std::function<void ()> & f);
 
+        // A function of C that runs in blocking() calls the program back (a callback): callback_enter takes the lock again
+        // (it returns whether it did), callback_leave gives it up when it was taken.
+        bool callback_enter();
+        void callback_leave(bool entered);
+
         // Gives the lock to the threads that wait for it.
         void yield();
 

@@ -38,6 +38,7 @@ namespace X_ROOT_NS::modules::rtlib {
         };
 
         thread_local thread_t * __current_thread = nullptr;
+        thread_local thread_t * __blocked_thread = nullptr;   // The thread is in blocking(): it does not hold the lock.
 
         const thread_switch_hooks_t * __hooks = nullptr;
     }
@@ -619,9 +620,34 @@ namespace X_ROOT_NS::modules::rtlib {
 
         __Self();
 
+        __blocked_thread = self;
         __data->release(self);
         f();
         __data->acquire(self);
+        __blocked_thread = nullptr;
+    }
+
+    // A function of C that was called by blocking() calls back the program: the thread takes the lock again.
+    bool thread_manager_t::callback_enter()
+    {
+        if (__blocked_thread == nullptr)
+            return false;
+
+        thread_t * self = __blocked_thread;
+        __blocked_thread = nullptr;
+        __data->acquire(self);
+
+        return true;
+    }
+
+    void thread_manager_t::callback_leave(bool entered)
+    {
+        if (!entered)
+            return;
+
+        thread_t * self = __current_thread;
+        __blocked_thread = self;
+        __data->release(self);
     }
 
     // Gives the lock to the threads that wait for it.
