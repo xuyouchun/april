@@ -2118,7 +2118,22 @@ namespace X_ROOT_NS::modules::april {
         for (const resource_config_t & resource : config->resources)
         {
             std::vector<lib::path_t> files;
-            each_files(resource.path, [&](const lib::path_t & path) { files.push_back(path); }, true);
+
+            // A directory takes all its files, the ones of its subdirectories too (native/windows-x64/lib.dll: the native parts of a library).
+            std::error_code directory_ec;
+            if (fs::is_directory(fs::path(resource.path.string()), directory_ec))
+            {
+                for (fs::recursive_directory_iterator it(fs::path(resource.path.string()), directory_ec), end; !directory_ec && it != end; it.increment(directory_ec))
+                {
+                    if (it->is_regular_file() && !is_hidden_file(lib::path_t(it->path().string())))
+                        files.push_back(lib::path_t(fs::absolute(it->path()).string()));
+                }
+            }
+            else
+            {
+                each_files(resource.path, [&](const lib::path_t & path) { files.push_back(path); }, true);
+            }
+
             std::sort(files.begin(), files.end());
 
             for (const lib::path_t & path : files)

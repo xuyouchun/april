@@ -7,7 +7,10 @@
 #include <sstream>
 #include <deque>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 
+#include <thread_manager.h>
 #include <os_library.h>
 #include <os_system.h>
 
@@ -53,8 +56,178 @@ namespace X_ROOT_NS::modules::rtlib {
             return dirs;
         }
 
+        ////////// ////////// ////////// ////////// //////////
+        // The native parts that an assembly carries: resources named <Assembly>.native.<platform>.<file of the library>.
+
+        std::mutex                                                          __program_resources_mutex;
+        std::map<std::string, std::pair<const void *, size_t>>              __program_resources;
+
+        // A resource of a program that has no assemblies (a native executable).
+        bool __ends_with(const std::string & text, const std::string & suffix)
+        {
+            return text.size() >= suffix.size() && text.compare(text.size() - suffix.size(), suffix.size(), suffix) == 0;
+        }
+
+        // Finds the resource that is the native part `file` for this platform: in the assembly (the assembly that declares the method), or
+        // in the resources of the program. The name is the suffix, so the name of the assembly need not be known.
+        bool __find_native_part(rt_assembly_t * assembly, const std::string & file, std::string * out_name, const byte_t ** bytes, size_t * length,
+                                bool * has_other_platforms)
+        {
+            std::string suffix = ".native." + os::runtime_id() + "." + file;
+            *has_other_platforms = false;
+
+            if (assembly != nullptr)
+            {
+                for (int index = 0, count = assembly->get_resource_count(); index < count; index++)
+                {
+                    std::string name = string_convert<char_t, char>((string_t)assembly->get_resource_name(index));
+
+                    if (__ends_with(name, suffix))
+                    {
+                        rt_bytes_t data = assembly->get_resource_bytes(index);
+                        *out_name = name;
+                        *bytes = data.bytes;
+                        *length = data.length;
+                        return true;
+                    }
+
+                    if (name.find(".native.") != std::string::npos && __ends_with(name, "." + file))
+                        *has_other_platforms = true;
+                }
+
+                return false;
+            }
+
+            std::lock_guard<std::mutex> lock(__program_resources_mutex);
+            for (auto & item : __program_resources)
+            {
+                if (__ends_with(item.first, suffix))
+                {
+                    *out_name = item.first;
+                    *bytes = (const byte_t *)item.second.first;
+                    *length = item.second.second;
+                    return true;
+                }
+
+                if (item.first.find(".native.") != std::string::npos && __ends_with(item.first, "." + file))
+                    *has_other_platforms = true;
+            }
+
+            return false;
+        }
+
+        // The directory that has the native parts that were written from the resources: <cache>/native.
+        std::filesystem::path __native_cache_directory()
+        {
+            namespace fs = std::filesystem;
+
+            if (const char * env = std::getenv("APRIL_CACHE"))
+            {
+                if (*env != 0)
+                    return fs::path(env) / "native";
+            }
+
+            fs::path user = os::user_cache_directory();
+            if (!user.empty())
+                return user / "native";
+
+            std::error_code ec;
+            return fs::temp_directory_path(ec) / "april-cache" / "native";
+        }
+
+        // A hash of the bytes (two 64 bit FNV-1a, with the size): the name of the directory, so another content is another path.
+        std::string __hash_of(const byte_t * bytes, size_t length)
+        {
+            uint64_t h1 = 1469598103934665603ull, h2 = 0x9E3779B97F4A7C15ull;
+            for (size_t k = 0; k < length; k++)
+            {
+                h1 = (h1 ^ bytes[k]) * 1099511628211ull;
+                h2 = (h2 ^ (uint64_t)(bytes[k] + 31 * (k & 0xFF))) * 0x100000001B3ull;
+                h2 ^= h2 >> 29;
+            }
+
+            char text[64];
+            std::snprintf(text, sizeof(text), "%016llx%016llx%llx", (unsigned long long)h1, (unsigned long long)h2, (unsigned long long)length);
+            return text;
+        }
+
+        // Loads the library that the assembly carries (null when it has none for this platform); `note` says why not.
+        void * __load_embedded(rt_assembly_t * assembly, const std::string & name, std::string * note)
+        {
+            namespace fs = std::filesystem;
+
+            if (name.empty() || name.find('/') != std::string::npos || name.find('\\') != std::string::npos)
+                return nullptr;
+
+            std::string file = os::shared_library_file_name(name);
+            std::string resource;
+            const byte_t * bytes = nullptr;
+            size_t length = 0;
+            bool others = false;
+
+            if (!__find_native_part(assembly, file, &resource, &bytes, &length, &others))
+            {
+                if (others)
+                    *note = "the assembly has no native part for " + os::runtime_id();
+                return nullptr;
+            }
+
+            std::string key = "res:" + resource + "|" + __hash_of(bytes, length);
+
+            std::lock_guard<std::mutex> lock(__libraries_mutex);
+
+            auto it = __libraries.find(key);
+            if (it != __libraries.end())
+                return it->second;
+
+            std::error_code ec;
+            fs::path directory = __native_cache_directory() / __hash_of(bytes, length);
+            fs::path path = directory / file;
+
+            if (!fs::exists(path, ec) || fs::file_size(path, ec) != length)
+            {
+                fs::create_directories(directory, ec);
+
+                // A temporary file first, then the rename: two programs that start at the same time do not see a part of the file.
+                fs::path temporary = directory / (file + ".tmp" + std::to_string((unsigned long long)(uintptr_t)&ec) + std::to_string(std::rand()));
+                {
+                    std::ofstream out(temporary, std::ios::binary);
+                    if (!out)
+                    {
+                        *note = "cannot write '" + temporary.string() + "'";
+                        return nullptr;
+                    }
+
+                    out.write((const char *)bytes, (std::streamsize)length);
+                }
+
+                fs::rename(temporary, path, ec);
+                if (ec)
+                {
+                    // Another program wrote it first, and it is loaded (Windows cannot replace it): the file that is there is the same.
+                    fs::remove(temporary, ec);
+                    if (!fs::exists(path, ec) || fs::file_size(path, ec) != length)
+                    {
+                        *note = "cannot write '" + path.string() + "'";
+                        return nullptr;
+                    }
+                }
+            }
+
+            std::string error;
+            void * handle = os::library_open(path.string(), &error);
+            if (handle == nullptr)
+            {
+                *note = "cannot load '" + path.string() + "': " + error;
+                return nullptr;
+            }
+
+            __libraries[key] = handle;
+            return handle;
+        }
+
         // Loads a library of the names that are written, separated by | (the first that can be loaded is the one); null when none can.
-        void * __load_library_of(const std::string & name);
+        void * __load_library_of(rt_assembly_t * assembly, const std::string & name, std::string * note);
 
         // Loads a library (the handle is kept: it is never unloaded); null when it cannot be found.
         void * __load_library(const std::string & name)
@@ -76,12 +249,23 @@ namespace X_ROOT_NS::modules::rtlib {
             return handle;
         }
 
-        void * __load_library_of(const std::string & names)
+        void * __load_library_of(rt_assembly_t * assembly, const std::string & names, std::string * note)
         {
             std::istringstream stream{ names };
             std::string part;
 
+            // The native part of the assembly first: a library of the same name that is in the path is not the one that the assembly was made with.
             while (std::getline(stream, part, '|'))
+            {
+                if (!part.empty())
+                {
+                    if (void * handle = __load_embedded(assembly, part, note))
+                        return handle;
+                }
+            }
+
+            std::istringstream again{ names };
+            while (std::getline(again, part, '|'))
             {
                 if (!part.empty())
                 {
@@ -270,6 +454,8 @@ namespace X_ROOT_NS::modules::rtlib {
         // The error of the declaration (the call raises it): 0 none, native_call_unsupported.
         int                     error = 0;
         std::string             message;
+        rt_assembly_t *         assembly = nullptr;     // The assembly that declares the method: its resources have the native part of the library.
+        std::string             note;                   // Why the native part could not be loaded.
 
         std::vector<ffi_type *> ffi_args;
         ffi_cif                 cif;
@@ -451,11 +637,20 @@ namespace X_ROOT_NS::modules::rtlib {
         if (!describe_native_call(env, method, &description))
             return nullptr;
 
-        return make_native_call_from(description.library, description.entry, description.utf16, description.signature);
+        native_call_target_t * target = make_native_call_from(description.library, description.entry, description.utf16, description.signature);
+        target->assembly = method->get_assembly();
+        return target;
+    }
+
+    // Registers a resource of a native program (it has no assemblies): the native part of a library can be one.
+    void register_program_resource(const std::string & name, const void * data, size_t size)
+    {
+        std::lock_guard<std::mutex> lock(__program_resources_mutex);
+        __program_resources[name] = std::make_pair(data, size);
     }
 
     // Calls the function: the arguments are the units (one for each), the result is written in the first unit.
-    int native_call(native_call_target_t * target, rt_stack_unit_t * units)
+    int native_call(native_call_target_t * target, rt_stack_unit_t * units, bool release_lock)
     {
         if (target->error != 0)
             return target->error;
@@ -465,7 +660,7 @@ namespace X_ROOT_NS::modules::rtlib {
 
             if (target->function == nullptr)
             {
-                void * library = __load_library_of(target->library);
+                void * library = __load_library_of(target->assembly, target->library, &target->note);
                 if (library == nullptr)
                     return native_call_dll_not_found;
 
@@ -583,7 +778,12 @@ namespace X_ROOT_NS::modules::rtlib {
         double wide = 0;
         void * result_pointer = target->ret == kind_t::double_? (void *)&wide : (void *)&result;
 
-        ffi_call(&target->cif, FFI_FN(target->function), result_pointer, values.data());
+        // The function can wait (a window that waits for an event, a file, a socket): the interpreter gives the lock of the runtime back while it runs, so
+        // the other threads of the program go on. The JIT and the native programs call without the lock.
+        if (release_lock)
+            thread_manager_t::instance().blocking([&] { ffi_call(&target->cif, FFI_FN(target->function), result_pointer, values.data()); });
+        else
+            ffi_call(&target->cif, FFI_FN(target->function), result_pointer, values.data());
 
         switch (target->ret)
         {
@@ -600,7 +800,23 @@ namespace X_ROOT_NS::modules::rtlib {
 
             case kind_t::string: {
                 const char * text = (const char *)(uintptr_t)result;
-                *(void **)&units[0] = text == nullptr? nullptr : rt_string_object_of(new_rt_string(__from_utf8(text)));
+                if (text == nullptr)
+                {
+                    *(void **)&units[0] = nullptr;
+                }
+                else if (target->utf16)
+                {
+                    // CharSet.Utf16: the function gives a string of 16 bit characters (to the 0), as the W functions of Windows do.
+                    std::wstring wide;
+                    for (const uint16_t * p = (const uint16_t *)text; *p != 0; p++)
+                        wide += (wchar_t)*p;
+
+                    *(void **)&units[0] = rt_string_object_of(new_rt_string(wide));
+                }
+                else
+                {
+                    *(void **)&units[0] = rt_string_object_of(new_rt_string(__from_utf8(text)));
+                }
             }   break;
 
             case kind_t::pointer:
@@ -623,7 +839,7 @@ namespace X_ROOT_NS::modules::rtlib {
     {
         switch (error)
         {
-            case native_call_dll_not_found:     return "cannot load the library '" + target->library + "'";
+            case native_call_dll_not_found:     return "cannot load the library '" + target->library + "'" + (target->note.empty()? std::string() : " (" + target->note + ")");
             case native_call_entry_not_found:   return "the function '" + target->entry + "' is not in the library '" + target->library + "'";
             default:                            return target->message;
         }

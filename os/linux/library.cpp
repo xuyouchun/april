@@ -30,6 +30,16 @@ namespace X_ROOT_NS::os {
         return shared_library_prefix() + name + shared_library_extension();
     }
 
+    // The identifier of the platform.
+    std::string runtime_id()
+    {
+#if defined(__aarch64__) || defined(_M_ARM64)
+        return "linux-arm64";
+#else
+        return "linux-x64";
+#endif
+    }
+
     ////////// ////////// ////////// ////////// //////////
     // Load.
 

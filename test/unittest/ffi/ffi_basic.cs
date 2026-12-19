@@ -10,6 +10,7 @@ count 3 0 True
 lengths 14 10
 items alpha gamma
 greeting hello world hello nobody
+wide 8 233 19990
 message True True
 
 */
@@ -31,6 +32,7 @@ class H
     [DllImport(Lib)] public static extern String ffi_item(String[] items, Int32 index);
     [DllImport(Lib, CharSet = CharSet.Utf16)] public static extern Int64 ffi_wide_total_length(String[] items);
     [DllImport(Lib)] public static extern String ffi_greeting(String name);
+    [DllImport(Lib, CharSet = CharSet.Utf16)] public static extern String ffi_wide_greeting();
 
     [DllImport("no_such_library_for_april_tests")] public static extern Int32 Missing(Int32 x);
     [DllImport(Lib)] public static extern Int32 no_such_function_for_april_tests(Int32 x);
@@ -58,6 +60,8 @@ class Program
         Console.WriteLine("lengths " + H.ffi_total_length(items) + " " + H.ffi_wide_total_length(new String[] { "héllo", "wörld" }));
         Console.WriteLine("items " + H.ffi_item(items, 0) + " " + H.ffi_item(items, 2));
         Console.WriteLine("greeting " + H.ffi_greeting("world") + " " + H.ffi_greeting(null));
+        String wide = H.ffi_wide_greeting();
+        Console.WriteLine("wide " + wide.Length + " " + (Int32)wide[1] + " " + (Int32)wide[6]);
 
         String m1 = "", m2 = "";
         try { H.Missing(1); } catch (DllNotFoundException e) { m1 = e.Message; }

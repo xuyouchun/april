@@ -29,6 +29,14 @@ class Native
   `DllNotFoundException`, a function that is not in it an `EntryPointNotFoundException`, a type that cannot be passed (below) a
   `NotSupportedException`; the message of the exception tells the library or the function.
 * The name of the function is the name of the method, or `EntryPoint`.
+* **A library that is inside the assembly** (the native part of a library of April): the resources named `<Assembly>.native.<platform>.<file of the library>` (platform:
+  `windows-x64`, `linux-x64`, `linux-arm64`, `macos-arm64` ...) are searched **first**, in the assembly that declares the method (in the resources of the program for a native
+  executable). The bytes are written once to `<cache>/native/<hash of the bytes>/<file>` (`APRIL_CACHE`, or the cache folder of the user) and loaded from there. One assembly can
+  carry the files of several platforms; the one of the platform that runs is used. An assembly that has files only for other platforms gives a `DllNotFoundException` that says
+  `the assembly has no native part for <platform>`. In the project: `<resources><resource><path>native</path></resource></resources>` (a directory takes all its files, the ones of its
+  subdirectories too) with the files in `native/<platform>/`. See docs/forms-design.md.
+* A function that **waits** does not stop the other threads: the interpreter gives back the lock of the runtime while the function runs (the JIT and the native programs do not hold it).
+* `CharSet.Utf16`: the strings that are given are 16 bit characters, and so is a `String` that the function returns (`const uint16_t *`, to the 0).
 
 ## The types
 

@@ -1,5 +1,6 @@
 
 #include <native.h>
+#include <os_library.h>
 #include <exec.h>
 #include <rtlib.h>
 
@@ -6600,7 +6601,10 @@ namespace X_ROOT_NS::modules::native {
 
             // The resources of the assemblies (Resource.GetBytes): they are constants of the program, that the
             // runtime finds by the name. Only a program that reads resources has them.
-            if (__used_libfuncs.count("Resource_GetSize") != 0 || __used_libfuncs.count("Resource_Read") != 0)
+            // A program that calls a function of a library (DllImport) has the native parts of the assemblies for this platform, so that the
+            // libraries that are inside an assembly are found (the resources named <Assembly>.native.<platform>.<file>).
+            bool reads_resources = __used_libfuncs.count("Resource_GetSize") != 0 || __used_libfuncs.count("Resource_Read") != 0;
+            if (reads_resources || !__dllimports.empty())
             {
                 __module.declare(APRIL_NATIVE_SYM_ADD_RESOURCE, "void", { "ptr", "ptr", "i64" });
 
@@ -6612,6 +6616,9 @@ namespace X_ROOT_NS::modules::native {
                     {
                         string_t name = (string_t)assembly->get_resource_name(index);
                         rt_bytes_t bytes = assembly->get_resource_bytes(index);
+
+                        if (!reads_resources && string_convert<char_t, char>(name).find(".native." + os::runtime_id() + ".") == std::string::npos)
+                            continue;
 
                         llb::value_t name_ptr = __module.add_cstring(string_convert<char_t, char>(name));
                         llb::value_t data_ptr = __module.add_cstring(

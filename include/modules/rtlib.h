@@ -103,11 +103,15 @@ namespace X_ROOT_NS::modules::rtlib {
     // Makes the target of a function by its description (the native programs have it as text).
     native_call_target_t * make_native_call_from(const std::string & library, const std::string & entry, bool utf16, const std::string & signature);
 
+    // Registers a resource of a native program (it has no assemblies): the native part of a library can be one (see the resources named <Assembly>.native.<platform>.<file>).
+    void register_program_resource(const std::string & name, const void * data, size_t size);
+
     // Makes the target of a method that is `extern` and has [DllImport] (null when it has not); the target lives as long as the program.
     native_call_target_t * make_native_call(analyzer_env_t & env, rt_method_t * method);
 
+    // `release_lock`: the lock of the runtime is given back while the function runs (the interpreter; the others do not hold it).
     // Calls the function. The arguments are the stack units (one each), the result is written in the first unit. Returns 0, or an error.
-    int native_call(native_call_target_t * target, rt_stack_unit_t * units);
+    int native_call(native_call_target_t * target, rt_stack_unit_t * units, bool release_lock = false);
 
     // The layout of the arrays that native_call reads (the strings of an array): the one of the native programs, or of the interpreter.
     void set_native_array_layout(bool native);

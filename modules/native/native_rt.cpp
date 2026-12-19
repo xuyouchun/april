@@ -347,6 +347,7 @@ extern "C" {
         __resources()[std::wstring(host.begin(), host.end())] =
             std::make_pair((const unsigned char *)data, (size_t)size);
 
+        X_ROOT_NS::modules::rtlib::register_program_resource(name, data, (size_t)size);
         X_ROOT_NS::modules::rtlib::set_resource_finder(__find_native_resource);
     }
 

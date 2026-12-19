@@ -19,7 +19,7 @@ executables of `april build --native` all have them).
 ```
 
 * `path` is relative to the directory of the project; a wildcard takes the files that match it, a directory takes all
-  its files.
+  its files, the ones of its subdirectories too (`native/windows-x64/lib.dll` is the resource `Project.native.windows-x64.lib.dll`).
 * The name of a resource is the name of the project and the path of the file from the directory of the project, with `.`
   in place of `/`: `data/numbers.bin` of the project `App` is `App.data.numbers.bin`. `<name>` gives another name, for a
   path that is one file.

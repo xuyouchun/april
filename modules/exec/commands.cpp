@@ -4087,7 +4087,9 @@ namespace X_ROOT_NS::modules::exec {
 
         __BeginExecute(ctx)
 
-            int error = rtlib::native_call(__This->__target, ctx.stack.top() - __This->__param_unit_size);
+            // The function can wait (a window that waits for an event, a file, a socket): the lock of the runtime is given back while it runs, so the
+            // other threads of the program go on. Only the call of the function is outside of the lock (the strings are made before and after).
+            int error = rtlib::native_call(__This->__target, ctx.stack.top() - __This->__param_unit_size, true);
             if (error != 0)
             {
                 // The exception is made with the type of the error (the message is not kept by the exceptions yet).

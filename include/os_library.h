@@ -25,6 +25,10 @@ namespace X_ROOT_NS::os {
     // The name of the file of a library of a name: "april_jit" -> "april_jit.dll", "libapril_jit.so".
     std::string shared_library_file_name(const std::string & name);
 
+    // The identifier of the platform that runs the program, in the names of the native parts that an assembly carries: "windows-x64",
+    // "windows-arm64", "linux-x64", "linux-arm64", "macos-x64", "macos-arm64".
+    std::string runtime_id();
+
     // Loads a library as the loader of the system does, with the search of the system. On failure the
     // result is null, and `error` (if it is not null) has the message of the system.
     library_t library_open(const std::string & path, std::string * error = nullptr);

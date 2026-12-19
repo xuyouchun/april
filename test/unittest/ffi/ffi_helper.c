@@ -81,3 +81,18 @@ EXPORT void ffi_nint_out(intptr_t * result, uintptr_t * unsigned_result)
 }
 
 EXPORT intptr_t ffi_nint_size(void) { return (intptr_t)sizeof(intptr_t); }
+
+/* A string of 16 bit characters (the W functions of Windows give such strings), and a call that waits. */
+EXPORT const uint16_t * ffi_wide_greeting(void)
+{
+    static const uint16_t text[] = { 'h', 0x00E9, 'l', 'l', 'o', ' ', 0x4E16, 0x754C, 0 };
+    return text;
+}
+
+#ifdef _WIN32
+#include <windows.h>
+EXPORT void ffi_wait(int32_t milliseconds) { Sleep((DWORD)milliseconds); }
+#else
+#include <unistd.h>
+EXPORT void ffi_wait(int32_t milliseconds) { usleep((useconds_t)milliseconds * 1000); }
+#endif
