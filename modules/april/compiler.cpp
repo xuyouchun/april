@@ -7,6 +7,8 @@
 #include <lang_tree.h>
 #include <modules/lang_package.h>
 #include <lang_host.h>
+#include <verify.h>
+#include <sstream>
 #include <lang_lexicon.h>
 #include "lang_cli.h"
 #include "lang_packages.h"
@@ -352,6 +354,10 @@ namespace X_ROOT_NS::modules::april {
     };
 
     ////////// ////////// ////////// ////////// /////////
+    // Verifies the bodies of the methods of an assembly (meta_dump.cpp).
+    bool verify_assembly_bodies(rt_context_t & ctx, rt_assembly_t * assembly, std::ostream & out,
+                                const std::string & filter, memory_t * memory);
+
     // april_xcompiler_t
 
     // Gets assembly name.
@@ -375,6 +381,9 @@ namespace X_ROOT_NS::modules::april {
         if (!__compile_type(__prepare()))
             return false;
 
+        if (!__self_check())
+            return false;
+
         // Tells where the assemblies are.
         for (__cassembly_t * ca : __cassemblies)
         {
@@ -387,6 +396,46 @@ namespace X_ROOT_NS::modules::april {
         }
 
         return true;
+    }
+
+    // Verifies the bodies of the assemblies that were just built, so that a wrong assembly of the compiler is refused here and not
+    // met when the program runs. APRIL_SELF_CHECK=0 or APRIL_VERIFY=none: not asked.
+    bool april_xcompiler_t::__self_check()
+    {
+        const char * off = std::getenv("APRIL_SELF_CHECK");
+        if (off != nullptr && std::strcmp(off, "0") == 0)
+            return true;
+
+        if (verify::verify_level() == verify::verify_level_t::none)
+            return true;
+
+        bool ok = true;
+
+        for (__cassembly_t * ca : __cassemblies)
+        {
+            if (ca->from != __from_project)
+                continue;
+
+            __rt_assembly_provider_t provider(lib::path_t(ca->get_assembly_path().string()));
+            for (__cassembly_t * other : __cassemblies)
+            {
+                if (other != ca)
+                    provider.append(other->name, lib::path_t(other->get_assembly_path().string()));
+            }
+
+            rt_context_t rt_ctx(&__xheap, create_heap(&__xheap), &provider);
+            rt_assembly_t * assembly = rt_ctx.assemblies.load_main_assembly();
+
+            std::ostringstream text;
+            if (!verify_assembly_bodies(rt_ctx, assembly, text, std::string(), &__xheap))
+            {
+                std::cerr << "error: the built assembly '" << string_convert<char_t, char>(ca->name)
+                          << "' is not valid (APRIL_SELF_CHECK=0 skips this check):\n" << text.str() << std::flush;
+                ok = false;
+            }
+        }
+
+        return ok;
     }
 
     // Compiles the files of the type.
@@ -912,10 +961,6 @@ namespace X_ROOT_NS::modules::april {
     // Writes the xils of the methods of an assembly (meta_dump.cpp).
     void dump_assembly_xils(rt_context_t & ctx, rt_assembly_t * assembly, std::ostream & out,
                             const std::string & filter, memory_t * memory);
-
-    // Verifies the bodies of the methods of an assembly (meta_dump.cpp).
-    bool verify_assembly_bodies(rt_context_t & ctx, rt_assembly_t * assembly, std::ostream & out,
-                                const std::string & filter, memory_t * memory);
 
     // Shows the languages that are written in April that the build and its libraries have: each one with its names, its pattern and its lexicon,
     // and the text that it gives for the sample tree (lang_tree.h). It uses the host of the languages (exec), as the compiler does.

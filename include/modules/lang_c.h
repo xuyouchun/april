@@ -35,6 +35,9 @@ namespace X_ROOT_NS::modules::lang_c {
         // A number or a pointer is a condition, as in C.
         virtual bool integer_conditions() override { return true; }
 
+        // The cases of a switch fall through, as in C.
+        virtual bool switch_fall_through() override { return true; }
+
         X_TO_STRING_IMPL(_T("c_lang_t"))
     };
 

@@ -94,9 +94,11 @@ class Program
         {
             case "a":
                 r += "a-";
+                goto case "b";
 
             case "b":
                 r += "b-";
+                goto case "c";
 
             case "c":
                 r += "c";

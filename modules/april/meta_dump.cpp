@@ -601,6 +601,13 @@ namespace X_ROOT_NS::modules::april {
                         __out << "  " << sorted[k].first << "  " << sorted[k].second << "\n";
                 }
 
+                // The instances of the generic types against the constraints of their templates.
+                for (const std::string & text : exec::verify_generic_instances(__env, __assembly))
+                {
+                    failed++;
+                    __out << text << "\n";
+                }
+
                 __out << checked << " methods checked, " << failed << " not valid (" << xils << " xils, the depth of the stack is known at "
                       << known << ")\n";
                 return failed == 0;

@@ -130,7 +130,8 @@ namespace X_ROOT_NS::modules::core {
         // Sorts members. 
         template<typename _members_t> void __sort_members(_members_t & members)
         {
-            al::sort(members, [](auto m1, auto m2) {
+            // Stable: the members that are equal keep the order of the source (the slots of an interface are the order of its methods).
+            std::stable_sort(std::begin(members), std::end(members), [](auto m1, auto m2) {
                 return (int)m1->is_static() < (int)m2->is_static();
             });
         }
@@ -149,7 +150,7 @@ namespace X_ROOT_NS::modules::core {
             if (type->host_type != nullptr)
                 __W->__commit_type(type->host_type);
 
-            al::sort(type->methods, [](method_t * m1, method_t * m2) {
+            std::stable_sort(std::begin(type->methods), std::end(type->methods), [](method_t * m1, method_t * m2) {
                 return (int)call_type_of_method(m1) < (int)call_type_of_method(m2);
             });
 

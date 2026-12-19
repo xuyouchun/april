@@ -605,7 +605,10 @@ namespace X_ROOT_NS::modules::compile {
     void point_jmp_xilx_t::write(__xw_context_t & ctx, xil_pool_t & pool)
     {
         statement_point_t * point = __region.get_point(point_type);
-        _A(point != nullptr);
+
+        // A break or a continue that is not in a loop is an error that the check of the flow tells (flow_check.cpp).
+        if (point == nullptr)
+            return;
 
         x_jmp_xil_t * xil = pool.append<x_jmp_xil_t>(jmp_model);
         ((__sctx_t &)ctx).jmp_manager.append_jmp(xil, point->to_position());

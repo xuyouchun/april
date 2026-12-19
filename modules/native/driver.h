@@ -44,7 +44,7 @@ namespace X_ROOT_NS::modules::native {
         std::string ir_path;
 
         // An object file that is already made (by the JIT library from the IR): it is not
-        // compiled with clang. If the bundled linker is there (ld.lld next to april, Windows),
+        // compiled with clang. If the bundled linker is there (ld.lld in the directory deps next to april, Windows),
         // it is linked without any compiler. Empty: compiled from the IR.
         std::string object_path;
 

@@ -174,3 +174,65 @@ def test_run_of_a_right_assembly_with_verify(built):
     tmp, _ = built
     r = _run(["run", "-i", "out/p.apl"], tmp, {"APRIL_VERIFY": "full"})
     assert r.returncode == 0 and r.stdout.strip() == "15", r.stdout + r.stderr
+
+
+# The compiler tells a local that is read before it is assigned (test_compile_checks.py); `april build` verifies the assembly that it made too
+# (APRIL_SELF_CHECK=0 does not).
+UNASSIGNED = """
+using System;
+
+class P
+{
+    [EntryPoint] public static void Main() { Int32 x; Int32 y = x + 1; Console.WriteLine(y); }
+}
+"""
+
+
+def test_build_refuses_a_local_that_is_not_assigned(tmp_path):
+    (tmp_path / "bad.cs").write_text(UNASSIGNED, encoding="utf-8")
+
+    r = _run(["build", "bad.cs", "-o", "out"], tmp_path)
+    assert r.returncode != 0
+    assert "AP5107" in r.stdout + r.stderr
+
+
+def test_build_self_check_can_be_turned_off(tmp_path):
+    (tmp_path / "good.cs").write_text(UNASSIGNED.replace("Int32 x;", "Int32 x = 1;"), encoding="utf-8")
+
+    for env in ({}, {"APRIL_SELF_CHECK": "0"}):
+        r = _run(["build", "good.cs", "-o", "out"], tmp_path, env)
+        assert r.returncode == 0, r.stderr
+
+
+CONSTRAINED = """
+using System;
+using System.Collections.Generic;
+
+class Box<T> where T : class { public T Value; }
+struct Cell<T> where T : struct { public T Value; }
+class Sorted<T> where T : IComparable<T> { public T Value; }
+class Pair<A, B> where A : class where B : IEquatable<B> { public A First; public B Second; }
+class Item : IComparable<Item> { public Int32 CompareTo(Item o) { return 0; } }
+
+class P
+{
+    [EntryPoint] public static void Main()
+    {
+        Box<String> a = new Box<String>();
+        Cell<Int32> b = new Cell<Int32>();
+        Sorted<Int32> c = new Sorted<Int32>();
+        Sorted<Item> d = new Sorted<Item>();
+        Pair<Item, Int32> e = new Pair<Item, Int32>();
+        Console.WriteLine(1);
+    }
+}
+"""
+
+
+def test_generic_instances_that_meet_their_constraints_are_valid(tmp_path):
+    (tmp_path / "c.cs").write_text(CONSTRAINED, encoding="utf-8")
+    r = _run(["build", "c.cs", "-o", "out"], tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+    r = _run(["dump", "verify", "out/c.apl"], tmp_path)
+    assert r.returncode == 0 and " 0 not valid" in r.stdout, r.stdout + r.stderr

@@ -753,6 +753,23 @@ namespace X_ROOT_NS::modules::compile {
         X_D(using_type_not_disposable, _T("\"using\" requires a type with Dispose(): \"%1%\""))
         X_D(lock_type_not_reference, _T("\"lock\" requires a reference: \"%1%\""))
 
+        // A local variable is read before a value is assigned to it.
+        X_D(flow_unassigned_variable, _T("the local variable \"%1%\" is used before a value is assigned to it"))
+
+        // An out param is not assigned when the method returns.
+        X_D(flow_out_param_not_assigned, _T("the out param \"%1%\" must be assigned before the method returns"))
+
+        // break is not in a loop or a switch.
+        X_D(flow_break_outside, _T("\"break\" is not in a loop or a switch"))
+
+        // continue is not in a loop.
+        X_D(flow_continue_outside, _T("\"continue\" is not in a loop"))
+
+        // The statements of a case reach the next case.
+        X_D(flow_readonly_assigned, _T("the readonly field \"%1%\" can only be assigned in a constructor of its type (or in its initializer)"))
+
+        X_D(flow_switch_fall_through, _T("control cannot fall through from a case to the next one (end it with break, return, throw or goto)"))
+
         // ---- AP5200 - AP5299: lambdas and iterators.
 
         // A lambda is only in a method.
@@ -954,6 +971,9 @@ namespace X_ROOT_NS::modules::compile {
         X_D(type_used_as_value, _T("\"%1%\" is a type, not a value: (%1%)-x subtracts x from it, the cast of a negative value is written (%1%)(-x)"))
 
         X_D(generic_condition_empty, _T("\"%1%\" has no where clause: there is no condition"))
+
+        // The code cannot be reached.
+        X_D(unreachable_code, _T("unreachable code detected"))
 
         // A throw expression is where the type of its value is not known.
         X_D(throw_expression_untyped,
@@ -10909,6 +10929,29 @@ namespace X_ROOT_NS::modules::compile {
         }
     }
 
+    // Returns whether the language of the code has the fall through of the cases of a switch.
+    bool __utils_t::__switch_fall_through()
+    {
+        lang_t * lang = __get_lang();
+        if (lang == nullptr)
+            return false;
+
+        if (lang->switch_fall_through())
+            return true;
+
+        global_context_t & global_context = __global_context();
+        if (const std::vector<lang_id_t> * members = global_context.merged_members_of(lang->get_id()); members != nullptr)
+        {
+            for (lang_id_t member : *members)
+            {
+                if (lang_t * member_lang = global_context.lang_of(member); member_lang != nullptr && member_lang->switch_fall_through())
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
     // Returns whether the language of the code takes a number as a condition.
     bool __utils_t::__integer_conditions()
     {
@@ -11899,6 +11942,8 @@ namespace X_ROOT_NS::modules::compile {
     // Walks this node.
     bool switch_st_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
+        this->allow_fall_through = this->__switch_fall_through();
+
         if ((walk_step_t)step == walk_step_t::post_analysis)
             return __walk_analysis(context);
 
@@ -12087,6 +12132,7 @@ namespace X_ROOT_NS::modules::compile {
             if (!strong && !has_type)
             {
                 switch_statement_t * table = __new_obj<switch_statement_t>(this->expression);
+                table->allow_fall_through = this->allow_fall_through;
                 for (case_t * c : this->cases)
                     table->cases.push_back(c);
 
@@ -12241,6 +12287,7 @@ namespace X_ROOT_NS::modules::compile {
 
         // The statements of a case that declares variables have their region.
         switch_statement_t * indexes = __new_obj<switch_statement_t>(index_exp);
+        indexes->allow_fall_through = this->allow_fall_through;
         indexes->lowered_values = index_values;
         for (case_t * c : this->cases)
         {
@@ -14976,6 +15023,14 @@ namespace X_ROOT_NS::modules::compile {
             {
                 this->__log((ast_node_t *)this, __c_t::lambda_capture_not_supported,
                     _T("because the class of its environment is incomplete"));
+                return;
+            }
+
+            // A ref local variable is another name of a variable, or keeps its address: the lambda has not them.
+            if (variable->this_type() == variable_type_t::local && (is_ref_init(variable) || ref_alias_of(variable) != variable))
+            {
+                this->__log((ast_node_t *)this, __c_t::lambda_capture_not_supported,
+                    _T("because it uses the ref local variable \"") + _str(captured_name) + _T("\""));
                 return;
             }
 

@@ -63,7 +63,7 @@ namespace X_ROOT_NS::os {
         };
     }
 
-    // The toolchain that is bundled with april: ld.lld next to april, and a small sysroot
+    // The toolchain that is bundled with april: ld.lld (in the directory deps next to april), and a small sysroot
     // (<april dir>/native/lib) with the C++ runtime, MinGW and the libraries of april. With it,
     // no compiler is needed to make an executable from an object file.
     bool bundled_toolchain(const std::string & april_executable, std::string & linker,
@@ -75,7 +75,10 @@ namespace X_ROOT_NS::os {
         std::error_code ec;
         fs::path dir = fs::path(april_executable).parent_path();
 
-        fs::path ld = dir / "ld.lld.exe";
+        // ld.lld is with the libraries that it uses (libc++, LLVM ...): a program finds its DLLs next to itself, in the directory deps.
+        fs::path ld = dir / "deps" / "ld.lld.exe";
+        if (!fs::is_regular_file(ld, ec))
+            ld = dir / "ld.lld.exe";
         fs::path root = dir / "native" / "lib";
 
         if (!fs::is_regular_file(ld, ec) || !fs::is_regular_file(root / "crt2.o", ec))

@@ -34,11 +34,11 @@ BIN = os.path.join(ROOT, 'bin')
 
 # The files of the JIT and of the native executables: the full edition only.
 JIT_ROOTS = ['april_jit.dll']
-JIT_EXTRA = ['ld.lld.exe']
+JIT_EXTRA = ['deps/ld.lld.exe']
 JIT_DIRECTORIES = ['native']
 
 # What is in the package whatever its edition.
-CORE_FILES = ['april.exe', 'april_base.dll', 'april_compiler.dll', 'april_exec.dll', 'april_native.dll', 'april_runtime.dll']
+CORE_FILES = ['april.exe', 'april_cli.dll', 'april_base.dll', 'april_compiler.dll', 'april_exec.dll', 'april_native.dll', 'april_runtime.dll', 'april_verify.dll']
 
 # The third-party code that is in the package: the name, where the license texts are (the folders of MSYS2, share/licenses), the license, where it is from,
 # the packages of MSYS2 (for the version), what of the package it is in, and the note.
@@ -93,9 +93,25 @@ def imports_of(path, tool):
     return [m.group(1) for m in re.finditer(r'DLL Name:\s*(\S+)', out)]
 
 
+def dll_names():
+    """All the DLLs of bin/ and of bin/deps (the paths from bin/)."""
+    names = [f for f in os.listdir(BIN) if f.lower().endswith('.dll')]
+    deps = os.path.join(BIN, 'deps')
+    if os.path.isdir(deps):
+        names += ['deps/' + f for f in os.listdir(deps) if f.lower().endswith('.dll')]
+
+    return names
+
+
 def closure(roots, tool, base):
     """The DLLs of the directory `base` that the roots need (all of them, as far as the imports go)."""
-    present = {name.lower(): name for name in os.listdir(base)}
+    # The DLLs of april are in bin/, the others (libc++, LLVM ...) in bin/deps (the launcher april.exe tells the directory): the names are paths from `base`.
+    present = {name.lower(): name for name in os.listdir(base) if name.lower().endswith('.dll')}
+    deps = os.path.join(base, 'deps')
+    if os.path.isdir(deps):
+        for name in os.listdir(deps):
+            present.setdefault(name.lower(), 'deps/' + name)
+
     needed, stack = set(), list(roots)
 
     while stack:
@@ -119,7 +135,7 @@ def fail(message):
 
 def check_binaries(allow_dev_paths):
     """The binaries are built for a package: there is no path of this machine in them."""
-    for name in ('april.exe', 'april_native.dll', 'april_compiler.dll', 'april_runtime.dll'):
+    for name in ('april.exe', 'april_cli.dll', 'april_native.dll', 'april_compiler.dll', 'april_runtime.dll', 'april_verify.dll'):
         path = os.path.join(BIN, name)
         if not os.path.isfile(path):
             fail('bin/%s is not there: build april first' % name)
@@ -365,11 +381,11 @@ def make_stage(out, edition, version, tool):
             needed |= closure([root], tool, BIN)
         for language in languages:
             for imported in imports_of(os.path.join(BIN, language), tool):
-                candidate = [f for f in os.listdir(BIN) if f.lower() == imported.lower()]
+                candidate = [f for f in dll_names() if os.path.basename(f).lower() == imported.lower()]
                 if candidate:
                     needed |= closure(candidate, tool, BIN)
     else:
-        needed = {f for f in os.listdir(BIN) if f.lower().endswith('.dll')}
+        needed = set(dll_names())
         print('warning: objdump is not found: all the DLLs of bin/ are in the package', file=sys.stderr)
 
     needed |= set(roots)

@@ -1,6 +1,6 @@
 # The verifier of method bodies
 
-`modules/exec/verifier.{h,cpp}` checks the body of a method (the xils, the variable table, the switch tables, the protected blocks)
+`modules/verify` (the library `april_verify`, header `include/modules/verify.h`) checks the body of a method (the xils, the variable table, the switch tables, the protected blocks)
 before the interpreter makes commands of it, so that a body of a wrong format is refused with a message, and does not crash the runtime.
 It is called once for each body, by `method_parser_t` (`parser.cpp`, `__initialize_ex`), when the method is first parsed (not for
 the whole library: the methods that are never run are never checked).
@@ -134,3 +134,13 @@ A copy of a generic param has a known effect for the kinds that take and put the
 `ret`, `store` and `call_ret` are a value for a reference or a number and an address for a struct, so the depth is not the same for each argument: they, and the calls
 that return a generic param, are not known on purpose. A generic method has the type that it returns checked as well (from the metadata: not for a generic param),
 and the arguments of the calls in its body are checked against the params of the method that is called (not for an instance of a generic method).
+
+
+## Where the code is
+
+- `modules/verify` (`april_verify.dll`, over `april_compiler`): the checks of the xils (structure, stack, variables). It knows the xils only, not the runtime: `verify_method(verify_body_t)`.
+- `modules/exec/verifier.*`: what needs the runtime — the effect of a call from the signature of the method (`make_call_effect`, `make_generic_call_effect`), the checks of the refs (`make_ref_check`), the return types, and `verify_method_body` (bytes of a body).
+
+## Generic instances and constraints
+
+`dump verify` (and the self-check of `april build`) also checks the closed instances of generic types (the rows of the table `generic_type`) against the constraints of their templates (`verify_generic_instances`, `modules/exec/verify_generics.cpp`): `class` (the argument is a reference type), `struct` (a value type), and the base types and interfaces (looked for in the super types of the argument, the interfaces of the interfaces too). An instance that has generic params, an open one (`typeof(List<>)`) and the numbers of the runtime (they have no interfaces in the metadata) are not checked. `new()`, `unmanaged`, the constraints of generic methods and variance are left to the compiler.

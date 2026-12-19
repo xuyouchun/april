@@ -1848,6 +1848,7 @@ namespace X_ROOT_NS::modules::core {
             nullable_directive_seen = true;
     }
     nullable_analyzer_t nullable_analyzer = nullptr;
+    flow_analyzer_t flow_analyzer = nullptr;
 
     static std::set<const code_file_t *> __nullable_files;
 
@@ -1886,6 +1887,10 @@ namespace X_ROOT_NS::modules::core {
             return;
 
         statement_compile_context_t sctx(mctx, this);
+
+        // The flow: a method that is wrong is not compiled (the errors are told).
+        if (flow_analyzer != nullptr && !flow_analyzer(this, mctx.logger))
+            return;
 
         // The null states of the variables.
         if (nullable_directive_seen && nullable_analyzer != nullptr)
@@ -7502,7 +7507,11 @@ namespace X_ROOT_NS::modules::core {
             else
             {
                 member_t * member = __try_get_member(type);
-                if (member != nullptr || !__include_base_types)
+
+                // A constructor is not inherited: B(Int32) is not called by new D() when D has no constructor of its own.
+                if (member != nullptr || !__include_base_types || __args.method_trait == method_trait_t::constructor
+                        || __args.method_trait == method_trait_t::static_constructor
+                        || __args.method_trait == method_trait_t::destructor)
                     return member;
 
                 __walked_types.insert(type);

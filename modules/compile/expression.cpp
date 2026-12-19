@@ -2096,6 +2096,38 @@ namespace X_ROOT_NS::modules::compile {
         // The result of a method that returns ref T is the address.
         if (function_expression_t * call = __ref_call_of(exp))
         {
+            // return ref F(ref x); : the reference that F returns may be the one that it gets, so what is passed must live after the method too.
+            if (returned)
+            {
+                for (size_t k = 0, count = call->argument_count(); k < count; k++)
+                {
+                    argument_t * arg = call->argument_at(k);
+                    if (arg == nullptr || arg->expression == nullptr || arg->atype == param_type_t::__default__ || arg->atype == param_type_t::params)
+                        continue;
+
+                    expression_t * place = arg->expression;
+                    expression_t * owner = nullptr;
+                    if (__is_member_expression(place))
+                    {
+                        owner = ((binary_expression_t *)place)->exp1();
+                        place = ((binary_expression_t *)place)->exp2();
+                    }
+
+                    name_expression_t * name = dynamic_cast<name_expression_t *>(place);
+                    if (name == nullptr || name->expression_type != name_expression_type_t::variable || name->variable == nullptr)
+                        continue;
+
+                    variable_t * v = name->variable;
+                    variable_type_t vt = v->this_type();
+
+                    if (vt == variable_type_t::local || (vt == variable_type_t::param && !__is_addr(v))
+                            || (vt == variable_type_t::field && __is_struct_value_of_method(owner)))
+                    {
+                        __Failed("the reference that the call returns can be the one of '%1%', that does not live after the method", v);
+                    }
+                }
+            }
+
             const expression_t * saved = __address_call;
             __address_call = call;
 

@@ -1,7 +1,7 @@
 Imports Package System
-Imports Package lib
+Imports Package shapes
 Imports System
-Imports lib.Calc
+Imports shapes.Calc
 
 ' The base type is in the library: its methods are bound by the clause Implements there.
 Class Big

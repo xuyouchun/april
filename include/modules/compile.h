@@ -1572,6 +1572,9 @@ namespace X_ROOT_NS::modules::compile {
 
         // Returns whether a number or a pointer is a condition (if (n), while (p), n ? a : b): the language c says yes, the others want a Boolean.
         virtual bool integer_conditions() { return false; }
+
+        // Returns whether the statements of a case of a switch go on in the next case when they do not end it (the fall through of c).
+        virtual bool switch_fall_through() { return false; }
     };
 
     ////////// ////////// ////////// ////////// //////////

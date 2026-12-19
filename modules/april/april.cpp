@@ -1449,7 +1449,12 @@ namespace __april = __root_ns::modules::april;
 
 // Main function. The arguments are in UTF-8, as the rest of april expects (those of main are in the code page of
 // the system on Windows, that the paths with other characters would not survive).
+#ifdef APRIL_CLI_LIBRARY
+// The program is a library that the launcher of april loads (os/windows/launcher.cpp): the libraries that april uses and does not make are in the directory deps.
+extern "C" __declspec(dllexport) int april_cli_main(int argc, char ** argv)
+#else
 int main(int argc, char ** argv)
+#endif
 {
     if (__root_ns::os::narrow_text_is_ansi())
     {

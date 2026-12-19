@@ -560,6 +560,9 @@ namespace X_ROOT_NS::modules::compile {
         // where Name<N>: the generic type or method has no where clause: there is no condition.
         generic_condition_empty = 4014,
 
+        // The code cannot be reached.
+        unreachable_code = 4015,
+
         __error__           = 7000,
 
         // ---- AP0100 - AP0199: malformed code (names, missing parts, things that are not allowed there).
@@ -1065,6 +1068,24 @@ namespace X_ROOT_NS::modules::compile {
 
         // The expression of a lock statement is not a reference.
         lock_type_not_reference = 5106,
+
+        // A local variable is read before a value is assigned to it.
+        flow_unassigned_variable = 5107,
+
+        // An out param is not assigned when the method returns.
+        flow_out_param_not_assigned = 5108,
+
+        // break is not in a loop or a switch.
+        flow_break_outside = 5109,
+
+        // continue is not in a loop.
+        flow_continue_outside = 5110,
+
+        // The statements of a case reach the next case.
+        flow_switch_fall_through = 5111,
+
+        // A readonly field is assigned outside a constructor.
+        flow_readonly_assigned = 5112,
 
         // ---- AP5200 - AP5299: lambdas and iterators.
 
@@ -1666,6 +1687,7 @@ namespace X_ROOT_NS::modules::compile {
 
             // Returns whether the language of the code (one of the languages of a file, when it has many) takes a number as a condition.
             bool __integer_conditions();
+            bool __switch_fall_through();
 
             // Checks that a condition (if, while, do, for, ?:) is a Boolean, when the language wants it.
             void __check_condition(expression_t *& condition, __el_t * el, ast_walk_context_t * context = nullptr);

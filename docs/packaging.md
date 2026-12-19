@@ -34,6 +34,22 @@ Each package has `README.txt`, `THIRD-PARTY-NOTICES.txt`, `licenses/`, `examples
 - Smoke test in a folder with a non-ASCII name and a minimal environment: env, run, check
   (exit code), lang list/document/eval, help, JIT, native run and `build --native`.
 
+## The layout of bin/ (Windows)
+
+```
+bin/april.exe          the launcher (os/windows/launcher.cpp): it has no C++ library, it sets the DLL directory and calls april_cli.dll
+bin/april_cli.dll      the program (modules/april): the command line
+bin/april_*.dll        the modules of april (base, compiler, runtime, exec, native), april_jit.dll
+bin/languages/         the packages of the languages
+bin/deps/              the DLLs that are not april's (libc++, libffi, libLLVM, zlib ...) and ld.lld.exe, that needs them next to it
+bin/lib/, bin/native/  System.apl, the sysroot of the native executables
+```
+
+A process finds the DLLs that it imports when it starts next to its program only, so the DLLs of `deps` cannot be found by `april.exe` if it were the
+program itself (it would import libc++): the launcher sets the directory (`SetDllDirectory`) before it loads `april_cli.dll`. A new DLL that is not april's goes to
+`bin/deps` (CMake copies them there, `tools/package.py` follows the imports of the files of both directories). Other programs that link april's libraries
+(`test_default`) are not started from the launcher: they need the DLLs next to them, or `bin/deps` in the PATH.
+
 ## Notes
 
 - Windows 10 1903 or later: `os/windows/april.manifest` sets the UTF-8 code page, so

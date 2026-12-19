@@ -92,7 +92,7 @@ class Program
             }
         }
 
-        // Switch pass through.
+        // Switch pass through (goto case: a case does not fall through).
         {
             int k = 1;
             int sum = 0;
@@ -101,15 +101,19 @@ class Program
             {
                 case 0:
                     sum++;
+                    goto case 1;
 
                 case 1:
                     sum++;
+                    goto case 2;
 
                 case 2:
                     sum++;
+                    goto default;
 
                 default:
                     sum++;
+                    break;
             }
 
             Console.WriteLine(sum);

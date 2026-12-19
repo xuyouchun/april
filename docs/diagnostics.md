@@ -240,6 +240,7 @@ the others are errors.
 | AP4012 | warning | `generic_value_constraint_unsatisfiable` | no values satisfy the condition on the values of the generic params (where %1%): nothing can be instantiated from the declaration |
 | AP4013 | warning | `obsolete_used` | "%1%" is obsolete%2% |
 | AP4014 | warning | `generic_condition_empty` | "%1%" has no where clause: there is no condition |
+| AP4015 | warning | `unreachable_code` | unreachable code detected |
 | AP4030 | warning | `embedded_translate_warning` | %1% |
 | AP5100 | error | `method_no_return` | method "%1%": not all code paths return a value |
 | AP5101 | error | `method_unexpected_return_value` | method "%1%": "return" cannot be followed by an expression in a void method |
@@ -248,6 +249,12 @@ the others are errors.
 | AP5104 | error | `for_each_type_not_supported` | "foreach" is not supported for type "%1%" |
 | AP5105 | error | `using_type_not_disposable` | "using" requires a type with Dispose(): "%1%" |
 | AP5106 | error | `lock_type_not_reference` | "lock" requires a reference: "%1%" |
+| AP5107 | error | `flow_unassigned_variable` | the local variable "%1%" is used before a value is assigned to it |
+| AP5108 | error | `flow_out_param_not_assigned` | the out param "%1%" must be assigned before the method returns |
+| AP5109 | error | `flow_break_outside` | "break" is not in a loop or a switch |
+| AP5110 | error | `flow_continue_outside` | "continue" is not in a loop |
+| AP5111 | error | `flow_switch_fall_through` | control cannot fall through from a case to the next one (end it with break, return, throw or goto) |
+| AP5112 | error | `flow_readonly_assigned` | the readonly field "%1%" can only be assigned in a constructor of its type (or in its initializer) |
 | AP5200 | error | `lambda_outside_method` | a lambda can only be used in a method |
 | AP5201 | error | `lambda_type_undetermined` | the type of the lambda cannot be determined, it is not converted to a delegate |
 | AP5202 | error | `lambda_capture_not_supported` | a lambda that uses local variables is not supported: %1% |

@@ -2931,6 +2931,14 @@ namespace X_ROOT_NS::modules::core {
     // The analyzer of the compiler.
     void analyze_nullable(method_t * method, logger_t & logger);
 
+    // Checks the flow of a method (the variables are assigned before they are read, the out params are assigned, break and continue
+    // are in loops, the cases do not fall through, unreachable code): tells the errors and the warnings, returns false when there is
+    // an error. The checker is that of the compiler, that sets it: the programs have no compiler.
+    typedef bool (* flow_analyzer_t)(method_t * method, logger_t & logger);
+    extern flow_analyzer_t flow_analyzer;
+
+    bool analyze_flow(method_t * method, logger_t & logger);
+
     // Checks the arguments of a generic type name (Box<String?>): an argument that can be null is
     // not that of a param that is constrained by notnull, or class (without ?). Warns.
     void check_nullable_constraints(type_name_t * type_name, code_element_t * element,

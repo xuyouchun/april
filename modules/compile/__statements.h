@@ -618,6 +618,9 @@ namespace X_ROOT_NS::modules::compile {
         // exits is the one of it (a goto case or goto default of a case is not a way out).
         statement_t *   lowered_switch = nullptr;
 
+        // The language has the fall through of the cases (c): the flow check does not ask a case to end.
+        bool allow_fall_through = false;
+
         // The values of the labels of a switch of the indexes, in the order of the indexes (goto case "a";).
         std::vector<cvalue_t> lowered_values;
 

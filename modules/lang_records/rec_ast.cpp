@@ -713,11 +713,11 @@ namespace X_ROOT_NS::modules::lang_records {
                         type->append_child(type_ast_node_t::__properties__, __property(param));
                 }
 
+                // A record that has no parameter has the constructor without parameters too (the copy constructor is not inherited, new R() needs it).
+                __make_constructor(type);
+
                 if (!__params.empty())
-                {
-                    __make_constructor(type);
                     __make_deconstruct(type);
-                }
 
                 if (!__is_struct)
                     __make_copy(type);

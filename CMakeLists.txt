@@ -165,6 +165,7 @@ april_add_module(lang_extensions "modules/lang_extensions")
 april_add_module(lang_dynamic "modules/lang_dynamic")
 april_add_module(lang_async "modules/lang_async")
 april_add_module(lang_vb "modules/lang_vb")
+april_add_module(verify  "modules/verify")   # the verifier of method bodies (xils only)
 april_add_module(rtlib   "modules/rtlib")
 april_add_module(exec    "modules/exec")
 april_add_module(rt      "modules/rt")
@@ -202,8 +203,9 @@ if(LLVM_FOUND)
 
     # The library of LLVM that it loads is next to it: the library is found without a PATH.
     add_custom_command(TARGET april_jit POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_SOURCE_DIR}/bin/deps"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "$<TARGET_FILE:LLVM>" "$<TARGET_FILE_DIR:april_jit>"
+                "$<TARGET_FILE:LLVM>" "${CMAKE_SOURCE_DIR}/bin/deps"
         COMMENT "Copying the library of LLVM"
         VERBATIM)
 
@@ -214,7 +216,7 @@ if(LLVM_FOUND)
             if(EXISTS "${LLVM_TOOLS_BINARY_DIR}/${__dll}")
                 add_custom_command(TARGET april_jit POST_BUILD
                     COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                            "${LLVM_TOOLS_BINARY_DIR}/${__dll}" "$<TARGET_FILE_DIR:april_jit>"
+                            "${LLVM_TOOLS_BINARY_DIR}/${__dll}" "${CMAKE_SOURCE_DIR}/bin/deps"
                     VERBATIM)
             endif()
         endforeach()
@@ -243,7 +245,8 @@ if(WIN32 AND LLVM_FOUND)
 
         set(__copy_commands
             COMMAND ${CMAKE_COMMAND} -E make_directory "${__sysroot}"
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${__ld_lld}" "${CMAKE_SOURCE_DIR}/bin"
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_SOURCE_DIR}/bin/deps"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${__ld_lld}" "${CMAKE_SOURCE_DIR}/bin/deps"
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${__builtins}" "${__sysroot}")
 
         foreach(__f ${__sys_files})
@@ -280,7 +283,7 @@ endif()
 # --end-group on Linux so cross-archive references never depend on ordering.
 set(APRIL_MODULE_LIBS
     global common algorithm arch os lib
-    mm compile core lang_april lang_cs lang_lq lang_apl lang_dialect lang_records lang_lm lang_c lang_patterns lang_collections lang_ranges lang_literals lang_extensions lang_dynamic lang_async lang_vb rtlib exec rt native
+    mm compile core lang_april lang_cs lang_lq lang_apl lang_dialect lang_records lang_lm lang_c lang_patterns lang_collections lang_ranges lang_literals lang_extensions lang_dynamic lang_async lang_vb verify rtlib exec rt native
 )
 
 # libffi: the calls of the functions of the dynamic libraries of C (DllImport, modules/rtlib/native_call.cpp).
@@ -292,6 +295,7 @@ include_directories(${APRIL_FFI_INCLUDE_DIR})
 # (core, compile and the languages), the runtime (rt, rtlib), the interpreter (exec: many thousands
 # of symbols of templates, it exports only execute), the native back end (native).
 target_compile_definitions(exec_objects PRIVATE APRIL_EXEC_BUILD)
+target_compile_definitions(verify_objects PRIVATE APRIL_VERIFY_BUILD)
 
 # Profile guided optimization of the interpreter (the loop of the commands is one big function; docs/xil.md):
 #   -DAPRIL_EXEC_PGO=gen              a library that writes a profile when the process ends (LLVM_PROFILE_FILE=<file>.profraw)
@@ -357,6 +361,7 @@ if(APRIL_SHARED_MODULES)
     april_add_language_package(april_lang_dynamic lang_dynamic)
     april_add_language_package(april_lang_async lang_async)
     april_add_language_package(april_lang_vb lang_vb)
+    april_add_shared(april_verify   verify)
     april_add_shared(april_runtime  rt rtlib)
 
     april_add_shared(april_exec     exec)
@@ -380,16 +385,17 @@ if(APRIL_SHARED_MODULES)
     target_link_libraries(april_lang_dynamic PUBLIC april_compiler)
     target_link_libraries(april_lang_async PUBLIC april_compiler)
     target_link_libraries(april_lang_vb PUBLIC april_compiler)
+    target_link_libraries(april_verify   PUBLIC april_compiler)
     target_link_libraries(april_runtime  PUBLIC april_compiler)
     target_link_libraries(april_runtime  PUBLIC ${APRIL_FFI_LIBRARY})
-    target_link_libraries(april_exec     PUBLIC april_runtime)
+    target_link_libraries(april_exec     PUBLIC april_runtime april_verify)
     target_link_libraries(april_native   PUBLIC april_runtime)
 endif()
 
 function(april_link_modules TARGET)
     if(APRIL_SHARED_MODULES)
         target_link_libraries(${TARGET} PRIVATE
-            april_exec april_native april_runtime april_compiler april_base)
+            april_exec april_native april_runtime april_verify april_compiler april_base)
 
         # The language packages are loaded by the program, not linked: they are built with it.
         add_dependencies(${TARGET} april_lang_cs april_lang_apl april_lang_c april_lang_lq april_lang_lm april_lang_patterns april_lang_records april_lang_collections april_lang_ranges april_lang_literals april_lang_extensions april_lang_dynamic april_lang_async april_lang_vb)
@@ -714,8 +720,25 @@ target_include_directories(lang_april_objects PRIVATE "${__april_csec_dir}")
 
 # april (legacy: modules/april, TARGET_TYPE=execute)
 file(GLOB __april_sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/modules/april/*.cpp")
-add_executable(april ${__april_sources})
-target_link_libraries(april PRIVATE april_options)
+#
+# Windows (shared modules): april.exe is a launcher with no C++ library (os/windows/launcher.cpp), and the program is april_cli.dll. The libraries that are not
+# april's (libc++, LLVM, libffi ...) are in bin/deps: the DLLs that are imported when a process starts are searched next to the program only, so the launcher
+# is the one that tells the directory (SetDllDirectory) before it loads the program.
+if(WIN32 AND APRIL_SHARED_MODULES)
+    add_library(april_cli SHARED ${__april_sources})
+    target_compile_definitions(april_cli PRIVATE APRIL_CLI_LIBRARY)
+    target_link_libraries(april_cli PRIVATE april_options)
+    set_target_properties(april_cli PROPERTIES PREFIX ""
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin")
+    april_link_modules(april_cli)
+
+    add_executable(april "${CMAKE_SOURCE_DIR}/os/windows/launcher.cpp")
+    target_link_options(april PRIVATE -nostdlib++)
+    add_dependencies(april april_cli)
+else()
+    add_executable(april ${__april_sources})
+    target_link_libraries(april PRIVATE april_options)
+endif()
 
 # Windows: the manifest (the code page of the process is UTF-8: paths with Chinese letters work) and the version of the file. The version is the one of
 # include/modules/jc.h (JC_VERSION).
@@ -739,7 +762,9 @@ if(WIN32)
     set_source_files_properties("${CMAKE_BINARY_DIR}/april.rc" PROPERTIES OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/os/windows/april.manifest")
     target_sources(april PRIVATE "${CMAKE_BINARY_DIR}/april.rc")
 endif()
-april_link_modules(april)
+if(NOT (WIN32 AND APRIL_SHARED_MODULES))
+    april_link_modules(april)
+endif()
 
 # The build that links all in the program (no shared libraries): the packages are called, not loaded.
 if(NOT APRIL_SHARED_MODULES)

@@ -1997,6 +1997,7 @@ namespace X_ROOT_NS::modules::compile {
 
         // The analysis of the null states of the references.
         core::nullable_analyzer = &core::analyze_nullable;
+        core::flow_analyzer = &core::analyze_flow;
 
         assemblies_t * assemblies = context.new_obj<assemblies_t>();
 

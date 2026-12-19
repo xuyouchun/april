@@ -1085,6 +1085,12 @@ namespace X_ROOT_NS::modules::rt {
             return &__metadata_at<__tidx_t::generic_constraint_node>(ref);
         }
 
+        // Gets the metadata of a constraint on the types of a generic param.
+        virtual rt_mt_t<__tidx_t::generic_constraint> * mt_of_generic_constraint(ref_t ref) override
+        {
+            return &__metadata_at<__tidx_t::generic_constraint>(ref);
+        }
+
         // Gets generic field metadata.
         virtual rt_mt_t<__tidx_t::generic_field> * mt_of_generic_field(ref_t ref) override
         {

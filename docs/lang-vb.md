@@ -174,3 +174,5 @@ of the language. It is the test that the rule is kept, and it does not run the c
 **What stays shared, and what does not exist in a host.** The punctuation is common (`(` is `(` in cs and in vb). A host may lack a token that a small language names: vb has no `{ }` and no `;`; the
 small language says its forms with the parameter `block` (the `%if block == end` text of `docs/lang-params.md`), and the end of a statement of vb is a token of the common vocabulary
 (`line_end`) that the patterns of the small languages can name.
+
+Note: `Lib`, `Alias`, `Ansi`, `Unicode`, `Auto` and `Declare` are reserved words (as in VB), so a name like `lib` is written `[lib]` (a project or a namespace that is named `lib` is not read by `Imports`).

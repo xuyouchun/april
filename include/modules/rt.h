@@ -2315,6 +2315,9 @@ namespace X_ROOT_NS::modules::rt {
         // Gets the metadata of a node of the expression of a constant that is calculated from generic params.
         virtual rt_mt_t<__tidx_t::generic_constraint_node> * mt_of_constraint_node(ref_t ref) = 0;
 
+        // Gets the metadata of a constraint on the types of a generic param (where T : class, IComparable<T>).
+        virtual rt_mt_t<__tidx_t::generic_constraint> * mt_of_generic_constraint(ref_t ref) = 0;
+
         // Gets generic field metadata.
         virtual rt_mt_t<__tidx_t::generic_field> * mt_of_generic_field(ref_t ref) = 0;
 

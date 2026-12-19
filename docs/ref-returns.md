@@ -55,8 +55,10 @@ a `ref` argument (`F(ref M())`) and its members are used (`M().X = 1`, `M().Inc(
 
 ## Limits
 
-* A ref local that keeps an address is not a local of an iterator, of an async method, or of a lambda that captures it (the
-  variable would live in an object): not checked yet.
+* A ref local variable (another name of a variable, or one that keeps an address) cannot be used by a lambda: the compiler tells it
+  (AP5202, it made a wrong value or a body that is not valid). In an iterator it works; an async method is not checked.
+* `return ref F(ref x);` where `x` is a local variable, a param that is not a ref, or a field of a struct that is one of them is an error
+  too: the call can return the reference that it gets.
 * The temp local that has the address is a `Ptr`: the collector does not see it as a reference. The object that has the variable
   (the array, the object of the field) is alive while the method has a name for it (a local or a param), not when only the temp
   has it (`At(MakeArray(), 1) += 1` can lose the array to a collection between the call and the store).

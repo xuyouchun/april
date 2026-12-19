@@ -2,7 +2,7 @@
 
 <project>
 
-    <name>lib</name>
+    <name>shapes</name>
     <files>
         <file><path>lib.vb</path></file>
     </files>
