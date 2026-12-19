@@ -13,7 +13,7 @@ using System.Drawing;
 public class Label : Control
 {
     private TextAlign __align = TextAlign.Left;
-    private Boolean __autoSize = true;
+    private bool __autoSize = true;
 
     public TextAlign TextAlign
     {
@@ -22,7 +22,7 @@ public class Label : Control
     }
 
     // true: the preferred size is the one of the text.
-    public Boolean AutoSize
+    public bool AutoSize
     {
         get => __autoSize;
         set { __autoSize = value; RequestLayout(); }
@@ -30,7 +30,7 @@ public class Label : Control
 
     public Label() { }
 
-    public Label(String text)
+    public Label(string text)
     {
         Text = text;
     }
@@ -41,28 +41,28 @@ public class Label : Control
             return Size;
 
         Font f = Font;
-        String[] lines = Text.Split('\n');
-        Int32 w = 0;
-        for (Int32 i = 0; i < lines.Length; i++)
+        string[] lines = Text.Split('\n');
+        int w = 0;
+        for (int i = 0; i < lines.Length; i++)
             w = Math.Max(w, f.MeasureWidth(lines[i]));
 
         Thickness p = Padding;
         return new Size(w + p.Horizontal, lines.Length * f.Height + p.Vertical);
     }
 
-    public override Void OnPaint(Graphics g)
+    public override void OnPaint(Graphics g)
     {
         base.OnPaint(g);
 
         Font f = Font;
         Color color = Enabled ? ForeColor : Theme.TextDisabled;
         Rectangle area = ContentRectangle;
-        String[] lines = Text.Split('\n');
+        string[] lines = Text.Split('\n');
 
-        for (Int32 i = 0; i < lines.Length; i++)
+        for (int i = 0; i < lines.Length; i++)
         {
-            Int32 w = f.MeasureWidth(lines[i]);
-            Int32 x = __align == TextAlign.Left ? area.X : (__align == TextAlign.Center ? area.X + (area.Width - w) / 2 : area.X + area.Width - w);
+            int w = f.MeasureWidth(lines[i]);
+            int x = __align == TextAlign.Left ? area.X : (__align == TextAlign.Center ? area.X + (area.Width - w) / 2 : area.X + area.Width - w);
             g.DrawString(lines[i], f, color, x, area.Y + Math.Max(0, (area.Height - lines.Length * f.Height) / 2) + i * f.Height);
         }
     }

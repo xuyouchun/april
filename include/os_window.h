@@ -56,6 +56,7 @@ enum forms_event_kind_t
     FORMS_EVENT_WAKE,           // forms_wake was called
     FORMS_EVENT_THEME,          // a = 1 if the system uses a dark theme
     FORMS_EVENT_COMPOSITION,    // the text of an input method that is not yet typed changed: a = the cursor in it, b = its length (0: ended); the text: forms_composition_text
+    FORMS_EVENT_MENU,           // an item of the menu bar was chosen: a = its command id
 };
 
 // The modifiers of the keys and of the mouse (a bit set).
@@ -146,6 +147,40 @@ X_FORMS_API void forms_window_present(int64_t window, const uint32_t * pixels, i
                                       int32_t width, int32_t height);
 
 ////////// ////////// ////////// ////////// //////////
+// The menu bar
+
+// Sets the menu bar of a window (length 0: none). It is a text of lines (ended by '\n'), each line: depth '\t' id '\t' flags '\t' text. depth 0 is an item of the bar, an
+// item whose next line is deeper has a submenu made of the deeper lines. id is the command (1 .. 65535) that FORMS_EVENT_MENU gives back. flags: a bit set of
+// forms_menu_flags_t. In text, '&' marks the mnemonic, and what follows a '\t' is the text of the shortcut (shown at the right; the shortcuts themselves are handled by
+// the program). Setting the menu keeps the size of the client area.
+enum forms_menu_flags_t { FORMS_MENU_DISABLED = 1, FORMS_MENU_CHECKED = 2, FORMS_MENU_SEPARATOR = 4 };
+
+X_FORMS_API void forms_window_set_menu(int64_t window, const uint16_t * spec, int32_t length);
+
+////////// ////////// ////////// ////////// //////////
+// Dialogs of the system: they are modal, the function returns when the user ends the dialog (the events of the window wait in the queue).
+
+enum forms_message_buttons_t { FORMS_BUTTONS_OK = 0, FORMS_BUTTONS_OK_CANCEL = 1, FORMS_BUTTONS_YES_NO = 2, FORMS_BUTTONS_YES_NO_CANCEL = 3, FORMS_BUTTONS_RETRY_CANCEL = 4 };
+enum forms_message_icon_t { FORMS_ICON_NONE = 0, FORMS_ICON_INFO, FORMS_ICON_WARNING, FORMS_ICON_ERROR, FORMS_ICON_QUESTION };
+enum forms_dialog_result_t { FORMS_RESULT_NONE = 0, FORMS_RESULT_OK = 1, FORMS_RESULT_CANCEL = 2, FORMS_RESULT_YES = 3, FORMS_RESULT_NO = 4, FORMS_RESULT_RETRY = 5 };
+
+// A message box; owner: a window or 0. Returns a forms_dialog_result_t (NONE if it could not be shown).
+X_FORMS_API int32_t forms_dialog_message(int64_t owner, const uint16_t * title, const uint16_t * text, int32_t buttons, int32_t icon);
+
+enum forms_file_mode_t { FORMS_FILE_OPEN = 0, FORMS_FILE_SAVE = 1, FORMS_FILE_FOLDER = 2, FORMS_FILE_OPEN_MULTIPLE = 3 };
+
+// A dialog of files. filter: "Name|*.a;*.b|Name|*.*" (pairs of a name and patterns, parts are separated by '|'), may be null. initial_dir, initial_name may be null.
+// The paths (many for FORMS_FILE_OPEN_MULTIPLE, separated by '\n') are written to `buffer` (at most `capacity` characters); returns the length of the text, 0 if the user cancelled.
+X_FORMS_API int32_t forms_dialog_file(int64_t owner, int32_t mode, const uint16_t * title, const uint16_t * filter, const uint16_t * initial_dir,
+                                      const uint16_t * initial_name, uint16_t * buffer, int32_t capacity);
+
+// The backend without a screen answers the dialogs with what the test sets: the result of a message box, and the text that a dialog of files gives (empty: cancelled).
+X_FORMS_API void forms_test_set_dialog_answer(int32_t message_result, const uint16_t * files, int32_t length);
+
+// What the last dialog of the backend without a screen was: "message\ttitle\ttext\tbuttons\ticon" or "file\ttitle\tmode\tfilter\tinitial_dir\tinitial_name"; returns the length.
+X_FORMS_API int32_t forms_test_last_dialog(uint16_t * buffer, int32_t capacity);
+
+////////// ////////// ////////// ////////// //////////
 // The system
 
 // Text of the clipboard: forms_clipboard_get_text writes at most `capacity` characters (not ended by a 0) and returns the length of the text (0: no text), also
@@ -208,6 +243,10 @@ struct forms_backend_t
     void (*clipboard_set_text)(const uint16_t * text, int32_t length);
     void (*platform_info)(forms_platform_info_t * info);
     int32_t (*screen)(int32_t index, int32_t * out6);
+    void (*window_set_menu)(int64_t window, const uint16_t * spec, int32_t length);
+    int32_t (*dialog_message)(int64_t owner, const uint16_t * title, const uint16_t * text, int32_t buttons, int32_t icon);
+    int32_t (*dialog_file)(int64_t owner, int32_t mode, const uint16_t * title, const uint16_t * filter, const uint16_t * initial_dir, const uint16_t * initial_name,
+                           uint16_t * buffer, int32_t capacity);
 };
 
 // The backends: the one of the system (null if there is none) and the one without a screen.

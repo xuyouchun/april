@@ -21,7 +21,7 @@ internal struct NativeFontMetrics
 
 internal static class NativeDrawing
 {
-    private const String Lib = "april_drawing";
+    private const string Lib = "april_drawing";
 
     // The version of the interface that this code was written for (APRIL_DRAWING_ABI_VERSION).
     public const int AbiVersion = 1;
@@ -38,10 +38,10 @@ internal static class NativeDrawing
                                                                  int x0, int y0, int x1, int y1, uint color, int aa);
 
     [DllImport(Lib, EntryPoint = "drawing_round_rect")] public static extern void DrawingRoundRect(void * pixels, int stride, int clipX, int clipY, int clipWidth, int clipHeight,
-                                                                  Single x, Single y, Single width, Single height, Single radius, Single thickness, uint color);
+                                                                  float x, float y, float width, float height, float radius, float thickness, uint color);
 
     [DllImport(Lib, EntryPoint = "drawing_ellipse")] public static extern void DrawingEllipse(void * pixels, int stride, int clipX, int clipY, int clipWidth, int clipHeight,
-                                                               Single x, Single y, Single width, Single height, Single thickness, uint color);
+                                                               float x, float y, float width, float height, float thickness, uint color);
 
     [DllImport(Lib, EntryPoint = "drawing_fill_gradient")] public static extern void DrawingFillGradient(void * pixels, int stride, int x, int y, int width, int height, uint color0,
                                                                      uint color1, int vertical);
@@ -49,7 +49,7 @@ internal static class NativeDrawing
     [DllImport(Lib, EntryPoint = "drawing_scale")] public static extern void DrawingScale(void * dst, int dstWidth, int dstHeight, int dstStride, void * src, int srcWidth, int srcHeight,
                                                              int srcStride, int mode);
 
-    [DllImport(Lib, CharSet = CharSet.Utf16, EntryPoint = "drawing_font_open")] public static extern long DrawingFontOpen(String? family, int pixels, int weight, int italic);
+    [DllImport(Lib, CharSet = CharSet.Utf16, EntryPoint = "drawing_font_open")] public static extern long DrawingFontOpen(string? family, int pixels, int weight, int italic);
 
     [DllImport(Lib, EntryPoint = "drawing_font_close")] public static extern void DrawingFontClose(long font);
 
@@ -64,10 +64,10 @@ internal static class NativeDrawing
 
     [DllImport(Lib, EntryPoint = "drawing_font_families")] public static extern int DrawingFontFamilies(void * buffer, int capacity);
 
-    private static Boolean __checked;
+    private static bool __checked;
 
     // Compares the version of the native library with the one that this code is made for (at the first use).
-    public static Void Check()
+    public static void Check()
     {
         if (__checked)
             return;
@@ -80,17 +80,17 @@ internal static class NativeDrawing
     }
 
     // The code points of a string (the surrogate pairs are one).
-    public static uint[] CodePoints(String text, out int count)
+    public static uint[] CodePoints(string text, out int count)
     {
         uint[] result = new uint[text.Length];
         int n = 0;
 
         for (int i = 0; i < text.Length; i++)
         {
-            Char c = text[i];
-            if (Char.IsHighSurrogate(c) && i + 1 < text.Length && Char.IsLowSurrogate(text[i + 1]))
+            char c = text[i];
+            if (char.IsHighSurrogate(c) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
             {
-                result[n++] = (uint)Char.ConvertToUtf32(c, text[i + 1]);
+                result[n++] = (uint)char.ConvertToUtf32(c, text[i + 1]);
                 i++;
             }
             else

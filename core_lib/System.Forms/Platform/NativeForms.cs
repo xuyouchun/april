@@ -52,13 +52,13 @@ internal struct NativeRect
 
 internal static class NativeForms
 {
-    private const String Lib = "april_forms";
+    private const string Lib = "april_forms";
 
     // The version of the interface that this code was written for (APRIL_FORMS_ABI_VERSION).
     public const int AbiVersion = 1;
 
     [DllImport(Lib, EntryPoint = "forms_abi_version")] private static extern int FormsAbiVersion();
-    [DllImport(Lib, CharSet = CharSet.Utf16, EntryPoint = "forms_init")] public static extern int FormsInit(String? appName, String? backend);
+    [DllImport(Lib, CharSet = CharSet.Utf16, EntryPoint = "forms_init")] public static extern int FormsInit(string? appName, string? backend);
     [DllImport(Lib, EntryPoint = "forms_shutdown")] public static extern void FormsShutdown();
 
     [DllImport(Lib, EntryPoint = "forms_composition_text")] public static extern int FormsCompositionText(void * buffer, int capacity);
@@ -69,16 +69,16 @@ internal static class NativeForms
     [DllImport(Lib, EntryPoint = "forms_timer_start")] public static extern long FormsTimerStart(int ms, int repeat);
     [DllImport(Lib, EntryPoint = "forms_timer_cancel")] public static extern void FormsTimerCancel(long timer);
 
-    [DllImport(Lib, CharSet = CharSet.Utf16, EntryPoint = "forms_window_create")] public static extern long FormsWindowCreate(String title, int width, int height, int flags, long parent);
+    [DllImport(Lib, CharSet = CharSet.Utf16, EntryPoint = "forms_window_create")] public static extern long FormsWindowCreate(string title, int width, int height, int flags, long parent);
     [DllImport(Lib, EntryPoint = "forms_window_destroy")] public static extern void FormsWindowDestroy(long window);
-    [DllImport(Lib, CharSet = CharSet.Utf16, EntryPoint = "forms_window_set_title")] public static extern void FormsWindowSetTitle(long window, String title);
+    [DllImport(Lib, CharSet = CharSet.Utf16, EntryPoint = "forms_window_set_title")] public static extern void FormsWindowSetTitle(long window, string title);
     [DllImport(Lib, EntryPoint = "forms_window_set_state")] public static extern void FormsWindowSetState(long window, int state);
     [DllImport(Lib, EntryPoint = "forms_window_get_state")] public static extern int FormsWindowGetState(long window);
     [DllImport(Lib, EntryPoint = "forms_window_set_position")] public static extern void FormsWindowSetPosition(long window, int x, int y);
     [DllImport(Lib, EntryPoint = "forms_window_set_size")] public static extern void FormsWindowSetSize(long window, int width, int height);
     [DllImport(Lib, EntryPoint = "forms_window_set_min_size")] public static extern void FormsWindowSetMinSize(long window, int width, int height);
     [DllImport(Lib, EntryPoint = "forms_window_get_bounds")] public static extern void FormsWindowGetBounds(long window, out NativeRect bounds);
-    [DllImport(Lib, EntryPoint = "forms_window_scale")] public static extern Single FormsWindowScale(long window);
+    [DllImport(Lib, EntryPoint = "forms_window_scale")] public static extern float FormsWindowScale(long window);
     [DllImport(Lib, EntryPoint = "forms_window_set_cursor")] public static extern void FormsWindowSetCursor(long window, int cursor);
     [DllImport(Lib, EntryPoint = "forms_window_focus")] public static extern void FormsWindowFocus(long window);
     [DllImport(Lib, EntryPoint = "forms_window_has_focus")] public static extern int FormsWindowHasFocus(long window);
@@ -93,10 +93,17 @@ internal static class NativeForms
     [DllImport(Lib, EntryPoint = "forms_platform_info")] public static extern void FormsPlatformInfo(out NativeInfo info);
     [DllImport(Lib, EntryPoint = "forms_screen")] public static extern int FormsScreen(int index, out NativeScreen screen);
 
-    private static Boolean __checked;
+    [DllImport(Lib, CharSet = CharSet.Utf16, EntryPoint = "forms_window_set_menu")] public static extern void FormsWindowSetMenu(long window, string spec, int length);
+    [DllImport(Lib, CharSet = CharSet.Utf16, EntryPoint = "forms_dialog_message")] public static extern int FormsDialogMessage(long owner, string title, string text, int buttons, int icon);
+    [DllImport(Lib, CharSet = CharSet.Utf16, EntryPoint = "forms_dialog_file")] public static extern int FormsDialogFile(long owner, int mode, string title, string filter, string initialDir,
+                                                                                                                       string initialName, void * buffer, int capacity);
+    [DllImport(Lib, CharSet = CharSet.Utf16, EntryPoint = "forms_test_set_dialog_answer")] public static extern void FormsTestSetDialogAnswer(int messageResult, string files, int length);
+    [DllImport(Lib, EntryPoint = "forms_test_last_dialog")] public static extern int FormsTestLastDialog(void * buffer, int capacity);
+
+    private static bool __checked;
 
     // Compares the version of the native library with the one that this code is made for (at the first use).
-    public static Void Check()
+    public static void Check()
     {
         if (__checked)
             return;

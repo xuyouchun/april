@@ -15,10 +15,10 @@ namespace Platform;
 
 public static class Host
 {
-    private static Boolean __initialized;
+    private static bool __initialized;
 
     // Starts the library. backend: null the one of the system, "null" the one without a screen (for the tests). Returns false if there is no display.
-    public static Boolean Initialize(String applicationName, String? backend)
+    public static bool Initialize(string applicationName, string? backend)
     {
         if (__initialized)
             return true;
@@ -32,11 +32,11 @@ public static class Host
         return true;
     }
 
-    public static Boolean Initialize(String applicationName) => Initialize(applicationName, null);
+    public static bool Initialize(string applicationName) => Initialize(applicationName, null);
 
-    public static Boolean IsInitialized => __initialized;
+    public static bool IsInitialized => __initialized;
 
-    public static Void Shutdown()
+    public static void Shutdown()
     {
         if (__initialized)
         {
@@ -45,14 +45,14 @@ public static class Host
         }
     }
 
-    private static Void Require()
+    private static void Require()
     {
         if (!__initialized)
             throw new InvalidOperationException("Host.Initialize was not called");
     }
 
     // Waits up to timeoutMs for an event (0: does not wait, -1: for ever). Returns false for the timeout.
-    public static Boolean NextEvent(int timeoutMs, out PlatformEvent e)
+    public static bool NextEvent(int timeoutMs, out PlatformEvent e)
     {
         Require();
 
@@ -77,27 +77,27 @@ public static class Host
     }
 
     // The text of the last Composition event (the text of an input method that is not yet typed).
-    public static String GetCompositionText()
+    public static string GetCompositionText()
     {
         Require();
 
         void * buffer = NativeMemory.Alloc(2048);
         int length = NativeForms.FormsCompositionText(buffer, 1024);
-        String text = Marshal.PtrToStringUni(buffer, Math.Min(length, 1024));
+        string text = Marshal.PtrToStringUni(buffer, Math.Min(length, 1024));
 
         NativeMemory.Free(buffer);
         return text;
     }
 
     // Makes NextEvent return (an event Wake). Can be called from any thread.
-    public static Void Wake()
+    public static void Wake()
     {
         Require();
         NativeForms.FormsWake();
     }
 
     // Puts an event into the queue as if the system had made it (the tests, the programs that make their own input). Any thread.
-    public static Void PostEvent(PlatformEvent e)
+    public static void PostEvent(PlatformEvent e)
     {
         Require();
 
@@ -116,13 +116,13 @@ public static class Host
     }
 
     // A timer: an event Timer with the returned id comes every `ms` (repeat) or once.
-    public static long StartTimer(int ms, Boolean repeat)
+    public static long StartTimer(int ms, bool repeat)
     {
         Require();
         return NativeForms.FormsTimerStart(ms, repeat ? 1 : 0);
     }
 
-    public static Void CancelTimer(long timer)
+    public static void CancelTimer(long timer)
     {
         Require();
         NativeForms.FormsTimerCancel(timer);
@@ -179,7 +179,7 @@ public static class Host
     }
 
     // The text of the clipboard (null if there is none); the lines end with \n.
-    public static String? GetClipboardText()
+    public static string? GetClipboardText()
     {
         Require();
 
@@ -190,18 +190,64 @@ public static class Host
         void * buffer = NativeMemory.Alloc((long)length * 2);
         NativeForms.FormsClipboardGetText(buffer, length);
 
-        String text = Marshal.PtrToStringUni(buffer, length);
+        string text = Marshal.PtrToStringUni(buffer, length);
 
         NativeMemory.Free(buffer);
         return text;
     }
 
-    public static Void SetClipboardText(String text)
+    public static void SetClipboardText(string text)
     {
         Require();
 
         void * buffer = Marshal.StringToHGlobalUni(text);
         NativeForms.FormsClipboardSetText(buffer, text.Length);
         Marshal.FreeHGlobal(buffer);
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // Dialogs of the system (modal: they return when the user ends them)
+
+    // A message box; buttons and icon are the numbers of forms_message_buttons_t and forms_message_icon_t; returns forms_dialog_result_t.
+    public static int ShowMessage(long owner, string title, string text, int buttons, int icon)
+    {
+        Require();
+        return NativeForms.FormsDialogMessage(owner, title, text, buttons, icon);
+    }
+
+    // A dialog of files (mode: forms_file_mode_t); returns the paths separated by '\n', null if the user cancelled.
+    public static string? ShowFileDialog(long owner, int mode, string title, string filter, string initialDir, string initialName)
+    {
+        Require();
+
+        int capacity = 32768;
+        void * buffer = NativeMemory.Alloc((long)capacity * 2);
+        int length = NativeForms.FormsDialogFile(owner, mode, title, filter, initialDir, initialName, buffer, capacity);
+        string? result = length > 0 ? Marshal.PtrToStringUni(buffer, Math.Min(length, capacity)) : null;
+
+        NativeMemory.Free(buffer);
+        return result;
+    }
+
+    // The backend without a screen answers the dialogs with these (the tests): the result of a message box, and the paths that a dialog of files gives (null: cancelled).
+    public static void SetTestDialogAnswer(int messageResult, string? files)
+    {
+        Require();
+        string f = files == null ? "" : files;
+        NativeForms.FormsTestSetDialogAnswer(messageResult, f, f.Length);
+    }
+
+    // What the last dialog of the backend without a screen was (fields separated by tabs, the first is "message" or "file").
+    public static string LastDialog
+    {
+        get
+        {
+            Require();
+            void * buffer = NativeMemory.Alloc(8192);
+            int length = NativeForms.FormsTestLastDialog(buffer, 4096);
+            string text = Marshal.PtrToStringUni(buffer, Math.Min(length, 4096));
+            NativeMemory.Free(buffer);
+            return text;
+        }
     }
 }

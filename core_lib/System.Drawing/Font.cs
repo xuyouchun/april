@@ -15,14 +15,14 @@ using System.Runtime.InteropServices;
 public class Font : IDisposable
 {
     private long __handle;
-    private String __family;
+    private string __family;
     private int __size;
-    private Boolean __bold, __italic;
+    private bool __bold, __italic;
     private int __ascent, __descent, __lineGap, __space;
 
-    public Font(String family, int pixels) : this(family, pixels, false, false) { }
+    public Font(string family, int pixels) : this(family, pixels, false, false) { }
 
-    public Font(String family, int pixels, Boolean bold, Boolean italic)
+    public Font(string family, int pixels, bool bold, bool italic)
     {
         if (pixels <= 0)
             throw new ArgumentException("the size of a font must be positive");
@@ -47,7 +47,7 @@ public class Font : IDisposable
 
     ~Font() { Dispose(); }
 
-    public Void Dispose()
+    public void Dispose()
     {
         if (__handle != 0)
         {
@@ -59,10 +59,10 @@ public class Font : IDisposable
     // The builtin font (a small bitmap font, the same on all platforms).
     public static Font Builtin(int pixels) => new Font("builtin", pixels);
 
-    public String Family => __family;
+    public string Family => __family;
     public int Size => __size;
-    public Boolean Bold => __bold;
-    public Boolean Italic => __italic;
+    public bool Bold => __bold;
+    public bool Italic => __italic;
 
     // Pixels above and below the baseline.
     public int Ascent => __ascent;
@@ -109,17 +109,17 @@ public class Font : IDisposable
     }
 
     // The width of a part of a text of one line.
-    public int MeasureWidth(String text, int start, int length)
+    public int MeasureWidth(string text, int start, int length)
     {
         int width = 0;
         int end = start + length;
 
         for (int i = start; i < end; i++)
         {
-            Char c = text[i];
-            if (Char.IsHighSurrogate(c) && i + 1 < end && Char.IsLowSurrogate(text[i + 1]))
+            char c = text[i];
+            if (char.IsHighSurrogate(c) && i + 1 < end && char.IsLowSurrogate(text[i + 1]))
             {
-                width += GlyphWidth((uint)Char.ConvertToUtf32(c, text[i + 1]));
+                width += GlyphWidth((uint)char.ConvertToUtf32(c, text[i + 1]));
                 i++;
             }
             else
@@ -132,7 +132,7 @@ public class Font : IDisposable
     }
 
     // The width of a text of one line.
-    public int MeasureWidth(String text)
+    public int MeasureWidth(string text)
     {
         int count;
         uint[] points = NativeDrawing.CodePoints(text, out count);
@@ -143,13 +143,13 @@ public class Font : IDisposable
     }
 
     // The names of the families of the system.
-    public static String[] Families()
+    public static string[] Families()
     {
         NativeDrawing.Check();
 
         void * buffer = NativeMemory.Alloc(65536 * 2);
         NativeDrawing.DrawingFontFamilies(buffer, 65536);
-        List<String> list = new List<String>();
+        List<string> list = new List<string>();
 
         // The names are 0 ended, the list ends with an empty name (two 0).
         int start = 0;

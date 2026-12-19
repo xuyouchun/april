@@ -20,10 +20,10 @@ public class ControlCollection
 
     internal ControlCollection(Control owner) { __owner = owner; }
 
-    public Int32 Count => __items.Count;
-    public Control this[Int32 index] => __items[index];
+    public int Count => __items.Count;
+    public Control this[int index] => __items[index];
 
-    public Void Add(Control child)
+    public void Add(Control child)
     {
         if (child.Parent != null)
             child.Parent.Controls.Remove(child);
@@ -33,7 +33,7 @@ public class ControlCollection
         __owner.OnChildrenChanged();
     }
 
-    public Void Remove(Control child)
+    public void Remove(Control child)
     {
         if (__items.Remove(child))
         {
@@ -42,13 +42,13 @@ public class ControlCollection
         }
     }
 
-    public Void Clear()
+    public void Clear()
     {
         while (__items.Count > 0)
             Remove(__items[__items.Count - 1]);
     }
 
-    public Int32 IndexOf(Control child) => __items.IndexOf(child);
+    public int IndexOf(Control child) => __items.IndexOf(child);
 }
 
 public class Control
@@ -56,11 +56,11 @@ public class Control
     private Control? __parent;
     private ControlCollection __children;
     private Rectangle __bounds;
-    private Boolean __visible = true, __enabled = true;
-    private Boolean __focusable, __tabStop = true;
-    private String __text = "";
+    private bool __visible = true, __enabled = true;
+    private bool __focusable, __tabStop = true;
+    private string __text = "";
     private Font? __font;
-    private Boolean __hasBack, __hasFore;
+    private bool __hasBack, __hasFore;
     private Color __back, __fore;
     private Dock __dock = Dock.None;
     private Thickness __margin, __padding;
@@ -68,8 +68,11 @@ public class Control
 
     private static Theme? __defaultTheme;
 
-    public Object? Tag;
-    public String Name = "";
+    public object? Tag;
+
+    // The text that a tool tip shows when the mouse stays on the control (null: none).
+    public string? ToolTipText;
+    public string Name = "";
 
     public event Action TextChanged;
     public event Action GotFocus;
@@ -88,7 +91,7 @@ public class Control
     public Control? Parent => __parent;
     public ControlCollection Controls => __children;
 
-    internal Void SetParent(Control? parent)
+    internal void SetParent(Control? parent)
     {
         Window? before = Window;
         __parent = parent;
@@ -104,7 +107,7 @@ public class Control
         }
     }
 
-    public virtual Void OnChildrenChanged()
+    public virtual void OnChildrenChanged()
     {
         RequestLayout();
         Invalidate();
@@ -152,14 +155,14 @@ public class Control
         set { SetBounds(value.X, value.Y, value.Width, value.Height); }
     }
 
-    public Int32 X => __bounds.X;
-    public Int32 Y => __bounds.Y;
-    public Int32 Width => __bounds.Width;
-    public Int32 Height => __bounds.Height;
+    public int X => __bounds.X;
+    public int Y => __bounds.Y;
+    public int Width => __bounds.Width;
+    public int Height => __bounds.Height;
     public Size Size => new Size(__bounds.Width, __bounds.Height);
     public Rectangle ClientRectangle => new Rectangle(0, 0, __bounds.Width, __bounds.Height);
 
-    public Void SetBounds(Int32 x, Int32 y, Int32 width, Int32 height)
+    public void SetBounds(int x, int y, int width, int height)
     {
         width = Math.Max(0, width);
         height = Math.Max(0, height);
@@ -167,7 +170,7 @@ public class Control
         if (__bounds.X == x && __bounds.Y == y && __bounds.Width == width && __bounds.Height == height)
             return;
 
-        Boolean resized = __bounds.Width != width || __bounds.Height != height;
+        bool resized = __bounds.Width != width || __bounds.Height != height;
 
         Invalidate();
         __bounds = new Rectangle(x, y, width, height);
@@ -180,10 +183,10 @@ public class Control
         }
     }
 
-    public Void SetSize(Int32 width, Int32 height) { SetBounds(__bounds.X, __bounds.Y, width, height); }
-    public Void SetLocation(Int32 x, Int32 y) { SetBounds(x, y, __bounds.Width, __bounds.Height); }
+    public void SetSize(int width, int height) { SetBounds(__bounds.X, __bounds.Y, width, height); }
+    public void SetLocation(int x, int y) { SetBounds(x, y, __bounds.Width, __bounds.Height); }
 
-    public virtual Void OnResize()
+    public virtual void OnResize()
     {
         if (Resized != null)
             Resized();
@@ -194,7 +197,7 @@ public class Control
     {
         get
         {
-            Int32 x = __bounds.X, y = __bounds.Y;
+            int x = __bounds.X, y = __bounds.Y;
             Control? p = __parent;
             while (p != null)
             {
@@ -207,7 +210,7 @@ public class Control
         }
     }
 
-    public Point PointToWindow(Int32 x, Int32 y)
+    public Point PointToWindow(int x, int y)
     {
         Rectangle a = AbsoluteBounds;
         return new Point(a.X + x, a.Y + y);
@@ -239,13 +242,13 @@ public class Control
         new Rectangle(__padding.Left, __padding.Top, Math.Max(0, __bounds.Width - __padding.Horizontal), Math.Max(0, __bounds.Height - __padding.Vertical));
 
     // Puts the children that have a Dock in their places (in the order that they were added in; the ones that Fill take what is left).
-    public virtual Void LayoutChildren()
+    public virtual void LayoutChildren()
     {
         Rectangle rest = ContentRectangle;
 
         // The controls that fill take what the others leave: they come last.
-        for (Int32 pass = 0; pass < 2; pass++)
-        for (Int32 i = 0; i < __children.Count; i++)
+        for (int pass = 0; pass < 2; pass++)
+        for (int i = 0; i < __children.Count; i++)
         {
             Control c = __children[i];
             if (!c.__visible || c.__dock == Dock.None)
@@ -262,28 +265,28 @@ public class Control
             {
                 case Dock.Top:
                 {
-                    Int32 h = Math.Min(pref.Height + m.Vertical, rest.Height);
+                    int h = Math.Min(pref.Height + m.Vertical, rest.Height);
                     slot = new Rectangle(rest.X, rest.Y, rest.Width, h);
                     rest = new Rectangle(rest.X, rest.Y + h, rest.Width, rest.Height - h);
                     break;
                 }
                 case Dock.Bottom:
                 {
-                    Int32 h = Math.Min(pref.Height + m.Vertical, rest.Height);
+                    int h = Math.Min(pref.Height + m.Vertical, rest.Height);
                     slot = new Rectangle(rest.X, rest.Y + rest.Height - h, rest.Width, h);
                     rest = new Rectangle(rest.X, rest.Y, rest.Width, rest.Height - h);
                     break;
                 }
                 case Dock.Left:
                 {
-                    Int32 w = Math.Min(pref.Width + m.Horizontal, rest.Width);
+                    int w = Math.Min(pref.Width + m.Horizontal, rest.Width);
                     slot = new Rectangle(rest.X, rest.Y, w, rest.Height);
                     rest = new Rectangle(rest.X + w, rest.Y, rest.Width - w, rest.Height);
                     break;
                 }
                 case Dock.Right:
                 {
-                    Int32 w = Math.Min(pref.Width + m.Horizontal, rest.Width);
+                    int w = Math.Min(pref.Width + m.Horizontal, rest.Width);
                     slot = new Rectangle(rest.X + rest.Width - w, rest.Y, w, rest.Height);
                     rest = new Rectangle(rest.X, rest.Y, rest.Width - w, rest.Height);
                     break;
@@ -298,15 +301,15 @@ public class Control
         }
     }
 
-    internal Void LayoutTree()
+    internal void LayoutTree()
     {
         LayoutChildren();
 
-        for (Int32 i = 0; i < __children.Count; i++)
+        for (int i = 0; i < __children.Count; i++)
             __children[i].LayoutTree();
     }
 
-    public virtual Void RequestLayout()
+    public virtual void RequestLayout()
     {
         Window? w = Window;
         if (w != null)
@@ -316,7 +319,7 @@ public class Control
     ////////// ////////// ////////// ////////// //////////
     // State and look
 
-    public Boolean Visible
+    public bool Visible
     {
         get => __visible;
         set
@@ -338,14 +341,14 @@ public class Control
         }
     }
 
-    public Boolean Enabled
+    public bool Enabled
     {
         get => __enabled;
         set { if (__enabled != value) { __enabled = value; Invalidate(); } }
     }
 
     // true if the control and all its parents are visible.
-    public Boolean IsShown
+    public bool IsShown
     {
         get
         {
@@ -362,7 +365,7 @@ public class Control
         }
     }
 
-    public virtual String Text
+    public virtual string Text
     {
         get => __text;
         set
@@ -375,7 +378,7 @@ public class Control
         }
     }
 
-    public virtual Void OnTextChanged()
+    public virtual void OnTextChanged()
     {
         Invalidate();
         RequestLayout();
@@ -402,10 +405,10 @@ public class Control
         set { __fore = value; __hasFore = true; Invalidate(); }
     }
 
-    public Boolean HasBackColor => __hasBack;
+    public bool HasBackColor => __hasBack;
 
-    public Void ResetBackColor() { __hasBack = false; Invalidate(); }
-    public Void ResetForeColor() { __hasFore = false; Invalidate(); }
+    public void ResetBackColor() { __hasBack = false; Invalidate(); }
+    public void ResetForeColor() { __hasFore = false; Invalidate(); }
 
     public CursorKind Cursor
     {
@@ -416,7 +419,7 @@ public class Control
     ////////// ////////// ////////// ////////// //////////
     // Painting
 
-    public Void Invalidate()
+    public void Invalidate()
     {
         Window? w = Window;
         if (w != null && IsShown)
@@ -424,13 +427,13 @@ public class Control
     }
 
     // Draws the control; the origin of the graphics is the upper left corner of the control and the clip is its area.
-    public virtual Void OnPaint(Graphics g)
+    public virtual void OnPaint(Graphics g)
     {
         if (__hasBack)
             g.FillRectangle(__back, 0, 0, __bounds.Width, __bounds.Height);
     }
 
-    internal Void PaintTree(Graphics g)
+    internal void PaintTree(Graphics g)
     {
         if (!__visible || __bounds.Width <= 0 || __bounds.Height <= 0)
             return;
@@ -444,7 +447,7 @@ public class Control
 
         OnPaint(g);
 
-        for (Int32 i = 0; i < __children.Count; i++)
+        for (int i = 0; i < __children.Count; i++)
             __children[i].PaintTree(g);
 
         OnPaintOverlay(g);
@@ -452,18 +455,18 @@ public class Control
     }
 
     // Drawn over the children.
-    public virtual Void OnPaintOverlay(Graphics g) { }
+    public virtual void OnPaintOverlay(Graphics g) { }
 
     ////////// ////////// ////////// ////////// //////////
     // Input
 
     // The control that is at the point (in the coordinates of this control): the last child that has it, or this one; null if the point is out.
-    public Control? HitTest(Int32 x, Int32 y)
+    public Control? HitTest(int x, int y)
     {
         if (!__visible || x < 0 || y < 0 || x >= __bounds.Width || y >= __bounds.Height)
             return null;
 
-        for (Int32 i = __children.Count - 1; i >= 0; i--)
+        for (int i = __children.Count - 1; i >= 0; i--)
         {
             Control c = __children[i];
             Control? hit = c.HitTest(x - c.__bounds.X, y - c.__bounds.Y);
@@ -474,70 +477,70 @@ public class Control
         return this;
     }
 
-    public virtual Void OnMouseDown(MouseEvent e) { }
-    public virtual Void OnMouseUp(MouseEvent e) { }
-    public virtual Void OnMouseMove(MouseEvent e) { }
-    public virtual Void OnMouseWheel(MouseEvent e) { }
-    public virtual Void OnMouseEnter() { }
-    public virtual Void OnMouseLeave() { }
-    public virtual Void OnKeyDown(KeyEvent e) { }
-    public virtual Void OnKeyUp(KeyEvent e) { }
+    public virtual void OnMouseDown(MouseEvent e) { }
+    public virtual void OnMouseUp(MouseEvent e) { }
+    public virtual void OnMouseMove(MouseEvent e) { }
+    public virtual void OnMouseWheel(MouseEvent e) { }
+    public virtual void OnMouseEnter() { }
+    public virtual void OnMouseLeave() { }
+    public virtual void OnKeyDown(KeyEvent e) { }
+    public virtual void OnKeyUp(KeyEvent e) { }
 
     // A typed character (a code point as text).
-    public virtual Void OnTextInput(String text) { }
+    public virtual void OnTextInput(string text) { }
 
     // The text of an input method that is not yet typed (empty: none); cursor is the place in it.
-    public virtual Void OnComposition(String text, Int32 cursor) { }
+    public virtual void OnComposition(string text, int cursor) { }
 
-    public virtual Void OnGotFocus()
+    public virtual void OnGotFocus()
     {
         Invalidate();
         if (GotFocus != null)
             GotFocus();
     }
 
-    public virtual Void OnLostFocus()
+    public virtual void OnLostFocus()
     {
         Invalidate();
         if (LostFocus != null)
             LostFocus();
     }
 
-    public virtual Void OnClick()
+    public virtual void OnClick()
     {
         if (Click != null)
             Click();
     }
 
     // A control that takes the focus (by the mouse and by Tab).
-    public Boolean Focusable
+    public bool Focusable
     {
         get => __focusable;
         set { __focusable = value; }
     }
 
-    public Boolean TabStop
+    public bool TabStop
     {
         get => __tabStop;
         set { __tabStop = value; }
     }
 
-    public Boolean CanFocus => __focusable && __enabled && IsShown;
+    public bool CanFocus => __focusable && __enabled && IsShown;
 
     // Does the control use the Tab key itself (an editor that types it)?
-    public virtual Boolean AcceptsTab => false;
+    public virtual bool AcceptsTab => false;
 
     // Does the control use the Enter key itself?
-    public virtual Boolean AcceptsEnter => false;
+    public virtual bool AcceptsEnter => false;
 
-    public Void Focus()
+    public void Focus()
     {
         Window? w = Window;
         if (w != null)
             w.SetFocus(this);
     }
 
-    public Boolean Focused
+    public bool Focused
     {
         get
         {

@@ -13,21 +13,21 @@ using System.Forms.Platform;
 
 public static class Application
 {
-    private static Boolean __initialized;
-    private static Boolean __quit;
-    private static Dictionary<Int64, Window> __windows = new Dictionary<Int64, Window>();
+    private static bool __initialized;
+    private static bool __quit;
+    private static Dictionary<long, Window> __windows = new Dictionary<long, Window>();
     private static List<Window> __order = new List<Window>();
     private static List<Action> __invoked = new List<Action>();
-    private static Dictionary<Int64, TimerEntry> __timers = new Dictionary<Int64, TimerEntry>();
-    private static Object __lock = new Object();
-    private static Boolean __dark;
+    private static Dictionary<long, TimerEntry> __timers = new Dictionary<long, TimerEntry>();
+    private static object __lock = new object();
+    private static bool __dark;
 
-    public static String Name = "April";
+    public static string Name = "April";
 
     // The windows get the theme of the system and follow it when it changes.
-    public static Boolean FollowSystemTheme = true;
+    public static bool FollowSystemTheme = true;
 
-    public static Boolean Initialize(String name, String? backend)
+    public static bool Initialize(string name, string? backend)
     {
         if (__initialized)
             return true;
@@ -41,17 +41,17 @@ public static class Application
         return true;
     }
 
-    public static Boolean Initialize(String name) => Initialize(name, null);
+    public static bool Initialize(string name) => Initialize(name, null);
 
     // Makes the platform ready if the program did not do it (a window does it).
-    internal static Void EnsureInitialized()
+    internal static void EnsureInitialized()
     {
         if (!__initialized && !Initialize(Name, null))
             throw new InvalidOperationException("the system has no display");
     }
 
     // Stops the platform (the windows should be closed).
-    public static Void Shutdown()
+    public static void Shutdown()
     {
         if (__initialized)
         {
@@ -64,7 +64,7 @@ public static class Application
         }
     }
 
-    public static Theme CreateTheme(Single scale)
+    public static Theme CreateTheme(float scale)
     {
         if (FollowSystemTheme)
             return Theme.ForSystem(scale);
@@ -73,19 +73,19 @@ public static class Application
     }
 
     // The theme when the application does not follow the system.
-    public static Void SetDarkMode(Boolean dark)
+    public static void SetDarkMode(bool dark)
     {
         FollowSystemTheme = false;
         __dark = dark;
     }
 
-    internal static Void Register(Window w)
+    internal static void Register(Window w)
     {
         __windows[w.Handle] = w;
         __order.Add(w);
     }
 
-    internal static Void Unregister(Window w)
+    internal static void Unregister(Window w)
     {
         __windows.Remove(w.Handle);
         __order.Remove(w);
@@ -94,19 +94,19 @@ public static class Application
             __quit = true;
     }
 
-    public static Int32 WindowCount => __order.Count;
+    public static int WindowCount => __order.Count;
 
     ////////// ////////// ////////// ////////// //////////
     // The loop
 
     // Shows the window and runs until the last window is closed or Exit is called.
-    public static Void Run(Window main)
+    public static void Run(Window main)
     {
         main.Show();
         Run();
     }
 
-    public static Void Run()
+    public static void Run()
     {
         __quit = false;
 
@@ -114,22 +114,22 @@ public static class Application
             Step(-1);
     }
 
-    public static Void Exit()
+    public static void Exit()
     {
         __quit = true;
         Host.Wake();
     }
 
     // Handles the waiting events (waits up to timeoutMs for the first one, -1: for ever, 0: not at all) and draws the windows. Returns false for the timeout.
-    public static Boolean Step(Int32 timeoutMs)
+    public static bool Step(int timeoutMs)
     {
         EnsureInitialized();
 
         FlushAll();
 
-        Boolean any = false;
+        bool any = false;
         PlatformEvent e;
-        Int32 wait = timeoutMs;
+        int wait = timeoutMs;
         if (HasInvoked())
             wait = 0;
 
@@ -138,7 +138,7 @@ public static class Application
             any = true;
             Dispatch(e);
 
-            Int32 n = 0;
+            int n = 0;
             while (n < 500 && Host.NextEvent(0, out e))
             {
                 Dispatch(e);
@@ -152,16 +152,16 @@ public static class Application
     }
 
     // Runs until nothing happens for idleMs (for tests and for programs that do their own loop).
-    public static Void RunUntilIdle(Int32 idleMs)
+    public static void RunUntilIdle(int idleMs)
     {
         while (Step(idleMs))
         {
         }
     }
 
-    private static Void FlushAll()
+    private static void FlushAll()
     {
-        for (Int32 i = 0; i < __order.Count; i++)
+        for (int i = 0; i < __order.Count; i++)
         {
             Window w = __order[i];
             if (w.NeedsFlush)
@@ -169,7 +169,7 @@ public static class Application
         }
     }
 
-    private static Void Dispatch(PlatformEvent e)
+    private static void Dispatch(PlatformEvent e)
     {
         if (e.Kind == EventKind.Timer)
         {
@@ -196,7 +196,7 @@ public static class Application
     // Threads and timers
 
     // Runs the action on the thread of the loop (from any thread).
-    public static Void Invoke(Action action)
+    public static void Invoke(Action action)
     {
         lock (__lock)
         {
@@ -206,7 +206,7 @@ public static class Application
         Host.Wake();
     }
 
-    private static Boolean HasInvoked()
+    private static bool HasInvoked()
     {
         lock (__lock)
         {
@@ -214,7 +214,7 @@ public static class Application
         }
     }
 
-    private static Void RunInvoked()
+    private static void RunInvoked()
     {
         List<Action> actions;
         lock (__lock)
@@ -223,21 +223,21 @@ public static class Application
             __invoked = new List<Action>();
         }
 
-        for (Int32 i = 0; i < actions.Count; i++)
+        for (int i = 0; i < actions.Count; i++)
             actions[i]();
     }
 
     // Calls the action every ms (repeat) or once; returns an id for StopTimer.
-    public static Int64 StartTimer(Int32 ms, Boolean repeat, Action action)
+    public static long StartTimer(int ms, bool repeat, Action action)
     {
         EnsureInitialized();
 
-        Int64 id = Host.StartTimer(ms, repeat);
+        long id = Host.StartTimer(ms, repeat);
         __timers[id] = new TimerEntry(action, repeat);
         return id;
     }
 
-    public static Void StopTimer(Int64 id)
+    public static void StopTimer(long id)
     {
         if (__timers.ContainsKey(id))
         {
@@ -250,9 +250,9 @@ public static class Application
 internal class TimerEntry
 {
     public Action Action;
-    public Boolean Repeat;
+    public bool Repeat;
 
-    public TimerEntry(Action action, Boolean repeat)
+    public TimerEntry(Action action, bool repeat)
     {
         Action = action;
         Repeat = repeat;
@@ -262,13 +262,13 @@ internal class TimerEntry
 // A timer that calls Tick every Interval milliseconds while it is enabled.
 public class Timer
 {
-    private Int32 __interval = 100;
-    private Boolean __enabled;
-    private Int64 __id;
+    private int __interval = 100;
+    private bool __enabled;
+    private long __id;
 
     public event Action Tick;
 
-    public Int32 Interval
+    public int Interval
     {
         get => __interval;
         set
@@ -282,9 +282,9 @@ public class Timer
         }
     }
 
-    public Boolean Enabled => __enabled;
+    public bool Enabled => __enabled;
 
-    public Void Start()
+    public void Start()
     {
         if (!__enabled)
         {
@@ -293,7 +293,7 @@ public class Timer
         }
     }
 
-    public Void Stop()
+    public void Stop()
     {
         if (__enabled)
         {
@@ -302,7 +302,7 @@ public class Timer
         }
     }
 
-    private Void Fire()
+    private void Fire()
     {
         if (Tick != null)
             Tick();

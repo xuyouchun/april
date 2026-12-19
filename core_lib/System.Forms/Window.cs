@@ -15,7 +15,7 @@ using System.Forms.Platform;
 
 public class CloseEvent
 {
-    public Boolean Cancel;
+    public bool Cancel;
 }
 
 public class Window : Control
@@ -24,12 +24,23 @@ public class Window : Control
     private Bitmap __buffer;
     private Theme __theme;
     private Rectangle __dirty = Rectangle.Empty;
-    private Boolean __layoutDirty = true, __inLayout;
+    private bool __layoutDirty = true, __inLayout;
     private Control? __focus, __hover, __capture;
-    private Int32 __buttonsDown;
+    private int __buttonsDown;
     private CursorKind __cursorShown = CursorKind.Arrow;
-    private Boolean __active, __closed;
-    private String __composition = "";
+    private bool __active, __closed;
+    private string __composition = "";
+    private List<Popup> __popups = new List<Popup>();
+    private long __tipTimer;
+    private ToolTipPopup? __tip;
+    private Control? __tipTarget;
+    private int __mouseX, __mouseY;
+    private MenuBar? __menu;
+    private bool __menuDirty;
+    private string __menuSent = "";
+
+    // How long the mouse stays on a control before its tool tip is shown (ms).
+    public static int ToolTipDelay = 500;
 
     public Button? AcceptButton;
     public Button? CancelButton;
@@ -38,16 +49,16 @@ public class Window : Control
     public event Action Closed;
 
     // A window of width x height device independent pixels (they are multiplied by the scale of the screen).
-    public Window(String title, Int32 width, Int32 height) : this(title, width, height, WindowFlags.Resizable)
+    public Window(string title, int width, int height) : this(title, width, height, WindowFlags.Resizable)
     {
     }
 
-    public Window(String title, Int32 width, Int32 height, WindowFlags flags)
+    public Window(string title, int width, int height, WindowFlags flags)
     {
         Application.EnsureInitialized();
 
         __native = new NativeWindow(title, width, height, flags, null);
-        Single scale = __native.Scale;
+        float scale = __native.Scale;
         __theme = Application.CreateTheme(scale);
 
         __native.SetClientSize(__theme.Px(width), __theme.Px(height));
@@ -70,24 +81,24 @@ public class Window : Control
 
     public NativeWindow NativeWindow => __native;
     public Control? FocusedControl => __focus;
-    public Boolean IsActive => __active;
-    public Boolean IsClosed => __closed;
-    public Int64 Handle => __native.Handle;
+    public bool IsActive => __active;
+    public bool IsClosed => __closed;
+    public long Handle => __native.Handle;
 
-    public String Title
+    public string Title
     {
         set { __native.Title = value; }
     }
 
     // The size of the client area in device independent pixels.
-    public Void SetClientSize(Int32 width, Int32 height)
+    public void SetClientSize(int width, int height)
     {
         __native.SetClientSize(__theme.Px(width), __theme.Px(height));
     }
 
-    public Void SetPosition(Int32 x, Int32 y) { __native.SetPosition(x, y); }
+    public void SetPosition(int x, int y) { __native.SetPosition(x, y); }
 
-    public Void Show()
+    public void Show()
     {
         __native.Show();
         __native.Focus();
@@ -103,9 +114,9 @@ public class Window : Control
         }
     }
 
-    public Void Hide() { __native.Hide(); }
+    public void Hide() { __native.Hide(); }
 
-    public Void Close()
+    public void Close()
     {
         if (__closed)
             return;
@@ -128,31 +139,66 @@ public class Window : Control
     ////////// ////////// ////////// ////////// //////////
     // Layout and painting
 
-    public override Void RequestLayout()
+    public override void RequestLayout()
     {
         if (!__inLayout)
             __layoutDirty = true;
     }
 
-    public Void InvalidateRect(Rectangle r)
+    public void InvalidateRect(Rectangle r)
     {
         r = Rectangle.Intersect(r, new Rectangle(0, 0, Width, Height));
         if (!r.IsEmpty)
             __dirty = Rectangle.Union(__dirty, r);
     }
 
-    internal Boolean NeedsFlush => __layoutDirty || !__dirty.IsEmpty;
+    internal bool NeedsFlush => __layoutDirty || __menuDirty || !__dirty.IsEmpty;
+
+    // The menu bar of the system.
+    public MenuBar? MenuBar
+    {
+        get => __menu;
+        set
+        {
+            if (__menu != null)
+                __menu.Attach(null);
+
+            __menu = value;
+            if (value != null)
+                value.Attach(this);
+
+            __menuDirty = true;
+        }
+    }
+
+    internal void MenuChanged()
+    {
+        __menuDirty = true;
+    }
 
     // Lays the controls out and draws what changed, then shows it.
-    public Void Flush()
+    public void Flush()
     {
         if (__closed)
             return;
+
+        if (__menuDirty)
+        {
+            __menuDirty = false;
+            string spec = __menu != null ? __menu.Build() : "";
+            if (spec != __menuSent)
+            {
+                __menuSent = spec;
+                __native.SetMenu(spec);
+            }
+        }
 
         if (__layoutDirty)
         {
             __inLayout = true;
             LayoutTree();
+            for (int i = 0; i < __popups.Count; i++)
+                __popups[i].LayoutTree();
             __inLayout = false;
             __layoutDirty = false;
             __dirty = new Rectangle(0, 0, Width, Height);
@@ -175,19 +221,66 @@ public class Window : Control
         }
     }
 
-    public override Void OnPaint(Graphics g)
+    public override void OnPaint(Graphics g)
     {
         g.FillRectangle(BackColor, 0, 0, Width, Height);
     }
 
-    private Void ThemeChanged()
+    public override void OnPaintOverlay(Graphics g)
+    {
+        for (int i = 0; i < __popups.Count; i++)
+            __popups[i].PaintTree(g);
+    }
+
+    internal void AddPopup(Popup p)
+    {
+        __popups.Add(p);
+        p.SetParent(this);
+        __layoutDirty = true;
+        p.Invalidate();
+    }
+
+    internal void RemovePopup(Popup p)
+    {
+        p.Invalidate();
+        __popups.Remove(p);
+        p.SetParent(null);
+    }
+
+    public bool HasPopup => __popups.Count > 0;
+
+    // Closes the popups that a click outside closes.
+    public void CloseAutoPopups()
+    {
+        for (int i = __popups.Count - 1; i >= 0; i--)
+        {
+            if (i < __popups.Count && __popups[i].AutoClose)
+                __popups[i].Close();
+        }
+    }
+
+    // The control at a point of the window: the popups are over the others.
+    private Control? Hit(int x, int y)
+    {
+        for (int i = __popups.Count - 1; i >= 0; i--)
+        {
+            Popup p = __popups[i];
+            Control? c = p.HitTest(x - p.X, y - p.Y);
+            if (c != null)
+                return c;
+        }
+
+        return HitTest(x, y);
+    }
+
+    private void ThemeChanged()
     {
         RequestLayout();
         InvalidateRect(new Rectangle(0, 0, Width, Height));
     }
 
     // Called when a control leaves the window or is hidden: the window forgets it as the focus, the hover and the capture.
-    internal Void ControlRemoved(Control c)
+    internal void ControlRemoved(Control c)
     {
         if (__focus != null && Inside(c, __focus))
         {
@@ -208,7 +301,7 @@ public class Window : Control
     }
 
     // Is x the control c or a control inside it?
-    private static Boolean Inside(Control c, Control x)
+    private static bool Inside(Control c, Control x)
     {
         Control? p = x;
         while (p != null)
@@ -225,7 +318,7 @@ public class Window : Control
     ////////// ////////// ////////// ////////// //////////
     // Focus
 
-    public Void SetFocus(Control? c)
+    public void SetFocus(Control? c)
     {
         if (c == __focus)
             return;
@@ -247,9 +340,9 @@ public class Window : Control
             c.OnGotFocus();
     }
 
-    private static Void CollectTabStops(Control root, List<Control> list)
+    private static void CollectTabStops(Control root, List<Control> list)
     {
-        for (Int32 i = 0; i < root.Controls.Count; i++)
+        for (int i = 0; i < root.Controls.Count; i++)
         {
             Control c = root.Controls[i];
             if (!c.Visible)
@@ -263,22 +356,22 @@ public class Window : Control
     }
 
     // Tab: the next control (direction 1) or the previous one (-1) that takes the focus.
-    public Void MoveFocus(Int32 direction)
+    public void MoveFocus(int direction)
     {
         List<Control> stops = new List<Control>();
         CollectTabStops(this, stops);
         if (stops.Count == 0)
             return;
 
-        Int32 index = __focus == null ? -1 : stops.IndexOf(__focus);
-        Int32 next = index < 0 ? (direction > 0 ? 0 : stops.Count - 1) : (index + direction + stops.Count) % stops.Count;
+        int index = __focus == null ? -1 : stops.IndexOf(__focus);
+        int next = index < 0 ? (direction > 0 ? 0 : stops.Count - 1) : (index + direction + stops.Count) % stops.Count;
         SetFocus(stops[next]);
     }
 
     ////////// ////////// ////////// ////////// //////////
     // The events of the system
 
-    internal Void ProcessEvent(PlatformEvent e)
+    internal void ProcessEvent(PlatformEvent e)
     {
         if (__closed)
             return;
@@ -329,6 +422,15 @@ public class Window : Control
                 }
                 break;
 
+            case EventKind.Menu:
+                if (__menu != null)
+                {
+                    MenuItem? item = __menu.Find(e.A);
+                    if (item != null)
+                        item.PerformClick();
+                }
+                break;
+
             case EventKind.MouseMove:
                 MouseMoved(e.A, e.B, e.Modifiers);
                 break;
@@ -376,24 +478,91 @@ public class Window : Control
         }
     }
 
-    public static String CodePointToString(Int32 codePoint)
+    public static string CodePointToString(int codePoint)
     {
         if (codePoint < 0x10000)
-            return ((Char)codePoint).ToString();
+            return ((char)codePoint).ToString();
 
-        Int32 v = codePoint - 0x10000;
-        return ((Char)(0xD800 + (v >> 10))).ToString() + ((Char)(0xDC00 + (v & 0x3FF))).ToString();
+        int v = codePoint - 0x10000;
+        return ((char)(0xD800 + (v >> 10))).ToString() + ((char)(0xDC00 + (v & 0x3FF))).ToString();
     }
 
-    private MouseEvent MakeMouse(Control target, Int32 x, Int32 y, MouseButton button, Int32 clicks, Modifiers mods)
+    private bool IsInPopup(Control c)
+    {
+        Control? p = c;
+        while (p != null)
+        {
+            if (p is Popup)
+                return true;
+
+            p = p.Parent;
+        }
+
+        return false;
+    }
+
+    // The tool tips: the timer starts when the mouse enters a control that has a text.
+    private void TipTargetChanged(Control? target)
+    {
+        HideTip();
+
+        Control? c = target;
+        while (c != null && c.ToolTipText == null)
+            c = c.Parent;
+
+        if (c != null && __tipTimer == 0)
+        {
+            __tipTarget = c;
+            __tipTimer = Application.StartTimer(ToolTipDelay, false, ShowTip);
+        }
+    }
+
+    internal void ShowTip()
+    {
+        __tipTimer = 0;
+        Control? c = __tipTarget;
+        if (c == null || c.ToolTipText == null || __closed)
+            return;
+
+        ToolTipPopup tip = new ToolTipPopup();
+        tip.Message = c.ToolTipText;
+        Font f = Font;
+        int w = f.MeasureWidth(tip.Message) + 2 * Theme.Px(6);
+        int h = f.Height + 2 * Theme.Px(4);
+        __tip = tip;
+        tip.Show(this, __mouseX, __mouseY + Theme.Px(20), w, h);
+    }
+
+    private void HideTip()
+    {
+        if (__tipTimer != 0)
+        {
+            Application.StopTimer(__tipTimer);
+            __tipTimer = 0;
+        }
+
+        if (__tip != null)
+        {
+            ToolTipPopup t = __tip;
+            __tip = null;
+            t.Close();
+        }
+    }
+
+    // The tool tip that is shown (its text), null if there is none.
+    public string? ToolTipShown => __tip != null ? __tip.Message : null;
+
+    private MouseEvent MakeMouse(Control target, int x, int y, MouseButton button, int clicks, Modifiers mods)
     {
         Rectangle o = target.AbsoluteBounds;
         return new MouseEvent(x - o.X, y - o.Y, button, clicks, mods);
     }
 
-    private Void MouseMoved(Int32 x, Int32 y, Modifiers mods)
+    private void MouseMoved(int x, int y, Modifiers mods)
     {
-        Control? target = __capture != null ? __capture : HitTest(x, y);
+        Control? target = __capture != null ? __capture : Hit(x, y);
+        __mouseX = x;
+        __mouseY = y;
 
         if (target != __hover)
         {
@@ -405,6 +574,8 @@ public class Window : Control
 
             if (target != null)
                 target.OnMouseEnter();
+
+            TipTargetChanged(target);
         }
 
         CursorKind kind = target != null ? target.Cursor : CursorKind.Arrow;
@@ -418,9 +589,26 @@ public class Window : Control
             target.OnMouseMove(MakeMouse(target, x, y, MouseButton.Left, 0, mods));
     }
 
-    private Void MouseDown(PlatformEvent e)
+    private void MouseDown(PlatformEvent e)
     {
-        Control? target = __capture != null ? __capture : HitTest(e.A, e.B);
+        HideTip();
+
+        Control? target = __capture != null ? __capture : Hit(e.A, e.B);
+
+        // A click outside the popups closes them, and does nothing else.
+        if (__capture == null && __popups.Count > 0 && (target == null || !IsInPopup(target)))
+        {
+            bool any = false;
+            for (int i = 0; i < __popups.Count; i++)
+                any = any || __popups[i].AutoClose;
+
+            if (any)
+            {
+                CloseAutoPopups();
+                return;
+            }
+        }
+
         if (target == null)
             return;
 
@@ -445,9 +633,9 @@ public class Window : Control
         target.OnMouseDown(MakeMouse(target, e.A, e.B, (MouseButton)e.C, e.D, e.Modifiers));
     }
 
-    private Void MouseUp(PlatformEvent e)
+    private void MouseUp(PlatformEvent e)
     {
-        Control? target = __capture != null ? __capture : HitTest(e.A, e.B);
+        Control? target = __capture != null ? __capture : Hit(e.A, e.B);
 
         if (target != null && target.Enabled)
             target.OnMouseUp(MakeMouse(target, e.A, e.B, (MouseButton)e.C, 1, e.Modifiers));
@@ -463,9 +651,9 @@ public class Window : Control
         }
     }
 
-    private Void MouseWheel(PlatformEvent e)
+    private void MouseWheel(PlatformEvent e)
     {
-        Control? target = HitTest(e.A, e.B);
+        Control? target = Hit(e.A, e.B);
 
         while (target != null)
         {
@@ -484,8 +672,9 @@ public class Window : Control
         }
     }
 
-    private Void KeyDown(PlatformEvent e)
+    private void KeyDown(PlatformEvent e)
     {
+        HideTip();
         KeyEvent k = new KeyEvent((Key)e.A, e.Modifiers, e.B != 0);
 
         Control? c = __focus;
@@ -499,6 +688,19 @@ public class Window : Control
 
         if (k.Handled)
             return;
+
+        if (__menu != null && k.Key != Key.None && (k.Modifiers != Modifiers.None || (k.Key >= Key.F1 && k.Key <= Key.F24)) && __menu.TryShortcut(k.Key, k.Modifiers))
+            return;
+
+        if (k.Key == Key.Escape && __popups.Count > 0)
+        {
+            Popup top = __popups[__popups.Count - 1];
+            if (top.AutoClose)
+            {
+                top.Close();
+                return;
+            }
+        }
 
         if (k.Key == Key.Tab && !k.Control)
         {

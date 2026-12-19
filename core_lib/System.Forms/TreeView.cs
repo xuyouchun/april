@@ -1,0 +1,352 @@
+/*
+ *  System.Forms.dll
+ *
+ *  TreeView: nodes that have nodes, shown as rows (an expanded node shows its nodes below it). Keys: Up, Down, Home, End, PageUp, PageDown, Right (expand, then go to the
+ *  first child), Left (collapse, then go to the parent), Enter (activates). A click on the arrow expands or collapses, a double click activates.
+ */
+
+import System;
+import System.Drawing;
+
+using System;
+using System.Collections;
+using System.Drawing;
+using System.Forms.Platform;
+
+public class TreeNode
+{
+    private List<TreeNode> __nodes = new List<TreeNode>();
+    private TreeNode? __parent;
+    private TreeView? __tree;
+    private bool __expanded;
+    private string __text;
+
+    public object? Tag;
+
+    public TreeNode(string text)
+    {
+        __text = text;
+    }
+
+    public TreeNode(string text, object? tag) : this(text)
+    {
+        Tag = tag;
+    }
+
+    public string Text
+    {
+        get => __text;
+        set { __text = value; Changed(); }
+    }
+
+    public TreeNode? Parent => __parent;
+    public int Count => __nodes.Count;
+    public TreeNode this[int index] => __nodes[index];
+
+    internal TreeView? Tree
+    {
+        get => __tree;
+        set
+        {
+            __tree = value;
+            for (int i = 0; i < __nodes.Count; i++)
+                __nodes[i].Tree = value;
+        }
+    }
+
+    public int Depth
+    {
+        get
+        {
+            int d = 0;
+            TreeNode? p = __parent;
+            while (p != null && p.__parent != null)
+            {
+                d++;
+                p = p.__parent;
+            }
+
+            return d;
+        }
+    }
+
+    public TreeNode Add(TreeNode node)
+    {
+        if (node.__parent != null)
+            node.__parent.Remove(node);
+
+        node.__parent = this;
+        node.Tree = __tree;
+        __nodes.Add(node);
+        Changed();
+        return node;
+    }
+
+    public TreeNode Add(string text) => Add(new TreeNode(text));
+
+    public void Remove(TreeNode node)
+    {
+        if (__nodes.Remove(node))
+        {
+            node.__parent = null;
+            node.Tree = null;
+            Changed();
+        }
+    }
+
+    public void Clear()
+    {
+        while (__nodes.Count > 0)
+            Remove(__nodes[__nodes.Count - 1]);
+    }
+
+    public int IndexOf(TreeNode node) => __nodes.IndexOf(node);
+
+    public bool Expanded
+    {
+        get => __expanded;
+        set
+        {
+            if (__expanded != value)
+            {
+                __expanded = value;
+                if (__tree != null)
+                    __tree.NodeExpandedChanged(this);
+
+                Changed();
+            }
+        }
+    }
+
+    public void Expand() { Expanded = true; }
+    public void Collapse() { Expanded = false; }
+
+    private void Changed()
+    {
+        if (__tree != null)
+            __tree.NodesChanged();
+    }
+}
+
+public class TreeView : RowsControl
+{
+    private TreeNode __root = new TreeNode("");
+    private List<TreeNode> __rows = new List<TreeNode>();
+    private bool __rowsDirty = true;
+    private TreeNode? __selected;
+
+    public event Action SelectionChanged;
+    public event Action<TreeNode> NodeActivated;
+    public event Action<TreeNode> NodeExpanded;
+    public event Action<TreeNode> NodeCollapsed;
+
+    public TreeView()
+    {
+        __root.Tree = this;
+        __root.Expanded = true;
+    }
+
+    // The node that has the top level nodes (it is not shown).
+    public TreeNode Nodes => __root;
+
+    internal void NodesChanged()
+    {
+        __rowsDirty = true;
+        if (__selected != null && !IsReachable(__selected))
+            __selected = null;
+
+        RefreshRows();
+    }
+
+    internal void NodeExpandedChanged(TreeNode node)
+    {
+        if (node.Expanded && NodeExpanded != null)
+            NodeExpanded(node);
+        else if (!node.Expanded && NodeCollapsed != null)
+            NodeCollapsed(node);
+    }
+
+    // Is the node in the tree and under expanded nodes?
+    private bool IsReachable(TreeNode node)
+    {
+        TreeNode? p = node.Parent;
+        while (p != null)
+        {
+            if (p != __root && !p.Expanded)
+                return false;
+
+            p = p.Parent;
+        }
+
+        return node.Tree == this;
+    }
+
+    private void Rebuild()
+    {
+        if (!__rowsDirty)
+            return;
+
+        __rows.Clear();
+        AddRows(__root);
+        __rowsDirty = false;
+    }
+
+    private void AddRows(TreeNode parent)
+    {
+        for (int i = 0; i < parent.Count; i++)
+        {
+            TreeNode n = parent[i];
+            __rows.Add(n);
+            if (n.Expanded)
+                AddRows(n);
+        }
+    }
+
+    public override int RowCount
+    {
+        get
+        {
+            Rebuild();
+            return __rows.Count;
+        }
+    }
+
+    public TreeNode? SelectedNode
+    {
+        get => __selected;
+        set
+        {
+            if (value != __selected)
+            {
+                // The parents of the node are opened so that it is seen.
+                TreeNode? p = value != null ? value.Parent : null;
+                while (p != null && p != __root)
+                {
+                    p.Expanded = true;
+                    p = p.Parent;
+                }
+
+                __selected = value;
+                Rebuild();
+                if (value != null)
+                    EnsureVisible(__rows.IndexOf(value));
+
+                Invalidate();
+                if (SelectionChanged != null)
+                    SelectionChanged();
+            }
+        }
+    }
+
+    private int Indent => Theme.Px(16);
+
+    public override void DrawRow(Graphics g, int index, Rectangle r)
+    {
+        Rebuild();
+        TreeNode n = __rows[index];
+        Theme t = Theme;
+        Font f = Font;
+        bool selected = n == __selected;
+
+        if (selected)
+            g.FillRectangle(Focused ? t.Selection : t.SelectionInactive, r.X, r.Y, r.Width, r.Height);
+
+        int x = r.X + t.Px(4) + n.Depth * Indent;
+        Color fore = selected ? t.SelectionText : (Enabled ? ForeColor : t.TextDisabled);
+
+        if (n.Count > 0)
+        {
+            Pen pen = new Pen(selected ? t.SelectionText : t.TextDisabled, Math.Max(1, t.Px(1)));
+            int cx = x + Indent / 2, cy = r.Y + r.Height / 2, s = Math.Max(3, t.Px(3));
+            if (n.Expanded)
+            {
+                g.DrawLine(pen, cx - s, cy - s / 2, cx, cy + s / 2, true);
+                g.DrawLine(pen, cx, cy + s / 2, cx + s, cy - s / 2, true);
+            }
+            else
+            {
+                g.DrawLine(pen, cx - s / 2, cy - s, cx + s / 2, cy, true);
+                g.DrawLine(pen, cx + s / 2, cy, cx - s / 2, cy + s, true);
+            }
+        }
+
+        g.DrawString(n.Text, f, fore, x + Indent + t.Px(2), r.Y + (r.Height - f.Height) / 2);
+    }
+
+    public override void OnMouseDown(MouseEvent e)
+    {
+        if (e.Button != MouseButton.Left)
+            return;
+
+        int row = RowAt(e.Y);
+        if (row < 0)
+            return;
+
+        Rebuild();
+        TreeNode n = __rows[row];
+        int arrowLeft = Theme.Px(4) + n.Depth * Indent;
+
+        if (n.Count > 0 && e.X >= arrowLeft && e.X < arrowLeft + Indent)
+        {
+            n.Expanded = !n.Expanded;
+            return;
+        }
+
+        SelectedNode = n;
+
+        if (e.Clicks >= 2)
+        {
+            if (n.Count > 0)
+                n.Expanded = !n.Expanded;
+
+            if (NodeActivated != null)
+                NodeActivated(n);
+        }
+    }
+
+    public override void OnKeyDown(KeyEvent e)
+    {
+        Rebuild();
+        int n = __rows.Count;
+        if (n == 0)
+            return;
+
+        int cur = __selected != null ? __rows.IndexOf(__selected) : -1;
+
+        switch (e.Key)
+        {
+            case Key.Up: SelectedNode = __rows[Math.Max(0, cur - 1)]; break;
+            case Key.Down: SelectedNode = __rows[Math.Min(n - 1, cur + 1)]; break;
+            case Key.PageUp: SelectedNode = __rows[Math.Max(0, cur - PageRows)]; break;
+            case Key.PageDown: SelectedNode = __rows[Math.Min(n - 1, cur + PageRows)]; break;
+            case Key.Home: SelectedNode = __rows[0]; break;
+            case Key.End: SelectedNode = __rows[n - 1]; break;
+            case Key.Right:
+                if (__selected != null && __selected.Count > 0)
+                {
+                    if (!__selected.Expanded)
+                        __selected.Expanded = true;
+                    else
+                        SelectedNode = __selected[0];
+                }
+                break;
+            case Key.Left:
+                if (__selected != null)
+                {
+                    if (__selected.Expanded && __selected.Count > 0)
+                        __selected.Expanded = false;
+                    else if (__selected.Parent != null && __selected.Parent != __root)
+                        SelectedNode = __selected.Parent;
+                }
+                break;
+            case Key.Enter:
+                if (__selected != null && NodeActivated != null)
+                    NodeActivated(__selected);
+                break;
+            default:
+                return;
+        }
+
+        e.Handled = true;
+    }
+}

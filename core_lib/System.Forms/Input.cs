@@ -11,14 +11,14 @@ using System.Forms.Platform;
 
 public class MouseEvent
 {
-    public Int32 X, Y;
+    public int X, Y;
     public MouseButton Button;
-    public Int32 Clicks;                // 1 or 2 (a double click)
+    public int Clicks;                // 1 or 2 (a double click)
     public Modifiers Modifiers;
-    public Int32 DeltaX, DeltaY;        // the wheel: 120 for a notch
-    public Boolean Handled;             // the wheel goes to the parents of a control that does not set it
+    public int DeltaX, DeltaY;        // the wheel: 120 for a notch
+    public bool Handled;             // the wheel goes to the parents of a control that does not set it
 
-    public MouseEvent(Int32 x, Int32 y, MouseButton button, Int32 clicks, Modifiers modifiers)
+    public MouseEvent(int x, int y, MouseButton button, int clicks, Modifiers modifiers)
     {
         X = x; Y = y; Button = button; Clicks = clicks; Modifiers = modifiers;
     }
@@ -28,14 +28,14 @@ public class KeyEvent
 {
     public Key Key;
     public Modifiers Modifiers;
-    public Boolean Repeat;
-    public Boolean Handled;             // a control that used the key sets it so that the parents do not see it
+    public bool Repeat;
+    public bool Handled;             // a control that used the key sets it so that the parents do not see it
 
-    public KeyEvent(Key key, Modifiers modifiers, Boolean repeat)
+    public KeyEvent(Key key, Modifiers modifiers, bool repeat)
     {
         Key = key; Modifiers = modifiers; Repeat = repeat;
     }
 
-    public Boolean Control => (Modifiers & Modifiers.Control) != 0 && (Modifiers & Modifiers.Alt) == 0;
-    public Boolean Shift => (Modifiers & Modifiers.Shift) != 0;
+    public bool Control => (Modifiers & Modifiers.Control) != 0 && (Modifiers & Modifiers.Alt) == 0;
+    public bool Shift => (Modifiers & Modifiers.Shift) != 0;
 }

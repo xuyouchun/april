@@ -250,3 +250,23 @@ X_FORMS_API void forms_platform_info(forms_platform_info_t * info)
 }
 
 X_FORMS_API int32_t forms_screen(int32_t index, int32_t * out6) { return __started ? __backend->screen(index, out6) : 0; }
+
+X_FORMS_API void forms_window_set_menu(int64_t window, const uint16_t * spec, int32_t length)
+{
+    if (__started && __backend->window_set_menu != nullptr)
+        __backend->window_set_menu(window, spec, length);
+}
+
+X_FORMS_API int32_t forms_dialog_message(int64_t owner, const uint16_t * title, const uint16_t * text, int32_t buttons, int32_t icon)
+{
+    return __started && __backend->dialog_message != nullptr ? __backend->dialog_message(owner, title, text, buttons, icon) : FORMS_RESULT_NONE;
+}
+
+X_FORMS_API int32_t forms_dialog_file(int64_t owner, int32_t mode, const uint16_t * title, const uint16_t * filter, const uint16_t * initial_dir,
+                                      const uint16_t * initial_name, uint16_t * buffer, int32_t capacity)
+{
+    if (capacity > 0 && buffer != nullptr)
+        buffer[0] = 0;
+
+    return __started && __backend->dialog_file != nullptr ? __backend->dialog_file(owner, mode, title, filter, initial_dir, initial_name, buffer, capacity) : 0;
+}

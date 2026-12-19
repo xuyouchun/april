@@ -16,45 +16,45 @@ namespace Imaging;
 
 public static class Png
 {
-    private static UInt8[] __signature = new UInt8[] { 137, 80, 78, 71, 13, 10, 26, 10 };
+    private static byte[] __signature = new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 };
 
-    public static UInt8[] Encode(Bitmap bitmap)
+    public static byte[] Encode(Bitmap bitmap)
     {
-        Int32 w = bitmap.Width, h = bitmap.Height;
-        UInt32[] argb = bitmap.ToArgbArray();
+        int w = bitmap.Width, h = bitmap.Height;
+        uint[] argb = bitmap.ToArgbArray();
 
         // The rows with a byte of the filter (1: Sub) at the beginning.
-        UInt8[] raw = new UInt8[h * (1 + w * 4)];
-        Int32 pos = 0;
+        byte[] raw = new byte[h * (1 + w * 4)];
+        int pos = 0;
 
-        for (Int32 y = 0; y < h; y++)
+        for (int y = 0; y < h; y++)
         {
             raw[pos++] = 1;
-            Int32 rowStart = pos;
+            int rowStart = pos;
 
-            for (Int32 x = 0; x < w; x++)
+            for (int x = 0; x < w; x++)
             {
-                Int64 v = argb[y * w + x];
-                Int32 a = (Int32)((v >> 24) & 0xFF), r = (Int32)((v >> 16) & 0xFF), g = (Int32)((v >> 8) & 0xFF), b = (Int32)(v & 0xFF);
+                long v = argb[y * w + x];
+                int a = (int)((v >> 24) & 0xFF), r = (int)((v >> 16) & 0xFF), g = (int)((v >> 8) & 0xFF), b = (int)(v & 0xFF);
 
                 if (x == 0)
                 {
-                    raw[pos] = (UInt8)r; raw[pos + 1] = (UInt8)g; raw[pos + 2] = (UInt8)b; raw[pos + 3] = (UInt8)a;
+                    raw[pos] = (byte)r; raw[pos + 1] = (byte)g; raw[pos + 2] = (byte)b; raw[pos + 3] = (byte)a;
                 }
 
                 pos += 4;
             }
 
             // The Sub filter needs the previous pixel of the unfiltered row: it is made in a second pass from the argb values.
-            for (Int32 x = w - 1; x >= 1; x--)
+            for (int x = w - 1; x >= 1; x--)
             {
-                Int64 v = argb[y * w + x], u = argb[y * w + x - 1];
-                Int32 o = rowStart + x * 4;
+                long v = argb[y * w + x], u = argb[y * w + x - 1];
+                int o = rowStart + x * 4;
 
-                raw[o] = (UInt8)(((v >> 16) & 0xFF) - ((u >> 16) & 0xFF));
-                raw[o + 1] = (UInt8)(((v >> 8) & 0xFF) - ((u >> 8) & 0xFF));
-                raw[o + 2] = (UInt8)((v & 0xFF) - (u & 0xFF));
-                raw[o + 3] = (UInt8)(((v >> 24) & 0xFF) - ((u >> 24) & 0xFF));
+                raw[o] = (byte)(((v >> 16) & 0xFF) - ((u >> 16) & 0xFF));
+                raw[o + 1] = (byte)(((v >> 8) & 0xFF) - ((u >> 8) & 0xFF));
+                raw[o + 2] = (byte)((v & 0xFF) - (u & 0xFF));
+                raw[o + 3] = (byte)(((v >> 24) & 0xFF) - ((u >> 24) & 0xFF));
             }
         }
 
@@ -65,44 +65,44 @@ public static class Png
         MemoryStream result = new MemoryStream();
         result.Write(__signature, 0, 8);
 
-        UInt8[] header = new UInt8[13];
+        byte[] header = new byte[13];
         WriteInt(header, 0, w);
         WriteInt(header, 4, h);
         header[8] = 8;          // bits
         header[9] = 6;          // RGBA
         WriteChunk(result, "IHDR", header);
         WriteChunk(result, "IDAT", compressed.ToArray());
-        WriteChunk(result, "IEND", new UInt8[0]);
+        WriteChunk(result, "IEND", new byte[0]);
 
         return result.ToArray();
     }
 
-    public static Void Save(Bitmap bitmap, String path)
+    public static void Save(Bitmap bitmap, string path)
     {
         File.WriteAllBytes(path, Encode(bitmap));
     }
 
-    public static Bitmap Load(String path) => Decode(File.ReadAllBytes(path));
+    public static Bitmap Load(string path) => Decode(File.ReadAllBytes(path));
 
-    public static Bitmap Decode(UInt8[] data)
+    public static Bitmap Decode(byte[] data)
     {
         if (data.Length < 8)
             throw new FormatException("not a PNG image");
 
-        for (Int32 i = 0; i < 8; i++)
+        for (int i = 0; i < 8; i++)
             if (data[i] != __signature[i])
                 throw new FormatException("not a PNG image");
 
-        Int32 pos = 8, width = 0, height = 0, depth = 0, colorType = 0;
+        int pos = 8, width = 0, height = 0, depth = 0, colorType = 0;
         MemoryStream idat = new MemoryStream();
-        UInt8[] palette = new UInt8[0];
-        UInt8[] alphas = new UInt8[0];
+        byte[] palette = new byte[0];
+        byte[] alphas = new byte[0];
 
         while (pos + 8 <= data.Length)
         {
-            Int32 length = ReadInt(data, pos);
-            String type = "" + (Char)data[pos + 4] + (Char)data[pos + 5] + (Char)data[pos + 6] + (Char)data[pos + 7];
-            Int32 body = pos + 8;
+            int length = ReadInt(data, pos);
+            string type = "" + (char)data[pos + 4] + (char)data[pos + 5] + (char)data[pos + 6] + (char)data[pos + 7];
+            int body = pos + 8;
 
             if (length < 0 || body + length + 4 > data.Length)
                 throw new FormatException("the PNG image is cut");
@@ -119,13 +119,13 @@ public static class Png
             }
             else if (type == "PLTE")
             {
-                palette = new UInt8[length];
-                for (Int32 i = 0; i < length; i++) palette[i] = data[body + i];
+                palette = new byte[length];
+                for (int i = 0; i < length; i++) palette[i] = data[body + i];
             }
             else if (type == "tRNS")
             {
-                alphas = new UInt8[length];
-                for (Int32 i = 0; i < length; i++) alphas[i] = data[body + i];
+                alphas = new byte[length];
+                for (int i = 0; i < length; i++) alphas[i] = data[body + i];
             }
             else if (type == "IDAT")
             {
@@ -145,7 +145,7 @@ public static class Png
         if (depth != 8 && depth != 16)
             throw new NotSupportedException("PNG images of " + depth + " bits are not supported");
 
-        Int32 channels;
+        int channels;
         switch (colorType)
         {
             case 0: channels = 1; break;
@@ -156,18 +156,18 @@ public static class Png
             default: throw new FormatException("unknown color type of PNG: " + colorType);
         }
 
-        Int32 bytesPerPixel = channels * depth / 8;
-        Int32 stride = width * bytesPerPixel;
+        int bytesPerPixel = channels * depth / 8;
+        int stride = width * bytesPerPixel;
 
         // The data of the pixels.
-        UInt8[] raw = new UInt8[height * (stride + 1)];
+        byte[] raw = new byte[height * (stride + 1)];
         idat.Position = 0;
         using (ZLibStream z = new ZLibStream(idat, CompressionMode.Decompress, true))
         {
-            Int32 got = 0;
+            int got = 0;
             while (got < raw.Length)
             {
-                Int32 n = z.Read(raw, got, raw.Length - got);
+                int n = z.Read(raw, got, raw.Length - got);
                 if (n <= 0)
                     break;
 
@@ -179,19 +179,19 @@ public static class Png
         }
 
         // The filters, in place: each row loses its first byte.
-        UInt8[] rows = new UInt8[height * stride];
-        for (Int32 y = 0; y < height; y++)
+        byte[] rows = new byte[height * stride];
+        for (int y = 0; y < height; y++)
         {
-            Int32 filter = raw[y * (stride + 1)];
-            Int32 src = y * (stride + 1) + 1, dst = y * stride, up = (y - 1) * stride;
+            int filter = raw[y * (stride + 1)];
+            int src = y * (stride + 1) + 1, dst = y * stride, up = (y - 1) * stride;
 
-            for (Int32 i = 0; i < stride; i++)
+            for (int i = 0; i < stride; i++)
             {
-                Int32 x = raw[src + i];
-                Int32 a = i >= bytesPerPixel ? rows[dst + i - bytesPerPixel] : 0;
-                Int32 b = y > 0 ? rows[up + i] : 0;
-                Int32 c = (y > 0 && i >= bytesPerPixel) ? rows[up + i - bytesPerPixel] : 0;
-                Int32 v;
+                int x = raw[src + i];
+                int a = i >= bytesPerPixel ? rows[dst + i - bytesPerPixel] : 0;
+                int b = y > 0 ? rows[up + i] : 0;
+                int c = (y > 0 && i >= bytesPerPixel) ? rows[up + i - bytesPerPixel] : 0;
+                int v;
 
                 switch (filter)
                 {
@@ -203,19 +203,19 @@ public static class Png
                     default: throw new FormatException("unknown filter of PNG: " + filter);
                 }
 
-                rows[dst + i] = (UInt8)(v & 0xFF);
+                rows[dst + i] = (byte)(v & 0xFF);
             }
         }
 
         Bitmap bitmap = new Bitmap(width, height);
-        Int32 step = depth / 8;
+        int step = depth / 8;
 
-        for (Int32 y = 0; y < height; y++)
+        for (int y = 0; y < height; y++)
         {
-            for (Int32 x = 0; x < width; x++)
+            for (int x = 0; x < width; x++)
             {
-                Int32 o = y * stride + x * bytesPerPixel;
-                Int32 r, g, b, a = 255;
+                int o = y * stride + x * bytesPerPixel;
+                int r, g, b, a = 255;
 
                 switch (colorType)
                 {
@@ -226,7 +226,7 @@ public static class Png
                         r = rows[o]; g = rows[o + step]; b = rows[o + 2 * step];
                         break;
                     case 3:
-                        Int32 index = rows[o];
+                        int index = rows[o];
                         if (index * 3 + 2 >= palette.Length)
                             throw new FormatException("the PNG image has a wrong color of the palette");
 
@@ -250,41 +250,41 @@ public static class Png
         return bitmap;
     }
 
-    private static Int32 Paeth(Int32 a, Int32 b, Int32 c)
+    private static int Paeth(int a, int b, int c)
     {
-        Int32 p = a + b - c;
-        Int32 pa = Math.Abs(p - a), pb = Math.Abs(p - b), pc = Math.Abs(p - c);
+        int p = a + b - c;
+        int pa = Math.Abs(p - a), pb = Math.Abs(p - b), pc = Math.Abs(p - c);
 
         if (pa <= pb && pa <= pc) return a;
         if (pb <= pc) return b;
         return c;
     }
 
-    private static Int32 ReadInt(UInt8[] data, Int32 pos) => (data[pos] << 24) | (data[pos + 1] << 16) | (data[pos + 2] << 8) | data[pos + 3];
+    private static int ReadInt(byte[] data, int pos) => (data[pos] << 24) | (data[pos + 1] << 16) | (data[pos + 2] << 8) | data[pos + 3];
 
-    private static Void WriteInt(UInt8[] data, Int32 pos, Int32 value)
+    private static void WriteInt(byte[] data, int pos, int value)
     {
-        data[pos] = (UInt8)(value >> 24);
-        data[pos + 1] = (UInt8)(value >> 16);
-        data[pos + 2] = (UInt8)(value >> 8);
-        data[pos + 3] = (UInt8)value;
+        data[pos] = (byte)(value >> 24);
+        data[pos + 1] = (byte)(value >> 16);
+        data[pos + 2] = (byte)(value >> 8);
+        data[pos + 3] = (byte)value;
     }
 
-    private static Void WriteChunk(MemoryStream stream, String type, UInt8[] body)
+    private static void WriteChunk(MemoryStream stream, string type, byte[] body)
     {
-        UInt8[] head = new UInt8[8];
+        byte[] head = new byte[8];
         WriteInt(head, 0, body.Length);
-        for (Int32 i = 0; i < 4; i++)
-            head[4 + i] = (UInt8)type[i];
+        for (int i = 0; i < 4; i++)
+            head[4 + i] = (byte)type[i];
 
         stream.Write(head, 0, 8);
         stream.Write(body, 0, body.Length);
 
-        UInt32 crc = Crc32.Update(0, head, 4, 4);
+        uint crc = Crc32.Update(0, head, 4, 4);
         crc = Crc32.Update(crc, body, 0, body.Length);
 
-        UInt8[] tail = new UInt8[4];
-        WriteInt(tail, 0, (Int32)(Int64)crc);
+        byte[] tail = new byte[4];
+        WriteInt(tail, 0, (int)(long)crc);
         stream.Write(tail, 0, 4);
     }
 }

@@ -450,7 +450,7 @@ endif()
 file(GLOB __forms_sources CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/modules/forms_native/*.cpp" "${CMAKE_SOURCE_DIR}/os/${APRIL_OS}/forms/*.cpp")
 april_add_native_part(april_forms System.Forms APRIL_FORMS_BUILD ${__forms_sources})
 if(WIN32)
-    target_link_libraries(april_forms PRIVATE user32 gdi32 imm32 advapi32)
+    target_link_libraries(april_forms PRIVATE user32 gdi32 imm32 advapi32 comdlg32 shell32 ole32)
 endif()
 
 #---------- ---------- ---------- ---------- ----------

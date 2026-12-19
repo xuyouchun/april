@@ -14,32 +14,32 @@ namespace Text;
 
 public class TextBuffer
 {
-    private Char[] __data = new Char[64];
-    private Int32 __gapStart = 0, __gapEnd = 64;
-    private List<Int32> __lines = new List<Int32>();        // the offset where each line starts (the first is 0)
+    private char[] __data = new char[64];
+    private int __gapStart = 0, __gapEnd = 64;
+    private List<int> __lines = new List<int>();        // the offset where each line starts (the first is 0)
 
     private List<TextEdit> __undo = new List<TextEdit>();
     private List<TextEdit> __redo = new List<TextEdit>();
-    private Boolean __recording = true;
-    private Boolean __sealed = true;                        // the next edit does not merge with the last one
+    private bool __recording = true;
+    private bool __sealed = true;                        // the next edit does not merge with the last one
 
     // start, the length that was removed there, the length that was put there
-    public event Action<Int32, Int32, Int32> Changed;
+    public event Action<int, int, int> Changed;
 
     public TextBuffer()
     {
         __lines.Add(0);
     }
 
-    public TextBuffer(String text) : this()
+    public TextBuffer(string text) : this()
     {
         Insert(0, text);
         ClearUndo();
     }
 
-    public Int32 Length => __data.Length - (__gapEnd - __gapStart);
+    public int Length => __data.Length - (__gapEnd - __gapStart);
 
-    public Char this[Int32 index]
+    public char this[int index]
     {
         get
         {
@@ -50,15 +50,15 @@ public class TextBuffer
         }
     }
 
-    public String GetText() => GetText(0, Length);
+    public string GetText() => GetText(0, Length);
 
-    public String GetText(Int32 start, Int32 length)
+    public string GetText(int start, int length)
     {
         if (start < 0 || length < 0 || start + length > Length)
             throw new ArgumentException("range out of the text");
 
         System.Text.StringBuilder sb = new System.Text.StringBuilder();
-        for (Int32 i = 0; i < length; i++)
+        for (int i = 0; i < length; i++)
             sb.Append(this[start + i]);
 
         return sb.ToString();
@@ -67,26 +67,26 @@ public class TextBuffer
     ////////// ////////// ////////// ////////// //////////
     // Lines
 
-    public Int32 LineCount => __lines.Count;
+    public int LineCount => __lines.Count;
 
-    public Int32 LineStart(Int32 line) => __lines[line];
+    public int LineStart(int line) => __lines[line];
 
     // The length of a line without its \n.
-    public Int32 LineLength(Int32 line)
+    public int LineLength(int line)
     {
-        Int32 end = line + 1 < __lines.Count ? __lines[line + 1] - 1 : Length;
+        int end = line + 1 < __lines.Count ? __lines[line + 1] - 1 : Length;
         return end - __lines[line];
     }
 
-    public String GetLine(Int32 line) => GetText(__lines[line], LineLength(line));
+    public string GetLine(int line) => GetText(__lines[line], LineLength(line));
 
     // The line that has the offset (the offset of the end of the text is in the last line).
-    public Int32 LineOfOffset(Int32 offset)
+    public int LineOfOffset(int offset)
     {
-        Int32 lo = 0, hi = __lines.Count - 1;
+        int lo = 0, hi = __lines.Count - 1;
         while (lo < hi)
         {
-            Int32 mid = (lo + hi + 1) / 2;
+            int mid = (lo + hi + 1) / 2;
             if (__lines[mid] <= offset)
                 lo = mid;
             else
@@ -99,15 +99,15 @@ public class TextBuffer
     ////////// ////////// ////////// ////////// //////////
     // Edits
 
-    private static String Normalize(String text)
+    private static string Normalize(string text)
     {
         if (text.IndexOf('\r') < 0)
             return text;
 
         System.Text.StringBuilder sb = new System.Text.StringBuilder();
-        for (Int32 i = 0; i < text.Length; i++)
+        for (int i = 0; i < text.Length; i++)
         {
-            Char c = text[i];
+            char c = text[i];
             if (c == '\r')
             {
                 sb.Append('\n');
@@ -123,14 +123,14 @@ public class TextBuffer
         return sb.ToString();
     }
 
-    private Void MoveGap(Int32 position)
+    private void MoveGap(int position)
     {
-        Int32 gap = __gapEnd - __gapStart;
+        int gap = __gapEnd - __gapStart;
 
         if (position < __gapStart)
         {
-            Int32 n = __gapStart - position;
-            for (Int32 i = n - 1; i >= 0; i--)
+            int n = __gapStart - position;
+            for (int i = n - 1; i >= 0; i--)
                 __data[__gapEnd - n + i] = __data[position + i];
 
             __gapStart = position;
@@ -138,8 +138,8 @@ public class TextBuffer
         }
         else if (position > __gapStart)
         {
-            Int32 n = position - __gapStart;
-            for (Int32 i = 0; i < n; i++)
+            int n = position - __gapStart;
+            for (int i = 0; i < n; i++)
                 __data[__gapStart + i] = __data[__gapEnd + i];
 
             __gapStart = position;
@@ -147,20 +147,20 @@ public class TextBuffer
         }
     }
 
-    private Void EnsureGap(Int32 needed)
+    private void EnsureGap(int needed)
     {
-        Int32 gap = __gapEnd - __gapStart;
+        int gap = __gapEnd - __gapStart;
         if (gap >= needed)
             return;
 
-        Int32 size = Math.Max(__data.Length * 2, __data.Length - gap + needed + 64);
-        Char[] data = new Char[size];
-        Int32 tail = __data.Length - __gapEnd;
+        int size = Math.Max(__data.Length * 2, __data.Length - gap + needed + 64);
+        char[] data = new char[size];
+        int tail = __data.Length - __gapEnd;
 
-        for (Int32 i = 0; i < __gapStart; i++)
+        for (int i = 0; i < __gapStart; i++)
             data[i] = __data[i];
 
-        for (Int32 i = 0; i < tail; i++)
+        for (int i = 0; i < tail; i++)
             data[size - tail + i] = __data[__gapEnd + i];
 
         __data = data;
@@ -168,19 +168,19 @@ public class TextBuffer
     }
 
     // Puts text at the offset.
-    public Void Insert(Int32 position, String text)
+    public void Insert(int position, string text)
     {
         Replace(position, 0, text);
     }
 
     // Removes length characters from the offset.
-    public Void Delete(Int32 position, Int32 length)
+    public void Delete(int position, int length)
     {
         Replace(position, length, "");
     }
 
     // Removes length characters from the offset and puts text there: one edit (one undo step, one Changed).
-    public Void Replace(Int32 position, Int32 length, String text)
+    public void Replace(int position, int length, string text)
     {
         text = Normalize(text);
         if (position < 0 || length < 0 || position + length > Length)
@@ -189,7 +189,7 @@ public class TextBuffer
         if (length == 0 && text.Length == 0)
             return;
 
-        String removed = length > 0 ? GetText(position, length) : "";
+        string removed = length > 0 ? GetText(position, length) : "";
 
         if (__recording)
             Record(position, removed, text);
@@ -197,16 +197,16 @@ public class TextBuffer
         Apply(position, length, text);
     }
 
-    private Void Apply(Int32 position, Int32 length, String text)
+    private void Apply(int position, int length, string text)
     {
-        Int32 line = LineOfOffset(position);
+        int line = LineOfOffset(position);
 
         if (length > 0)
         {
-            Int32 end = position + length;
+            int end = position + length;
 
             // The lines that start inside the removed part go, the ones after it move.
-            Int32 i = line + 1;
+            int i = line + 1;
             while (i < __lines.Count)
             {
                 if (__lines[i] <= end)
@@ -226,11 +226,11 @@ public class TextBuffer
 
         if (text.Length > 0)
         {
-            for (Int32 i = line + 1; i < __lines.Count; i++)
+            for (int i = line + 1; i < __lines.Count; i++)
                 __lines[i] = __lines[i] + text.Length;
 
-            Int32 at = line + 1;
-            for (Int32 k = 0; k < text.Length; k++)
+            int at = line + 1;
+            for (int k = 0; k < text.Length; k++)
             {
                 if (text[k] == '\n')
                 {
@@ -242,7 +242,7 @@ public class TextBuffer
             EnsureGap(text.Length);
             MoveGap(position);
 
-            for (Int32 k = 0; k < text.Length; k++)
+            for (int k = 0; k < text.Length; k++)
                 __data[__gapStart + k] = text[k];
 
             __gapStart += text.Length;
@@ -255,7 +255,7 @@ public class TextBuffer
     ////////// ////////// ////////// ////////// //////////
     // Undo
 
-    private Void Record(Int32 position, String removed, String inserted)
+    private void Record(int position, string removed, string inserted)
     {
         __redo.Clear();
 
@@ -275,23 +275,23 @@ public class TextBuffer
     }
 
     // The next edit is a step of its own.
-    public Void BreakUndo()
+    public void BreakUndo()
     {
         __sealed = true;
     }
 
-    public Void ClearUndo()
+    public void ClearUndo()
     {
         __undo.Clear();
         __redo.Clear();
         __sealed = true;
     }
 
-    public Boolean CanUndo => __undo.Count > 0;
-    public Boolean CanRedo => __redo.Count > 0;
+    public bool CanUndo => __undo.Count > 0;
+    public bool CanRedo => __redo.Count > 0;
 
     // Takes back the last step; returns the offset where the caret goes, or -1 if there is none.
-    public Int32 Undo()
+    public int Undo()
     {
         if (__undo.Count == 0)
             return -1;
@@ -308,7 +308,7 @@ public class TextBuffer
         return e.Position + e.Removed.Length;
     }
 
-    public Int32 Redo()
+    public int Redo()
     {
         if (__redo.Count == 0)
             return -1;
@@ -328,10 +328,10 @@ public class TextBuffer
 
 internal class TextEdit
 {
-    public Int32 Position;
-    public String Removed, Inserted;
+    public int Position;
+    public string Removed, Inserted;
 
-    public TextEdit(Int32 position, String removed, String inserted)
+    public TextEdit(int position, string removed, string inserted)
     {
         Position = position;
         Removed = removed;

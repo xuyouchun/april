@@ -16,23 +16,23 @@ using System.Forms.Text;
 public class TextBox : Control
 {
     private TextBuffer __buffer = new TextBuffer();
-    private Int32 __caret, __anchor;
-    private Int32 __desiredX = -1;
-    private Int32 __scrollX, __scrollY;
-    private Boolean __multiline, __readOnly;
-    private Boolean __dragging;
-    private Boolean __caretOn = true;
-    private Int64 __blinkTimer;
-    private String __composition = "";
-    private Int32 __compositionCursor;
-    private Int32 __tabSize = 4;
-    private Boolean __useMono;
+    private int __caret, __anchor;
+    private int __desiredX = -1;
+    private int __scrollX, __scrollY;
+    private bool __multiline, __readOnly;
+    private bool __dragging;
+    private bool __caretOn = true;
+    private long __blinkTimer;
+    private string __composition = "";
+    private int __compositionCursor;
+    private int __tabSize = 4;
+    private bool __useMono;
 
     public event Action CaretMoved;
     public event Action EnterPressed;
 
     // The caret blinks (the tests turn it off so that the pictures are the same).
-    public static Boolean CaretBlink = true;
+    public static bool CaretBlink = true;
 
     public TextBox()
     {
@@ -41,7 +41,7 @@ public class TextBox : Control
         __buffer.Changed += BufferChanged;
     }
 
-    public TextBox(String text) : this()
+    public TextBox(string text) : this()
     {
         __buffer.Insert(0, text);
         __buffer.ClearUndo();
@@ -49,26 +49,26 @@ public class TextBox : Control
 
     public TextBuffer Buffer => __buffer;
 
-    public Boolean Multiline
+    public bool Multiline
     {
         get => __multiline;
         set { __multiline = value; Invalidate(); RequestLayout(); }
     }
 
-    public Boolean ReadOnly
+    public bool ReadOnly
     {
         get => __readOnly;
         set { __readOnly = value; }
     }
 
-    public Int32 TabSize
+    public int TabSize
     {
         get => __tabSize;
         set { __tabSize = Math.Max(1, value); Invalidate(); }
     }
 
     // The font of code (monospaced) instead of the one of the interface.
-    public Boolean UseMonoFont
+    public bool UseMonoFont
     {
         get => __useMono;
         set { __useMono = value; Invalidate(); RequestLayout(); }
@@ -76,10 +76,10 @@ public class TextBox : Control
 
     private Font TextFont => __useMono ? Theme.MonoFont : Font;
 
-    public override Boolean AcceptsTab => __multiline;
-    public override Boolean AcceptsEnter => __multiline;
+    public override bool AcceptsTab => __multiline;
+    public override bool AcceptsEnter => __multiline;
 
-    public override String Text
+    public override string Text
     {
         get => __buffer.GetText();
         set
@@ -94,7 +94,7 @@ public class TextBox : Control
         }
     }
 
-    private Void BufferChanged(Int32 start, Int32 removed, Int32 inserted)
+    private void BufferChanged(int start, int removed, int inserted)
     {
         // Edits that the control did not make keep the caret inside the text.
         __caret = Math.Min(__caret, __buffer.Length);
@@ -106,8 +106,8 @@ public class TextBox : Control
     public override Size GetPreferredSize()
     {
         Theme t = Theme;
-        Int32 inset = t.Px(4) + t.BorderWidth;
-        Int32 w = Width > 0 ? Width : t.Px(150);
+        int inset = t.Px(4) + t.BorderWidth;
+        int w = Width > 0 ? Width : t.Px(150);
 
         if (__multiline)
             return new Size(w, Height > 0 ? Height : TextFont.Height * 4 + 2 * inset);
@@ -118,29 +118,29 @@ public class TextBox : Control
     ////////// ////////// ////////// ////////// //////////
     // Selection
 
-    public Int32 CaretPosition
+    public int CaretPosition
     {
         get => __caret;
         set { MoveCaret(value, false); }
     }
 
-    public Int32 SelectionStart => Math.Min(__anchor, __caret);
-    public Int32 SelectionLength => Math.Abs(__anchor - __caret);
-    public String SelectedText => __buffer.GetText(SelectionStart, SelectionLength);
-    public Boolean HasSelection => __anchor != __caret;
+    public int SelectionStart => Math.Min(__anchor, __caret);
+    public int SelectionLength => Math.Abs(__anchor - __caret);
+    public string SelectedText => __buffer.GetText(SelectionStart, SelectionLength);
+    public bool HasSelection => __anchor != __caret;
 
-    public Void Select(Int32 start, Int32 length)
+    public void Select(int start, int length)
     {
         start = Math.Max(0, Math.Min(start, __buffer.Length));
-        Int32 end = Math.Max(start, Math.Min(start + length, __buffer.Length));
+        int end = Math.Max(start, Math.Min(start + length, __buffer.Length));
         __anchor = start;
         __caret = end;
         CaretChanged();
     }
 
-    public Void SelectAll() { Select(0, __buffer.Length); }
+    public void SelectAll() { Select(0, __buffer.Length); }
 
-    private Void MoveCaret(Int32 position, Boolean extend)
+    private void MoveCaret(int position, bool extend)
     {
         __caret = Math.Max(0, Math.Min(position, __buffer.Length));
         if (!extend)
@@ -149,7 +149,7 @@ public class TextBox : Control
         CaretChanged();
     }
 
-    private Void CaretChanged()
+    private void CaretChanged()
     {
         __caretOn = true;
         EnsureCaretVisible();
@@ -163,20 +163,20 @@ public class TextBox : Control
     ////////// ////////// ////////// ////////// //////////
     // Geometry of the text
 
-    private Int32 Inset => Theme.Px(4) + Theme.BorderWidth;
+    private int Inset => Theme.Px(4) + Theme.BorderWidth;
 
     // The area where the text is drawn.
     private Rectangle TextArea
     {
         get
         {
-            Int32 inset = Inset;
+            int inset = Inset;
             return new Rectangle(inset, inset, Math.Max(0, Width - 2 * inset), Math.Max(0, Height - 2 * inset));
         }
     }
 
     // The top of the first line in the control.
-    private Int32 TopOfText
+    private int TopOfText
     {
         get
         {
@@ -188,30 +188,30 @@ public class TextBox : Control
         }
     }
 
-    private Int32 TabPixels => Math.Max(1, __tabSize * TextFont.SpaceWidth);
+    private int TabPixels => Math.Max(1, __tabSize * TextFont.SpaceWidth);
 
     // The x of a column of a line (tabs go to the next stop).
-    private Int32 ColumnX(String line, Int32 column)
+    private int ColumnX(string line, int column)
     {
         Font f = TextFont;
-        Int32 x = 0;
-        Int32 tab = TabPixels;
+        int x = 0;
+        int tab = TabPixels;
 
-        for (Int32 i = 0; i < column && i < line.Length; i++)
+        for (int i = 0; i < column && i < line.Length; i++)
         {
-            Char c = line[i];
+            char c = line[i];
             if (c == '\t')
             {
                 x = (x / tab + 1) * tab;
             }
-            else if (Char.IsHighSurrogate(c) && i + 1 < line.Length)
+            else if (char.IsHighSurrogate(c) && i + 1 < line.Length)
             {
-                x += f.GlyphWidth((UInt32)Char.ConvertToUtf32(c, line[i + 1]));
+                x += f.GlyphWidth((uint)char.ConvertToUtf32(c, line[i + 1]));
                 i++;
             }
             else
             {
-                x += f.GlyphWidth((UInt32)c);
+                x += f.GlyphWidth((uint)c);
             }
         }
 
@@ -219,27 +219,27 @@ public class TextBox : Control
     }
 
     // The column of a line that is nearest to the x.
-    private Int32 ColumnAt(String line, Int32 px)
+    private int ColumnAt(string line, int px)
     {
         Font f = TextFont;
-        Int32 tab = TabPixels;
-        Int32 x = 0;
+        int tab = TabPixels;
+        int x = 0;
 
-        for (Int32 i = 0; i < line.Length; i++)
+        for (int i = 0; i < line.Length; i++)
         {
-            Char c = line[i];
-            Int32 w;
-            Int32 units = 1;
+            char c = line[i];
+            int w;
+            int units = 1;
 
             if (c == '\t')
                 w = (x / tab + 1) * tab - x;
-            else if (Char.IsHighSurrogate(c) && i + 1 < line.Length)
+            else if (char.IsHighSurrogate(c) && i + 1 < line.Length)
             {
-                w = f.GlyphWidth((UInt32)Char.ConvertToUtf32(c, line[i + 1]));
+                w = f.GlyphWidth((uint)char.ConvertToUtf32(c, line[i + 1]));
                 units = 2;
             }
             else
-                w = f.GlyphWidth((UInt32)c);
+                w = f.GlyphWidth((uint)c);
 
             if (px < x + w / 2 + (w % 2))
                 return i;
@@ -252,23 +252,23 @@ public class TextBox : Control
     }
 
     // The place of an offset: x relative to the text, and the line.
-    private Void Locate(Int32 offset, out Int32 line, out Int32 x)
+    private void Locate(int offset, out int line, out int x)
     {
         line = __buffer.LineOfOffset(offset);
-        String text = __buffer.GetLine(line);
+        string text = __buffer.GetLine(line);
         x = ColumnX(text, offset - __buffer.LineStart(line));
     }
 
-    private Void EnsureCaretVisible()
+    private void EnsureCaretVisible()
     {
-        Int32 line, x;
+        int line, x;
         Locate(__caret, out line, out x);
 
         if (__composition.Length > 0)
             x += TextFont.MeasureWidth(__composition.Substring(0, Math.Min(__compositionCursor, __composition.Length)));
 
         Rectangle a = TextArea;
-        Int32 margin = Theme.Px(2);
+        int margin = Theme.Px(2);
 
         if (x - __scrollX < 0)
             __scrollX = Math.Max(0, x - margin);
@@ -277,8 +277,8 @@ public class TextBox : Control
 
         if (__multiline)
         {
-            Int32 lh = TextFont.Height;
-            Int32 top = line * lh;
+            int lh = TextFont.Height;
+            int top = line * lh;
 
             if (top < __scrollY)
                 __scrollY = top;
@@ -287,26 +287,26 @@ public class TextBox : Control
         }
     }
 
-    private Void UpdateImeRect()
+    private void UpdateImeRect()
     {
         Window? w = Window;
         if (w == null || !Focused)
             return;
 
-        Int32 line, x;
+        int line, x;
         Locate(__caret, out line, out x);
         Rectangle a = AbsoluteBounds;
-        Int32 lh = TextFont.Height;
+        int lh = TextFont.Height;
         w.NativeWindow.SetImeRect(new Rectangle(a.X + TextArea.X + x - __scrollX, a.Y + TopOfText + line * lh, 1, lh));
     }
 
     ////////// ////////// ////////// ////////// //////////
     // Painting
 
-    public override Void OnPaint(Graphics g)
+    public override void OnPaint(Graphics g)
     {
         Theme t = Theme;
-        Boolean focused = Focused;
+        bool focused = Focused;
 
         g.FillRoundedRectangle(Enabled && !__readOnly ? t.Field : t.FieldDisabled, 0, 0, Width, Height, t.Radius);
 
@@ -315,39 +315,39 @@ public class TextBox : Control
         g.IntersectClip(area);
 
         Font f = TextFont;
-        Int32 lh = f.Height;
-        Int32 top = TopOfText;
+        int lh = f.Height;
+        int top = TopOfText;
         Color color = Enabled ? ForeColor : t.TextDisabled;
-        Boolean active = focused && Window != null && Window.IsActive;
-        Boolean composing = __composition.Length > 0;
+        bool active = focused && Window != null && Window.IsActive;
+        bool composing = __composition.Length > 0;
 
-        Int32 first = __multiline ? Math.Max(0, __scrollY / lh) : 0;
-        Int32 last = __multiline ? Math.Min(__buffer.LineCount - 1, (__scrollY + area.Height) / lh) : 0;
+        int first = __multiline ? Math.Max(0, __scrollY / lh) : 0;
+        int last = __multiline ? Math.Min(__buffer.LineCount - 1, (__scrollY + area.Height) / lh) : 0;
 
-        Int32 selStart = SelectionStart, selEnd = selStart + SelectionLength;
-        Int32 caretLine = __buffer.LineOfOffset(__caret);
+        int selStart = SelectionStart, selEnd = selStart + SelectionLength;
+        int caretLine = __buffer.LineOfOffset(__caret);
 
-        for (Int32 line = first; line <= last; line++)
+        for (int line = first; line <= last; line++)
         {
-            Int32 y = top + line * lh;
-            Int32 lineStart = __buffer.LineStart(line);
-            String text = __buffer.GetLine(line);
-            Int32 caretColumn = __caret - lineStart;
+            int y = top + line * lh;
+            int lineStart = __buffer.LineStart(line);
+            string text = __buffer.GetLine(line);
+            int caretColumn = __caret - lineStart;
 
             // The composition of an input method is a part of the line while it is typed.
-            String shown = text;
+            string shown = text;
             if (composing && line == caretLine)
                 shown = text.Substring(0, caretColumn) + __composition + text.Substring(caretColumn);
 
             // The selection.
             if (selEnd > selStart && !composing)
             {
-                Int32 lineEnd = lineStart + text.Length;
+                int lineEnd = lineStart + text.Length;
                 if (selEnd > lineStart && selStart <= lineEnd)
                 {
-                    Int32 c1 = Math.Max(selStart, lineStart) - lineStart;
-                    Int32 c2 = Math.Min(selEnd, lineEnd) - lineStart;
-                    Int32 x1 = ColumnX(text, c1), x2 = ColumnX(text, c2);
+                    int c1 = Math.Max(selStart, lineStart) - lineStart;
+                    int c2 = Math.Min(selEnd, lineEnd) - lineStart;
+                    int x1 = ColumnX(text, c1), x2 = ColumnX(text, c2);
 
                     if (selEnd > lineEnd && __multiline)
                         x2 += f.SpaceWidth;         // the end of the line is selected too
@@ -360,14 +360,14 @@ public class TextBox : Control
 
             if (composing && line == caretLine)
             {
-                Int32 x1 = ColumnX(shown, caretColumn), x2 = ColumnX(shown, caretColumn + __composition.Length);
+                int x1 = ColumnX(shown, caretColumn), x2 = ColumnX(shown, caretColumn + __composition.Length);
                 g.FillRectangle(t.Composition, area.X - __scrollX + x1, y + lh - Math.Max(1, t.Px(1)), x2 - x1, Math.Max(1, t.Px(1)));
             }
 
             if (focused && __caretOn && line == caretLine && !__readOnly)
             {
-                Int32 col = caretColumn + (composing ? Math.Min(__compositionCursor, __composition.Length) : 0);
-                Int32 cx = area.X - __scrollX + ColumnX(shown, col);
+                int col = caretColumn + (composing ? Math.Min(__compositionCursor, __composition.Length) : 0);
+                int cx = area.X - __scrollX + ColumnX(shown, col);
                 g.FillRectangle(t.Caret, cx, y, t.CaretWidth, lh);
             }
         }
@@ -378,7 +378,7 @@ public class TextBox : Control
     }
 
     // A line of text; the tabs are the stops.
-    private Void DrawLine(Graphics g, String text, Color color, Int32 x, Int32 y)
+    private void DrawLine(Graphics g, string text, Color color, int x, int y)
     {
         Font f = TextFont;
 
@@ -388,8 +388,8 @@ public class TextBox : Control
             return;
         }
 
-        Int32 start = 0;
-        for (Int32 i = 0; i <= text.Length; i++)
+        int start = 0;
+        for (int i = 0; i <= text.Length; i++)
         {
             if (i == text.Length || text[i] == '\t')
             {
@@ -404,7 +404,7 @@ public class TextBox : Control
     ////////// ////////// ////////// ////////// //////////
     // Focus and caret blink
 
-    public override Void OnGotFocus()
+    public override void OnGotFocus()
     {
         __caretOn = true;
         StartBlink();
@@ -412,23 +412,23 @@ public class TextBox : Control
         UpdateImeRect();
     }
 
-    public override Void OnLostFocus()
+    public override void OnLostFocus()
     {
         StopBlink();
         __composition = "";
         base.OnLostFocus();
     }
 
-    private Void StartBlink()
+    private void StartBlink()
     {
         StopBlink();
 
-        Int32 ms = Host.IsInitialized ? Host.Info.CaretBlinkMs : 0;
+        int ms = Host.IsInitialized ? Host.Info.CaretBlinkMs : 0;
         if (CaretBlink && ms > 0)
             __blinkTimer = Application.StartTimer(ms, true, Blink);
     }
 
-    private Void StopBlink()
+    private void StopBlink()
     {
         if (__blinkTimer != 0)
         {
@@ -437,7 +437,7 @@ public class TextBox : Control
         }
     }
 
-    private Void Blink()
+    private void Blink()
     {
         __caretOn = !__caretOn;
         Invalidate();
@@ -446,7 +446,7 @@ public class TextBox : Control
     ////////// ////////// ////////// ////////// //////////
     // Editing
 
-    private Void ReplaceRange(Int32 start, Int32 length, String text)
+    private void ReplaceRange(int start, int length, string text)
     {
         if (__readOnly)
             return;
@@ -458,7 +458,7 @@ public class TextBox : Control
     }
 
     // Types text: it replaces the selection.
-    public Void InsertText(String text)
+    public void InsertText(string text)
     {
         if (!__multiline)
             text = text.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ');
@@ -466,7 +466,7 @@ public class TextBox : Control
         ReplaceRange(SelectionStart, SelectionLength, text);
     }
 
-    public Void Cut()
+    public void Cut()
     {
         if (HasSelection)
         {
@@ -475,15 +475,15 @@ public class TextBox : Control
         }
     }
 
-    public Void Copy()
+    public void Copy()
     {
         if (HasSelection)
             Host.SetClipboardText(SelectedText);
     }
 
-    public Void Paste()
+    public void Paste()
     {
-        String? text = Host.GetClipboardText();
+        string? text = Host.GetClipboardText();
         if (text != null && text.Length > 0)
         {
             __buffer.BreakUndo();
@@ -492,9 +492,9 @@ public class TextBox : Control
         }
     }
 
-    public Void Undo()
+    public void Undo()
     {
-        Int32 pos = __buffer.Undo();
+        int pos = __buffer.Undo();
         if (pos >= 0)
         {
             __caret = __anchor = pos;
@@ -502,9 +502,9 @@ public class TextBox : Control
         }
     }
 
-    public Void Redo()
+    public void Redo()
     {
-        Int32 pos = __buffer.Redo();
+        int pos = __buffer.Redo();
         if (pos >= 0)
         {
             __caret = __anchor = pos;
@@ -512,7 +512,7 @@ public class TextBox : Control
         }
     }
 
-    public override Void OnTextInput(String text)
+    public override void OnTextInput(string text)
     {
         if (__readOnly)
             return;
@@ -521,7 +521,7 @@ public class TextBox : Control
         InsertText(text);
     }
 
-    public override Void OnComposition(String text, Int32 cursor)
+    public override void OnComposition(string text, int cursor)
     {
         __composition = __readOnly ? "" : text;
         __compositionCursor = cursor;
@@ -533,21 +533,21 @@ public class TextBox : Control
     ////////// ////////// ////////// ////////// //////////
     // Words
 
-    private static Int32 CharClass(Char c)
+    private static int CharClass(char c)
     {
-        if (Char.IsWhiteSpace(c)) return 0;
-        if (Char.IsLetterOrDigit(c) || c == '_') return 1;
+        if (char.IsWhiteSpace(c)) return 0;
+        if (char.IsLetterOrDigit(c) || c == '_') return 1;
         return 2;
     }
 
-    private Int32 WordLeft(Int32 pos)
+    private int WordLeft(int pos)
     {
         while (pos > 0 && CharClass(__buffer[pos - 1]) == 0)
             pos--;
 
         if (pos > 0)
         {
-            Int32 k = CharClass(__buffer[pos - 1]);
+            int k = CharClass(__buffer[pos - 1]);
             while (pos > 0 && CharClass(__buffer[pos - 1]) == k)
                 pos--;
         }
@@ -555,12 +555,12 @@ public class TextBox : Control
         return pos;
     }
 
-    private Int32 WordRight(Int32 pos)
+    private int WordRight(int pos)
     {
-        Int32 n = __buffer.Length;
+        int n = __buffer.Length;
         if (pos < n)
         {
-            Int32 k = CharClass(__buffer[pos]);
+            int k = CharClass(__buffer[pos]);
             if (k != 0)
             {
                 while (pos < n && CharClass(__buffer[pos]) == k)
@@ -574,10 +574,10 @@ public class TextBox : Control
         return pos;
     }
 
-    private Int32 Step(Int32 pos, Int32 direction)
+    private int Step(int pos, int direction)
     {
-        Int32 p = pos + direction;
-        if (p > 0 && p < __buffer.Length && Char.IsLowSurrogate(__buffer[p]))
+        int p = pos + direction;
+        if (p > 0 && p < __buffer.Length && char.IsLowSurrogate(__buffer[p]))
             p += direction;
 
         return Math.Max(0, Math.Min(p, __buffer.Length));
@@ -586,11 +586,11 @@ public class TextBox : Control
     ////////// ////////// ////////// ////////// //////////
     // Keys
 
-    public override Void OnKeyDown(KeyEvent e)
+    public override void OnKeyDown(KeyEvent e)
     {
-        Boolean shift = e.Shift;
-        Boolean ctrl = e.Control;
-        Boolean handled = true;
+        bool shift = e.Shift;
+        bool ctrl = e.Control;
+        bool handled = true;
 
         switch (e.Key)
         {
@@ -641,7 +641,7 @@ public class TextBox : Control
                 }
                 else
                 {
-                    Int32 line = __buffer.LineOfOffset(__caret);
+                    int line = __buffer.LineOfOffset(__caret);
                     MoveCaret(__buffer.LineStart(line) + __buffer.LineLength(line), shift);
                 }
                 __desiredX = -1;
@@ -652,7 +652,7 @@ public class TextBox : Control
                     ReplaceRange(SelectionStart, SelectionLength, "");
                 else if (__caret > 0)
                 {
-                    Int32 begin = ctrl ? WordLeft(__caret) : Step(__caret, -1);
+                    int begin = ctrl ? WordLeft(__caret) : Step(__caret, -1);
                     ReplaceRange(begin, __caret - begin, "");
                 }
                 break;
@@ -664,7 +664,7 @@ public class TextBox : Control
                     ReplaceRange(SelectionStart, SelectionLength, "");
                 else if (__caret < __buffer.Length)
                 {
-                    Int32 to = ctrl ? WordRight(__caret) : Step(__caret, 1);
+                    int to = ctrl ? WordRight(__caret) : Step(__caret, 1);
                     ReplaceRange(__caret, to - __caret, "");
                 }
                 break;
@@ -738,55 +738,55 @@ public class TextBox : Control
             e.Handled = true;
     }
 
-    private Void MoveVertical(Int32 lines, Boolean extend)
+    private void MoveVertical(int lines, bool extend)
     {
-        Int32 line, x;
+        int line, x;
         Locate(__caret, out line, out x);
 
         if (__desiredX < 0)
             __desiredX = x;
 
-        Int32 target = Math.Max(0, Math.Min(line + lines, __buffer.LineCount - 1));
-        String text = __buffer.GetLine(target);
+        int target = Math.Max(0, Math.Min(line + lines, __buffer.LineCount - 1));
+        string text = __buffer.GetLine(target);
         MoveCaret(__buffer.LineStart(target) + ColumnAt(text, __desiredX), extend);
     }
 
     ////////// ////////// ////////// ////////// //////////
     // Mouse
 
-    private Int32 OffsetAt(Int32 mx, Int32 my)
+    private int OffsetAt(int mx, int my)
     {
         Rectangle a = TextArea;
-        Int32 lh = TextFont.Height;
-        Int32 line = __multiline ? Math.Max(0, Math.Min((my - a.Y + __scrollY) / lh, __buffer.LineCount - 1)) : 0;
+        int lh = TextFont.Height;
+        int line = __multiline ? Math.Max(0, Math.Min((my - a.Y + __scrollY) / lh, __buffer.LineCount - 1)) : 0;
         if (my < a.Y && __multiline)
             line = Math.Max(0, (my - a.Y + __scrollY) / lh);
 
         line = Math.Max(0, Math.Min(line, __buffer.LineCount - 1));
-        String text = __buffer.GetLine(line);
+        string text = __buffer.GetLine(line);
         return __buffer.LineStart(line) + ColumnAt(text, mx - a.X + __scrollX);
     }
 
-    public override Void OnMouseDown(MouseEvent e)
+    public override void OnMouseDown(MouseEvent e)
     {
         if (e.Button != MouseButton.Left)
             return;
 
-        Int32 pos = OffsetAt(e.X, e.Y);
+        int pos = OffsetAt(e.X, e.Y);
         __desiredX = -1;
 
         if (e.Clicks >= 2)
         {
-            Int32 start = pos, end = pos;
+            int start = pos, end = pos;
             if (pos < __buffer.Length && CharClass(__buffer[pos]) != 0)
             {
-                Int32 k = CharClass(__buffer[pos]);
+                int k = CharClass(__buffer[pos]);
                 while (start > 0 && CharClass(__buffer[start - 1]) == k) start--;
                 while (end < __buffer.Length && CharClass(__buffer[end]) == k) end++;
             }
             else if (pos > 0 && CharClass(__buffer[pos - 1]) != 0)
             {
-                Int32 k = CharClass(__buffer[pos - 1]);
+                int k = CharClass(__buffer[pos - 1]);
                 while (start > 0 && CharClass(__buffer[start - 1]) == k) start--;
             }
 
@@ -799,24 +799,24 @@ public class TextBox : Control
         MoveCaret(pos, (e.Modifiers & Modifiers.Shift) != 0);
     }
 
-    public override Void OnMouseMove(MouseEvent e)
+    public override void OnMouseMove(MouseEvent e)
     {
         if (__dragging)
             MoveCaret(OffsetAt(e.X, e.Y), true);
     }
 
-    public override Void OnMouseUp(MouseEvent e)
+    public override void OnMouseUp(MouseEvent e)
     {
         __dragging = false;
     }
 
-    public override Void OnMouseWheel(MouseEvent e)
+    public override void OnMouseWheel(MouseEvent e)
     {
         if (!__multiline)
             return;
 
-        Int32 lines = Host.Info.ScrollLines > 0 ? Host.Info.ScrollLines : 3;
-        Int32 max = Math.Max(0, __buffer.LineCount * TextFont.Height - TextArea.Height);
+        int lines = Host.Info.ScrollLines > 0 ? Host.Info.ScrollLines : 3;
+        int max = Math.Max(0, __buffer.LineCount * TextFont.Height - TextArea.Height);
         __scrollY = Math.Max(0, Math.Min(__scrollY - e.DeltaY * lines * TextFont.Height / 120, max));
         e.Handled = true;
         Invalidate();

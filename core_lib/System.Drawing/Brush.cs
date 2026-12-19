@@ -24,9 +24,9 @@ public class SolidBrush : Brush
 public class LinearGradientBrush : Brush
 {
     public Color Color0, Color1;
-    public Boolean Vertical;
+    public bool Vertical;
 
-    public LinearGradientBrush(Color color0, Color color1, Boolean vertical)
+    public LinearGradientBrush(Color color0, Color color1, bool vertical)
     {
         Color0 = color0;
         Color1 = color1;
@@ -37,8 +37,8 @@ public class LinearGradientBrush : Brush
 public class Pen
 {
     public Color Color;
-    public Single Width;
+    public float Width;
 
     public Pen(Color color) { Color = color; Width = 1; }
-    public Pen(Color color, Single width) { Color = color; Width = width; }
+    public Pen(Color color, float width) { Color = color; Width = width; }
 }

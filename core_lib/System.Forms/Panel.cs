@@ -12,9 +12,9 @@ using System.Drawing;
 
 public class Panel : Control
 {
-    public Boolean Border;
+    public bool Border;
 
-    public override Void OnPaint(Graphics g)
+    public override void OnPaint(Graphics g)
     {
         g.FillRectangle(HasBackColor ? BackColor : Theme.Panel, 0, 0, Width, Height);
 
@@ -27,7 +27,7 @@ public class Panel : Control
 public class StackPanel : Panel
 {
     private Orientation __orientation = Orientation.Vertical;
-    private Int32 __spacing = -1;           // -1: the one of the theme
+    private int __spacing = -1;           // -1: the one of the theme
 
     public Orientation Orientation
     {
@@ -35,18 +35,18 @@ public class StackPanel : Panel
         set { __orientation = value; RequestLayout(); }
     }
 
-    public Int32 Spacing
+    public int Spacing
     {
         get => __spacing >= 0 ? __spacing : Theme.Spacing;
         set { __spacing = value; RequestLayout(); }
     }
 
-    public override Void LayoutChildren()
+    public override void LayoutChildren()
     {
         Rectangle area = ContentRectangle;
-        Int32 pos = __orientation == Orientation.Vertical ? area.Y : area.X;
+        int pos = __orientation == Orientation.Vertical ? area.Y : area.X;
 
-        for (Int32 i = 0; i < Controls.Count; i++)
+        for (int i = 0; i < Controls.Count; i++)
         {
             Control c = Controls[i];
             if (!c.Visible)
@@ -70,9 +70,9 @@ public class StackPanel : Panel
 
     public override Size GetPreferredSize()
     {
-        Int32 along = 0, across = 0, count = 0;
+        int along = 0, across = 0, count = 0;
 
-        for (Int32 i = 0; i < Controls.Count; i++)
+        for (int i = 0; i < Controls.Count; i++)
         {
             Control c = Controls[i];
             if (!c.Visible)
@@ -80,8 +80,8 @@ public class StackPanel : Panel
 
             Size p = c.GetPreferredSize();
             Thickness m = c.Margin;
-            Int32 a = __orientation == Orientation.Vertical ? p.Height + m.Vertical : p.Width + m.Horizontal;
-            Int32 b = __orientation == Orientation.Vertical ? p.Width + m.Horizontal : p.Height + m.Vertical;
+            int a = __orientation == Orientation.Vertical ? p.Height + m.Vertical : p.Width + m.Horizontal;
+            int b = __orientation == Orientation.Vertical ? p.Width + m.Horizontal : p.Height + m.Vertical;
 
             along += a;
             across = Math.Max(across, b);

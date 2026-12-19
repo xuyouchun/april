@@ -10,7 +10,7 @@ using System;
 
 namespace Platform;
 
-public enum EventKind : Int32
+public enum EventKind : int
 {
     None = 0,
     Close,          // the user asks to close the window (nothing is closed: the program decides)
@@ -32,10 +32,11 @@ public enum EventKind : Int32
     Wake,           // Host.Wake was called
     Theme,          // A = 1 if the system uses a dark theme
     Composition,    // reserved
+    Menu,           // A = the command id of the item of the menu bar that was chosen
 }
 
 [Flags]
-public enum Modifiers : Int32
+public enum Modifiers : int
 {
     None = 0,
     Shift = 1,
@@ -44,7 +45,7 @@ public enum Modifiers : Int32
     Meta = 8,
 }
 
-public enum MouseButton : Int32
+public enum MouseButton : int
 {
     Left = 0,
     Right = 1,
@@ -53,12 +54,12 @@ public enum MouseButton : Int32
     X2 = 4,
 }
 
-public enum CursorKind : Int32
+public enum CursorKind : int
 {
     Arrow = 0, IBeam, Hand, Wait, Cross, SizeWE, SizeNS, SizeNWSE, SizeNESW, SizeAll, No, None,
 }
 
-public enum WindowState : Int32
+public enum WindowState : int
 {
     Hidden = 0,
     Normal = 1,
@@ -67,7 +68,7 @@ public enum WindowState : Int32
 }
 
 [Flags]
-public enum WindowFlags : Int32
+public enum WindowFlags : int
 {
     None = 0,
     Resizable = 1,
@@ -78,7 +79,7 @@ public enum WindowFlags : Int32
 }
 
 // The keys: the letters and digits are their ASCII codes, the others are the virtual keys of Windows (the other systems are mapped to these numbers).
-public enum Key : Int32
+public enum Key : int
 {
     None = 0,
     Back = 8, Tab = 9, Enter = 13, Shift = 16, Control = 17, Alt = 18, Pause = 19, CapsLock = 20, Escape = 27, Space = 32,
@@ -98,35 +99,35 @@ public struct PlatformEvent
 {
     public EventKind Kind;
     public Modifiers Modifiers;
-    public Int64 Window;
-    public Int64 Id;
-    public Int32 A, B, C, D;
-    public Int64 Time;              // milliseconds
+    public long Window;
+    public long Id;
+    public int A, B, C, D;
+    public long Time;              // milliseconds
 
     public Key Key => (Key)A;
     public MouseButton Button => (MouseButton)C;
 
-    public String ToString() => Kind + " window=" + Window + " a=" + A + " b=" + B + " c=" + C + " d=" + D;
+    public string ToString() => Kind + " window=" + Window + " a=" + A + " b=" + B + " c=" + C + " d=" + D;
 }
 
 public struct PlatformInfo
 {
-    public Int32 Kind;              // 0 null (no screen), 1 Windows, 2 Linux, 3 macOS
-    public Int32 VersionMajor, VersionMinor, VersionBuild;
-    public Int32 DoubleClickMs;
-    public Int32 CaretBlinkMs;      // 0: no blinking
-    public Int32 ScrollLines;       // lines for a notch of the wheel
-    public Boolean Dark;
-    public Int32 Accent;            // 0xAARRGGBB
-    public Int32 ScrollBarWidth;
-    public Int32 DragDistance;
+    public int Kind;              // 0 null (no screen), 1 Windows, 2 Linux, 3 macOS
+    public int VersionMajor, VersionMinor, VersionBuild;
+    public int DoubleClickMs;
+    public int CaretBlinkMs;      // 0: no blinking
+    public int ScrollLines;       // lines for a notch of the wheel
+    public bool Dark;
+    public int Accent;            // 0xAARRGGBB
+    public int ScrollBarWidth;
+    public int DragDistance;
 
-    public Boolean IsNull => Kind == 0;
+    public bool IsNull => Kind == 0;
 }
 
 public struct ScreenInfo
 {
-    public Int32 X, Y, Width, Height;       // the work area
-    public Int32 ScalePercent;
-    public Boolean Primary;
+    public int X, Y, Width, Height;       // the work area
+    public int ScalePercent;
+    public bool Primary;
 }

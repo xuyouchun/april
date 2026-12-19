@@ -9,6 +9,8 @@
 #include <windows.h>
 #include <windowsx.h>
 #include <imm.h>
+#include <commdlg.h>
+#include <shlobj.h>
 #include <os_window.h>
 #include <string.h>
 
@@ -58,14 +60,14 @@ UINT __dpi(HWND hwnd)
 }
 
 // The size of a window that has the given client area.
-void __adjust(RECT * rect, DWORD style, DWORD ex_style, UINT dpi)
+void __adjust(RECT * rect, DWORD style, DWORD ex_style, UINT dpi, BOOL menu = FALSE)
 {
     static adjust_rect_dpi_t adjust = (adjust_rect_dpi_t)__user32("AdjustWindowRectExForDpi");
 
     if (adjust != nullptr)
-        adjust(rect, style, FALSE, ex_style, dpi);
+        adjust(rect, style, menu, ex_style, dpi);
     else
-        AdjustWindowRectEx(rect, style, FALSE, ex_style);
+        AdjustWindowRectEx(rect, style, menu, ex_style);
 }
 
 int32_t __mods()
@@ -163,6 +165,14 @@ LRESULT CALLBACK __wndproc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
             return 0;
         }
 
+        case WM_COMMAND:
+            if (HIWORD(wparam) == 0 && lparam == 0)
+            {
+                __emit(hwnd, FORMS_EVENT_MENU, LOWORD(wparam));
+                return 0;
+            }
+            break;
+
         case WM_SIZE:
             if (wparam != SIZE_MINIMIZED)
                 __emit(hwnd, FORMS_EVENT_RESIZE, LOWORD(lparam), HIWORD(lparam));
@@ -179,7 +189,7 @@ LRESULT CALLBACK __wndproc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
             if (data != nullptr && (data->min_width > 0 || data->min_height > 0))
             {
                 RECT r = { 0, 0, data->min_width, data->min_height };
-                __adjust(&r, (DWORD)GetWindowLongPtrW(hwnd, GWL_STYLE), (DWORD)GetWindowLongPtrW(hwnd, GWL_EXSTYLE), __dpi(hwnd));
+                __adjust(&r, (DWORD)GetWindowLongPtrW(hwnd, GWL_STYLE), (DWORD)GetWindowLongPtrW(hwnd, GWL_EXSTYLE), __dpi(hwnd), GetMenu(hwnd) != nullptr);
 
                 MINMAXINFO * info = (MINMAXINFO *)lparam;
                 info->ptMinTrackSize.x = r.right - r.left;
@@ -592,7 +602,7 @@ void __window_set_size(int64_t window, int32_t width, int32_t height)
 {
     HWND hwnd = __hwnd(window);
     RECT r = { 0, 0, width, height };
-    __adjust(&r, (DWORD)GetWindowLongPtrW(hwnd, GWL_STYLE), (DWORD)GetWindowLongPtrW(hwnd, GWL_EXSTYLE), __dpi(hwnd));
+    __adjust(&r, (DWORD)GetWindowLongPtrW(hwnd, GWL_STYLE), (DWORD)GetWindowLongPtrW(hwnd, GWL_EXSTYLE), __dpi(hwnd), GetMenu(hwnd) != nullptr);
 
     SetWindowPos(hwnd, nullptr, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
@@ -852,12 +862,268 @@ int32_t __screen(int32_t index, int32_t * out)
     return c.count;
 }
 
+
+struct __menu_entry_t
+{
+    int depth, id, flags;
+    wchar_t * text;         // ended by 0, inside the copy of the spec
+};
+
+// Makes the items of `entries` from `index` that have the depth `depth` into `menu`; returns the index of the next one.
+int __build_menu(HMENU menu, const __menu_entry_t * entries, int count, int index, int depth)
+{
+    while (index < count && entries[index].depth >= depth)
+    {
+        const __menu_entry_t & e = entries[index];
+        UINT flags = ((e.flags & FORMS_MENU_DISABLED) ? MF_GRAYED : 0) | ((e.flags & FORMS_MENU_CHECKED) ? MF_CHECKED : 0);
+
+        if (e.flags & FORMS_MENU_SEPARATOR)
+        {
+            AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+            index++;
+        }
+        else if (index + 1 < count && entries[index + 1].depth > e.depth)
+        {
+            HMENU sub = CreatePopupMenu();
+            index = __build_menu(sub, entries, count, index + 1, e.depth + 1);
+            AppendMenuW(menu, MF_POPUP | flags, (UINT_PTR)sub, e.text);
+        }
+        else
+        {
+            AppendMenuW(menu, MF_STRING | flags, (UINT_PTR)e.id, e.text);
+            index++;
+        }
+    }
+
+    return index;
+}
+
+void __window_set_menu(int64_t window, const uint16_t * spec, int32_t length)
+{
+    HWND hwnd = __hwnd(window);
+
+    // A copy of the spec whose lines and fields are ended by 0.
+    int32_t size = spec != nullptr && length > 0 ? length : 0;
+    wchar_t * copy = (wchar_t *)LocalAlloc(LPTR, (size + 1) * sizeof(wchar_t));
+    __menu_entry_t * entries = (__menu_entry_t *)LocalAlloc(LPTR, (size / 4 + 2) * sizeof(__menu_entry_t));
+    int count = 0;
+
+    if (copy == nullptr || entries == nullptr)
+    {
+        LocalFree(copy);
+        LocalFree(entries);
+        return;
+    }
+
+    memcpy(copy, spec, size * sizeof(wchar_t));
+
+    for (int32_t pos = 0; pos < size && count < size / 4 + 1;)
+    {
+        // depth \t id \t flags \t text \n
+        wchar_t * fields[4] = { copy + pos, nullptr, nullptr, nullptr };
+        int field = 0;
+        int32_t i = pos;
+
+        for (; i < size && copy[i] != L'\n'; i++)
+        {
+            if (copy[i] == L'\t' && field < 3)
+            {
+                copy[i] = 0;
+                fields[++field] = copy + i + 1;
+            }
+        }
+
+        copy[i] = 0;
+        pos = i + 1;
+
+        if (field < 3)
+            continue;
+
+        entries[count].depth = _wtoi(fields[0]);
+        entries[count].id = _wtoi(fields[1]);
+        entries[count].flags = _wtoi(fields[2]);
+        entries[count].text = fields[3];
+        count++;
+    }
+
+    RECT client;
+    GetClientRect(hwnd, &client);
+
+    HMENU old = GetMenu(hwnd);
+    HMENU bar = nullptr;
+    if (count > 0)
+    {
+        bar = CreateMenu();
+        __build_menu(bar, entries, count, 0, 0);
+    }
+
+    SetMenu(hwnd, bar);
+    if (old != nullptr)
+        DestroyMenu(old);
+
+    // The bar takes some height of the window: the client area keeps its size.
+    if (!IsIconic(hwnd) && !IsZoomed(hwnd))
+        __window_set_size(window, client.right, client.bottom);
+
+    DrawMenuBar(hwnd);
+    LocalFree(copy);
+    LocalFree(entries);
+}
+
+// Dialogs.
+
+int32_t __dialog_message(int64_t owner, const uint16_t * title, const uint16_t * text, int32_t buttons, int32_t icon)
+{
+    UINT type = MB_APPLMODAL;
+    switch (buttons)
+    {
+        case FORMS_BUTTONS_OK_CANCEL:       type |= MB_OKCANCEL; break;
+        case FORMS_BUTTONS_YES_NO:          type |= MB_YESNO; break;
+        case FORMS_BUTTONS_YES_NO_CANCEL:   type |= MB_YESNOCANCEL; break;
+        case FORMS_BUTTONS_RETRY_CANCEL:    type |= MB_RETRYCANCEL; break;
+        default:                            type |= MB_OK; break;
+    }
+
+    switch (icon)
+    {
+        case FORMS_ICON_INFO:       type |= MB_ICONINFORMATION; break;
+        case FORMS_ICON_WARNING:    type |= MB_ICONWARNING; break;
+        case FORMS_ICON_ERROR:      type |= MB_ICONERROR; break;
+        case FORMS_ICON_QUESTION:   type |= MB_ICONQUESTION; break;
+        default: break;
+    }
+
+    switch (MessageBoxW(__hwnd(owner), (const wchar_t *)text, (const wchar_t *)title, type))
+    {
+        case IDOK:      return FORMS_RESULT_OK;
+        case IDCANCEL:  return FORMS_RESULT_CANCEL;
+        case IDYES:     return FORMS_RESULT_YES;
+        case IDNO:      return FORMS_RESULT_NO;
+        case IDRETRY:   return FORMS_RESULT_RETRY;
+        default:        return FORMS_RESULT_NONE;
+    }
+}
+
+int32_t __copy_out(const wchar_t * text, int32_t length, uint16_t * buffer, int32_t capacity)
+{
+    for (int32_t i = 0; i < length && i < capacity; i++)
+        buffer[i] = (uint16_t)text[i];
+
+    return length;
+}
+
+int32_t __dialog_file(int64_t owner, int32_t mode, const uint16_t * title, const uint16_t * filter, const uint16_t * initial_dir, const uint16_t * initial_name,
+                      uint16_t * buffer, int32_t capacity)
+{
+    HWND hwnd = __hwnd(owner);
+    const wchar_t * title_text = title != nullptr && title[0] != 0 ? (const wchar_t *)title : nullptr;
+    const wchar_t * dir = initial_dir != nullptr && initial_dir[0] != 0 ? (const wchar_t *)initial_dir : nullptr;
+
+    if (mode == FORMS_FILE_FOLDER)
+    {
+        CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+
+        BROWSEINFOW info;
+        memset(&info, 0, sizeof(info));
+        info.hwndOwner = hwnd;
+        info.lpszTitle = title_text;
+        info.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+
+        PIDLIST_ABSOLUTE item = SHBrowseForFolderW(&info);
+        if (item == nullptr)
+            return 0;
+
+        wchar_t path[MAX_PATH] = { 0 };
+        BOOL ok = SHGetPathFromIDListW(item, path);
+        CoTaskMemFree(item);
+
+        return ok ? __copy_out(path, (int32_t)wcslen(path), buffer, capacity) : 0;
+    }
+
+    // "Name|*.a;*.b|Name|*.*": the parts are ended by 0, the list by two 0.
+    wchar_t filter_text[1024] = { 0 };
+    int filter_length = 0;
+    for (; filter != nullptr && filter[filter_length] != 0 && filter_length < 1020; filter_length++)
+        filter_text[filter_length] = filter[filter_length] == L'|' ? 0 : (wchar_t)filter[filter_length];
+
+    const int FILE_CHARS = 32768;
+    wchar_t * file = (wchar_t *)LocalAlloc(LPTR, FILE_CHARS * sizeof(wchar_t));
+    if (file == nullptr)
+        return 0;
+
+    if (initial_name != nullptr)
+        wcsncpy(file, (const wchar_t *)initial_name, FILE_CHARS - 1);
+
+    OPENFILENAMEW ofn;
+    memset(&ofn, 0, sizeof(ofn));
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = hwnd;
+    ofn.lpstrFilter = filter_length > 0 ? filter_text : nullptr;
+    ofn.lpstrFile = file;
+    ofn.nMaxFile = FILE_CHARS;
+    ofn.lpstrInitialDir = dir;
+    ofn.lpstrTitle = title_text;
+    ofn.Flags = OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_HIDEREADONLY;
+
+    BOOL ok;
+    if (mode == FORMS_FILE_SAVE)
+    {
+        ofn.Flags |= OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST;
+        ok = GetSaveFileNameW(&ofn);
+    }
+    else
+    {
+        ofn.Flags |= OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | (mode == FORMS_FILE_OPEN_MULTIPLE ? OFN_ALLOWMULTISELECT : 0);
+        ok = GetOpenFileNameW(&ofn);
+    }
+
+    int32_t total = 0;
+    if (ok)
+    {
+        // One file: its path. Many: the folder, then the names (each ended by 0, the list by two 0); they become the full paths separated by '\n'.
+        int32_t first_length = (int32_t)wcslen(file);
+
+        if (mode == FORMS_FILE_OPEN_MULTIPLE && file[first_length + 1] != 0)
+        {
+            for (const wchar_t * p = file + first_length + 1; *p != 0; p += wcslen(p) + 1)
+            {
+                int32_t name_length = (int32_t)wcslen(p);
+                if (total > 0)
+                {
+                    if (total < capacity)
+                        buffer[total] = '\n';
+                    total++;
+                }
+
+                for (int32_t i = 0; i < first_length; i++, total++)
+                    if (total < capacity)
+                        buffer[total] = (uint16_t)file[i];
+
+                if (total < capacity)
+                    buffer[total] = '\\';
+                total++;
+
+                for (int32_t i = 0; i < name_length; i++, total++)
+                    if (total < capacity)
+                        buffer[total] = (uint16_t)p[i];
+            }
+        }
+        else
+        {
+            total = __copy_out(file, first_length, buffer, capacity);
+        }
+    }
+
+    LocalFree(file);
+    return total;
+}
+
 const forms_backend_t __windows_backend =
 {
     "windows", __init, __shutdown, __pump, __wake, __timer_start, __timer_cancel, __window_create, __window_destroy, __window_set_title, __window_set_state,
     __window_get_state, __window_set_position, __window_set_size, __window_set_min_size, __window_get_bounds, __window_scale, __window_set_cursor,
     __window_focus, __window_has_focus, __window_capture_mouse, __window_set_ime_rect, __window_invalidate, __window_present, __clipboard_get, __clipboard_set,
-    __platform_info, __screen,
+    __platform_info, __screen, __window_set_menu, __dialog_message, __dialog_file,
 };
 
 } // namespace

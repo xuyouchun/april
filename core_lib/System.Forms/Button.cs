@@ -13,9 +13,9 @@ using System.Forms.Platform;
 
 public class Button : Control
 {
-    private Boolean __hover, __pressed;
-    private Boolean __autoSize = true;
-    private Boolean __default;
+    private bool __hover, __pressed;
+    private bool __autoSize = true;
+    private bool __default;
 
     public Button()
     {
@@ -23,19 +23,19 @@ public class Button : Control
         Cursor = CursorKind.Arrow;
     }
 
-    public Button(String text) : this()
+    public Button(string text) : this()
     {
         Text = text;
     }
 
-    public Boolean AutoSize
+    public bool AutoSize
     {
         get => __autoSize;
         set { __autoSize = value; RequestLayout(); }
     }
 
     // The button that Enter presses is drawn with the accent color.
-    public Boolean IsDefault
+    public bool IsDefault
     {
         get => __default;
         set { __default = value; Invalidate(); }
@@ -51,10 +51,10 @@ public class Button : Control
         return new Size(Math.Max(t.Px(75), f.MeasureWidth(Text) + 2 * t.Px(14)), f.Height + 2 * t.Px(6));
     }
 
-    public override Void OnMouseEnter() { __hover = true; Invalidate(); }
-    public override Void OnMouseLeave() { __hover = false; Invalidate(); }
+    public override void OnMouseEnter() { __hover = true; Invalidate(); }
+    public override void OnMouseLeave() { __hover = false; Invalidate(); }
 
-    public override Void OnMouseDown(MouseEvent e)
+    public override void OnMouseDown(MouseEvent e)
     {
         if (e.Button == MouseButton.Left)
         {
@@ -63,9 +63,9 @@ public class Button : Control
         }
     }
 
-    public override Void OnMouseMove(MouseEvent e)
+    public override void OnMouseMove(MouseEvent e)
     {
-        Boolean inside = e.X >= 0 && e.Y >= 0 && e.X < Width && e.Y < Height;
+        bool inside = e.X >= 0 && e.Y >= 0 && e.X < Width && e.Y < Height;
         if (__hover != inside)
         {
             __hover = inside;
@@ -73,7 +73,7 @@ public class Button : Control
         }
     }
 
-    public override Void OnMouseUp(MouseEvent e)
+    public override void OnMouseUp(MouseEvent e)
     {
         if (e.Button == MouseButton.Left && __pressed)
         {
@@ -85,7 +85,7 @@ public class Button : Control
         }
     }
 
-    public override Void OnKeyDown(KeyEvent e)
+    public override void OnKeyDown(KeyEvent e)
     {
         if ((e.Key == Key.Space || e.Key == Key.Enter) && !e.Repeat)
         {
@@ -94,7 +94,7 @@ public class Button : Control
         }
     }
 
-    public override Void OnPaint(Graphics g)
+    public override void OnPaint(Graphics g)
     {
         Theme t = Theme;
         Color face = !Enabled ? t.ButtonDisabled : (__pressed && __hover ? t.ButtonPressed : (__hover ? t.ButtonHover : t.ButtonFace));
@@ -112,12 +112,12 @@ public class Button : Control
         g.DrawRoundedRectangle(new Pen(border, t.BorderWidth), 0.5f, 0.5f, Width - 1, Height - 1, t.Radius);
 
         Font f = Font;
-        Int32 w = f.MeasureWidth(Text);
+        int w = f.MeasureWidth(Text);
         g.DrawString(Text, f, text, (Width - w) / 2, (Height - f.Height) / 2);
 
         if (Focused && Window != null && Window.IsActive)
         {
-            Int32 inset = t.Px(3);
+            int inset = t.Px(3);
             g.DrawRoundedRectangle(new Pen(t.BorderFocus, t.BorderWidth), inset, inset, Width - 2 * inset, Height - 2 * inset, Math.Max(1, t.Radius - 2));
         }
     }

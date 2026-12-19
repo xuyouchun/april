@@ -14,8 +14,8 @@ using System.Forms.Platform;
 
 public class Theme
 {
-    public Boolean Dark;
-    public Single Scale = 1.0f;
+    public bool Dark;
+    public float Scale = 1.0f;
 
     public Color Window, Text, TextDisabled, Border, BorderFocus, Panel;
     public Color ButtonFace, ButtonHover, ButtonPressed, ButtonBorder, ButtonDisabled;
@@ -27,15 +27,15 @@ public class Theme
     public Font MonoFont;           // the font of the code
 
     // The metrics, device pixels.
-    public Int32 Radius, Padding, Spacing, CaretWidth, BorderWidth, ScrollBarWidth;
+    public int Radius, Padding, Spacing, CaretWidth, BorderWidth, ScrollBarWidth;
 
     // true: the built-in bitmap font of System.Drawing is used (the same pixels on every system: the tests set it).
-    public static Boolean UseBuiltinFont = false;
+    public static bool UseBuiltinFont = false;
 
-    public Int32 Px(Int32 value) => (Int32)(value * Scale + 0.5f);
+    public int Px(int value) => (int)(value * Scale + 0.5f);
 
     // The theme of the system (light or dark) for the scale.
-    public static Theme Create(Boolean dark, Single scale)
+    public static Theme Create(bool dark, float scale)
     {
         Theme t = new Theme();
         t.Dark = dark;
@@ -115,9 +115,9 @@ public class Theme
     }
 
     // The theme that follows the mode of the system.
-    public static Theme ForSystem(Single scale)
+    public static Theme ForSystem(float scale)
     {
-        Boolean dark = Host.IsInitialized && Host.Info.Dark;
+        bool dark = Host.IsInitialized && Host.Info.Dark;
         return Create(dark, scale);
     }
 }

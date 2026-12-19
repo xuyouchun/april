@@ -282,5 +282,28 @@ are written now.
   `Host.GetCompositionText()`); the committed text comes as `Text` events. The IME path is written but **not tested** (no input method here).
 - Tests: `test/unittest/core_lib/System.Forms/`: `textbuffer.cs`, `controls.cs` (the null backend, built-in font, hash of the pixels), plus the F0 ones.
 - Fixed on the way: `StretchDIBits` with a source offset of a top-down picture showed the wrong rows for partial presents; now the rectangle is a picture that starts at its first pixel.
-- Not done (F2): ScrollBar/ScrollView, ListBox, Popup, ComboBox, CheckBox, Tab/Tree, menus, dialogs, `Anchor`, `Grid`, text wrapping (`TextLayout`).
+- Not done (still F2): `Anchor`, `Grid`, text wrapping (`TextLayout`), scroll bars in `TextBox`, context menus, the Linux backend of the menu and the dialogs.
 
+### As built: F2 (controls)
+
+- `ScrollBar` (Range/Page/Value, thumb drag, page click, wheel), `ScrollView` (a `Content` panel moved by two bars; `ContentSize`), `Rows.cs`: `RowsControl` (rows of one
+  height, a bar, `DrawRow`, `EnsureVisible`) is the base of `ListBox` (items, `SelectedIndex`, `ItemActivated`, `HotTrack`) and `TreeView` (`TreeNode` tree, arrows by keys and mouse).
+- `Popup` is drawn over everything **inside** the window (`Window.AddPopup`, `OnPaintOverlay`, hit test first); a click outside, or Escape, closes the popups that have `AutoClose`
+  and does nothing else. `ComboBox` (drop-down list = Popup + ListBox), the tool tips (`Control.ToolTipText`, `Window.ToolTipDelay`, a timer of the window) use it.
+- `CheckBox`, `RadioButton` (the group is the parent), `SplitContainer` (two panels, draggable bar, min sizes), `StatusBar` (sections), `TabControl`/`TabPage`.
+- Test: `core_lib/System.Forms/controls2.cs` (interpreter and native exe).
+- Compiler quirk found: inside a constructor of a class that derives from `Control`, `Dock = Dock.Bottom;` threw a NullReferenceException at run time (the name `Dock` is the property
+  and the enum); `System.Forms.Dock.Bottom` works.
+
+
+### As built: menu bar and dialogs
+
+- C ABI (`include/os_window.h`): `forms_window_set_menu(window, spec, length)` (spec = lines `depth \t id \t flags \t text`, `\t shortcut` inside the text), event `FORMS_EVENT_MENU` (a = the
+  command id), `forms_dialog_message`, `forms_dialog_file` (open, save, folder, open multiple; filter `Name|*.a;*.b|Name|*.*`; the paths come separated by `\n`). Backend table
+  has `window_set_menu`, `dialog_message`, `dialog_file`.
+- Windows: `CreateMenu`/`SetMenu` (the client area keeps its size, `AdjustWindowRect` knows the menu), `WM_COMMAND`, `MessageBoxW`, `GetOpenFileNameW`/`GetSaveFileNameW`,
+  `SHBrowseForFolderW`. The null backend answers the dialogs with `Host.SetTestDialogAnswer` and tells the last one (`Host.LastDialog`). The native parts cannot use libc++
+  (no `std::string`).
+- April: `MenuBar`/`MenuItem` (`Menu.cs`: text with `&`, `Enabled`, `Checked`, `CheckOnClick`, `SetShortcut(key, modifiers)`, `Click`), `Window.MenuBar` (sent to the system at the
+  next `Flush` when something changed), the shortcuts run when the focused control did not use the key (a `TextBox` keeps Ctrl+C/V/A...). `MessageBox`, `OpenFileDialog`,
+  `SaveFileDialog`, `FolderBrowserDialog` (`Dialogs.cs`). Test: `menus_dialogs.cs`. The real Windows menu was only checked for the size of the client area (no one looked at it).

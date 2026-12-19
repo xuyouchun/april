@@ -278,14 +278,73 @@ int32_t __screen(int32_t index, int32_t * out)
     return 1;
 }
 
+const int TEXT = 4096;
+
+uint16_t    __answer_files[TEXT];
+int32_t     __answer_length;
+int32_t     __answer_message = FORMS_RESULT_OK;
+uint16_t    __last_dialog[TEXT];
+int32_t     __last_length;
+
+void __put(const uint16_t * text)
+{
+    for (; text != nullptr && *text != 0 && __last_length < TEXT; text++)
+        __last_dialog[__last_length++] = *text;
+}
+
+void __put_char(uint16_t c)
+{
+    if (__last_length < TEXT)
+        __last_dialog[__last_length++] = c;
+}
+
+void __window_set_menu(int64_t, const uint16_t *, int32_t) { }
+
+int32_t __dialog_message(int64_t, const uint16_t * title, const uint16_t * text, int32_t buttons, int32_t icon)
+{
+    __last_length = 0;
+    __put((const uint16_t *)u"message\t"); __put(title); __put_char('\t'); __put(text); __put_char('\t'); __put_char((uint16_t)('0' + buttons % 10));
+    __put_char('\t'); __put_char((uint16_t)('0' + icon % 10));
+    return __answer_message;
+}
+
+int32_t __dialog_file(int64_t, int32_t mode, const uint16_t * title, const uint16_t * filter, const uint16_t * initial_dir, const uint16_t * initial_name,
+                      uint16_t * buffer, int32_t capacity)
+{
+    __last_length = 0;
+    __put((const uint16_t *)u"file\t"); __put(title); __put_char('\t'); __put_char((uint16_t)('0' + mode % 10)); __put_char('\t'); __put(filter);
+    __put_char('\t'); __put(initial_dir); __put_char('\t'); __put(initial_name);
+
+    for (int32_t n = 0; n < __answer_length && n < capacity; n++)
+        buffer[n] = __answer_files[n];
+
+    return __answer_length;
+}
+
 const forms_backend_t __null_backend =
 {
     "null", __init, __shutdown, __pump, __wake, __timer_start, __timer_cancel, __window_create, __window_destroy, __window_set_title, __window_set_state,
     __window_get_state, __window_set_position, __window_set_size, __window_set_min_size, __window_get_bounds, __window_scale, __window_set_cursor,
     __window_focus, __window_has_focus, __window_capture_mouse, __window_set_ime_rect, __window_invalidate, __window_present, __clipboard_get, __clipboard_set,
-    __platform_info, __screen,
+    __platform_info, __screen, __window_set_menu, __dialog_message, __dialog_file,
 };
 
 } // namespace
 
 const forms_backend_t * forms_null_backend() { return &__null_backend; }
+
+X_FORMS_API void forms_test_set_dialog_answer(int32_t message_result, const uint16_t * files, int32_t length)
+{
+    __answer_message = message_result;
+    __answer_length = 0;
+    for (int32_t i = 0; files != nullptr && i < length && i < TEXT; i++)
+        __answer_files[__answer_length++] = files[i];
+}
+
+X_FORMS_API int32_t forms_test_last_dialog(uint16_t * buffer, int32_t capacity)
+{
+    for (int32_t i = 0; i < __last_length && i < capacity; i++)
+        buffer[i] = __last_dialog[i];
+
+    return __last_length;
+}
