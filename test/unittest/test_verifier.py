@@ -251,6 +251,8 @@ namespace Gen
     public class Item : IComparable<Item> { public Int32 CompareTo(Item o) { return 0; } }
     public struct Val { public Int32 X; }
     public struct Holder { public String S; }
+    public struct Wrap<T> { public T Item; }
+    public struct WrapRef { public Wrap<String> W; }
     public class NoCtor { public NoCtor(Int32 x) { } }
     public class Util { public static T Pick<T>(T a) { return a; } }
 }
@@ -270,6 +272,8 @@ class P
         Sort<Val> c = new Sort<Val>();
         Make<NoCtor> d = new Make<NoCtor>();
         Raw<Holder> r = new Raw<Holder>();
+        Raw<WrapRef> r2 = new Raw<WrapRef>();
+        Raw<Item> r3 = new Raw<Item>();
         Arr<3> e = new Arr<3>();
         Val v = Util.Pick<Val>(new Val());
         Console.WriteLine(1);
@@ -318,4 +322,56 @@ def test_generic_instances_that_break_the_constraints_are_told(tmp_path):
     for text in ("is not a reference type (class constraint)", "is not a value type (struct constraint)", "is not compatible with IComparable",
                  "(new() constraint)", "(unmanaged constraint)", "do not satisfy the condition N % 2 == 0", "method Gen.Util.Pick"):
         assert text in r.stdout, text + "\n" + r.stdout
-    assert "7 not valid" in r.stdout, r.stdout
+    assert "Gen.Raw<Gen.WrapRef>" in r.stdout and "Gen.Raw<Gen.Item>" in r.stdout and "Gen.Raw<Gen.Holder>" in r.stdout
+    assert "9 not valid" in r.stdout, r.stdout
+
+
+UNMANAGED_AND_RANGES = """
+using System;
+
+enum Color { Red, Green }
+struct Val { public Int32 X; public Double Y; }
+struct Wrap<T> { public T Item; public Int32 Z; }
+struct Deep { public Wrap<Val> W; public Color C; public Boolean B; }
+
+class Raw<T> where T : unmanaged { public T Value; }
+class Small<UInt8 N> where N > 0 { public Int32 Len() { return N; } }
+class Cmp<Int16 A, UInt16 B> { }
+
+class P
+{
+    [EntryPoint] public static void Main()
+    {
+        Raw<Int32> a = new Raw<Int32>();
+        Raw<Color> b = new Raw<Color>();
+        Raw<Val> c = new Raw<Val>();
+        Raw<Deep> d = new Raw<Deep>();
+        Raw<Wrap<Val>> e = new Raw<Wrap<Val>>();
+        Raw<Double> f = new Raw<Double>();
+        Small<171> s = new Small<171>();
+        Cmp<-5, 60001> m = new Cmp<-5, 60001>();
+        Console.WriteLine(s.Len());
+    }
+}
+"""
+
+
+def test_unmanaged_types_and_values_in_range_are_valid(tmp_path):
+    import struct
+    (tmp_path / "u.cs").write_text(UNMANAGED_AND_RANGES, encoding="utf-8")
+    r = _run(["build", "u.cs", "-o", "out"], tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+    r = _run(["dump", "verify", "out/u.apl"], tmp_path)
+    assert r.returncode == 0 and " 0 not valid" in r.stdout, r.stdout + r.stderr
+
+    # A constant that does not fit the type of its param.
+    data = (tmp_path / "out" / "u.apl").read_bytes()
+    pack = lambda v: struct.pack("<q", v)
+    for old, new, text in ((171, 300, "the value 300 of the param N does not fit its type UInt8"),
+                           (-5, 40000, "the value 40000 of the param A does not fit its type Int16"),
+                           (60001, -1, "the value -1 of the param B does not fit its type UInt16")):
+        assert data.count(pack(old)) >= 1
+        (tmp_path / "bad.apl").write_bytes(data.replace(pack(old), pack(new)))
+        r = _run(["dump", "verify", "bad.apl"], tmp_path)
+        assert r.returncode == 1 and text in r.stdout, r.stdout + r.stderr
