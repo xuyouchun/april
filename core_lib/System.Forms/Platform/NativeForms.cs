@@ -13,41 +13,41 @@ using System.Runtime.InteropServices;
 
 namespace Platform;
 
-// The structs of include/os_window.h: they have the layout of C, the functions take them by out / ref / Ptr<T>.
+// The structs of include/os_window.h: they have the layout of C, the functions take them by out / ref / void *<T>.
 
 // forms_event_t.
 [StructLayout(LayoutKind.Sequential)]
 internal struct NativeEvent
 {
-    public Int32 Kind, Modifiers;
-    public Int64 Window, Id;
-    public Int32 A, B, C, D;
-    public Int64 Time;
+    public int Kind, Modifiers;
+    public long Window, Id;
+    public int A, B, C, D;
+    public long Time;
 }
 
 // forms_platform_info_t.
 [StructLayout(LayoutKind.Sequential)]
 internal struct NativeInfo
 {
-    public Int32 Kind, VersionMajor, VersionMinor, VersionBuild;
-    public Int32 DoubleClickMs, CaretBlinkMs, ScrollLines, Dark;
-    public UInt32 Accent;
-    public Int32 ScrollBarWidth, DragDistance;
-    public Int32 Reserved0, Reserved1, Reserved2, Reserved3, Reserved4;
+    public int Kind, VersionMajor, VersionMinor, VersionBuild;
+    public int DoubleClickMs, CaretBlinkMs, ScrollLines, Dark;
+    public uint Accent;
+    public int ScrollBarWidth, DragDistance;
+    public int Reserved0, Reserved1, Reserved2, Reserved3, Reserved4;
 }
 
 // The six numbers of forms_screen.
 [StructLayout(LayoutKind.Sequential)]
 internal struct NativeScreen
 {
-    public Int32 X, Y, Width, Height, ScalePercent, Primary;
+    public int X, Y, Width, Height, ScalePercent, Primary;
 }
 
 // x, y, width, height.
 [StructLayout(LayoutKind.Sequential)]
 internal struct NativeRect
 {
-    public Int32 X, Y, Width, Height;
+    public int X, Y, Width, Height;
 }
 
 internal static class NativeForms
@@ -55,43 +55,43 @@ internal static class NativeForms
     private const String Lib = "april_forms";
 
     // The version of the interface that this code was written for (APRIL_FORMS_ABI_VERSION).
-    public const Int32 AbiVersion = 1;
+    public const int AbiVersion = 1;
 
-    [DllImport(Lib)] private static extern Int32 forms_abi_version();
-    [DllImport(Lib, CharSet = CharSet.Utf16)] public static extern Int32 forms_init(String? appName, String? backend);
-    [DllImport(Lib)] public static extern void forms_shutdown();
+    [DllImport(Lib, EntryPoint = "forms_abi_version")] private static extern int FormsAbiVersion();
+    [DllImport(Lib, CharSet = CharSet.Utf16, EntryPoint = "forms_init")] public static extern int FormsInit(String? appName, String? backend);
+    [DllImport(Lib, EntryPoint = "forms_shutdown")] public static extern void FormsShutdown();
 
-    [DllImport(Lib)] public static extern Int32 forms_composition_text(Ptr buffer, Int32 capacity);
-    [DllImport(Lib)] public static extern Int32 forms_next_event(Int32 timeoutMs, out NativeEvent e);
-    [DllImport(Lib)] public static extern void forms_wake();
-    [DllImport(Lib)] public static extern void forms_test_post_event(ref NativeEvent e);
+    [DllImport(Lib, EntryPoint = "forms_composition_text")] public static extern int FormsCompositionText(void * buffer, int capacity);
+    [DllImport(Lib, EntryPoint = "forms_next_event")] public static extern int FormsNextEvent(int timeoutMs, out NativeEvent e);
+    [DllImport(Lib, EntryPoint = "forms_wake")] public static extern void FormsWake();
+    [DllImport(Lib, EntryPoint = "forms_test_post_event")] public static extern void FormsTestPostEvent(ref NativeEvent e);
 
-    [DllImport(Lib)] public static extern Int64 forms_timer_start(Int32 ms, Int32 repeat);
-    [DllImport(Lib)] public static extern void forms_timer_cancel(Int64 timer);
+    [DllImport(Lib, EntryPoint = "forms_timer_start")] public static extern long FormsTimerStart(int ms, int repeat);
+    [DllImport(Lib, EntryPoint = "forms_timer_cancel")] public static extern void FormsTimerCancel(long timer);
 
-    [DllImport(Lib, CharSet = CharSet.Utf16)] public static extern Int64 forms_window_create(String title, Int32 width, Int32 height, Int32 flags, Int64 parent);
-    [DllImport(Lib)] public static extern void forms_window_destroy(Int64 window);
-    [DllImport(Lib, CharSet = CharSet.Utf16)] public static extern void forms_window_set_title(Int64 window, String title);
-    [DllImport(Lib)] public static extern void forms_window_set_state(Int64 window, Int32 state);
-    [DllImport(Lib)] public static extern Int32 forms_window_get_state(Int64 window);
-    [DllImport(Lib)] public static extern void forms_window_set_position(Int64 window, Int32 x, Int32 y);
-    [DllImport(Lib)] public static extern void forms_window_set_size(Int64 window, Int32 width, Int32 height);
-    [DllImport(Lib)] public static extern void forms_window_set_min_size(Int64 window, Int32 width, Int32 height);
-    [DllImport(Lib)] public static extern void forms_window_get_bounds(Int64 window, out NativeRect bounds);
-    [DllImport(Lib)] public static extern Single forms_window_scale(Int64 window);
-    [DllImport(Lib)] public static extern void forms_window_set_cursor(Int64 window, Int32 cursor);
-    [DllImport(Lib)] public static extern void forms_window_focus(Int64 window);
-    [DllImport(Lib)] public static extern Int32 forms_window_has_focus(Int64 window);
-    [DllImport(Lib)] public static extern void forms_window_capture_mouse(Int64 window, Int32 capture);
-    [DllImport(Lib)] public static extern void forms_window_set_ime_rect(Int64 window, Int32 x, Int32 y, Int32 width, Int32 height);
-    [DllImport(Lib)] public static extern void forms_window_invalidate(Int64 window);
-    [DllImport(Lib)] public static extern void forms_window_present(Int64 window, Ptr pixels, Int32 bufferWidth, Int32 bufferHeight, Int32 stride, Int32 x, Int32 y,
-                                                                     Int32 width, Int32 height);
+    [DllImport(Lib, CharSet = CharSet.Utf16, EntryPoint = "forms_window_create")] public static extern long FormsWindowCreate(String title, int width, int height, int flags, long parent);
+    [DllImport(Lib, EntryPoint = "forms_window_destroy")] public static extern void FormsWindowDestroy(long window);
+    [DllImport(Lib, CharSet = CharSet.Utf16, EntryPoint = "forms_window_set_title")] public static extern void FormsWindowSetTitle(long window, String title);
+    [DllImport(Lib, EntryPoint = "forms_window_set_state")] public static extern void FormsWindowSetState(long window, int state);
+    [DllImport(Lib, EntryPoint = "forms_window_get_state")] public static extern int FormsWindowGetState(long window);
+    [DllImport(Lib, EntryPoint = "forms_window_set_position")] public static extern void FormsWindowSetPosition(long window, int x, int y);
+    [DllImport(Lib, EntryPoint = "forms_window_set_size")] public static extern void FormsWindowSetSize(long window, int width, int height);
+    [DllImport(Lib, EntryPoint = "forms_window_set_min_size")] public static extern void FormsWindowSetMinSize(long window, int width, int height);
+    [DllImport(Lib, EntryPoint = "forms_window_get_bounds")] public static extern void FormsWindowGetBounds(long window, out NativeRect bounds);
+    [DllImport(Lib, EntryPoint = "forms_window_scale")] public static extern Single FormsWindowScale(long window);
+    [DllImport(Lib, EntryPoint = "forms_window_set_cursor")] public static extern void FormsWindowSetCursor(long window, int cursor);
+    [DllImport(Lib, EntryPoint = "forms_window_focus")] public static extern void FormsWindowFocus(long window);
+    [DllImport(Lib, EntryPoint = "forms_window_has_focus")] public static extern int FormsWindowHasFocus(long window);
+    [DllImport(Lib, EntryPoint = "forms_window_capture_mouse")] public static extern void FormsWindowCaptureMouse(long window, int capture);
+    [DllImport(Lib, EntryPoint = "forms_window_set_ime_rect")] public static extern void FormsWindowSetImeRect(long window, int x, int y, int width, int height);
+    [DllImport(Lib, EntryPoint = "forms_window_invalidate")] public static extern void FormsWindowInvalidate(long window);
+    [DllImport(Lib, EntryPoint = "forms_window_present")] public static extern void FormsWindowPresent(long window, void * pixels, int bufferWidth, int bufferHeight, int stride, int x, int y,
+                                                                     int width, int height);
 
-    [DllImport(Lib)] public static extern Int32 forms_clipboard_get_text(Ptr buffer, Int32 capacity);
-    [DllImport(Lib)] public static extern void forms_clipboard_set_text(Ptr text, Int32 length);
-    [DllImport(Lib)] public static extern void forms_platform_info(out NativeInfo info);
-    [DllImport(Lib)] public static extern Int32 forms_screen(Int32 index, out NativeScreen screen);
+    [DllImport(Lib, EntryPoint = "forms_clipboard_get_text")] public static extern int FormsClipboardGetText(void * buffer, int capacity);
+    [DllImport(Lib, EntryPoint = "forms_clipboard_set_text")] public static extern void FormsClipboardSetText(void * text, int length);
+    [DllImport(Lib, EntryPoint = "forms_platform_info")] public static extern void FormsPlatformInfo(out NativeInfo info);
+    [DllImport(Lib, EntryPoint = "forms_screen")] public static extern int FormsScreen(int index, out NativeScreen screen);
 
     private static Boolean __checked;
 
@@ -101,7 +101,7 @@ internal static class NativeForms
         if (__checked)
             return;
 
-        Int32 version = forms_abi_version();
+        int version = FormsAbiVersion();
         if (version != AbiVersion)
             throw new InvalidOperationException("the native part of System.Forms has the version " + version + ", the library needs " + AbiVersion);
 

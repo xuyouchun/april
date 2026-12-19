@@ -25,7 +25,7 @@ public static class Host
 
         NativeForms.Check();
 
-        if (NativeForms.forms_init(applicationName, backend ?? "") == 0)
+        if (NativeForms.FormsInit(applicationName, backend ?? "") == 0)
             return false;
 
         __initialized = true;
@@ -40,7 +40,7 @@ public static class Host
     {
         if (__initialized)
         {
-            NativeForms.forms_shutdown();
+            NativeForms.FormsShutdown();
             __initialized = false;
         }
     }
@@ -52,12 +52,12 @@ public static class Host
     }
 
     // Waits up to timeoutMs for an event (0: does not wait, -1: for ever). Returns false for the timeout.
-    public static Boolean NextEvent(Int32 timeoutMs, out PlatformEvent e)
+    public static Boolean NextEvent(int timeoutMs, out PlatformEvent e)
     {
         Require();
 
         NativeEvent native;
-        if (NativeForms.forms_next_event(timeoutMs, out native) == 0)
+        if (NativeForms.FormsNextEvent(timeoutMs, out native) == 0)
         {
             e = new PlatformEvent();
             return false;
@@ -81,8 +81,8 @@ public static class Host
     {
         Require();
 
-        Ptr buffer = NativeMemory.Alloc(2048);
-        Int32 length = NativeForms.forms_composition_text(buffer, 1024);
+        void * buffer = NativeMemory.Alloc(2048);
+        int length = NativeForms.FormsCompositionText(buffer, 1024);
         String text = Marshal.PtrToStringUni(buffer, Math.Min(length, 1024));
 
         NativeMemory.Free(buffer);
@@ -93,7 +93,7 @@ public static class Host
     public static Void Wake()
     {
         Require();
-        NativeForms.forms_wake();
+        NativeForms.FormsWake();
     }
 
     // Puts an event into the queue as if the system had made it (the tests, the programs that make their own input). Any thread.
@@ -102,8 +102,8 @@ public static class Host
         Require();
 
         NativeEvent native = default;
-        native.Kind = (Int32)e.Kind;
-        native.Modifiers = (Int32)e.Modifiers;
+        native.Kind = (int)e.Kind;
+        native.Modifiers = (int)e.Modifiers;
         native.Window = e.Window;
         native.Id = e.Id;
         native.A = e.A;
@@ -112,20 +112,20 @@ public static class Host
         native.D = e.D;
         native.Time = e.Time;
 
-        NativeForms.forms_test_post_event(ref native);
+        NativeForms.FormsTestPostEvent(ref native);
     }
 
     // A timer: an event Timer with the returned id comes every `ms` (repeat) or once.
-    public static Int64 StartTimer(Int32 ms, Boolean repeat)
+    public static long StartTimer(int ms, Boolean repeat)
     {
         Require();
-        return NativeForms.forms_timer_start(ms, repeat ? 1 : 0);
+        return NativeForms.FormsTimerStart(ms, repeat ? 1 : 0);
     }
 
-    public static Void CancelTimer(Int64 timer)
+    public static Void CancelTimer(long timer)
     {
         Require();
-        NativeForms.forms_timer_cancel(timer);
+        NativeForms.FormsTimerCancel(timer);
     }
 
     public static PlatformInfo Info
@@ -135,7 +135,7 @@ public static class Host
             Require();
 
             NativeInfo native;
-            NativeForms.forms_platform_info(out native);
+            NativeForms.FormsPlatformInfo(out native);
 
             PlatformInfo info = new PlatformInfo();
             info.Kind = native.Kind;
@@ -146,7 +146,7 @@ public static class Host
             info.CaretBlinkMs = native.CaretBlinkMs;
             info.ScrollLines = native.ScrollLines;
             info.Dark = native.Dark != 0;
-            info.Accent = (Int32)native.Accent;
+            info.Accent = (int)native.Accent;
             info.ScrollBarWidth = native.ScrollBarWidth;
             info.DragDistance = native.DragDistance;
             return info;
@@ -160,12 +160,12 @@ public static class Host
             Require();
 
             NativeScreen native;
-            Int32 count = NativeForms.forms_screen(-1, out native);
+            int count = NativeForms.FormsScreen(-1, out native);
             ScreenInfo[] result = new ScreenInfo[count];
 
-            for (Int32 i = 0; i < count; i++)
+            for (int i = 0; i < count; i++)
             {
-                NativeForms.forms_screen(i, out native);
+                NativeForms.FormsScreen(i, out native);
                 result[i].X = native.X;
                 result[i].Y = native.Y;
                 result[i].Width = native.Width;
@@ -183,12 +183,12 @@ public static class Host
     {
         Require();
 
-        Int32 length = NativeForms.forms_clipboard_get_text(Ptr.Null, 0);
+        int length = NativeForms.FormsClipboardGetText(Ptr.Null, 0);
         if (length <= 0)
             return null;
 
-        Ptr buffer = NativeMemory.Alloc((Int64)length * 2);
-        NativeForms.forms_clipboard_get_text(buffer, length);
+        void * buffer = NativeMemory.Alloc((long)length * 2);
+        NativeForms.FormsClipboardGetText(buffer, length);
 
         String text = Marshal.PtrToStringUni(buffer, length);
 
@@ -200,8 +200,8 @@ public static class Host
     {
         Require();
 
-        Ptr buffer = Marshal.StringToHGlobalUni(text);
-        NativeForms.forms_clipboard_set_text(buffer, text.Length);
+        void * buffer = Marshal.StringToHGlobalUni(text);
+        NativeForms.FormsClipboardSetText(buffer, text.Length);
         Marshal.FreeHGlobal(buffer);
     }
 }

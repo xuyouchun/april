@@ -62,14 +62,14 @@ public class Graphics
     {
         Rectangle r = __clip;
         if (!r.IsEmpty)
-            NativeDrawing.drawing_fill_rect(__bitmap.Pixels, __bitmap.PixelStride, r.X, r.Y, r.Width, r.Height, color.ToPremultiplied());
+            NativeDrawing.DrawingFillRect(__bitmap.Pixels, __bitmap.PixelStride, r.X, r.Y, r.Width, r.Height, color.ToPremultiplied());
     }
 
     public Void FillRectangle(Color color, Int32 x, Int32 y, Int32 width, Int32 height)
     {
         Rectangle r = Visible(x, y, width, height);
         if (!r.IsEmpty && color.A != 0)
-            NativeDrawing.drawing_fill_rect(__bitmap.Pixels, __bitmap.PixelStride, r.X, r.Y, r.Width, r.Height, color.ToPremultiplied());
+            NativeDrawing.DrawingFillRect(__bitmap.Pixels, __bitmap.PixelStride, r.X, r.Y, r.Width, r.Height, color.ToPremultiplied());
     }
 
     public Void FillRectangle(Brush brush, Int32 x, Int32 y, Int32 width, Int32 height)
@@ -92,7 +92,7 @@ public class Graphics
             Single t0 = total <= 1 ? 0 : (Single)offset / (total - 1);
             Single t1 = total <= 1 ? 0 : (Single)(offset + length - 1) / (total - 1);
 
-            NativeDrawing.drawing_fill_gradient(__bitmap.Pixels, __bitmap.PixelStride, r.X, r.Y, r.Width, r.Height, g.Color0.Lerp(g.Color1, t0).ToPremultiplied(),
+            NativeDrawing.DrawingFillGradient(__bitmap.Pixels, __bitmap.PixelStride, r.X, r.Y, r.Width, r.Height, g.Color0.Lerp(g.Color1, t0).ToPremultiplied(),
                                                 g.Color0.Lerp(g.Color1, t1).ToPremultiplied(), g.Vertical ? 1 : 0);
         }
         else
@@ -129,7 +129,7 @@ public class Graphics
         if (__clip.IsEmpty || color.A == 0)
             return;
 
-        NativeDrawing.drawing_round_rect(__bitmap.Pixels, __bitmap.PixelStride, __clip.X, __clip.Y, __clip.Width, __clip.Height, x + __tx, y + __ty, width, height,
+        NativeDrawing.DrawingRoundRect(__bitmap.Pixels, __bitmap.PixelStride, __clip.X, __clip.Y, __clip.Width, __clip.Height, x + __tx, y + __ty, width, height,
                                          radius, 0, color.ToPremultiplied());
     }
 
@@ -138,7 +138,7 @@ public class Graphics
         if (__clip.IsEmpty || pen.Color.A == 0)
             return;
 
-        NativeDrawing.drawing_round_rect(__bitmap.Pixels, __bitmap.PixelStride, __clip.X, __clip.Y, __clip.Width, __clip.Height, x + __tx, y + __ty, width, height,
+        NativeDrawing.DrawingRoundRect(__bitmap.Pixels, __bitmap.PixelStride, __clip.X, __clip.Y, __clip.Width, __clip.Height, x + __tx, y + __ty, width, height,
                                          radius, Math.Max(pen.Width, 0.01f), pen.Color.ToPremultiplied());
     }
 
@@ -147,7 +147,7 @@ public class Graphics
         if (__clip.IsEmpty || color.A == 0)
             return;
 
-        NativeDrawing.drawing_ellipse(__bitmap.Pixels, __bitmap.PixelStride, __clip.X, __clip.Y, __clip.Width, __clip.Height, x + __tx, y + __ty, width, height, 0,
+        NativeDrawing.DrawingEllipse(__bitmap.Pixels, __bitmap.PixelStride, __clip.X, __clip.Y, __clip.Width, __clip.Height, x + __tx, y + __ty, width, height, 0,
                                       color.ToPremultiplied());
     }
 
@@ -156,7 +156,7 @@ public class Graphics
         if (__clip.IsEmpty || pen.Color.A == 0)
             return;
 
-        NativeDrawing.drawing_ellipse(__bitmap.Pixels, __bitmap.PixelStride, __clip.X, __clip.Y, __clip.Width, __clip.Height, x + __tx, y + __ty, width, height,
+        NativeDrawing.DrawingEllipse(__bitmap.Pixels, __bitmap.PixelStride, __clip.X, __clip.Y, __clip.Width, __clip.Height, x + __tx, y + __ty, width, height,
                                       Math.Max(pen.Width, 0.01f), pen.Color.ToPremultiplied());
     }
 
@@ -191,16 +191,16 @@ public class Graphics
             {
                 Int32 d = i - w / 2;
                 if (steep)
-                    NativeDrawing.drawing_draw_line(__bitmap.Pixels, __bitmap.PixelStride, __clip.X, __clip.Y, __clip.Width, __clip.Height, x0 + __tx + d, y0 + __ty,
+                    NativeDrawing.DrawingDrawLine(__bitmap.Pixels, __bitmap.PixelStride, __clip.X, __clip.Y, __clip.Width, __clip.Height, x0 + __tx + d, y0 + __ty,
                                                     x1 + __tx + d, y1 + __ty, color, antialias ? 1 : 0);
                 else
-                    NativeDrawing.drawing_draw_line(__bitmap.Pixels, __bitmap.PixelStride, __clip.X, __clip.Y, __clip.Width, __clip.Height, x0 + __tx, y0 + __ty + d,
+                    NativeDrawing.DrawingDrawLine(__bitmap.Pixels, __bitmap.PixelStride, __clip.X, __clip.Y, __clip.Width, __clip.Height, x0 + __tx, y0 + __ty + d,
                                                     x1 + __tx, y1 + __ty + d, color, antialias ? 1 : 0);
             }
             return;
         }
 
-        NativeDrawing.drawing_draw_line(__bitmap.Pixels, __bitmap.PixelStride, __clip.X, __clip.Y, __clip.Width, __clip.Height, x0 + __tx, y0 + __ty, x1 + __tx,
+        NativeDrawing.DrawingDrawLine(__bitmap.Pixels, __bitmap.PixelStride, __clip.X, __clip.Y, __clip.Width, __clip.Height, x0 + __tx, y0 + __ty, x1 + __tx,
                                         y1 + __ty, color, antialias ? 1 : 0);
     }
 
@@ -217,7 +217,7 @@ public class Graphics
         Ptr src = image.Pixels + (Int64)(sy * image.Width + sx) * 4;
         Ptr dst = __bitmap.Pixels + (Int64)(r.Y * __bitmap.Width + r.X) * 4;
 
-        NativeDrawing.drawing_blit(dst, __bitmap.PixelStride, src, image.PixelStride, r.Width, r.Height, 1, opacity);
+        NativeDrawing.DrawingBlit(dst, __bitmap.PixelStride, src, image.PixelStride, r.Width, r.Height, 1, opacity);
     }
 
     // Draws a bitmap scaled to the rectangle.
@@ -244,7 +244,7 @@ public class Graphics
         if (__clip.IsEmpty || color.A == 0)
             return font.MeasureWidth(text);
 
-        return NativeDrawing.drawing_draw_text(__bitmap.Pixels, __bitmap.PixelStride, __clip.X, __clip.Y, __clip.Width, __clip.Height, font.Handle,
+        return NativeDrawing.DrawingDrawText(__bitmap.Pixels, __bitmap.PixelStride, __clip.X, __clip.Y, __clip.Width, __clip.Height, font.Handle,
                                                Ptr.AddressOf(points), count, x + __tx, y + __ty + font.Ascent, color.ToPremultiplied());
     }
 

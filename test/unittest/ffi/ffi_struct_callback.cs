@@ -69,19 +69,19 @@ public class Program
         Point q = heap.Value;
         Console.WriteLine("ptr " + (q.X / 3) + " " + (q.Y / 3));
 
-        Ptr f1 = Marshal.GetFunctionPointerForDelegate<Int32, Int32, Int32>(Add);
+        Ptr f1 = Marshal.GetFunctionPointerForDelegate(Add);
         Console.WriteLine("sum " + ApplyInt(f1, 10));
 
-        Ptr f2 = Marshal.GetFunctionPointerForDelegate<Double, Double, Single, Int64>(Mix);
+        Ptr f2 = Marshal.GetFunctionPointerForDelegate(Mix);
         Console.WriteLine("double " + ApplyDouble(f2, 10.0));
 
         Ptr value = NativeMemory.Alloc(4);
         Marshal.WriteInt32(value, 0, 98);
-        Ptr f3 = Marshal.GetFunctionPointerForDelegate<Ptr>(Store);
+        Ptr f3 = Marshal.GetFunctionPointerForDelegate(Store);
         ApplyVoid(f3, value);
         Console.WriteLine("void " + __seen);
 
-        Ptr f4 = Marshal.GetFunctionPointerForDelegate<Boolean, Int32>(Odd);
+        Ptr f4 = Marshal.GetFunctionPointerForDelegate(Odd);
         Console.WriteLine("bool " + ApplyBool(f4, 6));
 
         Marshal.FreeFunctionPointer(f1);

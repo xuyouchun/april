@@ -69,7 +69,7 @@ public class Bitmap : IDisposable
         Int32 n = __width * __height;
         UInt32 v = color.ToPremultiplied();
 
-        NativeDrawing.drawing_fill_rect(Pixels, PixelStride, 0, 0, __width, __height, v);
+        NativeDrawing.DrawingFillRect(Pixels, PixelStride, 0, 0, __width, __height, v);
     }
 
     public Color GetPixel(Int32 x, Int32 y)
@@ -137,7 +137,7 @@ public class Bitmap : IDisposable
     public Bitmap Scale(Int32 width, Int32 height, Boolean smooth)
     {
         Bitmap result = new Bitmap(width, height);
-        NativeDrawing.drawing_scale(result.Pixels, width, height, width, Pixels, __width, __height, __width, smooth ? 1 : 0);
+        NativeDrawing.DrawingScale(result.Pixels, width, height, width, Pixels, __width, __height, __width, smooth ? 1 : 0);
         return result;
     }
 

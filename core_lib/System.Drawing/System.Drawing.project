@@ -5,7 +5,7 @@
     <name>System.Drawing</name>
 
     <languages>
-        <language>csharp</language>
+        <language>c</language>
     </languages>
 
     <files>

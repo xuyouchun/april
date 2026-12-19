@@ -10,6 +10,10 @@
 ////////// ////////// ////////// ////////// //////////
 
 
+// The names of the bytes.
+public typedef Byte = UInt8;
+public typedef SByte = Int8;
+
 // A delegate that returns nothing: Action, Action<T>, Action<T1, T2> ...
 public typedef Action<TArgs ...> = Delegate<Void, TArgs arg ...>;
 

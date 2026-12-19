@@ -515,7 +515,7 @@ namespace X_ROOT_NS::modules::exec {
                 }
             }
 
-            // A function of C calls a callback of the program: System.Runtime.InteropServices.Callbacks.__Dispatch(id, slots)
+            // A function of C calls a callback of the program: System.Runtime.InteropServices.Callbacks.Dispatch(id, slots)
             // runs in a nested execution on the stack of the thread.
             void callback(int32_t id, void * slots)
             {
@@ -526,7 +526,7 @@ namespace X_ROOT_NS::modules::exec {
                 rt_method_base_t * dispatch_method = nullptr;
 
                 type->each_method(__env, [&](ref_t ref, rt_method_base_t * method) {
-                    if (string_t(method->get_name()) == _T("__Dispatch"))
+                    if (string_t(method->get_name()) == _T("Dispatch"))
                     {
                         dispatch_ref = ref;
                         dispatch_method = method;
@@ -537,7 +537,7 @@ namespace X_ROOT_NS::modules::exec {
                 });
 
                 if (dispatch_method == nullptr)
-                    throw _ED(exec_error_code_t::method_no_body, _T("System.Runtime.InteropServices.Callbacks.__Dispatch"));
+                    throw _ED(exec_error_code_t::method_no_body, _T("System.Runtime.InteropServices.Callbacks.Dispatch"));
 
                 command_creating_context_t creating_ctx(__env, core_assembly, type, dispatch_method);
 

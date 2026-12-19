@@ -14,15 +14,15 @@ using System.Runtime.InteropServices;
 
 public class Font : IDisposable
 {
-    private Int64 __handle;
+    private long __handle;
     private String __family;
-    private Int32 __size;
+    private int __size;
     private Boolean __bold, __italic;
-    private Int32 __ascent, __descent, __lineGap, __space;
+    private int __ascent, __descent, __lineGap, __space;
 
-    public Font(String family, Int32 pixels) : this(family, pixels, false, false) { }
+    public Font(String family, int pixels) : this(family, pixels, false, false) { }
 
-    public Font(String family, Int32 pixels, Boolean bold, Boolean italic)
+    public Font(String family, int pixels, Boolean bold, Boolean italic)
     {
         if (pixels <= 0)
             throw new ArgumentException("the size of a font must be positive");
@@ -33,12 +33,12 @@ public class Font : IDisposable
         __size = pixels;
         __bold = bold;
         __italic = italic;
-        __handle = NativeDrawing.drawing_font_open(family, pixels, bold ? 700 : 400, italic ? 1 : 0);
+        __handle = NativeDrawing.DrawingFontOpen(family, pixels, bold ? 700 : 400, italic ? 1 : 0);
         if (__handle == 0)
             throw new InvalidOperationException("the font can not be opened: " + family);
 
         NativeFontMetrics metrics;
-        NativeDrawing.drawing_font_metrics(__handle, out metrics);
+        NativeDrawing.DrawingFontMetrics(__handle, out metrics);
         __ascent = metrics.Ascent;
         __descent = metrics.Descent;
         __lineGap = metrics.LineGap;
@@ -51,26 +51,26 @@ public class Font : IDisposable
     {
         if (__handle != 0)
         {
-            NativeDrawing.drawing_font_close(__handle);
+            NativeDrawing.DrawingFontClose(__handle);
             __handle = 0;
         }
     }
 
     // The builtin font (a small bitmap font, the same on all platforms).
-    public static Font Builtin(Int32 pixels) => new Font("builtin", pixels);
+    public static Font Builtin(int pixels) => new Font("builtin", pixels);
 
     public String Family => __family;
-    public Int32 Size => __size;
+    public int Size => __size;
     public Boolean Bold => __bold;
     public Boolean Italic => __italic;
 
     // Pixels above and below the baseline.
-    public Int32 Ascent => __ascent;
-    public Int32 Descent => __descent;
-    public Int32 Height => __ascent + __descent + __lineGap;
-    public Int32 SpaceWidth => __space;
+    public int Ascent => __ascent;
+    public int Descent => __descent;
+    public int Height => __ascent + __descent + __lineGap;
+    public int SpaceWidth => __space;
 
-    internal Int64 Handle
+    internal long Handle
     {
         get
         {
@@ -81,50 +81,50 @@ public class Font : IDisposable
         }
     }
 
-    private Int32[]? __ascii;
+    private int[]? __ascii;
 
     // The advance of a character (the ones of ASCII are kept).
-    public Int32 GlyphWidth(UInt32 codePoint)
+    public int GlyphWidth(uint codePoint)
     {
         if (codePoint < 128)
         {
             if (__ascii == null)
             {
-                __ascii = new Int32[128];
-                for (Int32 i = 0; i < 128; i++)
+                __ascii = new int[128];
+                for (int i = 0; i < 128; i++)
                     __ascii[i] = -1;
             }
 
-            Int32 w = __ascii[(Int32)codePoint];
+            int w = __ascii[(int)codePoint];
             if (w < 0)
             {
-                w = NativeDrawing.drawing_glyph_advance(Handle, codePoint);
-                __ascii[(Int32)codePoint] = w;
+                w = NativeDrawing.DrawingGlyphAdvance(Handle, codePoint);
+                __ascii[(int)codePoint] = w;
             }
 
             return w;
         }
 
-        return NativeDrawing.drawing_glyph_advance(Handle, codePoint);
+        return NativeDrawing.DrawingGlyphAdvance(Handle, codePoint);
     }
 
     // The width of a part of a text of one line.
-    public Int32 MeasureWidth(String text, Int32 start, Int32 length)
+    public int MeasureWidth(String text, int start, int length)
     {
-        Int32 width = 0;
-        Int32 end = start + length;
+        int width = 0;
+        int end = start + length;
 
-        for (Int32 i = start; i < end; i++)
+        for (int i = start; i < end; i++)
         {
             Char c = text[i];
             if (Char.IsHighSurrogate(c) && i + 1 < end && Char.IsLowSurrogate(text[i + 1]))
             {
-                width += GlyphWidth((UInt32)Char.ConvertToUtf32(c, text[i + 1]));
+                width += GlyphWidth((uint)Char.ConvertToUtf32(c, text[i + 1]));
                 i++;
             }
             else
             {
-                width += GlyphWidth((UInt32)c);
+                width += GlyphWidth((uint)c);
             }
         }
 
@@ -132,14 +132,14 @@ public class Font : IDisposable
     }
 
     // The width of a text of one line.
-    public Int32 MeasureWidth(String text)
+    public int MeasureWidth(String text)
     {
-        Int32 count;
-        UInt32[] points = NativeDrawing.CodePoints(text, out count);
+        int count;
+        uint[] points = NativeDrawing.CodePoints(text, out count);
         if (count == 0)
             return 0;
 
-        return NativeDrawing.drawing_measure(Handle, Ptr.AddressOf(points), count);
+        return NativeDrawing.DrawingMeasure(Handle, Ptr.AddressOf(points), count);
     }
 
     // The names of the families of the system.
@@ -147,13 +147,13 @@ public class Font : IDisposable
     {
         NativeDrawing.Check();
 
-        Ptr buffer = NativeMemory.Alloc(65536 * 2);
-        NativeDrawing.drawing_font_families(buffer, 65536);
+        void * buffer = NativeMemory.Alloc(65536 * 2);
+        NativeDrawing.DrawingFontFamilies(buffer, 65536);
         List<String> list = new List<String>();
 
         // The names are 0 ended, the list ends with an empty name (two 0).
-        Int32 start = 0;
-        for (Int32 i = 0; i < 65536; i++)
+        int start = 0;
+        for (int i = 0; i < 65536; i++)
         {
             if (Marshal.ReadInt16(buffer, i * 2) != 0)
                 continue;
@@ -161,7 +161,7 @@ public class Font : IDisposable
             if (i == start)
                 break;
 
-            list.Add(Marshal.PtrToStringUni(buffer + (Int64)(start * 2), i - start));
+            list.Add(Marshal.PtrToStringUni(buffer + (long)(start * 2), i - start));
             start = i + 1;
         }
 

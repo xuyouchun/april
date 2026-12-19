@@ -1083,14 +1083,14 @@ namespace X_ROOT_NS::modules::native {
             // The number of a box of an enum: the table of reflection of its type holds the type of the number (the
             // table is after the names, see native_abi.h).
             // A thread runs System.Threading.Thread.__Entry of the program: its function is given to the runtime.
-            // A callback runs System.Runtime.InteropServices.Callbacks.__Dispatch of the program: its function is given to the runtime.
+            // A callback runs System.Runtime.InteropServices.Callbacks.Dispatch of the program: its function is given to the runtime.
             if (name == "Callback_Create" && __callback_fn == nullptr)
             {
                 rt_general_type_t * callbacks_type = __env.get_core_type(_T("Runtime.InteropServices"), _T("Callbacks"), 0);
 
                 rt_method_base_t * dispatch_method = nullptr;
                 callbacks_type->each_method(__env, [&](ref_t, rt_method_base_t * method) {
-                    if (string_t(method->get_name()) == _T("__Dispatch"))
+                    if (string_t(method->get_name()) == _T("Dispatch"))
                     {
                         dispatch_method = method;
                         return false;
@@ -1100,7 +1100,7 @@ namespace X_ROOT_NS::modules::native {
                 });
 
                 if (dispatch_method == nullptr)
-                    throw _ED(__e_t::unsupported_method, caller.display, _T("Callbacks.__Dispatch"));
+                    throw _ED(__e_t::unsupported_method, caller.display, _T("Callbacks.Dispatch"));
 
                 __callback_fn = __function_of(dispatch_method);
                 if (!__callback_fn->queued)

@@ -6,7 +6,7 @@
 
     <languages>
         <language>async</language>
-        <language>csharp</language>
+        <language>c</language>
         <language>patterns</language>
         <language>literals</language>
     </languages>

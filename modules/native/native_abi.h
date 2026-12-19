@@ -180,7 +180,7 @@ extern "C" {
     // Starts a thread that runs `entry(thread)` (a function of the program, System.Threading.Thread.__Entry), returns its id.
     int64_t april_native_thread_start(void * entry, void * thread, int8_t background);
 
-    // Tells the runtime the function of the program that runs the callbacks of C (System.Runtime.InteropServices.Callbacks.__Dispatch(Int32, Ptr)).
+    // Tells the runtime the function of the program that runs the callbacks of C (System.Runtime.InteropServices.Callbacks.Dispatch(Int32, Ptr)).
     void april_native_set_callback(void * dispatch);
 
     // The flag that tells that another thread asks the one that runs to give its turn: the jumps that go back read it, and

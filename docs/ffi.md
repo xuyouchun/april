@@ -84,18 +84,18 @@ A delegate (a method) becomes a function pointer of C, for the functions that ta
 ```
 static Int32 Compare(Ptr a, Ptr b) => ...;
 
-Ptr f = Marshal.GetFunctionPointerForDelegate<Int32, Ptr, Ptr>(Compare);   // the type args are the result first, then the parameters (as Func)
+Ptr f = Marshal.GetFunctionPointerForDelegate(Compare);   // any delegate: Func, Action, a method group
 qsort(array, count, 4, f);                                                  // [DllImport] static extern void qsort(Ptr b, Int64 n, Int64 size, Ptr cmp)
 Marshal.FreeFunctionPointer(f);
 ```
 
-* The overloads take `Func<R, A1 .. An>` and `Action<A1 .. An>`, `n` from 0 to 6. The parameters and the result are the numbers, `Boolean`, `Char`,
+* One method takes any delegate (`Delegate<TReturn, TArgs ...>`: `Func`, `Action`, a method group, a lambda); it calls the `Invoke` of the delegate through the reflection. The parameters and the result are the numbers, `Boolean`, `Char`,
   `Ptr` (no strings, no structs by value; give a struct by `Ptr<T>`).
 * The delegate is kept alive until `FreeFunctionPointer`. The function pointer is a libffi closure (`Callback_Create` of the runtime).
 * The callback runs on the thread that called C, inside that call (the interpreter takes the lock of the runtime again while the callback runs).
   A callback that C calls from a thread that it made itself is not supported.
 * An exception that the callback does not catch must not go through the frames of C: catch it in the callback.
-* How it runs: the thunk packs the arguments into 8 byte slots and the engine runs `System.Runtime.InteropServices.Callbacks.__Dispatch(id, slots)`
+* How it runs: the thunk packs the arguments into 8 byte slots and the engine runs `System.Runtime.InteropServices.Callbacks.Dispatch(id, slots)`
   (the interpreter in a nested execution, the JIT and the native programs through `april_native_set_callback`).
 
 ## The moving of the objects (the collector does not move them today)

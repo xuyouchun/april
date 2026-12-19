@@ -17,21 +17,21 @@ namespace Platform;
 
 public class NativeWindow : IDisposable
 {
-    private Int64 __handle;
+    private long __handle;
 
     // Makes a window (hidden) with a client area of width x height device pixels.
-    public NativeWindow(String title, Int32 width, Int32 height, WindowFlags flags, NativeWindow? parent)
+    public NativeWindow(String title, int width, int height, WindowFlags flags, NativeWindow? parent)
     {
-        __handle = NativeForms.forms_window_create(title, width, height, (Int32)flags, parent == null ? 0 : parent.Handle);
+        __handle = NativeForms.FormsWindowCreate(title, width, height, (int)flags, parent == null ? 0 : parent.Handle);
         if (__handle == 0)
             throw new InvalidOperationException("the window can not be created");
     }
 
-    public NativeWindow(String title, Int32 width, Int32 height) : this(title, width, height, WindowFlags.Resizable, null) { }
+    public NativeWindow(String title, int width, int height) : this(title, width, height, WindowFlags.Resizable, null) { }
 
     ~NativeWindow() { Dispose(); }
 
-    public Int64 Handle
+    public long Handle
     {
         get
         {
@@ -48,21 +48,21 @@ public class NativeWindow : IDisposable
     {
         if (__handle != 0)
         {
-            Int64 h = __handle;
+            long h = __handle;
             __handle = 0;
-            NativeForms.forms_window_destroy(h);
+            NativeForms.FormsWindowDestroy(h);
         }
     }
 
     public String Title
     {
-        set { NativeForms.forms_window_set_title(Handle, value); }
+        set { NativeForms.FormsWindowSetTitle(Handle, value); }
     }
 
     public WindowState State
     {
-        get => (WindowState)NativeForms.forms_window_get_state(Handle);
-        set { NativeForms.forms_window_set_state(Handle, (Int32)value); }
+        get => (WindowState)NativeForms.FormsWindowGetState(Handle);
+        set { NativeForms.FormsWindowSetState(Handle, (int)value); }
     }
 
     public Void Show() { State = WindowState.Normal; }
@@ -74,7 +74,7 @@ public class NativeWindow : IDisposable
         get
         {
             NativeRect native;
-            NativeForms.forms_window_get_bounds(Handle, out native);
+            NativeForms.FormsWindowGetBounds(Handle, out native);
             Rectangle r = new Rectangle(native.X, native.Y, native.Width, native.Height);
             return r;
         }
@@ -82,32 +82,32 @@ public class NativeWindow : IDisposable
 
     public Size ClientSize => Bounds.Size;
 
-    public Void SetPosition(Int32 x, Int32 y) { NativeForms.forms_window_set_position(Handle, x, y); }
-    public Void SetClientSize(Int32 width, Int32 height) { NativeForms.forms_window_set_size(Handle, width, height); }
-    public Void SetMinClientSize(Int32 width, Int32 height) { NativeForms.forms_window_set_min_size(Handle, width, height); }
+    public Void SetPosition(int x, int y) { NativeForms.FormsWindowSetPosition(Handle, x, y); }
+    public Void SetClientSize(int width, int height) { NativeForms.FormsWindowSetSize(Handle, width, height); }
+    public Void SetMinClientSize(int width, int height) { NativeForms.FormsWindowSetMinSize(Handle, width, height); }
 
     // 1.0, 1.25, 1.5 ...: device pixels for a pixel of 96 dpi.
-    public Single Scale => NativeForms.forms_window_scale(Handle);
+    public Single Scale => NativeForms.FormsWindowScale(Handle);
 
     public CursorKind Cursor
     {
-        set { NativeForms.forms_window_set_cursor(Handle, (Int32)value); }
+        set { NativeForms.FormsWindowSetCursor(Handle, (int)value); }
     }
 
-    public Void Focus() { NativeForms.forms_window_focus(Handle); }
-    public Boolean HasFocus => NativeForms.forms_window_has_focus(Handle) != 0;
-    public Void CaptureMouse(Boolean capture) { NativeForms.forms_window_capture_mouse(Handle, capture ? 1 : 0); }
+    public Void Focus() { NativeForms.FormsWindowFocus(Handle); }
+    public Boolean HasFocus => NativeForms.FormsWindowHasFocus(Handle) != 0;
+    public Void CaptureMouse(Boolean capture) { NativeForms.FormsWindowCaptureMouse(Handle, capture ? 1 : 0); }
 
     // The place of the caret (where the window of an input method goes).
-    public Void SetImeRect(Rectangle caret) { NativeForms.forms_window_set_ime_rect(Handle, caret.X, caret.Y, caret.Width, caret.Height); }
+    public Void SetImeRect(Rectangle caret) { NativeForms.FormsWindowSetImeRect(Handle, caret.X, caret.Y, caret.Width, caret.Height); }
 
     // Asks for a Paint event of the whole client area.
-    public Void Invalidate() { NativeForms.forms_window_invalidate(Handle); }
+    public Void Invalidate() { NativeForms.FormsWindowInvalidate(Handle); }
 
     // Shows the area of the bitmap at the same place of the client area.
     public Void Present(Bitmap buffer, Rectangle area)
     {
-        NativeForms.forms_window_present(Handle, buffer.Pixels, buffer.Width, buffer.Height, buffer.PixelStride, area.X, area.Y, area.Width, area.Height);
+        NativeForms.FormsWindowPresent(Handle, buffer.Pixels, buffer.Width, buffer.Height, buffer.PixelStride, area.X, area.Y, area.Width, area.Height);
     }
 
     public Void Present(Bitmap buffer) => Present(buffer, new Rectangle(0, 0, buffer.Width, buffer.Height));
