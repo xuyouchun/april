@@ -36,6 +36,8 @@ public class CodeEditor : TextBox
     private CompletionResult? __completion;
     private MemberList? __members;
     private int __membersDot = -1;
+    private int __hoverLogged;
+    private int __lastHoverLine = -1;
     private bool __lastMembers;
 
     // What the compiler said about the names of the text (it can be older than the text: a tip is shown only where the text is still the name).
@@ -44,6 +46,11 @@ public class CodeEditor : TextBox
 
     // Asks for the members that can follow the point at the offset: {the editor, the start of the word after the point}. The IDE runs the compiler.
     public Func<MemberList?, CodeEditor, int> MemberQuery;
+
+    // The same, without waiting: the IDE starts the compiler on another thread and gives the answer to ProvideMembers when it has it. When it is set it is used
+    // instead of MemberQuery.
+    public Action<CodeEditor, int> MemberRequest;
+    private int __membersPending = -1;
 
     public CodeEditor()
     {
@@ -248,6 +255,13 @@ public class CodeEditor : TextBox
 
         SemanticUse? u = UseAt(line, column);
         ToolTipText = u == null ? null : u.Text;
+
+        if (__hoverLogged < 30 && Semantic != null && (u != null || __lastHoverLine != line))
+        {
+            __hoverLogged++;
+            __lastHoverLine = line;
+            IdeLog.Write("hover: " + SemanticPath + " " + (line + 1) + ":" + (column + 1) + " -> " + (u == null ? "nothing (map has " + Semantic.Uses.Count + " uses)" : u.Text));
+        }
     }
 
     // What the compiler said about the name at the place (the line and the column are 0 based), or null: also when the text there is not that name any more.
@@ -604,8 +618,11 @@ public class CodeEditor : TextBox
 
         if (__popup.IsOpen)
             RefreshCompletion();
-        else if (__autoComplete && text == "." && MemberQuery != null)
+        else if (__autoComplete && text == "." && (MemberQuery != null || MemberRequest != null))
+        {
+            IdeLog.Write("members: '.' typed at " + CaretPosition);
             ShowCompletion();
+        }
         else if (__autoComplete && text.Length == 1 && __language.IsIdentifierPart(text[0]))
         {
             CompletionResult r = CompletionProvider.Complete(__language, Text, CaretPosition);
@@ -662,7 +679,7 @@ public class CodeEditor : TextBox
     // The members that can follow a point: when the word that is completed is after a point and the IDE can ask the compiler. Null: it is not that case.
     private CompletionResult? CompleteMembers(bool fresh)
     {
-        if (MemberQuery == null)
+        if (MemberQuery == null && MemberRequest == null)
             return null;
 
         int caret = CaretPosition;
@@ -670,13 +687,28 @@ public class CodeEditor : TextBox
         if (start == 0 || Buffer[start - 1] != '.' || (start > 1 && Buffer[start - 2] == '.'))
             return null;
 
+        CompletionResult r = new CompletionResult();
+        if ((fresh || __membersDot != start - 1 || __members == null) && MemberRequest != null)
+        {
+            // Asked: the list is opened when the answer comes (a second ask for the same point waits for the first).
+            if (__membersPending != start)
+            {
+                __membersPending = start;
+                IdeLog.Write("members: asked for the point before offset " + start);
+                MemberRequest(this, start);
+            }
+
+            r.Start = start;
+            r.Length = caret - start;
+            return r;
+        }
+
         if (fresh || __membersDot != start - 1 || __members == null)
         {
             __members = MemberQuery(this, start);
             __membersDot = start - 1;
         }
 
-        CompletionResult r = new CompletionResult();
         r.Start = start;
         r.Length = caret - start;
         if (__members == null)
@@ -697,6 +729,24 @@ public class CodeEditor : TextBox
             r.Items.Add(new CompletionItem(names[i], CompletionKind.Member));
 
         return r;
+    }
+
+    // The answer of MemberRequest: `start` is where the word after the point starts. The list is shown when the caret is still in that word.
+    public void ProvideMembers(MemberList? list, int start)
+    {
+        if (__membersPending == start)
+            __membersPending = -1;
+
+        int count = list == null ? -1 : list.Items.Count;
+        int caret = CaretPosition;
+        bool same = start <= caret && CompletionProvider.WordStart(__language, Text, caret) == start && start > 0 && Buffer[start - 1] == '.';
+        IdeLog.Write("members: answer for offset " + start + ": " + count + " items, caret " + caret + (same ? ", shown" : ", the caret has moved: dropped"));
+        if (!same)
+            return;
+
+        __members = list != null ? list : new MemberList();
+        __membersDot = start - 1;
+        OpenCompletion(false);
     }
 
     private CompletionResult CompleteNow(bool fresh)

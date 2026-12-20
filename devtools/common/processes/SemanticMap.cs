@@ -70,9 +70,17 @@ public class SemanticMap
     public static SemanticMap Load(string path)
     {
         if (!File.Exists(path))
+        {
+            IdeLog.Write("symbols: no file " + path);
             return new SemanticMap();
+        }
 
-        return Parse(File.ReadAllText(path));
+        DateTime began = DateTime.Now;
+        string text = File.ReadAllText(path);
+        IdeLog.Write("symbols: read " + text.Length + " chars from " + path);
+        SemanticMap map = Parse(text);
+        IdeLog.Write("symbols: " + map.Uses.Count + " uses, " + map.Lists.Count + " member lists, " + (int)(DateTime.Now - began).TotalMilliseconds + " ms");
+        return map;
     }
 
     public static SemanticMap Parse(string text)

@@ -76,7 +76,7 @@ public class ProcessStartInfo
         set { __redirectError = value; }
     }
 
-    // They are as in .NET and have no effect: the command is always run by the shell, and there is no window of its own.
+    // UseShellExecute has no effect: the command is always run by the shell. CreateNoWindow: no console window is opened for it (on Windows).
     public Boolean UseShellExecute
     {
         get { return __useShell; }
@@ -272,7 +272,8 @@ public class Process : IDisposable
             throw new ArgumentException();
 
         String command = info.Arguments.Length == 0? info.FileName : info.FileName + " " + info.Arguments;
-        Int32 flags = (info.RedirectStandardInput? 1 : 0) | (info.RedirectStandardOutput? 2 : 0) | (info.RedirectStandardError? 4 : 0);
+        Int32 flags = (info.RedirectStandardInput? 1 : 0) | (info.RedirectStandardOutput? 2 : 0) | (info.RedirectStandardError? 4 : 0)
+                    | (info.CreateNoWindow? 8 : 0);
 
         Int64 handle = Internal.Process_Start(command, info.WorkingDirectory.Length == 0? null : info.WorkingDirectory, flags);
         if (handle < 0)

@@ -237,7 +237,8 @@ namespace X_ROOT_NS::os {
 
             std::wstring line = L"cmd.exe /d /s /c \"" + command + L"\"";
 
-            ok = CreateProcessW(nullptr, &line[0], nullptr, nullptr, TRUE, CREATE_SUSPENDED, nullptr,
+            ok = CreateProcessW(nullptr, &line[0], nullptr, nullptr, TRUE,
+                                CREATE_SUSPENDED | ((flags & no_window) != 0? CREATE_NO_WINDOW : 0), nullptr,
                                 directory.empty()? nullptr : directory.c_str(), &startup, &information) != 0;
         }
 

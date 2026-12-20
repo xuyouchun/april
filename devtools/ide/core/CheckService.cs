@@ -44,7 +44,10 @@ public class CheckService
     // What is checked: the target of the build (the solution or the project of the workspace), else the file of the active document when it is a source; "" for nothing.
     public static string ChooseTarget(WorkspaceModel? workspace, Document? active)
     {
-        if (workspace != null && workspace.MainTarget.Length > 0)
+        // The target of the workspace is for the files that are in it: a file that is somewhere else (the session opens the files of the last time) is checked
+        // with its own project, else alone.
+        if (workspace != null && workspace.MainTarget.Length > 0
+            && (active == null || active.IsUntitled || IsUnder(workspace.Root, active.Path)))
             return workspace.MainTarget;
 
         if (active != null && !active.IsUntitled && IsSource(active.Path))
@@ -56,6 +59,14 @@ public class CheckService
         }
 
         return "";
+    }
+
+    // Whether the path is in the folder.
+    public static bool IsUnder(string folder, string path)
+    {
+        string f = SemanticMap.Canonical(Path.GetFullPath(folder));
+        string p = SemanticMap.Canonical(Path.GetFullPath(path));
+        return p.StartsWith(f.EndsWith("/") ? f : f + "/");
     }
 
     // The solution, else the project, that is in a folder of the file or above it (up to 4 levels); "" when there is none.
@@ -110,6 +121,7 @@ public class CheckService
 
     public ToolResult Check(string target, List<string[]> texts)
     {
+        IdeLog.Write("check: target [" + target + "] texts " + texts.Count + " interest " + Interest.Count);
         string map = "";
         List<string> made = new List<string>();
 
@@ -141,6 +153,7 @@ public class CheckService
         try
         {
             r.Semantic = SemanticMap.Load(symbols);
+        IdeLog.Write("check: " + r.Diagnostics.Count + " diagnostics, started " + r.Started + (r.Error.Length > 0 ? ", error " + r.Error : ""));
         }
         catch (Exception e)
         {

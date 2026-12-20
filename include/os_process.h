@@ -44,6 +44,7 @@ namespace X_ROOT_NS::os {
             input   = 1,        // the standard input
             output  = 2,        // the standard output
             error   = 4,        // the standard error
+            no_window = 8,      // no console window is opened for the process (a program that has windows starts it)
         };
 
         // Starts a process; null when it could not be started. The directory can be empty.

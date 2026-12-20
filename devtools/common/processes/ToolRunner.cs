@@ -59,6 +59,8 @@ public static class ToolRunner
     public static ToolResult Run(string fileName, string arguments, string workingDirectory, string overlay, string symbols, string symbolFiles, bool json, Action<string> onLine)
     {
         ToolResult result = new ToolResult();
+        DateTime began = DateTime.Now;
+        IdeLog.Write("run: " + fileName + " " + arguments + " | wd [" + workingDirectory + "] overlay [" + overlay + "] symbols [" + symbols + "] files [" + symbolFiles + "]");
         ProcessStartInfo info = new ProcessStartInfo(fileName, arguments);
         info.UseShellExecute = false;
         info.CreateNoWindow = true;
@@ -95,12 +97,14 @@ public static class ToolRunner
             if (!started)
             {
                 result.Error = "cannot start " + fileName;
+                IdeLog.Write("run: " + result.Error);
                 return result;
             }
         }
         catch (Exception e)
         {
             result.Error = "cannot start " + fileName + ": " + e.Message;
+            IdeLog.Write("run: " + result.Error);
             return result;
         }
 
@@ -111,6 +115,7 @@ public static class ToolRunner
         result.ExitCode = process.ExitCode;
         process.Dispose();
 
+        IdeLog.Write("run: exit " + result.ExitCode + ", " + result.Lines.Count + " lines, " + (int)(DateTime.Now - began).TotalMilliseconds + " ms");
         string all = string.Join("\n", result.Lines.ToArray());
         result.Diagnostics = json ? DiagnosticParser.ParseJson(all) : DiagnosticParser.Parse(all);
         return result;
@@ -134,6 +139,7 @@ public static class ToolRunner
 public static class AprilTool
 {
     private static string? __path;
+    private static bool __logged;
 
     // The april executable: Path when it was set, else the environment variable APRIL_EXE, else "april" (from the PATH).
     public static string Path
@@ -145,7 +151,15 @@ public static class AprilTool
 
             string? env = Environment.GetEnvironmentVariable("APRIL_EXE");
             if (!string.IsNullOrEmpty(env))
+            {
+                if (!__logged)
+                {
+                    __logged = true;
+                    IdeLog.Write("april: from APRIL_EXE " + env);
+                }
+
                 return env;
+            }
 
             // The april next to the IDE (bin/devtools/april-ide.exe: bin/april.exe), else the one of the PATH.
             string[] args = Environment.GetCommandLineArgs();
@@ -159,8 +173,22 @@ public static class AprilTool
                     {
                         string candidate = dirs[d] + "/" + names[n];
                         if (File.Exists(candidate))
+                        {
+                            if (!__logged)
+                            {
+                                __logged = true;
+                                IdeLog.Write("april: found " + System.IO.Path.GetFullPath(candidate));
+                            }
+
                             return System.IO.Path.GetFullPath(candidate);
+                        }
                     }
+            }
+
+            if (!__logged)
+            {
+                __logged = true;
+                IdeLog.Write("april: not found next to the IDE (" + (args.Length > 0 ? args[0] : "no args") + "), the PATH is used");
             }
 
             return "april";

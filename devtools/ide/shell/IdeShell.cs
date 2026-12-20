@@ -60,6 +60,7 @@ public class IdeShell
     {
         __options = options;
         __dialogs = dialogs;
+        IdeLog.Write("IDE starts; args " + string.Join(" ", Environment.GetCommandLineArgs()) + "; APRIL_EXE [" + Environment.GetEnvironmentVariable("APRIL_EXE") + "]; april " + AprilTool.Path + "; libraries" + AprilTool.Libraries());
 
         __window = new Window("April IDE", 1100, 720);
 
@@ -385,11 +386,14 @@ public class IdeShell
 
     private void OnDocumentOpened(Document d)
     {
+        IdeLog.Write("document opened: " + d.Path);
         DocumentView? v = __tabs.ViewOf(d);
         if (v != null)
         {
             v.Editor.CaretMoved += UpdateStatus;
             v.Editor.MemberQuery = QueryMembers;
+            if (RunToolsInBackground)
+                v.Editor.MemberRequest = RequestMembers;
         }
 
         d.Changed += UpdateAll;
@@ -750,6 +754,7 @@ public class IdeShell
 
         // What the compiler said about the name is the declaration that the name means.
         SemanticUse? use = v.Editor.UseAtCaret();
+        IdeLog.Write("go to definition: word [" + word + "] semantic " + (v.Editor.Semantic == null ? "none" : "yes") + " use " + (use == null ? "none" : use.Text + (use.HasDefinition ? " -> " + use.DefPath + ":" + use.DefLine : " (no declaration in the code)")));
         if (use != null && use.HasDefinition)
         {
             Diagnostic place = new Diagnostic();
@@ -830,21 +835,24 @@ public class IdeShell
     ////////// ////////// ////////// ////////// //////////
     // Members after a point
 
-    // The members that can be written after the point before `start`: the text has the marker name instead of the word that is typed, and the compiler tells what
-    // the object is. It runs the compiler and waits for it (a part of a second).
-    private MemberList? QueryMembers(CodeEditor editor, int start)
+    // The text of the document with the marker name instead of the word that is typed after the point (and the ";" that a statement that ends there needs), the
+    // texts of the other changed documents, and the target. Null when there is nothing to ask.
+    private List<string[]> MarkedTexts(CodeEditor editor, int start, out string target, out int line)
     {
+        target = "";
+        line = 0;
+
         Document? d = __documents.Active;
-        if (d == null || d.IsUntitled || __checking)
+        if (d == null || d.IsUntitled)
             return null;
 
-        string target = CheckService.ChooseTarget(__workspace, d);
+        target = CheckService.ChooseTarget(__workspace, d);
         if (target.Length == 0)
             return null;
 
         int caret = editor.CaretPosition;
         string text = d.Text;
-        int line = editor.Buffer.LineOfOffset(start);
+        line = editor.Buffer.LineOfOffset(start);
         int lineEnd = text.IndexOf('\n', caret);
         if (lineEnd < 0)
             lineEnd = text.Length;
@@ -859,9 +867,64 @@ public class IdeShell
                 texts.RemoveAt(i);
 
         texts.Add(new string[] { d.Path, marked });
-        __check.Interest = CheckService.OpenPaths(__documents);
+        return texts;
+    }
+
+    // The members that can be written after the point before `start`: the compiler runs on another thread with the marker name instead of the word that is typed, and tells
+    // what the object is; the editor gets the answer when it comes.
+    private void RequestMembers(CodeEditor editor, int start)
+    {
+        string target;
+        int line;
+        List<string[]> texts = MarkedTexts(editor, start, out target, out line);
+        Document? d = __documents.Active;
+        if (texts == null || d == null)
+        {
+            IdeLog.Write("members: nothing to ask (no target)");
+            editor.ProvideMembers(null, start);
+            return;
+        }
+
+        string path = d.Path;
+        Message = "Looking for members...";
+        CheckService service = new CheckService(CheckService.DefaultOverlayDirectory());
+        service.Interest = CheckService.OpenPaths(__documents);
+        IdeLog.Write("members: asking the compiler, target [" + target + "] marker line " + (line + 1));
+
+        Thread t = new Thread(() =>
+        {
+            MemberList? list = null;
+            try
+            {
+                ToolResult r = service.Check(target, texts);
+                list = r.Semantic == null ? null : r.Semantic.MembersAt(path, line + 1);
+            }
+            catch (Exception e)
+            {
+                IdeLog.Write("members thread", e);
+            }
+
+            Application.Invoke(() =>
+            {
+                Message = "";
+                editor.ProvideMembers(list, start);
+            });
+        });
+        t.Start();
+    }
+
+    // The same, waiting for the answer (the tests, and when the tools are not run in the background).
+    private MemberList? QueryMembers(CodeEditor editor, int start)
+    {
+        string target;
+        int line;
+        List<string[]> texts = MarkedTexts(editor, start, out target, out line);
+        Document? d = __documents.Active;
+        if (texts == null || d == null || __checking)
+            return null;
 
         Message = "Looking for members...";
+        __check.Interest = CheckService.OpenPaths(__documents);
         ToolResult r = __check.Check(target, texts);
         Message = "";
         return r.Semantic == null ? null : r.Semantic.MembersAt(d.Path, line + 1);
@@ -904,6 +967,7 @@ public class IdeShell
         }
 
         string target = CheckService.ChooseTarget(__workspace, __documents.Active);
+        IdeLog.Write("check now: target [" + target + "] report " + report);
         if (target.Length == 0)
         {
             ApplyDiagnostics(new ToolResult());
@@ -922,7 +986,18 @@ public class IdeShell
 
         Thread t = new Thread(() =>
         {
-            ToolResult r = __check.Check(target, texts);
+            ToolResult r;
+            try
+            {
+                r = __check.Check(target, texts);
+            }
+            catch (Exception e)
+            {
+                IdeLog.Write("check thread", e);
+                r = new ToolResult();
+                r.Error = "the check failed: " + e.Message;
+            }
+
             Application.Invoke(() => { CheckFinished(r, report); });
         });
         t.Start();
@@ -931,6 +1006,7 @@ public class IdeShell
     private void CheckFinished(ToolResult r, bool report)
     {
         __checking = false;
+        IdeLog.Write("check finished: started " + r.Started + " exit " + r.ExitCode + " errors " + r.ErrorCount + " semantic " + (r.Semantic == null ? "none" : r.Semantic.Uses.Count + " uses"));
 
         if (r.Started)
         {
@@ -963,6 +1039,7 @@ public class IdeShell
                 {
                     v.Editor.Semantic = r.Semantic;
                     v.Editor.SemanticPath = d.IsUntitled ? "" : d.Path;
+                    IdeLog.Write("semantic map given to " + d.Path);
                 }
             }
         }

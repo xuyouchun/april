@@ -1,6 +1,6 @@
 /* EXPECT
 choose proj True file True none True text True
-lone True
+lone True outside True inside True
 snapshot 1 True
 check target exit 1 count 1 AP5103 line 4
 for a.cs 1 for b.cs 0
@@ -46,7 +46,7 @@ class Program
             + " none " + (CheckService.ChooseTarget(null, note) == "") + " text " + !CheckService.IsSource(note.Path));
 
         Document lone = Document.Open(dir + "/lone/l.cs");
-        Console.WriteLine("lone " + (CheckService.ChooseTarget(null, lone) == lone.Path));
+        Console.WriteLine("lone " + (CheckService.ChooseTarget(null, lone) == lone.Path) + " outside " + (CheckService.ChooseTarget(w, lone) == lone.Path) + " inside " + (CheckService.ChooseTarget(w, a) == dir + "/proj/P.project"));
 
         DocumentManager m = new DocumentManager();
         Document d = m.Open(dir + "/proj/a.cs");
