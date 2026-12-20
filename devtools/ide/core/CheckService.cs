@@ -122,6 +122,17 @@ public class CheckService
     public ToolResult Check(string target, List<string[]> texts)
     {
         IdeLog.Write("check: target [" + target + "] texts " + texts.Count + " interest " + Interest.Count);
+
+        // In this process: the texts are given in memory, nothing is started or written.
+        if (AprilSession.Available)
+        {
+            ToolResult inside = AprilSession.Check(target, texts, string.Join(";", Interest.ToArray()));
+            if (inside.Started)
+                return inside;
+
+            IdeLog.Write("check: the session did not run (" + inside.Error + "), the process is used");
+        }
+
         string map = "";
         List<string> made = new List<string>();
 
@@ -153,12 +164,12 @@ public class CheckService
         try
         {
             r.Semantic = SemanticMap.Load(symbols);
-        IdeLog.Write("check: " + r.Diagnostics.Count + " diagnostics, started " + r.Started + (r.Error.Length > 0 ? ", error " + r.Error : ""));
+            IdeLog.Write("check: " + r.Diagnostics.Count + " diagnostics, started " + r.Started + (r.Error.Length > 0 ? ", error " + r.Error : ""));
         }
         catch (Exception e)
         {
-            }
-
+            IdeLog.Write("check: symbols: " + e.Message);
+        }
 
         for (int i = 0; i < made.Count; i++)
         {

@@ -58,7 +58,7 @@ class Program
         ToolResult r = s.Check(dir + "/proj/P.project", snap);
         Console.WriteLine("check target exit " + r.ExitCode + " count " + r.Diagnostics.Count + " " + r.Diagnostics[0].Code + " line " + r.Diagnostics[0].Line);
         Console.WriteLine("for a.cs " + CheckService.For(r, dir + "/proj/A.cs").Count + " for b.cs " + CheckService.For(r, dir + "/proj/b.cs").Count);
-        Console.WriteLine("overlay map removed " + (Directory.GetFiles(dir + "/overlay").Length == 0));
+        Console.WriteLine("overlay map removed " + (!Directory.Exists(dir + "/overlay") || Directory.GetFiles(dir + "/overlay").Length == 0));
 
         ToolResult c = s.Check(dir + "/proj/P.project", new List<string[]>());
         Console.WriteLine("clean exit " + c.ExitCode + " count " + c.Diagnostics.Count);

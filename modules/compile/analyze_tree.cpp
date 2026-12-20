@@ -5626,6 +5626,29 @@ namespace X_ROOT_NS::modules::compile {
 
         // The element that can be inserted.
         __node_keys_t keys = __context.detect_next_keys();
+
+        // The editors put the name __april_complete__ where the code is completed: when the grammar does not take a name there, what it takes is what can be written.
+        if (symbol_query_enabled() && !at_end && unexpected->code_unit() != nullptr && (string_t)*unexpected == _T("__april_complete__"))
+        {
+            std::vector<std::pair<string_t, string_t>> items;
+            for (const __node_key_t & key : keys)
+            {
+                if (key == __end_node_key || key.type == analyze_node_type_t::empty)
+                    continue;
+
+                string_t text = key.type == analyze_node_type_t::token? (((token_value_t)key.value != unknown_token_value)? h.get_token_string((token_value_t)key.value) : string_t())
+                                                                      : h.get_branch_string((analyze_node_value_t)key.value);
+
+                // The names that the grammar makes for itself (__unknown__, __default__) are not what is written.
+                if (text.empty() || text.compare(0, 2, _T("__")) == 0)
+                    continue;
+
+                items.push_back(std::make_pair(text, string_t(key.type == analyze_node_type_t::token? _T("token") : _T("rule"))));
+            }
+
+            symbol_query_expected_at(unexpected->code_unit(), __lang->get_info()->simple_name, items);
+        }
+
         __node_key_t  best_key;
         __node_keys_t possible_keys = __try_missing_keys(keys, &best_key);
 

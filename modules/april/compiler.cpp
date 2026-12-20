@@ -113,6 +113,24 @@ namespace X_ROOT_NS::modules::april {
         add_files({ std::make_pair(file, name) });
     }
 
+    std::map<std::string, std::string> * & session_overlay()
+    {
+        static std::map<std::string, std::string> * overlay = nullptr;
+        return overlay;
+    }
+
+    std::string * & session_symbols()
+    {
+        static std::string * symbols = nullptr;
+        return symbols;
+    }
+
+    std::string & session_symbol_files()
+    {
+        static std::string files;
+        return files;
+    }
+
     // The key of a path of the overlay: the slashes are / and the case is not told.
     static std::string __overlay_key(std::string path)
     {
@@ -127,6 +145,10 @@ namespace X_ROOT_NS::modules::april {
     static std::map<std::string, std::string> __read_overlay()
     {
         std::map<std::string, std::string> overlay;
+
+        // The texts of an analysis in this process (session_overlay).
+        if (session_overlay() != nullptr)
+            return *session_overlay();
 
         const char * env = std::getenv("APRIL_OVERLAY");
         if (env == nullptr || *env == 0)
@@ -160,6 +182,7 @@ namespace X_ROOT_NS::modules::april {
         std::vector<__item_t> list;
         std::set<string_t> added;
 
+        phase_mark("add_files: begin");
         phase_scope_t * scope = new phase_scope_t("    paths of the files");
 
         for (const auto & item : items)
@@ -198,7 +221,16 @@ namespace X_ROOT_NS::modules::april {
             {
                 auto it = overlay.find(__overlay_key(string_convert<char_t, char>(lib::to_str(list[k].path))));
                 if (it != overlay.end())
+                {
+                    // In this process the overlay has the texts, else the paths of the files that have them.
+                    if (session_overlay() != nullptr)
+                    {
+                        texts[k] = string_convert<char, char_t>(it->second);
+                        return;
+                    }
+
                     source = __path_t(it->second);
+                }
             }
 
             texts[k] = lib::read_all_text(source);
@@ -496,6 +528,7 @@ namespace X_ROOT_NS::modules::april {
             // The last interpreter is destroyed first: they are a stack (the scopes of the garbage collector and of the threads).
             ~__sessions_guard_t()
             {
+                symbol_query_set_adjuster(nullptr);
                 while (!sessions.empty())
                     sessions.pop_back();
             }
@@ -1011,6 +1044,7 @@ namespace X_ROOT_NS::modules::april {
     // Checks the files.
     bool april_xcompiler_t::check()
     {
+        phase_mark("check: begin");
         std::error_code ec;
 
         // The assemblies are made in a directory of its own, that nothing keeps.
@@ -1027,6 +1061,8 @@ namespace X_ROOT_NS::modules::april {
         // APRIL_SYMBOLS is the file that the symbol query is written to (what the names mean, where they are declared).
         const char * symbols_env = std::getenv("APRIL_SYMBOLS");
         string_t symbols_path = symbols_env != nullptr? string_t(symbols_env, symbols_env + std::strlen(symbols_env)) : string_t();
+        if (session_symbols() != nullptr)
+            symbols_path = _T("<memory>");
         if (!symbols_path.empty())
         {
             symbol_query_clear();
@@ -1034,6 +1070,9 @@ namespace X_ROOT_NS::modules::april {
 
             // APRIL_SYMBOL_FILES: the paths, separated by ;, that the names are told for (all when it is not set).
             const char * only = std::getenv("APRIL_SYMBOL_FILES");
+            if (session_symbols() != nullptr)
+                only = session_symbol_files().c_str();
+
             if (only != nullptr && *only != 0)
                 symbol_query_only(string_t(only, only + std::strlen(only)));
         }
@@ -1041,7 +1080,10 @@ namespace X_ROOT_NS::modules::april {
         bool ok;
         try
         {
-            ok = __compile_type(__prepare());
+            phase_mark("check: prepare");
+            compile_file_type_t prepared = __prepare();
+            phase_mark("check: prepared");
+            ok = __compile_type(prepared);
         }
         catch (...)
         {
@@ -1052,7 +1094,11 @@ namespace X_ROOT_NS::modules::april {
 
         if (!symbols_path.empty())
         {
-            symbol_query_write(symbols_path);
+            if (session_symbols() != nullptr)
+                symbol_query_text(*session_symbols());
+            else
+                symbol_query_write(symbols_path);
+
             symbol_query_enable(false);
             symbol_query_clear();
         }
@@ -2431,6 +2477,8 @@ namespace X_ROOT_NS::modules::april {
             __init_compiler(compiler);
         }
 
+        phase_mark("sources: begin project");
+
         // The assembly is named after the first file.
         project_t * project = compiler.begin_project(
             string_convert<char, char_t>(__first_file().stem().string())
@@ -2441,7 +2489,9 @@ namespace X_ROOT_NS::modules::april {
             for (const string_t & file : __options.files)
                 items.push_back(std::make_pair(lib::path_t(file), string_t()));
 
+            phase_mark("sources: add files");
             compiler.add_files(items);
+            phase_mark("sources: files added");
         }
 
         compiler.commit_project();
@@ -2472,6 +2522,7 @@ namespace X_ROOT_NS::modules::april {
     void april_xcompiler_t::__init_compiler(april_compiler_t & compiler)
     {
         // Append assembly references
+        phase_mark("init compiler: references");
         for (const lib::path_t & path : __assemblies)
         {
             string_t name = __get_assembly_name(path);
@@ -2494,6 +2545,8 @@ namespace X_ROOT_NS::modules::april {
             __language_session_t(xheap_t * heap, const lib::path_t & main) : provider(main) { this->heap = heap; }
 
             xheap_t *                                   heap;
+            xheap_t                                     own_heap;       // The memory of a session that goes on after the compile (an editor).
+            std::vector<lang_apl::apl_language_def_t>   defs;           // What the host told, for the next compile that uses the session.
             __rt_assembly_provider_t                    provider;
             std::unique_ptr<rt_context_t>               rt_ctx;
             std::unique_ptr<core::apl_language_host_t>  host;
@@ -2554,8 +2607,57 @@ namespace X_ROOT_NS::modules::april {
     // Finds the languages that are written in April in the assemblies of the references (the libraries that were given): one interpreter
     // runs the libraries that have a class of a language (the others are not loaded), and tells the languages that they have with their
     // patterns and lexicons.
+    // The languages of April that an editor completes in: a language can change what is expected (Language.AdjustCompletion).
+    static void __set_completion_adjuster(const std::shared_ptr<void> & keep, core::apl_language_host_t * host, const std::vector<lang_apl::apl_language_def_t> & defs)
+    {
+        struct entry_t { int index; };
+        auto names = std::make_shared<std::map<string_t, int>>();
+        for (const lang_apl::apl_language_def_t & def : defs)
+        {
+            (*names)[def.name] = def.host_index;
+            (*names)[def.full_name] = def.host_index;
+            for (const string_t & alias : def.aliases)
+                (*names)[alias] = def.host_index;
+        }
+
+        symbol_query_set_adjuster([keep, host, names](const string_t & lang, std::vector<std::pair<string_t, string_t>> & items) {
+            auto it = names->find(lang);
+            if (it == names->end())
+                return;
+
+            string_t text;
+            for (auto & item : items)
+                text += item.second + _T("\t") + item.first + _T("\n");
+
+            string_t result;
+            core::apl_error_t error;
+            if (!host->adjust_completion(it->second, text, result, error))
+                return;
+
+            items.clear();
+            size_t at = 0;
+            while (at < result.size())
+            {
+                size_t end = result.find(_T('\n'), at);
+                if (end == string_t::npos)
+                    end = result.size();
+
+                string_t line = result.substr(at, end - at);
+                at = end + 1;
+                if (!line.empty() && line.back() == _T('\r'))
+                    line.pop_back();
+
+                size_t tab = line.find(_T('\t'));
+                if (tab != string_t::npos && tab + 1 < line.size())
+                    items.push_back(std::make_pair(line.substr(tab + 1), line.substr(0, tab)));
+            }
+        });
+    }
+
     void april_xcompiler_t::__discover_languages(april_compiler_t & compiler)
     {
+        phase_mark("languages: begin");
+        symbol_query_set_adjuster(nullptr);
         std::vector<lib::path_t> libraries;
         for (const lib::path_t & path : __assemblies)
         {
@@ -2563,17 +2665,50 @@ namespace X_ROOT_NS::modules::april {
                 libraries.push_back(path);
         }
 
+        phase_mark("languages: scanned");
         if (libraries.empty())
             return;
+
+        // An editor makes one compile after another: the interpreter of the languages (and its memory) stays, so the next compile has the languages at once. The compile of
+        // a command is the only one of its process, and its interpreter is destroyed before the program runs.
+        const bool keep = session_overlay() != nullptr;
+        static auto & kept = *new std::map<std::string, std::shared_ptr<__language_session_t>>;
+        std::string key;
+        if (keep)
+        {
+            for (const lib::path_t & path : __assemblies)
+            {
+                std::error_code ec;
+                key += path.string() + "|" + std::to_string((long long)std::filesystem::file_size(path.string(), ec)) + "|"
+                     + std::to_string((long long)std::filesystem::last_write_time(path.string(), ec).time_since_epoch().count()) + ";";
+            }
+
+            auto it = kept.find(key);
+            if (it != kept.end())
+            {
+                for (lang_apl::apl_language_def_t & def : it->second->defs)
+                    compiler.add_apl_language(def, it->second->host.get());
+
+                __language_sessions.push_back(it->second);
+                __set_completion_adjuster(it->second, it->second->host.get(), it->second->defs);
+                phase_mark("languages: reused");
+                return;
+            }
+        }
 
         // The first library is the main assembly, and the others are loaded with it: the host finds the languages of all the assemblies
         // that are loaded, when it starts.
         auto session = std::make_shared<__language_session_t>(&__xheap, libraries[0]);
+        if (keep)
+            session->heap = &session->own_heap;
         for (const lib::path_t & other : __assemblies)
             session->provider.append(__get_assembly_name(other), other);
 
-        session->rt_ctx.reset(new rt_context_t(&__xheap, create_gc_heap(&__xheap), &session->provider));
+        phase_mark("languages: context");
+        session->rt_ctx.reset(new rt_context_t(session->heap, create_gc_heap(session->heap), &session->provider));
+        phase_mark("languages: load main");
         session->rt_ctx->assemblies.load_main_assembly();
+        phase_mark("languages: loaded");
 
         for (size_t k = 1; k < libraries.size(); k++)
             session->rt_ctx->assemblies.load_assembly(_T(""), __get_assembly_name(libraries[k]));
@@ -2609,8 +2744,14 @@ namespace X_ROOT_NS::modules::april {
             if (!session->host->get_params(language.index, def.params, error))
                fail(error.message);
 
+            session->defs.push_back(def);
             compiler.add_apl_language(def, session->host.get());
         }
+
+        __set_completion_adjuster(session, session->host.get(), session->defs);
+
+        if (keep)
+            kept[key] = session;
     }
 
     // Records the assembly.

@@ -1,0 +1,137 @@
+/*
+ *  April.DevTools.Controls.dll
+ *
+ *  CompletionContext: what the compiler says can be written at the place of the caret, and ContextCompletion: the list that is made of it.
+ *
+ *  The compiler is asked with the name __april_complete__ put at the place (a text that is not saved, given in memory). The languages that have the place tell what their
+ *  grammar takes there (ExpectedSet: tokens, and the names of rules), a language of April can have added or taken away; after a point the compiler tells the members of the
+ *  type (MemberList). The lists of all the languages that have the place are put together. What is a word of the lexical completion (CompletionProvider: the keywords and
+ *  the type names of the language of the file, the words of the text) is the base: the grammar chooses among the keywords, and adds what the lexical lists do not have.
+ */
+
+using System;
+using System.Collections;
+using April.DevTools.Languages;
+using April.DevTools.Processes;
+
+public class CompletionContext
+{
+    public int Start;                                           // where the word that is completed starts
+    public MemberList? Members;                                 // after a point: the members of the type
+    public List<ExpectedSet> Expected = new List<ExpectedSet>();    // what the grammar of each language that has the place takes
+
+    // Whether the compiler said something of the place.
+    public bool Known => Members != null || Expected.Count > 0;
+}
+
+public static class ContextCompletion
+{
+    // The list for the word before the caret: the word starts at context.Start.
+    public static CompletionResult Build(LanguageDefinition language, string text, int caret, CompletionContext context)
+    {
+        CompletionResult lexical = CompletionProvider.Complete(language, text, caret);
+        CompletionResult result = new CompletionResult();
+        result.Start = lexical.Start;
+        result.Length = lexical.Length;
+
+        string prefix = text.Substring(lexical.Start, caret - lexical.Start);
+        string lower = prefix.ToLower();
+
+        // After a point only the members can follow.
+        if (context.Members != null)
+        {
+            HashSet<string> seenMembers = new HashSet<string>();
+            List<string> names = new List<string>();
+            for (int i = 0; i < context.Members.Items.Count; i++)
+            {
+                string name = context.Members.Items[i].Name;
+                if (name.ToLower().StartsWith(lower) && seenMembers.Add(name))
+                    names.Add(name);
+            }
+
+            names.Sort();
+            for (int i = 0; i < names.Count && i < CompletionProvider.MaxItems; i++)
+                result.Items.Add(new CompletionItem(names[i], CompletionKind.Member));
+
+            return result;
+        }
+
+        // What the languages take: the words that are tokens, and the kinds of things.
+        HashSet<string> tokens = new HashSet<string>();
+        bool types = false, names2 = false;
+        for (int s = 0; s < context.Expected.Count; s++)
+        {
+            ExpectedSet set = context.Expected[s];
+            for (int i = 0; i < set.Items.Count; i++)
+            {
+                ExpectedItem item = set.Items[i];
+                if (item.IsRule)
+                {
+                    string rule = item.Text.ToLower();
+                    types = types || rule.Contains("type");
+                    names2 = names2 || rule.Contains("expr") || rule.Contains("name") || rule.Contains("ident") || rule.Contains("factor") || rule.Contains("term")
+                             || rule.Contains("primary") || rule.Contains("literal") || rule.Contains("arg");
+                }
+                else if (IsWord(item.Text))
+                {
+                    tokens.Add(language.CaseInsensitive ? item.Text.ToLower() : item.Text);
+                }
+            }
+        }
+
+        bool restricted = context.Expected.Count > 0;
+        HashSet<string> seen = new HashSet<string>();
+        List<CompletionItem> items = new List<CompletionItem>();
+
+        // The keywords: all the lexical ones when nothing is said, else the ones that the grammar takes. A token that the lexical list does not have is added (a word of
+        // a language of April).
+        for (int i = 0; i < lexical.Items.Count; i++)
+        {
+            CompletionItem item = lexical.Items[i];
+            bool keep = true;
+            if (restricted)
+            {
+                if (item.Kind == CompletionKind.Keyword)
+                    keep = tokens.Contains(language.CaseInsensitive ? item.Text.ToLower() : item.Text);
+                else if (item.Kind == CompletionKind.TypeName)
+                    keep = types;
+                else
+                    keep = names2 || types;
+            }
+
+            if (keep && seen.Add(item.Text))
+                items.Add(item);
+        }
+
+        foreach (string token in tokens)
+        {
+            if (token.ToLower().StartsWith(lower) && token != prefix && seen.Add(token))
+                items.Add(new CompletionItem(token, CompletionKind.Keyword));
+        }
+
+        items.Sort((a, b) => Compare(a, b, prefix));
+        for (int i = 0; i < items.Count && i < CompletionProvider.MaxItems; i++)
+            result.Items.Add(items[i]);
+
+        return result;
+    }
+
+    // A token that is written with letters (a keyword), not a sign.
+    public static bool IsWord(string text)
+    {
+        return text.Length > 0 && (char.IsLetter(text[0]) || text[0] == '_');
+    }
+
+    private static int Compare(CompletionItem a, CompletionItem b, string prefix)
+    {
+        bool aExact = a.Text.StartsWith(prefix), bExact = b.Text.StartsWith(prefix);
+        if (aExact != bExact)
+            return aExact ? -1 : 1;
+
+        if (a.Kind != b.Kind)
+            return (int)a.Kind - (int)b.Kind;
+
+        int c = a.Text.ToLower().CompareTo(b.Text.ToLower());
+        return c != 0 ? c : a.Text.CompareTo(b.Text);
+    }
+}

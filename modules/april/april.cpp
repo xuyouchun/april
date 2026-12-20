@@ -11,6 +11,9 @@
 #include <os_memory.h>
 
 #include <thread>
+#include <mutex>
+#include <condition_variable>
+#include <sstream>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
@@ -1407,12 +1410,16 @@ namespace X_ROOT_NS::modules::april {
     int __main(int argc, char ** argv)
     {
         phase_mark("main");
-        __start_memory_guard();
+        static std::once_flag guard_started;
+        std::call_once(guard_started, []() { __start_memory_guard(); });
+        phase_mark("memory guard");
 
         try
         {
             april_options_t options;
-            if (options.parse(argc, argv))
+            bool parsed = options.parse(argc, argv);
+            phase_mark("options parsed");
+            if (parsed)
             {
                 if (april_t(options).execute())
                 {
@@ -1436,6 +1443,196 @@ namespace X_ROOT_NS::modules::april {
             std::cerr << "error: " << e.what() << std::endl;
             return exit_internal;
         }
+    }
+
+    ////////// ////////// ////////// ////////// /////////
+
+    // Runs april in this process for an editor (april_session_run): the request is text, the fields separated by \x01:
+    //   symbol files (the paths separated by ;), the count n of the texts, n times (path, text of the editor), then the arguments of the command line (without
+    //   the name of the program). The answer: the exit code, a line feed, the diagnostics, \x01, what the symbol query tells. The state of a compile is not
+    //   shared, so one analysis runs at a time.
+    static std::string __session_run(const std::string & request);
+
+    // The analyses are all made by one thread of their own: the interpreters of the languages and the garbage collector that a compile makes are bound to the thread that makes
+    // them, so a call from another thread each time would not do. The caller waits for the answer.
+    std::string session_run(const std::string & request)
+    {
+        struct job_t
+        {
+            std::mutex              lock;
+            std::condition_variable changed;
+            std::string             request;
+            std::string             answer;
+            bool                    done = false;
+        };
+
+        // A thread with its queue; they are never destroyed (the thread goes on when the program ends, or when it is stuck).
+        struct worker_t
+        {
+            std::mutex                              lock;
+            std::condition_variable                 changed;
+            std::vector<std::shared_ptr<job_t>>     queue;
+        };
+
+        static std::mutex & workers_lock = *new std::mutex;
+        static worker_t * current = nullptr;
+
+        std::shared_ptr<job_t> job = std::make_shared<job_t>();
+        job->request = request;
+
+        worker_t * worker;
+        {
+            std::lock_guard<std::mutex> guard(workers_lock);
+            if (current == nullptr)
+            {
+                worker = current = new worker_t;
+                std::thread([worker]() {
+                    for (;;)
+                    {
+                        std::shared_ptr<job_t> next;
+                        {
+                            std::unique_lock<std::mutex> guard(worker->lock);
+                            worker->changed.wait(guard, [&]() { return !worker->queue.empty(); });
+                            next = worker->queue.front();
+                            worker->queue.erase(worker->queue.begin());
+                        }
+
+                        std::string answer = __session_run(next->request);
+
+                        // A compile now and then fails with std::bad_alloc, and the same one a moment later does not (not understood yet): it is made again once.
+                        if (answer.compare(0, 2, "3\n") == 0 && answer.find("bad_alloc") != std::string::npos)
+                            answer = __session_run(next->request);
+
+                        {
+                            std::lock_guard<std::mutex> guard(next->lock);
+                            next->answer = std::move(answer);
+                            next->done = true;
+                        }
+
+                        next->changed.notify_all();
+                    }
+                }).detach();
+            }
+            else
+            {
+                worker = current;
+            }
+        }
+
+        {
+            std::lock_guard<std::mutex> guard(worker->lock);
+            worker->queue.push_back(job);
+        }
+
+        worker->changed.notify_one();
+
+        // The analysis of the code of an editor that does not end (a bug of the compiler) must not stop the editor for good: the thread is given up, and the next
+        // analysis has a thread of its own (the state of the compiler is not safe then, but the editor goes on).
+        std::unique_lock<std::mutex> guard(job->lock);
+        if (!job->changed.wait_for(guard, std::chrono::seconds(30), [&]() { return job->done; }))
+        {
+            std::lock_guard<std::mutex> other(workers_lock);
+            if (current == worker)
+                current = nullptr;
+
+            return "3\nthe analysis did not end in 30 seconds\x01";
+        }
+
+        return job->answer;
+    }
+
+    static std::string __session_run(const std::string & request)
+    {
+        static std::mutex lock;
+        std::lock_guard<std::mutex> guard(lock);
+
+        std::vector<std::string> fields;
+        for (size_t at = 0;;)
+        {
+            size_t end = request.find('\x01', at);
+            if (end >= request.size())
+            {
+                fields.push_back(request.substr(at));
+                break;
+            }
+
+            fields.push_back(request.substr(at, end - at));
+            at = end + 1;
+        }
+
+        if (fields.size() < 2)
+            return "2\nbad request\x01";
+
+        size_t count = (size_t)std::atoi(fields[1].c_str());
+        if (fields.size() < 2 + count * 2)
+            return "2\nbad request\x01";
+
+        std::map<std::string, std::string> overlay;
+        for (size_t k = 0; k < count; k++)
+        {
+            std::string key = fields[2 + k * 2];
+            for (char & c : key)
+                c = c == '\\' ? '/' : (char)std::tolower((unsigned char)c);
+
+            overlay[key] = fields[3 + k * 2];
+        }
+
+        std::vector<std::string> args;
+        args.push_back("april");
+        for (size_t k = 2 + count * 2; k < fields.size(); k++)
+            args.push_back(fields[k]);
+
+        std::vector<char *> pointers;
+        for (std::string & arg : args)
+            pointers.push_back(&arg[0]);
+
+        pointers.push_back(nullptr);
+
+        std::string symbols;
+        session_overlay() = &overlay;
+        session_symbols() = &symbols;
+        session_symbol_files() = fields[0];
+
+        // The output of the diagnostics is kept.
+        std::wostringstream wout, werr;
+        std::ostringstream out, err;
+        std::wstreambuf * wcout_buffer = std::wcout.rdbuf(wout.rdbuf());
+        std::wstreambuf * wcerr_buffer = std::wcerr.rdbuf(werr.rdbuf());
+        std::streambuf * cout_buffer = std::cout.rdbuf(out.rdbuf());
+        std::streambuf * cerr_buffer = std::cerr.rdbuf(err.rdbuf());
+
+        int code;
+        try
+        {
+            code = __main((int)args.size(), pointers.data());
+        }
+        catch (const std::exception & e)
+        {
+            err << "error: " << e.what() << std::endl;
+            code = exit_internal;
+        }
+        catch (...)
+        {
+            err << "error: unknown" << std::endl;
+            code = exit_internal;
+        }
+
+        std::wcout.rdbuf(wcout_buffer);
+        std::wcerr.rdbuf(wcerr_buffer);
+        std::cout.rdbuf(cout_buffer);
+        std::cerr.rdbuf(cerr_buffer);
+
+        session_overlay() = nullptr;
+        session_symbols() = nullptr;
+        session_symbol_files().clear();
+
+        std::string answer = std::to_string(code) + "\n" + string_convert<char_t, char>(string_t(wout.str()));
+        answer += string_convert<char_t, char>(string_t(werr.str()));
+        answer += out.str();
+        answer += err.str();
+        answer += '\x01';
+        answer += symbols;
+        return answer;
     }
 
     ////////// ////////// ////////// ////////// /////////
@@ -1477,3 +1674,13 @@ int main(int argc, char ** argv)
     return __april::__main(argc, pointers.data());
 }
 
+
+#ifdef APRIL_CLI_LIBRARY
+// The editors call it from their own process (it is a DllImport in devtools): the answer is kept until the next call. See session_run.
+extern "C" __declspec(dllexport) const char * april_session_run(const char * request)
+{
+    static std::string answer;
+    answer = __april::session_run(request == nullptr? "" : request);
+    return answer.c_str();
+}
+#endif

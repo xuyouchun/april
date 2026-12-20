@@ -24,11 +24,40 @@ namespace X_ROOT_NS::os {
         return ".exe";
     }
 
-    // The path of the running executable.
+    namespace
+    {
+        // A function of this library: the module that has it is found by its address.
+        void __anchor() { }
+    }
+
+    // The path of the running executable. When april is a library of another program (the editors run the compiler in their own process), it is the april.exe that is
+    // next to the libraries of april: the compiler finds System.apl and the language packages from it.
     std::string executable_path()
     {
         std::string path;
         char buffer[4096];
+
+        HMODULE module = nullptr;
+        if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)&__anchor, &module) && module != nullptr)
+        {
+            DWORD m = GetModuleFileNameA(module, buffer, (DWORD)sizeof(buffer));
+            if (m > 0 && m < sizeof(buffer))
+            {
+                std::string library(buffer, (size_t)m);
+                size_t slash = library.find_last_of("\\/");
+                std::string name = slash == std::string::npos? library : library.substr(slash + 1);
+                if (slash != std::string::npos && name.compare(0, 6, "april_") == 0)
+                {
+                    DWORD n = GetModuleFileNameA(nullptr, buffer, (DWORD)sizeof(buffer));
+                    std::string program = n > 0 && n < sizeof(buffer)? std::string(buffer, (size_t)n) : std::string();
+                    std::string april = library.substr(0, slash + 1) + "april.exe";
+
+                    DWORD attributes = GetFileAttributesA(april.c_str());
+                    if (program != april && attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0)
+                        return april;
+                }
+            }
+        }
 
         DWORD n = GetModuleFileNameA(nullptr, buffer, (DWORD)sizeof(buffer));
         if (n > 0 && n < sizeof(buffer))

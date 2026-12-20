@@ -2,6 +2,7 @@
 #ifndef __COMPILE_H__
 #define __COMPILE_H__
 
+#include <functional>
 #include <core.h>
 #include <algorithm.h>
 #include <lib.h>
@@ -2255,7 +2256,12 @@ namespace X_ROOT_NS::modules::compile {
     void symbol_query_members(const code_unit_t * marker, type_t * type, bool is_static);
     void symbol_query_type_use(code_element_t * element, name_t last_name, type_t * type);
     void symbol_query_only(const string_t & paths);
+    // The languages that are written in April can change what is expected at a place (the items are the kind, `token` or `rule`, and the text).
+    typedef std::function<void(const string_t & lang, std::vector<std::pair<string_t, string_t>> & items)> symbol_query_adjuster_t;
+    void symbol_query_set_adjuster(symbol_query_adjuster_t adjuster);
+    void symbol_query_expected_at(const code_unit_t * end, const string_t & lang, const std::vector<std::pair<string_t, string_t>> & items);
     bool symbol_query_write(const string_t & path);
+    bool symbol_query_text(std::string & utf8);
     void symbol_query_clear();
 
     // The text of the diagnostics that a thread told while a capture was open in it (the files are read by many threads: the diagnostics of each

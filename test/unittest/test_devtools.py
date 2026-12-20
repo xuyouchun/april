@@ -67,8 +67,21 @@ class TestDevTools:
         path = os.path.join(_tests_path(), code_file)
         command = [common.get_april_path(), "run", "--interpret", path] + libraries
 
-        env = dict(os.environ, APRIL_EXE=common.get_april_path())
+        # The programs run in the interpreter, in the process of the compiler: the analysis of april is made with the process of april here (the analysis in the process is
+        # tested by test_session, in a program that has no other assemblies).
+        env = dict(os.environ, APRIL_EXE=common.get_april_path(), APRIL_IDE_PROCESS="1")
         r = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, errors="replace", timeout=300, env=env)
+        assert r.returncode == 0, r.stdout[-4000:]
+
+        result = re.sub(r"\x1b\[[0-9;]*m", "", r.stdout).replace("\r", "").strip("\n")
+        assert result == _expect(path), result
+
+
+    def test_session(self):
+        """april_session_run: the compiler in the process of the program, one analysis after the other (errors, symbols, members)."""
+        path = os.path.join(_tests_path(), "session", "session_check.cs")
+        r = subprocess.run([common.get_april_path(), "run", "--interpret", path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True,
+                           errors="replace", timeout=300)
         assert r.returncode == 0, r.stdout[-4000:]
 
         result = re.sub(r"\x1b\[[0-9;]*m", "", r.stdout).replace("\r", "").strip("\n")

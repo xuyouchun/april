@@ -472,6 +472,12 @@ namespace X_ROOT_NS::modules::april {
 
     ////////// ////////// ////////// ////////// /////////
 
+    // The analysis in this process (the editors call it: april_session_run, april.cpp). The texts that the editors hold, by the key of their paths (the
+    // slashes are /, lower case), and the place where the symbol query goes (null: the file of APRIL_SYMBOLS).
+    std::map<std::string, std::string> * & session_overlay();
+    std::string * & session_symbols();
+    std::string & session_symbol_files();
+
 }   // X_ROOT_NS::modules::april
 
 

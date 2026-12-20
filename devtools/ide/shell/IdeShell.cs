@@ -393,7 +393,10 @@ public class IdeShell
             v.Editor.CaretMoved += UpdateStatus;
             v.Editor.MemberQuery = QueryMembers;
             if (RunToolsInBackground)
+            {
                 v.Editor.MemberRequest = RequestMembers;
+                v.Editor.ContextRequest = RequestContext;
+            }
         }
 
         d.Changed += UpdateAll;
@@ -908,6 +911,52 @@ public class IdeShell
             {
                 Message = "";
                 editor.ProvideMembers(list, start);
+            });
+        });
+        t.Start();
+    }
+
+    // What can be written at the place where the word starts at `start`: the compiler runs on another thread with the marker name there, and the languages that have the
+    // place tell what their grammar takes (a language of April can change it). The editor gets the answer when it comes.
+    private void RequestContext(CodeEditor editor, int start)
+    {
+        string target;
+        int line;
+        List<string[]> texts = MarkedTexts(editor, start, out target, out line);
+        Document? d = __documents.Active;
+        if (texts == null || d == null)
+        {
+            editor.ProvideContext(null, start);
+            return;
+        }
+
+        string path = d.Path;
+        CheckService service = new CheckService(CheckService.DefaultOverlayDirectory());
+        service.Interest = CheckService.OpenPaths(__documents);
+        IdeLog.Write("context: asking the compiler, target [" + target + "] marker line " + (line + 1));
+
+        Thread t = new Thread(() =>
+        {
+            CompletionContext? context = null;
+            try
+            {
+                ToolResult r = service.Check(target, texts);
+                context = new CompletionContext();
+                context.Start = start;
+                if (r.Semantic != null)
+                {
+                    context.Members = r.Semantic.MembersAt(path, line + 1);
+                    context.Expected = r.Semantic.ExpectedAt(path, line + 1);
+                }
+            }
+            catch (Exception e)
+            {
+                IdeLog.Write("context thread", e);
+            }
+
+            Application.Invoke(() =>
+            {
+                editor.ProvideContext(context, start);
             });
         });
         t.Start();

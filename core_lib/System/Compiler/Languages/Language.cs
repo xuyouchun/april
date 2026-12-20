@@ -116,6 +116,11 @@ public abstract class Language
     // patterns ask them: "base csharp\nwords shout, par ;". A name that is not a token of C# and not one of the words is an error in the pattern.
     public virtual String GetLexicon() => "base csharp";
 
+    // What can be written at a place of the code of the language, for an editor: the grammar tells it from the pattern (the tokens that it takes there and the names of
+    // its rules), and the language can add what it knows (the names of its functions ...) or take away. `items` and the answer are a line for each one: `token`, a tab and
+    // the text (a keyword or a sign), or `rule`, a tab and the name of the rule (a kind of thing: type, expression ...). The default gives the items as they are.
+    public virtual String AdjustCompletion(String items) => items;
+
     // Translates the tree of a block to the C# text that takes its place (an expression or statements, as the pattern says). An error of the
     // code is a LanguageException, or Error() of the context.
     //

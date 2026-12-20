@@ -121,3 +121,37 @@ class TestUsingLang:
         code, output = _april('run', '--interpret', 'using_lang_namespace_alias.cs')
         assert code == 0, output
         assert output.strip() == '7', output
+
+
+class TestCompletion:
+    """What can be written at a place of the code (april check, APRIL_SYMBOLS): the grammar of the language that has the place tells the tokens and the rules, and a language
+    of April can add and take away (Language.AdjustCompletion)."""
+
+    def test_expected_of_a_language_of_april(self, tmp_path):
+        out = tmp_path / 'lib'
+        out.mkdir()
+        code, output = _april('build', 'lib_complete.cs', '-o', str(out))
+        assert code == 0, output
+
+        symbols = tmp_path / 'use.symbols'
+        env = dict(os.environ, APRIL_SYMBOLS=str(symbols))
+        subprocess.run((common.get_april_path(), 'check', 'use_complete.cs', str(out / 'lib_complete.apl')), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                       universal_newlines=True, errors='replace', cwd=DIRECTORY, env=env)
+
+        line = [l for l in symbols.read_text(encoding='utf-8').splitlines() if '"kind":"expected"' in l][0]
+        assert '"lang":"calcx"' in line, line
+        assert '{"text":"number","kind":"token"}' in line, line
+        assert '{"text":"sqrt","kind":"token"}' in line and '{"text":"function","kind":"rule"}' in line, line
+        assert '{"text":"(","kind":"token"}' not in line, line
+
+    def test_expected_of_csharp(self, tmp_path):
+        source = tmp_path / 'a.cs'
+        source.write_text('class A { int x __april_complete__; }', encoding='utf-8')
+        symbols = tmp_path / 'a.symbols'
+        env = dict(os.environ, APRIL_SYMBOLS=str(symbols))
+        subprocess.run((common.get_april_path(), 'check', str(source)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
+
+        line = [l for l in symbols.read_text(encoding='utf-8').splitlines() if '"kind":"expected"' in l][0]
+        assert '"lang":"cs"' in line, line
+        for token in ('=', ';', '('):
+            assert '{"text":"%s","kind":"token"}' % token in line, line

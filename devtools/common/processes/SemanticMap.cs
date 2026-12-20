@@ -59,12 +59,30 @@ public class MemberList
     public List<MemberItem> Items = new List<MemberItem>();
 }
 
+// What the grammar of a language takes at a place (the compiler, when the name __april_complete__ is where the code is completed): the tokens (keywords and signs) and the
+// names of the rules (kinds of things: type, expression ...). A language of April can have changed them (Language.AdjustCompletion).
+public class ExpectedItem
+{
+    public string Text = "";
+    public bool IsRule;                 // the name of a rule, else a token
+}
+
+public class ExpectedSet
+{
+    public string Lang = "";            // the language that has the place
+    public string Path = "";
+    public int Line;
+    public int Column;
+    public List<ExpectedItem> Items = new List<ExpectedItem>();
+}
+
 public class SemanticMap
 {
     public const string Marker = "__april_complete__";
 
     public List<SemanticUse> Uses = new List<SemanticUse>();
     public List<MemberList> Lists = new List<MemberList>();
+    public List<ExpectedSet> Expected = new List<ExpectedSet>();
 
     // Reads the file that the compiler wrote; an empty map when there is no file.
     public static SemanticMap Load(string path)
@@ -137,6 +155,34 @@ public class SemanticMap
                 continue;
             }
 
+            if (Str(o, "kind") == "expected")
+            {
+                ExpectedSet set = new ExpectedSet();
+                set.Lang = Str(o, "lang");
+                set.Path = Str(o, "file");
+                set.Line = Int(o, "line");
+                set.Column = Int(o, "column");
+
+                JsonArray? items = o["items"] as JsonArray;
+                if (items != null)
+                {
+                    for (int k = 0; k < items.Count; k++)
+                    {
+                        JsonObject? m = items[k] as JsonObject;
+                        if (m == null)
+                            continue;
+
+                        ExpectedItem item = new ExpectedItem();
+                        item.Text = Str(m, "text");
+                        item.IsRule = Str(m, "kind") == "rule";
+                        set.Items.Add(item);
+                    }
+                }
+
+                map.Expected.Add(set);
+                continue;
+            }
+
             SemanticUse u = new SemanticUse();
             u.Path = Str(o, "file");
             u.Line = Int(o, "line");
@@ -191,6 +237,19 @@ public class SemanticMap
     private static bool Same(string a, string b)
     {
         return Canonical(a) == Canonical(b);
+    }
+
+    // What the languages that have the place at the line take there (one set for each language).
+    public List<ExpectedSet> ExpectedAt(string path, int line)
+    {
+        List<ExpectedSet> list = new List<ExpectedSet>();
+        for (int i = 0; i < Expected.Count; i++)
+        {
+            if (Expected[i].Line == line && Same(Expected[i].Path, path))
+                list.Add(Expected[i]);
+        }
+
+        return list;
     }
 
     // The name at the place (line and column from 1; the column may be anywhere in the name).

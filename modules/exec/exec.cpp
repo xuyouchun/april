@@ -836,6 +836,33 @@ namespace X_ROOT_NS::modules::exec {
                 return true;
             }
 
+            virtual bool adjust_completion(int index, const string_t & items, string_t & result, apl_error_t & error) override
+            {
+                // A library that was made before the completion has no CompleteWith in its System: its languages keep the items.
+                try
+                {
+                    __method(_T("CompleteWith"));
+                }
+                catch (...)
+                {
+                    result = items;
+                    return true;
+                }
+
+                void * text = nullptr;
+                if (!__call(_T("CompleteWith"), { new_push_int32_command(index), new_push_ref_command((void *)items.c_str()),
+                                                  new_push_int32_command((int32_t)items.length()) }, &text))
+                {
+                    return __fail(error, _T("the completion cannot run: an exception ended the call"));
+                }
+
+                if (text == nullptr)
+                    return __take_error(error);
+
+                result = __to_string(text);
+                return true;
+            }
+
             virtual bool translate(int index, const uint8_t * tree, size_t size, const apl_translate_info_t & info,
                                                                             string_t & text, apl_error_t & error) override
             {

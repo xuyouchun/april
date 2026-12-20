@@ -36,6 +36,7 @@ namespace X_ROOT_NS::modules::compile {
         std::vector<__use_t>                __uses;
         std::map<const void *, __place_t>   __defs;
         std::vector<string_t>               __lists;                // The completion lines.
+        std::map<string_t, std::pair<const char_t *, bool>> __expected_best;   // The place of the line of each file in __lists, and whether it tells something.
         std::map<const code_file_t *, std::shared_ptr<codepos_helper_t>> __helpers;
 
         // The place of a code unit as the user wrote it.
@@ -107,6 +108,66 @@ namespace X_ROOT_NS::modules::compile {
         {
             return type == nullptr? string_t() : type->to_prototype();
         }
+    }
+
+    static symbol_query_adjuster_t __adjuster;
+
+    void symbol_query_set_adjuster(symbol_query_adjuster_t adjuster)
+    {
+        __adjuster = std::move(adjuster);
+    }
+
+    // What can follow the end of the code of a file (the grammar tells, where the code is not complete): the farthest place of each file is kept.
+    void symbol_query_expected_at(const code_unit_t * end, const string_t & lang, const std::vector<std::pair<string_t, string_t>> & given)
+    {
+        if (!__enabled || end == nullptr || end->file == nullptr)
+            return;
+
+        std::vector<std::pair<string_t, string_t>> items = given;
+        if (__adjuster)
+        {
+            try { __adjuster(lang, items); } catch (...) { }
+        }
+
+        std::lock_guard<std::mutex> guard(__lock);
+        __place_t p = __place_of(end, 0, 0);
+        if (!p.valid())
+            return;
+
+        std::wostringstream line;
+        line << _T("{\"kind\":\"expected\",\"lang\":") << __json(lang) << _T(",\"file\":") << __json(p.file) << _T(",\"line\":") << p.line << _T(",\"column\":") << p.col << _T(",\"items\":[");
+        for (size_t k = 0; k < items.size(); k++)
+            line << (k > 0? _T(",") : _T("")) << _T("{\"text\":") << __json(items[k].first) << _T(",\"kind\":") << __json(items[k].second) << _T("}");
+
+        line << _T("]}");
+
+        // The farthest place of a file is kept; at the same place the first that tells something (the rules that are deeper in the code find nothing at the end).
+        auto & best = __expected_best;
+        const char_t * at = end->s;
+        bool told = !items.empty();
+        string_t head = string_t(_T("{\"kind\":\"expected\",\"lang\":")) + __json(lang) + _T(",\"file\":") + __json(p.file);
+        string_t best_key = lang + _T("|") + p.file;
+
+        auto it = best.find(best_key);
+        if (it != best.end())
+        {
+            bool better = at > it->second.first || (at == it->second.first && told && !it->second.second);
+            if (!better)
+                return;
+
+            for (string_t & old : __lists)
+            {
+                if (old.compare(0, head.size(), head) == 0)
+                {
+                    old = line.str();
+                    it->second = std::make_pair(at, told);
+                    return;
+                }
+            }
+        }
+
+        best[best_key] = std::make_pair(at, told);
+        __lists.push_back(line.str());
     }
 
     // Sets whether the symbols are kept.
@@ -414,7 +475,8 @@ namespace X_ROOT_NS::modules::compile {
     }
 
     // Writes the symbols that were kept: {"file","line","column","length","kind","name","type","signature","defFile","defLine","defColumn","defLength"}.
-    bool symbol_query_write(const string_t & path)
+    // The query as UTF-8 lines (the same that symbol_query_write writes).
+    bool symbol_query_text(std::string & bytes)
     {
         std::lock_guard<std::mutex> guard(__lock);
 
@@ -442,8 +504,15 @@ namespace X_ROOT_NS::modules::compile {
         for (const string_t & line : __lists)
             out << line << _T("\n");
 
-        std::string bytes;
         __utf8(bytes, out.str());
+        return true;
+    }
+
+    bool symbol_query_write(const string_t & path)
+    {
+        std::string bytes;
+        if (!symbol_query_text(bytes))
+            return false;
 
         std::string narrow;
         __utf8(narrow, path);
@@ -463,5 +532,6 @@ namespace X_ROOT_NS::modules::compile {
         __defs.clear();
         __lists.clear();
         __helpers.clear();
+        __expected_best.clear();
     }
 }

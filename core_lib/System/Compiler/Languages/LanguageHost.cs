@@ -373,6 +373,25 @@ public static class LanguageHost
     public static String? TranslateWith(Int32 index, Ptr tree, Int32 size, Ptr context, Int32 contextLength)
         => Translate(__entries[index].Language, tree, size, context, contextLength);
 
+    // The completion of an editor: what the grammar takes at a place (a line for each, see Language.AdjustCompletion) is given to the language, in the memory (the
+    // UTF-16 text and its length). Null when the language fails.
+    public static String? CompleteWith(Int32 index, Ptr items, Int32 length)
+    {
+        try
+        {
+            String? text = __entries[index].Language.AdjustCompletion(Marshal.PtrToStringUni(items, length));
+            if (text == null)
+                throw new InvalidOperationException("AdjustCompletion of " + __NameOf(__entries[index].Language) + " returned null");
+
+            return text;
+        }
+        catch (Exception e)
+        {
+            __Fail(e);
+            return null;
+        }
+    }
+
     // The messages of the last translation that are not its error (they are asked after the call, then forgotten): each one is `level`, the line, the column
     // and the text, separated by the character 2 (level: E, W or I); the messages are separated by the character 1.
     public static String TakeMessages()

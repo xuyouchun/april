@@ -83,6 +83,10 @@ namespace X_ROOT_NS::modules::core {
         virtual bool get_params(int index, string_t & text, apl_error_t & error) { text.clear(); return true; }
         virtual bool get_pattern_variant(int index, int ordinal, string_t & text, apl_error_t & error) { return get_pattern(index, text, error); }
 
+        // What an editor can write at a place of the code of the language: `items` (a line each: `token` or `rule`, a tab, the text) is given to the language, that can add
+        // or take away. The default (a host that does not have it) gives them as they are.
+        virtual bool adjust_completion(int index, const string_t & items, string_t & result, apl_error_t & error) { result = items; return true; }
+
         // Translates a tree (lang_tree.h) to the C# text that takes the place of the block. The messages that are not its error are in error.others.
         virtual bool translate(int index, const uint8_t * tree, size_t size, const apl_translate_info_t & info, string_t & text, apl_error_t & error) = 0;
     };

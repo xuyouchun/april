@@ -52,6 +52,19 @@ public class CodeEditor : TextBox
     public Action<CodeEditor, int> MemberRequest;
     private int __membersPending = -1;
 
+    // Asks what can be written at the place where the word that is completed starts (the compiler: what the grammar of the languages that have the place takes). The IDE runs it
+    // on another thread and gives the answer to ProvideContext.
+    public Action<CodeEditor, int> ContextRequest;
+    private CompletionContext? __context;
+    private int __contextPending = -1;
+    private int __contextTimer;
+
+    // The characters after which the list is asked for without being asked: a space, an opening, a separator or an operator that goes before a thing.
+    public const string ContextTriggers = " (,<:=";
+
+    // The delay after the last trigger, before the compiler is asked (in milliseconds).
+    public int ContextDelay = 200;
+
     public CodeEditor()
     {
         Init();
@@ -623,12 +636,61 @@ public class CodeEditor : TextBox
             IdeLog.Write("members: '.' typed at " + CaretPosition);
             ShowCompletion();
         }
+        else if (__autoComplete && ContextRequest != null && text.Length == 1 && ContextTriggers.IndexOf(text[0]) >= 0)
+        {
+            ScheduleContext();
+        }
         else if (__autoComplete && text.Length == 1 && __language.IsIdentifierPart(text[0]))
         {
             CompletionResult r = CompletionProvider.Complete(__language, Text, CaretPosition);
             if (r.Length >= 2)
                 OpenCompletion(false);
         }
+    }
+
+    // The compiler is asked a moment after the last trigger (a word that goes on being typed asks once).
+    private void ScheduleContext()
+    {
+        if (__contextTimer != 0)
+            Application.StopTimer(__contextTimer);
+
+        __contextTimer = Application.StartTimer(ContextDelay, false, OnContextTimer);
+    }
+
+    private void OnContextTimer()
+    {
+        __contextTimer = 0;
+        RequestContext();
+    }
+
+    private void RequestContext()
+    {
+        if (ContextRequest == null || Window == null)
+            return;
+
+        int start = CompletionProvider.WordStart(__language, Text, CaretPosition);
+        if (__contextPending == start)
+            return;
+
+        __contextPending = start;
+        IdeLog.Write("context: asked for offset " + start);
+        ContextRequest(this, start);
+    }
+
+    // The answer of ContextRequest: what can be written where the word starts at `start`. The list is opened when the caret is still in that word.
+    public void ProvideContext(CompletionContext? context, int start)
+    {
+        if (__contextPending == start)
+            __contextPending = -1;
+
+        int caret = CaretPosition;
+        bool same = start <= caret && CompletionProvider.WordStart(__language, Text, caret) == start;
+        IdeLog.Write("context: answer for offset " + start + ": " + (context == null ? "none" : context.Expected.Count + " languages") + (same ? ", shown" : ", the caret has moved: dropped"));
+        if (!same || context == null)
+            return;
+
+        __context = context;
+        OpenCompletion(false);
     }
 
     public override void OnLostFocus()
@@ -752,12 +814,20 @@ public class CodeEditor : TextBox
     private CompletionResult CompleteNow(bool fresh)
     {
         CompletionResult? r = CompleteMembers(fresh);
+        if (r == null && __context != null && __context.Start == CompletionProvider.WordStart(__language, Text, CaretPosition))
+            r = ContextCompletion.Build(__language, Text, CaretPosition, __context);
+
         __lastMembers = r != null;
         return r != null ? r : CompletionProvider.Complete(__language, Text, CaretPosition);
     }
 
     public void ShowCompletion()
     {
+        // The list that the user asks for is the lexical one at once, and the one of the grammar when the compiler answers.
+        int wordStart = CompletionProvider.WordStart(__language, Text, CaretPosition);
+        if (ContextRequest != null && (__context == null || __context.Start != wordStart) && !(wordStart > 0 && Buffer[wordStart - 1] == '.'))
+            RequestContext();
+
         OpenCompletion(true);
     }
 

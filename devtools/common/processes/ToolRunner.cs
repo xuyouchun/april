@@ -198,27 +198,37 @@ public static class AprilTool
 
     private static string Quote(string path) => "\"" + path + "\"";
 
-    // The libraries of april that a program can import (System.Forms, ...): the apl files of the folder lib next to april, except System that every program has. They are
-    // given on the command line, as a program that imports them needs them to be compiled.
-    public static string Libraries()
+    // The libraries of april that a program can import (System.Forms, ...): the apl files of the folder lib next to april, except System that every program has.
+    public static string[] LibraryFiles()
     {
         string exe = Path;
         if (exe.IndexOf('/') < 0 && exe.IndexOf('\\') < 0)
-            return "";
+            return new string[0];
 
         string lib = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(exe)) + "/lib";
         if (!Directory.Exists(lib))
-            return "";
+            return new string[0];
 
         string[] files = Directory.GetFiles(lib);
         Array.Sort(files);
-        string r = "";
+        List<string> list = new List<string>();
         for (int i = 0; i < files.Length; i++)
         {
             string name = System.IO.Path.GetFileName(files[i]);
             if (name.EndsWith(".apl") && name != "System.apl")
-                r += " " + Quote(files[i]);
+                list.Add(files[i]);
         }
+
+        return list.ToArray();
+    }
+
+    // The same for a command line: they are given on it, as a program that imports them needs them to be compiled.
+    public static string Libraries()
+    {
+        string[] files = LibraryFiles();
+        string r = "";
+        for (int i = 0; i < files.Length; i++)
+            r += " " + Quote(files[i]);
 
         return r;
     }

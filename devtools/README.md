@@ -72,3 +72,22 @@ the fallback), and the members after `.` (the compiler runs once with the marker
 A project file may say `<type>console|forms|library</type>` (forms: a native program has no console window) and
 `<imports><import>System.Forms</import></imports>`: the assemblies that every file imports, so the sources have no `import` lines
 (System is always there). `<usings>`, `<languages>` and `<packages>` (language packages) are in the project file too.
+
+## Completion and the compiler in the IDE's process
+
+The IDE does not start `april` to check the code while it is written: `april_cli.dll` has `april_session_run` (modules/april/april.cpp), and the IDE calls it with a
+DllImport (`AprilSession`, devtools/common/processes). The texts of the editors are given in memory, the answer is the diagnostics and the symbol query as text. The
+analyses run one at a time on a thread of their own; one that does not end in 30 s is given up. The interpreter of the languages that are written in April stays
+between the analyses. When the library cannot be loaded (or `APRIL_IDE_PROCESS=1`), the process of `april check` is used with the same interface.
+
+What can be written at a place (`CodeEditor.ContextRequest`, `CompletionContext`, `ContextCompletion`):
+
+* the editor puts the name `__april_complete__` where the word starts and asks the compiler;
+* where the grammar of a language does not take a name there, the analyzer tells what it takes: the tokens and the names of the rules (`{"kind":"expected","lang":"cs",...}`
+  in the symbol query), for every language that has the place (the C# code, a `<%lq ...%>` block ...);
+* a language that is written in April can add or take away: `Language.AdjustCompletion(String items)`;
+* after a point the members of the type come as before; the lexical lists (keywords, type names, words of the text) are the base that the grammar chooses from;
+* a space, `(`, `,`, `<`, `:` and `=` ask after 200 ms (`CodeEditor.ContextDelay`), Ctrl+Space asks at once.
+
+Where a name is taken (the start of an expression, a statement) the grammar says nothing, and the lexical list is shown as it was. The rules of the grammar that stand for
+kinds of things (`type`, `expression` ...) are mapped by their names (ContextCompletion); a `[complete: ...]` mark in `text.src` is not made yet.
