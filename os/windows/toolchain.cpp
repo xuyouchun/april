@@ -32,7 +32,23 @@ namespace X_ROOT_NS::os {
 
     // The path of the running executable. When april is a library of another program (the editors run the compiler in their own process), it is the april.exe that is
     // next to the libraries of april: the compiler finds System.apl and the language packages from it.
+    // The path as the file system has it (the letters of the names in the case they were made with): the paths are hashed in the keys of the builds, and the same
+    // file is named in many ways (april.exe typed in small letters, the path that a launcher got from the loader).
+    static std::string __real_path(const std::string & path)
+    {
+        char buffer[4096];
+        DWORD n = GetLongPathNameA(path.c_str(), buffer, (DWORD)sizeof(buffer));
+        return n > 0 && n < sizeof(buffer)? std::string(buffer, (size_t)n) : path;
+    }
+
+    std::string executable_path_raw();
+
     std::string executable_path()
+    {
+        return __real_path(executable_path_raw());
+    }
+
+    std::string executable_path_raw()
     {
         std::string path;
         char buffer[4096];
@@ -64,6 +80,24 @@ namespace X_ROOT_NS::os {
             path.assign(buffer, (size_t)n);
 
         return path;
+    }
+
+    // The launcher is a copy of the template that is next to april.exe (os/windows/program_launcher.cpp); it reads launch.txt.
+    bool make_launcher(const std::string & path, bool windowed, const std::vector<std::string> & run_arguments, std::string & error)
+    {
+        (void)run_arguments;
+
+        std::string april = executable_path();
+        size_t slash = april.find_last_of("\\/");
+        std::string source = (slash == std::string::npos? std::string() : april.substr(0, slash + 1)) + (windowed? "april_launcher_w.exe" : "april_launcher.exe");
+
+        if (!CopyFileA(source.c_str(), path.c_str(), FALSE))
+        {
+            error = "cannot copy '" + source + "' to '" + path + "' (error " + std::to_string((unsigned long)GetLastError()) + ")";
+            return false;
+        }
+
+        return true;
     }
 
     // The path to run an executable of a file name.
@@ -130,7 +164,7 @@ namespace X_ROOT_NS::os {
     // The command line of linking with the bundled ld.lld (the object file is that of the JIT
     // library).
     std::vector<std::string> bundled_link_command(const std::string & linker,
-                const std::string & sysroot, const std::string & object_path,
+                const std::string & sysroot, const std::vector<std::string> & object_paths,
                 const std::string & output_path)
     {
         auto lib = [&](const std::string & name) {
@@ -139,9 +173,11 @@ namespace X_ROOT_NS::os {
 
         std::vector<std::string> argv = {
             linker, "-m", "i386pep", "-Bdynamic", "-o", output_path,
-            lib("crt2.o"), lib("crtbegin.o"), "-L" + sysroot, object_path,
-            "--start-group",
+            lib("crt2.o"), lib("crtbegin.o"), "-L" + sysroot,
         };
+
+        argv.insert(argv.end(), object_paths.begin(), object_paths.end());
+        argv.push_back("--start-group");
 
         for (const char * name : { "native", "rtlib", "rt", "core", "common", "algorithm",
                                    "lib", "mm", "os", "arch", "global" })

@@ -1,4 +1,6 @@
 
+#include <fstream>
+#include <cstdlib>
 #include <native.h>
 #include <os_library.h>
 #include <exec.h>
@@ -427,6 +429,27 @@ namespace X_ROOT_NS::modules::native {
             std::deque<__fn_t *>    __queue;
             std::set<std::string>   __used_libfuncs;
             size_t                  __fn_index = 0;
+
+            // The names that were given by __stable_name: name -> identity.
+            std::map<std::string, std::string>  __stable_names;
+            std::map<rt_type_t *, std::string>  __iface_names;
+
+            // Returns the name of a thing of the program: `prefix` + the hash of what it is (the same thing has the same name
+            // in every build, whatever else the program has) + `.suffix`. A hash that is the one of another thing takes the
+            // next name; the same thing is given the same name again only when `share`.
+            std::string __stable_name(const std::string & prefix, const std::string & identity, const std::string & suffix = std::string(), bool share = false)
+            {
+                std::string base = prefix + llb::stable_hash(identity);
+
+                for (int k = 0;; k++)
+                {
+                    std::string name = (k == 0? base : base + "_" + std::to_string(k)) + (suffix.empty()? "" : "." + suffix);
+                    auto it = __stable_names.emplace(name, identity);
+
+                    if (it.second || (share && it.first->second == identity))
+                        return name;
+                }
+            }
             bool                    __uses_memcpy = false;
             bool                    __uses_memset = false;
 
@@ -509,7 +532,7 @@ namespace X_ROOT_NS::modules::native {
             bool                                       __uses_attributes = false;
             std::set<void *>                           __attributes_done;
             std::map<void *, std::string>              __attribute_tables;
-            std::string __attributes_of(void * key);
+            std::string __attributes_of(void * key, const std::string & owner);
             rt_reflect_member_t * __named_member_of(rt_type_t * type, const rt_char_t * name);
             void __encode_attribute_value(const cvalue_t & value, rt_type_t * type,
                         int64_t value_kind, int64_t size, uint64_t * bits, std::string * text);
@@ -558,10 +581,10 @@ namespace X_ROOT_NS::modules::native {
             bool __is_delegate_invoke(__fn_t & fn);
             void __emit_delegate_invoke(__fn_t & fn);
             std::map<rt_reflect_member_t *, std::string> __reflect_members;
-            int                                        __array_blocks = 0;
+            std::set<std::string>                      __array_block_names;
             std::string __meta_descriptor_of(rt_type_t * type);
             std::string __static_data_global_of(rt_type_t * type);
-            std::string __reflect_member_of(rt_reflect_member_t * member);
+            std::string __reflect_member_of(rt_reflect_member_t * member, const std::string & path = std::string());
             std::string __reflect_meta_of(__class_t & c);
             std::map<rt_type_t *, __class_t *>         __class_of;
             std::set<std::pair<rt_type_t *, int>>      __virtual_sites;     // (declaring type, offset)
@@ -632,7 +655,40 @@ namespace X_ROOT_NS::modules::native {
             // Returns the index of an interface in __interfaces.
             size_t __interface_index(rt_type_t * interface_type);
 
-            // Finds the functions of the descriptors; returns whether something was added.
+            // What a type is, for the names that are made of it: its assembly and its full name (the arguments of a generic type are in it).
+        std::string __type_identity(rt_type_t * type)
+        {
+            std::string kind = std::to_string((int)type->get_kind());
+            rt_assembly_t * assembly = nullptr;
+
+            try
+            {
+                assembly = type->get_assembly();
+            }
+            catch (...)
+            {
+            }
+
+            return kind + "|" + (assembly != nullptr? __narrow(assembly->get_name().c_str()) : std::string()) + "|"
+                 + __narrow(type->get_full_name(__env).c_str());
+        }
+
+        // The symbol of the key of an interface.
+        std::string __iface_symbol(size_t index)
+        {
+            rt_type_t * type = __interfaces.at(index);
+
+            auto it = __iface_names.find(type);
+            if (it == __iface_names.end())
+            {
+                std::string identity = __type_identity(type);
+                it = __iface_names.emplace(type, "@" + __stable_name("april.iface.", identity)).first;
+            }
+
+            return it->second;
+        }
+
+        // Finds the functions of the descriptors; returns whether something was added.
             bool __resolve_virtuals();
 
             // Emits the type descriptors.
@@ -854,8 +910,16 @@ namespace X_ROOT_NS::modules::native {
 
             fn->display = base->to_string(__env, true);
             fn->denied  = __denied.count(fn->display) > 0;
-            fn->name    ="april.m" + std::to_string(__fn_index++) + "."
-                        + __ident(__narrow(base->get_name().c_str()));
+            fn->name    = __stable_name("april.m", __narrow(fn->method->get_assembly()->get_name().c_str()) + "|" + __narrow(fn->display.c_str()),
+                                        __ident(__narrow(base->get_name().c_str())));
+
+            // APRIL_IR_MAP=file: the index of every function and the assembly of its method are written (to see which
+            // assembly makes the IR big).
+            if (const char * map = std::getenv("APRIL_IR_MAP"))
+            {
+                static std::ofstream out(map, std::ios::binary);
+                out << fn->name << " " << __narrow(fn->method->get_assembly()->get_name().c_str()) << "\n";
+            }
 
             __read_signature(*fn);
 
@@ -889,7 +953,7 @@ namespace X_ROOT_NS::modules::native {
             auto found = __dllimports.find(key);
             if (found == __dllimports.end())
             {
-                std::string symbol = "@april.dllimport." + std::to_string(__dllimports.size());
+                std::string symbol = "@" + __stable_name("april.dllimport.", key);
 
                 llb::value_t library = __module.add_cstring(description.library);
                 llb::value_t entry = __module.add_cstring(description.entry);
@@ -2521,7 +2585,7 @@ namespace X_ROOT_NS::modules::native {
                                         data_type->pre_new(__env);
 
                                         __static_data_t sd {
-                                            "april.static." + std::to_string(__static_data_map.size()),
+                                            __stable_name("april.static.", __type_identity(data_type)),
                                             __descriptor_of(data_type),
                                             (int64_t)data_type->get_size(__env)
                                         };
@@ -2783,7 +2847,7 @@ namespace X_ROOT_NS::modules::native {
 
                                 // Fails unless the object was boxed from this type.
                                 llb::value_t key { llb::types::ptr,
-                                    "@april.iface." + std::to_string(__interface_index(type)) };
+                                    __iface_symbol(__interface_index(type)) };
                                 __uses_cast = true;
                                 raise_if_null(obj);
                                 checked_cast(obj, key);
@@ -3660,7 +3724,7 @@ namespace X_ROOT_NS::modules::native {
 
                                 target = f.call("ptr", APRIL_NATIVE_SYM_FIND_IFACE, {
                                     desc,
-                                    llb::value_t { llb::types::ptr, "@april.iface." + std::to_string(index) },
+                                    llb::value_t { llb::types::ptr, __iface_symbol(index) },
                                     llb::const_int("i64", offset)
                                 });
                             }
@@ -3937,7 +4001,7 @@ namespace X_ROOT_NS::modules::native {
                             throw _ED(__e_t::bad_stack, fn.display, _T("cast of a non reference"));
 
                         llb::value_t key { llb::types::ptr,
-                            "@april.iface." + std::to_string(__interface_index(target)) };
+                            __iface_symbol(__interface_index(target)) };
                         __uses_cast = true;
 
                         switch (ct->cmd())
@@ -4102,7 +4166,7 @@ namespace X_ROOT_NS::modules::native {
                             }
 
                             llb::value_t key { llb::types::ptr,
-                                "@april.iface." + std::to_string(__interface_index(type)) };
+                                __iface_symbol(__interface_index(type)) };
                             __uses_cast = true;
                             raise_if_null(obj);
                             checked_cast(obj, key);
@@ -4726,7 +4790,7 @@ namespace X_ROOT_NS::modules::native {
 
                     llb::value_t exception = f.load("ptr", exception_global);
                     llb::value_t key { llb::types::ptr,
-                        "@april.iface." + std::to_string(__interface_index(catch_type)) };
+                        __iface_symbol(__interface_index(catch_type)) };
                     __uses_cast = true;
 
                     llb::value_t is = f.call("i8", APRIL_NATIVE_SYM_IS_INSTANCE, { exception, key });
@@ -4782,7 +4846,7 @@ namespace X_ROOT_NS::modules::native {
             std::unique_ptr<__class_t> c(new __class_t());
             c->type = type;
             c->alias = alias;
-            c->name = "april.type." + std::to_string(__classes.size());
+            c->name = __stable_name("april.type.", __type_identity(type));
 
             __class_t * p = c.get();
             __classes.push_back(std::move(c));
@@ -4821,7 +4885,7 @@ namespace X_ROOT_NS::modules::native {
             std::unique_ptr<__class_t> c(new __class_t());
             c->type = type;
             c->alias = alias;
-            c->name = "april.type." + std::to_string(__classes.size());
+            c->name = __stable_name("april.type.", __type_identity(type));
             c->meta_only = true;
 
             __class_t * p = c.get();
@@ -4840,7 +4904,7 @@ namespace X_ROOT_NS::modules::native {
                 type->pre_new(__env);
 
                 __static_data_t sd {
-                    "april.static." + std::to_string(__static_data_map.size()),
+                    __stable_name("april.static.", __type_identity(type)),
                     __descriptor_of(type),
                     (int64_t)type->get_size(__env)
                 };
@@ -5010,7 +5074,7 @@ namespace X_ROOT_NS::modules::native {
                 return "";
 
             __finalizer_t & entry = __finalizers[type];
-            entry.name = "april.fin." + std::to_string(__finalizers.size());
+            entry.name = __stable_name("april.fin.", __type_identity(type));
             entry.functions = functions;
 
             return entry.name;
@@ -5288,7 +5352,7 @@ namespace X_ROOT_NS::modules::native {
             if (it != __shape_thunks.end())
                 return it->second;
 
-            std::string name = "april.shape." + std::to_string(__shape_thunks.size());
+            std::string name = __stable_name("april.shape.", key);
             __shape_thunks[key] = name;
 
             llb::function_t & thunk = __module.define(name, "void", {
@@ -5363,7 +5427,7 @@ namespace X_ROOT_NS::modules::native {
             for (size_t k = 0; k < __interfaces.size(); k++)
             {
                 if (__interfaces[k] == type)
-                    return "@april.iface." + std::to_string(k);
+                    return __iface_symbol(k);
             }
 
             return "null";
@@ -5849,9 +5913,12 @@ namespace X_ROOT_NS::modules::native {
                                                      : std::to_string((int64_t)item_bits));
                 }
 
-                std::string block = "@april.array." + std::to_string(__array_blocks++);
-                __module.add_global_line(block + " = private constant [" + std::to_string(value_ref.count)
-                                         + " x i64] [" + units + "]");
+                std::string block = "@" + __stable_name("april.array.", std::to_string(value_ref.count) + ":" + units, "", true);
+                if (__array_block_names.insert(block).second)
+                {
+                    __module.add_global_line(block + " = private constant [" + std::to_string(value_ref.count)
+                                             + " x i64] [" + units + "]");
+                }
 
                 extra->kind = 5;
                 extra->size = element_size;
@@ -5905,7 +5972,7 @@ namespace X_ROOT_NS::modules::native {
 
         // Returns the symbol of the attributes of a member or of a type (see
         // april_native_attributes_t), "null" if it has none.
-        std::string __generator_t::__attributes_of(void * key)
+        std::string __generator_t::__attributes_of(void * key, const std::string & owner)
         {
             if (!__uses_attributes)
                 return "null";
@@ -5918,7 +5985,7 @@ namespace X_ROOT_NS::modules::native {
             if (!__reflection.get_attributes(key, &attributes))
                 return "null";
 
-            std::string symbol = "@april.attrs." + std::to_string(__attribute_tables.size());
+            std::string symbol = "@" + __stable_name("april.attrs.", owner);
             __attribute_tables[key] = "null";
 
             assembly_analyzer_t analyzer(__env, attributes.assembly);
@@ -6021,13 +6088,17 @@ namespace X_ROOT_NS::modules::native {
         }
 
         // Returns the symbol of the table of a member (a parameter, an assembly): emitted once.
-        std::string __generator_t::__reflect_member_of(rt_reflect_member_t * m)
+        std::string __generator_t::__reflect_member_of(rt_reflect_member_t * m, const std::string & path)
         {
             auto found = __reflect_members.find(m);
             if (found != __reflect_members.end())
                 return found->second;
 
-            std::string symbol = "@april.rm." + std::to_string(__reflect_members.size());
+            // The name is made of the way to the member (the class, the list, the place in it) and of what it is.
+            std::string identity = path + "|" + (m->name != nullptr? __narrow(m->name) : std::string()) + "|" + std::to_string(m->flags) + "|"
+                                 + std::to_string(m->offset) + "|" + std::to_string(m->size) + "|" + std::to_string(m->value_kind) + "|"
+                                 + std::to_string(m->param_count) + "|" + std::to_string(m->gparam_count);
+            std::string symbol = "@" + __stable_name("april.rm.", identity);
             __reflect_members[m] = symbol;
 
             // The names of the tables are read as texts by the library (the first character): Reflection_GetInfoName
@@ -6051,7 +6122,7 @@ namespace X_ROOT_NS::modules::native {
 
                 std::string text;
                 for (int64_t k = 0; k < count; k++)
-                    text += std::string(k > 0? ", " : "") + "ptr " + __reflect_member_of(items[k]);
+                    text += std::string(k > 0? ", " : "") + "ptr " + __reflect_member_of(items[k], symbol + suffix + "/" + std::to_string(k));
 
                 std::string list = symbol + suffix;
                 __module.add_global_line(list + " = private constant [" + std::to_string(count)
@@ -6061,9 +6132,9 @@ namespace X_ROOT_NS::modules::native {
 
             std::string params = list_of(m->params, m->param_count, ".params");
             std::string gparams = list_of(m->gparams, m->gparam_count, ".gparams");
-            std::string a = m->accessor_a != nullptr? __reflect_member_of(m->accessor_a) : "null";
-            std::string b = m->accessor_b != nullptr? __reflect_member_of(m->accessor_b) : "null";
-            std::string c = m->accessor_c != nullptr? __reflect_member_of(m->accessor_c) : "null";
+            std::string a = m->accessor_a != nullptr? __reflect_member_of(m->accessor_a, symbol + "/a") : "null";
+            std::string b = m->accessor_b != nullptr? __reflect_member_of(m->accessor_b, symbol + "/b") : "null";
+            std::string c = m->accessor_c != nullptr? __reflect_member_of(m->accessor_c, symbol + "/c") : "null";
 
             // A field: the key of the type that has it, or the global of its static data, and the
             // key of its type.
@@ -6078,8 +6149,7 @@ namespace X_ROOT_NS::modules::native {
                     // The function is the one of the object: found by the key of the interface and
                     // the offset.
                     key_or_static = "null";
-                    type_key      = "@april.iface."
-                                  + std::to_string(__interface_index((rt_type_t *)m->declaring));
+                    type_key      = __iface_symbol(__interface_index((rt_type_t *)m->declaring));
                 }
                 else
                 {
@@ -6105,7 +6175,7 @@ namespace X_ROOT_NS::modules::native {
                 if ((m->flags & 16) != 0)
                     key_or_static = "@" + __static_data_global_of((rt_type_t *)m->declaring);
                 else
-                    key_or_static = "@april.iface." + std::to_string(__interface_index((rt_type_t *)m->declaring));
+                    key_or_static = __iface_symbol(__interface_index((rt_type_t *)m->declaring));
 
                 rt_type_t * field_type = (rt_type_t *)m->type;
                 if (field_type != nullptr && (field_type->get_kind() == rt_type_kind_t::general
@@ -6115,7 +6185,7 @@ namespace X_ROOT_NS::modules::native {
                     // Object and the objects of reflection have keys of their own.
                     std::string special = __interface_key_of(field_type);
                     type_key = special.compare(0, 8, "inttoptr") == 0? special
-                        : "@april.iface." + std::to_string(__interface_index(field_type));
+                        : __iface_symbol(__interface_index(field_type));
                 }
             }
 
@@ -6137,7 +6207,7 @@ namespace X_ROOT_NS::modules::native {
                 + ", i64 " + std::to_string(m->gparam_count) + ", ptr " + gparams + ", ptr " + c + ", i64 " + std::to_string(m->offset)
                 + ", ptr " + key_or_static + ", i64 " + std::to_string(m->size)
                 + ", i64 " + std::to_string(m->value_kind) + ", ptr " + type_key
-                + ", ptr " + invoker + ", ptr " + __attributes_of(m) + " } }");
+                + ", ptr " + invoker + ", ptr " + __attributes_of(m, symbol) + " } }");
             __module.add_global_line(symbol + " = private alias " + member_body + ", ptr getelementptr inbounds ({ ptr, " + member_body
                 + " }, ptr " + symbol + ".obj, i32 0, i32 1)");
 
@@ -6168,7 +6238,7 @@ namespace X_ROOT_NS::modules::native {
                 {
                     std::string text;
                     for (int64_t i = 0; i < list.count; i++)
-                        text += std::string(i > 0? ", " : "") + "ptr " + __reflect_member_of(list.items[i]);
+                        text += std::string(i > 0? ", " : "") + "ptr " + __reflect_member_of(list.items[i], meta + ".l" + std::to_string(k) + "/" + std::to_string(i));
 
                     items = meta + ".l" + std::to_string(k);
                     __module.add_global_line(items + " = private constant [" + std::to_string(list.count)
@@ -6179,7 +6249,7 @@ namespace X_ROOT_NS::modules::native {
                        + ", ptr " + items + " }";
             }
 
-            std::string assembly = info->assembly != nullptr? __reflect_member_of(info->assembly) : "null";
+            std::string assembly = info->assembly != nullptr? __reflect_member_of(info->assembly, "assembly") : "null";
 
             // The nest types: the descriptors of their classes.
             std::string nested_items = "null";
@@ -6206,12 +6276,12 @@ namespace X_ROOT_NS::modules::native {
             if (info->element != nullptr)
                 size = info->size;
 
-            std::string element_member = info->element_member != nullptr? __reflect_member_of(info->element_member) : "null";
+            std::string element_member = info->element_member != nullptr? __reflect_member_of(info->element_member, meta + "/element") : "null";
 
             __module.add_global_line(meta + " = private constant { ptr, i64, ptr, [5 x { i64, ptr }], i64, ptr, { i64, ptr }, ptr, i64, ptr } { ptr "
                 + type_of(info->base) + ", i64 " + std::to_string(info->flags) + ", ptr " + assembly
                 + ", [5 x { i64, ptr }] [" + lists + "], i64 " + std::to_string(size) + ", ptr "
-                + __attributes_of(c.type) + ", { i64, ptr } { i64 " + std::to_string(info->nested.count)
+                + __attributes_of(c.type, c.name) + ", { i64, ptr } { i64 " + std::to_string(info->nested.count)
                 + ", ptr " + nested_items + " }, ptr " + type_of(info->element) + ", i64 " + std::to_string(info->element_flags)
                 + ", ptr " + element_member + " }");
 
@@ -6357,8 +6427,7 @@ namespace X_ROOT_NS::modules::native {
                     bool first = true;
                     for (auto & it : functions.ifunctions)
                     {
-                        text += std::string(first? "" : ", ") + "{ ptr, i64, ptr } { ptr @april.iface."
-                              + std::to_string(it.first.first) + ", i64 " + std::to_string(it.first.second)
+                        text += std::string(first? "" : ", ") + "{ ptr, i64, ptr } { ptr " + __iface_symbol(it.first.first) + ", i64 " + std::to_string(it.first.second)
                               + ", ptr @" + __virtual_symbol_of(it.second) + " }";
                         first = false;
                     }
@@ -6386,7 +6455,7 @@ namespace X_ROOT_NS::modules::native {
                         if (!is_a)
                             continue;
 
-                        text += std::string(cast_count > 0? ", " : "") + "ptr @april.iface." + std::to_string(k);
+                        text += std::string(cast_count > 0? ", " : "") + "ptr " + __iface_symbol(k);
                         cast_count++;
                     }
 
@@ -6462,7 +6531,7 @@ namespace X_ROOT_NS::modules::native {
                                      + std::to_string(__max_virtual_offset + 1));
 
             for (size_t k = 0; k < __interfaces.size(); k++)
-                __module.add_global_line("@april.iface." + std::to_string(k) + " = private constant i8 0");
+                __module.add_global_line(__iface_symbol(k) + " = private constant i8 0");
         }
 
         // Emits `main` and the initializer of the library functions.

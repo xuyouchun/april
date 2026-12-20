@@ -38,6 +38,8 @@ Each package has `README.txt`, `THIRD-PARTY-NOTICES.txt`, `licenses/`, `examples
 
 ```
 bin/april.exe          the launcher (os/windows/launcher.cpp): it has no C++ library, it sets the DLL directory and calls april_cli.dll
+bin/april_launcher.exe, april_launcher_w.exe   the templates of `april build --jit` (os/windows/tools/program_launcher.cpp): a copy has the name of the program,
+                       reads <name>.april\launch.txt and calls april_cli.dll with `run --jit`; _w has windows and no console (project type forms)
 bin/april_cli.dll      the program (modules/april): the command line
 bin/april_*.dll        the modules of april (base, compiler, runtime, exec, native), april_jit.dll
 bin/languages/         the packages of the languages

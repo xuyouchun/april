@@ -20,13 +20,14 @@ namespace X_ROOT_NS::modules::april {
             // The compiler.
             { "optimize",       'O', 'i', "<0-3>",     "0",      nullptr, "optimize level; the native code is optimized by default" },
             { "execute",        'e', 's', "<name>",    "",       nullptr, "the assembly whose entry point is run (default: the one that has the only entry point)" },
-            { "output",         'o', 's', "<path>",    "",       "build", "the directory of the assemblies, or the executable with --native" },
+            { "output",         'o', 's', "<path>",    "",       "build", "the directory of the assemblies, or the executable with --native and --jit" },
             { "output",         'o', 's', "<file>",    "",       "dump",  "the file to write (default: the standard output)" },
             { "output",         'o', 's', "<file>",    "",       "lang",  "document: write the HTML to this file (the document is HTML then)" },
             { "native",         'n', 'f', nullptr,     nullptr,  "build", "build a native executable (links with the bundled linker, or clang when there is none)" },
             { "native",         'n', 'f', nullptr,     nullptr,  "run",   "build a native executable and run it; no other way when it cannot" },
             { "interpret",      'i', 'f', nullptr,     nullptr,  nullptr, "run with the interpreter" },
-            { "jit",            'j', 'f', nullptr,     nullptr,  nullptr, "run with the JIT, in this process; no other way when it cannot" },
+            { "jit",            'j', 'f', nullptr,     nullptr,  "run",   "run with the JIT, in this process; no other way when it cannot" },
+            { "jit",            'j', 'f', nullptr,     nullptr,  "build", "build a small program with the name of the program that starts the assemblies with the JIT (not april.exe)" },
             { "diagnostics",    0,   's', "<text|json>", "text", nullptr, "how the errors are shown: text, or json (an object a line)" },
             { "all-errors",     0,   'f', nullptr,     nullptr,  nullptr, "tell the errors that another error caused too" },
             { "color",          0,   's', "<when>",    "auto",   nullptr, "colors of the errors: auto, always or never" },
@@ -35,6 +36,7 @@ namespace X_ROOT_NS::modules::april {
             { "no-pie",         0,   'f', nullptr,     nullptr,  nullptr, "link the native executables with -no-pie" },
             { "nullable",       0,   'f', nullptr,     nullptr,  nullptr, "analyze the null states of the references, as #nullable enable" },
             { "define",         'D', 's', "<symbols>", "",       nullptr, "the symbols that the files define, separated by , or ; (the calls of [Conditional(\"DEBUG\")] methods are kept)" },
+            { "quiet",          'q', 'f', nullptr,     nullptr,  "build", "do not tell the steps of a long build (--native, --jit)" },
             { "verbose",        'v', 'f', nullptr,     nullptr,  nullptr, "tell why a program is not run native, show the commands of the build" },
 
             // dump.
@@ -93,14 +95,17 @@ namespace X_ROOT_NS::modules::april {
             static const std::vector<__command_t> commands = {
                 {
                     "build", "<files ...>", "compile sources, projects and solutions to assemblies; --native: make an executable",
-                    "optimize execute output native clang libs no-pie verbose " __SOURCES,
+                    "optimize execute output native jit clang libs no-pie quiet verbose " __SOURCES,
                     "Compiles the files (sources, .project, .solution) and writes the assemblies (.apl) to the directory of --output (default: the current one). With --native the\n"
                     "program is built to an executable: --output is the path of that file. The libraries of april that the program uses are found next to System.apl.\n"
+                    "With --jit the program is a small executable that has the name of the program (the process is not april.exe), with its assemblies in the directory <name>.april\n"
+                    "next to it: it starts them with the JIT of april, that must be where it was built (APRIL_LAUNCHER=<directory of april> says another one).\n"
                     "\n"
                     "Exit code: 0 done, 1 the program has errors, 2 the command line is wrong.",
                     "april build main.cs -o out\n"
                     "april build app.solution -o bin\n"
                     "april build main.cs --native -o main.exe\n"
+                    "april build app.solution --jit -o bin/app.exe\n"
                     "april build main.cs -D DEBUG --diagnostics=json",
                     {}
                 },

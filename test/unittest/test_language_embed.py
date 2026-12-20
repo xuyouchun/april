@@ -197,3 +197,17 @@ class TestCompletion:
         source.write_text('class A { void F() { typedef I = int; } }', encoding='utf-8')
         completed = subprocess.run((common.get_april_path(), 'check', str(source)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, errors='replace')
         assert completed.returncode == 0, completed.stdout
+
+
+class TestTolerance:
+    """A word that a [hide: ...] mark names is accepted, and it does not win when another rule takes the same code (before the order of the rules and of the languages)."""
+
+    def test_the_hidden_word_does_not_win(self, tmp_path):
+        out = tmp_path / 'lib'
+        out.mkdir()
+        code, output = _april('build', 'lib_tolerance.cs', '-o', str(out))
+        assert code == 0, output
+
+        code, output = _april('run', '--interpret', 'use_tolerance.cs', str(out / 'lib_tolerance.apl'))
+        assert code == 0, output
+        assert output.strip() == 'second', output

@@ -15,6 +15,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <map>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -597,6 +598,22 @@ namespace X_ROOT_NS::modules::native::ll {
     ////////// ////////// ////////// ////////// //////////
 
     // An IR module.
+    // A name that is made of what the thing is, not of the place it has in the program: the same thing has the same name in every
+    // build, whatever else the program has. The 64 bit FNV-1a hash of the identity, in 16 hex digits.
+    inline std::string stable_hash(const std::string & identity)
+    {
+        uint64_t h = 14695981039346656037ull;
+        for (unsigned char c : identity)
+        {
+            h ^= c;
+            h *= 1099511628211ull;
+        }
+
+        char text[20];
+        std::snprintf(text, sizeof(text), "%016llx", (unsigned long long)h);
+        return text;
+    }
+
     class module_t
     {
     public:
@@ -642,7 +659,11 @@ namespace X_ROOT_NS::modules::native::ll {
         // a pointer operand.
         value_t add_wstring(const std::u32string & chars, unsigned char_bits = 32, bool as_object = false)
         {
-            std::string name = "@.wstr." + std::to_string(__globals.size());
+            // The name is that of the content: the same text is one global.
+            std::string identity = std::to_string(char_bits) + ":";
+            identity.append((const char *)chars.data(), chars.size() * sizeof(char32_t));
+            std::string name = __content_global("@.wstr.", identity);
+            bool exists = __content_exists;
 
             // The strings of the virtual machine (16 bits) are objects: the head of 16 bytes is the type (64 bits),
             // the length (32 bits) and 32 bits that are reserved. The pointer is to the first character, or to
@@ -666,7 +687,8 @@ namespace X_ROOT_NS::modules::native::ll {
                     text += i16 + " " + std::to_string((uint32_t)ch) + ", ";
 
                 text += i16 + " 0] }>, align 8";
-                __globals.push_back(text);
+                if (!exists)
+                    __globals.push_back(text);
 
                 // The reference of an object points after the word of the type.
                 if (as_object)
@@ -684,7 +706,8 @@ namespace X_ROOT_NS::modules::native::ll {
                 text += type + " " + std::to_string((uint32_t)ch) + ", ";
 
             text += type + " 0]";
-            __globals.push_back(text);
+            if (!exists)
+                __globals.push_back(text);
 
             return value_t { types::ptr, name };
         }
@@ -692,7 +715,8 @@ namespace X_ROOT_NS::modules::native::ll {
         // Adds a byte string constant (NUL-terminated), returns a pointer operand.
         value_t add_cstring(const std::string & bytes)
         {
-            std::string name = "@.str." + std::to_string(__globals.size());
+            std::string name = __content_global("@.str.", bytes);
+            bool exists = __content_exists;
 
             std::string text = name + " = private unnamed_addr constant "
                              + types::array(bytes.size() + 1, types::i8) + " c\"";
@@ -712,7 +736,8 @@ namespace X_ROOT_NS::modules::native::ll {
             }
 
             text += "\\00\"";
-            __globals.push_back(text);
+            if (!exists)
+                __globals.push_back(text);
 
             return value_t { types::ptr, name };
         }
@@ -763,6 +788,36 @@ namespace X_ROOT_NS::modules::native::ll {
 
         std::string                 __source_name;
         std::vector<std::string>    __globals, __declarations;
+
+        // The globals of the contents (the strings) that were made: the name -> the identity. The hash of an identity is the
+        // name; an identity that is not the one of the name (the hash is the same by chance) takes the next name.
+        std::map<std::string, std::string>  __contents;
+        bool                        __content_exists = false;
+
+        // Returns the name of the global of a content; __content_exists tells that it was made before.
+        std::string __content_global(const std::string & prefix, const std::string & identity)
+        {
+            std::string base = prefix + stable_hash(identity);
+
+            for (int k = 0;; k++)
+            {
+                std::string name = k == 0? base : base + "." + std::to_string(k);
+                auto it = __contents.find(name);
+
+                if (it == __contents.end())
+                {
+                    __contents.emplace(name, identity);
+                    __content_exists = false;
+                    return name;
+                }
+
+                if (it->second == identity)
+                {
+                    __content_exists = true;
+                    return name;
+                }
+            }
+        }
         std::unordered_set<std::string> __function_names;
         std::vector<std::unique_ptr<function_t>> __functions;
     };

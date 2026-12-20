@@ -111,12 +111,17 @@ namespace X_ROOT_NS::os {
 
     // The command line of linking an object file with the bundled toolchain.
     std::vector<std::string> bundled_link_command(const std::string & linker,
-                const std::string & sysroot, const std::string & object_path,
+                const std::string & sysroot, const std::vector<std::string> & object_paths,
                 const std::string & output_path);
 
     // The arguments that make the linker build a program that has windows and no console (project type forms). `through_compiler`: they are for the compiler driver (clang),
     // else for the linker. Platforms that have no such thing give none.
     std::vector<std::string> windowed_link_arguments(bool through_compiler);
+
+    // The program that starts a program of april that was built with `april build --jit`: `path` is made (it has the name of the program, so does the process), and the
+    // directory `<path without the extension>.april` next to it has launch.txt, that the program reads. `windowed`: the program has windows and no console.
+    // `run_arguments` are the words that follow `april run` (the platforms whose launcher is a script have them in it). Returns false, and tells why in `error`.
+    bool make_launcher(const std::string & path, bool windowed, const std::vector<std::string> & run_arguments, std::string & error);
 
 }   // namespace X_ROOT_NS::os
 

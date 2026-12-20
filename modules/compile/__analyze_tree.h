@@ -622,6 +622,7 @@ namespace X_ROOT_NS::modules::compile {
 
         //int step = 0;
         int weight = 0;                                 // Weight.
+        int tolerance = 0;                              // The places that a hide mark names that the reading went through: fewer is first (see __leaf_less).
         __merge_identity_t merge_identity;              // Merge identity.
 
         // The order the node was created in: it is the same in every run, unlike the
@@ -1368,6 +1369,9 @@ namespace X_ROOT_NS::modules::compile {
 
         __node_value_t node_value;
 
+        // Whether the place of the node is one that a hide mark names ([hide: ...]): the grammar accepts it, and it does not win when another reading takes the code.
+        bool tolerated = false;
+
         // Converts to a string.
         operator string_t() const
         {
@@ -1721,7 +1725,7 @@ namespace X_ROOT_NS::modules::compile {
                                                 analyze_branch_node_t * branch);
 
         // Append current stack.
-        bool __append_current_stack(__append_ctx_t & ctx, __build_node_info_t & info,
+        bool __append_current_stack(__append_ctx_t & ctx, __build_node_info_t & info, bool tolerated,
                                                     __node_unit_t new_top);
 
         // Gets branch node.
@@ -2182,7 +2186,7 @@ namespace X_ROOT_NS::modules::compile {
         // Check end node.
         void __check_end_node(__check_end_node_args_t & args, __stack_node_t * parent,
                     __stack_node_t * current, __node_unit_t end_unit,
-                    __stack_node_action_t * next_action, int weight);
+                    __stack_node_action_t * next_action, int weight, int tolerance = 0);
 
         // Merge leaves.
         void __merge_leaves();

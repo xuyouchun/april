@@ -209,10 +209,13 @@ namespace X_ROOT_NS::modules::native {
 
     // The command line of linking.
     std::vector<std::string> link_command(const std::string & clang,
-                const std::string & object_path, const std::string & output_path,
+                const std::vector<std::string> & object_paths, const std::string & output_path,
                 const std::vector<std::string> & libs, bool no_pie)
     {
-        std::vector<std::string> argv = { clang, object_path, "-o", output_path };
+        std::vector<std::string> argv = { clang };
+        argv.insert(argv.end(), object_paths.begin(), object_paths.end());
+        argv.push_back("-o");
+        argv.push_back(output_path);
 
         if (no_pie)
             argv.push_back("-no-pie");
@@ -276,10 +279,10 @@ namespace X_ROOT_NS::modules::native {
             std::string linker, sysroot;
             std::string exe = options.april_path.empty()? executable_path() : options.april_path;
 
-            if (!options.object_path.empty() && os::bundled_toolchain(exe, linker, sysroot))
+            if (!options.object_paths.empty() && os::bundled_toolchain(exe, linker, sysroot))
             {
                 std::vector<std::string> argv = os::bundled_link_command(
-                    linker, sysroot, options.object_path, output_path
+                    linker, sysroot, options.object_paths, output_path
                 );
 
                 if (options.windows_application)
@@ -332,11 +335,12 @@ namespace X_ROOT_NS::modules::native {
 
         fs::path object_path = fs::path(output_path);
         object_path += ".o";
+        std::vector<std::string> objects = { object_path.string() };
 
-        // Compile (unless the object file is given).
-        if (!options.object_path.empty())
+        // Compile (unless the object files are given).
+        if (!options.object_paths.empty())
         {
-            object_path = options.object_path;
+            objects = options.object_paths;
         }
         else
         {
@@ -358,7 +362,7 @@ namespace X_ROOT_NS::modules::native {
         // Link.
         {
             std::vector<std::string> argv = link_command(
-                clang, object_path.string(), output_path, libs, options.no_pie
+                clang, objects, output_path, libs, options.no_pie
             );
 
             if (options.windows_application)
@@ -378,7 +382,7 @@ namespace X_ROOT_NS::modules::native {
             }
         }
 
-        if (!options.keep_object && options.object_path.empty())
+        if (!options.keep_object && options.object_paths.empty())
             fs::remove(object_path, ec);
 
         return output_path;

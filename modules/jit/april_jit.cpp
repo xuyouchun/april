@@ -18,6 +18,15 @@
 #include <llvm-c/Transforms/PassBuilder.h>
 #include <llvm-c/Types.h>
 
+#include <llvm/Bitcode/BitcodeWriter.h>
+#include <llvm/IR/Module.h>
+#include <llvm/Support/raw_ostream.h>
+#include <llvm/Transforms/Utils/SplitModule.h>
+#include <llvm-c/BitReader.h>
+
+#include <algorithm>
+#include <atomic>
+#include <thread>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -94,6 +103,82 @@ namespace
             if (features)   LLVMDisposeMessage(features);
         }
     };
+    // The levels of the code generator.
+    LLVMTargetMachineRef __make_machine(LLVMTargetRef target, const __compiling_t & c, int optimize)
+    {
+        static const LLVMCodeGenOptLevel levels[] = {
+            LLVMCodeGenLevelNone, LLVMCodeGenLevelLess,
+            LLVMCodeGenLevelDefault, LLVMCodeGenLevelAggressive
+        };
+
+        return LLVMCreateTargetMachine(target, c.triple, c.cpu, c.features,
+                                    levels[optimize], LLVMRelocPIC, LLVMCodeModelJITDefault);
+    }
+
+    // Optimizes the module and writes the object file.
+    bool __optimize_and_emit(LLVMTargetMachineRef machine, LLVMModuleRef module, int optimize,
+                             const std::string & object_path, std::string & error)
+    {
+        char passes[32];
+        std::snprintf(passes, sizeof(passes), "default<O%d>", optimize);
+
+        LLVMPassBuilderOptionsRef options = LLVMCreatePassBuilderOptions();
+        LLVMErrorRef e = LLVMRunPasses(module, passes, machine, options);
+        LLVMDisposePassBuilderOptions(options);
+
+        if (e)
+        {
+            error = "optimizing failed: " + __message_of(e);
+            return false;
+        }
+
+        char * message = nullptr;
+        if (LLVMTargetMachineEmitToFile(machine, module, (char *)object_path.c_str(), LLVMObjectFile, &message))
+        {
+            error = "cannot make the object file: " + __take(message);
+            return false;
+        }
+
+        return true;
+    }
+
+    // Compiles a part (bitcode) to an object file, in the context of its own. Returns the message of the failure, or
+    // an empty string.
+    std::string __compile_part(const std::string & bits, int optimize, const std::string & object_path)
+    {
+        __compiling_t c;
+        char * message = nullptr;
+        std::string error;
+
+        c.context = LLVMContextCreate();
+
+        LLVMMemoryBufferRef buffer = LLVMCreateMemoryBufferWithMemoryRangeCopy(bits.data(), bits.size(), "part");
+        if (LLVMParseBitcodeInContext2(c.context, buffer, &c.module))
+        {
+            LLVMDisposeMemoryBuffer(buffer);
+            return "cannot read a part of the program";
+        }
+
+        LLVMDisposeMemoryBuffer(buffer);
+
+        c.triple = LLVMGetDefaultTargetTriple();
+
+        LLVMTargetRef target = nullptr;
+        if (LLVMGetTargetFromTriple(c.triple, &target, &message))
+            return "no target for '" + std::string(c.triple) + "': " + __take(message);
+
+        c.cpu = LLVMGetHostCPUName();
+        c.features = LLVMGetHostCPUFeatures();
+        c.machine = __make_machine(target, c, optimize);
+
+        if (c.machine == nullptr)
+            return "cannot make the target machine";
+
+        if (!__optimize_and_emit(c.machine, c.module, optimize, object_path, error))
+            return error;
+
+        return "";
+    }
 }
 
 extern "C" {
@@ -108,10 +193,15 @@ extern "C" {
         return LLVM_VERSION_STRING;
     }
 
-    APRIL_JIT_EXPORT int april_jit_compile(const char * ir, size_t length, int optimize,
-                    const char * object_path, char * error, size_t error_size)
+    APRIL_JIT_EXPORT int april_jit_compile(const char * ir, size_t length, int optimize, int parts,
+                    const char * object_path, april_jit_progress_t progress,
+                    char * error, size_t error_size)
     {
         __init_llvm();
+
+        if (optimize < 0) optimize = 0;
+        if (optimize > 3) optimize = 3;
+        if (parts < 1) parts = 1;
 
         __compiling_t c;
         char * message = nullptr;
@@ -140,16 +230,7 @@ extern "C" {
         c.cpu = LLVMGetHostCPUName();
         c.features = LLVMGetHostCPUFeatures();
 
-        if (optimize < 0) optimize = 0;
-        if (optimize > 3) optimize = 3;
-
-        static const LLVMCodeGenOptLevel levels[] = {
-            LLVMCodeGenLevelNone, LLVMCodeGenLevelLess,
-            LLVMCodeGenLevelDefault, LLVMCodeGenLevelAggressive
-        };
-
-        c.machine = LLVMCreateTargetMachine(target, c.triple, c.cpu, c.features,
-                                    levels[optimize], LLVMRelocPIC, LLVMCodeModelJITDefault);
+        c.machine = __make_machine(target, c, optimize);
         if (c.machine == nullptr)
         {
             __set_error(error, error_size, "cannot make the target machine");
@@ -166,24 +247,95 @@ extern "C" {
             return 1;
         }
 
-        // Optimizes.
-        char passes[32];
-        std::snprintf(passes, sizeof(passes), "default<O%d>", optimize);
+        if (progress) progress(0, parts);
 
-        c.options = LLVMCreatePassBuilderOptions();
-        if (LLVMErrorRef e = LLVMRunPasses(c.module, passes, c.machine, c.options))
+        // One object: optimizes and emits in this thread.
+        if (parts == 1)
         {
-            __set_error(error, error_size, "optimizing failed: " + __message_of(e));
+            std::string e;
+            if (!__optimize_and_emit(c.machine, c.module, optimize, object_path, e))
+            {
+                __set_error(error, error_size, e);
+                return 1;
+            }
+
+            return 0;
+        }
+
+        // Parts: the module is split (the local symbols that are shared by the parts become hidden globals), every
+        // part goes to a bitcode buffer; the buffers are compiled by the threads, each with its own context.
+        std::vector<std::string> buffers;
+
+        llvm::SplitModule(*llvm::unwrap(c.module), (unsigned)parts,
+            [&](std::unique_ptr<llvm::Module> part) {
+                std::string bits;
+                llvm::raw_string_ostream os(bits);
+                llvm::WriteBitcodeToFile(*part, os);
+                os.flush();
+                buffers.push_back(std::move(bits));
+            });
+
+        // The memory of the whole module is not needed any more.
+        LLVMDisposeTargetData(c.layout);    c.layout = nullptr;
+        LLVMDisposeModule(c.module);        c.module = nullptr;
+
+        std::vector<std::string> errors(buffers.size());
+        std::vector<std::thread> threads;
+        std::string base = object_path;
+
+        // Do not start more threads than the machine has cores.
+        unsigned cores = std::thread::hardware_concurrency();
+        if (cores == 0) cores = 4;
+
+        std::atomic<size_t> next(0);
+        std::mutex progress_mutex;
+        int finished = 0;
+        unsigned workers = std::min<size_t>(cores, buffers.size());
+
+        for (unsigned w = 0; w < workers; w++)
+        {
+            threads.emplace_back([&] {
+                for (;;)
+                {
+                    size_t k = next.fetch_add(1);
+                    if (k >= buffers.size())
+                        break;
+
+                    errors[k] = __compile_part(buffers[k], optimize, base + "." + std::to_string(k));
+                    std::string().swap(buffers[k]);
+
+                    if (progress)
+                    {
+                        std::lock_guard<std::mutex> lock(progress_mutex);
+                        progress(++finished, (int)errors.size());
+                    }
+                }
+            });
+        }
+
+        for (std::thread & t : threads)
+            t.join();
+
+        for (std::string & e : errors)
+        {
+            if (!e.empty())
+            {
+                __set_error(error, error_size, e);
+                return 1;
+            }
+        }
+
+        // The number of the objects that were made is told by the name list: base.0 ... base.(n-1).
+        std::string list = base + ".list";
+        FILE * f = std::fopen(list.c_str(), "wb");
+        if (f == nullptr)
+        {
+            __set_error(error, error_size, "cannot write '" + list + "'");
             return 1;
         }
 
-        // The object file.
-        if (LLVMTargetMachineEmitToFile(c.machine, c.module, (char *)object_path,
-                                        LLVMObjectFile, &message))
-        {
-            __set_error(error, error_size, "cannot make the object file: " + __take(message));
-            return 1;
-        }
+        std::fprintf(f, "%d\n", (int)buffers.size());
+        std::fclose(f);
 
         return 0;
     }
@@ -239,22 +391,42 @@ extern "C" {
 
         LLVMOrcJITDylibAddGenerator(dylib, generator);
 
-        // The program.
-        char * message = nullptr;
-        LLVMMemoryBufferRef object = nullptr;
-        if (LLVMCreateMemoryBufferWithContentsOfFile(object_path, &object, &message))
+        // The program: the objects are listed one in a line.
+        std::vector<std::string> paths;
         {
-            __set_error(error, error_size, "cannot read '" + std::string(object_path) + "': "
-                                            + __take(message));
-            LLVMOrcDisposeLLJIT(jit);
-            return 1;
+            std::string all = object_path;
+            size_t from = 0;
+
+            while (from < all.size())
+            {
+                size_t to = all.find('\n', from);
+                if (to == std::string::npos) to = all.size();
+
+                if (to > from)
+                    paths.push_back(all.substr(from, to - from));
+
+                from = to + 1;
+            }
         }
 
-        if (LLVMErrorRef e = LLVMOrcLLJITAddObjectFile(jit, dylib, object))
+        for (const std::string & path : paths)
         {
-            __set_error(error, error_size, "cannot load the program: " + __message_of(e));
-            LLVMOrcDisposeLLJIT(jit);
-            return 1;
+            char * message = nullptr;
+            LLVMMemoryBufferRef object = nullptr;
+
+            if (LLVMCreateMemoryBufferWithContentsOfFile(path.c_str(), &object, &message))
+            {
+                __set_error(error, error_size, "cannot read '" + path + "': " + __take(message));
+                LLVMOrcDisposeLLJIT(jit);
+                return 1;
+            }
+
+            if (LLVMErrorRef e = LLVMOrcLLJITAddObjectFile(jit, dylib, object))
+            {
+                __set_error(error, error_size, "cannot load the program: " + __message_of(e));
+                LLVMOrcDisposeLLJIT(jit);
+                return 1;
+            }
         }
 
         LLVMOrcExecutorAddress address = 0;

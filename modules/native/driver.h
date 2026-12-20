@@ -46,7 +46,7 @@ namespace X_ROOT_NS::modules::native {
         // An object file that is already made (by the JIT library from the IR): it is not
         // compiled with clang. If the bundled linker is there (ld.lld in the directory deps next to april, Windows),
         // it is linked without any compiler. Empty: compiled from the IR.
-        std::string object_path;
+        std::vector<std::string> object_paths;
 
         // The executable to generate; empty: the IR path with the extension replaced
         // by ".native".
@@ -114,7 +114,7 @@ namespace X_ROOT_NS::modules::native {
 
     // The command line of linking the object file with the static libraries.
     std::vector<std::string> link_command(const std::string & clang,
-                const std::string & object_path, const std::string & output_path,
+                const std::vector<std::string> & object_paths, const std::string & output_path,
                 const std::vector<std::string> & libs, bool no_pie);
 
     ////////// ////////// ////////// ////////// //////////

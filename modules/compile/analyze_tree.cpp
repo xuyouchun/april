@@ -169,6 +169,9 @@ namespace X_ROOT_NS::modules::compile {
 
     const arch_uint_t __StackBufferMaxStep = 256;
 
+    // The stacks of the places that a hide mark names ([hide: ...]) while a path node makes its subnodes (see analyze_path_node_stack_unit_t::tolerated).
+    static thread_local std::set<void **> __tolerated_stacks;
+
     // Stack normal buffer.
     struct __stack_normal_buffer_t
     {
@@ -1122,6 +1125,36 @@ namespace X_ROOT_NS::modules::compile {
         char_t c;
         while ((c = *__p))
         {
+            // [hide: a, b] in a group (or in the body of a rule): the words that the group accepts and an editor does not offer. ( [ is a token too, so the text tells.)
+            if (c == _T('[') && string_t(__p, std::min<size_t>(6, string_t(__p).size())) == _T("[hide:"))
+            {
+                const char_t * end = __p;
+                while (*end != 0 && *end != _T(']'))
+                    end++;
+
+                if (*end == 0)
+                    throw __F(_T("format error: the mark [hide: is not closed"));
+
+                string_t token;
+                for (const char_t * q = __p + 6; q <= end; q++)
+                {
+                    if (q == end || *q == _T(','))
+                    {
+                        if (!token.empty())
+                            current->hide.insert(token);
+
+                        token.clear();
+                    }
+                    else if (*q != _T(' ') && *q != _T('\t') && *q != _T('\r') && *q != _T('\n'))
+                    {
+                        token += *q;
+                    }
+                }
+
+                __p = end + 1;
+                continue;
+            }
+
             switch (c)
             {
                 case _T('('): {
@@ -2492,10 +2525,13 @@ namespace X_ROOT_NS::modules::compile {
     {
         std::transform(begin, end, units, [](void ** stack) {
             const analyze_node_t * node = __next_stack_node(stack);
-            return __stack_unit_t (
+            __stack_unit_t unit(
                 node, __stack_step(stack), __stack_path(stack), __stack_entrance(stack),
                 node->key.value
             );
+
+            unit.tolerated = __tolerated_stacks.count(stack) > 0;
+            return unit;
         });
     }
 
@@ -2746,7 +2782,6 @@ namespace X_ROOT_NS::modules::compile {
             {
                 __build_node_info_t & info = ctx.nodes_map[u->key];
                 info.nodes.insert(*u);
-                __append_current_stack(ctx, info, u);
 
                 __node_type_t node_type = u->this_type();
 
@@ -2771,6 +2806,9 @@ namespace X_ROOT_NS::modules::compile {
 
                 if (!hidden_here)
                     info.visible = true;
+
+                // The stack of the place tells it too: a reading that goes through a place that a hide mark names does not win (the tolerance of the leaf).
+                __append_current_stack(ctx, info, hidden_here, u);
 
                 if (node_type == __node_type_t::branch_ref)
                 {
@@ -2814,10 +2852,14 @@ namespace X_ROOT_NS::modules::compile {
 
     // Appends current stack.
     bool analyze_normal_path_node_t::__append_current_stack(__append_ctx_t & ctx,
-                                    __build_node_info_t & info, __node_unit_t new_top)
+                                    __build_node_info_t & info, bool tolerated, __node_unit_t new_top)
     {
         ctx.branch_stack_push(new_top);
-        bool success = info.append_stack(ctx.current_branch_stack(__build_context));
+        void ** stack = ctx.current_branch_stack(__build_context);
+        bool success = info.append_stack(stack);
+        if (success && tolerated)
+            __tolerated_stacks.insert(stack);
+
         ctx.branch_stack_pop();
 
         return success;
@@ -2851,6 +2893,7 @@ namespace X_ROOT_NS::modules::compile {
     void analyze_normal_path_node_t::__initialize()
     {
         __append_ctx_t ctx;
+        __tolerated_stacks.clear();
 
         for (analyze_node_t * node : nodes())
         {
@@ -2892,6 +2935,9 @@ namespace X_ROOT_NS::modules::compile {
             if (!info.visible)
                 __hidden_keys.insert(key);
         }
+
+        // The stacks are freed with the context: their addresses are made again later.
+        __tolerated_stacks.clear();
     }
 
     // Prints this normal path node.
@@ -3435,7 +3481,7 @@ namespace X_ROOT_NS::modules::compile {
 
             // check end nodes
             __check_end_node(args, stack_node->parent, stack_node,
-                end_unit, (*stack_node)->action, (*stack_node)->weight
+                end_unit, (*stack_node)->action, (*stack_node)->weight, (*stack_node)->tolerance
             );
         }
 
@@ -3483,7 +3529,7 @@ namespace X_ROOT_NS::modules::compile {
     // Checks the node node.
     __AlwaysInline void analyze_context_t::__check_end_node(__check_end_node_args_t & args,
         __stack_node_t * parent, __stack_node_t * current, __node_unit_t end_unit,
-        __stack_node_action_t * next_action, int weight)
+        __stack_node_action_t * next_action, int weight, int tolerance)
     {
         if (__is_root(__owner_branch(end_unit)))
             return;
@@ -3543,6 +3589,7 @@ namespace X_ROOT_NS::modules::compile {
                     ref_unit.node,  (*parent)->child_tag, ref_path_node,
                     weight + ref_unit.node->weight
                 ));
+                (*stack_node)->tolerance = tolerance + (ref_unit.tolerated? 1 : 0);
 
                 if (ref_unit.step > 0)
                     parent->append_child(stack_node);
@@ -3577,17 +3624,18 @@ namespace X_ROOT_NS::modules::compile {
             {
                 __check_end_node_args_t args1(args);
                 int weight1 = ref_unit.node->weight + weight;
+                int tolerance1 = tolerance + (ref_unit.tolerated? 1 : 0);
 
                 if (ref_unit.step > 0)
                 {
                     __check_end_node(args1,
-                        parent, current, end_unit1, __Action(), weight1
+                        parent, current, end_unit1, __Action(), weight1, tolerance1
                     );
                 }
                 else
                 {
                     __check_end_node(args1,
-                        parent->parent, parent, end_unit1, __Action(), weight1
+                        parent->parent, parent, end_unit1, __Action(), weight1, tolerance1
                     );
                 }
             }
@@ -3704,6 +3752,7 @@ namespace X_ROOT_NS::modules::compile {
                 //(*new_leaf)->holes = (*stack_node)->holes;
                 //(*new_leaf)->affinity = (*stack_node)->affinity + unit.affinity;
                 (*new_leaf)->weight = (*stack_node)->weight + node->weight;
+                (*new_leaf)->tolerance = (*stack_node)->tolerance + (unit.tolerated? 1 : 0);
 
                 __set_merge_identity(new_leaf);
                 push_args.append_new_stack_node(new_leaf, unit.node_value);
@@ -3727,6 +3776,7 @@ namespace X_ROOT_NS::modules::compile {
                     value.node = node;
                     value.current = stack_item.dst;
                     value.weight += node->weight;
+                    value.tolerance += unit.tolerated? 1 : 0;
                     __set_merge_identity(next_stack_node);
 
                     push_args.append_new_stack_node(next_stack_node, unit.node_value);
@@ -3738,6 +3788,7 @@ namespace X_ROOT_NS::modules::compile {
                     value.node = node;
                     value.current = stack_item.dst;
                     value.weight += node->weight;
+                    value.tolerance += unit.tolerated? 1 : 0;
 
                     __stack_node_t * new_leaf = __new_stack_node(value);
                     stack_node->append_sibling(new_leaf);
@@ -3993,6 +4044,11 @@ namespace X_ROOT_NS::modules::compile {
 
         // _PF(_T("__leaf_less: %1%, %2%"), leaf1, leaf2);
         // _PF(_T("__leaf_less height: %1%, %2%"), leaf1->height(), leaf2->height());
+
+        // tolerance: a reading that goes through a place that a hide mark names ([hide: ...]) does not win against another that does not, whatever the language is.
+        int tolerance1 = (*leaf1)->tolerance, tolerance2 = (*leaf2)->tolerance;
+        if (tolerance1 != tolerance2)
+            return tolerance1 < tolerance2;
 
         // weight
         int weight1 = (*leaf1)->weight, weight2 = (*leaf2)->weight;

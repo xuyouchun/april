@@ -122,6 +122,12 @@ namespace X_ROOT_NS::modules::april {
         // succeed.
         bool compile_native();
 
+        // `build --jit`: makes a program that starts the assemblies with the JIT of april (it has the name of the program, not april's): the output is its path.
+        bool compile_jit();
+
+        // Makes the object file that the JIT runs, when the build has none (the first start of a program that was built with --jit is not slow). Returns false when there is no JIT.
+        bool warm_jit();
+
         // Runs the program: it is built, native, in the directory of the builds, and it is
         // built again only when the sources (or the compiler) have changed. By default it
         // is run with the JIT, else native, else with the interpreter; the modes jit, native and interpret take their way only.
@@ -226,6 +232,9 @@ namespace X_ROOT_NS::modules::april {
         // Compiles into the directory of the builds, if it was not, returns false if it fails.
         bool __prepare_build(__build_t & build);
 
+        // Returns the path that `build -o` names: the file, or the directory (then it has the name of the first file); `extension` is that of the program.
+        std::filesystem::path __output_target(const string_t & output, const __build_t & build, const std::string & extension);
+
         // Returns the path of the executable of the build, it is built if it was not.
         std::string __native_executable(const __build_t & build);
 
@@ -234,7 +243,7 @@ namespace X_ROOT_NS::modules::april {
 
         // Returns the path of the object file of the build, that the JIT runs: it is made
         // if it was not.
-        std::string __native_object(const __build_t & build, native::jit_backend_t * jit);
+        std::vector<std::string> __native_object(const __build_t & build, native::jit_backend_t * jit);
 
         // Runs the main assembly of the build with the interpreter.
         bool __run_interpreter(const __build_t & build, const std::vector<std::string> & args);

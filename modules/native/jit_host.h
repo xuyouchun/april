@@ -33,13 +33,16 @@ namespace X_ROOT_NS::modules::native {
         const std::string & llvm_version() const { return __llvm_version; }
 
         // Compiles the IR to an object file. Returns false, with the message, if it failed.
-        bool compile(const std::string & ir, int optimize, const std::string & object_path,
-                                                            std::string & error);
+        // The IR is split to `parts` parts that are compiled in parallel; the objects (base_path.0 ... or base_path
+        // itself when there is one part) are returned in `objects`.
+        bool compile(const std::string & ir, int optimize, int parts, const std::string & base_path,
+                                        std::vector<std::string> & objects, std::string & error,
+                                        void (*progress)(int done, int total) = nullptr);
 
         // Runs the program of the object file in this process, with the runtime of the native
         // programs of april. Returns false, with the message, if it could not be run, else the
         // exit code is that of the program.
-        bool run(const std::string & object_path, int & exit_code, std::string & error,
+        bool run(const std::vector<std::string> & objects, int & exit_code, std::string & error,
                  const std::vector<std::string> & args = { });
 
     private:
@@ -47,7 +50,7 @@ namespace X_ROOT_NS::modules::native {
 
         std::string __llvm_version;
 
-        typedef int (*__compile_t)(const char *, size_t, int, const char *, char *, size_t);
+        typedef int (*__compile_t)(const char *, size_t, int, int, const char *, void (*)(int, int), char *, size_t);
         typedef int (*__run_t)(const char *, const void *, size_t, int, char **, int *,
                                                                     char *, size_t);
 

@@ -5,6 +5,7 @@
 
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <vector>
 
 #include <os_library.h>
@@ -161,26 +162,61 @@ namespace X_ROOT_NS::modules::native {
         return backend;
     }
 
-    // Compiles the IR to an object file.
-    bool jit_backend_t::compile(const std::string & ir, int optimize,
-                                const std::string & object_path, std::string & error)
+    // Compiles the IR to object files.
+    bool jit_backend_t::compile(const std::string & ir, int optimize, int parts, const std::string & base_path,
+                                std::vector<std::string> & objects, std::string & error,
+                                void (*progress)(int, int))
     {
         char message[4096] = "";
 
-        if (__compile(ir.data(), ir.size(), optimize, object_path.c_str(),
+        if (parts < 1) parts = 1;
+
+        if (__compile(ir.data(), ir.size(), optimize, parts, base_path.c_str(), progress,
                       message, sizeof(message)) != 0)
         {
             error = message;
             return false;
         }
 
+        objects.clear();
+
+        if (parts == 1)
+        {
+            objects.push_back(base_path);
+            return true;
+        }
+
+        std::string list = base_path + ".list";
+        int count = 0;
+
+        {
+            std::ifstream in(list);
+            in >> count;
+        }
+
+        std::error_code ec;
+        std::filesystem::remove(list, ec);
+
+        if (count < 1)
+        {
+            error = "the JIT library did not tell the objects";
+            return false;
+        }
+
+        for (int k = 0; k < count; k++)
+            objects.push_back(base_path + "." + std::to_string(k));
+
         return true;
     }
 
-    // Runs the program of the object file.
-    bool jit_backend_t::run(const std::string & object_path, int & exit_code,
+    // Runs the program of the object files.
+    bool jit_backend_t::run(const std::vector<std::string> & objects, int & exit_code,
                             std::string & error, const std::vector<std::string> & args)
     {
+        std::string object_path;
+        for (const std::string & o : objects)
+            object_path += o + "\n";
+
         std::vector<april_jit_symbol_t> symbols = __symbols();
 
         std::string program = "program";

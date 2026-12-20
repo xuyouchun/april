@@ -724,7 +724,12 @@ namespace X_ROOT_NS::modules::april {
             return false;
 
         compile_options_t & options = init_options<compile_options_t>();
-        return __read_compile_options(parser, options);
+        if (!__read_compile_options(parser, options))
+            return false;
+
+        // The steps of a long build are told on the command line, unless --quiet.
+        options.progress = !__exists(parser, "quiet");
+        return true;
     }
 
     // Parses checking command.
@@ -1060,6 +1065,14 @@ namespace X_ROOT_NS::modules::april {
         {
             options.output_path = __read_string(parser, "output");
             options.native      = __exists(parser, "native");
+            options.jit         = __exists(parser, "jit");
+
+            if (options.native && options.jit)
+            {
+                __report_usage_error(_T("--native and --jit cannot be used together"));
+                exit_code = exit_usage;
+                return false;
+            }
         }
         else if (this->command == april_command_t::dump)
         {
@@ -1227,6 +1240,9 @@ namespace X_ROOT_NS::modules::april {
 
         if (options.native)
             return april_xcompiler_t(options).compile_native();
+
+        if (options.jit)
+            return april_xcompiler_t(options).compile_jit();
 
         return april_xcompiler_t(options).compile();
     }

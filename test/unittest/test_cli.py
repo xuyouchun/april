@@ -94,8 +94,8 @@ def test_run_is_native_and_cached(tmp_path):
     # The program is in the build (the object file of the JIT, or the executable): a second run
     # uses it.
     entry = cache / entries[0]
-    if (entry / "program.o").is_file():
-        exe = str(entry / "program.o")
+    if (entry / "program.objects").is_file():
+        exe = (entry / "program.objects").read_text().splitlines()[0]
     else:
         exe = (entry / "native.txt").read_text().strip()
 
@@ -125,7 +125,7 @@ def test_run_interpret(tmp_path):
     # Only the assemblies were built.
     entry = cache / _entries(cache)[0]
     assert not (entry / "native.txt").exists()
-    assert not (entry / "program.o").exists()
+    assert not (entry / "program.objects").exists()
 
     # The assemblies are not written to the current directory.
     assert not list(tmp_path.glob("*.apl"))
@@ -684,6 +684,31 @@ def test_build_native(tmp_path):
     assert r.returncode == 0, r.stdout
     assert [p for p in tmp_path.iterdir() if p.stem == source.stem and p.suffix != ".cs"]
     assert not list(other.iterdir())
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the launcher of a program of april: windows (a script on the other systems)")
+@pytest.mark.skipif(not _jit_available(), reason="no JIT (april_jit)")
+def test_build_jit_makes_a_launcher_with_the_name_of_the_program(tmp_path):
+    source = tmp_path / "main.cs"
+    cache = tmp_path / "cache"
+    _write(source, 7)
+
+    exe = tmp_path / "prog.exe"
+    r = _april_run(["build", "--jit", "-o", str(exe), str(source)], cache, tmp_path)
+    assert r.returncode == 0, r.stdout
+    assert exe.is_file() and exe.stat().st_size < 200 * 1024
+
+    # The assemblies are next to it, and it is started with the JIT whatever the directory is: the cache of this build is the one that the program uses.
+    directory = tmp_path / "prog.april"
+    assert (directory / "launch.txt").is_file() and list(directory.glob("*.apl"))
+
+    out = subprocess.run([str(exe)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True,
+                         env=dict(os.environ, APRIL_CACHE=str(cache)), cwd=str(tmp_path / ".."))
+    assert out.returncode == 0 and out.stdout.strip() == "7", out.stdout
+
+    # The arguments are those of the program; --native and --jit are not together.
+    r = _april_run(["build", "--jit", "--native", "-o", str(exe), str(source)], cache, tmp_path)
+    assert r.returncode == 2, r.stdout
 
 
 def test_build_makes_assemblies(tmp_path):

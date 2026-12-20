@@ -236,10 +236,17 @@ $cs_type:
     $cs_decorate
     (ref partial?)?
     (
-        (class | struct | interface) name $cs_generic_params? (\: base:$type_name (, base:$type_name)*)?
+        (class | struct) name $cs_generic_params? (\: base:$type_name (, base:$type_name)*)?
             $cs_generic_constraints
         {
             $member *
+        }
+    |
+        # An interface takes no override, volatile, required, readonly: accepted, not offered.
+        interface name $cs_generic_params? (\: base:$type_name (, base:$type_name)*)?
+            $cs_generic_constraints
+        {
+            ($__item: [hide: override, volatile, required, readonly] $member) *
         }
     |
         enum name (\: underlying:$type_name (, base:$type_name)*)?
@@ -462,7 +469,7 @@ $cs_property:
     $cs_decorate
     (ref readonly?)? ret:$type_name ((owner:$type_name .)? name | this [ $parameter_list ])
     ({
-        $property_accessor *
+        ($__accessor: [hide: add, remove, raise] $property_accessor) *
     } (= init:$expression \;)? | => ref? $expression \; | => throw $expression \; )
 ;
 
@@ -475,7 +482,7 @@ $cs_event:
     $cs_decorate event
     ret:$type_name (owner:$type_name .)? name
     ({
-        $property_accessor *
+        ($__accessor: [hide: get, set, init] $property_accessor) *
     } | \; )
 ;
 

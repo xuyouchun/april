@@ -16,7 +16,7 @@
 
 #define APRIL_JIT_EXPORT    X_OS_DLL_EXPORT
 
-#define APRIL_JIT_API_VERSION   1
+#define APRIL_JIT_API_VERSION   2
 
 #ifdef __cplusplus
 extern "C" {
@@ -29,18 +29,26 @@ extern "C" {
         void *          address;
     } april_jit_symbol_t;
 
+    // Tells the progress of compiling: `done` of `total` steps are finished (called from the threads of the
+    // library, not at the same time).
+    typedef void (*april_jit_progress_t)(int done, int total);
+
     // The version of this interface.
     APRIL_JIT_EXPORT int april_jit_version(void);
 
     // The version of LLVM, e.g. "23.1.4".
     APRIL_JIT_EXPORT const char * april_jit_llvm_version(void);
 
-    // Compiles the IR (text, `length` bytes) to an object file of the host, optimized at
-    // level 0 ~ 3. Returns 0 if it succeeded; else the message is written to `error`.
-    APRIL_JIT_EXPORT int april_jit_compile(const char * ir, size_t length, int optimize,
-                    const char * object_path, char * error, size_t error_size);
+    // Compiles the IR (text, `length` bytes) to object files of the host, optimized at
+    // level 0 ~ 3. With parts == 1 the object is `object_path`. With more parts the module is split, the
+    // parts are compiled by the threads of the library, the objects are `object_path.0` ... `object_path.(n-1)`
+    // (n <= parts), and the file `object_path.list` holds n. Returns 0 if it succeeded; else the message is written
+    // to `error`.
+    APRIL_JIT_EXPORT int april_jit_compile(const char * ir, size_t length, int optimize, int parts,
+                    const char * object_path, april_jit_progress_t progress,
+                    char * error, size_t error_size);
 
-    // Runs the `main` of the object file, with the symbols of april. Returns 0 if it was
+    // Runs the `main` of the object files (`object_path` lists their paths, one in a line), with the symbols of april. Returns 0 if it was
     // run, and then *exit_code is the value that `main` returned; else the message is
     // written to `error`.
     APRIL_JIT_EXPORT int april_jit_run(const char * object_path,

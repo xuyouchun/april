@@ -283,8 +283,15 @@ namespace X_ROOT_NS::modules::april {
             // `april build --native`: builds a native executable, the output is its path.
             bool                    native = false;
 
+            // `april build --jit`: builds a program that is started with the JIT of april; it has the name of the program. The output is its path.
+            bool                    jit = false;
+
             // Tells why a program is not run native, and the commands of the build.
             bool                    verbose = false;
+
+            // Tells the steps of a long build (`april build --native|--jit` on the command line). A program that is started with the JIT
+            // (a double click) never does.
+            bool                    progress = false;
 
             // The diagnostics: text or json; the colors of the text: auto, always, never.
             string_t                diagnostics = _T("text");

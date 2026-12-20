@@ -2,6 +2,8 @@
 #include <os_process.h>
 
 #include <unistd.h>
+#include <sys/stat.h>
+#include <fstream>
 
 namespace X_ROOT_NS::os {
 
@@ -15,6 +17,36 @@ namespace X_ROOT_NS::os {
     }
 
     // The path of the running executable.
+    // The launcher is a script that runs april (the platform has no windows apart from the console: `windowed` changes nothing).
+    bool make_launcher(const std::string & path, bool windowed, const std::vector<std::string> & run_arguments, std::string & error)
+    {
+        (void)windowed;
+
+        auto quote = [](const std::string & text) {
+            std::string result = "'";
+            for (char c : text)
+                result += c == '\'' ? std::string("'\\''") : std::string(1, c);
+            return result + "'";
+        };
+
+        std::ofstream out(path, std::ios::binary | std::ios::trunc);
+        if (!out)
+        {
+            error = "cannot write '" + path + "'";
+            return false;
+        }
+
+        out << "#!/bin/sh\nexec " << quote(executable_path()) << " run";
+        for (const std::string & argument : run_arguments)
+            out << " " << quote(argument);
+
+        out << " -- \"$@\"\n";
+        out.close();
+
+        chmod(path.c_str(), 0755);
+        return true;
+    }
+
     std::string executable_path()
     {
         std::string path;
@@ -67,12 +99,12 @@ namespace X_ROOT_NS::os {
 
     // No bundled toolchain: no command.
     std::vector<std::string> bundled_link_command(const std::string & linker,
-                const std::string & sysroot, const std::string & object_path,
+                const std::string & sysroot, const std::vector<std::string> & object_paths,
                 const std::string & output_path)
     {
         (void)linker;
         (void)sysroot;
-        (void)object_path;
+        (void)object_paths;
         (void)output_path;
 
         return { };

@@ -16,6 +16,7 @@
 #include <os_process.h>
 
 #include <algorithm>
+#include <thread>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -714,7 +715,9 @@ namespace X_ROOT_NS::modules::april {
 
         // The assemblies that are given, and System.apl.
         for (const lib::path_t & path : __assemblies)
+        {
             hasher.add_file(path.string());
+        }
 
         // The sources: the files, and the files of the projects and of the solutions.
         __each_files([&](const __path_t & path) {
@@ -863,15 +866,38 @@ namespace X_ROOT_NS::modules::april {
         return ir;
     }
 
-    // Returns the object file of the build, for the JIT.
-    std::string april_xcompiler_t::__native_object(const __build_t & build,
+    // Returns the object files of the build, for the JIT. The program is split to parts that are compiled in
+    // parallel (APRIL_NATIVE_PARTS=n sets the number of them, 1 is the whole program); the objects are listed in
+    // program.objects, which is also what tells that the build is made.
+    std::vector<std::string> april_xcompiler_t::__native_object(const __build_t & build,
                                                    native::jit_backend_t * jit)
     {
-        fs::path object = fs::path(build.dir.string()) / "program.o";
+        fs::path dir(build.dir.string());
+        fs::path manifest = dir / "program.objects";
         std::error_code ec;
 
-        if (fs::is_regular_file(object, ec))
-            return object.string();
+        {
+            std::ifstream in(manifest.string(), std::ios::binary);
+            std::vector<std::string> objects;
+            std::string line;
+            bool complete = true;
+
+            while (std::getline(in, line))
+            {
+                if (line.empty())
+                    continue;
+
+                objects.push_back(line);
+                if (!fs::is_regular_file(line, ec))
+                    complete = false;
+            }
+
+            if (complete && !objects.empty())
+                return objects;
+        }
+
+        if (__options.progress)
+            std::cerr << "native: generating the IR..." << std::endl;
 
         std::string ir = __generate_ir(build);
 
@@ -885,19 +911,64 @@ namespace X_ROOT_NS::modules::april {
             }
         }
 
-        // The file appears when it is complete.
-        fs::path partial = object;
-        partial += ".tmp";
+        // A small program is not worth splitting.
+        int parts = 1;
+        // (one part for each 6 MB of IR, at most one for each core: a hello world, 14 MB, is faster in two parts than in 16)
+        if (ir.size() > (size_t)(12 << 20))
+        {
+            unsigned cores = std::thread::hardware_concurrency();
+            parts = (int)std::min<size_t>(std::min(cores == 0? 4u : cores, 32u), ir.size() / (6 << 20));
+        }
 
+        if (const char * env = std::getenv("APRIL_NATIVE_PARTS"))
+        {
+            int n = std::atoi(env);
+            if (n >= 1 && n <= 256)
+                parts = n;
+        }
+
+        fs::path base = dir / "program.o.tmp";
+
+        std::vector<std::string> made, objects;
         std::string error;
-        if (!jit->compile(ir, __options.native_optimize, partial.string(), error))
+
+        // A long step: tell where it is (on the standard error; a small program is quick and says nothing).
+        static auto started = std::chrono::steady_clock::now();
+        started = std::chrono::steady_clock::now();
+        bool tell = __options.progress;
+
+        if (tell)
+        {
+            std::cerr << "native: " << (ir.size() >> 20) << " MB of IR, compiling it in " << parts
+                      << " part(s) with LLVM (the object files are kept, it is done once)..." << std::endl;
+        }
+
+        void (*progress)(int, int) = !tell? nullptr : [](int done, int total) {
+            double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+            if (done < total || total > 1)
+                std::cerr << "native: compiled " << done << "/" << total << " (" << (int)seconds << " s)" << std::endl;
+        };
+
+        if (!jit->compile(ir, __options.native_optimize, parts, base.string(), made, error, progress))
             throw native::driver_error_t(error);
 
-        fs::rename(partial, object, ec);
-        if (ec)
-            throw native::driver_error_t("cannot make '" + object.string() + "': " + ec.message());
+        // The files appear with their names when all of them are complete.
+        for (size_t k = 0; k < made.size(); k++)
+        {
+            fs::path object = dir / ("program." + std::to_string(k) + ".o");
 
-        return object.string();
+            fs::rename(made[k], object, ec);
+            if (ec)
+                throw native::driver_error_t("cannot make '" + object.string() + "': " + ec.message());
+
+            objects.push_back(object.string());
+        }
+
+        std::ofstream out(manifest.string(), std::ios::binary);
+        for (const std::string & object : objects)
+            out << object << "\n";
+
+        return objects;
     }
 
     // Returns the executable of the build.
@@ -926,7 +997,7 @@ namespace X_ROOT_NS::modules::april {
         {
             std::string reason;
             if (native::jit_backend_t * jit = native::jit_backend_t::load(reason))
-                bo.object_path = __native_object(build, jit);
+                bo.object_paths = __native_object(build, jit);
         }
 
         bo.optimize = __options.native_optimize;
@@ -972,7 +1043,7 @@ namespace X_ROOT_NS::modules::april {
 
                 if (jit != nullptr)
                 {
-                    std::string object = __native_object(build, jit);
+                    std::vector<std::string> object = __native_object(build, jit);
 
                     int code = 0;
                     std::string error;
@@ -1702,6 +1773,200 @@ namespace X_ROOT_NS::modules::april {
         return true;
     }
 
+    // Returns the path that `build -o` names.
+    std::filesystem::path april_xcompiler_t::__output_target(const string_t & output, const __build_t & build, const std::string & extension)
+    {
+        // -o is the executable, or the directory of it.
+        fs::path target = string_convert<char_t, char>(output);
+        std::error_code ec;
+
+        // By default: next to the first source file or project file, with its name.
+        fs::path first;
+        __each_files([&](const __path_t & path) {
+            if (first.empty() && file_type_of(path) != compile_file_type_t::assembly)
+                first = fs::path(path.string());
+        });
+
+        std::string name = (first.empty()? fs::path(build.main.string()) : first).stem().string();
+
+        if (target.empty())
+        {
+            fs::path dir = fs::absolute(first, ec).parent_path();
+            target = (first.empty()? fs::current_path() : dir) / (name + extension);
+        }
+        else if (fs::is_directory(target, ec))
+        {
+            target = target / (name + extension);
+        }
+
+        // No "." or ".." in the path.
+        return fs::absolute(target, ec).lexically_normal();
+    }
+
+    // Makes the object file that the JIT runs.
+    bool april_xcompiler_t::warm_jit()
+    {
+        __build_t build;
+        if (!__prepare_build(build))
+            return false;
+
+        std::string reason;
+        native::jit_backend_t * jit = native::jit_backend_t::load(reason);
+        if (jit == nullptr)
+            return false;
+
+        __native_object(build, jit);
+        return true;
+    }
+
+    // Compiles, and builds a program that starts with the JIT.
+    bool april_xcompiler_t::compile_jit()
+    {
+        string_t output = __options.output_path;
+
+        __build_t build;
+        if (!__prepare_build(build))
+            return false;
+
+        std::error_code ec;
+        std::string ext = os::executable_extension();
+        if (ext != ".exe")
+            ext.clear();
+
+        fs::path target = __output_target(output, build, ext);
+        fs::path stem = target;
+        if (stem.extension() == ext)
+            stem.replace_extension();
+
+        fs::path directory = stem;
+        directory += ".april";
+
+        fs::create_directories(directory, ec);
+        if (ec)
+        {
+            std::cerr << "jit: cannot make '" << directory.string() << "': " << ec.message() << std::endl;
+            return false;
+        }
+
+        // The assemblies that the build made are copied next to the program (the times are kept: the cache of the JIT names a build by them); those that were given
+        // (System.Forms.apl ...) stay where they are.
+        fs::path built = fs::path(build.dir.string());
+        std::vector<std::string> launch_files, absolute_files;
+        std::vector<fs::path> copies;
+
+        auto add_assembly = [&](const fs::path & path, bool is_main) {
+            std::error_code e;
+            fs::path source = fs::absolute(path, e).lexically_normal();
+            std::string text = source.string();
+
+            bool made = text.compare(0, built.string().size(), built.string()) == 0;
+            if (made)
+            {
+                fs::path copy = directory / source.filename();
+                fs::copy_file(source, copy, fs::copy_options::overwrite_existing, e);
+                if (e)
+                    throw native::driver_error_t("cannot write '" + copy.string() + "': " + e.message());
+
+                fs::last_write_time(copy, fs::last_write_time(source, e), e);
+                text = copy.string();
+                launch_files.push_back("@" + source.filename().string());
+                copies.push_back(copy);
+            }
+            else
+            {
+                launch_files.push_back(text);
+            }
+
+            // The main assembly is the first one: the program that runs them takes it, unless another is asked for.
+            (void)is_main;
+            absolute_files.push_back(text);
+        };
+
+        try
+        {
+            add_assembly(fs::path(build.main.string()), true);
+
+            for (auto & assembly : build.assemblies)
+            {
+                // System.apl is every program's: it is not named.
+                if (fs::path(assembly.second.string()) != fs::path(build.main.string()) && fs::path(assembly.second.string()).filename() != "System.apl")
+                    add_assembly(fs::path(assembly.second.string()), false);
+            }
+        }
+        catch (const native::driver_error_t & e)
+        {
+            std::cerr << "jit: " << e.what() << std::endl;
+            return false;
+        }
+
+        std::vector<std::string> run_arguments = { "--jit" };
+        if (!__options.execute_assembly.empty())
+        {
+            run_arguments.push_back("--execute");
+            run_arguments.push_back(string_convert<char_t, char>(__options.execute_assembly));
+        }
+
+        for (const std::string & file : absolute_files)
+            run_arguments.push_back(file);
+
+        // The april that runs the program.
+        std::string april = native::executable_path();
+        std::string home = fs::path(april).parent_path().string();
+
+        {
+            std::ofstream out((directory / "launch.txt").string(), std::ios::binary | std::ios::trunc);
+            out << "april=" << home << "\n";
+            out << "arg=--jit\n";
+
+            if (!__options.execute_assembly.empty())
+                out << "arg=--execute\narg=" << string_convert<char_t, char>(__options.execute_assembly) << "\n";
+
+            for (const std::string & file : launch_files)
+                out << "file=" << file << "\n";
+        }
+
+        std::string error;
+        if (!os::make_launcher(target.string(), __windows_application, run_arguments, error))
+        {
+            std::cerr << "jit: " << error << std::endl;
+            return false;
+        }
+
+        // The first start is not slow: the object file of the program is made now (the same files, the same cache).
+        {
+            april_options_t::compile_options_t options = __options;
+            options.files.clear();
+            for (const std::string & file : absolute_files)
+                options.files.push_back(string_convert<char, char_t>(file));
+
+            options.native = false;
+            options.jit = false;
+            options.output_path.clear();
+
+            try
+            {
+                if (__options.progress)
+                    std::cerr << "jit: preparing the object files of the program, so that its first start is quick..." << std::endl;
+
+                if (!april_xcompiler_t(options).warm_jit() && __options.verbose)
+                    std::cerr << "jit: the object file of the program is made at its first start (no JIT here)" << std::endl;
+            }
+            catch (const logic_error_t<native::native_error_code_t> & e)
+            {
+                if (__options.verbose)
+                    std::wcerr << _T("jit: the object file of the program is made at its first start: ") << e.get_message() << std::endl;
+            }
+            catch (...)
+            {
+                if (__options.verbose)
+                    std::cerr << "jit: the object file of the program is made at its first start" << std::endl;
+            }
+        }
+
+        std::cout << "jit: built " << target.string() << std::endl;
+        return true;
+    }
+
     // Compiles, and builds a native executable.
     bool april_xcompiler_t::compile_native()
     {
@@ -1722,34 +1987,12 @@ namespace X_ROOT_NS::modules::april {
             return false;
         }
 
-        // -o is the executable, or the directory of it.
-        fs::path target = string_convert<char_t, char>(output);
-        std::error_code ec;
-
-        // By default: next to the first source file or project file, with its name.
-        fs::path first;
-        __each_files([&](const __path_t & path) {
-            if (first.empty() && file_type_of(path) != compile_file_type_t::assembly)
-                first = fs::path(path.string());
-        });
-
-        std::string name = (first.empty()? fs::path(build.main.string()) : first).stem().string();
         std::string ext = fs::path(exe).extension().string();
         if (ext != ".exe")
             ext.clear();
 
-        if (target.empty())
-        {
-            fs::path dir = fs::absolute(first, ec).parent_path();
-            target = (first.empty()? fs::current_path() : dir) / (name + ext);
-        }
-        else if (fs::is_directory(target, ec))
-        {
-            target = target / (name + ext);
-        }
-
-        // No "." or ".." in the path.
-        target = fs::absolute(target, ec).lexically_normal();
+        std::error_code ec;
+        fs::path target = __output_target(output, build, ext);
 
         fs::copy_file(exe, target, fs::copy_options::overwrite_existing, ec);
         if (ec)
