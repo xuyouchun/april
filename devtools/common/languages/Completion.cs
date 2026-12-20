@@ -15,6 +15,7 @@ public enum CompletionKind : int
     Keyword = 0,
     TypeName,
     Word,           // an identifier of the text
+    Member,         // a member that the compiler told
 }
 
 public class CompletionItem

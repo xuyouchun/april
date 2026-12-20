@@ -1,5 +1,5 @@
 /* EXPECT
-menus File(10) Edit(6) View(6) Build(2)
+menus File(10) Edit(9) View(7) Build(3)
 shortcuts Ctrl+S F5 Ctrl+E []
 enabled True False False True
 title [April IDE] status []
@@ -28,11 +28,36 @@ explorer key False
 explorer back True
 run > april run D/hello/hello.cs|from shell| [Exited with code 0]
 project 1 True
+solution view True [proj (solution)] nodes 1 files 1
+folder view False [proj] nodes 2
+search prompt True [Find in files:]
+search Search (1) tab 2 first [a.cs:4:22  public int F() { return 1; }] msg [1 places in 2 files]
+search none Search [No place has "zzzz-not-there".]
+search jump a.cs line 4
 build ok [Build succeeded] Problems 1
 build failed [Build failed: 1 error] Problems tab 1 saved True
 problem True 4
 jump a.cs line 4
-session /proj 3 /proj/a.cs theme dark recent 4 closed True
+check [1 error] marks 1 problems Problems (1) at line 4 True
+check fixed [No errors] marks 0 modified True problems Problems
+semantic use True [(method) A.F() : Int32]
+semantic f12 a.cs line 4
+semantic members True [A has F True]
+f12 on using 1 [No declaration of import]
+word [return]
+symbol F 4:16
+symbol none [No declaration of zzzq]
+auto before 0
+auto after 1 checking False
+explorer menu True selected True
+prompt True [New file in proj:]
+new file True fresh.cs prompt False
+new folder True
+messages 'fresh.cs' exists al|Close the files that| prompt False
+renamed True False True
+delete no True
+delete yes False False
+session /proj 3 /proj/a.cs theme dark recent 5 closed True
 */
 
 import System;
@@ -51,9 +76,11 @@ import April.Ide.Shell;
 
 using System;
 using System.Collections;
+using System.Drawing;
 using System.Forms;
 using System.Forms.Platform;
 using System.IO;
+using April.DevTools.Controls;
 using April.DevTools.Processes;
 using April.DevTools.Settings;
 using April.DevTools.Workspace;
@@ -70,11 +97,13 @@ class Scripted : ShellDialogs
     public DialogResult Save = DialogResult.Cancel;
     public string Messages = "";
     public int Asked;
+    public bool Yes = true;
 
     public override string? ChooseOpenFile(Window owner, string directory) => OpenFile;
     public override string? ChooseSaveFile(Window owner, string directory, string name) => SaveFile;
     public override string? ChooseFolder(Window owner, string directory) => Folder;
     public override DialogResult AskSave(Window owner, string name) { Asked++; return Save; }
+    public override bool Confirm(Window owner, string text) => Yes;
     public override void ShowMessage(Window owner, string text) { Messages += text.Substring(0, Math.Min(20, text.Length)) + "|"; }
 }
 
@@ -132,7 +161,7 @@ class Program
         Directory.CreateDirectory(dir + "/proj");
         File.WriteAllText(dir + "/hello/hello.cs", "import System;\nusing System;\nclass P { [EntryPoint] public static void Main() { Console.WriteLine(\"from shell\"); } }\n");
         File.WriteAllText(dir + "/proj/Good.project", "<project><name>Good</name><files><file><path>*.cs</path></file></files></project>");
-        File.WriteAllText(dir + "/proj/a.cs", "import System;\nclass A\n{\n    public int F() { return 1; }\n}\n");
+        File.WriteAllText(dir + "/proj/a.cs", "import System;\nclass A\n{\n    public int F() { return 1; }\n}\nclass B { public int G() => new A().F(); }\n");
         File.WriteAllText(dir + "/notes.txt", "one\ntwo\nthree\nfour\n");
 
         Theme.UseBuiltinFont = true;
@@ -146,6 +175,7 @@ class Program
         Scripted ask = new Scripted();
         IdeShell shell = new IdeShell(options, ask);
         shell.RunToolsInBackground = false;
+        options.AutoCheck = false;
         W = shell.Window;
         Application.Step(0);
 
@@ -248,6 +278,23 @@ class Program
         // build a project: success, then an error that can be opened
         shell.OpenFolder(dir + "/proj");
         Console.WriteLine("project " + shell.Workspace!.ProjectPaths.Count + " " + (shell.Workspace!.MainTarget == dir + "/proj/Good.project"));
+        Console.WriteLine("solution view " + shell.Explorer.ShowsSolution + " [" + shell.Explorer.Title + "] nodes " + shell.Explorer.Tree.Nodes.Count + " files " + shell.Explorer.Tree.Nodes[0].Count);
+        shell.Explorer.SolutionView = false;
+        Console.WriteLine("folder view " + shell.Explorer.ShowsSolution + " [" + shell.Explorer.Title + "] nodes " + shell.Explorer.Tree.Nodes.Count);
+        shell.Explorer.SolutionView = true;
+
+        shell.FindInFiles();
+        Console.WriteLine("search prompt " + shell.Prompt.IsOpen + " [" + shell.Prompt.Label + "]");
+        shell.Prompt.Value = "RETURN";
+        shell.Prompt.Accept();
+        Console.WriteLine("search " + shell.Output.SearchTitle + " tab " + shell.Output.SelectedIndex + " first [" + shell.Output.Search[0].Text + "] msg [" + shell.Message + "]");
+        shell.RunSearch("zzzz-not-there");
+        Console.WriteLine("search none " + shell.Output.SearchTitle + " [" + shell.Output.Search[0].Text + "]");
+        shell.RunSearch("return");
+        shell.Output.Search.SelectedIndex = 0;
+        shell.Output.Search.Focus();
+        Key(Key.Enter, Modifiers.None);
+        Console.WriteLine("search jump " + shell.Documents.Active!.Title + " line " + shell.ActiveView!.Editor.CurrentLine);
         Key(Key.F7, Modifiers.None);
         Console.WriteLine("build ok [" + shell.Message + "] " + shell.Output.ProblemsTitle + " " + Directory.GetFiles(dir + "/proj/bin").Length);
 
@@ -262,6 +309,97 @@ class Program
         shell.Output.Problems.Focus();
         Key(Key.Enter, Modifiers.None);
         Console.WriteLine("jump " + shell.Documents.Active!.Title + " line " + shell.ActiveView!.Editor.CurrentLine);
+
+        // the check: the error is underlined; the text that is fixed in the editor (not saved) clears it
+        shell.CheckNow(true);
+        CodeEditor ed = shell.ActiveView!.Editor;
+        Console.WriteLine("check [" + shell.Message + "] marks " + ed.MarkCount + " problems " + shell.Output.ProblemsTitle + " at line 4 " + (ed.DiagnosticAt(3, 24) != null));
+        Document ad = shell.Documents.Active!;
+        ad.Buffer.Replace(ad.Buffer.LineStart(3), ad.Buffer.LineLength(3), "    public int F() { return 1; }");
+        shell.CheckNow(true);
+        Console.WriteLine("check fixed [" + shell.Message + "] marks " + ed.MarkCount + " modified " + ad.Modified + " problems " + shell.Output.ProblemsTitle);
+        ad.Buffer.Undo();
+        ad.Save();
+
+        // what the compiler says about the names: the tip of a name, F12 on a use goes to the declaration, the members after a point
+        CodeEditor be = ed;
+        string btext = ad.Text;
+        int fAt = btext.IndexOf(".F()") + 1 - be.Buffer.LineStart(5);
+        SemanticUse? fuse = be.UseAt(5, fAt);
+        Console.WriteLine("semantic use " + (fuse != null) + " [" + (fuse == null ? "" : fuse.Text) + "]");
+        be.GoTo(6, fAt + 1);
+        shell.GoToDefinition();
+        Console.WriteLine("semantic f12 " + shell.Documents.Active!.Title + " line " + be.CurrentLine);
+        be.GoTo(6, fAt + 2);
+        MemberList? ml = be.MemberQuery(be, be.Buffer.LineStart(5) + fAt);
+        Console.WriteLine("semantic members " + (ml != null) + " [" + (ml == null ? "" : ml.Type + " has F " + (ml.Items.Count > 0 && ml.Items[0].Name == "F")) + "]");
+        be.GoTo(1, 1);
+
+        // go to definition: F12 on a name, a name that has none, the list of the symbols
+        ed.GoTo(1, 1);
+        shell.GoToDefinition();
+        Console.WriteLine("f12 on using " + ed.CurrentLine + " [" + shell.Message + "]");
+        ed.GoTo(4, 22);
+        Console.WriteLine("word [" + ed.WordAtCaret + "]");
+        ed.GoTo(1, 1);
+        shell.FindSymbols("F");
+        Console.WriteLine("symbol F " + ed.CurrentLine + ":" + ed.CurrentColumn);
+        shell.FindSymbols("zzzq");
+        Console.WriteLine("symbol none [" + shell.Message + "]");
+
+        // while it is written: the check starts when the typing stops
+        options.AutoCheck = true;
+        shell.CheckDelay = 50;
+        ad.Buffer.Replace(ad.Buffer.LineStart(3), ad.Buffer.LineLength(3), "    public int F() { return \"t\"; }");
+        Application.Step(0);
+        Console.WriteLine("auto before " + ed.MarkCount);
+        Application.Step(300);
+        Application.Step(0);
+        Console.WriteLine("auto after " + ed.MarkCount + " checking " + shell.Checking);
+        ad.Buffer.Undo();
+        options.AutoCheck = false;
+
+        // the menu of the explorer: right click, new file, new folder, rename, delete
+        string proj = dir + "/proj";
+        Rectangle tb = shell.Explorer.Tree.AbsoluteBounds;
+        Post(EventKind.MouseMove, tb.X + 30, tb.Y + 8, 0, 0, Modifiers.None);
+        Post(EventKind.MouseDown, tb.X + 30, tb.Y + 8, 1, 1, Modifiers.None);
+        Post(EventKind.MouseUp, tb.X + 30, tb.Y + 8, 1, 1, Modifiers.None);
+        Application.Step(0);
+        Console.WriteLine("explorer menu " + W.HasPopup + " selected " + (shell.Explorer.Tree.SelectedPath != null));
+        Key(Key.Escape, Modifiers.None);
+
+        shell.NewFileIn(proj);
+        Console.WriteLine("prompt " + shell.Prompt.IsOpen + " [" + shell.Prompt.Label + "]");
+        shell.Prompt.Value = "fresh.cs";
+        shell.Prompt.Accept();
+        Console.WriteLine("new file " + File.Exists(proj + "/fresh.cs") + " " + shell.Documents.Active!.Title + " prompt " + shell.Prompt.IsOpen);
+
+        shell.NewFolderIn(proj);
+        shell.Prompt.Value = "subdir";
+        shell.Prompt.Accept();
+        Console.WriteLine("new folder " + Directory.Exists(proj + "/subdir"));
+
+        ask.Messages = "";
+        shell.NewFileIn(proj);
+        shell.Prompt.Value = "fresh.cs";
+        shell.Prompt.Accept();
+        shell.RenamePath(proj + "/fresh.cs");
+        Console.WriteLine("messages " + ask.Messages + " prompt " + shell.Prompt.IsOpen);
+
+        shell.Documents.Close(shell.Documents.Active!);
+        shell.RenamePath(proj + "/fresh.cs");
+        shell.Prompt.Value = "renamed.cs";
+        shell.Prompt.Accept();
+        Console.WriteLine("renamed " + File.Exists(proj + "/renamed.cs") + " " + File.Exists(proj + "/fresh.cs") + " " + (shell.Explorer.Tree.SelectedPath == proj + "/renamed.cs"));
+
+        ask.Yes = false;
+        shell.DeletePath(proj + "/renamed.cs");
+        Console.WriteLine("delete no " + File.Exists(proj + "/renamed.cs"));
+        ask.Yes = true;
+        shell.DeletePath(proj + "/renamed.cs");
+        shell.DeletePath(proj + "/subdir");
+        Console.WriteLine("delete yes " + File.Exists(proj + "/renamed.cs") + " " + Directory.Exists(proj + "/subdir"));
 
         // closing the window: the session
         Document last = shell.Documents.Active!;

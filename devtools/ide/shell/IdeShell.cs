@@ -43,11 +43,20 @@ public class IdeShell
     private DocumentManager __documents = new DocumentManager();
     private CommandRegistry __commands = new CommandRegistry();
     private BuildService __build = new BuildService();
+    private CheckService __check = new CheckService(CheckService.DefaultOverlayDirectory());
+    private SymbolIndex __symbols = new SymbolIndex();
+    private bool __symbolsDirty = true;
+    private long __checkTimer;
+    private bool __checking, __checkAgain;
+
+    // How long the typing stops before the code is checked (ms).
+    public int CheckDelay = 800;
     private EditorTabs __tabs;
     private ExplorerPanel __explorer;
     private OutputPanel __output;
     private StatusBar __status;
     private GoToBar __goTo;
+    private PromptBar __prompt;
     private SplitContainer __outer;
     private SplitContainer __inner;
     private WorkspaceModel? __workspace;
@@ -76,6 +85,9 @@ public class IdeShell
         __goTo = new GoToBar();
         __goTo.Dock = System.Forms.Dock.Bottom;
 
+        __prompt = new PromptBar();
+        __prompt.Dock = System.Forms.Dock.Bottom;
+
         __outer = new SplitContainer();
         __outer.Dock = System.Forms.Dock.Fill;
         __outer.Orientation = Orientation.Vertical;
@@ -87,9 +99,15 @@ public class IdeShell
         __explorer = new ExplorerPanel();
         __explorer.Dock = System.Forms.Dock.Fill;
         __explorer.FileOpenRequested += OpenFileRequested;
+        __explorer.NewFileRequested += NewFileIn;
+        __explorer.NewFolderRequested += NewFolderIn;
+        __explorer.RenameRequested += RenamePath;
+        __explorer.DeleteRequested += DeletePath;
+        __explorer.RefreshRequested += RefreshExplorer;
 
         __tabs = new EditorTabs(__documents, options);
         __tabs.Dock = System.Forms.Dock.Fill;
+        __tabs.CloseRequested += OnTabCloseRequested;
 
         __output = new OutputPanel();
         __output.Dock = System.Forms.Dock.Fill;
@@ -102,6 +120,7 @@ public class IdeShell
 
         __window.Controls.Add(__status);
         __window.Controls.Add(__goTo);
+        __window.Controls.Add(__prompt);
         __window.Controls.Add(__outer);
 
         __outer.SplitterDistance = __window.Theme.Px(240);
@@ -133,6 +152,7 @@ public class IdeShell
     public OutputPanel Output => __output;
     public StatusBar Status => __status;
     public GoToBar GoTo => __goTo;
+    public PromptBar Prompt => __prompt;
     public BuildService Build => __build;
     public MenuBar Menu => __menu;
     public SplitContainer OuterSplit => __outer;
@@ -164,19 +184,57 @@ public class IdeShell
         c.Register("edit.redo", "Redo", "Ctrl+Y", Redo, HasDocument);
         c.Register("edit.find", "Find...", "Ctrl+F", Find, HasDocument);
         c.Register("edit.replace", "Replace...", "Ctrl+H", Replace, HasDocument);
+        c.Register("edit.findInFiles", "Find in Files...", "Ctrl+Shift+F", FindInFiles, HasWorkspace);
+        c.Register("edit.goToDefinition", "Go to Definition", "F12", GoToDefinition, HasDocument);
+        c.Register("edit.goToSymbol", "Go to Symbol...", "Ctrl+T", GoToSymbol, HasWorkspace);
         c.Register("edit.goToLine", "Go to Line...", "Ctrl+G", GoToLine, HasDocument);
 
         c.Register("view.explorer", "Explorer", "Ctrl+B", ToggleExplorer);
         c.Register("view.output", "Output", "Ctrl+J", ToggleOutput);
         c.Register("view.theme", "Dark Theme", "", ToggleTheme);
         c.Register("view.lineNumbers", "Line Numbers", "", ToggleLineNumbers);
+        c.Register("view.solutionView", "Solution View", "", ToggleSolutionView);
         c.Register("view.refreshExplorer", "Refresh Explorer", "F2", RefreshExplorer);
 
+        c.Register("build.check", "Check", "F6", CheckCommand);
         c.Register("build.build", "Build", "F7", BuildTarget, CanBuild);
         c.Register("build.run", "Run", "F5", RunTarget, CanBuild);
     }
 
     private bool HasDocument() => __documents.Active != null;
+
+    private bool HasWorkspace() => __workspace != null;
+
+    private string __lastSearch = "";
+
+    // Find in Files: asks the text (the selection of the editor at first), searches the files of the folder and lists the places in the Search tab.
+    public void FindInFiles()
+    {
+        if (__workspace == null)
+            return;
+
+        string seed = __lastSearch;
+        DocumentView? v = __tabs.ActiveView;
+        if (v != null && v.Editor.HasSelection && v.Editor.SelectedText.IndexOf('\n') < 0)
+            seed = v.Editor.SelectedText;
+
+        __prompt.Return = v != null ? (Control)v.Editor : (Control)__explorer.Tree;
+        __prompt.Ask("Find in files:", seed, RunSearch);
+    }
+
+    // Searches the workspace for the text and shows the places.
+    public void RunSearch(string query)
+    {
+        if (__workspace == null || query.Length == 0)
+            return;
+
+        __lastSearch = query;
+        SearchResult r = FileSearch.Find(__workspace.Tree, query, false);
+        __output.ShowSearch(query, r.Hits, __workspace.Root, r.Truncated);
+        __inner.Panel2.Visible = true;
+        __inner.RequestLayout();
+        Message = r.Hits.Count + " places in " + r.FilesSearched + " files";
+    }
 
     private bool CanBuild() => !__build.Running;
 
@@ -213,6 +271,9 @@ public class IdeShell
         edit.AddSeparator();
         AddMenuItem(edit, "edit.find");
         AddMenuItem(edit, "edit.replace");
+        AddMenuItem(edit, "edit.findInFiles");
+        AddMenuItem(edit, "edit.goToDefinition");
+        AddMenuItem(edit, "edit.goToSymbol");
         AddMenuItem(edit, "edit.goToLine");
 
         MenuItem view = __menu.Add("View");
@@ -221,9 +282,11 @@ public class IdeShell
         view.AddSeparator();
         AddMenuItem(view, "view.theme");
         AddMenuItem(view, "view.lineNumbers");
+        AddMenuItem(view, "view.solutionView");
         AddMenuItem(view, "view.refreshExplorer");
 
         MenuItem build = __menu.Add("Build");
+        AddMenuItem(build, "build.check");
         AddMenuItem(build, "build.build");
         AddMenuItem(build, "build.run");
     }
@@ -253,6 +316,7 @@ public class IdeShell
 
         SetChecked("view.theme", __options.Theme == "dark");
         SetChecked("view.lineNumbers", __options.ShowLineNumbers);
+        SetChecked("view.solutionView", __options.SolutionView);
         SetChecked("view.explorer", __outer.SplitterDistance > 0);
         SetChecked("view.output", __inner.Panel2.Visible);
     }
@@ -276,6 +340,8 @@ public class IdeShell
         }
 
         __workspace = WorkspaceModel.Open(path);
+        __symbolsDirty = true;
+        __explorer.SolutionView = __options.SolutionView;
         __explorer.Load(__workspace);
         __options.RecentFolders.Add(__workspace.Root);
         UpdateAll();
@@ -334,10 +400,15 @@ public class IdeShell
     {
         DocumentView? v = __tabs.ViewOf(d);
         if (v != null)
+        {
             v.Editor.CaretMoved += UpdateStatus;
+            v.Editor.MemberQuery = QueryMembers;
+        }
 
         d.Changed += UpdateAll;
+        d.Changed += ScheduleCheck;
         UpdateAll();
+        ScheduleCheck();
     }
 
     private void OnDocumentClosed(Document d)
@@ -406,6 +477,7 @@ public class IdeShell
             return false;
         }
 
+        __symbols.UpdateFile(d.Path, d.Text);
         Message = "Saved " + d.Path;
         return true;
     }
@@ -475,6 +547,11 @@ public class IdeShell
         return true;
     }
 
+    private void OnTabCloseRequested(Document d)
+    {
+        Close(d);
+    }
+
     private void CloseActive()
     {
         Document? d = __documents.Active;
@@ -505,6 +582,12 @@ public class IdeShell
     {
         if (__closing)
             return;
+
+        if (__checkTimer != 0)
+        {
+            Application.StopTimer(__checkTimer);
+            __checkTimer = 0;
+        }
 
         // The session is of the documents that are open now.
         List<string> files = new List<string>();
@@ -625,6 +708,13 @@ public class IdeShell
         UpdateCommandStates();
     }
 
+    private void ToggleSolutionView()
+    {
+        __options.SolutionView = !__options.SolutionView;
+        __explorer.SolutionView = __options.SolutionView;
+        UpdateCommandStates();
+    }
+
     private void ToggleLineNumbers()
     {
         __options.ShowLineNumbers = !__options.ShowLineNumbers;
@@ -634,7 +724,362 @@ public class IdeShell
 
     private void RefreshExplorer()
     {
+        __symbolsDirty = true;
         __explorer.Refresh();
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // Symbols
+
+    public SymbolIndex Symbols => __symbols;
+
+    // The index is made from the files of the workspace when it is needed (and again after the files changed); the texts of the documents that are changed are taken.
+    private void PrepareSymbols()
+    {
+        if (__symbolsDirty && __workspace != null)
+        {
+            __symbols.Build(__workspace.Tree);
+            __symbolsDirty = false;
+        }
+
+        for (int i = 0; i < __documents.Count; i++)
+        {
+            Document d = __documents[i];
+            if (!d.IsUntitled && d.Modified)
+                __symbols.UpdateFile(d.Path, d.Text);
+        }
+    }
+
+    // The word at the caret: its declaration is shown (one place: the editor goes there; more: they are listed in Search).
+    public void GoToDefinition()
+    {
+        DocumentView? v = __tabs.ActiveView;
+        if (v == null)
+            return;
+
+        string word = v.Editor.WordAtCaret;
+        if (word.Length == 0)
+            return;
+
+        // What the compiler said about the name is the declaration that the name means.
+        SemanticUse? use = v.Editor.UseAtCaret();
+        if (use != null && use.HasDefinition)
+        {
+            Diagnostic place = new Diagnostic();
+            place.Path = use.DefPath;
+            place.Line = use.DefLine;
+            place.Column = use.DefColumn;
+            OpenLocation(place);
+            return;
+        }
+
+        // The file that is open and not in a workspace is in the index too.
+        PrepareSymbols();
+        Document? d = __documents.Active;
+        if (d != null && !d.IsUntitled)
+            __symbols.UpdateFile(d.Path, d.Text);
+
+        ShowSymbols(word, __symbols.Find(word));
+    }
+
+    public void GoToSymbol()
+    {
+        __prompt.Return = __tabs.ActiveView != null ? (Control)__tabs.ActiveView.Editor : (Control)__explorer.Tree;
+        __prompt.Ask("Go to symbol:", "", FindSymbols);
+    }
+
+    // The symbols whose name has the text.
+    public void FindSymbols(string query)
+    {
+        if (query.Trim().Length == 0)
+            return;
+
+        PrepareSymbols();
+        ShowSymbols(query.Trim(), __symbols.Search(query.Trim(), 500));
+    }
+
+    private void ShowSymbols(string query, List<Symbol> list)
+    {
+        if (list.Count == 0)
+        {
+            Message = "No declaration of " + query;
+            return;
+        }
+
+        if (list.Count == 1)
+        {
+            ShowSymbol(list[0]);
+            return;
+        }
+
+        List<SearchHit> hits = new List<SearchHit>();
+        for (int i = 0; i < list.Count; i++)
+        {
+            Symbol s = list[i];
+            SearchHit h = new SearchHit();
+            h.Path = s.Path;
+            h.Line = s.Line;
+            h.Column = s.Column;
+            h.Length = s.Name.Length;
+            h.Text = s.Kind + " " + (s.Container.Length > 0 ? s.Container + "." : "") + s.Name;
+            hits.Add(h);
+        }
+
+        __output.ShowSearch(query, hits, __workspace != null ? __workspace.Root : "", false);
+        __inner.Panel2.Visible = true;
+        __inner.RequestLayout();
+        Message = list.Count + " declarations of " + query;
+    }
+
+    private void ShowSymbol(Symbol s)
+    {
+        Diagnostic d = new Diagnostic();
+        d.Path = s.Path;
+        d.Line = s.Line;
+        d.Column = s.Column;
+        OpenLocation(d);
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // Members after a point
+
+    // The members that can be written after the point before `start`: the text has the marker name instead of the word that is typed, and the compiler tells what
+    // the object is. It runs the compiler and waits for it (a part of a second).
+    private MemberList? QueryMembers(CodeEditor editor, int start)
+    {
+        Document? d = __documents.Active;
+        if (d == null || d.IsUntitled || __checking)
+            return null;
+
+        string target = CheckService.ChooseTarget(__workspace, d);
+        if (target.Length == 0)
+            return null;
+
+        int caret = editor.CaretPosition;
+        string text = d.Text;
+        int line = editor.Buffer.LineOfOffset(start);
+        int lineEnd = text.IndexOf('\n', caret);
+        if (lineEnd < 0)
+            lineEnd = text.Length;
+
+        // A statement that ends after the point has its ";" (it is not there yet when the line is being written).
+        string rest = text.Substring(caret, lineEnd - caret).Trim();
+        string marked = text.Substring(0, start) + SemanticMap.Marker + (rest.Length == 0 ? ";" : "") + text.Substring(caret);
+
+        List<string[]> texts = CheckService.Snapshot(__documents);
+        for (int i = texts.Count - 1; i >= 0; i--)
+            if (PathUtil.Normalize(texts[i][0]) == PathUtil.Normalize(d.Path))
+                texts.RemoveAt(i);
+
+        texts.Add(new string[] { d.Path, marked });
+
+        Message = "Looking for members...";
+        ToolResult r = __check.Check(target, texts);
+        Message = "";
+        return r.Semantic == null ? null : r.Semantic.MembersAt(d.Path, line + 1);
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // Check while writing
+
+    private void ScheduleCheck()
+    {
+        if (!__options.AutoCheck)
+            return;
+
+        if (__checkTimer != 0)
+            Application.StopTimer(__checkTimer);
+
+        __checkTimer = Application.StartTimer(CheckDelay, false, OnCheckTimer);
+    }
+
+    private void OnCheckTimer()
+    {
+        __checkTimer = 0;
+        CheckNow(false);
+    }
+
+    private void CheckCommand()
+    {
+        CheckNow(true);
+    }
+
+    public bool Checking => __checking;
+
+    // Checks the code of the workspace (or of the active file) with the texts of the editors; the errors are underlined and listed in Problems. report: tells the count in the status.
+    public void CheckNow(bool report)
+    {
+        if (__checking)
+        {
+            __checkAgain = true;
+            return;
+        }
+
+        string target = CheckService.ChooseTarget(__workspace, __documents.Active);
+        if (target.Length == 0)
+        {
+            ApplyDiagnostics(new ToolResult());
+            return;
+        }
+
+        List<string[]> texts = CheckService.Snapshot(__documents);
+        __checking = true;
+
+        if (!RunToolsInBackground)
+        {
+            CheckFinished(__check.Check(target, texts), report);
+            return;
+        }
+
+        Thread t = new Thread(() =>
+        {
+            ToolResult r = __check.Check(target, texts);
+            Application.Invoke(() => { CheckFinished(r, report); });
+        });
+        t.Start();
+    }
+
+    private void CheckFinished(ToolResult r, bool report)
+    {
+        __checking = false;
+
+        if (r.Started)
+        {
+            ApplyDiagnostics(r);
+            if (report)
+                Message = r.ErrorCount == 0 ? "No errors" : r.ErrorCount + (r.ErrorCount == 1 ? " error" : " errors");
+        }
+        else if (report)
+        {
+            Message = r.Error;
+        }
+
+        if (__checkAgain)
+        {
+            __checkAgain = false;
+            ScheduleCheck();
+        }
+    }
+
+    private void ApplyDiagnostics(ToolResult r)
+    {
+        for (int i = 0; i < __documents.Count; i++)
+        {
+            Document d = __documents[i];
+            DocumentView? v = __tabs.ViewOf(d);
+            if (v != null)
+            {
+                v.Editor.SetDiagnostics(d.IsUntitled ? new List<Diagnostic>() : CheckService.For(r, d.Path));
+                if (r.Semantic != null)
+                {
+                    v.Editor.Semantic = r.Semantic;
+                    v.Editor.SemanticPath = d.IsUntitled ? "" : d.Path;
+                }
+            }
+        }
+
+        __output.SetProblems(r.Diagnostics);
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // Files and folders of the explorer
+
+    private void FocusAfterPrompt()
+    {
+        __prompt.Return = __explorer.Tree;
+    }
+
+    // New File in a folder: asks the name, makes the file and opens it.
+    public void NewFileIn(string directory)
+    {
+        FocusAfterPrompt();
+        __prompt.Ask("New file in " + System.IO.Path.GetFileName(directory) + ":", "", (name) =>
+        {
+            string path;
+            string? problem = FileOps.CreateFile(directory, name, out path);
+            if (problem != null)
+            {
+                __dialogs.ShowMessage(__window, problem);
+                return;
+            }
+
+            RefreshExplorer();
+            __explorer.Tree.Select(path);
+            OpenFile(path);
+        });
+    }
+
+    public void NewFolderIn(string directory)
+    {
+        FocusAfterPrompt();
+        __prompt.Ask("New folder in " + System.IO.Path.GetFileName(directory) + ":", "", (name) =>
+        {
+            string path;
+            string? problem = FileOps.CreateFolder(directory, name, out path);
+            if (problem != null)
+            {
+                __dialogs.ShowMessage(__window, problem);
+                return;
+            }
+
+            RefreshExplorer();
+            __explorer.Tree.Select(path);
+        });
+    }
+
+    // Whether a document is open for the path, or for a file in it (when it is a folder).
+    private bool HasOpenDocumentIn(string path)
+    {
+        for (int i = 0; i < __documents.Count; i++)
+        {
+            string p = __documents[i].Path;
+            if (p.Length > 0 && (string.Equals(p, path, StringComparison.OrdinalIgnoreCase) || p.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase)))
+                return true;
+        }
+
+        return false;
+    }
+
+    public void RenamePath(string path)
+    {
+        if (HasOpenDocumentIn(path))
+        {
+            __dialogs.ShowMessage(__window, "Close the files that are open in it before renaming.");
+            return;
+        }
+
+        FocusAfterPrompt();
+        __prompt.Ask("Rename to:", System.IO.Path.GetFileName(path), (name) =>
+        {
+            string moved;
+            string? problem = FileOps.Rename(path, name, out moved);
+            if (problem != null)
+            {
+                __dialogs.ShowMessage(__window, problem);
+                return;
+            }
+
+            RefreshExplorer();
+            __explorer.Tree.Select(moved);
+        });
+    }
+
+    public void DeletePath(string path)
+    {
+        if (HasOpenDocumentIn(path))
+        {
+            __dialogs.ShowMessage(__window, "Close the files that are open in it before deleting.");
+            return;
+        }
+
+        if (!__dialogs.Confirm(__window, "Delete " + System.IO.Path.GetFileName(path) + "?"))
+            return;
+
+        string? problem = FileOps.Delete(path);
+        if (problem != null)
+            __dialogs.ShowMessage(__window, problem);
+
+        RefreshExplorer();
     }
 
     ////////// ////////// ////////// ////////// //////////

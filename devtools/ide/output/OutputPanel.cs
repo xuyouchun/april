@@ -9,11 +9,14 @@ import System;
 import System.Forms;
 import April.DevTools.Controls;
 import April.DevTools.Processes;
+import April.Ide.Core;
 
 using System;
+using System.Collections;
 using System.Forms;
 using April.DevTools.Controls;
 using April.DevTools.Processes;
+using April.Ide.Core;
 
 public class OutputPanel : TabControl
 {
@@ -21,6 +24,8 @@ public class OutputPanel : TabControl
     private OutputView __problems;
     private TabPage __outputPage;
     private TabPage __problemsPage;
+    private OutputView __search;
+    private TabPage __searchPage;
 
     public event Action<Diagnostic> LocationActivated;
 
@@ -39,8 +44,50 @@ public class OutputPanel : TabControl
         __problemsPage = new TabPage("Problems");
         __problemsPage.Controls.Add(__problems);
 
+        __search = new OutputView();
+        __search.Dock = System.Forms.Dock.Fill;
+        __search.AutoScroll = false;
+        __search.LineActivated += OnLineActivated;
+        __searchPage = new TabPage("Search");
+        __searchPage.Controls.Add(__search);
+
         AddPage(__outputPage);
         AddPage(__problemsPage);
+        AddPage(__searchPage);
+    }
+
+    // The results of Find in Files.
+    public OutputView Search => __search;
+
+    public string SearchTitle => __searchPage.Text;
+
+    // Shows the places of a search: one line each (the path relative to the root, the place, the text); a double click on a line tells its place.
+    public void ShowSearch(string query, List<SearchHit> hits, string root, bool truncated)
+    {
+        __search.Clear();
+        string prefix = root.EndsWith("/") ? root : root + "/";
+
+        for (int i = 0; i < hits.Count; i++)
+        {
+            SearchHit h = hits[i];
+            string shown = h.Path.StartsWith(prefix) ? h.Path.Substring(prefix.Length) : h.Path;
+            OutputLine line = __search.Add(shown + ":" + h.Line + ":" + h.Column + "  " + h.Text, OutputKind.Normal);
+
+            Diagnostic d = new Diagnostic();
+            d.Path = h.Path;
+            d.Line = h.Line;
+            d.Column = h.Column;
+            d.Message = h.Text;
+            line.Diagnostic = d;
+        }
+
+        if (truncated)
+            __search.Add("(more places, the search stopped at " + hits.Count + ")", OutputKind.Info);
+        else if (hits.Count == 0)
+            __search.Add("No place has \"" + query + "\".", OutputKind.Info);
+
+        __searchPage.Text = hits.Count == 0 ? "Search" : "Search (" + hits.Count + ")";
+        SelectedIndex = 2;
     }
 
     public OutputView Output => __output;
@@ -88,6 +135,21 @@ public class OutputPanel : TabControl
         __problemsPage.Text = result.Diagnostics.Count == 0 ? "Problems" : "Problems (" + result.Diagnostics.Count + ")";
         if (result.ErrorCount > 0)
             SelectedIndex = 1;
+    }
+
+    // The problems of a check of the code (not of a build): the list is the one of the diagnostics, the tab is not changed.
+    public void SetProblems(List<Diagnostic> diagnostics)
+    {
+        __problems.Clear();
+        for (int i = 0; i < diagnostics.Count; i++)
+        {
+            Diagnostic g = diagnostics[i];
+            string place = g.HasLocation ? g.Path + ":" + g.Line + ":" + g.Column + " " : "";
+            OutputLine p = __problems.Add(place + g.Text, g.Severity == Severity.Error ? OutputKind.Error : OutputKind.Warning);
+            p.Diagnostic = g;
+        }
+
+        __problemsPage.Text = diagnostics.Count == 0 ? "Problems" : "Problems (" + diagnostics.Count + ")";
     }
 
     public void ShowOutput()

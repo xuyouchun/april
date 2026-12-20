@@ -533,6 +533,55 @@ def test_diagnostics_json(tmp_path):
     assert r.returncode == 2
 
 
+def test_check_overlay(tmp_path):
+    """APRIL_OVERLAY: the text of a source comes from another file (what an editor holds and the disk does not); the errors tell the path of the source."""
+    import json
+
+    good = tmp_path / "good.cs"
+    shadow = tmp_path / "shadow.txt"
+    overlay = tmp_path / "overlay.map"
+    good.write_text("class A { int F() { return 1; } }\n")
+    shadow.write_text("class A { int F() { return " + chr(34) + "s" + chr(34) + "; } }\n")
+    overlay.write_text(str(good).upper() + chr(9) + str(shadow) + chr(10))
+
+    r = _april_split(["check", "--diagnostics=json", str(good)], tmp_path / "cache", tmp_path)
+    assert r.returncode == 0
+
+    r = _april_split(["check", "--diagnostics=json", str(good)], tmp_path / "cache", tmp_path, {"APRIL_OVERLAY": str(overlay)})
+    assert r.returncode == 1
+
+    items = [json.loads(line) for line in r.stderr.splitlines() if line.strip()]
+    assert items[0]["file"].lower().endswith("good.cs") and items[0]["line"] == 1
+
+
+def test_check_symbols(tmp_path):
+    """APRIL_SYMBOLS: the symbol query: what names mean, where they are declared, the members after a point (the name __april_complete__)."""
+    import json
+
+    src = tmp_path / "a.cs"
+    out = tmp_path / "symbols.json"
+    src.write_text("class Box\n{\n    public int Size;\n    public int Twice(int k) { return k * 2; }\n}\n"
+                   "class P\n{\n    static void Main()\n    {\n        Box b = new Box();\n        int n = b.Twice(3);\n"
+                   "        b.Size = n;\n        b.__april_complete__;\n    }\n}\n")
+
+    r = _april_split(["check", "--diagnostics=json", str(src)], tmp_path / "cache", tmp_path, {"APRIL_SYMBOLS": str(out)})
+    items = [json.loads(line) for line in out.read_text(encoding="utf8").splitlines() if line.strip()]
+
+    def find(kind, name, line):
+        return next(i for i in items if i.get("kind") == kind and i.get("name") == name and i.get("line") == line)
+
+    size = find("field", "Size", 12)
+    assert size["type"] == "Int32" and size["defLine"] == 3
+    twice = find("method", "Twice", 11)
+    assert twice["defLine"] == 4 and "Twice" in twice["signature"]
+    assert find("local", "b", 12)["defLine"] == 10
+    assert find("type", "Box", 10)["defLine"] == 1
+
+    members = next(i for i in items if i.get("kind") == "members")
+    names = {m["name"] for m in members["items"]}
+    assert members["line"] == 13 and {"Size", "Twice"} <= names and "Box" not in names
+
+
 def test_x_options(tmp_path):
     source = tmp_path / "main.cs"
     cache = tmp_path / "cache"

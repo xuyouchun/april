@@ -83,7 +83,8 @@ public class FileTreeView : TreeView
             if (f == null)
                 return RootPath;
 
-            if (f.IsDirectory)
+            // A project of the solution view is a node that has files below it, its path is the file of the project.
+            if (f.IsDirectory && !f.Path.EndsWith(".project") && !f.Path.EndsWith(".solution"))
                 return f.Path;
 
             int i = f.Path.LastIndexOf('/');

@@ -35,8 +35,18 @@ The outputs go to `bin/devtools/` (not `bin/lib/`).
 `april-ide [folder or file ...]`; without arguments the folder and the files of the last session are opened. The settings are in `~/.april-ide/settings.json`
 (`theme`, `editor.*`, `keys`: `{ "file.save": "Ctrl+Alt+S" }`, the session and the recent lists).
 
+Run the IDE with `APRIL_EXE` set to the path of `april.exe` (or have `april` on the PATH): the checks, the build and the run use it.
+
+While you write, the code is checked (800 ms after the typing stops, on open and on save, or F6): the errors are underlined, the message is the tip of the underline,
+and they are listed in Problems. The texts that are not saved are given to the compiler as an overlay (`APRIL_OVERLAY`, see `april check`). "Auto check" is the
+setting `editor.autoCheck`.
+
 Keys: Ctrl+N/O/S/W, Ctrl+Shift+O (folder), Ctrl+Shift+S (save as), Ctrl+Alt+S (save all), Ctrl+F / Ctrl+H (find, replace), Ctrl+G (go to line), Ctrl+Space
-(completion), Ctrl+B / Ctrl+J (explorer, output), F7 (build), F5 (run).
+(completion), Ctrl+B / Ctrl+J (explorer, output), Ctrl+Shift+F (find in files), F12 (go to definition), Ctrl+T (go to symbol), F6 (check), F7 (build), F5 (run).
+Right click: the menu of the editor (undo, cut, copy, paste, select all) and of the explorer (new file or folder, rename, delete, refresh). The explorer shows the solution
+(projects and their files) when the folder has projects: View > Solution View.
+
+Go to definition and symbols are lexical (they know the shape of the declarations of C# and C, not what the names mean).
 
 ## Tests
 
@@ -49,3 +59,10 @@ Keys: Ctrl+N/O/S/W, Ctrl+Shift+O (folder), Ctrl+Shift+S (save as), Ctrl+Alt+S (s
 * `x!.Method();` as a statement does not compile (`the stack has 0 values`): take `x!` into a local first.
 * An event of a base class is subscribed with `this.Event += ...` in a derived class.
 * A read of a property that has no getter stops the compiler with an assert (`method != nullptr`).
+
+## Semantic features (from the compiler)
+
+`april check` writes what the names mean when the environment variable `APRIL_SYMBOLS` names a file (an object a line: kind, type,
+signature, place, place of the declaration; and `{"kind":"members"}` lines for the name `__april_complete__` after a point).
+The IDE uses it for: the tip of a name when the pointer rests on it, F12 (the declaration the compiler means; the lexical index is
+the fallback), and the members after `.` (the compiler runs once with the marker, about half a second).

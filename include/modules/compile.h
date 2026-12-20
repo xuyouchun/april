@@ -2247,6 +2247,16 @@ namespace X_ROOT_NS::modules::compile {
     bool & ast_all_errors();
     void ast_poison_clear();
 
+    // The symbol query (symbol_query.cpp): what the names, members and calls of the files mean, for the editors (april check --symbols=<file>).
+    void symbol_query_enable(bool enabled);
+    bool symbol_query_enabled();
+    void symbol_query_define(const void * key, const code_unit_t * cu, name_t name);
+    void symbol_query_use(expression_t * exp);
+    void symbol_query_members(const code_unit_t * marker, type_t * type, bool is_static);
+    void symbol_query_type_use(code_element_t * element, name_t last_name, type_t * type);
+    bool symbol_query_write(const string_t & path);
+    void symbol_query_clear();
+
     // The text of the diagnostics that a thread told while a capture was open in it (the files are read by many threads: the diagnostics of each
     // file are written after, in the order of the files).
     class diagnostics_buffer_t

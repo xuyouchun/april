@@ -45,6 +45,12 @@ public class ShellDialogs
         return MessageBox.Show(owner, "Save the changes of " + name + "?", "April IDE", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
     }
 
+    // true when the user says yes.
+    public virtual bool Confirm(Window owner, string text)
+    {
+        return MessageBox.Show(owner, text, "April IDE", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+    }
+
     public virtual void ShowMessage(Window owner, string text)
     {
         MessageBox.Show(owner, text, "April IDE", MessageBoxButtons.OK, MessageBoxIcon.Information);

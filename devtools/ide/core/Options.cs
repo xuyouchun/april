@@ -66,6 +66,20 @@ public class IdeOptions
         set { Store.SetBool("editor.lineNumbers", value); }
     }
 
+    // The explorer shows the solution (its projects and their files) instead of the folders, when the folder has projects.
+    public bool SolutionView
+    {
+        get => Store.GetBool("explorer.solutionView", true);
+        set { Store.SetBool("explorer.solutionView", value); }
+    }
+
+    // The code is checked while it is written (after a stop of the typing, when a file is opened or saved): the errors are underlined.
+    public bool AutoCheck
+    {
+        get => Store.GetBool("editor.autoCheck", true);
+        set { Store.SetBool("editor.autoCheck", value); }
+    }
+
     public bool HighlightCurrentLine
     {
         get => Store.GetBool("editor.highlightLine", true);

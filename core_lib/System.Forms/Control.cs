@@ -72,6 +72,9 @@ public class Control
 
     // The text that a tool tip shows when the mouse stays on the control (null: none).
     public string? ToolTipText;
+
+    // The menu that a right click on the control opens.
+    public ContextMenu? ContextMenu;
     public string Name = "";
 
     public event Action TextChanged;

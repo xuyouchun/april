@@ -27,6 +27,10 @@ public class TextBox : Control
     private int __compositionCursor;
     private int __tabSize = 4;
     private bool __useMono;
+    private ScrollBar __vbar = new ScrollBar(Orientation.Vertical);
+    private ScrollBar __hbar = new ScrollBar(Orientation.Horizontal);
+    private bool __barsAdded, __widthDirty = true;
+    private int __maxLineLength;
 
     public event Action CaretMoved;
     public event Action EnterPressed;
@@ -39,6 +43,9 @@ public class TextBox : Control
         Focusable = true;
         Cursor = CursorKind.IBeam;
         __buffer.Changed += BufferChanged;
+        __vbar.ValueChanged += BarScrolled;
+        __hbar.ValueChanged += BarScrolled;
+        MakeContextMenu();
     }
 
     // A text box that shows a buffer that exists (the buffer of a document: its text and its undo steps stay when the control is made again).
@@ -48,6 +55,9 @@ public class TextBox : Control
         Cursor = CursorKind.IBeam;
         __buffer = buffer;
         __buffer.Changed += BufferChanged;
+        __vbar.ValueChanged += BarScrolled;
+        __hbar.ValueChanged += BarScrolled;
+        MakeContextMenu();
     }
 
     public TextBox(string text) : this()
@@ -58,10 +68,53 @@ public class TextBox : Control
 
     public TextBuffer Buffer => __buffer;
 
+    // The menu of the right button: Undo, Redo, Cut, Copy, Paste, Select All (the code that derives can add its own items to ContextMenu.Items).
+    private MenuItem __miUndo, __miRedo, __miCut, __miCopy, __miPaste;
+
+    private void MakeContextMenu()
+    {
+        ContextMenu menu = new ContextMenu();
+        __miUndo = menu.Add("Undo", Undo);
+        __miRedo = menu.Add("Redo", Redo);
+        menu.AddSeparator();
+        __miCut = menu.Add("Cut", Cut);
+        __miCopy = menu.Add("Copy", Copy);
+        __miPaste = menu.Add("Paste", Paste);
+        menu.AddSeparator();
+        menu.Add("Select All", SelectAll);
+        menu.Opening += UpdateContextMenu;
+        ContextMenu = menu;
+    }
+
+    private void UpdateContextMenu()
+    {
+        __miUndo.Enabled = !__readOnly && __buffer.CanUndo;
+        __miRedo.Enabled = !__readOnly && __buffer.CanRedo;
+        __miCut.Enabled = !__readOnly && HasSelection;
+        __miCopy.Enabled = HasSelection;
+        __miPaste.Enabled = !__readOnly;
+    }
+
     public bool Multiline
     {
         get => __multiline;
-        set { __multiline = value; Invalidate(); RequestLayout(); }
+        set
+        {
+            __multiline = value;
+
+            // The bars of a text of many lines are children of the box (they are shown only when the text is bigger than the box).
+            if (value && !__barsAdded)
+            {
+                __barsAdded = true;
+                __vbar.Visible = false;
+                __hbar.Visible = false;
+                Controls.Add(__vbar);
+                Controls.Add(__hbar);
+            }
+
+            Invalidate();
+            RequestLayout();
+        }
     }
 
     public bool ReadOnly
@@ -99,6 +152,7 @@ public class TextBox : Control
                 __buffer.ClearUndo();
                 __caret = __anchor = 0;
                 __scrollX = __scrollY = 0;
+                UpdateBars();
             }
         }
     }
@@ -108,7 +162,9 @@ public class TextBox : Control
         // Edits that the control did not make keep the caret inside the text.
         __caret = Math.Min(__caret, __buffer.Length);
         __anchor = Math.Min(__anchor, __buffer.Length);
+        __widthDirty = true;
 
+        UpdateBars();
         OnTextChanged();
     }
 
@@ -183,7 +239,8 @@ public class TextBox : Control
         get
         {
             int inset = Inset, gutter = GutterWidth;
-            return new Rectangle(inset + gutter, inset, Math.Max(0, Width - 2 * inset - gutter), Math.Max(0, Height - 2 * inset));
+            int barV = __vbar.Visible ? __vbar.Width : 0, barH = __hbar.Visible ? __hbar.Height : 0;
+            return new Rectangle(inset + gutter, inset, Math.Max(0, Width - 2 * inset - gutter - barV), Math.Max(0, Height - 2 * inset - barH));
         }
     }
 
@@ -274,6 +331,87 @@ public class TextBox : Control
         x = ColumnX(text, offset - __buffer.LineStart(line));
     }
 
+    ////////// ////////// ////////// ////////// //////////
+    // Scroll bars
+
+    private int ContentWidth
+    {
+        get
+        {
+            if (__widthDirty)
+            {
+                int max = 0;
+                for (int i = 0; i < __buffer.LineCount; i++)
+                    max = Math.Max(max, __buffer.LineLength(i));
+
+                __maxLineLength = max;
+                __widthDirty = false;
+            }
+
+            // The width is told by the count of the characters (the glyphs of a line are not measured on each edit).
+            return __maxLineLength * TextFont.SpaceWidth + 2 * Theme.Px(2);
+        }
+    }
+
+    // Shows or hides the bars, and sets their ranges and values from the text and the scroll of the box.
+    private void UpdateBars()
+    {
+        if (!__multiline || !__barsAdded)
+            return;
+
+        int bar = Theme.ScrollBarWidth;
+        int b = Theme.BorderWidth;
+        int inset = Inset, gutter = GutterWidth;
+        int lh = TextFont.Height;
+
+        int availW = Math.Max(0, Width - 2 * inset - gutter);
+        int availH = Math.Max(0, Height - 2 * inset);
+        int contentW = ContentWidth, contentH = __buffer.LineCount * lh;
+
+        bool needV = contentH > availH;
+        bool needH = contentW > availW - (needV ? bar : 0);
+        if (needH)
+            needV = contentH > availH - bar;
+
+        bool changed = needV != __vbar.Visible || needH != __hbar.Visible;
+        __vbar.Visible = needV;
+        __hbar.Visible = needH;
+
+        int viewW = availW - (needV ? bar : 0), viewH = availH - (needH ? bar : 0);
+        __vbar.SetBounds(Width - bar - b, b, bar, Math.Max(0, Height - 2 * b - (needH ? bar : 0)));
+        __hbar.SetBounds(b, Height - bar - b, Math.Max(0, Width - 2 * b - (needV ? bar : 0)), bar);
+        __vbar.SmallChange = lh;
+        __hbar.SmallChange = TextFont.SpaceWidth * 4;
+
+        // The caret can be where the count of the characters does not say (wide glyphs): the range holds the scroll.
+        contentW = Math.Max(contentW, __scrollX + viewW);
+        __scrollY = Math.Max(0, Math.Min(__scrollY, Math.Max(0, contentH - viewH)));
+        __scrollX = Math.Max(0, Math.Min(__scrollX, Math.Max(0, contentW - viewW)));
+
+        __vbar.SetRange(contentH, Math.Max(1, viewH));
+        __hbar.SetRange(contentW, Math.Max(1, viewW));
+        __vbar.Value = __scrollY;
+        __hbar.Value = __scrollX;
+
+        if (changed)
+            Invalidate();
+    }
+
+    private void BarScrolled()
+    {
+        if (__vbar.Value != __scrollY || __hbar.Value != __scrollX)
+        {
+            __scrollY = __vbar.Value;
+            __scrollX = __hbar.Value;
+            Invalidate();
+        }
+    }
+
+    public override void LayoutChildren()
+    {
+        UpdateBars();
+    }
+
     private void EnsureCaretVisible()
     {
         int line, x;
@@ -300,6 +438,8 @@ public class TextBox : Control
             else if (top + lh > __scrollY + a.Height)
                 __scrollY = top + lh - a.Height;
         }
+
+        UpdateBars();
     }
 
     private void UpdateImeRect()
@@ -806,7 +946,7 @@ public class TextBox : Control
     ////////// ////////// ////////// ////////// //////////
     // Mouse
 
-    private int OffsetAt(int mx, int my)
+    protected int OffsetAt(int mx, int my)
     {
         Rectangle a = TextArea;
         int lh = TextFont.Height;
@@ -871,6 +1011,7 @@ public class TextBox : Control
         int max = Math.Max(0, __buffer.LineCount * TextFont.Height - TextArea.Height);
         __scrollY = Math.Max(0, Math.Min(__scrollY - e.DeltaY * lines * TextFont.Height / 120, max));
         e.Handled = true;
+        UpdateBars();
         Invalidate();
     }
 }

@@ -1268,7 +1268,16 @@ namespace X_ROOT_NS::modules::compile {
     type_t * __ascertain_type(ast_context_t & cctx, ast_walk_context_t & wctx,
                                                 general_type_name_t * type_name)
     {
-        return __type_resolver_t(cctx, wctx, type_name).ascertain_type();
+        type_t * type = __type_resolver_t(cctx, wctx, type_name).ascertain_type();
+
+        if (type != nullptr && symbol_query_enabled())
+        {
+            code_element_t * element = dynamic_cast<code_element_t *>(type_name);
+            if (element != nullptr && !type_name->units.empty() && type_name->units[type_name->units.size() - 1] != nullptr)
+                symbol_query_type_use(element, type_name->units[type_name->units.size() - 1]->name, type);
+        }
+
+        return type;
     }
 
     // Ascertains type.
@@ -1433,8 +1442,43 @@ namespace X_ROOT_NS::modules::compile {
                 ast_log(__cctx, exp, __c_t::type_used_as_value, _str(left));
         }
 
-        // Walks expression.
+        // Walks expression, and keeps what it means for the symbol query.
         void __walk(expression_t * exp)
+        {
+            bool fresh = !exp->walked;
+            __walk_impl(exp);
+
+            if (fresh && symbol_query_enabled())
+            {
+                symbol_query_use(exp);
+
+                if (exp->this_family() == expression_family_t::binary
+                        && ((binary_expression_t *)exp)->op() == operator_t::member_point)
+                {
+                    auto * member = (binary_expression_t *)exp;
+                    symbol_query_use(member->exp2());
+
+                    // The name that an editor puts after a point to ask what can be there.
+                    expression_t * named = member->exp2();
+                    if (named->this_family() == expression_family_t::function && ((function_expression_t *)named)->namex != nullptr)
+                        named = ((function_expression_t *)named)->namex;
+
+                    if (named->this_family() == expression_family_t::name
+                            && ((name_expression_t *)named)->name == _T("__april_complete__"))
+                    {
+                        expression_t * object = member->exp1();
+                        bool is_type = object->this_family() == expression_family_t::name
+                                    && ((name_expression_t *)object)->expression_type == name_expression_type_t::type;
+
+                        type_t * type = is_type? ((name_expression_t *)object)->type : object->get_type();
+                        symbol_query_members(named->get_code_unit(), type, is_type);
+                    }
+                }
+            }
+        }
+
+        // Walks expression.
+        void __walk_impl(expression_t * exp)
         {
             __CheckWalk(exp);
 
@@ -8113,6 +8157,9 @@ namespace X_ROOT_NS::modules::compile {
         {
             local_variable_t * variable = __region->define_local(type_name, name, constant,
                                                                       expression, __own_slot);
+
+            if (symbol_query_enabled() && variable != nullptr)
+                symbol_query_define(static_cast<variable_t *>(variable), element.get_code_unit(), name);
 
             // The local variables of the method that does the work of an iterator are fields.
             method_t * method = __wctx.current_method();

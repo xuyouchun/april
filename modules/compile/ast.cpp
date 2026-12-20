@@ -5421,6 +5421,9 @@ namespace X_ROOT_NS::modules::compile {
     // Walks this node.
     bool type_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
+        if (step == (int)walk_step_t::default_ && symbol_query_enabled())
+            symbol_query_define(static_cast<type_t *>(this), this->get_code_unit(), this->name);
+
         switch ((walk_step_t)step)
         {
             case walk_step_t::default_: {
@@ -9256,6 +9259,9 @@ namespace X_ROOT_NS::modules::compile {
     // Walks this node.
     bool param_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
+        if (step == (int)walk_step_t::default_ && symbol_query_enabled())
+            symbol_query_define(static_cast<param_t *>(this), this->get_code_unit(), this->name);
+
         switch ((walk_step_t)step)
         {
             case walk_step_t::default_:
@@ -10059,6 +10065,9 @@ namespace X_ROOT_NS::modules::compile {
         method_t * current_method = context.current_method();
         if (var_item->variable != nullptr)
         {
+            if (symbol_query_enabled())
+                symbol_query_define(static_cast<variable_t *>(var_item->variable), this->get_code_unit(), var_item->name);
+
             var_item->variable->definition = var_item;
             var_item->variable->owner_method = current_method;
 
@@ -15600,6 +15609,9 @@ namespace X_ROOT_NS::modules::compile {
     // Walks this node.
     bool field_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
+        if (step == (int)walk_step_t::default_ && symbol_query_enabled())
+            symbol_query_define(static_cast<field_t *>(this), this->get_code_unit(), this->name);
+
         switch ((walk_step_t)step)
         {
             case walk_step_t::default_:
@@ -15870,6 +15882,9 @@ namespace X_ROOT_NS::modules::compile {
     // Walks this node.
     bool method_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
+        if (step == (int)walk_step_t::default_ && symbol_query_enabled())
+            symbol_query_define(static_cast<method_t *>(this), this->get_code_unit(), this->name);
+
         switch ((walk_step_t)step)
         {
             case walk_step_t::default_: {
@@ -17038,6 +17053,9 @@ namespace X_ROOT_NS::modules::compile {
     // Walk this node.
     bool property_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
+        if (step == (int)walk_step_t::default_ && symbol_query_enabled())
+            symbol_query_define(static_cast<property_t *>(this), this->get_code_unit(), this->name);
+
         switch ((walk_step_t)step)
         {
             case walk_step_t::default_:
@@ -17316,6 +17334,9 @@ namespace X_ROOT_NS::modules::compile {
     // Walks this node.
     bool event_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
+        if (step == (int)walk_step_t::default_ && symbol_query_enabled())
+            symbol_query_define(static_cast<event_t *>(this), this->get_code_unit(), this->name);
+
         switch ((walk_step_t)step)
         {
             case walk_step_t::default_:

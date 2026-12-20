@@ -13,6 +13,7 @@ import System;
 
 using System;
 using System.Collections;
+using System.Text.Json.Nodes;
 
 public enum Severity : int
 {
@@ -28,6 +29,7 @@ public class Diagnostic
     public string Path = "";            // "" when the message has no place
     public int Line;                    // from 1
     public int Column;                  // from 1
+    public int Length;                  // the characters that the error is about (0: not told)
 
     public bool HasLocation => Path.Length > 0 && Line > 0;
 
@@ -36,6 +38,70 @@ public class Diagnostic
 
 public static class DiagnosticParser
 {
+    // The output of --diagnostics=json: an object a line. An error is followed by the line of the source and a line of ~ under the place (the length of the place).
+    public static List<Diagnostic> ParseJson(string output)
+    {
+        List<Diagnostic> r = new List<Diagnostic>();
+        Diagnostic? last = null;
+        int info = 0;
+        string[] lines = output.Replace("\r", "").Split('\n');
+
+        for (int i = 0; i < lines.Length; i++)
+        {
+            string text = lines[i].Trim();
+            if (text.Length == 0 || text[0] != '{')
+                continue;
+
+            JsonObject? o = null;
+            try
+            {
+                o = JsonNode.Parse(text) as JsonObject;
+            }
+            catch (Exception)
+            {
+            }
+
+            if (o == null)
+                continue;
+
+            string level = Str(o, "level");
+            if (level == "error" || level == "warning")
+            {
+                Diagnostic d = new Diagnostic();
+                d.Severity = level == "error" ? Severity.Error : Severity.Warning;
+                d.Code = Str(o, "code");
+                d.Message = Str(o, "message");
+                d.Path = Str(o, "file");
+                d.Line = Int(o, "line");
+                d.Column = Int(o, "column");
+                r.Add(d);
+                last = d;
+                info = 0;
+            }
+            else if (last != null)
+            {
+                info++;
+                string m = Str(o, "message").Trim();
+                if (info == 2 && m.Length > 0 && m.Replace("~", "").Length == 0)
+                    last.Length = m.Length;
+            }
+        }
+
+        return r;
+    }
+
+    private static string Str(JsonObject o, string name)
+    {
+        JsonNode? n = o[name];
+        return n == null ? "" : n.ToString();
+    }
+
+    private static int Int(JsonObject o, string name)
+    {
+        int v;
+        return int.TryParse(Str(o, name), out v) ? v : 0;
+    }
+
     public static List<Diagnostic> Parse(string output)
     {
         List<Diagnostic> r = new List<Diagnostic>();

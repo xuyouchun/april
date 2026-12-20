@@ -1,0 +1,397 @@
+
+#include <compile.h>
+#include "__analyze_utils.h"
+#include <fstream>
+#include <sstream>
+#include <map>
+#include <set>
+#include <mutex>
+
+// The symbol query: while the code is walked, what each name, member and call of the files means is kept (kind, type, where it is
+// declared); `april check --symbols=<file>` writes it, a JSON object a line. The editors ask it for the type of a name, the place of
+// its declaration and the members of a type.
+namespace X_ROOT_NS::modules::compile {
+
+    namespace
+    {
+        using namespace core;
+
+        struct __place_t
+        {
+            string_t file;
+            size_t   line = 0, col = 0, length = 0;
+            bool valid() const { return line != 0; }
+        };
+
+        struct __use_t
+        {
+            __place_t       place;
+            const void *    key = nullptr;
+            string_t        kind, name, type, signature;
+        };
+
+        std::mutex                          __lock;
+        bool                                __enabled = false;
+        std::map<std::pair<string_t, size_t>, size_t> __use_index;
+        std::vector<__use_t>                __uses;
+        std::map<const void *, __place_t>   __defs;
+        std::vector<string_t>               __lists;                // The completion lines.
+        std::map<const code_file_t *, std::shared_ptr<codepos_helper_t>> __helpers;
+
+        // The place of a code unit as the user wrote it.
+        __place_t __place_of(const code_unit_t * cu, size_t offset = 0, size_t length = (size_t)-1)
+        {
+            __place_t r;
+            if (cu == nullptr || cu->file == nullptr || cu->s == nullptr)
+                return r;
+
+            code_unit_t unit = cu->file->resolve(*cu);
+            const code_file_t * file = unit.file;
+            if (file == nullptr || unit.s == nullptr)
+                return r;
+
+            auto & helper = __helpers[file];
+            if (helper == nullptr)
+                helper = std::make_shared<codepos_helper_t>(file->get_source_code());
+
+            codepos_t pos = helper->pos_of(unit.s + offset);
+            r.file = file->get_file_path();
+            r.line = pos.line;
+            r.col  = pos.col;
+            r.length = length == (size_t)-1? (size_t)unit.length - offset : length;
+            return r;
+        }
+
+        bool __is_word(char_t c)
+        {
+            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || (unsigned)c > 127;
+        }
+
+        string_t __json(const string_t & text)
+        {
+            string_t result = _T("\"");
+            for (char_t c : text)
+            {
+                switch (c)
+                {
+                    case _T('"'):   result += _T("\\\""); break;
+                    case _T('\\'):  result += _T("\\\\"); break;
+                    case _T('\n'):  result += _T("\\n"); break;
+                    case _T('\r'):  result += _T("\\r"); break;
+                    case _T('\t'):  result += _T("\\t"); break;
+                    default:
+                        if ((unsigned)c < 0x20) result += _T(' ');
+                        else result += c;
+                        break;
+                }
+            }
+            return result + _T("\"");
+        }
+
+        void __utf8(std::string & out, const string_t & text)
+        {
+            for (size_t i = 0; i < text.size(); i++)
+            {
+                uint32_t c = (uint32_t)text[i];
+                if (c >= 0xD800 && c < 0xDC00 && i + 1 < text.size() && ((uint32_t)text[i + 1] & 0xFC00) == 0xDC00)
+                    c = 0x10000 + ((c - 0xD800) << 10) + ((uint32_t)text[++i] - 0xDC00);
+
+                if (c < 0x80) out += (char)c;
+                else if (c < 0x800) { out += (char)(0xC0 | (c >> 6)); out += (char)(0x80 | (c & 63)); }
+                else if (c < 0x10000) { out += (char)(0xE0 | (c >> 12)); out += (char)(0x80 | ((c >> 6) & 63)); out += (char)(0x80 | (c & 63)); }
+                else { out += (char)(0xF0 | (c >> 18)); out += (char)(0x80 | ((c >> 12) & 63)); out += (char)(0x80 | ((c >> 6) & 63)); out += (char)(0x80 | (c & 63)); }
+            }
+        }
+
+        string_t __type_text(type_t * type)
+        {
+            return type == nullptr? string_t() : type->to_prototype();
+        }
+    }
+
+    // Sets whether the symbols are kept.
+    void symbol_query_enable(bool enabled)
+    {
+        std::lock_guard<std::mutex> guard(__lock);
+        __enabled = enabled;
+    }
+
+    bool symbol_query_enabled() { return __enabled; }
+
+    // Keeps where a member, a param or a local variable is declared: the name is looked for in the code of the declaration.
+    void symbol_query_define(const void * key, const code_unit_t * cu, name_t name)
+    {
+        if (!__enabled || key == nullptr || cu == nullptr || cu->s == nullptr)
+            return;
+
+        string_t text = (string_t)name;
+        size_t n = text.length(), best = (size_t)-1;
+
+        for (size_t i = 0; i + n <= (size_t)cu->length; i++)
+        {
+            if (std::char_traits<char_t>::compare(cu->s + i, text.c_str(), n) != 0)
+                continue;
+            if ((i > 0 && __is_word(cu->s[i - 1])) || (i + n < (size_t)cu->length && __is_word(cu->s[i + n])))
+                continue;
+
+            if (best == (size_t)-1)
+                best = i;
+
+            size_t j = i + n;
+            while (j < (size_t)cu->length && (cu->s[j] == ' ' || cu->s[j] == '\t'))
+                j++;
+
+            char_t c = j < (size_t)cu->length? cu->s[j] : _T(';');
+            if (c == '(' || c == '<' || c == '=' || c == ';' || c == '{' || c == ',' || c == ':' || c == ')' || c == '\r' || c == '\n')
+            {
+                best = i;
+                break;
+            }
+        }
+
+        std::lock_guard<std::mutex> guard(__lock);
+        if (__defs.count(key) == 0)
+        {
+            __place_t p = __place_of(cu, best == (size_t)-1? 0 : best, n);
+            if (p.valid())
+                __defs[key] = p;
+        }
+    }
+
+    namespace
+    {
+        void __add_use(const code_unit_t * cu, const void * key, const char_t * kind, name_t name, type_t * type, const string_t & signature)
+        {
+            if (cu == nullptr || cu->file == nullptr)
+                return;
+
+            __use_t u;
+            u.place = __place_of(cu);
+            if (!u.place.valid())
+                return;
+
+            u.key = key;
+            u.kind = kind;
+            u.name = (string_t)name;
+            u.type = __type_text(type);
+            u.signature = signature;
+
+            auto id = std::make_pair(u.place.file, u.place.line * 100000 + u.place.col);
+            auto it = __use_index.find(id);
+            if (it != __use_index.end())
+                __uses[it->second] = u;
+            else
+            {
+                __use_index[id] = __uses.size();
+                __uses.push_back(u);
+            }
+        }
+
+        void __use_variable(const code_unit_t * cu, variable_t * v, name_t name)
+        {
+            if (v == nullptr)
+                return;
+
+            type_t * type = v->get_type();
+
+            if (auto * f = dynamic_cast<field_variable_t *>(v))
+                __add_use(cu, f->field, _T("field"), name, type, _T(""));
+            else if (auto * p = dynamic_cast<property_variable_t *>(v))
+                __add_use(cu, p->property, _T("property"), name, type, _T(""));
+            else if (auto * e = dynamic_cast<event_variable_t *>(v))
+                __add_use(cu, e->event, _T("event"), name, type, _T(""));
+            else if (auto * m = dynamic_cast<method_variable_t *>(v))
+                __add_use(cu, m->method, _T("method"), name, nullptr, m->method->to_prototype());
+            else if (auto * pa = dynamic_cast<param_variable_t *>(v))
+                __add_use(cu, pa->param, _T("param"), name, type, _T(""));
+            else
+                __add_use(cu, v, _T("local"), name, type, _T(""));
+        }
+    }
+
+    // Keeps what an expression that was walked means.
+    void symbol_query_use(expression_t * exp)
+    {
+        if (!__enabled || exp == nullptr)
+            return;
+
+        std::lock_guard<std::mutex> guard(__lock);
+
+        switch (exp->this_family())
+        {
+            case expression_family_t::name: {
+                auto * n = (name_expression_t *)exp;
+                if (n->expression_type == name_expression_type_t::variable)
+                    __use_variable(exp->get_code_unit(), n->variable, n->name);
+                else if (n->expression_type == name_expression_type_t::type && n->type != nullptr)
+                    __add_use(exp->get_code_unit(), n->type, _T("type"), n->name, n->type, n->type->to_prototype());
+                break;
+            }
+
+            case expression_family_t::function: {
+                auto * f = (function_expression_t *)exp;
+                auto * m = f->get_ftype() == function_expression_type_t::method? dynamic_cast<method_t *>(f->get_method()) : nullptr;
+                const code_unit_t * cu = f->namex != nullptr? f->namex->get_code_unit() : exp->get_code_unit();
+                if (m != nullptr)
+                    __add_use(cu, m, _T("method"), m->name, m->get_type(), m->to_prototype());
+                break;
+            }
+
+            default:
+                break;
+        }
+    }
+
+    // Keeps the type that a type name means: the place is the last name of it (System.Text.Encoding: Encoding).
+    void symbol_query_type_use(code_element_t * element, name_t last_name, type_t * type)
+    {
+        if (!__enabled || element == nullptr || type == nullptr)
+            return;
+
+        const code_unit_t * cu = element->get_code_unit();
+        if (cu == nullptr || cu->s == nullptr)
+            return;
+
+        string_t text = (string_t)last_name;
+        size_t n = text.length(), at = (size_t)-1;
+        for (size_t i = 0; i + n <= (size_t)cu->length; i++)
+        {
+            if (std::char_traits<char_t>::compare(cu->s + i, text.c_str(), n) == 0
+                    && (i == 0 || !__is_word(cu->s[i - 1])) && (i + n >= (size_t)cu->length || !__is_word(cu->s[i + n])))
+                at = i;
+            if (at != (size_t)-1 && (cu->s[i] == '<' ))
+                break;
+        }
+
+        if (at == (size_t)-1)
+            return;
+
+        std::lock_guard<std::mutex> guard(__lock);
+        code_unit_t part(cu->s + at, (int32_t)n, cu->file);
+        __add_use(&part, type, _T("type"), last_name, type, type->to_prototype());
+    }
+
+    // Keeps the members that can follow a point (the editor puts the name __april_complete__ there): the members of the type and of its
+    // super types, the ones that are static when the object is a type.
+    void symbol_query_members(const code_unit_t * marker, type_t * type, bool is_static)
+    {
+        if (!__enabled || marker == nullptr || type == nullptr)
+            return;
+
+        std::vector<type_t *> types;
+        types.push_back(type);
+        type->each_super_type([&](type_t * super) { types.push_back(super); return false; });
+
+        std::set<string_t> seen;
+        std::wostringstream items;
+        bool first = true;
+
+        for (type_t * t : types)
+        {
+            members_t members;
+            try { t->get_all_members(members); } catch (...) { continue; }
+
+            for (member_t * m : members)
+            {
+                if (m == nullptr)
+                    continue;
+
+                string_t name = (string_t)m->get_name();
+                if (name.empty() || name[0] == '.' || name[0] == '<' || name.find(_T("__")) == 0 || name.find(_T("op_")) == 0
+                        || name.find(_T("get_")) == 0 || name.find(_T("set_")) == 0 || name.find(_T("add_")) == 0
+                        || name.find(_T("remove_")) == 0 || name.find(_T("raise_")) == 0 || name.find(_T("init_")) == 0)
+                    continue;
+
+                if (m->this_type() == member_type_t::method && m->host_type != nullptr && (string_t)m->host_type->get_name() == name)
+                    continue;       // A constructor.
+
+                access_value_t access = m->get_access_value();
+                if (access == access_value_t::private_)
+                    continue;
+
+                member_type_t mt = m->this_type();
+                const char_t * kind = mt == member_type_t::field? _T("field") : mt == member_type_t::method? _T("method")
+                                    : mt == member_type_t::property? _T("property") : mt == member_type_t::event? _T("event")
+                                    : mt == member_type_t::type? _T("type") : nullptr;
+                if (kind == nullptr)
+                    continue;
+
+                bool member_static = m->is_static() || mt == member_type_t::type;
+                if (member_static != is_static && mt != member_type_t::type)
+                    continue;
+
+                string_t key = string_t(kind) + _T(":") + name + _T(":") + (mt == member_type_t::method? m->to_prototype() : string_t());
+                if (!seen.insert(key).second)
+                    continue;
+
+                type_t * mtype = nullptr;
+                try { mtype = mt == member_type_t::method? ((method_t *)m)->get_type() : m->get_type(); } catch (...) { }
+
+                if (!first)
+                    items << _T(",");
+                first = false;
+
+                items << _T("{\"name\":") << __json(name) << _T(",\"kind\":") << __json(kind) << _T(",\"type\":") << __json(__type_text(mtype))
+                      << _T(",\"signature\":") << __json(mt == member_type_t::method? m->to_prototype() : string_t())
+                      << _T(",\"static\":") << (member_static? _T("true") : _T("false")) << _T("}");
+            }
+        }
+
+        std::lock_guard<std::mutex> guard(__lock);
+        __place_t p = __place_of(marker);
+        if (!p.valid())
+            return;
+
+        std::wostringstream line;
+        line << _T("{\"kind\":\"members\",\"file\":") << __json(p.file) << _T(",\"line\":") << p.line << _T(",\"column\":") << p.col
+             << _T(",\"type\":") << __json(__type_text(type)) << _T(",\"items\":[") << items.str() << _T("]}");
+        __lists.push_back(line.str());
+    }
+
+    // Writes the symbols that were kept: {"file","line","column","length","kind","name","type","signature","defFile","defLine","defColumn","defLength"}.
+    bool symbol_query_write(const string_t & path)
+    {
+        std::lock_guard<std::mutex> guard(__lock);
+
+        std::wostringstream out;
+
+        for (const __use_t & u : __uses)
+        {
+            out << _T("{\"file\":") << __json(u.place.file) << _T(",\"line\":") << u.place.line << _T(",\"column\":") << u.place.col
+                << _T(",\"length\":") << u.place.length << _T(",\"kind\":") << __json(u.kind) << _T(",\"name\":") << __json(u.name)
+                << _T(",\"type\":") << __json(u.type) << _T(",\"signature\":") << __json(u.signature);
+
+            auto it = __defs.find(u.key);
+            if (it != __defs.end())
+                out << _T(",\"defFile\":") << __json(it->second.file) << _T(",\"defLine\":") << it->second.line
+                    << _T(",\"defColumn\":") << it->second.col << _T(",\"defLength\":") << it->second.length;
+
+            out << _T("}\n");
+        }
+
+        for (const string_t & line : __lists)
+            out << line << _T("\n");
+
+        std::string bytes;
+        __utf8(bytes, out.str());
+
+        std::string narrow;
+        __utf8(narrow, path);
+        std::ofstream file(narrow, std::ios::binary);
+        if (!file)
+            return false;
+
+        file.write(bytes.data(), (std::streamsize)bytes.size());
+        return true;
+    }
+
+    void symbol_query_clear()
+    {
+        std::lock_guard<std::mutex> guard(__lock);
+        __uses.clear();
+        __use_index.clear();
+        __defs.clear();
+        __lists.clear();
+        __helpers.clear();
+    }
+}

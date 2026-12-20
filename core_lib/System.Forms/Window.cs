@@ -34,6 +34,7 @@ public class Window : Control
     private long __tipTimer;
     private ToolTipPopup? __tip;
     private Control? __tipTarget;
+    private string? __tipSeen;
     private int __mouseX, __mouseY;
     private MenuBar? __menu;
     private bool __menuDirty;
@@ -505,6 +506,7 @@ public class Window : Control
     private void TipTargetChanged(Control? target)
     {
         HideTip();
+        __tipSeen = target == null ? null : target.ToolTipText;
 
         Control? c = target;
         while (c != null && c.ToolTipText == null)
@@ -587,6 +589,10 @@ public class Window : Control
 
         if (target != null && target.Enabled)
             target.OnMouseMove(MakeMouse(target, x, y, MouseButton.Left, 0, mods));
+
+        // A control that changes its tool tip while the mouse moves over it (the text of an error under the pointer): the tip starts again.
+        if (target != null && target == __hover && target.ToolTipText != __tipSeen)
+            TipTargetChanged(target);
     }
 
     private void MouseDown(PlatformEvent e)
@@ -649,6 +655,20 @@ public class Window : Control
             __native.CaptureMouse(false);
             MouseMoved(e.A, e.B, e.Modifiers);
         }
+
+        // The right button opens the menu of the control, or of the nearest parent that has one.
+        if ((MouseButton)e.C == MouseButton.Right && target != null && !IsInPopup(target))
+        {
+            Control? m = target;
+            while (m != null && m.ContextMenu == null)
+                m = m.Parent;
+
+            if (m != null && m.ContextMenu != null)
+            {
+                Rectangle b = m.AbsoluteBounds;
+                m.ContextMenu.Show(m, e.A - b.X, e.B - b.Y);
+            }
+        }
     }
 
     private void MouseWheel(PlatformEvent e)
@@ -676,6 +696,14 @@ public class Window : Control
     {
         HideTip();
         KeyEvent k = new KeyEvent((Key)e.A, e.Modifiers, e.B != 0);
+
+        // The menu that is open takes the keys first.
+        if (__popups.Count > 0 && __popups[__popups.Count - 1] is MenuPopup)
+        {
+            __popups[__popups.Count - 1].OnKeyDown(k);
+            if (k.Handled)
+                return;
+        }
 
         Control? c = __focus;
         while (c != null && !k.Handled)

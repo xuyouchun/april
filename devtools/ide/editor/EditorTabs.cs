@@ -24,6 +24,9 @@ public class EditorTabs : TabControl
     private List<DocumentView> __views = new List<DocumentView>();
     private bool __syncing;
 
+    // The x of a tab was clicked (or the middle button): the owner closes the document (it may ask to save).
+    public event Action<Document> CloseRequested;
+
     public EditorTabs(DocumentManager manager, IdeOptions options)
     {
         __manager = manager;
@@ -33,6 +36,18 @@ public class EditorTabs : TabControl
         manager.Closed += OnClosed;
         manager.ActiveChanged += OnActiveChanged;
         this.SelectedIndexChanged += OnSelected;
+        this.TabCloseRequested += OnTabCloseRequested;
+        this.ShowCloseButtons = true;
+    }
+
+    private void OnTabCloseRequested(int index)
+    {
+        if (index < 0 || index >= PageCount || GetPage(index).Controls.Count == 0 || CloseRequested == null)
+            return;
+
+        DocumentView? v = GetPage(index).Controls[0] as DocumentView;
+        if (v != null)
+            CloseRequested(v.Document);
     }
 
     public DocumentView? ActiveView

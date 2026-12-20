@@ -282,7 +282,7 @@ public class TreeView : RowsControl
 
     public override void OnMouseDown(MouseEvent e)
     {
-        if (e.Button != MouseButton.Left)
+        if (e.Button != MouseButton.Left && e.Button != MouseButton.Right)
             return;
 
         int row = RowAt(e.Y);
@@ -291,6 +291,14 @@ public class TreeView : RowsControl
 
         Rebuild();
         TreeNode n = __rows[row];
+
+        // The right button selects the node that its menu is about.
+        if (e.Button == MouseButton.Right)
+        {
+            SelectedNode = n;
+            return;
+        }
+
         int arrowLeft = Theme.Px(4) + n.Depth * Indent;
 
         if (n.Count > 0 && e.X >= arrowLeft && e.X < arrowLeft + Indent)

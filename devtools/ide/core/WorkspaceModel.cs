@@ -66,6 +66,23 @@ public class WorkspaceModel
         }
     }
 
+    // The solution (or the projects of the folder) and their files, as a tree.
+    public FileNode SolutionTree()
+    {
+        if (SolutionPath.Length > 0)
+        {
+            try
+            {
+                return April.DevTools.Workspace.SolutionTree.Build(SolutionPath);
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        return April.DevTools.Workspace.SolutionTree.Build(Name, Root, ProjectPaths);
+    }
+
     // What the build and run commands take: the solution, else the only project, else "".
     public string MainTarget
     {

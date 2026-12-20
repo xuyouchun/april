@@ -9,6 +9,7 @@ import System;
 import System.Drawing;
 import System.Forms;
 import April.DevTools.Languages;
+import April.DevTools.Processes;
 import April.DevTools.Settings;
 
 using System;
@@ -18,6 +19,7 @@ using System.Forms;
 using System.Forms.Platform;
 using System.Forms.Text;
 using April.DevTools.Languages;
+using April.DevTools.Processes;
 using April.DevTools.Settings;
 
 public class CodeEditor : TextBox
@@ -33,9 +35,22 @@ public class CodeEditor : TextBox
     private int __indentSize = 4;
     private bool __autoComplete;
 
+    private List<Diagnostic> __marks = new List<Diagnostic>();      // the errors and warnings that are drawn with a wavy line
+    private int __bracketA = -1, __bracketB = -1;               // the offsets of the bracket at the caret and of the one that goes with it
+
     private ListBox __list;
     private Popup __popup;
     private CompletionResult? __completion;
+    private MemberList? __members;
+    private int __membersDot = -1;
+    private bool __lastMembers;
+
+    // What the compiler said about the names of the text (it can be older than the text: a tip is shown only where the text is still the name).
+    public SemanticMap? Semantic;
+    public string SemanticPath = "";
+
+    // Asks for the members that can follow the point at the offset: {the editor, the start of the word after the point}. The IDE runs the compiler.
+    public Func<MemberList?, CodeEditor, int> MemberQuery;
 
     public CodeEditor()
     {
@@ -54,6 +69,7 @@ public class CodeEditor : TextBox
         UseMonoFont = true;
 
         Buffer.Changed += OnBufferChanged;
+        this.CaretMoved += UpdateBracketMatch;
 
         __list = new ListBox();
         __list.Border = false;
@@ -137,6 +153,243 @@ public class CodeEditor : TextBox
         __valid = Math.Min(__valid, line + 1);
     }
 
+    // The word at the caret (letters, digits and _), or "" when the caret is not in or at the end of one.
+    public string WordAtCaret
+    {
+        get
+        {
+            int caret = CaretPosition;
+            int start = caret, end = caret;
+            while (start > 0 && IsWordChar(Buffer[start - 1]))
+                start--;
+
+            while (end < Buffer.Length && IsWordChar(Buffer[end]))
+                end++;
+
+            return end > start ? Buffer.GetText(start, end - start) : "";
+        }
+    }
+
+    private static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c == '_';
+
+    ////////// ////////// ////////// ////////// //////////
+    // Errors and warnings
+
+    public int MarkCount => __marks.Count;
+
+    // The places that are underlined (the diagnostics that have a line); a hover tip tells the message.
+    public void SetDiagnostics(List<Diagnostic> diagnostics)
+    {
+        __marks = new List<Diagnostic>();
+        for (int i = 0; i < diagnostics.Count; i++)
+            if (diagnostics[i].Line > 0)
+                __marks.Add(diagnostics[i]);
+
+        ToolTipText = null;
+        Invalidate();
+    }
+
+    public void ClearDiagnostics()
+    {
+        SetDiagnostics(new List<Diagnostic>());
+    }
+
+    // The first column (0 based) after the place of a diagnostic on the text of its line: its Length, or the word that is at the column.
+    private int MarkEnd(Diagnostic d, int line)
+    {
+        int start = d.Column - 1;
+        string text = Buffer.GetLine(line);
+        if (start < 0 || start > text.Length)
+            return start;
+
+        if (d.Length > 0)
+            return Math.Min(text.Length, start + d.Length);
+
+        List<Token> tokens = TokensOfLine(line);
+        for (int i = 0; i < tokens.Count; i++)
+            if (start >= tokens[i].Start && start < tokens[i].End)
+                return Math.Max(start + 1, Math.Min(text.Length, tokens[i].End));
+
+        return Math.Min(text.Length, start + 1);
+    }
+
+    // The diagnostic that has the place (the line and the column are 0 based), or null; an error is told before a warning.
+    public Diagnostic? DiagnosticAt(int line, int column)
+    {
+        Diagnostic? found = null;
+        for (int i = 0; i < __marks.Count; i++)
+        {
+            Diagnostic d = __marks[i];
+            if (d.Line - 1 != line || line >= Buffer.LineCount)
+                continue;
+
+            int start = d.Column - 1;
+            if (column >= start && column < MarkEnd(d, line) && (found == null || (found.Severity != Severity.Error && d.Severity == Severity.Error)))
+                found = d;
+        }
+
+        return found;
+    }
+
+    public override void OnMouseMove(MouseEvent e)
+    {
+        base.OnMouseMove(e);
+
+        if (__marks.Count == 0 && Semantic == null)
+        {
+            if (ToolTipText != null)
+                ToolTipText = null;
+
+            return;
+        }
+
+        int offset = OffsetAt(e.X, e.Y);
+        int line = Buffer.LineOfOffset(offset);
+        int column = offset - Buffer.LineStart(line);
+        Diagnostic? d = DiagnosticAt(line, column);
+        if (d != null)
+        {
+            ToolTipText = (d.Code.Length > 0 ? d.Code + ": " : "") + d.Message;
+            return;
+        }
+
+        SemanticUse? u = UseAt(line, column);
+        ToolTipText = u == null ? null : u.Text;
+    }
+
+    // What the compiler said about the name at the place (the line and the column are 0 based), or null: also when the text there is not that name any more.
+    public SemanticUse? UseAt(int line, int column)
+    {
+        if (Semantic == null || line < 0 || line >= Buffer.LineCount)
+            return null;
+
+        SemanticUse? u = Semantic.UseAt(SemanticPath, line + 1, column + 1);
+        if (u == null)
+            return null;
+
+        string text = Buffer.GetLine(line);
+        int start = u.Column - 1;
+        if (start < 0 || start + u.Name.Length > text.Length || text.Substring(start, u.Name.Length) != u.Name)
+            return null;
+
+        // A name of a type can be written with a prefix: it is the length of the place that counts.
+        return u;
+    }
+
+    // The name at the caret, as the compiler told it.
+    public SemanticUse? UseAtCaret()
+    {
+        int line = Buffer.LineOfOffset(CaretPosition);
+        return UseAt(line, CaretPosition - Buffer.LineStart(line));
+    }
+
+    private void DrawMarks(Graphics g, int line, string text, int x, int y, int lineHeight)
+    {
+        for (int i = 0; i < __marks.Count; i++)
+        {
+            Diagnostic d = __marks[i];
+            if (d.Line - 1 != line)
+                continue;
+
+            int c0 = d.Column - 1;
+            int c1 = MarkEnd(d, line);
+            if (c0 < 0 || c0 >= text.Length + 1 || c1 <= c0)
+                continue;
+
+            int x1 = x + ColumnX(text, c0), x2 = x + ColumnX(text, Math.Min(c1, text.Length));
+            if (x2 <= x1)
+                x2 = x1 + TextFont.SpaceWidth;
+
+            Pen pen = new Pen(d.Severity == Severity.Error ? Color.FromArgb(229, 20, 0) : Color.FromArgb(191, 135, 0), 1);
+            int step = Math.Max(2, Theme.Px(2));
+            int baseY = y + lineHeight - step - 1;
+            int up = 0;
+            for (int px = x1; px < x2; px += step)
+            {
+                int nx = Math.Min(px + step, x2);
+                g.DrawLine(pen, px, baseY + (up == 0 ? step : 0), nx, baseY + (up == 0 ? 0 : step));
+                up = 1 - up;
+            }
+        }
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // Matching brackets
+
+    // The offsets of the brackets that go together at the caret ((, [, { and their ends; the one before the caret is the first to be tried), or -1 and -1.
+    public int MatchedBracket => __bracketB;
+    public int BracketAtCaret => __bracketA;
+
+    private static int OpenIndex(char c) => "([{".IndexOf(c);
+    private static int CloseIndex(char c) => ")]}".IndexOf(c);
+
+    // The scan goes this far from the caret (characters).
+    public static int MaxBracketScan = 20000;
+
+    private void UpdateBracketMatch()
+    {
+        __bracketA = -1;
+        __bracketB = -1;
+
+        int caret = CaretPosition;
+        int at = -1;
+        if (caret > 0 && (OpenIndex(Buffer[caret - 1]) >= 0 || CloseIndex(Buffer[caret - 1]) >= 0))
+            at = caret - 1;
+        else if (caret < Buffer.Length && (OpenIndex(Buffer[caret]) >= 0 || CloseIndex(Buffer[caret]) >= 0))
+            at = caret;
+
+        if (at < 0 || !IsCodeAt(at))
+        {
+            Invalidate();
+            return;
+        }
+
+        char c = Buffer[at];
+        int open = OpenIndex(c);
+        int step = open >= 0 ? 1 : -1;
+        int kind = open >= 0 ? open : CloseIndex(c);
+        char same = step > 0 ? c : "([{"[kind];
+        char other = step > 0 ? ")]}"[kind] : c;
+        int depth = 0;
+        int limit = 0;
+
+        for (int i = at; i >= 0 && i < Buffer.Length && limit < MaxBracketScan; i += step, limit++)
+        {
+            char x = Buffer[i];
+            if (x != same && x != other)
+                continue;
+
+            if (!IsCodeAt(i))
+                continue;
+
+            depth += x == same ? 1 : -1;
+            if (depth == 0)
+            {
+                __bracketA = at;
+                __bracketB = i;
+                break;
+            }
+        }
+
+        Invalidate();
+    }
+
+    // false when the character is in a string or a comment.
+    private bool IsCodeAt(int offset)
+    {
+        int line = Buffer.LineOfOffset(offset);
+        int column = offset - Buffer.LineStart(line);
+        List<Token> tokens = TokensOfLine(line);
+        for (int i = 0; i < tokens.Count; i++)
+        {
+            Token t = tokens[i];
+            if (column >= t.Start && column < t.End)
+                return t.Kind != TokenKind.String && t.Kind != TokenKind.Comment;
+        }
+
+        return true;
+    }
+
     // The state of the lexer at the start of the line.
     private int StateAt(int line)
     {
@@ -203,6 +456,25 @@ public class CodeEditor : TextBox
             Rectangle a = TextArea;
             g.FillRectangle(__scheme.CurrentLine, a.X, y, a.Width, lineHeight);
         }
+
+        // The two brackets that go together.
+        if (__bracketB >= 0)
+        {
+            string text = Buffer.GetLine(line);
+            int start = Buffer.LineStart(line);
+            DrawBracketBox(g, __bracketA, line, text, start, x, y, lineHeight);
+            DrawBracketBox(g, __bracketB, line, text, start, x, y, lineHeight);
+        }
+    }
+
+    private void DrawBracketBox(Graphics g, int offset, int line, string text, int lineStart, int x, int y, int lineHeight)
+    {
+        if (offset < lineStart || offset >= lineStart + text.Length)
+            return;
+
+        int column = offset - lineStart;
+        int x1 = x + ColumnX(text, column), x2 = x + ColumnX(text, column + 1);
+        g.DrawRectangle(new Pen(__scheme.Caret, Math.Max(1, Theme.Px(1))), x1, y, x2 - x1, lineHeight - 1);
     }
 
     protected override void DrawTextLine(Graphics g, int line, string text, Color color, int x, int y)
@@ -227,6 +499,9 @@ public class CodeEditor : TextBox
 
         if (covered < text.Length)
             DrawRun(g, text, covered, text.Length - covered, plain, x, y);
+
+        if (__marks.Count > 0)
+            DrawMarks(g, line, text, x, y, LineHeight);
     }
 
     private static bool IsBlank(string text, int start, int length)
@@ -336,11 +611,13 @@ public class CodeEditor : TextBox
 
         if (__popup.IsOpen)
             RefreshCompletion();
+        else if (__autoComplete && text == "." && MemberQuery != null)
+            ShowCompletion();
         else if (__autoComplete && text.Length == 1 && __language.IsIdentifierPart(text[0]))
         {
             CompletionResult r = CompletionProvider.Complete(__language, Text, CaretPosition);
             if (r.Length >= 2)
-                ShowCompletion();
+                OpenCompletion(false);
         }
     }
 
@@ -389,12 +666,64 @@ public class CodeEditor : TextBox
 
     public bool IsCompletionOpen => __popup.IsOpen;
 
+    // The members that can follow a point: when the word that is completed is after a point and the IDE can ask the compiler. Null: it is not that case.
+    private CompletionResult? CompleteMembers(bool fresh)
+    {
+        if (MemberQuery == null)
+            return null;
+
+        int caret = CaretPosition;
+        int start = CompletionProvider.WordStart(__language, Text, caret);
+        if (start == 0 || Buffer[start - 1] != '.' || (start > 1 && Buffer[start - 2] == '.'))
+            return null;
+
+        if (fresh || __membersDot != start - 1 || __members == null)
+        {
+            __members = MemberQuery(this, start);
+            __membersDot = start - 1;
+        }
+
+        CompletionResult r = new CompletionResult();
+        r.Start = start;
+        r.Length = caret - start;
+        if (__members == null)
+            return r;
+
+        string prefix = Buffer.GetText(start, caret - start).ToLower();
+        HashSet<string> seen = new HashSet<string>();
+        List<string> names = new List<string>();
+        for (int i = 0; i < __members.Items.Count; i++)
+        {
+            string name = __members.Items[i].Name;
+            if (name.ToLower().StartsWith(prefix) && seen.Add(name))
+                names.Add(name);
+        }
+
+        names.Sort();
+        for (int i = 0; i < names.Count && i < CompletionProvider.MaxItems; i++)
+            r.Items.Add(new CompletionItem(names[i], CompletionKind.Member));
+
+        return r;
+    }
+
+    private CompletionResult CompleteNow(bool fresh)
+    {
+        CompletionResult? r = CompleteMembers(fresh);
+        __lastMembers = r != null;
+        return r != null ? r : CompletionProvider.Complete(__language, Text, CaretPosition);
+    }
+
     public void ShowCompletion()
+    {
+        OpenCompletion(true);
+    }
+
+    private void OpenCompletion(bool fresh)
     {
         if (Window == null)
             return;
 
-        CompletionResult r = CompletionProvider.Complete(__language, Text, CaretPosition);
+        CompletionResult r = CompleteNow(fresh);
         if (r.Items.Count == 0)
         {
             CloseCompletion();
@@ -433,8 +762,8 @@ public class CodeEditor : TextBox
     // The word changed while the list is open: the list of the new word, or it closes.
     private void RefreshCompletion()
     {
-        CompletionResult r = CompletionProvider.Complete(__language, Text, CaretPosition);
-        if (r.Items.Count == 0 || r.Length == 0)
+        CompletionResult r = CompleteNow(false);
+        if (r.Items.Count == 0 || (r.Length == 0 && !__lastMembers))
         {
             CloseCompletion();
             return;

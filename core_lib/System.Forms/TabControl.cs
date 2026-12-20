@@ -22,8 +22,20 @@ public class TabControl : Control
 {
     private int __selected = -1;
     private int __hover = -1;
+    private bool __closeButtons;
+    private bool __overClose;
 
     public event Action SelectedIndexChanged;
+
+    // A tab asks to be closed (its x was clicked, or the middle button was pressed on it): the owner decides, the control does not remove the page.
+    public event Action<int> TabCloseRequested;
+
+    // Each tab has an x at its right.
+    public bool ShowCloseButtons
+    {
+        get => __closeButtons;
+        set { __closeButtons = value; Invalidate(); RequestLayout(); }
+    }
 
     public TabControl()
     {
@@ -71,7 +83,37 @@ public class TabControl : Control
 
     public int StripHeight => Font.Height + 2 * Theme.Px(6);
 
-    private int TabWidth(int index) => Font.MeasureWidth(Controls[index].Text) + 2 * Theme.Px(14);
+    private int CloseSize => Theme.Px(14);
+
+    private int TabWidth(int index) => Font.MeasureWidth(Controls[index].Text) + 2 * Theme.Px(14) + (__closeButtons ? CloseSize + Theme.Px(4) : 0);
+
+    // The square of the x of a tab that starts at the x.
+    private Rectangle CloseRect(int tabX, int tabWidth)
+    {
+        int s = CloseSize;
+        return new Rectangle(tabX + tabWidth - s - Theme.Px(8), (StripHeight - s) / 2, s, s);
+    }
+
+    private int TabStart(int index)
+    {
+        int pos = 0;
+        for (int i = 0; i < index; i++)
+            pos += TabWidth(i);
+
+        return pos;
+    }
+
+    // Whether the point is on the x of the tab.
+    private bool OnClose(int index, int x, int y)
+    {
+        return __closeButtons && index >= 0 && CloseRect(TabStart(index), TabWidth(index)).Contains(x, y);
+    }
+
+    private void RequestClose(int index)
+    {
+        if (TabCloseRequested != null)
+            TabCloseRequested(index);
+    }
 
     private int TabAt(int x, int y)
     {
@@ -100,20 +142,31 @@ public class TabControl : Control
 
     public override void OnMouseDown(MouseEvent e)
     {
+        int i = TabAt(e.X, e.Y);
+        if (i < 0)
+            return;
+
         if (e.Button == MouseButton.Left)
         {
-            int i = TabAt(e.X, e.Y);
-            if (i >= 0)
+            if (OnClose(i, e.X, e.Y))
+                RequestClose(i);
+            else
                 SelectedIndex = i;
+        }
+        else if (e.Button == MouseButton.Middle && __closeButtons)
+        {
+            RequestClose(i);
         }
     }
 
     public override void OnMouseMove(MouseEvent e)
     {
         int i = TabAt(e.X, e.Y);
-        if (i != __hover)
+        bool over = OnClose(i, e.X, e.Y);
+        if (i != __hover || over != __overClose)
         {
             __hover = i;
+            __overClose = over;
             Invalidate();
         }
     }
@@ -168,6 +221,21 @@ public class TabControl : Control
             }
 
             g.DrawString(Controls[i].Text, f, on ? t.Text : t.TextDisabled, x + t.Px(14), (h - f.Height) / 2);
+
+            // The x: seen on the tab that is selected and on the one that the pointer is over.
+            if (__closeButtons && (on || i == __hover))
+            {
+                Rectangle c = CloseRect(x, w);
+                bool hot = i == __hover && __overClose;
+                if (hot)
+                    g.FillRoundedRectangle(t.ButtonPressed, c.X, c.Y, c.Width, c.Height, t.Radius);
+
+                int m = Math.Max(3, c.Width / 4);
+                Pen pen = new Pen(hot || on ? t.Text : t.TextDisabled, Math.Max(1, t.Px(1)));
+                g.DrawLine(pen, c.X + m, c.Y + m, c.X + c.Width - m, c.Y + c.Height - m, true);
+                g.DrawLine(pen, c.X + c.Width - m, c.Y + m, c.X + m, c.Y + c.Height - m, true);
+            }
+
             x += w;
         }
 

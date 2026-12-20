@@ -20,6 +20,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <mutex>
 #include <set>
 #include <iostream>
@@ -112,6 +113,42 @@ namespace X_ROOT_NS::modules::april {
         add_files({ std::make_pair(file, name) });
     }
 
+    // The key of a path of the overlay: the slashes are / and the case is not told.
+    static std::string __overlay_key(std::string path)
+    {
+        for (char & c : path)
+            c = c == '\\' ? '/' : (char)std::tolower((unsigned char)c);
+
+        return path;
+    }
+
+    // The texts that an editor holds and the disk does not (APRIL_OVERLAY is a file: a line a source, the path of the source, a tab, the path of the file that has its
+    // text). The text of the source is read from that file; the errors tell the path of the source.
+    static std::map<std::string, std::string> __read_overlay()
+    {
+        std::map<std::string, std::string> overlay;
+
+        const char * env = std::getenv("APRIL_OVERLAY");
+        if (env == nullptr || *env == 0)
+            return overlay;
+
+        std::ifstream in(env, std::ios::binary);
+        std::string line;
+        while (std::getline(in, line))
+        {
+            if (!line.empty() && line.back() == '\r')
+                line.pop_back();
+
+            size_t tab = line.find('\t');
+            if (tab == std::string::npos || tab == 0 || tab + 1 >= line.size())
+                continue;
+
+            overlay[__overlay_key(line.substr(0, tab))] = line.substr(tab + 1);
+        }
+
+        return overlay;
+    }
+
     // Adds files to current project: the files are read by many threads, and added in the order that they are given.
     void april_compiler_t::add_files(const std::vector<std::pair<lib::path_t, string_t>> & items)
     {
@@ -151,9 +188,20 @@ namespace X_ROOT_NS::modules::april {
         delete scope;
         scope = new phase_scope_t("    texts of the files (threads)");
 
+        std::map<std::string, std::string> overlay = __read_overlay();
+
         std::vector<string_t> texts(list.size());
         parallel_for(list.size(), parallel_jobs(), [&](size_t k) {
-            texts[k] = lib::read_all_text(list[k].path);
+            __path_t source = list[k].path;
+
+            if (!overlay.empty())
+            {
+                auto it = overlay.find(__overlay_key(string_convert<char_t, char>(lib::to_str(list[k].path))));
+                if (it != overlay.end())
+                    source = __path_t(it->second);
+            }
+
+            texts[k] = lib::read_all_text(source);
         });
 
         delete scope;
@@ -939,6 +987,15 @@ namespace X_ROOT_NS::modules::april {
 
         __options.output_path = dir.wstring();
 
+        // APRIL_SYMBOLS is the file that the symbol query is written to (what the names mean, where they are declared).
+        const char * symbols_env = std::getenv("APRIL_SYMBOLS");
+        string_t symbols_path = symbols_env != nullptr? string_t(symbols_env, symbols_env + std::strlen(symbols_env)) : string_t();
+        if (!symbols_path.empty())
+        {
+            symbol_query_clear();
+            symbol_query_enable(true);
+        }
+
         bool ok;
         try
         {
@@ -946,8 +1003,16 @@ namespace X_ROOT_NS::modules::april {
         }
         catch (...)
         {
+            symbol_query_enable(false);
             fs::remove_all(dir, ec);
             throw;
+        }
+
+        if (!symbols_path.empty())
+        {
+            symbol_query_write(symbols_path);
+            symbol_query_enable(false);
+            symbol_query_clear();
         }
 
         fs::remove_all(dir, ec);

@@ -19,6 +19,7 @@ public class ToolResult
     public string Error = "";
     public List<string> Lines = new List<string>();
     public List<Diagnostic> Diagnostics = new List<Diagnostic>();
+    public SemanticMap? Semantic;                           // what the names mean (when it was asked for: AprilTool.Query)
 
     public bool Succeeded => Started && ExitCode == 0;
 
@@ -41,6 +42,18 @@ public static class ToolRunner
     // Runs the program and waits for it. onLine is called for every line while it runs (can be null); the standard error is read after the standard output.
     public static ToolResult Run(string fileName, string arguments, string workingDirectory, Action<string> onLine)
     {
+        return Run(fileName, arguments, workingDirectory, "", false, onLine);
+    }
+
+    // overlay: a file for APRIL_OVERLAY (the texts that the editors hold); json: the output is the diagnostics as json.
+    public static ToolResult Run(string fileName, string arguments, string workingDirectory, string overlay, bool json, Action<string> onLine)
+    {
+        return Run(fileName, arguments, workingDirectory, overlay, "", json, onLine);
+    }
+
+    // symbols: a file for APRIL_SYMBOLS (the compiler writes what the names mean there).
+    public static ToolResult Run(string fileName, string arguments, string workingDirectory, string overlay, string symbols, bool json, Action<string> onLine)
+    {
         ToolResult result = new ToolResult();
         ProcessStartInfo info = new ProcessStartInfo(fileName, arguments);
         info.UseShellExecute = false;
@@ -54,7 +67,22 @@ public static class ToolRunner
         process.StartInfo = info;
         try
         {
-            if (!process.Start())
+            // The environment is the one of this program when the child starts: the overlay is set just for that moment.
+            if (overlay.Length > 0)
+                Environment.SetEnvironmentVariable("APRIL_OVERLAY", overlay);
+
+            if (symbols.Length > 0)
+                Environment.SetEnvironmentVariable("APRIL_SYMBOLS", symbols);
+
+            bool started = process.Start();
+
+            if (overlay.Length > 0)
+                Environment.SetEnvironmentVariable("APRIL_OVERLAY", null);
+
+            if (symbols.Length > 0)
+                Environment.SetEnvironmentVariable("APRIL_SYMBOLS", null);
+
+            if (!started)
             {
                 result.Error = "cannot start " + fileName;
                 return result;
@@ -73,7 +101,8 @@ public static class ToolRunner
         result.ExitCode = process.ExitCode;
         process.Dispose();
 
-        result.Diagnostics = DiagnosticParser.Parse(string.Join("\n", result.Lines.ToArray()));
+        string all = string.Join("\n", result.Lines.ToArray());
+        result.Diagnostics = json ? DiagnosticParser.ParseJson(all) : DiagnosticParser.Parse(all);
         return result;
     }
 
@@ -105,7 +134,26 @@ public static class AprilTool
                 return __path;
 
             string? env = Environment.GetEnvironmentVariable("APRIL_EXE");
-            return string.IsNullOrEmpty(env) ? "april" : env;
+            if (!string.IsNullOrEmpty(env))
+                return env;
+
+            // The april next to the IDE (bin/devtools/april-ide.exe: bin/april.exe), else the one of the PATH.
+            string[] args = Environment.GetCommandLineArgs();
+            if (args.Length > 0 && args[0].Length > 0)
+            {
+                string dir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(args[0]));
+                string[] names = new string[] { "april.exe", "april" };
+                string[] dirs = new string[] { dir + "/..", dir };
+                for (int d = 0; d < dirs.Length; d++)
+                    for (int n = 0; n < names.Length; n++)
+                    {
+                        string candidate = dirs[d] + "/" + names[n];
+                        if (File.Exists(candidate))
+                            return System.IO.Path.GetFullPath(candidate);
+                    }
+            }
+
+            return "april";
         }
         set { __path = value; }
     }
@@ -116,6 +164,24 @@ public static class AprilTool
     public static string BuildArguments(string source, string output, bool native)
     {
         return "build " + Quote(source) + (native ? " --native" : "") + " -o " + Quote(output) + " --color never";
+    }
+
+    // april check <source> --diagnostics=json
+    public static string CheckArguments(string source)
+    {
+        return "check --diagnostics=json --color never " + Quote(source);
+    }
+
+    // Compiles the source (a file, a project or a solution) and tells the errors; nothing is written. overlay: see ToolRunner.Run.
+    public static ToolResult Check(string source, string overlay)
+    {
+        return ToolRunner.Run(Path, CheckArguments(source), "", overlay, true, null);
+    }
+
+    // The same, and what the names mean is written to the file symbols (SemanticMap.Load reads it).
+    public static ToolResult Query(string source, string overlay, string symbols)
+    {
+        return ToolRunner.Run(Path, CheckArguments(source), "", overlay, symbols, true, null);
     }
 
     // april run <source> -- [args]
