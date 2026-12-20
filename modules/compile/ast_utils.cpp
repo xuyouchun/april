@@ -2703,6 +2703,22 @@ namespace X_ROOT_NS::modules::compile {
                     name_exp->set(property->variable);
                     return true;
                 }
+
+                // An event of the base type: E += H; in the derived type is this.E += H;.
+                for (event_t * event : ((general_type_t *)type)->events)
+                {
+                    if (event->name != name_exp->name || event->variable == nullptr)
+                        continue;
+
+                    if (to_access_value(event->decorate) == access_value_t::private_)
+                        continue;
+
+                    if (method != nullptr && method->is_static() && !event->is_static())
+                        continue;
+
+                    name_exp->set(event->variable);
+                    return true;
+                }
             }
 
             return false;

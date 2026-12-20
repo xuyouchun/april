@@ -1,0 +1,350 @@
+/* EXPECT
+find 0 4 4 -1 -1
+last 20 0 -1 4
+count 6 4 3 2
+replace X X X food foofoo 3 bb 2
+lines 4 tokens0 2 3 7 4 8 6 | 1 6 | 2 6 2 3 8
+edited 1 6 | 2 6 3 7 7 2 3 8
+undone 2 6 2 3 8
+plain 3 3 4 3
+goto 3:3 23
+goto end 4:11
+dark #1E1E1E gutter #252526
+light #FFFFFF
+no numbers #FFFFFF
+indent [void F() {|    x;]
+braces [{|    |}] 6
+tab [    a   ]
+tab char 9
+completion True const,continue,count2,counter
+down 1
+typed u True count2,counter
+back True const,continue,count2,counter
+escape False
+accepted False [count2] 31/31
+undo co
+empty prefix open
+auto True const,continue,counter
+bar True height True
+incremental 0+3 1 of 3
+next True 8 2 of 3
+next True 18 3 of 3
+wrap True 0 1 of 3
+previous True 18
+case 1 of 2 0
+whole No results
+none False No results
+replace row True
+replace one True [1 two one|three One] 6
+replace all 2 [1 two 1|three 1] 2 replaced
+undo all [1 two one|three One]
+closed False True
+tree 2 C:/proj C:/proj -
+select True C:/proj/src/a.cs dir C:/proj/src open True
+activated [C:/proj/src/a.cs]
+folder [-] dir C:/proj/src
+select none False
+reload True C:/proj/src
+output 6 1002 8 C:/p/b.cs True
+line activated True 11
+down 2
+text lines 7
+colored 1 * error AP9: colored
+cleared 0 -1
+*/
+
+import System;
+import System.Drawing;
+import System.Forms;
+import April.DevTools.Languages;
+import April.DevTools.Workspace;
+import April.DevTools.Settings;
+import April.DevTools.Processes;
+import April.DevTools.Controls;
+
+using System;
+using System.Collections;
+using System.Drawing;
+using System.Forms;
+using System.Forms.Platform;
+using April.DevTools.Languages;
+using April.DevTools.Workspace;
+using April.DevTools.Settings;
+using April.DevTools.Processes;
+using April.DevTools.Controls;
+
+// The controls of devtools on the null backend with the built-in font: the search, the code editor (colors, states of the lines, keys, completion), the find bar,
+// the file tree and the output view.
+class Program
+{
+    static Window W;
+
+    static void Post(EventKind k, int a, int b, int c, int d, Modifiers m)
+    {
+        PlatformEvent e = new PlatformEvent();
+        e.Kind = k; e.Window = W.Handle; e.A = a; e.B = b; e.C = c; e.D = d; e.Modifiers = m;
+        Host.PostEvent(e);
+    }
+
+    static void Key(Key key, Modifiers m)
+    {
+        Post(EventKind.KeyDown, (int)key, 0, 0, 0, m);
+        Post(EventKind.KeyUp, (int)key, 0, 0, 0, m);
+        Application.Step(0);
+    }
+
+    static void Type(string s)
+    {
+        for (int i = 0; i < s.Length; i++)
+            Post(EventKind.Text, s[i], 0, 0, 0, Modifiers.None);
+
+        Application.Step(0);
+    }
+
+    static void Click(Control c, int x, int y, int clicks)
+    {
+        Rectangle b = c.AbsoluteBounds;
+        Post(EventKind.MouseMove, b.X + x, b.Y + y, 0, 0, Modifiers.None);
+        Post(EventKind.MouseDown, b.X + x, b.Y + y, 0, clicks, Modifiers.None);
+        Post(EventKind.MouseUp, b.X + x, b.Y + y, 0, 1, Modifiers.None);
+        Application.Step(0);
+    }
+
+    static string Kinds(List<Token> tokens)
+    {
+        string s = "";
+        for (int i = 0; i < tokens.Count; i++)
+            if (tokens[i].Kind != TokenKind.Text)
+                s += (int)tokens[i].Kind + " ";
+
+        return s.TrimEnd();
+    }
+
+    static string Words(CodeEditor e)
+    {
+        return string.Join(",", e.CompletionWords);
+    }
+
+    [EntryPoint]
+    public static void Main()
+    {
+        // the search
+        string text = "Foo foo FOO food foofoo";
+        Console.WriteLine("find " + TextSearch.Find(text, "foo", 0, false, false) + " " + TextSearch.Find(text, "foo", 0, true, false) + " " + TextSearch.Find(text, "foo", 1, false, true) + " " + TextSearch.Find(text, "x", 0, false, false) + " " + TextSearch.Find(text, "", 0, false, false));
+        Console.WriteLine("last " + TextSearch.FindLast(text, "foo", 23, false, false) + " " + TextSearch.FindLast(text, "foo", 3, false, false) + " " + TextSearch.FindLast(text, "foo", 0, false, false) + " " + TextSearch.FindLast(text, "foo", 100, true, true));
+        Console.WriteLine("count " + TextSearch.Count(text, "foo", false, false) + " " + TextSearch.Count(text, "foo", true, false) + " " + TextSearch.Count(text, "foo", false, true) + " " + TextSearch.CountBefore(text, "foo", 8, false, false));
+        int n;
+        Console.WriteLine("replace " + TextSearch.ReplaceAll(text, "foo", "X", false, true, out n) + " " + n + " " + TextSearch.ReplaceAll("aaaa", "aa", "b", true, false, out n) + " " + n);
+
+        Theme.UseBuiltinFont = true;
+        TextBox.CaretBlink = false;
+        Application.SetDarkMode(false);
+        Application.Initialize("devtools", "null");
+
+        W = new Window("Devtools", 700, 460);
+
+        FindBar bar = new FindBar();
+        bar.Dock = System.Forms.Dock.Top;
+        W.Controls.Add(bar);
+
+        CodeEditor editor = new CodeEditor();
+        editor.Dock = System.Forms.Dock.Fill;
+        editor.Language = Languages.ForName("csharp")!;
+        editor.Text = "int x = 1; // c\n/* a\nb */ string s;\n    foo();";
+        W.Controls.Add(editor);
+        bar.Editor = editor;
+        editor.Focus();
+        Application.Step(0);
+
+        Console.WriteLine("lines " + editor.Buffer.LineCount + " tokens0 " + Kinds(editor.TokensOfLine(0)) + " | 1 " + Kinds(editor.TokensOfLine(1)) + " | 2 " + Kinds(editor.TokensOfLine(2)));
+
+        // a comment is closed on line 1: the states of the next lines are made again
+        editor.Buffer.Insert(editor.Buffer.LineStart(1) + 5, " */ int");
+        Console.WriteLine("edited 1 " + Kinds(editor.TokensOfLine(1)) + " | 2 " + Kinds(editor.TokensOfLine(2)));
+        editor.Buffer.Undo();
+        Console.WriteLine("undone 2 " + Kinds(editor.TokensOfLine(2)));
+
+        editor.Language = Languages.ForName("text")!;
+        Console.WriteLine("plain " + Kinds(editor.TokensOfLine(0)));
+        editor.Language = Languages.ForName("csharp")!;
+
+        editor.GoTo(3, 3);
+        Console.WriteLine("goto " + editor.CurrentLine + ":" + editor.CurrentColumn + " " + editor.CaretPosition);
+        editor.GoTo(99, 99);
+        Console.WriteLine("goto end " + editor.CurrentLine + ":" + editor.CurrentColumn);
+
+        // the colors
+        editor.Scheme = ColorScheme.Dark();
+        editor.ShowLineNumbers = true;
+        Application.Step(0);
+        Rectangle eb = editor.AbsoluteBounds;
+        Color corner = W.BackBuffer.GetPixel(eb.X + eb.Width - 8, eb.Y + eb.Height - 8);
+        Color gutter = W.BackBuffer.GetPixel(eb.X + 10, eb.Y + eb.Height - 8);
+        Console.WriteLine("dark " + ColorScheme.Format(corner) + " gutter " + ColorScheme.Format(gutter));
+        editor.Scheme = ColorScheme.Light();
+        Application.Step(0);
+        Console.WriteLine("light " + ColorScheme.Format(W.BackBuffer.GetPixel(eb.X + eb.Width - 8, eb.Y + eb.Height - 8)));
+        editor.ShowLineNumbers = false;
+        Application.Step(0);
+        Console.WriteLine("no numbers " + ColorScheme.Format(W.BackBuffer.GetPixel(eb.X + 10, eb.Y + eb.Height - 8)));
+        editor.ShowLineNumbers = true;
+
+        // the keys: auto indent and Tab
+        editor.Text = "";
+        editor.Focus();
+        Type("void F() {");
+        Key(Control_Enter(), Modifiers.None);
+        Type("x;");
+        Console.WriteLine("indent [" + editor.Text.Replace("\n", "|") + "]");
+        editor.Text = "";
+        Type("{}");
+        editor.CaretPosition = 1;
+        Key(Control_Enter(), Modifiers.None);
+        Console.WriteLine("braces [" + editor.Text.Replace("\n", "|") + "] " + editor.CaretPosition);
+        editor.Text = "";
+        Key(Key.Tab, Modifiers.None);
+        Type("a");
+        Key(Key.Tab, Modifiers.None);
+        Console.WriteLine("tab [" + editor.Text + "]");
+        editor.UseSpaces = false;
+        Key(Key.Tab, Modifiers.None);
+        Console.WriteLine("tab char " + (int)editor.Text[editor.Text.Length - 1]);
+        editor.UseSpaces = true;
+
+        // the completion
+        editor.Text = "counter = 1;\ncount2 = 2;\nco";
+        editor.CaretPosition = editor.Buffer.Length;
+        Key(Key.Space, Modifiers.Control);
+        Console.WriteLine("completion " + editor.IsCompletionOpen + " " + Words(editor));
+        Key(Key.Down, Modifiers.None);
+        Console.WriteLine("down " + editor.CompletionIndex);
+        Type("u");
+        Console.WriteLine("typed u " + editor.IsCompletionOpen + " " + Words(editor));
+        Key(Key.Back, Modifiers.None);
+        Console.WriteLine("back " + editor.IsCompletionOpen + " " + Words(editor));
+        Key(Key.Escape, Modifiers.None);
+        Console.WriteLine("escape " + editor.IsCompletionOpen);
+        Key(Key.Space, Modifiers.Control);
+        Key(Key.Down, Modifiers.None);
+        Key(Key.Down, Modifiers.None);
+        Key(Key.Enter, Modifiers.None);
+        Console.WriteLine("accepted " + editor.IsCompletionOpen + " [" + editor.Text.Substring(editor.Text.LastIndexOf('\n') + 1) + "] " + editor.CaretPosition + "/" + editor.Buffer.Length);
+        editor.Buffer.Undo();
+        Console.WriteLine("undo " + editor.Text.Substring(editor.Text.LastIndexOf('\n') + 1));
+        Type(" ");
+        Key(Key.Space, Modifiers.Control);
+        Console.WriteLine("empty prefix " + (editor.IsCompletionOpen ? "open" : "closed"));
+        Key(Key.Escape, Modifiers.None);
+
+        editor.AutoComplete = true;
+        editor.Text = "counter = 1;\nc";
+        editor.CaretPosition = editor.Buffer.Length;
+        Type("o");
+        Console.WriteLine("auto " + editor.IsCompletionOpen + " " + Words(editor));
+        editor.CloseCompletion();
+        editor.AutoComplete = false;
+
+        // the find bar
+        editor.Text = "one two one\nthree One";
+        editor.CaretPosition = 0;
+        bar.Open(false);
+        Application.Step(0);
+        Console.WriteLine("bar " + bar.Visible + " height " + (bar.Height == bar.PreferredHeight));
+        bar.Query = "one";
+        Console.WriteLine("incremental " + editor.SelectionStart + "+" + editor.SelectionLength + " " + bar.Status);
+        Console.WriteLine("next " + bar.FindNext() + " " + editor.SelectionStart + " " + bar.Status);
+        Console.WriteLine("next " + bar.FindNext() + " " + editor.SelectionStart + " " + bar.Status);
+        Console.WriteLine("wrap " + bar.FindNext() + " " + editor.SelectionStart + " " + bar.Status);
+        Console.WriteLine("previous " + bar.FindPrevious() + " " + editor.SelectionStart);
+        bar.MatchCase = true;
+        Console.WriteLine("case " + bar.Status + " " + editor.SelectionStart);
+        bar.MatchCase = false;
+        bar.WholeWord = true;
+        bar.Query = "on";
+        Console.WriteLine("whole " + bar.Status);
+        bar.WholeWord = false;
+        bar.Query = "zzz";
+        Console.WriteLine("none " + bar.FindNext() + " " + bar.Status);
+
+        bar.ShowReplace = true;
+        Application.Step(0);
+        Console.WriteLine("replace row " + (bar.Height == bar.PreferredHeight));
+        bar.Query = "one";
+        editor.CaretPosition = 0;
+        bar.Replacement = "1";
+        bar.FindNext();
+        Console.WriteLine("replace one " + bar.Replace() + " [" + editor.Text.Replace("\n", "|") + "] " + editor.SelectionStart);
+        Console.WriteLine("replace all " + bar.ReplaceAllMatches() + " [" + editor.Text.Replace("\n", "|") + "] " + bar.Status);
+        editor.Buffer.Undo();
+        Console.WriteLine("undo all [" + editor.Text.Replace("\n", "|") + "]");
+
+        bar.Close();
+        Console.WriteLine("closed " + bar.Visible + " " + editor.Focused);
+
+        // the file tree
+        FileNode root = new FileNode("proj", "C:/proj", true);
+        FileNode src = new FileNode("src", "C:/proj/src", true);
+        src.Children.Add(new FileNode("a.cs", "C:/proj/src/a.cs", false));
+        root.Children.Add(src);
+        root.Children.Add(new FileNode("b.txt", "C:/proj/b.txt", false));
+
+        FileTreeView tree = new FileTreeView();
+        tree.Dock = System.Forms.Dock.Left;
+        tree.SetSize(150, 100);
+        W.Controls.Add(tree);
+        tree.Load(root);
+        Application.Step(0);
+        string activated = "-";
+        tree.FileActivated += (string p) => { activated = p; };
+        Console.WriteLine("tree " + tree.Nodes.Count + " " + tree.RootPath + " " + tree.SelectedDirectory + " " + (tree.SelectedPath ?? "-"));
+        tree.Focus();
+        Console.WriteLine("select " + tree.Select("c:/proj/SRC/a.cs") + " " + tree.SelectedPath + " dir " + tree.SelectedDirectory + " open " + tree.Nodes[0].Expanded);
+        Key(Key.Enter, Modifiers.None);
+        Console.WriteLine("activated [" + activated + "]");
+        activated = "-";
+        tree.Select("C:/proj/src");
+        tree.Focus();
+        Key(Key.Enter, Modifiers.None);
+        Console.WriteLine("folder [" + activated + "] dir " + tree.SelectedDirectory);
+        Console.WriteLine("select none " + tree.Select("C:/proj/nope"));
+
+        // loaded again: the open folder stays open and the selection too
+        tree.Load(root);
+        Console.WriteLine("reload " + tree.Nodes[0].Expanded + " " + tree.SelectedPath);
+
+        // the output view
+        OutputView output = new OutputView();
+        output.Dock = System.Forms.Dock.Bottom;
+        output.SetSize(100, 80);
+        W.Controls.Add(output);
+        output.Add("plain", OutputKind.Normal);
+        ToolResult r = new ToolResult();
+        r.Lines.Add("* error AP0003: bad");
+        r.Lines.Add("C:/p/a.cs:8:11");
+        r.Lines.Add("    code");
+        r.Lines.Add("* warning AP1: careful");
+        r.Lines.Add("C:/p/b.cs:2:1");
+        r.Diagnostics = DiagnosticParser.Parse(string.Join("\n", r.Lines.ToArray()));
+        output.AddResult(r);
+        Application.Step(0);
+        Console.WriteLine("output " + output.Count + " " + (int)output[1].Kind + (int)output[2].Kind + (int)output[3].Kind + (int)output[4].Kind + " " + output[1].Diagnostic!.Line + " " + output[4].Diagnostic!.Path + " " + (output[2].Diagnostic == null));
+
+        OutputLine? got = null;
+        output.LineActivated += (OutputLine l) => { got = l; };
+        output.SelectedIndex = 1;
+        output.Focus();
+        Key(Key.Enter, Modifiers.None);
+        Console.WriteLine("line activated " + (got != null) + " " + got!.Diagnostic!.Column);
+        Key(Key.Down, Modifiers.None);
+        Console.WriteLine("down " + output.SelectedIndex);
+        Console.WriteLine("text lines " + output.GetText().Split('\n').Length);
+        output.AddToolLine("\u001b[31m* error\u001b[0m AP9: colored");
+        Console.WriteLine("colored " + (int)output[output.Count - 1].Kind + " " + output[output.Count - 1].Text);
+        output.Clear();
+        Console.WriteLine("cleared " + output.Count + " " + output.SelectedIndex);
+
+        W.Close();
+    }
+
+    static Key Control_Enter() => Key.Enter;
+}

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<solution>
+
+    <name>Common</name>
+    <projects>
+
+        <project>
+            <path>languages/April.DevTools.Languages.project</path>
+        </project>
+
+        <project>
+            <path>workspace/April.DevTools.Workspace.project</path>
+        </project>
+
+        <project>
+            <path>settings/April.DevTools.Settings.project</path>
+        </project>
+
+        <project>
+            <path>processes/April.DevTools.Processes.project</path>
+        </project>
+
+        <project>
+            <path>controls/April.DevTools.Controls.project</path>
+        </project>
+
+    </projects>
+
+</solution>

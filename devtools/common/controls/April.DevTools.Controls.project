@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<project>
+
+    <name>April.DevTools.Controls</name>
+
+    <languages>
+        <language>c</language>
+    </languages>
+
+    <files>
+
+        <file>
+            <path>*.cs</path>
+        </file>
+
+    </files>
+
+</project>

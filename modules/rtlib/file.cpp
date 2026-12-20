@@ -613,10 +613,12 @@ namespace X_ROOT_NS::modules::rtlib {
             if (error)
                 return;
 
-            // The clock of the files to the clock of the system.
-            auto now_file = fs::file_time_type::clock::now();
-            auto now_system = std::chrono::system_clock::now();
-            auto system_time = now_system + std::chrono::duration_cast<std::chrono::system_clock::duration>(time - now_file);
+            // The clock of the files to the clock of the system. The difference of the two clocks is taken once: two readings of the same file must give the
+            // same ticks (a new reading of the two clocks every time moved the result by some microseconds).
+            static const auto offset = std::chrono::system_clock::now().time_since_epoch()
+                - std::chrono::duration_cast<std::chrono::system_clock::duration>(fs::file_time_type::clock::now().time_since_epoch());
+            auto system_time = std::chrono::system_clock::time_point(
+                std::chrono::duration_cast<std::chrono::system_clock::duration>(time.time_since_epoch()) + offset);
 
             result = (int64_t)std::chrono::duration_cast<std::chrono::duration<int64_t, std::ratio<1, 10000000>>>(
                 system_time.time_since_epoch()).count();

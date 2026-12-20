@@ -934,7 +934,7 @@ namespace X_ROOT_NS::modules::core {
             assembly_reference_t * reference = this->__assembly.references.get_reference(assembly);
 
             if (reference == nullptr)
-                throw _ED(__e_t::assembly_reference_not_found, assembly->name);
+                throw _ED(__e_t::assembly_reference_not_found, (string_t)*assembly->name);
 
             __SearchRet(mgr, reference);
 

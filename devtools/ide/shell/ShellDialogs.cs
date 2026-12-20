@@ -1,0 +1,52 @@
+/*
+ *  April.Ide.Shell.dll
+ *
+ *  ShellDialogs: the questions that the IDE asks the user (files, folders, save changes). The methods are virtual: the tests give answers instead of a dialog.
+ */
+
+import System;
+import System.Forms;
+
+using System;
+using System.Forms;
+
+public class ShellDialogs
+{
+    public virtual string? ChooseOpenFile(Window owner, string directory)
+    {
+        OpenFileDialog d = new OpenFileDialog();
+        d.Title = "Open";
+        d.Filter = "Source files|*.cs;*.c;*.h;*.cpp;*.vb;*.json;*.xml;*.project;*.solution|All files|*.*";
+        d.InitialDirectory = directory;
+        return d.ShowDialog(owner) ? d.FileName : null;
+    }
+
+    public virtual string? ChooseSaveFile(Window owner, string directory, string name)
+    {
+        SaveFileDialog d = new SaveFileDialog();
+        d.Title = "Save as";
+        d.Filter = "All files|*.*";
+        d.InitialDirectory = directory;
+        d.FileName = name;
+        return d.ShowDialog(owner) ? d.FileName : null;
+    }
+
+    public virtual string? ChooseFolder(Window owner, string directory)
+    {
+        FolderBrowserDialog d = new FolderBrowserDialog();
+        d.Title = "Open folder";
+        d.InitialDirectory = directory;
+        return d.ShowDialog(owner) ? d.SelectedPath : null;
+    }
+
+    // Yes: save; No: do not save; Cancel: stop.
+    public virtual DialogResult AskSave(Window owner, string name)
+    {
+        return MessageBox.Show(owner, "Save the changes of " + name + "?", "April IDE", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+    }
+
+    public virtual void ShowMessage(Window owner, string text)
+    {
+        MessageBox.Show(owner, text, "April IDE", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+}

@@ -4653,9 +4653,16 @@ namespace X_ROOT_NS::modules::compile {
             return false;
 
         // The value is the object of the member that follows (a.F().G();).
-        for (expression_t * e = outer, * p = e->parent; __is_member_expression(p);
-                                                                    e = p, p = p->parent)
+        // x! is x: a.F()!.G();
+        for (expression_t * e = outer, * p = e->parent; p != nullptr; e = p, p = p->parent)
         {
+            if (p->this_family() == expression_family_t::unitary
+                    && ((unitary_expression_t *)p)->op() == operator_t::null_forgiving)
+                continue;
+
+            if (!__is_member_expression(p))
+                break;
+
             if (((binary_expression_t *)p)->exp1() == e)
                 return false;
         }
@@ -4994,6 +5001,9 @@ namespace X_ROOT_NS::modules::compile {
                 // p.Value of a pointer to a struct, whose member is read or written (p.Value.X): the address of the value is the
                 // object of the member, there is no destination.
                 method_base_t * getter = property_var->property->get_method;
+                if (getter == nullptr)
+                    __Failed("the property '%1%' has no get accessor: it cannot be read", property_var->property);
+
                 bool pointer_address = getter != nullptr && __pointer_op_of(getter) == __pointer_op_t::get_value
                                 && __pointer_to_struct(getter->get_host_type()) && __is_pointer_value_of_member(owner_exp);
 

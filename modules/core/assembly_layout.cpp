@@ -20,7 +20,7 @@ namespace X_ROOT_NS::modules::core {
         X_D(assembly_duplicated,            _T("assembly '%1%' duplicated"))
 
         // Assembly reference not found.
-        X_D(assembly_reference_not_found,   _T("assembly '%1%' not found"))
+        X_D(assembly_reference_not_found,   _T("assembly '%1%' is used but it is not imported: add 'import %1%;'"))
 
         // Assembly load error.
         X_D(assembly_load_error,            _T("cannot load '%1%'"))

@@ -41,6 +41,15 @@ public class TextBox : Control
         __buffer.Changed += BufferChanged;
     }
 
+    // A text box that shows a buffer that exists (the buffer of a document: its text and its undo steps stay when the control is made again).
+    public TextBox(TextBuffer buffer)
+    {
+        Focusable = true;
+        Cursor = CursorKind.IBeam;
+        __buffer = buffer;
+        __buffer.Changed += BufferChanged;
+    }
+
     public TextBox(string text) : this()
     {
         __buffer.Insert(0, text);
@@ -74,7 +83,7 @@ public class TextBox : Control
         set { __useMono = value; Invalidate(); RequestLayout(); }
     }
 
-    private Font TextFont => __useMono ? Theme.MonoFont : Font;
+    protected Font TextFont => __useMono ? Theme.MonoFont : Font;
 
     public override bool AcceptsTab => __multiline;
     public override bool AcceptsEnter => __multiline;
@@ -165,18 +174,24 @@ public class TextBox : Control
 
     private int Inset => Theme.Px(4) + Theme.BorderWidth;
 
+    // The width of a margin at the left of the text (line numbers of the editors of code); the ones that derive give it and draw it in PaintGutter.
+    protected virtual int GutterWidth => 0;
+
     // The area where the text is drawn.
-    private Rectangle TextArea
+    protected Rectangle TextArea
     {
         get
         {
-            int inset = Inset;
-            return new Rectangle(inset, inset, Math.Max(0, Width - 2 * inset), Math.Max(0, Height - 2 * inset));
+            int inset = Inset, gutter = GutterWidth;
+            return new Rectangle(inset + gutter, inset, Math.Max(0, Width - 2 * inset - gutter), Math.Max(0, Height - 2 * inset));
         }
     }
 
+    protected int ScrollX => __scrollX;
+    protected int ScrollY => __scrollY;
+
     // The top of the first line in the control.
-    private int TopOfText
+    protected int TopOfText
     {
         get
         {
@@ -191,7 +206,7 @@ public class TextBox : Control
     private int TabPixels => Math.Max(1, __tabSize * TextFont.SpaceWidth);
 
     // The x of a column of a line (tabs go to the next stop).
-    private int ColumnX(string line, int column)
+    protected int ColumnX(string line, int column)
     {
         Font f = TextFont;
         int x = 0;
@@ -308,7 +323,7 @@ public class TextBox : Control
         Theme t = Theme;
         bool focused = Focused;
 
-        g.FillRoundedRectangle(Enabled && !__readOnly ? t.Field : t.FieldDisabled, 0, 0, Width, Height, t.Radius);
+        PaintFieldBackground(g, Enabled && !__readOnly ? t.Field : t.FieldDisabled);
 
         Rectangle area = TextArea;
         g.Save();
@@ -339,6 +354,8 @@ public class TextBox : Control
             if (composing && line == caretLine)
                 shown = text.Substring(0, caretColumn) + __composition + text.Substring(caretColumn);
 
+            DrawLineBackground(g, line, area.X - __scrollX, y, lh);
+
             // The selection.
             if (selEnd > selStart && !composing)
             {
@@ -352,11 +369,11 @@ public class TextBox : Control
                     if (selEnd > lineEnd && __multiline)
                         x2 += f.SpaceWidth;         // the end of the line is selected too
 
-                    g.FillRectangle(active || focused ? t.Selection : t.SelectionInactive, area.X - __scrollX + x1, y, x2 - x1, lh);
+                    g.FillRectangle(SelectionColor(active || focused), area.X - __scrollX + x1, y, x2 - x1, lh);
                 }
             }
 
-            DrawLine(g, shown, color, area.X - __scrollX, y);
+            DrawTextLine(g, line, shown, color, area.X - __scrollX, y);
 
             if (composing && line == caretLine)
             {
@@ -368,35 +385,70 @@ public class TextBox : Control
             {
                 int col = caretColumn + (composing ? Math.Min(__compositionCursor, __composition.Length) : 0);
                 int cx = area.X - __scrollX + ColumnX(shown, col);
-                g.FillRectangle(t.Caret, cx, y, t.CaretWidth, lh);
+                g.FillRectangle(CaretColor, cx, y, t.CaretWidth, lh);
             }
         }
 
         g.Restore();
 
+        if (GutterWidth > 0)
+            PaintGutter(g, first, last, top, lh);
+
         g.DrawRoundedRectangle(new Pen(focused ? t.BorderFocus : t.Border, t.BorderWidth), 0.5f, 0.5f, Width - 1, Height - 1, t.Radius);
     }
 
-    // A line of text; the tabs are the stops.
-    private void DrawLine(Graphics g, string text, Color color, int x, int y)
+    // Fills the whole field (the color is the one of the theme); the editors of code have colors of their own.
+    protected virtual void PaintFieldBackground(Graphics g, Color color)
+    {
+        g.FillRoundedRectangle(color, 0, 0, Width, Height, Theme.Radius);
+    }
+
+    // The left of the caret and the top of its line, in the control.
+    protected Point CaretPoint
+    {
+        get
+        {
+            int line, x;
+            Locate(__caret, out line, out x);
+            return new Point(TextArea.X + x - __scrollX, TopOfText + line * TextFont.Height);
+        }
+    }
+
+    // The colors of the selection (active: the control has the focus) and of the caret.
+    protected virtual Color SelectionColor(bool active) => active ? Theme.Selection : Theme.SelectionInactive;
+
+    protected virtual Color CaretColor => Theme.Caret;
+
+    // The height of a line of the text.
+    protected int LineHeight => TextFont.Height;
+
+    // Called for each line before its selection and text are drawn (the background of the current line); x is where the line starts, y its top.
+    protected virtual void DrawLineBackground(Graphics g, int line, int x, int y, int lineHeight) { }
+
+    // Draws the text of a line (the composition of an input method is in it); the editors of code draw it in colors.
+    protected virtual void DrawTextLine(Graphics g, int line, string text, Color color, int x, int y)
+    {
+        DrawRun(g, text, 0, text.Length, color, x, y);
+    }
+
+    // Draws the margin at the left (GutterWidth); first and last are the lines that are seen, top the y of the line 0.
+    protected virtual void PaintGutter(Graphics g, int first, int last, int top, int lineHeight) { }
+
+    // Draws line[start .. start + length) in a color; x is where the line starts. The tabs are the stops of the whole line.
+    protected void DrawRun(Graphics g, string line, int start, int length, Color color, int x, int y)
     {
         Font f = TextFont;
+        int end = Math.Min(line.Length, start + length);
+        int segment = start;
 
-        if (text.IndexOf('\t') < 0)
+        for (int i = start; i <= end; i++)
         {
-            g.DrawString(text, f, color, x, y);
-            return;
-        }
-
-        int start = 0;
-        for (int i = 0; i <= text.Length; i++)
-        {
-            if (i == text.Length || text[i] == '\t')
+            if (i == end || line[i] == '\t')
             {
-                if (i > start)
-                    g.DrawString(text.Substring(start, i - start), f, color, x + ColumnX(text, start), y);
+                if (i > segment)
+                    g.DrawString(line.Substring(segment, i - segment), f, color, x + ColumnX(line, segment), y);
 
-                start = i + 1;
+                segment = i + 1;
             }
         }
     }

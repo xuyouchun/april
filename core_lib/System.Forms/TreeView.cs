@@ -273,6 +273,13 @@ public class TreeView : RowsControl
         g.DrawString(n.Text, f, fore, x + Indent + t.Px(2), r.Y + (r.Height - f.Height) / 2);
     }
 
+    // A node is activated (a double click, Enter): the event; the controls that derive can do more.
+    protected virtual void ActivateNode(TreeNode node)
+    {
+        if (NodeActivated != null)
+            NodeActivated(node);
+    }
+
     public override void OnMouseDown(MouseEvent e)
     {
         if (e.Button != MouseButton.Left)
@@ -299,8 +306,7 @@ public class TreeView : RowsControl
             if (n.Count > 0)
                 n.Expanded = !n.Expanded;
 
-            if (NodeActivated != null)
-                NodeActivated(n);
+            ActivateNode(n);
         }
     }
 
@@ -340,8 +346,8 @@ public class TreeView : RowsControl
                 }
                 break;
             case Key.Enter:
-                if (__selected != null && NodeActivated != null)
-                    NodeActivated(__selected);
+                if (__selected != null)
+                    ActivateNode(__selected);
                 break;
             default:
                 return;

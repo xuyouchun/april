@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<solution>
+
+    <name>Ide</name>
+    <projects>
+
+        <project>
+            <path>../common/languages/April.DevTools.Languages.project</path>
+        </project>
+
+        <project>
+            <path>../common/workspace/April.DevTools.Workspace.project</path>
+        </project>
+
+        <project>
+            <path>../common/settings/April.DevTools.Settings.project</path>
+        </project>
+
+        <project>
+            <path>../common/processes/April.DevTools.Processes.project</path>
+        </project>
+
+        <project>
+            <path>../common/controls/April.DevTools.Controls.project</path>
+        </project>
+
+        <project>
+            <path>core/April.Ide.Core.project</path>
+        </project>
+
+        <project>
+            <path>editor/April.Ide.Editor.project</path>
+        </project>
+
+        <project>
+            <path>explorer/April.Ide.Explorer.project</path>
+        </project>
+
+        <project>
+            <path>output/April.Ide.Output.project</path>
+        </project>
+
+        <project>
+            <path>shell/April.Ide.Shell.project</path>
+        </project>
+
+        <project>
+            <path>app/April.Ide.project</path>
+        </project>
+
+    </projects>
+
+</solution>

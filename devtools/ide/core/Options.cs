@@ -1,0 +1,122 @@
+/*
+ *  April.Ide.Core.dll
+ *
+ *  IdeOptions: the settings of the IDE as properties (over the SettingsStore with the keys and the defaults), the recent lists and the session (what was open).
+ */
+
+import System;
+import April.DevTools.Settings;
+import April.DevTools.Workspace;
+
+using System;
+using System.Collections;
+using System.Text.Json.Nodes;
+using April.DevTools.Settings;
+using April.DevTools.Workspace;
+
+public class IdeOptions
+{
+    public SettingsStore Store;
+    public RecentList RecentFiles = new RecentList(12);
+    public RecentList RecentFolders = new RecentList(8);
+
+    public IdeOptions(SettingsStore store)
+    {
+        Store = store;
+        RecentFiles = RecentList.Parse(store.GetString("recent.files", ""), 12);
+        RecentFolders = RecentList.Parse(store.GetString("recent.folders", ""), 8);
+    }
+
+    // The file of the settings of the user: .april-ide/settings.json in the home folder.
+    public static string DefaultPath()
+    {
+        string? home = Environment.GetEnvironmentVariable("USERPROFILE");
+        if (string.IsNullOrEmpty(home))
+            home = Environment.GetEnvironmentVariable("HOME");
+
+        if (string.IsNullOrEmpty(home))
+            home = ".";
+
+        return PathUtil.Normalize(home) + "/.april-ide/settings.json";
+    }
+
+    public string Theme
+    {
+        get => Store.GetString("theme", "light");
+        set { Store.SetString("theme", value); }
+    }
+
+    public ColorScheme Scheme => ColorScheme.ByName(Theme);
+
+    public int TabSize
+    {
+        get => Math.Max(1, Math.Min(16, Store.GetInt("editor.tabSize", 4)));
+        set { Store.SetInt("editor.tabSize", value); }
+    }
+
+    public bool UseSpaces
+    {
+        get => Store.GetBool("editor.useSpaces", true);
+        set { Store.SetBool("editor.useSpaces", value); }
+    }
+
+    public bool ShowLineNumbers
+    {
+        get => Store.GetBool("editor.lineNumbers", true);
+        set { Store.SetBool("editor.lineNumbers", value); }
+    }
+
+    public bool HighlightCurrentLine
+    {
+        get => Store.GetBool("editor.highlightLine", true);
+        set { Store.SetBool("editor.highlightLine", value); }
+    }
+
+    public bool AutoComplete
+    {
+        get => Store.GetBool("editor.autoComplete", true);
+        set { Store.SetBool("editor.autoComplete", value); }
+    }
+
+    // The keys of the user: { "file.save": "Ctrl+Alt+S" }; an empty object when there are none.
+    public JsonObject Keys
+    {
+        get
+        {
+            JsonNode? n = Store.Root["keys"];
+            return n == null || n.GetValueKind() != System.Text.Json.JsonValueKind.Object ? new JsonObject() : n.AsObject();
+        }
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // The session
+
+    // The folder, the files that were open and the active one, as of the last Save.
+    public string SessionFolder => Store.GetString("session.folder", "");
+
+    public string[] SessionFiles
+    {
+        get
+        {
+            string s = Store.GetString("session.files", "");
+            return s.Length == 0 ? new string[0] : s.Split('\n');
+        }
+    }
+
+    public string SessionActive => Store.GetString("session.active", "");
+
+    public void SaveSession(string folder, string[] files, string active)
+    {
+        Store.SetString("session.folder", folder);
+        Store.SetString("session.files", string.Join("\n", files));
+        Store.SetString("session.active", active);
+    }
+
+    // Writes the recent lists into the store and the store into its file.
+    public void Save()
+    {
+        Store.SetString("recent.files", RecentFiles.Serialize());
+        Store.SetString("recent.folders", RecentFolders.Serialize());
+        Store.Save();
+    }
+}
