@@ -840,7 +840,7 @@ public class IdeShell
 
     // The text of the document with the marker name instead of the word that is typed after the point (and the ";" that a statement that ends there needs), the
     // texts of the other changed documents, and the target. Null when there is nothing to ask.
-    private List<string[]> MarkedTexts(CodeEditor editor, int start, out string target, out int line)
+    private List<string[]> MarkedTexts(CodeEditor editor, int start, out string target, out int line, string marker)
     {
         target = "";
         line = 0;
@@ -862,7 +862,7 @@ public class IdeShell
 
         // A statement that ends after the point has its ";" (it is not there yet when the line is being written).
         string rest = text.Substring(caret, lineEnd - caret).Trim();
-        string marked = text.Substring(0, start) + SemanticMap.Marker + (rest.Length == 0 ? ";" : "") + text.Substring(caret);
+        string marked = text.Substring(0, start) + marker + (rest.Length == 0 ? ";" : "") + text.Substring(caret);
 
         List<string[]> texts = CheckService.Snapshot(__documents);
         for (int i = texts.Count - 1; i >= 0; i--)
@@ -879,7 +879,7 @@ public class IdeShell
     {
         string target;
         int line;
-        List<string[]> texts = MarkedTexts(editor, start, out target, out line);
+        List<string[]> texts = MarkedTexts(editor, start, out target, out line, SemanticMap.Marker);
         Document? d = __documents.Active;
         if (texts == null || d == null)
         {
@@ -922,7 +922,7 @@ public class IdeShell
     {
         string target;
         int line;
-        List<string[]> texts = MarkedTexts(editor, start, out target, out line);
+        List<string[]> texts = MarkedTexts(editor, start, out target, out line, SemanticMap.PlainMarker);
         Document? d = __documents.Active;
         if (texts == null || d == null)
         {
@@ -967,7 +967,7 @@ public class IdeShell
     {
         string target;
         int line;
-        List<string[]> texts = MarkedTexts(editor, start, out target, out line);
+        List<string[]> texts = MarkedTexts(editor, start, out target, out line, SemanticMap.Marker);
         Document? d = __documents.Active;
         if (texts == null || d == null || __checking)
             return null;

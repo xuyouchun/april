@@ -566,6 +566,10 @@ namespace X_ROOT_NS::modules::compile {
         // one have rank 0 and the name "" (cs, the common patterns). A pattern that has only one has this list with one item.
         std::vector<string_t> language_names = { string_t() };
 
+        // What the editors complete in the place of a rule (`[complete: type]` before it in the pattern): the name of the rule, and the kinds of the things that can be
+        // written there, separated by commas (type, name, member, none).
+        std::map<string_t, string_t> completes;
+
         X_TO_STRING_IMPL(_T("analyze_tree_t"))
     };
 
@@ -955,6 +959,9 @@ namespace X_ROOT_NS::modules::compile {
         // The names of the languages by rank (0: the rules before the first %language).
         std::vector<string_t> language_names = { string_t() };
 
+        // The marks `[complete: ...]` of the rules, by the names of the rules (analyze_tree_t::completes).
+        std::map<string_t, string_t> completes;
+
         // The rank of the nodes that are made now, and its change (a rule that is read later for a language: see the builder, $+name of a language that is before cs).
         uint8_t language_rank() const { return __language_rank; }
         void set_language_rank(uint8_t rank) { __language_rank = rank; }
@@ -1089,6 +1096,7 @@ namespace X_ROOT_NS::modules::compile {
         // the rank of their language.
         struct __deferred_t { const char_t * position; string_t owner; uint8_t rank; };
         std::map<string_t, std::vector<__deferred_t>> __deferred;
+        string_t __pending_complete;                        // The mark `[complete: ...]` that the next rule takes.
         std::set<string_t> __cs_extended;                   // The public rules that the segment csharp adds to.
         string_t __main_owner = _T("csharp");              // The segment of the main language of the file (csharp, or vb): the rules in __cs_extended are its.
 

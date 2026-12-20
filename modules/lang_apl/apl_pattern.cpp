@@ -70,6 +70,16 @@ namespace X_ROOT_NS::modules::lang_apl {
                 continue;
             }
 
+            // A mark [complete: ...] before a rule: it is not a rule.
+            if (c == _T('[') && pattern.compare(i, 10, _T("[complete:")) == 0)
+            {
+                while (i < n && pattern[i] != _T(']'))
+                    i++;
+
+                i++;
+                continue;
+            }
+
             // A group, that can have a name: ($name: ... ).
             if (c == _T('('))
             {
@@ -418,6 +428,17 @@ namespace X_ROOT_NS::modules::lang_apl {
             if (c == _T('#'))
             {
                 while (i < n && pattern[i] != _T('\n'))
+                    result.push_back(pattern[i++]);
+
+                continue;
+            }
+
+            if (c == _T('[') && pattern.compare(i, 10, _T("[complete:")) == 0)
+            {
+                while (i < n && pattern[i] != _T(']'))
+                    result.push_back(pattern[i++]);
+
+                if (i < n)
                     result.push_back(pattern[i++]);
 
                 continue;

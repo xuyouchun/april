@@ -9,8 +9,8 @@ using System.Compiler.Languages;
 class Calcx : Language
 {
     public override String GetPattern() =>
-        "$expr: $factor (\\+ $factor)* ;\n"
-        + "$factor: number | \\( $expr \\) ;\n"
+        "[complete: name]\n$expr: $factor (\\+ $factor)* ;\n"
+        + "[complete: type, name]\n$factor: number | \\( $expr \\) ;\n"
         + "$: $expr code_end? ;";
 
     public override String GetLexicon() => "space skip = [ \\t\\r\\n]+ ;\nnumber = [0-9]+ ;\nname = [a-z_]+ ;";

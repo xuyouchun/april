@@ -15,10 +15,16 @@ __pattern
 # are private to it (another language cannot name them); a name that has no prefix is a public rule, and it is in this file. (A name that begins with _ is
 # not public either, __ is a group inside a rule.)
 
+# A mark [complete: kind, ...] before a rule says what an editor can complete where the rule is taken (the `as` of an expected item in the symbol query):
+# type (names of types), name (what the scope names: variables, parameters, members, types), member (a member after a point), none (nothing of its own: the
+# tokens that begin it). The mark is for the rule that follows it; a language marks its own rules the same way.
+
 # The elements of an expression that have no operator: a name, a constant, a call, a new, a lambda, a tuple, ... (x of x.y.z, and y, and z).
+[complete: name]
 $primary: ;
 
 # The operand of an operator (the left side of a chain of operators): a simple expression, a cast, an await, a with.
+[complete: name]
 $operand: ;
 
 # The binary operators: + - * / == && ...
@@ -31,31 +37,40 @@ $prefix_operator: ;
 $postfix_operator: ;
 
 # The name of a type: int, List<String>, Point, int[], var, ... (the type of a variable, of a parameter, of a cast, of a new).
+[complete: type]
 $type_name: ;
 
 # An expression: a + b * c, f(x), a ? b : c, ... (the whole of it, what the languages write where cs has an expression).
+[complete: name]
 $expression: ;
 
 # A simple expression: the elements of an expression that have no operator between them, joined by dots: a.b(c)[d], f(x).y (what a language takes where it
 # does not want a whole expression: a source of items, `par xs | sum`).
+[complete: name]
 $simple_expression: ;
 
 # The body of a method or a lambda: a block of statements { ... }, or => an expression ; .
+[complete: none]
 $body: ;
 
 # A block of statements between braces: { a = 1; f(a); } .
+[complete: none]
 $block: ;
 
 # The arguments of a call: a, ref b, out int c, name: d (the part between the brackets of f(...)).
+[complete: name]
 $argument_list: ;
 
 # A statement of the body of a method: if, while, a call, a definition of a variable, ...
+[complete: none]
 $statement: ;
 
 # A member of a type: a method, a field, a property, an event, a type that is in the type, ...
+[complete: none]
 $member: ;
 
 # An item of a file, after its imports: a using, a namespace, a type, a typedef, ...
+[complete: none]
 $declaration: ;
 
 # An item of the body of a namespace: a namespace, a type, a typedef.

@@ -6,6 +6,7 @@ april sqrt True
 types True
 members Size Twice
 no grammar: Keyword True
+body if,int | member abstract,if,int
 */
 
 import System;
@@ -76,5 +77,20 @@ class Program
 
         CompletionResult none = ContextCompletion.Build(cs, "i", 1, new CompletionContext());
         Console.WriteLine("no grammar: " + (none.Items.Count > 0 ? none.Items[0].Kind.ToString() : "empty") + " " + (none.Items.Count > 3));
+
+        // In a body the modifiers of a member are not offered (the grammar of a local declaration shares them).
+        CompletionContext body = new CompletionContext();
+        ExpectedSet bodySet = new ExpectedSet();
+        string[] bodyWords = new string[] { "abstract", "if", "int" };
+        for (int i = 0; i < bodyWords.Length; i++)
+        {
+            ExpectedItem w = new ExpectedItem();
+            w.Text = bodyWords[i];
+            bodySet.Items.Add(w);
+        }
+
+        body.Expected.Add(bodySet);
+        string inMethod = "class A { void F() { ";
+        Console.WriteLine("body " + Words(ContextCompletion.Build(cs, inMethod, inMethod.Length, body)) + " | member " + Words(ContextCompletion.Build(cs, "class A { ", 10, body)));
     }
 }

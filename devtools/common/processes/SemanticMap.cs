@@ -65,6 +65,7 @@ public class ExpectedItem
 {
     public string Text = "";
     public bool IsRule;                 // the name of a rule, else a token
+    public string As = "";              // the kinds of things that the mark [complete: ...] of the rule says (type, name, member, none), separated by commas
 }
 
 public class ExpectedSet
@@ -79,6 +80,10 @@ public class ExpectedSet
 public class SemanticMap
 {
     public const string Marker = "__april_complete__";
+
+    // A sign that no grammar takes: where a name is taken (the start of a statement) the grammar does not complain about Marker, and tells nothing; this one it does not
+    // take anywhere, and what it takes in its place is what can be written there.
+    public const string PlainMarker = "`";
 
     public List<SemanticUse> Uses = new List<SemanticUse>();
     public List<MemberList> Lists = new List<MemberList>();
@@ -175,6 +180,7 @@ public class SemanticMap
                         ExpectedItem item = new ExpectedItem();
                         item.Text = Str(m, "text");
                         item.IsRule = Str(m, "kind") == "rule";
+                        item.As = Str(m, "as");
                         set.Items.Add(item);
                     }
                 }

@@ -732,6 +732,12 @@ namespace X_ROOT_NS::modules::compile {
 
                 string_t branch_name = __read_name();
 
+                if (!__pending_complete.empty())
+                {
+                    __build_context->completes[branch_name] = __pending_complete;
+                    __pending_complete.clear();
+                }
+
                 char_t next_char = __next_char();
                 switch (next_char)
                 {
@@ -841,6 +847,36 @@ namespace X_ROOT_NS::modules::compile {
             else if (*__p == _T('#'))
             {
                 __skip_comment();
+            }
+            else if (*__p == _T('['))
+            {
+                // [complete: type, name]: what an editor completes in the place of the rule that follows (type, name, member, none).
+                const char_t * end = __p;
+                while (*end != 0 && *end != _T(']'))
+                    end++;
+
+                if (*end == 0)
+                    throw __F(_T("format error: the mark [ is not closed"));
+
+                string_t mark(__p + 1, end);
+                size_t colon = mark.find(_T(':'));
+                string_t key = colon == string_t::npos? mark : mark.substr(0, colon);
+                key.erase(std::remove_if(key.begin(), key.end(), [](char_t c) { return c == _T(' ') || c == _T('\t') || c == _T('\r') || c == _T('\n'); }), key.end());
+                if (key != _T("complete") || colon == string_t::npos)
+                    throw __FF(_T("format error: unknown mark [%1%] (the mark that is known is [complete: ...])"), mark);
+
+                string_t kinds;
+                for (char_t c : mark.substr(colon + 1))
+                {
+                    if (c != _T(' ') && c != _T('\t') && c != _T('\r') && c != _T('\n'))
+                        kinds += c;
+                }
+
+                if (kinds.empty())
+                    throw __F(_T("format error: [complete: ] has no kind"));
+
+                __pending_complete = kinds;
+                __p = end + 1;
             }
             else
             {
@@ -2384,6 +2420,7 @@ namespace X_ROOT_NS::modules::compile {
 
         analyze_tree_t * tree = memory_t::new_obj<analyze_tree_t>(memory, root, path_node);
         tree->language_names = build_context->language_names;
+        tree->completes = build_context->completes;
 
         return tree;
     }
@@ -5628,7 +5665,7 @@ namespace X_ROOT_NS::modules::compile {
         __node_keys_t keys = __context.detect_next_keys();
 
         // The editors put the name __april_complete__ where the code is completed: when the grammar does not take a name there, what it takes is what can be written.
-        if (symbol_query_enabled() && !at_end && unexpected->code_unit() != nullptr && (string_t)*unexpected == _T("__april_complete__"))
+        if (symbol_query_enabled() && !at_end && unexpected->code_unit() != nullptr && ((string_t)*unexpected == _T("__april_complete__") || (string_t)*unexpected == _T("`")))
         {
             std::vector<std::pair<string_t, string_t>> items;
             for (const __node_key_t & key : keys)
@@ -5643,7 +5680,16 @@ namespace X_ROOT_NS::modules::compile {
                 if (text.empty() || text.compare(0, 2, _T("__")) == 0)
                     continue;
 
-                items.push_back(std::make_pair(text, string_t(key.type == analyze_node_type_t::token? _T("token") : _T("rule"))));
+                string_t kind = key.type == analyze_node_type_t::token? string_t(_T("token")) : string_t(_T("rule"));
+                if (key.type != analyze_node_type_t::token)
+                {
+                    // The kinds of things that the mark of the rule says: rule:type,name
+                    auto marked = __tree->completes.find(text);
+                    if (marked != __tree->completes.end())
+                        kind += _T(":") + marked->second;
+                }
+
+                items.push_back(std::make_pair(text, kind));
             }
 
             symbol_query_expected_at(unexpected->code_unit(), __lang->get_info()->simple_name, items);

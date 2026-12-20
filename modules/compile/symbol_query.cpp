@@ -137,7 +137,8 @@ namespace X_ROOT_NS::modules::compile {
         std::wostringstream line;
         line << _T("{\"kind\":\"expected\",\"lang\":") << __json(lang) << _T(",\"file\":") << __json(p.file) << _T(",\"line\":") << p.line << _T(",\"column\":") << p.col << _T(",\"items\":[");
         for (size_t k = 0; k < items.size(); k++)
-            line << (k > 0? _T(",") : _T("")) << _T("{\"text\":") << __json(items[k].first) << _T(",\"kind\":") << __json(items[k].second) << _T("}");
+            line << (k > 0? _T(",") : _T("")) << _T("{\"text\":") << __json(items[k].first) << _T(",\"kind\":") << __json(items[k].second.substr(0, items[k].second.find(_T(':'))))
+                << (items[k].second.find(_T(':')) == string_t::npos? string_t() : _T(",\"as\":") + __json(items[k].second.substr(items[k].second.find(_T(':')) + 1))) << _T("}");
 
         line << _T("]}");
 

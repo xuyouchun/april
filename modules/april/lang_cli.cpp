@@ -651,7 +651,11 @@ namespace X_ROOT_NS::modules::april {
                 std::string line = text.substr(position, end - position);
                 position = end + 1;
 
-                if (!line.empty() && line[0] == '#')
+                if (!line.empty() && line[0] == '[')
+                {
+                    // a mark [complete: ...]: it belongs to the rule that follows, the comment above stays
+                }
+                else if (!line.empty() && line[0] == '#')
                 {
                     if (line.size() > 2)
                         comment += (comment.empty()? "" : " ") + line.substr(2);

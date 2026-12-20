@@ -67,10 +67,23 @@ public static class ContextCompletion
                 ExpectedItem item = set.Items[i];
                 if (item.IsRule)
                 {
-                    string rule = item.Text.ToLower();
-                    types = types || rule.Contains("type");
-                    names2 = names2 || rule.Contains("expr") || rule.Contains("name") || rule.Contains("ident") || rule.Contains("factor") || rule.Contains("term")
-                             || rule.Contains("primary") || rule.Contains("literal") || rule.Contains("arg");
+                    // The mark of the rule in the pattern says it; a rule that has none is read by its name.
+                    if (item.As.Length > 0)
+                    {
+                        string[] kinds = item.As.Split(',');
+                        for (int k = 0; k < kinds.Length; k++)
+                        {
+                            types = types || kinds[k] == "type";
+                            names2 = names2 || kinds[k] == "name";
+                        }
+                    }
+                    else
+                    {
+                        string rule = item.Text.ToLower();
+                        types = types || rule.Contains("type");
+                        names2 = names2 || rule.Contains("expr") || rule.Contains("name") || rule.Contains("ident") || rule.Contains("factor") || rule.Contains("term")
+                                 || rule.Contains("primary") || rule.Contains("literal") || rule.Contains("arg");
+                    }
                 }
                 else if (IsWord(item.Text))
                 {
@@ -80,6 +93,7 @@ public static class ContextCompletion
         }
 
         bool restricted = context.Expected.Count > 0;
+        bool inBody = restricted && InsideBody(text, lexical.Start);
         HashSet<string> seen = new HashSet<string>();
         List<CompletionItem> items = new List<CompletionItem>();
 
@@ -92,7 +106,7 @@ public static class ContextCompletion
             if (restricted)
             {
                 if (item.Kind == CompletionKind.Keyword)
-                    keep = tokens.Contains(language.CaseInsensitive ? item.Text.ToLower() : item.Text);
+                    keep = tokens.Contains(language.CaseInsensitive ? item.Text.ToLower() : item.Text) && !(inBody && MemberOnly.Contains(item.Text));
                 else if (item.Kind == CompletionKind.TypeName)
                     keep = types;
                 else
@@ -105,7 +119,7 @@ public static class ContextCompletion
 
         foreach (string token in tokens)
         {
-            if (token.ToLower().StartsWith(lower) && token != prefix && seen.Add(token))
+            if (token.ToLower().StartsWith(lower) && token != prefix && !(inBody && MemberOnly.Contains(token)) && seen.Add(token))
                 items.Add(new CompletionItem(token, CompletionKind.Keyword));
         }
 
@@ -114,6 +128,58 @@ public static class ContextCompletion
             result.Items.Add(items[i]);
 
         return result;
+    }
+
+    // The modifiers that only a member of a type has: the grammar of a local declaration shares them, but they are no help in the body of a method.
+    private static readonly HashSet<string> MemberOnly = new HashSet<string>(new string[] {
+        "abstract", "override", "virtual", "sealed", "extern", "public", "private", "protected", "internal", "partial", "volatile", "required" });
+
+    // True when the place is in a block that a ")" (a method, a loop, an if) or a lambda arrow opens: braces are counted, text of strings and comments is skipped.
+    public static bool InsideBody(string text, int position)
+    {
+        List<bool> blocks = new List<bool>();
+        char last = ' ';
+        for (int i = 0; i < position && i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c == '/' && i + 1 < text.Length && text[i + 1] == '/')
+            {
+                while (i < position && i < text.Length && text[i] != '\n')
+                    i++;
+                continue;
+            }
+
+            if (c == '/' && i + 1 < text.Length && text[i + 1] == '*')
+            {
+                int end = text.IndexOf("*/", i + 2);
+                i = end < 0 ? text.Length : end + 1;
+                continue;
+            }
+
+            if (c == '"' || c == '\'')
+            {
+                for (i++; i < position && i < text.Length && text[i] != c && text[i] != '\n'; i++)
+                    if (text[i] == '\\')
+                        i++;
+                last = c;
+                continue;
+            }
+
+            if (c == '{')
+            {
+                blocks.Add(last == ')');
+            }
+            else if (c == '}')
+            {
+                if (blocks.Count > 0)
+                    blocks.RemoveAt(blocks.Count - 1);
+            }
+
+            if (!char.IsWhiteSpace(c))
+                last = c;
+        }
+
+        return blocks.Contains(true);
     }
 
     // A token that is written with letters (a keyword), not a sign.
