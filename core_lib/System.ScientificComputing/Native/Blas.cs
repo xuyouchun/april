@@ -10,8 +10,6 @@
  *  the function runs. The matrices are in rows (CblasRowMajor), as the arrays of the library are: nothing is copied.
  */
 
-import System;
-
 using System;
 using System.Numerics;
 using System.Runtime;

@@ -4,6 +4,8 @@
 
     <name>April.DevTools.Workspace</name>
 
+    <type>library</type>
+
     <languages>
         <language>c</language>
     </languages>

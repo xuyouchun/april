@@ -5,10 +5,6 @@
  *  starts a thread for it and brings the lines back to the window.
  */
 
-import System;
-import April.DevTools.Processes;
-import April.DevTools.Workspace;
-
 using System;
 using System.IO;
 using April.DevTools.Processes;

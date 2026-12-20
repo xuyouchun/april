@@ -6,8 +6,6 @@
  *  conjugates (the real part and the imaginary part are kept apart: there is no complex number of the generic math yet). After EISPACK (elmhes, hqr).
  */
 
-import System;
-
 namespace LinearAlgebra;
 
 using System;

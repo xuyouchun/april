@@ -4,8 +4,6 @@
  *  The events of the platform (what include/os_window.h tells): kinds, keys, modifiers, mouse buttons and the event itself.
  */
 
-import System;
-
 using System;
 
 namespace Platform;

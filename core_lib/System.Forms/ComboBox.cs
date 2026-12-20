@@ -5,9 +5,6 @@
  *  Space open the list, Enter takes the item of the list, Escape closes it.
  */
 
-import System;
-import System.Drawing;
-
 using System;
 using System.Drawing;
 using System.Forms.Platform;

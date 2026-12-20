@@ -5,9 +5,6 @@
  *  The ones that derive give RowCount and DrawRow; the base has the bar, the wheel, the painting of the visible rows and the border.
  */
 
-import System;
-import System.Drawing;
-
 using System;
 using System.Collections;
 using System.Drawing;

@@ -2254,6 +2254,7 @@ namespace X_ROOT_NS::modules::compile {
     void symbol_query_use(expression_t * exp);
     void symbol_query_members(const code_unit_t * marker, type_t * type, bool is_static);
     void symbol_query_type_use(code_element_t * element, name_t last_name, type_t * type);
+    void symbol_query_only(const string_t & paths);
     bool symbol_query_write(const string_t & path);
     void symbol_query_clear();
 

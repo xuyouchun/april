@@ -4,9 +4,6 @@
  *  Panel: a control that holds others (it draws the color of panels, or its BackColor). StackPanel: puts its children one after another.
  */
 
-import System;
-import System.Drawing;
-
 using System;
 using System.Drawing;
 

@@ -348,6 +348,71 @@ namespace X_ROOT_NS::modules::compile {
         __lists.push_back(line.str());
     }
 
+    namespace
+    {
+        std::set<string_t> __only;
+
+        // The path with "/", the "." and ".." folded, in lower case.
+        string_t __canonical(const string_t & path)
+        {
+            std::vector<string_t> kept;
+            string_t part;
+            string_t text = path + _T("/");
+
+            for (char_t c : text)
+            {
+                if (c == '\\')
+                    c = '/';
+
+                if (c != '/')
+                {
+                    part += (c >= 'A' && c <= 'Z')? (char_t)(c + 32) : c;
+                    continue;
+                }
+
+                if (part == _T(".."))
+                {
+                    if (!kept.empty() && kept.back() != _T(".."))
+                        kept.pop_back();
+                    else
+                        kept.push_back(part);
+                }
+                else if (part != _T("."))
+                {
+                    kept.push_back(part);
+                }
+
+                part.clear();
+            }
+
+            string_t r;
+            for (size_t i = 0; i < kept.size(); i++)
+                r += (i > 0? _T("/") : _T("")) + kept[i];
+
+            return r;
+        }
+    }
+
+    // Only the names of these files (separated by ;) are written.
+    void symbol_query_only(const string_t & paths)
+    {
+        std::lock_guard<std::mutex> guard(__lock);
+        __only.clear();
+
+        string_t item;
+        for (char_t c : paths + _T(";"))
+        {
+            if (c == ';')
+            {
+                if (!item.empty())
+                    __only.insert(__canonical(item));
+                item.clear();
+            }
+            else
+                item += c;
+        }
+    }
+
     // Writes the symbols that were kept: {"file","line","column","length","kind","name","type","signature","defFile","defLine","defColumn","defLength"}.
     bool symbol_query_write(const string_t & path)
     {
@@ -357,6 +422,9 @@ namespace X_ROOT_NS::modules::compile {
 
         for (const __use_t & u : __uses)
         {
+            if (!__only.empty() && __only.count(__canonical(u.place.file)) == 0)
+                continue;
+
             out << _T("{\"file\":") << __json(u.place.file) << _T(",\"line\":") << u.place.line << _T(",\"column\":") << u.place.col
                 << _T(",\"length\":") << u.place.length << _T(",\"kind\":") << __json(u.kind) << _T(",\"name\":") << __json(u.name)
                 << _T(",\"type\":") << __json(u.type) << _T(",\"signature\":") << __json(u.signature);
@@ -368,6 +436,8 @@ namespace X_ROOT_NS::modules::compile {
 
             out << _T("}\n");
         }
+
+        __only.clear();
 
         for (const string_t & line : __lists)
             out << line << _T("\n");

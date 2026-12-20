@@ -4,6 +4,17 @@
 
     <name>April.Ide.Editor</name>
 
+    <type>library</type>
+
+    <imports>
+        <import>April.DevTools.Controls</import>
+        <import>April.DevTools.Languages</import>
+        <import>April.DevTools.Settings</import>
+        <import>April.DevTools.Workspace</import>
+        <import>April.Ide.Core</import>
+        <import>System.Forms</import>
+    </imports>
+
     <languages>
         <language>c</language>
     </languages>

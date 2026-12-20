@@ -4,8 +4,6 @@
  *  Token: a piece of a line of text that has a kind (the colors of the editor and the completion use it). A token is the range [Start, Start + Length) of the line.
  */
 
-import System;
-
 using System;
 
 public enum TokenKind : int

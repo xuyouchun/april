@@ -6,8 +6,6 @@
  *  class makes the numbers that the others need: uniform, integers, normal, exponential, shuffles and arrays.
  */
 
-import System;
-
 namespace Statistics;
 
 using System;

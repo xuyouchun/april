@@ -4,6 +4,8 @@
 
     <name>April.DevTools.Languages</name>
 
+    <type>library</type>
+
     <languages>
         <language>c</language>
     </languages>

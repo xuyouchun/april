@@ -4,11 +4,6 @@
  *  Document: a text that is edited: a file or a new one that has no file yet. It owns the buffer (the text and its undo steps), so an editor can come and go.
  */
 
-import System;
-import System.Forms;
-import April.DevTools.Languages;
-import April.DevTools.Workspace;
-
 using System;
 using System.Forms.Text;
 using System.IO;

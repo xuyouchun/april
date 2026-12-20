@@ -5,8 +5,6 @@
  *  it knows the shape of the declarations of the C family (csharp, c), it does not know what the names mean. It is what "go to definition" and "find a symbol" use.
  */
 
-import System;
-
 using System;
 using System.Collections;
 

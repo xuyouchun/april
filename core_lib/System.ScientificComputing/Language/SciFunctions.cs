@@ -8,8 +8,6 @@
  *  A vector is an array of one dimension; the statistics take the items of an array of any shape as one list.
  */
 
-import System;
-
 using System;
 using System.Numerics;
 using System.ScientificComputing.LinearAlgebra;

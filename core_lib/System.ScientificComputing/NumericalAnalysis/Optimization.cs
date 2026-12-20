@@ -6,8 +6,6 @@
  *  variables takes an NDArray<T> of the variables and gives a number: Func<T, NDArray<T>> (the type of the result is the first param of Func).
  */
 
-import System;
-
 namespace NumericalAnalysis;
 
 using System;

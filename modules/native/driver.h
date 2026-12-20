@@ -69,6 +69,9 @@ namespace X_ROOT_NS::modules::native {
         // Links with -no-pie, for libraries that were not built position independent.
         bool no_pie = false;
 
+        // The program has windows and no console (project type forms).
+        bool windows_application = false;
+
         // Keeps the object file after a successful link.
         bool keep_object = false;
 

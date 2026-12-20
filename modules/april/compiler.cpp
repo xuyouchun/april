@@ -527,7 +527,43 @@ namespace X_ROOT_NS::modules::april {
         if (!__is_system_project())
             __record_assembly(lib::path_t(find_system_assembly().string()));
 
+        __scan_projects();
         return type;
+    }
+
+    // Reads the kinds of the projects, and records the assemblies that they import (the apl of the same name next to System.apl, when it is not given).
+    void april_xcompiler_t::__scan_projects()
+    {
+        auto scan = [&](project_config_t * config) {
+            if (config->type == project_type_t::forms)
+                __windows_application = true;
+            else if (config->type == project_type_t::library)
+                __library_project = true;
+
+            for (const string_t & name : config->imports)
+            {
+                bool known = false;
+                for (auto * cassembly : __cassemblies)
+                    known = known || cassembly->name == name;
+
+                if (known)
+                    continue;
+
+                std::filesystem::path apl = find_system_assembly().parent_path() / (string_convert<char_t, char>(name) + ".apl");
+                std::error_code ec;
+                if (std::filesystem::is_regular_file(apl, ec))
+                    __record_assembly(lib::path_t(apl.string()));
+            }
+        };
+
+        __each_files([&](const __path_t & path) {
+            compile_file_type_t type = file_type_of(path);
+            if (type == compile_file_type_t::project)
+                scan((project_config_t *)parse_config(&__xheap, path));
+            else if (type == compile_file_type_t::solution)
+                for (project_config_t * config : ((solution_config_t *)parse_config(&__xheap, path))->projects)
+                    scan(config);
+        });
     }
 
     // Returns whether it is the project System that is compiled.
@@ -862,6 +898,7 @@ namespace X_ROOT_NS::modules::april {
 
         bo.optimize = __options.native_optimize;
         bo.no_pie   = __options.native_no_pie;
+        bo.windows_application = __windows_application;
         bo.clang    = string_convert<char_t, char>(__options.native_clang);
         bo.libs_dir = string_convert<char_t, char>(__options.native_libs);
 
@@ -994,6 +1031,11 @@ namespace X_ROOT_NS::modules::april {
         {
             symbol_query_clear();
             symbol_query_enable(true);
+
+            // APRIL_SYMBOL_FILES: the paths, separated by ;, that the names are told for (all when it is not set).
+            const char * only = std::getenv("APRIL_SYMBOL_FILES");
+            if (only != nullptr && *only != 0)
+                symbol_query_only(string_t(only, only + std::strlen(only)));
         }
 
         bool ok;
@@ -2231,6 +2273,16 @@ namespace X_ROOT_NS::modules::april {
         return result;
     }
 
+    // The usings of the project, and the assemblies that it imports (as `import X`): they are the defaults of each file.
+    static std::vector<string_t> __usings_of(project_config_t * config)
+    {
+        std::vector<string_t> list = config->usings;
+        for (const string_t & name : config->imports)
+            list.push_back(_T("import ") + name);
+
+        return list;
+    }
+
     // Adds the resources of the project config to the project.
     static void __add_resources(project_t * project, project_config_t * config)
     {
@@ -2259,7 +2311,7 @@ namespace X_ROOT_NS::modules::april {
                 compiler.add_language_package(package.first, package.second);
 
             compiler.set_project_languages(project_config->languages);
-            compiler.set_project_usings(project_config->usings);
+            compiler.set_project_usings(__usings_of(project_config));
 
             std::vector<std::pair<lib::path_t, string_t>> items;
             for (file_config_t * file_config : project_config->files)
@@ -2325,7 +2377,7 @@ namespace X_ROOT_NS::modules::april {
             compiler.add_language_package(package.first, package.second);
 
         compiler.set_project_languages(project_config->languages);
-        compiler.set_project_usings(project_config->usings);
+        compiler.set_project_usings(__usings_of(project_config));
 
         std::vector<std::pair<lib::path_t, string_t>> items;
         for (file_config_t * file_config : project_config->files)

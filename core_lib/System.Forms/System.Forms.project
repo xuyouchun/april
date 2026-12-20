@@ -4,6 +4,10 @@
 
     <name>System.Forms</name>
 
+    <imports>
+        <import>System.Drawing</import>
+    </imports>
+
     <languages>
         <language>c</language>
     </languages>

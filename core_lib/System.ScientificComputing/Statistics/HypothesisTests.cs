@@ -6,8 +6,6 @@
  *  independence), one-way ANOVA, Kolmogorov-Smirnov, Mann-Whitney U, the correlation of Pearson; and the confidence interval of the mean.
  */
 
-import System;
-
 namespace Statistics;
 
 using System;

@@ -1,5 +1,6 @@
 /* EXPECT
 choose proj True file True none True text True
+lone True
 snapshot 1 True
 check target exit 1 count 1 AP5103 line 4
 for a.cs 1 for b.cs 0
@@ -35,12 +36,17 @@ class Program
         File.WriteAllText(dir + "/proj/a.cs", "using System;\nclass A\n{\n    public int F() { return 1; }\n}\n");
         File.WriteAllText(dir + "/proj/b.cs", "class B { public int G() { return new A().F(); } }\n");
         File.WriteAllText(dir + "/note.txt", "text");
+        Directory.CreateDirectory(dir + "/lone");
+        File.WriteAllText(dir + "/lone/l.cs", "class L { }\n");
 
         WorkspaceModel w = WorkspaceModel.Open(dir + "/proj");
         Document a = Document.Open(dir + "/proj/a.cs");
         Document note = Document.Open(dir + "/note.txt");
-        Console.WriteLine("choose proj " + (CheckService.ChooseTarget(w, a) == dir + "/proj/P.project") + " file " + (CheckService.ChooseTarget(null, a) == a.Path)
+        Console.WriteLine("choose proj " + (CheckService.ChooseTarget(w, a) == dir + "/proj/P.project") + " file " + (CheckService.ChooseTarget(null, a) == dir + "/proj/P.project")
             + " none " + (CheckService.ChooseTarget(null, note) == "") + " text " + !CheckService.IsSource(note.Path));
+
+        Document lone = Document.Open(dir + "/lone/l.cs");
+        Console.WriteLine("lone " + (CheckService.ChooseTarget(null, lone) == lone.Path));
 
         DocumentManager m = new DocumentManager();
         Document d = m.Open(dir + "/proj/a.cs");

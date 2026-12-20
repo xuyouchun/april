@@ -4,8 +4,6 @@
  *  TextSearch: finding and replacing text (case, whole words), without a control; the FindBar uses it.
  */
 
-import System;
-
 using System;
 using System.Collections;
 

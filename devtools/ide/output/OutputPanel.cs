@@ -5,12 +5,6 @@
  *  that has a place tells it (LocationActivated).
  */
 
-import System;
-import System.Forms;
-import April.DevTools.Controls;
-import April.DevTools.Processes;
-import April.Ide.Core;
-
 using System;
 using System.Collections;
 using System.Forms;

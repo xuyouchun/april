@@ -5,8 +5,6 @@
  *  Writing: 32 bits with an alpha (BITMAPINFOHEADER, bottom-up).
  */
 
-import System;
-
 using System;
 using System.IO;
 

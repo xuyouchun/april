@@ -7,8 +7,6 @@
  *  matrices.
  */
 
-import System;
-
 namespace LinearAlgebra;
 
 using System;

@@ -6,8 +6,6 @@
  *  triangular, its diagonal is real and positive).
  */
 
-import System;
-
 namespace LinearAlgebra;
 
 using System;

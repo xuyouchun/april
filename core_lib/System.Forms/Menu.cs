@@ -5,8 +5,6 @@
  *  the modifiers) is shown in the menu and is handled by the window when the focused control did not use the key. When something changes the window sends the menu again.
  */
 
-import System;
-
 using System;
 using System.Collections;
 using System.Text;

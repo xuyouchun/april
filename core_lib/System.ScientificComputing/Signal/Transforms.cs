@@ -5,8 +5,6 @@
  *  the type III, orthonormal; of a vector and of a matrix), and the windows (Window: Hann, Hamming, Blackman, Blackman-Harris, Bartlett, Kaiser, Gaussian, Tukey).
  */
 
-import System;
-
 namespace Signal;
 
 using System;

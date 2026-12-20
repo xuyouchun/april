@@ -6,8 +6,6 @@
  *  the derivative, the gradient and the Jacobian of a function of Dual values. The delegates have the result first: Func<Dual<T>, Dual<T>[]> takes a vector and gives a number.
  */
 
-import System;
-
 namespace AutoDiff;
 
 using System;

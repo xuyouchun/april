@@ -6,8 +6,6 @@
  *  a Spectrum<T>. The forward transform is X[k] = sum x[j] exp(-2 pi i j k / n), the inverse one has the opposite sign and divides by n.
  */
 
-import System;
-
 namespace Signal;
 
 using System;

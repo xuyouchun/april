@@ -4,6 +4,16 @@
 
     <name>April.Ide.Core</name>
 
+    <type>library</type>
+
+    <imports>
+        <import>April.DevTools.Languages</import>
+        <import>April.DevTools.Processes</import>
+        <import>April.DevTools.Settings</import>
+        <import>April.DevTools.Workspace</import>
+        <import>System.Forms</import>
+    </imports>
+
     <languages>
         <language>c</language>
     </languages>

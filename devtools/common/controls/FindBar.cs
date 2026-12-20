@@ -5,10 +5,6 @@
  *  goes to the next match, Shift+Enter to the previous one, Esc closes the bar.
  */
 
-import System;
-import System.Drawing;
-import System.Forms;
-
 using System;
 using System.Drawing;
 using System.Forms;

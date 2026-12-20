@@ -5,8 +5,6 @@
  *  filters, not interlaced. Writing: RGBA of 8 bits, the filter Sub for each row.
  */
 
-import System;
-
 using System;
 using System.IO;
 using System.IO.Compression;

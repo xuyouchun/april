@@ -58,6 +58,13 @@ namespace X_ROOT_NS::os {
         return false;
     }
 
+    // No windows on the console of the platform: nothing to tell the linker.
+    std::vector<std::string> windowed_link_arguments(bool through_compiler)
+    {
+        (void)through_compiler;
+        return {};
+    }
+
     // No bundled toolchain: no command.
     std::vector<std::string> bundled_link_command(const std::string & linker,
                 const std::string & sysroot, const std::string & object_path,

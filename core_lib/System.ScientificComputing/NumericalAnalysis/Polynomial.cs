@@ -5,8 +5,6 @@
  *  product, the roots (the eigenvalues of the companion matrix: real and complex), the fit of the data by the least squares.
  */
 
-import System;
-
 namespace NumericalAnalysis;
 
 using System;

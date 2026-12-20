@@ -5,9 +5,6 @@
  *  mode. The controls draw themselves with it, so a theme is all that changes the look.
  */
 
-import System;
-import System.Drawing;
-
 using System;
 using System.Drawing;
 using System.Forms.Platform;

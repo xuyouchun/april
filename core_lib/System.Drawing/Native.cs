@@ -5,8 +5,6 @@
  *  DllImport before the files (docs/ffi.md), written to the cache and loaded. The pixels are 32 bits, B G R A in memory, premultiplied by the alpha.
  */
 
-import System;
-
 using System;
 using System.Runtime;
 using System.Runtime.InteropServices;

@@ -5,8 +5,6 @@
  *  finite differences. The functions are delegates (Func<T, T>), T is Single or Double.
  */
 
-import System;
-
 namespace NumericalAnalysis;
 
 using System;

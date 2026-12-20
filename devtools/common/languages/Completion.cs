@@ -5,8 +5,6 @@
  *  (nothing is known of what they mean).
  */
 
-import System;
-
 using System;
 using System.Collections;
 

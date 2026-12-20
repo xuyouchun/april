@@ -8,8 +8,6 @@
  *  Made by tools/gen_sci_complex.py: change the script, not this file.
  */
 
-import System;
-
 using System;
 using System.Numerics;
 using System.ScientificComputing.LinearAlgebra;

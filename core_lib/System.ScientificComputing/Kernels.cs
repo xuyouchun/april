@@ -7,8 +7,6 @@
  *  and the array is kept alive by the method while the pointer is used.
  */
 
-import System;
-
 using System;
 using System.Numerics;
 using System.Runtime;

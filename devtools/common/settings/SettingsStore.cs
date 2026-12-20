@@ -5,8 +5,6 @@
  *  A file that does not exist or is broken gives the defaults; Save writes it.
  */
 
-import System;
-
 using System;
 using System.IO;
 using System.Text.Json;

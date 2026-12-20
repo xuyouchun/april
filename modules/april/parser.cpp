@@ -196,6 +196,31 @@ namespace X_ROOT_NS::modules::april {
             }
         }
 
+        // <imports><import>System.Drawing</import></imports>: the assemblies that every file of the project imports (without `import` in them).
+        if (auto nodes = root.get_child_optional(_T("imports")))
+        {
+            for (auto && it : *nodes)
+            {
+                string_t value = it.second.get_value<string_t>();
+                if (!value.empty())
+                    this->imports.push_back(value);
+            }
+        }
+
+        // <type>console|forms|library</type>
+        if (auto node = root.get_child_optional(_T("type")))
+        {
+            string_t value = node->get_value<string_t>();
+            if (value == _T("console"))
+                this->type = project_type_t::console;
+            else if (value == _T("forms"))
+                this->type = project_type_t::forms;
+            else if (value == _T("library"))
+                this->type = project_type_t::library;
+            else
+                throw _ED(__e_t::config_format_error, relative_path);
+        }
+
         // <resources><resource><path>..</path><name>..</name></resource></resources>
         if (auto nodes = root.get_child_optional(_T("resources")))
         {

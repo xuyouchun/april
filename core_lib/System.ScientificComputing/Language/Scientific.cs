@@ -5,8 +5,6 @@
  *  which is partial: this is the other part of it. A helper builds the C# text of a block (Sci, Chain, Block, ...), and it tells a mistake of the code with Fail.
  */
 
-import System;
-
 using System;
 using System.Collections;
 

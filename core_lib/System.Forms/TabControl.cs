@@ -4,9 +4,6 @@
  *  TabControl: a strip of tabs over pages. A TabPage is a panel whose Text is the title; only the page of the selected tab is shown.
  */
 
-import System;
-import System.Drawing;
-
 using System;
 using System.Collections;
 using System.Drawing;

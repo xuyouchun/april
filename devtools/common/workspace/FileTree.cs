@@ -4,8 +4,6 @@
  *  FileNode / FileTree: the files and folders under a root as a tree (folders first, then the files, both by name).
  */
 
-import System;
-
 using System;
 using System.Collections;
 using System.IO;

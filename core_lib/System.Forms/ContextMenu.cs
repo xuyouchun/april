@@ -6,9 +6,6 @@
  *  is open.
  */
 
-import System;
-import System.Drawing;
-
 using System;
 using System.Drawing;
 using System.Forms.Platform;

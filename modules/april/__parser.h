@@ -98,6 +98,10 @@ namespace X_ROOT_NS::modules::april {
         lib::path_t base;       // The directory of the project: the names are made from the paths that are under it.
     };
 
+    // The kind of the program that a project makes: a console application (default), a program that has windows (no console is opened when it runs native), a
+    // library (it has no entry point).
+    enum class project_type_t { console, forms, library };
+
     class project_config_t : public config_t
     {
         typedef config_t __super_t;
@@ -121,6 +125,12 @@ namespace X_ROOT_NS::modules::april {
 
         // <usings><using>System.Collections</using></usings>: the namespaces that all the files of the project use (without `using` in them).
         std::vector<string_t> usings;
+
+        // <imports><import>System.Drawing</import></imports>: the assemblies that all the files of the project import (without `import` in them).
+        std::vector<string_t> imports;
+
+        // <type>console|forms|library</type>
+        project_type_t type = project_type_t::console;
 
         // <nullable>enable</nullable>: the null states of the references are analyzed.
         bool nullable = false;

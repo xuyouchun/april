@@ -5,11 +5,6 @@
  *  column) when it is activated (a double click or Enter).
  */
 
-import System;
-import System.Drawing;
-import System.Forms;
-import April.DevTools.Processes;
-
 using System;
 using System.Collections;
 using System.Drawing;

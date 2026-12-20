@@ -5,9 +5,6 @@
  *  It draws itself (OnPaint) with the Theme of its window. All sizes are device pixels.
  */
 
-import System;
-import System.Drawing;
-
 using System;
 using System.Collections;
 using System.Drawing;

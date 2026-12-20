@@ -5,8 +5,6 @@
  *  they are in. The nodes are FileNodes: a project is a node whose Path is the project file.
  */
 
-import System;
-
 using System;
 using System.Collections;
 using System.IO;

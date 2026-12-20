@@ -4,8 +4,6 @@
  *  Font: a font of the operating system (or the builtin one, family "builtin", used where no font is found). The size is in pixels.
  */
 
-import System;
-
 using System;
 using System.Collections;
 using System.Runtime;

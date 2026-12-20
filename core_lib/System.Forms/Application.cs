@@ -5,8 +5,6 @@
  *  (Invoke), and draws the windows that changed once for each batch of events.
  */
 
-import System;
-
 using System;
 using System.Collections;
 using System.Forms.Platform;

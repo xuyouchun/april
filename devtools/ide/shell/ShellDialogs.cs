@@ -4,9 +4,6 @@
  *  ShellDialogs: the questions that the IDE asks the user (files, folders, save changes). The methods are virtual: the tests give answers instead of a dialog.
  */
 
-import System;
-import System.Forms;
-
 using System;
 using System.Forms;
 

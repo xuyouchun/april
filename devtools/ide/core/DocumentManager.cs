@@ -4,9 +4,6 @@
  *  DocumentManager: the documents that are open, and the one that is active. Opening a file that is open gives the document that is there.
  */
 
-import System;
-import April.DevTools.Workspace;
-
 using System;
 using System.Collections;
 using April.DevTools.Workspace;

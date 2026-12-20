@@ -369,6 +369,59 @@ public static class Directory
 
     public static String[] GetDirectories(String path) => __List(path, 'd');
 
+    // The files whose name matches the pattern: `*` is any characters, `?` is one character (*.cs, a?.txt). The case is ignored.
+    public static String[] GetFiles(String path, String searchPattern) => __Match(__List(path, 'f'), searchPattern);
+
+    public static String[] GetDirectories(String path, String searchPattern) => __Match(__List(path, 'd'), searchPattern);
+
+    private static String[] __Match(String[] paths, String pattern)
+    {
+        List<String> found = new List<String>();
+        String lower = pattern.ToLower();
+
+        for (Int32 k = 0; k < paths.Length; k++)
+        {
+            if (__Wildcard(Path.GetFileName(paths[k]).ToLower(), lower))
+                found.Add(paths[k]);
+        }
+
+        return found.ToArray();
+    }
+
+    // Whether the name matches the pattern (both are in the same case).
+    private static Boolean __Wildcard(String name, String pattern)
+    {
+        Int32 n = 0, p = 0, star = -1, mark = 0;
+
+        while (n < name.Length)
+        {
+            if (p < pattern.Length && (pattern[p] == '?' || pattern[p] == name[n]))
+            {
+                n++;
+                p++;
+            }
+            else if (p < pattern.Length && pattern[p] == '*')
+            {
+                star = p++;
+                mark = n;
+            }
+            else if (star >= 0)
+            {
+                p = star + 1;
+                n = ++mark;
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        while (p < pattern.Length && pattern[p] == '*')
+            p++;
+
+        return p == pattern.Length;
+    }
+
     private static String[] __List(String path, Char kind)
     {
         String? text = Internal.Directory_List(path);

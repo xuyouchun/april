@@ -66,3 +66,9 @@ Go to definition and symbols are lexical (they know the shape of the declaration
 signature, place, place of the declaration; and `{"kind":"members"}` lines for the name `__april_complete__` after a point).
 The IDE uses it for: the tip of a name when the pointer rests on it, F12 (the declaration the compiler means; the lexical index is
 the fallback), and the members after `.` (the compiler runs once with the marker, about half a second).
+
+## Project files
+
+A project file may say `<type>console|forms|library</type>` (forms: a native program has no console window) and
+`<imports><import>System.Forms</import></imports>`: the assemblies that every file imports, so the sources have no `import` lines
+(System is always there). `<usings>`, `<languages>` and `<packages>` (language packages) are in the project file too.

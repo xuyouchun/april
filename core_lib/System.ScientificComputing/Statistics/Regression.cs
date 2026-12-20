@@ -6,8 +6,6 @@
  *  An intercept is put in front of the coefficients when it is asked (Coefficients[0]).
  */
 
-import System;
-
 namespace Statistics;
 
 using System;

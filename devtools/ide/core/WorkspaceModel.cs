@@ -5,9 +5,6 @@
  *  solution lists).
  */
 
-import System;
-import April.DevTools.Workspace;
-
 using System;
 using System.Collections;
 using System.IO;

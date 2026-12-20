@@ -282,6 +282,12 @@ namespace X_ROOT_NS::modules::native {
                     linker, sysroot, options.object_path, output_path
                 );
 
+                if (options.windows_application)
+                {
+                    std::vector<std::string> extra = os::windowed_link_arguments(false);
+                    argv.insert(argv.begin() + 1, extra.begin(), extra.end());
+                }
+
                 log(argv);
                 int code = run_process(argv);
 
@@ -354,6 +360,12 @@ namespace X_ROOT_NS::modules::native {
             std::vector<std::string> argv = link_command(
                 clang, object_path.string(), output_path, libs, options.no_pie
             );
+
+            if (options.windows_application)
+            {
+                std::vector<std::string> extra = os::windowed_link_arguments(true);
+                argv.insert(argv.begin() + 1, extra.begin(), extra.end());
+            }
 
             log(argv);
             code = run_process(argv);

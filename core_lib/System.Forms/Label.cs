@@ -4,9 +4,6 @@
  *  Label: text that the user does not edit (lines are separated by \n; no wrapping).
  */
 
-import System;
-import System.Drawing;
-
 using System;
 using System.Drawing;
 

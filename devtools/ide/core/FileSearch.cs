@@ -5,9 +5,6 @@
  *  are binary (have a character 0) or are bigger than MaxFileLength are skipped.
  */
 
-import System;
-import April.DevTools.Workspace;
-
 using System;
 using System.Collections;
 using System.IO;

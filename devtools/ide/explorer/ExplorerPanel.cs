@@ -4,14 +4,6 @@
  *  ExplorerPanel: the files of the workspace: a title (the name of the folder) and the file tree. A double click on a file asks to open it.
  */
 
-import System;
-import System.Forms;
-import April.DevTools.Controls;
-import April.DevTools.Languages;
-import April.DevTools.Settings;
-import April.DevTools.Workspace;
-import April.Ide.Core;
-
 using System;
 using System.Forms;
 using April.DevTools.Controls;

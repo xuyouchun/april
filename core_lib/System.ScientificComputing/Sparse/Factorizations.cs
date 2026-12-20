@@ -7,8 +7,6 @@
  *  the places of the values of A, used as the preconditioner of the iterations (SparseMatrix.ConjugateGradient / BiCgStab). ComplexSparseMatrix: the same form for Complex numbers.
  */
 
-import System;
-
 namespace Sparse;
 
 using System;

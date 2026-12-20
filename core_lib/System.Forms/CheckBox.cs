@@ -4,9 +4,6 @@
  *  CheckBox: a box that is checked or not. RadioButton: one of a group (the radio buttons of the same parent); checking one unchecks the others.
  */
 
-import System;
-import System.Drawing;
-
 using System;
 using System.Drawing;
 using System.Forms.Platform;

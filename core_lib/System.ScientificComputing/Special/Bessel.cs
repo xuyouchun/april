@@ -6,8 +6,6 @@
  *  and Y of the adaptive quadrature. The error is about 1e-15 (absolute for J and Y, relative for I and K).
  */
 
-import System;
-
 namespace SpecialFunctions;
 
 using System;

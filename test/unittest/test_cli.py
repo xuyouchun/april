@@ -582,6 +582,29 @@ def test_check_symbols(tmp_path):
     assert members["line"] == 13 and {"Size", "Twice"} <= names and "Box" not in names
 
 
+def test_project_imports_and_type(tmp_path):
+    """<imports> of a project: every file imports the assemblies (no `import` in the files); <type> is console, forms or library."""
+    proj = tmp_path / "P.project"
+    src = tmp_path / "a.cs"
+    src.write_text("using System.Drawing;\nclass A { public static int F() { Point p = new Point(1, 2); return p.X; } }\n")
+
+    def write(extra):
+        proj.write_text("<project><name>P</name>" + extra + "<languages><language>c</language></languages>"
+                        "<files><file><path>*.cs</path></file></files></project>")
+
+    write("")
+    r = _april_split(["check", str(proj)], tmp_path / "cache", tmp_path)
+    assert r.returncode == 1
+
+    write("<type>library</type><imports><import>System.Drawing</import></imports>")
+    r = _april_split(["check", str(proj)], tmp_path / "cache", tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+    write("<type>bogus</type>")
+    r = _april_split(["check", str(proj)], tmp_path / "cache", tmp_path)
+    assert r.returncode != 0
+
+
 def test_x_options(tmp_path):
     source = tmp_path / "main.cs"
     cache = tmp_path / "cache"

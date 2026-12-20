@@ -4,8 +4,6 @@
  *  LanguageDefinition: what the lexer needs to know of a language: the words, the comments, the strings. Languages.cs has the ones of the IDE; a program can make more.
  */
 
-import System;
-
 using System;
 using System.Collections;
 

@@ -5,8 +5,6 @@
  *  without a screen they answer what Host.SetTestDialogAnswer says.
  */
 
-import System;
-
 using System;
 using System.Forms.Platform;
 

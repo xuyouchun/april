@@ -7,8 +7,6 @@
  *  The operators + - * / work on the items (the shapes are broadcast, as NumPy does it), the product of matrices is LinearAlgebra.MatMul.
  */
 
-import System;
-
 using System;
 using System.Numerics;
 

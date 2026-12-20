@@ -4,8 +4,6 @@
  *  Graphics: draws into a Bitmap. Has a translation (origin) and a clip, both can be pushed and popped (Save/Restore). The shapes are drawn by the native part.
  */
 
-import System;
-
 using System;
 using System.Collections;
 using System.Runtime;

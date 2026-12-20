@@ -6,8 +6,6 @@
  *  infinite interval is brought to (0, 1) by a change of the variable. Romberg and Simpson are for the smooth functions, Trapezoid is for the samples.
  */
 
-import System;
-
 namespace NumericalAnalysis;
 
 using System;

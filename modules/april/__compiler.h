@@ -155,6 +155,8 @@ namespace X_ROOT_NS::modules::april {
         class __method_compile_controller_t;
 
         __compile_options_t __options;
+        bool                    __windows_application = false;      // A project is of the type forms: the native program has no console.
+        bool                    __library_project = false;          // A project is of the type library.
         std::vector<lib::path_t> __assemblies;
 
         // Determines the compile type: the assemblies that are given are recorded.
@@ -166,6 +168,9 @@ namespace X_ROOT_NS::modules::april {
 
         // Returns whether it is the project System that is compiled.
         bool __is_system_project();
+
+        // Reads the kinds of the projects and records the assemblies that they import.
+        void __scan_projects();
 
         // Compiles the files of the type.
         bool __compile_type(compile_file_type_t type);

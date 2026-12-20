@@ -6,8 +6,6 @@
  *  eigenvectors are made by the inverse iteration with an eigenvalue that is moved a little (the LU decomposition of the complex matrix).
  */
 
-import System;
-
 namespace LinearAlgebra;
 
 using System;

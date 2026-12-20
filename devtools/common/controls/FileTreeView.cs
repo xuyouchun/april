@@ -4,10 +4,6 @@
  *  FileTreeView: the files and folders of a workspace (a FileNode tree) in a TreeView. Folders are open or closed; a double click or Enter on a file tells the path.
  */
 
-import System;
-import System.Forms;
-import April.DevTools.Workspace;
-
 using System;
 using System.Collections;
 using System.Forms;

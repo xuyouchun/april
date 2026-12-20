@@ -5,10 +5,6 @@
  *  open (changed and not saved). The index is lexical: a name can have many places.
  */
 
-import System;
-import April.DevTools.Languages;
-import April.DevTools.Workspace;
-
 using System;
 using System.Collections;
 using System.IO;

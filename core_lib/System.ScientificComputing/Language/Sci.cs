@@ -9,8 +9,6 @@
  *  An index of A[i, j] is a Double (one item, the dimension is gone), a range or a vector (the items that it tells), or `:` (all the items).
  */
 
-import System;
-
 using System;
 using System.Numerics;
 using System.ScientificComputing.LinearAlgebra;

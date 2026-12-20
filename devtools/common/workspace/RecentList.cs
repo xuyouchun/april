@@ -4,8 +4,6 @@
  *  RecentList: the last used paths (files, projects), the newest first, no path twice, at most Capacity of them. Stored as lines of text.
  */
 
-import System;
-
 using System;
 using System.Collections;
 

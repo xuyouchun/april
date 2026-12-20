@@ -6,10 +6,6 @@
  *  thread of the window); Check can run on another thread.
  */
 
-import System;
-import April.DevTools.Processes;
-import April.DevTools.Workspace;
-
 using System;
 using System.Collections;
 using System.IO;
@@ -19,6 +15,10 @@ using April.DevTools.Workspace;
 public class CheckService
 {
     private string __overlayDirectory;
+
+    // The files that the names are asked for (the open documents): the compiler tells only the names of these (all of a big solution are too many to read while the
+    // program goes on). Set before Check, with the paths of the documents.
+    public List<string> Interest = new List<string>();
     private int __count;
 
     public CheckService(string overlayDirectory)
@@ -48,9 +48,50 @@ public class CheckService
             return workspace.MainTarget;
 
         if (active != null && !active.IsUntitled && IsSource(active.Path))
-            return active.Path;
+        {
+            // A file of a project is checked with its project: it uses the other files of it (and what the project imports). The solution above it is preferred
+            // (the projects of it use each other).
+            string owner = FindOwner(active.Path);
+            return owner.Length > 0 ? owner : active.Path;
+        }
 
         return "";
+    }
+
+    // The solution, else the project, that is in a folder of the file or above it (up to 4 levels); "" when there is none.
+    public static string FindOwner(string path)
+    {
+        string ext = Path.GetExtension(path).ToLower();
+        if (ext == ".project" || ext == ".solution")
+            return "";
+
+        string project = "";
+        string dir = Path.GetDirectoryName(Path.GetFullPath(path));
+        for (int level = 0; level < 4 && dir != null && dir.Length > 0; level++)
+        {
+            string[] solutions = Directory.GetFiles(dir, "*.solution");
+            if (solutions.Length > 0)
+                return PathUtil.Normalize(solutions[0]);
+
+            string[] projects = Directory.GetFiles(dir, "*.project");
+            if (project.Length == 0 && projects.Length > 0)
+                project = projects[0];
+
+            dir = Path.GetDirectoryName(dir);
+        }
+
+        return PathUtil.Normalize(project);
+    }
+
+    // The paths of the documents that have a file.
+    public static List<string> OpenPaths(DocumentManager documents)
+    {
+        List<string> list = new List<string>();
+        for (int i = 0; i < documents.Count; i++)
+            if (!documents[i].IsUntitled)
+                list.Add(Path.GetFullPath(documents[i].Path));
+
+        return list;
     }
 
     // The documents that have a file and are changed: {path, text} each.
@@ -96,8 +137,15 @@ public class CheckService
         string symbols = Path.GetFullPath(__overlayDirectory + "/s" + (__count++) + ".symbols");
         made.Add(symbols);
 
-        ToolResult r = AprilTool.Query(target, map, symbols);
-        r.Semantic = SemanticMap.Load(symbols);
+        ToolResult r = AprilTool.Query(target, map, symbols, string.Join(";", Interest.ToArray()));
+        try
+        {
+            r.Semantic = SemanticMap.Load(symbols);
+        }
+        catch (Exception e)
+        {
+            }
+
 
         for (int i = 0; i < made.Count; i++)
         {
@@ -117,11 +165,11 @@ public class CheckService
     public static List<Diagnostic> For(ToolResult result, string path)
     {
         List<Diagnostic> list = new List<Diagnostic>();
-        string p = PathUtil.Normalize(path);
+        string p = SemanticMap.Canonical(path);
         for (int i = 0; i < result.Diagnostics.Count; i++)
         {
             Diagnostic d = result.Diagnostics[i];
-            if (d.HasLocation && string.Equals(PathUtil.Normalize(d.Path), p, StringComparison.OrdinalIgnoreCase))
+            if (d.HasLocation && SemanticMap.Canonical(d.Path) == p)
                 list.Add(d);
         }
 

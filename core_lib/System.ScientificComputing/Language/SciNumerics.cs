@@ -8,8 +8,6 @@
  *  The function with one result (eig(A), sort(v), ...) is a method of Sci.
  */
 
-import System;
-
 using System;
 using System.Numerics;
 using System.ScientificComputing.LinearAlgebra;

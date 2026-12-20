@@ -7,8 +7,6 @@
  *  approximation of Lanczos), Digamma (the series of Stirling, with the recurrence).
  */
 
-import System;
-
 namespace SpecialFunctions;
 
 using System;

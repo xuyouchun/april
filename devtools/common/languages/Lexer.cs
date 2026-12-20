@@ -7,8 +7,6 @@
  *  The state is 0 (normal), 1 (inside a block comment), or 2 + the index of the rule of the string (inside a string of many lines).
  */
 
-import System;
-
 using System;
 using System.Collections;
 

@@ -5,10 +5,6 @@
  *  The keys of the user (the object "keys" of the settings) replace the default ones.
  */
 
-import System;
-import System.Forms;
-import April.DevTools.Settings;
-
 using System;
 using System.Collections;
 using System.Forms.Platform;

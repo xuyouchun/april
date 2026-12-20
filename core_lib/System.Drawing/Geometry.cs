@@ -4,8 +4,6 @@
  *  Point, Size, Rectangle and their Single forms.
  */
 
-import System;
-
 using System;
 
 

@@ -5,9 +5,6 @@
  *  it, Escape, or Close ends it. The window keeps the focus where it was: the control that opened the popup passes the keys on.
  */
 
-import System;
-import System.Drawing;
-
 using System;
 using System.Drawing;
 using System.Forms.Platform;

@@ -4,9 +4,6 @@
  *  KeyGesture / KeyBindings: a key with its modifiers ("Ctrl+Shift+S") and the table from gestures to the ids of the commands of the IDE.
  */
 
-import System;
-import System.Forms;
-
 using System;
 using System.Collections;
 using System.Forms;

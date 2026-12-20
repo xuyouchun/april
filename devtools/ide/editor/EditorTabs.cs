@@ -5,13 +5,6 @@
  *  one is the selected tab) and the other way round (a click on a tab makes its document active). A tab that has a modified document shows a star.
  */
 
-import System;
-import System.Forms;
-import April.DevTools.Languages;
-import April.DevTools.Settings;
-import April.DevTools.Workspace;
-import April.Ide.Core;
-
 using System;
 using System.Collections;
 using System.Forms;

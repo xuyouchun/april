@@ -6,8 +6,6 @@
  *  The functions that make or use one are in SciNumerics (below).
  */
 
-import System;
-
 using System;
 using System.Numerics;
 using System.ScientificComputing.Sparse;

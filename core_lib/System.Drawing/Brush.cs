@@ -4,8 +4,6 @@
  *  Brush and Pen.
  */
 
-import System;
-
 using System;
 
 

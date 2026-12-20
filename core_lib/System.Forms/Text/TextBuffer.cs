@@ -5,8 +5,6 @@
  *  \n: \r\n and \r are changed to it when text comes in. Offsets are UTF-16 units.
  */
 
-import System;
-
 using System;
 using System.Collections;
 

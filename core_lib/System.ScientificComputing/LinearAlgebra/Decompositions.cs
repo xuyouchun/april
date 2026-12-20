@@ -7,8 +7,6 @@
  *  one after the other (the kernels of Kernels.cs run on them).
  */
 
-import System;
-
 namespace LinearAlgebra;
 
 using System;

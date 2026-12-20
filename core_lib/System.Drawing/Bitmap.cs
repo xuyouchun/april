@@ -4,8 +4,6 @@
  *  Bitmap: a rectangle of pixels in native memory. A pixel is 32 bits (B G R A in the memory), premultiplied by the alpha (see Color).
  */
 
-import System;
-
 using System;
 using System.Collections;
 using System.Runtime;

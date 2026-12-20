@@ -7,8 +7,6 @@
  *    <solution><name>X</name><projects><project><path>a/a.project</path></project></projects></solution>
  */
 
-import System;
-
 using System;
 using System.Collections;
 using System.IO;

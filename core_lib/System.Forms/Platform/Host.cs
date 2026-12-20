@@ -5,8 +5,6 @@
  *  include/os_window.h. Everything is called on the thread that called Initialize.
  */
 
-import System;
-
 using System;
 using System.Runtime;
 using System.Runtime.InteropServices;

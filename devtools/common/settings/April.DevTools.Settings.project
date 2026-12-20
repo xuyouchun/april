@@ -4,6 +4,14 @@
 
     <name>April.DevTools.Settings</name>
 
+    <type>library</type>
+
+    <imports>
+        <import>April.DevTools.Languages</import>
+        <import>System.Drawing</import>
+        <import>System.Forms</import>
+    </imports>
+
     <languages>
         <language>c</language>
     </languages>

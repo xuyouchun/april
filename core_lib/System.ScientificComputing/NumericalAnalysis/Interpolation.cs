@@ -7,8 +7,6 @@
  *  the polynomial of the first or of the last interval goes on.
  */
 
-import System;
-
 namespace NumericalAnalysis;
 
 using System;

@@ -4,10 +4,6 @@
  *  IdeOptions: the settings of the IDE as properties (over the SettingsStore with the keys and the defaults), the recent lists and the session (what was open).
  */
 
-import System;
-import April.DevTools.Settings;
-import April.DevTools.Workspace;
-
 using System;
 using System.Collections;
 using System.Text.Json.Nodes;

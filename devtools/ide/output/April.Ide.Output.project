@@ -4,6 +4,15 @@
 
     <name>April.Ide.Output</name>
 
+    <type>library</type>
+
+    <imports>
+        <import>April.DevTools.Controls</import>
+        <import>April.DevTools.Processes</import>
+        <import>April.Ide.Core</import>
+        <import>System.Forms</import>
+    </imports>
+
     <languages>
         <language>c</language>
     </languages>

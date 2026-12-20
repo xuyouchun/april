@@ -89,6 +89,15 @@ namespace X_ROOT_NS::os {
         return true;
     }
 
+    // The program has windows and no console.
+    std::vector<std::string> windowed_link_arguments(bool through_compiler)
+    {
+        if (through_compiler)
+            return { "-mwindows" };
+
+        return { "--subsystem", "windows" };
+    }
+
     // The command line of linking with the bundled ld.lld (the object file is that of the JIT
     // library).
     std::vector<std::string> bundled_link_command(const std::string & linker,

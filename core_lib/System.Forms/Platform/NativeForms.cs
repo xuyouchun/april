@@ -5,8 +5,6 @@
  *  All functions are called on the thread of Host.Initialize.
  */
 
-import System;
-
 using System;
 using System.Runtime;
 using System.Runtime.InteropServices;

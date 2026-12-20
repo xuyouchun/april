@@ -5,9 +5,6 @@
  *  the controls, keeps the focus, lays the controls out and draws the area that changed (once for all the events of a batch, see Application.Step).
  */
 
-import System;
-import System.Drawing;
-
 using System;
 using System.Collections;
 using System.Drawing;

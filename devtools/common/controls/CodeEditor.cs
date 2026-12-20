@@ -5,13 +5,6 @@
  *  completion (Ctrl+Space; a list that is a popup, Up/Down choose, Enter or Tab take, Esc closes).
  */
 
-import System;
-import System.Drawing;
-import System.Forms;
-import April.DevTools.Languages;
-import April.DevTools.Processes;
-import April.DevTools.Settings;
-
 using System;
 using System.Collections;
 using System.Drawing;

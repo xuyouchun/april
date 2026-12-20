@@ -7,8 +7,6 @@
  *  (any square A), with the preconditioner of the diagonal (Jacobi).
  */
 
-import System;
-
 namespace Sparse;
 
 using System;

@@ -5,8 +5,6 @@
  *  of a system of equations, the determinant, the inverse. The product of two big matrices is a parallel loop of Loom: a block of rows for each part.
  */
 
-import System;
-
 namespace LinearAlgebra;
 
 using System;

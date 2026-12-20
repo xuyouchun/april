@@ -5,9 +5,6 @@
  *  StatusBar: a bar of sections of text at the bottom of a window.
  */
 
-import System;
-import System.Drawing;
-
 using System;
 using System.Collections;
 using System.Drawing;

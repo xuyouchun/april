@@ -5,8 +5,6 @@
  *  dimension to the next one). The first dimension is the one that changes the slowest (row major, as C and NumPy have it).
  */
 
-import System;
-
 using System;
 
 ////////// ////////// ////////// ////////// //////////

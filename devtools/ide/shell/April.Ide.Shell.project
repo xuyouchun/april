@@ -4,6 +4,22 @@
 
     <name>April.Ide.Shell</name>
 
+    <type>library</type>
+
+    <imports>
+        <import>April.DevTools.Controls</import>
+        <import>April.DevTools.Languages</import>
+        <import>April.DevTools.Processes</import>
+        <import>April.DevTools.Settings</import>
+        <import>April.DevTools.Workspace</import>
+        <import>April.Ide.Core</import>
+        <import>April.Ide.Editor</import>
+        <import>April.Ide.Explorer</import>
+        <import>April.Ide.Output</import>
+        <import>System.Drawing</import>
+        <import>System.Forms</import>
+    </imports>
+
     <languages>
         <language>c</language>
     </languages>

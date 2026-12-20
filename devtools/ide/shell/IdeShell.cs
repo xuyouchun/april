@@ -5,19 +5,6 @@
  *  commands that make them work together (open, save, close, find, build, run). The session (what was open) is kept when the window closes.
  */
 
-import System;
-import System.Drawing;
-import System.Forms;
-import April.DevTools.Controls;
-import April.DevTools.Languages;
-import April.DevTools.Processes;
-import April.DevTools.Settings;
-import April.DevTools.Workspace;
-import April.Ide.Core;
-import April.Ide.Editor;
-import April.Ide.Explorer;
-import April.Ide.Output;
-
 using System;
 using System.Collections;
 using System.Drawing;
@@ -872,6 +859,7 @@ public class IdeShell
                 texts.RemoveAt(i);
 
         texts.Add(new string[] { d.Path, marked });
+        __check.Interest = CheckService.OpenPaths(__documents);
 
         Message = "Looking for members...";
         ToolResult r = __check.Check(target, texts);
@@ -923,6 +911,7 @@ public class IdeShell
         }
 
         List<string[]> texts = CheckService.Snapshot(__documents);
+        __check.Interest = CheckService.OpenPaths(__documents);
         __checking = true;
 
         if (!RunToolsInBackground)

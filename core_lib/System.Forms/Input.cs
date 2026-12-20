@@ -4,8 +4,6 @@
  *  The input that the controls get: mouse, keys, typed text. The coordinates of the mouse are the ones of the control that gets the event.
  */
 
-import System;
-
 using System;
 using System.Forms.Platform;
 

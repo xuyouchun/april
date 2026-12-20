@@ -5,9 +5,6 @@
  *  the composition of an input method drawn at the caret. The text is a TextBuffer. It has no scroll bars (see ScrollView).
  */
 
-import System;
-import System.Drawing;
-
 using System;
 using System.Drawing;
 using System.Forms.Platform;

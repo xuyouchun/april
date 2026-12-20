@@ -6,12 +6,6 @@
  *  Without arguments the folder and the files of the last session are opened.
  */
 
-import System;
-import System.Forms;
-import April.DevTools.Settings;
-import April.Ide.Core;
-import April.Ide.Shell;
-
 using System;
 using System.Forms;
 using April.DevTools.Settings;

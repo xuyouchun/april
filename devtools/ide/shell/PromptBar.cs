@@ -4,9 +4,6 @@
  *  PromptBar: a line at the bottom of the window that asks for a text (the name of a new file, the new name of a file): the label, a field, Enter accepts, Esc closes.
  */
 
-import System;
-import System.Forms;
-
 using System;
 using System.Forms;
 using System.Forms.Platform;

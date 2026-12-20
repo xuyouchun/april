@@ -6,8 +6,6 @@
  *  lengths of the columns, and are real.
  */
 
-import System;
-
 namespace LinearAlgebra;
 
 using System;

@@ -4,10 +4,6 @@
  *  ColorScheme: the colors of the editor (text, background, gutter, selection, the kinds of tokens), a light one and a dark one, as JSON ("#RRGGBB").
  */
 
-import System;
-import System.Drawing;
-import April.DevTools.Languages;
-
 using System;
 using System.Collections;
 using System.Drawing;

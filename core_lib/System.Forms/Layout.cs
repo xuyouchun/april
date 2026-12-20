@@ -4,8 +4,6 @@
  *  The values of the layout: Dock, Thickness, Orientation, TextAlign.
  */
 
-import System;
-
 using System;
 
 public enum Dock : int

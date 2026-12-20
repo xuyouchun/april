@@ -5,9 +5,6 @@
  *  Bitmap. System.Forms.Window is made on it.
  */
 
-import System;
-import System.Drawing;
-
 using System;
 using System.Drawing;
 using System.Runtime;

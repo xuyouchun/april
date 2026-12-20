@@ -4,9 +4,6 @@
  *  Button: a push button. Click is raised when the left button is released inside it, or by Space or Enter when it has the focus.
  */
 
-import System;
-import System.Drawing;
-
 using System;
 using System.Drawing;
 using System.Forms.Platform;

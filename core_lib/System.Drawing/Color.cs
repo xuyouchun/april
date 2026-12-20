@@ -4,8 +4,6 @@
  *  Color: a color of 4 channels of 8 bits (alpha, red, green, blue), not premultiplied. The bitmaps keep the premultiplied form (ToPremultiplied).
  */
 
-import System;
-
 using System;
 
 

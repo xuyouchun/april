@@ -4,10 +4,6 @@
  *  GoToBar: a line at the bottom of the editor to go to a line: "12" or "12:5" and Enter; Esc closes it.
  */
 
-import System;
-import System.Forms;
-import April.DevTools.Controls;
-
 using System;
 using System.Forms;
 using System.Forms.Platform;

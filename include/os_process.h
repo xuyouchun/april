@@ -113,6 +113,10 @@ namespace X_ROOT_NS::os {
                 const std::string & sysroot, const std::string & object_path,
                 const std::string & output_path);
 
+    // The arguments that make the linker build a program that has windows and no console (project type forms). `through_compiler`: they are for the compiler driver (clang),
+    // else for the linker. Platforms that have no such thing give none.
+    std::vector<std::string> windowed_link_arguments(bool through_compiler);
+
 }   // namespace X_ROOT_NS::os
 
 #endif // __OS_PROCESS_H__

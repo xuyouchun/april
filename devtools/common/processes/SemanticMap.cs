@@ -5,8 +5,6 @@
  *  declared, and the members that can follow a point where the editor put the name __april_complete__. The file is an object a line.
  */
 
-import System;
-
 using System;
 using System.Collections;
 using System.IO;
@@ -162,9 +160,29 @@ public class SemanticMap
         return int.TryParse(Str(o, name), out v) ? v : 0;
     }
 
+    // The path with "/", the "." and ".." folded, in lower case: the compiler tells the paths of a project as they were written (a/../b).
+    public static string Canonical(string path)
+    {
+        string[] parts = path.Replace('\\', '/').Split('/');
+        List<string> kept = new List<string>();
+        for (int i = 0; i < parts.Length; i++)
+        {
+            string part = parts[i];
+            if (part == ".")
+                continue;
+
+            if (part == ".." && kept.Count > 0 && kept[kept.Count - 1] != "..")
+                kept.RemoveAt(kept.Count - 1);
+            else
+                kept.Add(part);
+        }
+
+        return string.Join("/", kept.ToArray()).ToLower();
+    }
+
     private static bool Same(string a, string b)
     {
-        return string.Equals(a.Replace('\\', '/'), b.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase);
+        return Canonical(a) == Canonical(b);
     }
 
     // The name at the place (line and column from 1; the column may be anywhere in the name).

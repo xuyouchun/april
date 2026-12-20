@@ -4,6 +4,15 @@
 
     <name>April.Ide</name>
 
+    <type>forms</type>
+
+    <imports>
+        <import>April.DevTools.Settings</import>
+        <import>April.Ide.Core</import>
+        <import>April.Ide.Shell</import>
+        <import>System.Forms</import>
+    </imports>
+
     <languages>
         <language>c</language>
     </languages>

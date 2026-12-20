@@ -10255,6 +10255,31 @@ namespace X_ROOT_NS::modules::core {
             mname_operate_context_t ctx = to_mname_operate_context();
             for (const string_t & text : *usings)
             {
+                // `import X`: the assembly that the project says that every file imports (<imports> of the project).
+                if (text.compare(0, 7, _T("import ")) == 0)
+                {
+                    const mname_t * assembly_name = mname_t::parse(ctx, text.substr(7));
+                    if (assembly_name != nullptr && context.assembly.name != assembly_name)
+                    {
+                        auto * import = context.new_obj<import_t>();
+                        import->assembly = context.new_obj<emname_t>(assembly_name);
+                        document->add_import(import);
+
+                        try
+                        {
+                            assembly_t * imported = context.load_assembly(nullptr, assembly_name);
+                            if (imported != nullptr)
+                                context.assembly.references.add_reference(nullptr, imported);
+                        }
+                        catch (...)
+                        {
+                            // (A name of the assembly that is used tells the error: it is not found.)
+                        }
+                    }
+
+                    continue;
+                }
+
                 // `static X.Y`: the static members of the type are names of the code (using static).
                 bool is_static = text.compare(0, 7, _T("static ")) == 0;
                 string_t name = is_static? text.substr(7) : text;

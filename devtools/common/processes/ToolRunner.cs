@@ -5,8 +5,6 @@
  *  AprilTool: the commands of the april compiler that the IDE uses (build, run).
  */
 
-import System;
-
 using System;
 using System.Collections;
 using System.Diagnostics;
@@ -54,6 +52,12 @@ public static class ToolRunner
     // symbols: a file for APRIL_SYMBOLS (the compiler writes what the names mean there).
     public static ToolResult Run(string fileName, string arguments, string workingDirectory, string overlay, string symbols, bool json, Action<string> onLine)
     {
+        return Run(fileName, arguments, workingDirectory, overlay, symbols, "", json, onLine);
+    }
+
+    // symbolFiles: the paths (separated by ;) that the symbols are told for (APRIL_SYMBOL_FILES); "" is all the files.
+    public static ToolResult Run(string fileName, string arguments, string workingDirectory, string overlay, string symbols, string symbolFiles, bool json, Action<string> onLine)
+    {
         ToolResult result = new ToolResult();
         ProcessStartInfo info = new ProcessStartInfo(fileName, arguments);
         info.UseShellExecute = false;
@@ -74,6 +78,9 @@ public static class ToolRunner
             if (symbols.Length > 0)
                 Environment.SetEnvironmentVariable("APRIL_SYMBOLS", symbols);
 
+            if (symbolFiles.Length > 0)
+                Environment.SetEnvironmentVariable("APRIL_SYMBOL_FILES", symbolFiles);
+
             bool started = process.Start();
 
             if (overlay.Length > 0)
@@ -81,6 +88,9 @@ public static class ToolRunner
 
             if (symbols.Length > 0)
                 Environment.SetEnvironmentVariable("APRIL_SYMBOLS", null);
+
+            if (symbolFiles.Length > 0)
+                Environment.SetEnvironmentVariable("APRIL_SYMBOL_FILES", null);
 
             if (!started)
             {
@@ -160,6 +170,31 @@ public static class AprilTool
 
     private static string Quote(string path) => "\"" + path + "\"";
 
+    // The libraries of april that a program can import (System.Forms, ...): the apl files of the folder lib next to april, except System that every program has. They are
+    // given on the command line, as a program that imports them needs them to be compiled.
+    public static string Libraries()
+    {
+        string exe = Path;
+        if (exe.IndexOf('/') < 0 && exe.IndexOf('\\') < 0)
+            return "";
+
+        string lib = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(exe)) + "/lib";
+        if (!Directory.Exists(lib))
+            return "";
+
+        string[] files = Directory.GetFiles(lib);
+        Array.Sort(files);
+        string r = "";
+        for (int i = 0; i < files.Length; i++)
+        {
+            string name = System.IO.Path.GetFileName(files[i]);
+            if (name.EndsWith(".apl") && name != "System.apl")
+                r += " " + Quote(files[i]);
+        }
+
+        return r;
+    }
+
     // april build <source> -o <output>
     public static string BuildArguments(string source, string output, bool native)
     {
@@ -175,13 +210,19 @@ public static class AprilTool
     // Compiles the source (a file, a project or a solution) and tells the errors; nothing is written. overlay: see ToolRunner.Run.
     public static ToolResult Check(string source, string overlay)
     {
-        return ToolRunner.Run(Path, CheckArguments(source), "", overlay, true, null);
+        return ToolRunner.Run(Path, CheckArguments(source) + Libraries(), "", overlay, true, null);
     }
 
     // The same, and what the names mean is written to the file symbols (SemanticMap.Load reads it).
     public static ToolResult Query(string source, string overlay, string symbols)
     {
-        return ToolRunner.Run(Path, CheckArguments(source), "", overlay, symbols, true, null);
+        return Query(source, overlay, symbols, "");
+    }
+
+    // symbolFiles: only the names of these files (separated by ;) are told.
+    public static ToolResult Query(string source, string overlay, string symbols, string symbolFiles)
+    {
+        return ToolRunner.Run(Path, CheckArguments(source) + Libraries(), "", overlay, symbols, symbolFiles, true, null);
     }
 
     // april run <source> -- [args]
@@ -192,11 +233,11 @@ public static class AprilTool
 
     public static ToolResult Build(string source, string output, bool native, Action<string> onLine)
     {
-        return ToolRunner.Run(Path, BuildArguments(source, output, native), "", onLine);
+        return ToolRunner.Run(Path, BuildArguments(source, output, native) + Libraries(), "", onLine);
     }
 
     public static ToolResult Run(string source, string arguments, Action<string> onLine)
     {
-        return ToolRunner.Run(Path, RunArguments(source, arguments), "", onLine);
+        return ToolRunner.Run(Path, RunArguments(source, "") + Libraries() + (arguments.Length > 0 ? " -- " + arguments : ""), "", onLine);
     }
 }

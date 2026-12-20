@@ -4,8 +4,6 @@
  *  PathUtil: paths with "/" as the separator (the project files and the settings use them on every system) and relative paths.
  */
 
-import System;
-
 using System;
 
 public static class PathUtil

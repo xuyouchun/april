@@ -5,9 +5,6 @@
  *  first child), Left (collapse, then go to the parent), Enter (activates). A click on the arrow expands or collapses, a double click activates.
  */
 
-import System;
-import System.Drawing;
-
 using System;
 using System.Collections;
 using System.Drawing;

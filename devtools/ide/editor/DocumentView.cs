@@ -4,14 +4,6 @@
  *  DocumentView: what shows a document: the find bar above and the code editor (that edits the buffer of the document). The options of the IDE are applied here.
  */
 
-import System;
-import System.Forms;
-import April.DevTools.Controls;
-import April.DevTools.Languages;
-import April.DevTools.Settings;
-import April.DevTools.Workspace;
-import April.Ide.Core;
-
 using System;
 using System.Forms;
 using April.DevTools.Controls;

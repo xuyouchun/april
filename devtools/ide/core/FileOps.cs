@@ -5,9 +5,6 @@
  *  place of the new file or folder is given in `path`. Paths are written with / as the rest of the IDE does.
  */
 
-import System;
-import April.DevTools.Workspace;
-
 using System;
 using System.IO;
 using April.DevTools.Workspace;

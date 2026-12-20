@@ -5,9 +5,6 @@
  *  ScrollView: a control that shows a part of a bigger content (its Content panel) and has the bars that move it.
  */
 
-import System;
-import System.Drawing;
-
 using System;
 using System.Drawing;
 using System.Forms.Platform;

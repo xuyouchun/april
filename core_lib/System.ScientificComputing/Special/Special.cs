@@ -6,8 +6,6 @@
  *  coefficient. The relative error is about 1e-14 (1e-15 for most values).
  */
 
-import System;
-
 namespace SpecialFunctions;
 
 using System;

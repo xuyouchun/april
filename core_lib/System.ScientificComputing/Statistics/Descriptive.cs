@@ -6,8 +6,6 @@
  *  Spearman), the ranks, the histogram, and the matrices of covariance and of correlation of the columns of a table (a row is an observation).
  */
 
-import System;
-
 namespace Statistics;
 
 using System;

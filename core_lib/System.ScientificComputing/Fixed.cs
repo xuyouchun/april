@@ -7,8 +7,6 @@
  *  the same sizes. For the big ones, and the sizes that are known when the program runs, NDArray<T> is the type.
  */
 
-import System;
-
 using System;
 using System.Numerics;
 
