@@ -372,6 +372,8 @@ namespace X_ROOT_NS::modules::compile {
         const string_t name;        // Branch name
         const int level;            // Branch level, depth.
         bool inner;                 // Is inner branch, defines inner.
+        std::set<string_t> hide;    // The mark [hide: a, b]: the tokens that the rule accepts and an editor does not offer (its own, and of the rules it takes).
+        bool hidden = false;        // The mark [complete: hidden]: the rule is accepted, an editor does not offer what begins it.
         analyze_nodes_t subnodes;   // Subnodes.
 
         // Returns this node type.
@@ -1097,6 +1099,7 @@ namespace X_ROOT_NS::modules::compile {
         struct __deferred_t { const char_t * position; string_t owner; uint8_t rank; };
         std::map<string_t, std::vector<__deferred_t>> __deferred;
         string_t __pending_complete;                        // The mark `[complete: ...]` that the next rule takes.
+        std::set<string_t> __pending_hide;                  // The mark `[hide: ...]` that the next rule takes.
         std::set<string_t> __cs_extended;                   // The public rules that the segment csharp adds to.
         string_t __main_owner = _T("csharp");              // The segment of the main language of the file (csharp, or vb): the rules in __cs_extended are its.
 
@@ -1642,7 +1645,7 @@ namespace X_ROOT_NS::modules::compile {
         }
 
         // Returns all subnode keys.
-        svector_t<__node_key_t> all_subnode_keys();
+        svector_t<__node_key_t> all_subnode_keys(bool visible_only = false);
 
         // Returns a string descripts all sub nodes.
         string_t all_subnodes_string();
@@ -1659,6 +1662,7 @@ namespace X_ROOT_NS::modules::compile {
         {
             std::set<analyze_node_t *, __node_index_less_t> nodes;
             std::vector<void **> stacks;
+            bool visible = false;       // Whether a place that is not in a hidden rule reaches the key.
 
             // Appends stack.
             bool append_stack(void ** stack);
@@ -1675,6 +1679,8 @@ namespace X_ROOT_NS::modules::compile {
         struct __append_ctx_t
         {
             __nodeset_map_t nodes_map;
+            int hidden_depth = 0;       // The hidden rules that are open.
+            std::vector<const std::set<string_t> *> hide_stack;   // The lists of the open rules that have [hide: ...].
             std::vector<__node_unit_t> branch_stack;
             __node_unit_t entrance = nullptr;
 
@@ -1700,6 +1706,7 @@ namespace X_ROOT_NS::modules::compile {
         typedef std::map<__multipy_map_key_t, analyze_normal_path_node_t *> __multipy_map_t;
 
         std::map<__node_key_t, analyze_path_node_t *> __subnode_map;
+        std::set<__node_key_t> __hidden_keys;   // The keys that only hidden rules reach: they are matched, an editor does not offer them.
         string_t __name;
 
         // Append subnodes.
@@ -1908,7 +1915,7 @@ namespace X_ROOT_NS::modules::compile {
         auto all_matched_items() { return _range(__matched_items); }
 
         // Detect next possible keys.
-        __node_keys_t detect_next_keys();
+        __node_keys_t detect_next_keys(bool visible_only = false);
 
         //-------- ---------- ---------- ---------- ----------
         // Forks (docs/common-lexer.md, L2). The tokens of every lane are matched from the same leaves, one lane after the other; the leaves of the
@@ -2247,6 +2254,8 @@ namespace X_ROOT_NS::modules::compile {
         // Check end nodes in detecting next keys model.
         void __detect_check_end_node(__node_keys_t & out_keys,
                 __stack_node_t * parent, __stack_node_t * current, __node_unit_t end_unit);
+
+        bool __detect_visible_only = false;     // detect_next_keys leaves the keys that only hidden rules reach.
     };
 
     ////////// ////////// ////////// ////////// //////////

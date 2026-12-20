@@ -168,3 +168,32 @@ class TestCompletion:
         line = [l for l in symbols.read_text(encoding='utf-8').splitlines() if '"kind":"expected"' in l][0]
         for token in ('if', 'for', 'return', 'int'):
             assert '{"text":"%s","kind":"token"}' % token in line, line
+
+        # The rules that are wider than the language (the modifiers of a typedef in a body) are accepted and not offered: [hide: ...] in text.src.
+        for token in ('abstract', 'override', 'virtual', 'sealed', 'public', 'volatile'):
+            assert '{"text":"%s","kind":"token"}' % token not in line, token
+
+    def test_hidden_words_of_the_place_of_a_member(self, tmp_path):
+        # In a class a modifier is offered, in the accessors of a property only the access ones.
+        def expected(code):
+            source = tmp_path / 'b.cs'
+            source.write_text(code, encoding='utf-8')
+            symbols = tmp_path / 'b.symbols'
+            if symbols.exists():
+                symbols.unlink()
+            env = dict(os.environ, APRIL_SYMBOLS=str(symbols))
+            subprocess.run((common.get_april_path(), 'check', str(source)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
+            return [l for l in symbols.read_text(encoding='utf-8').splitlines() if '"kind":"expected"' in l][0]
+
+        member = expected('class A { ` }')
+        assert '{"text":"abstract","kind":"token"}' in member, member
+        accessor = expected('class A { int P { ` } }')
+        assert '{"text":"get","kind":"token"}' in accessor and '{"text":"private","kind":"token"}' in accessor, accessor
+        assert '{"text":"abstract","kind":"token"}' not in accessor, accessor
+
+    def test_a_pattern_with_hide_marks_is_read(self, tmp_path):
+        # A word that is hidden is still taken by the grammar.
+        source = tmp_path / 'c.cs'
+        source.write_text('class A { void F() { typedef I = int; } }', encoding='utf-8')
+        completed = subprocess.run((common.get_april_path(), 'check', str(source)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, errors='replace')
+        assert completed.returncode == 0, completed.stdout

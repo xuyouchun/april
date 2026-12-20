@@ -732,8 +732,12 @@ namespace X_ROOT_NS::modules::compile {
 
                 string_t branch_name = __read_name();
 
+                bool hidden_mark = false;
+                std::set<string_t> hide_marks;
+                hide_marks.swap(__pending_hide);
                 if (!__pending_complete.empty())
                 {
+                    hidden_mark = (string_t(_T(",")) + __pending_complete + _T(",")).find(_T(",hidden,")) != string_t::npos;
                     __build_context->completes[branch_name] = __pending_complete;
                     __pending_complete.clear();
                 }
@@ -824,6 +828,8 @@ namespace X_ROOT_NS::modules::compile {
                             throw __FF(_T("format error: $%1% is a public rule, it is not defined again: add the alternatives with $+%1%"), branch_name);
 
                         analyze_branch_node_t * branch = __read_branch(ctx, branch_name, 0);
+                        branch->hidden = hidden_mark;
+                        branch->hide = hide_marks;
 
                         if (!al::is_empty(branch_name) && __build_context->get_branch(branch->key.value) != nullptr)
                             throw __FF(_T("format error: duplicate rule $%1%"), branch_name);
@@ -862,8 +868,8 @@ namespace X_ROOT_NS::modules::compile {
                 size_t colon = mark.find(_T(':'));
                 string_t key = colon == string_t::npos? mark : mark.substr(0, colon);
                 key.erase(std::remove_if(key.begin(), key.end(), [](char_t c) { return c == _T(' ') || c == _T('\t') || c == _T('\r') || c == _T('\n'); }), key.end());
-                if (key != _T("complete") || colon == string_t::npos)
-                    throw __FF(_T("format error: unknown mark [%1%] (the mark that is known is [complete: ...])"), mark);
+                if ((key != _T("complete") && key != _T("hide")) || colon == string_t::npos)
+                    throw __FF(_T("format error: unknown mark [%1%] (the marks that are known are [complete: ...] and [hide: ...])"), mark);
 
                 string_t kinds;
                 for (char_t c : mark.substr(colon + 1))
@@ -875,7 +881,28 @@ namespace X_ROOT_NS::modules::compile {
                 if (kinds.empty())
                     throw __F(_T("format error: [complete: ] has no kind"));
 
-                __pending_complete = kinds;
+                if (key == _T("hide"))
+                {
+                    // [hide: abstract, override]: tokens, separated by commas.
+                    string_t token;
+                    for (char_t c : kinds + _T(","))
+                    {
+                        if (c != _T(','))
+                        {
+                            token += c;
+                        }
+                        else if (!token.empty())
+                        {
+                            __pending_hide.insert(token);
+                            token.clear();
+                        }
+                    }
+                }
+                else
+                {
+                    __pending_complete = kinds;
+                }
+
                 __p = end + 1;
             }
             else
@@ -2669,12 +2696,15 @@ namespace X_ROOT_NS::modules::compile {
     }
 
     // Returns all subnode keys.
-    svector_t<__node_key_t> analyze_normal_path_node_t::all_subnode_keys()
+    svector_t<__node_key_t> analyze_normal_path_node_t::all_subnode_keys(bool visible_only)
     {
         std::set<__node_key_t> key_set;
         svector_t<__node_key_t> keys;
 
         each_subnodes([&](__node_key_t key, auto &&) {
+
+            if (visible_only && __hidden_keys.count(key) > 0)
+                return;
 
             if (key_set.insert(key).second)
                 keys.push_back(key);
@@ -2719,6 +2749,29 @@ namespace X_ROOT_NS::modules::compile {
                 __append_current_stack(ctx, info, u);
 
                 __node_type_t node_type = u->this_type();
+
+                // A place in a hidden rule, or the reference to one, does not make the key visible.
+                bool hidden_here = ctx.hidden_depth > 0;
+                if (!hidden_here && node_type == __node_type_t::token && !ctx.hide_stack.empty())
+                {
+                    const string_t & token_name = ((analyze_token_node_t *)*u)->name;
+                    for (const std::set<string_t> * list : ctx.hide_stack)
+                        hidden_here = hidden_here || list->count(token_name) > 0;
+                }
+
+                if (!hidden_here && node_type == __node_type_t::branch_ref)
+                {
+                    analyze_branch_ref_node_t * ref = (analyze_branch_ref_node_t *)*u;
+                    if (ref->expandable)
+                    {
+                        analyze_branch_node_t * target = __get_branch_node(ref->branch_value);
+                        hidden_here = target != nullptr && target->hidden;
+                    }
+                }
+
+                if (!hidden_here)
+                    info.visible = true;
+
                 if (node_type == __node_type_t::branch_ref)
                 {
                     analyze_branch_ref_node_t * ref_node = (analyze_branch_ref_node_t *)*u;
@@ -2742,7 +2795,20 @@ namespace X_ROOT_NS::modules::compile {
                                         __node_unit_t u, analyze_branch_node_t * branch)
     {
         ctx.branch_stack_push(branch, u);
+        if (branch->hidden)
+            ctx.hidden_depth++;
+
+        if (!branch->hide.empty())
+            ctx.hide_stack.push_back(&branch->hide);
+
         __append_subnodes(ctx, branch->subnodes, branch);
+
+        if (!branch->hide.empty())
+            ctx.hide_stack.pop_back();
+
+        if (branch->hidden)
+            ctx.hidden_depth--;
+
         ctx.branch_stack_pop();
     }
 
@@ -2823,6 +2889,8 @@ namespace X_ROOT_NS::modules::compile {
             }
 
             __subnode_map[key] = subnode;
+            if (!info.visible)
+                __hidden_keys.insert(key);
         }
     }
 
@@ -3325,16 +3393,17 @@ namespace X_ROOT_NS::modules::compile {
     }
 
     // Detect next possible keys.
-    __node_keys_t analyze_context_t::detect_next_keys()
+    __node_keys_t analyze_context_t::detect_next_keys(bool visible_only)
     {
         __node_keys_t keys;
+        __detect_visible_only = visible_only;
 
         for (__stack_node_t * leaf : __leaves)
         {
             analyze_normal_path_node_t * path_node = (*leaf)->current;
 
             // Add sub nodes.
-            al::copy(path_node->all_subnode_keys(), std::back_inserter(keys));
+            al::copy(path_node->all_subnode_keys(visible_only), std::back_inserter(keys));
 
             // Add nodes from parent branches.
             auto * current_node = (analyze_normal_node_t *)(*leaf)->node;
@@ -4464,7 +4533,7 @@ namespace X_ROOT_NS::modules::compile {
         const __path_node_stack_t * ref_stack = ref_stacks->stack_of((*parent)->node);
         _A(ref_stack != nullptr);
 
-        al::copy(ref_path_node->all_subnode_keys(), std::back_inserter(out_keys));
+        al::copy(ref_path_node->all_subnode_keys(__detect_visible_only), std::back_inserter(out_keys));
 
         for (__stack_unit_t & ref_unit : ref_stack->all())
         {
@@ -5668,7 +5737,7 @@ namespace X_ROOT_NS::modules::compile {
         if (symbol_query_enabled() && !at_end && unexpected->code_unit() != nullptr && ((string_t)*unexpected == _T("__april_complete__") || (string_t)*unexpected == _T("`")))
         {
             std::vector<std::pair<string_t, string_t>> items;
-            for (const __node_key_t & key : keys)
+            for (const __node_key_t & key : __context.detect_next_keys(true))
             {
                 if (key == __end_node_key || key.type == analyze_node_type_t::empty)
                     continue;

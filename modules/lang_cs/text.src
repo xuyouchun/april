@@ -229,7 +229,8 @@ $+enum_fields: $cs_enum_fields ;
 # The members of a type: the alternatives of the public rule $member (other languages add theirs).
 $+member: $method_declaration | $property_declaration | $event_declaration | $type_declaration | $field_declaration | $typedef_declaration ;
 
-# Type.
+# Type. A type has no const, override, virtual, volatile, required, extern: accepted (the modifiers are one rule), not offered where only a type can be.
+[hide: const, override, virtual, volatile, required, extern]
 $cs_type:
     $cs_attributes
     $cs_decorate
@@ -294,6 +295,7 @@ $cs_type_def_param: name ...?;
 $cs_type_def_params: < $cs_type_def_param (, $cs_type_def_param)* > ;
 
 # Typedef: typedef Integer = int; , typedef Func<TRet, TArg> = Delegate<TRet, TArg, TArg>; .
+[hide: const, override, virtual, volatile, required, extern]
 $cs_type_def: $cs_attributes $cs_decorate typedef name $cs_type_def_params? = $type_name \; ;
 
 # The alternative of the public rule $typedef_declaration.
@@ -370,7 +372,8 @@ $cs_init_arg: (name =)? $expression | { ($cs_init_arg (, $cs_init_arg)* ,?)? } ;
 # Arguments for new expressions: new MyClass { Value1 = 1, Value2 = 2 }.
 $cs_init_args: $cs_init_arg (, $cs_init_arg) * ,? ; 
 
-# Attribute type name.
+# Attribute type name. The types of the language are named types too, no attribute is one of them.
+[hide: bool, byte, char, decimal, double, float, int, long, object, sbyte, short, string, uint, ulong, ushort, void, var]
 $cs_attribute_type_name : $named_type_name;
 
 # Attribute group: [EntryPoint, Trace].
@@ -444,7 +447,8 @@ $cs_fields:
 # The alternative of the public rule $field_declaration.
 $+field_declaration: $cs_fields ;
 
-# Fake method, used in property/event body.
+# Fake method, used in property/event body. What an accessor has is an access modifier (and readonly), the rest is accepted and told later.
+[hide: abstract, const, extern, new, override, partial, sealed, static, virtual, volatile, required]
 $cs_fake_method:
     $cs_attributes $cs_decorate (get | set | init | add | remove | raise \( $parameter_list? \)) ($cs_method_body | \;)
 ;
@@ -633,7 +637,9 @@ $cs_expression_st: $expression \; ;
 # The alternative of the public rule $expression_statement.
 $+expression_statement: $cs_expression_st ;
 
-# Typedef statement: typedef Integer = int; .
+# Typedef statement: typedef Integer = int; . The modifiers of a declaration are accepted before it (the grammar is wider than the language, a later step tells
+# that a typedef in a body has none), an editor does not offer them at the start of a statement.
+[hide: abstract, override, virtual, sealed, extern, partial, volatile, required, readonly, public, private, protected, internal]
 $cs_type_def_st:   $typedef_declaration ;
 
 # Break statement.
