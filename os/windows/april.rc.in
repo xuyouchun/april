@@ -3,6 +3,9 @@
 // The manifest: the code page of the process is UTF-8 (os/windows/april.manifest). The version comes from include/modules/jc.h: CMakeLists.txt makes april.rc of this file.
 1 24 "@APRIL_MANIFEST_PATH@"
 
+// The icon of the program (the logo of System.Forms: tools/make_icon.cs makes os/windows/april.ico). The windows of the program use it too (os/windows/forms/window.cpp).
+1 ICON "@APRIL_ICON_PATH@"
+
 VS_VERSION_INFO VERSIONINFO
 FILEVERSION     @APRIL_VERSION_NUMBERS@
 PRODUCTVERSION  @APRIL_VERSION_NUMBERS@

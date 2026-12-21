@@ -393,7 +393,12 @@ int __init(const uint16_t *)
     wc.hInstance = __instance;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     wc.lpszClassName = CLASS_NAME;
-    wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+
+    // The icon of the program (resource 1 of the exe: os/windows/april.rc.in), else the one of the system.
+    wc.hIcon = (HICON)LoadImageW(__instance, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR);
+    wc.hIconSm = (HICON)LoadImageW(__instance, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR);
+    if (wc.hIcon == nullptr)
+        wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
 
     if (!RegisterClassExW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
         return 0;
