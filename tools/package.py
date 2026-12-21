@@ -232,7 +232,7 @@ want to). Then, to call april from any directory, add its bin folder to the PATH
     powershell -ExecutionPolicy Bypass -File add-to-path.ps1
 
 (open a new terminal after that). To remove: remove-from-path.ps1. Without it, call bin\\april.exe by its path.
-
+@INSTALL@
 First steps
 -----------
     april run examples\\hello.cs          run a program (C#)
@@ -255,6 +255,11 @@ Where the files are
 
 The builds of the programs that you run are kept in %LOCALAPPDATA%\\april\\cache: april cache shows them, april cache clean removes them.
 @LITE@
+'''
+
+README_INSTALL = '''
+Then run install.cmd once: it makes the precompiled code of System for this machine (about half a minute, about 40 MB in the cache). The programs that you
+build or run afterwards start and build faster. It is optional: without it a program compiles what it uses of System itself.
 '''
 
 README_LITE = '''
@@ -283,6 +288,23 @@ Module Program
         Console.WriteLine("Hello from April")
     End Sub
 End Module
+'''
+
+INSTALL_CMD = '''@echo off
+rem Makes the precompiled code of System for this machine (april precompile): the programs that you build or run
+rem afterwards compile only their own code, so they build and start faster. It takes about half a minute and about 40 MB
+rem in the cache of april (april cache path); the code is made for the processor of this machine, so it is made here and not shipped.
+rem Nothing needs it: without it a program compiles what it uses of System itself. It is made again by the same command
+rem after another version of april is put here.
+"%~dp0bin\\april.exe" precompile %*
+if errorlevel 1 (
+    echo.
+    echo The precompiled code was not made. April works without it.
+    exit /b 1
+)
+echo.
+echo Done.
+exit /b 0
 '''
 
 ADD_TO_PATH = r'''# Adds the folder bin of this package to the PATH of the user.
@@ -350,7 +372,7 @@ def make_documents(stage):
     text = run([april, 'help'], env=environment).stdout
     pages.append(text)
 
-    for command, actions in (('build', []), ('run', []), ('check', []), ('dump', ['ir', 'xil', 'meta']), ('env', []), ('cache', ['list', 'path', 'clean']),
+    for command, actions in (('build', []), ('run', []), ('check', []), ('dump', ['ir', 'xil', 'meta']), ('env', []), ('cache', ['list', 'path', 'clean']), ('precompile', []),
                              ('lang', ['list', 'check', 'rules', 'info', 'document', 'translate', 'eval', 'tokens', 'new']), ('help', []), ('version', [])):
         pages.append('=' * 100 + '\n' + run([april, 'help', command], env=environment).stdout)
         for action in actions:
@@ -408,9 +430,13 @@ def make_stage(out, edition, version, tool):
     # The text files, the examples, the licenses.
     readme = README.replace('@VERSION@', version).replace('@EDITION@', 'lite' if edition == 'lite' else 'full')
     readme = readme.replace('@JIT@', README_FULL_JIT if edition == 'full' else '').replace('@LITE@', README_LITE if edition == 'lite' else '')
+    readme = readme.replace('@INSTALL@', README_INSTALL if edition == 'full' else '')
     open(os.path.join(stage, 'README.txt'), 'w', encoding='utf-8', newline='\r\n').write(readme)
     open(os.path.join(stage, 'add-to-path.ps1'), 'w', encoding='utf-8-sig', newline='\r\n').write(ADD_TO_PATH)
     open(os.path.join(stage, 'remove-from-path.ps1'), 'w', encoding='utf-8-sig', newline='\r\n').write(REMOVE_FROM_PATH)
+
+    if edition == 'full':
+        open(os.path.join(stage, 'install.cmd'), 'w', encoding='ascii', newline='\r\n').write(INSTALL_CMD)
 
     os.makedirs(os.path.join(stage, 'examples'))
     open(os.path.join(stage, 'examples', 'hello.cs'), 'w', encoding='utf-8', newline='\r\n').write(HELLO_CS)
@@ -502,6 +528,15 @@ def smoke_test(zip_path, name, edition):
         check('run a file of a Chinese path', ['run', '-i', os.path.join(folder, '缓存', '..', name, 'examples', 'hello.cs')], 'Hello from April')
 
         if edition == 'full':
+            # install.cmd: the unit of System is made for the cache of the test; the programs that are run after it use it.
+            r = run(['cmd', '/c', os.path.join(root, 'install.cmd'), '-q'], env=environment, cwd=root)
+            units = os.path.join(cache, 'units')
+            made = r.returncode == 0 and os.path.isdir(units) and any(os.path.isfile(os.path.join(units, d, 'program.objects')) for d in os.listdir(units))
+            print('  %-34s %s' % ('install.cmd (precompile)', 'ok' if made else 'FAILED'))
+            if not made:
+                print(r.stdout, file=sys.stderr)
+                fail('the smoke test failed: install.cmd')
+
             check('run -j (JIT)', ['run', '-j', 'examples/hello.cs'], 'Hello from April')
             check('run -n (native, no compiler)', ['run', '-n', 'examples/hello.cs'], 'Hello from April')
             exe = os.path.join(folder, 'hello 程序.exe')

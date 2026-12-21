@@ -45,6 +45,9 @@ namespace X_ROOT_NS::modules::april {
         // Cache command.
         X_C(cache,          _T("cache"))
 
+        // Precompile command.
+        X_C(precompile,     _T("precompile"))
+
         // Lang command.
         X_C(lang,           _T("lang"))
 
@@ -214,6 +217,7 @@ namespace X_ROOT_NS::modules::april {
         _T("        dump        show the LLVM IR, the xils or the metadata of a program\n")
         _T("        env         show what april finds in the system: libraries, JIT, clang, cache\n")
         _T("        cache       list or clean the builds of the programs that were run\n")
+        _T("        precompile  make the precompiled code of System for this machine (programs start and build faster)\n")
         _T("        lang        the languages that can be embedded (<%name ... %>): list, info, document, translate, eval, tokens, new\n")
         _T("        version     print April version\n")
         _T("        help        print the help of a command\n")
@@ -251,6 +255,9 @@ namespace X_ROOT_NS::modules::april {
 
         if (al::equals(cmd, _T("cache")))
             return april_command_t::cache;
+
+        if (al::equals(cmd, _T("precompile")))
+            return april_command_t::precompile;
 
         if (al::equals(cmd, _T("lang")))
             return april_command_t::lang;
@@ -615,6 +622,9 @@ namespace X_ROOT_NS::modules::april {
             case april_command_t::cache:
                 return __parse_cache(parser, argc, argv);
 
+            case april_command_t::precompile:
+                return __parse_precompile(parser, argc, argv);
+
             case april_command_t::lang:
                 return __parse_lang(parser, argc, argv);
 
@@ -815,6 +825,28 @@ namespace X_ROOT_NS::modules::april {
         cache_options_t & options = init_options<cache_options_t>();
         options.action = string_convert<char, char_t>(action);
         options.older_than_days = __get_int(parser, "older-than", -1);
+
+        return true;
+    }
+
+    // Parses precompile command.
+    bool april_options_t::__parse_precompile(__cmdline_parser_t & parser, int argc, char ** argv)
+    {
+        __add_options(parser);
+
+        if (!__check_parse(parser, argc, argv))
+            return false;
+
+        if (!parser.rest().empty())
+        {
+            __report_usage_error(_T("precompile has no arguments"));
+            exit_code = exit_usage;
+            return false;
+        }
+
+        precompile_options_t & options = init_options<precompile_options_t>();
+        options.progress = !__exists(parser, "quiet");
+        options.force    = __exists(parser, "force");
 
         return true;
     }
@@ -1188,6 +1220,9 @@ namespace X_ROOT_NS::modules::april {
             case april_command_t::cache:
                 return __execute_cache(__options.get<__t::cache_options_t>());
 
+            case april_command_t::precompile:
+                return __execute_precompile(__options.get<__t::precompile_options_t>());
+
             case april_command_t::lang:
                 return __execute_lang(__options.get<__t::lang_options_t>());
 
@@ -1308,6 +1343,12 @@ namespace X_ROOT_NS::modules::april {
     bool april_t::__execute_cache(const __t::cache_options_t & options)
     {
         return april_manage_cache(string_convert<char_t, char>(options.action), options.older_than_days);
+    }
+
+    // Executes precompile command.
+    bool april_t::__execute_precompile(const __t::precompile_options_t & options)
+    {
+        return april_precompile(options.progress, options.force);
     }
 
     // Executes run command.

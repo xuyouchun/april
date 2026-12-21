@@ -18,18 +18,19 @@
 #include <llvm-c/Transforms/PassBuilder.h>
 #include <llvm-c/Types.h>
 
-#include <llvm/Bitcode/BitcodeWriter.h>
-#include <llvm/IR/Module.h>
-#include <llvm/Support/raw_ostream.h>
-#include <llvm/Transforms/Utils/SplitModule.h>
-#include <llvm-c/BitReader.h>
+#include <llvm/ExecutionEngine/Orc/LLJIT.h>
+
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
+#include <filesystem>
 #include <thread>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -142,9 +143,9 @@ namespace
         return true;
     }
 
-    // Compiles a part (bitcode) to an object file, in the context of its own. Returns the message of the failure, or
-    // an empty string.
-    std::string __compile_part(const std::string & bits, int optimize, const std::string & object_path)
+    // Compiles a module (text of the IR) to an object file, in the context of its own. Returns the message of the failure,
+    // or an empty string.
+    std::string __compile_ir(const char * ir, size_t length, int optimize, const std::string & object_path)
     {
         __compiling_t c;
         char * message = nullptr;
@@ -152,14 +153,10 @@ namespace
 
         c.context = LLVMContextCreate();
 
-        LLVMMemoryBufferRef buffer = LLVMCreateMemoryBufferWithMemoryRangeCopy(bits.data(), bits.size(), "part");
-        if (LLVMParseBitcodeInContext2(c.context, buffer, &c.module))
-        {
-            LLVMDisposeMemoryBuffer(buffer);
-            return "cannot read a part of the program";
-        }
-
-        LLVMDisposeMemoryBuffer(buffer);
+        // The buffer is consumed by the parser.
+        LLVMMemoryBufferRef buffer = LLVMCreateMemoryBufferWithMemoryRangeCopy(ir, length, "april");
+        if (LLVMParseIRInContext(c.context, buffer, &c.module, &message))
+            return "the IR is not valid: " + __take(message);
 
         c.triple = LLVMGetDefaultTargetTriple();
 
@@ -174,11 +171,39 @@ namespace
         if (c.machine == nullptr)
             return "cannot make the target machine";
 
+        LLVMSetTarget(c.module, c.triple);
+        c.layout = LLVMCreateTargetDataLayout(c.machine);
+        LLVMSetModuleDataLayout(c.module, c.layout);
+
+        if (LLVMVerifyModule(c.module, LLVMReturnStatusAction, &message))
+            return "the IR is not valid: " + __take(message);
+
         if (!__optimize_and_emit(c.machine, c.module, optimize, object_path, error))
             return error;
 
         return "";
     }
+
+    // The hash of bytes (FNV-1a, 64 bits), from a seed.
+    uint64_t __fnv(const char * data, size_t size, uint64_t seed)
+    {
+        uint64_t h = seed;
+        for (size_t k = 0; k < size; k++)
+        {
+            h ^= (unsigned char)data[k];
+            h *= 1099511628211ULL;
+        }
+
+        return h;
+    }
+
+    std::string __hex(uint64_t value)
+    {
+        char text[17];
+        std::snprintf(text, sizeof(text), "%016llx", (unsigned long long)value);
+        return text;
+    }
+
 }
 
 extern "C" {
@@ -193,67 +218,27 @@ extern "C" {
         return LLVM_VERSION_STRING;
     }
 
-    APRIL_JIT_EXPORT int april_jit_compile(const char * ir, size_t length, int optimize, int parts,
-                    const char * object_path, april_jit_progress_t progress,
+    APRIL_JIT_EXPORT int april_jit_compile(const char * const * irs, const size_t * lengths, int count, int optimize,
+                    const char * object_path, const char * cache_dir, april_jit_progress_t progress,
                     char * error, size_t error_size)
     {
         __init_llvm();
 
         if (optimize < 0) optimize = 0;
         if (optimize > 3) optimize = 3;
-        if (parts < 1) parts = 1;
-
-        __compiling_t c;
-        char * message = nullptr;
-
-        c.context = LLVMContextCreate();
-
-        // The buffer is consumed by the parser.
-        LLVMMemoryBufferRef buffer = LLVMCreateMemoryBufferWithMemoryRangeCopy(ir, length, "april");
-        if (LLVMParseIRInContext(c.context, buffer, &c.module, &message))
+        if (count < 1)
         {
-            __set_error(error, error_size, "the IR is not valid: " + __take(message));
+            __set_error(error, error_size, "there is no module to compile");
             return 1;
         }
 
-        // The host.
-        c.triple = LLVMGetDefaultTargetTriple();
+        if (progress) progress(0, count);
 
-        LLVMTargetRef target = nullptr;
-        if (LLVMGetTargetFromTriple(c.triple, &target, &message))
+        // One module: the object is the file, made in this thread.
+        if (count == 1)
         {
-            __set_error(error, error_size, "no target for '" + std::string(c.triple) + "': "
-                                            + __take(message));
-            return 1;
-        }
-
-        c.cpu = LLVMGetHostCPUName();
-        c.features = LLVMGetHostCPUFeatures();
-
-        c.machine = __make_machine(target, c, optimize);
-        if (c.machine == nullptr)
-        {
-            __set_error(error, error_size, "cannot make the target machine");
-            return 1;
-        }
-
-        LLVMSetTarget(c.module, c.triple);
-        c.layout = LLVMCreateTargetDataLayout(c.machine);
-        LLVMSetModuleDataLayout(c.module, c.layout);
-
-        if (LLVMVerifyModule(c.module, LLVMReturnStatusAction, &message))
-        {
-            __set_error(error, error_size, "the IR is not valid: " + __take(message));
-            return 1;
-        }
-
-        if (progress) progress(0, parts);
-
-        // One object: optimizes and emits in this thread.
-        if (parts == 1)
-        {
-            std::string e;
-            if (!__optimize_and_emit(c.machine, c.module, optimize, object_path, e))
+            std::string e = __compile_ir(irs[0], lengths[0], optimize, object_path);
+            if (!e.empty())
             {
                 __set_error(error, error_size, e);
                 return 1;
@@ -262,26 +247,45 @@ extern "C" {
             return 0;
         }
 
-        // Parts: the module is split (the local symbols that are shared by the parts become hidden globals), every
-        // part goes to a bitcode buffer; the buffers are compiled by the threads, each with its own context.
-        std::vector<std::string> buffers;
+        // Modules: the object of each is a file of the directory, named by what the module is (and what the objects depend
+        // on): a module that is the same as one of an earlier build is not compiled again.
+        std::string cache = cache_dir != nullptr? std::string(cache_dir)
+                          : std::filesystem::path(object_path).parent_path().string();
 
-        llvm::SplitModule(*llvm::unwrap(c.module), (unsigned)parts,
-            [&](std::unique_ptr<llvm::Module> part) {
-                std::string bits;
-                llvm::raw_string_ostream os(bits);
-                llvm::WriteBitcodeToFile(*part, os);
-                os.flush();
-                buffers.push_back(std::move(bits));
-            });
+        {
+            std::error_code ec;
+            std::filesystem::create_directories(cache, ec);
+        }
 
-        // The memory of the whole module is not needed any more.
-        LLVMDisposeTargetData(c.layout);    c.layout = nullptr;
-        LLVMDisposeModule(c.module);        c.module = nullptr;
+        char * triple = LLVMGetDefaultTargetTriple();
+        char * cpu = LLVMGetHostCPUName();
+        char * features = LLVMGetHostCPUFeatures();
 
-        std::vector<std::string> errors(buffers.size());
+        std::string options = std::string(LLVM_VERSION_STRING) + "|" + std::to_string(optimize) + "|" + triple + "|"
+                            + cpu + "|" + features + "|modules1";
+
+        LLVMDisposeMessage(triple);
+        LLVMDisposeMessage(cpu);
+        LLVMDisposeMessage(features);
+
+        uint64_t options_hash = __fnv(options.data(), options.size(), 14695981039346656037ULL);
+
+        std::vector<std::string> objects((size_t)count);
+        std::vector<size_t> todo;
+
+        for (int k = 0; k < count; k++)
+        {
+            uint64_t h1 = __fnv(irs[k], lengths[k], options_hash);
+            uint64_t h2 = __fnv(irs[k], lengths[k], options_hash ^ 0x9e3779b97f4a7c15ULL);
+            objects[k] = (std::filesystem::path(cache) / (__hex(h1) + __hex(h2) + ".o")).string();
+
+            std::error_code ec;
+            if (!std::filesystem::is_regular_file(objects[k], ec))
+                todo.push_back((size_t)k);
+        }
+
+        std::vector<std::string> errors(todo.size());
         std::vector<std::thread> threads;
-        std::string base = object_path;
 
         // Do not start more threads than the machine has cores.
         unsigned cores = std::thread::hardware_concurrency();
@@ -290,7 +294,7 @@ extern "C" {
         std::atomic<size_t> next(0);
         std::mutex progress_mutex;
         int finished = 0;
-        unsigned workers = std::min<size_t>(cores, buffers.size());
+        unsigned workers = (unsigned)std::min<size_t>(cores, todo.size());
 
         for (unsigned w = 0; w < workers; w++)
         {
@@ -298,16 +302,34 @@ extern "C" {
                 for (;;)
                 {
                     size_t k = next.fetch_add(1);
-                    if (k >= buffers.size())
+                    if (k >= todo.size())
                         break;
 
-                    errors[k] = __compile_part(buffers[k], optimize, base + "." + std::to_string(k));
-                    std::string().swap(buffers[k]);
+                    size_t m = todo[k];
+
+                    // Written under another name, then renamed: another build may make the same file.
+                    std::string temporary = objects[m] + ".tmp" + __hex((uint64_t)std::hash<std::thread::id>()(std::this_thread::get_id()))
+                                          + std::to_string(m);
+                    errors[k] = __compile_ir(irs[m], lengths[m], optimize, temporary);
+
+                    if (errors[k].empty())
+                    {
+                        std::error_code ec;
+                        std::filesystem::rename(temporary, objects[m], ec);
+                        if (ec)
+                        {
+                            std::error_code ec2;
+                            std::filesystem::remove(temporary, ec2);
+
+                            if (!std::filesystem::is_regular_file(objects[m], ec2))
+                                errors[k] = "cannot make '" + objects[m] + "': " + ec.message();
+                        }
+                    }
 
                     if (progress)
                     {
                         std::lock_guard<std::mutex> lock(progress_mutex);
-                        progress(++finished, (int)errors.size());
+                        progress(++finished, (int)todo.size());
                     }
                 }
             });
@@ -325,8 +347,8 @@ extern "C" {
             }
         }
 
-        // The number of the objects that were made is told by the name list: base.0 ... base.(n-1).
-        std::string list = base + ".list";
+        // The objects are told by the file `object_path.list`, one path in a line.
+        std::string list = std::string(object_path) + ".list";
         FILE * f = std::fopen(list.c_str(), "wb");
         if (f == nullptr)
         {
@@ -334,7 +356,9 @@ extern "C" {
             return 1;
         }
 
-        std::fprintf(f, "%d\n", (int)buffers.size());
+        for (const std::string & object : objects)
+            std::fprintf(f, "%s\n", object.c_str());
+
         std::fclose(f);
 
         return 0;
@@ -347,6 +371,20 @@ extern "C" {
         __init_llvm();
 
         LLVMOrcLLJITBuilderRef builder = LLVMOrcCreateLLJITBuilder();
+
+        // The objects of the program are linked by the threads of a pool (they are many, and the program needs most of them): the
+        // builder of the C interface is the one of the C++ one (APRIL_JIT_THREADS=n sets the number, 0 is no pool).
+        {
+            unsigned threads = std::thread::hardware_concurrency();
+            if (threads == 0) threads = 4;
+            if (threads > 6) threads = 6;
+
+            if (const char * env = std::getenv("APRIL_JIT_THREADS"))
+                threads = (unsigned)std::atoi(env);
+
+            if (threads > 0)
+                reinterpret_cast<llvm::orc::LLJITBuilder *>(builder)->setNumCompileThreads(threads);
+        }
 
         LLVMOrcLLJITRef jit = nullptr;
         if (LLVMErrorRef e = LLVMOrcCreateLLJIT(&jit, builder))
@@ -409,6 +447,16 @@ extern "C" {
             }
         }
 
+        // APRIL_JIT_TIMING=1: the time of adding the objects, of linking what `main` needs, and of the run, on the standard error.
+        const bool timing = std::getenv("APRIL_JIT_TIMING") != nullptr;
+        auto t0 = std::chrono::steady_clock::now();
+        auto lap = [&](const char * what) {
+            if (!timing) return;
+            auto t1 = std::chrono::steady_clock::now();
+            std::fprintf(stderr, "jit: %s %d ms\n", what, (int)std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count());
+            t0 = t1;
+        };
+
         for (const std::string & path : paths)
         {
             char * message = nullptr;
@@ -429,6 +477,8 @@ extern "C" {
             }
         }
 
+        lap("objects added");
+
         LLVMOrcExecutorAddress address = 0;
         if (LLVMErrorRef e = LLVMOrcLLJITLookup(jit, &address, "main"))
         {
@@ -437,8 +487,11 @@ extern "C" {
             return 1;
         }
 
+        lap("linked");
+
         typedef int (*main_t)(int, char **);
         *exit_code = ((main_t)(uintptr_t)address)(argc, argv);
+        lap("program run");
 
         // The code of the program is not freed: the threads of the pool that the program made may still run it (the tasks that
         // are not waited for, the loops of the idle workers) while the process ends; freeing it made them fault. The caller

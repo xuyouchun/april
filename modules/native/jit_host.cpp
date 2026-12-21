@@ -163,16 +163,23 @@ namespace X_ROOT_NS::modules::native {
     }
 
     // Compiles the IR to object files.
-    bool jit_backend_t::compile(const std::string & ir, int optimize, int parts, const std::string & base_path,
-                                std::vector<std::string> & objects, std::string & error,
-                                void (*progress)(int, int))
+    bool jit_backend_t::compile(const std::vector<std::string> & irs, int optimize, const std::string & base_path,
+                                const std::string & cache_dir, std::vector<std::string> & objects,
+                                std::string & error, void (*progress)(int, int))
     {
         char message[4096] = "";
 
-        if (parts < 1) parts = 1;
+        std::vector<const char *> texts;
+        std::vector<size_t> lengths;
 
-        if (__compile(ir.data(), ir.size(), optimize, parts, base_path.c_str(), progress,
-                      message, sizeof(message)) != 0)
+        for (const std::string & ir : irs)
+        {
+            texts.push_back(ir.data());
+            lengths.push_back(ir.size());
+        }
+
+        if (__compile(texts.data(), lengths.data(), (int)irs.size(), optimize, base_path.c_str(),
+                      cache_dir.empty()? nullptr : cache_dir.c_str(), progress, message, sizeof(message)) != 0)
         {
             error = message;
             return false;
@@ -180,31 +187,36 @@ namespace X_ROOT_NS::modules::native {
 
         objects.clear();
 
-        if (parts == 1)
+        if (irs.size() == 1)
         {
             objects.push_back(base_path);
             return true;
         }
 
         std::string list = base_path + ".list";
-        int count = 0;
 
         {
-            std::ifstream in(list);
-            in >> count;
+            std::ifstream in(list, std::ios::binary);
+            std::string line;
+
+            while (std::getline(in, line))
+            {
+                if (!line.empty() && line.back() == '\r')
+                    line.pop_back();
+
+                if (!line.empty())
+                    objects.push_back(line);
+            }
         }
 
         std::error_code ec;
         std::filesystem::remove(list, ec);
 
-        if (count < 1)
+        if (objects.empty())
         {
             error = "the JIT library did not tell the objects";
             return false;
         }
-
-        for (int k = 0; k < count; k++)
-            objects.push_back(base_path + "." + std::to_string(k));
 
         return true;
     }

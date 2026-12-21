@@ -37,6 +37,7 @@ namespace X_ROOT_NS::modules::april {
             { "nullable",       0,   'f', nullptr,     nullptr,  nullptr, "analyze the null states of the references, as #nullable enable" },
             { "define",         'D', 's', "<symbols>", "",       nullptr, "the symbols that the files define, separated by , or ; (the calls of [Conditional(\"DEBUG\")] methods are kept)" },
             { "quiet",          'q', 'f', nullptr,     nullptr,  "build", "do not tell the steps of a long build (--native, --jit)" },
+            { "quiet",          'q', 'f', nullptr,     nullptr,  "precompile", "do not tell the steps" },
             { "verbose",        'v', 'f', nullptr,     nullptr,  nullptr, "tell why a program is not run native, show the commands of the build" },
 
             // dump.
@@ -59,6 +60,7 @@ namespace X_ROOT_NS::modules::april {
             { "dir",            0,   's', "<dir>",     "",       nullptr, "the directory where the files are made (default: the current one)" },
             { "name",           0,   's', "<word>",    "",       nullptr, "the name of the language, 1-16 lowercase letters (default: the class in lowercase)" },
             { "kind",           0,   's', "<kind>",    "",       nullptr, "dialect (default; a .dialect file) or csharp (a class of Language written in April)" },
+            { "force",          0,   'f', nullptr,     nullptr,  "precompile", "make the unit again, when it is there" },
             { "force",          0,   'f', nullptr,     nullptr,  nullptr, "write the files that are there again" },
         };
 
@@ -195,6 +197,19 @@ namespace X_ROOT_NS::modules::april {
                           "april cache clean\n"
                           "april cache clean --older-than 30" },
                     }
+                },
+                {
+                    "precompile", "", "make the precompiled code of System for this machine (the programs start and build faster)",
+                    "quiet force",
+                    "Compiles the whole library System once, with the processor of this machine, and keeps it in the cache (april cache path). The programs that are built or run\n"
+                    "afterwards (--jit, --native) only compile their own code and link the library, so their first start is quick. It takes about half a minute and about 40 MB.\n"
+                    "It is made again for a new version of april, of System.apl, or another level of optimization; the programs that are built before it work as they did, and are\n"
+                    "built again after it. Nothing needs it: without it a program compiles what it uses of the library itself.\n"
+                    "\n"
+                    "Exit code: 0 done, 1 the unit could not be made (there is no JIT, or the build failed).",
+                    "april precompile\n"
+                    "april precompile --force --quiet",
+                    {}
                 },
                 {
                     "lang", "", "the languages that can be embedded (<%name ... %>): list, info, document, translate, eval, tokens, new",

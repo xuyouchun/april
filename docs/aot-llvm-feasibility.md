@@ -153,7 +153,7 @@ bin/april build --native simple.cs                      # 生成可执行文件 
 bin/april build --native -o prog -O2 simple.cs          # -o 指定可执行文件，-O 为 clang 优化级别
 ```
 
-**JIT（LLVM）**：`bin/april_jit.dll`（Linux 为 `libapril_jit.so`）是链接 LLVM 的共享库，CMake 找到 LLVM（`find_package(LLVM)`，15+）时构建；运行时由 april 加载（先 `$APRIL_JIT`，再 april 同目录、`../lib`）。`april run` 优先用它：IR 文本在内存里交给 `LLVMParseIRInContext`，`default<O2>` 优化，生成宿主机的目标文件（缓存目录里的 `program.<n>.o`，清单在 `program.objects`；IR 大于 4 MB 时先用 `SplitModule` 拆成与核数相同的若干份，由库里的线程并行优化和生成，`APRIL_NATIVE_PARTS=n` 可指定份数，1 为整体），再用 ORC JIT 在 april 进程内运行，native 运行时的符号（`april_native_*`）由 april 提供，不需要 clang，也不需要静态库。库缺失、LLVM 的动态库不在 PATH、或者程序用到 native 后端不支持的功能时，依次退到 clang 构建的可执行文件、解释器（`--verbose` 说明原因）。`compile --native` 仍用 clang 做最后的链接。
+**JIT（LLVM）**：`bin/april_jit.dll`（Linux 为 `libapril_jit.so`）是链接 LLVM 的共享库，CMake 找到 LLVM（`find_package(LLVM)`，15+）时构建；运行时由 april 加载（先 `$APRIL_JIT`，再 april 同目录、`../lib`）。`april run` 优先用它：IR 文本在内存里交给 `LLVMParseIRInContext`，`default<O2>` 优化，生成宿主机的目标文件（清单在缓存目录的 `program.objects`；IR 大于 12 MB 时，后端按定义名的哈希把程序分成 64 个模块（同一个定义在每次构建里都在同一个模块，文本和顺序也相同；模块里用到别的模块的符号只做声明），每个模块的目标文件按“文本+选项”的哈希命名，放在缓存根目录的 `objects/` 里，已经有的不再编译，其余的由库里的线程并行优化和生成；所以改动一个方法只重编几个模块。`APRIL_NATIVE_PARTS=n` 可指定模块数，1 为整体，整体时目标文件是 `program.0.o`），再用 ORC JIT 在 april 进程内运行，native 运行时的符号（`april_native_*`）由 april 提供，不需要 clang，也不需要静态库。库缺失、LLVM 的动态库不在 PATH、或者程序用到 native 后端不支持的功能时，依次退到 clang 构建的可执行文件、解释器（`--verbose` 说明原因）。`compile --native` 仍用 clang 做最后的链接。
 
 System.apl 默认包含，不能在命令行里指定（找不到时设置 `APRIL_SYSTEM`；依次找 `$APRIL_SYSTEM`、`<april>/System.apl`、`<april>/../System.apl`、`<april>/../lib/System.apl`、`./System.apl`）。`april run` 的构建放在缓存目录（`$APRIL_CACHE`，默认 Windows 为 `%LOCALAPPDATA%\april\cache`，否则 `$XDG_CACHE_HOME/april` 或 `~/.cache/april`），以源文件内容、编译器、System.apl、静态库和选项为键，没有变化就不重新编译。程序用到 native 后端还不支持的功能，或没有 clang，会在 stderr 提示后回退到解释器。
 
@@ -162,6 +162,57 @@ System.apl 默认包含，不能在命令行里指定（找不到时设置 `APRI
 `tools/april-native-link.sh` 仍可作为手工链接的备用方式。
 
 **已知限制 / 下一步**（M2）：基本块与跳转（`jmp`）、算术/比较指令、实例方法与字段、数组、struct、装箱、类型检查；`Tuple_*` 与 `Reflection_GetTypeName` 需要元数据，目前被明确拒绝。
+
+## 6.2 编译与启动速度：分桶缓存、System 单元、`april precompile`
+
+目标是让 `--jit` / `--native` 的构建和启动都快。IDE 的 IR 原来约 104 MB（System 的函数体占 88%），单线程 O2 要几分钟。下面按做的顺序列出，数字是本机实测。
+
+### 稳定命名与分桶缓存
+
+- 函数、类型、接口、静态数据、反射行（`april.rm.*`）、属性表、数组、dllimport、字符串都用“身份的哈希”命名（`__stable_name`、`llb::stable_hash`），同一个东西在每次构建里名字相同，字符串按内容去重。反射行 `april.rm.*` 的名字由成员自身的结构决定（`__member_identity`：名字、标志、偏移、大小、声明类型、参数类型、属性等），与首次到达它的路径无关，所以单元和程序能对上名字。
+- 所有全局都是外部链接。`module_t::buckets(n)` 把程序写成 n 份文本（默认 64，IR 大于 12 MB 时启用，`APRIL_NATIVE_PARTS`），每份的目标文件按“文本+选项”的哈希放在缓存根目录的 `objects/`，没变的不重编。改一个方法只重编约 9/64 个模块；IDE 冷构建 42 s -> 10 s。
+- 分组：`module_t::set_group` 按**所属类型**分组（泛型方法实例各自一组），同一类型的定义在同一个桶里，字符串/数组内容全局每个桶一份本地副本。完整 System + hello 暖启动（3 次）：64 个桶约 1.08 s（加 150 ms + 链接 390 ms），256 个 1.5 s，1024 个 3.0 s，所以默认仍是 64。
+- `objects/` 自动清理：没有任何构建、也不属于单元的目标文件，过一天后清掉（`april cache clean` 立即清）。
+
+### System 单元（unit）
+
+单元 = System 的全部非泛型定义，在本机编译一次，之后的程序只生成自己的代码并链接单元的目标文件。
+
+- **做单元**（`unit_options_t.make`）：生成 System 所有非泛型函数和类型，不含入口；输出是目标文件加符号表（`symbols.txt`，约 19.7 万个符号，64 个目标文件，约 42 MB）。单元里有 `april.unit.init`：libfunc 指针、`SET_CALLBACK`、静态数据对象、System 的静态构造函数。`main`、`april.init_libfuncs`、`april.exc_slot`、`april.exception`、`april.yield` 仍由程序定义（在单元里是外部符号）。单元按“程序会对一切做反射”的方式生成：反射、字段访问、`Invoke`、属性等开关全开，泛型类的描述符一律是完整的（反复登记反射表引用的类型并升级到完整，直到不再变化），所以任何程序都能用。
+- **用单元**（`unit_options_t.defined`）：`module_t::set_external(names)` 命中的定义只写声明（函数 `declare`，全局 `external global`）；`__emit` 遇到名字在单元里的函数只建签名、不生成函数体，所以只被它引出的 System 代码也不会生成；`main` 先调用 `april.unit.init`，再做自己的静态数据和构造函数。用单元时上述反射开关也强制为真（函数体没有走，用户类型的反射表不能少）。
+- **`april precompile`**：用一个空程序（缓存里的 `units/unit.cs`）做出单元，放在 `<缓存>/units/<key>/`（`symbols.txt`、`program.objects`），先做在 `<key>.tmp` 里，完整后改名。`<key>` 由编译器和它的库、JIT 库、`System.apl` 的内容、`-O` 级别决定；换版本后旧单元被删。构建时 `__unit_directory()` 找到当前键的单元（并检查它的目标文件都在），构建缓存键也包含单元目录名；没有单元就走原来的整程序路径。`APRIL_NATIVE_UNIT=<目录>|off` 可指定或关闭，`APRIL_NATIVE_MAKE_UNIT=<程序集>` 是做别的程序集单元的实验开关。
+- **`install.cmd`**（完整版 zip 根目录）：调用 `bin\april.exe precompile`，可选；单元不随包发布（包会变大，且目标代码要按运行机器的处理器做），在用户机器上安装时做。精简版没有 JIT，不做单元。
+- **后台预编译**：一个 IR 大于 12 MB 的程序在没有单元的情况下编译完后，`april.exe precompile --quiet` 在后台启动（`os::start_detached`：无窗口、无输出、低优先级），之后的构建就用单元。锁是目录 `units/<key>.lock`（半小时内算在做；失败写 `failed`，一天内不重试）。设置了 `APRIL_CACHE`、`APRIL_NATIVE_UNIT`、`APRIL_NATIVE_MAKE_UNIT` 或 `APRIL_NO_PRECOMPILE` 时不触发（测试和脚本不会起后台进程）。双击启动的 JIT 程序不输出任何东西。
+
+### 实测
+
+| | 不带单元 | 带单元 |
+|---|---|---|
+| 做单元 | — | 23 s（一次） |
+| hello 的程序 IR | 约 19 MB（带整个 System 的可达部分） | 6 KB，5 个桶 |
+| hello 冷运行 | 10 s 以上 | 约 2 s |
+| hello 暖启动 | 约 0.7 s | 1.2 到 1.4 s（多链接 64 个单元目标文件） |
+| IDE 的 IR | 104 MB，13.8 万个名字 | 43 MB，8.4 万个名字 |
+| IDE 模块生成 | 2.6 s | 1.3 s |
+| IDE `build --jit` 冷构建 | 10.2 s | 5.0 s |
+| IDE 启动到出窗口，首次 | 7.1 s | 5.0 s |
+| IDE 启动到出窗口，之后 | 约 1.05 s | 约 1.4 s |
+
+带单元时冷路径（换机器、改代码后的第一次构建和启动）快一倍，暖启动慢约 0.35 s（链接单元的 64 个目标文件）。IDE 剩下的 43 MB IR 里，反射行约 16 MB，函数体约 15 MB。反射行不能靠开关去掉：IDE 不带单元时这些开关本来就是开的；真要缩，只能按可达性只生成会被反射的类型的成员行，需要在单元里记录每个函数的反射开关和调用边，暂不做。
+
+### 正确性
+
+- 带单元的目标用例子集（反射、虚方法、泛型、接口、字符串、委托、静态、枚举、属性、异常）：160 通过，2 xfail，只有 `basic/destructor_generic.cs` 失败（解释器里也失败，GC 时机问题，与原生无关）。
+- 不带单元：反射、属性、委托、枚举子集 50 通过；`test_cli.py` 34 通过、1 跳过（含 `april precompile` 的用例）。
+- 完整版打包的冒烟测试（带空格和中文的目录）通过，包括 `install.cmd`。
+
+### 已知限制
+
+- 单元边界上没有跨模块内联：用户代码调用 System 的小函数不能内联。
+- 程序用到、而单元的描述符里没有的“变体转换”行（`casts`）目前不会补。
+- 字符串字面量的身份是每个桶一份。
+- 单元只含 System，System.Forms 等库没有；精简版不做单元。
+- 后台预编译与自动清理只在 Windows 上验证过，Linux 的 `os::start_detached` 没有编译过。
 
 ## 7. 仍待验证的问题
 

@@ -25,7 +25,9 @@
 | `SHA256SUMS.txt` | checksums |
 
 Each package has `README.txt`, `THIRD-PARTY-NOTICES.txt`, `licenses/`, `examples/`, `docs/`
-(HTML language docs) and `add-to-path.ps1` / `remove-from-path.ps1`.
+(HTML language docs) and `add-to-path.ps1` / `remove-from-path.ps1`. The full edition also has `install.cmd`, which runs
+`april precompile`: it compiles System once on the machine of the user (the code is made for its processor, so it is not shipped) and keeps it in
+the cache (`units/`); the builds that follow compile only the code of the program. It is optional: without it a program compiles what it uses of System itself.
 
 ## Checks the script makes
 

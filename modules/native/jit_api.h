@@ -16,7 +16,7 @@
 
 #define APRIL_JIT_EXPORT    X_OS_DLL_EXPORT
 
-#define APRIL_JIT_API_VERSION   2
+#define APRIL_JIT_API_VERSION   4
 
 #ifdef __cplusplus
 extern "C" {
@@ -39,13 +39,14 @@ extern "C" {
     // The version of LLVM, e.g. "23.1.4".
     APRIL_JIT_EXPORT const char * april_jit_llvm_version(void);
 
-    // Compiles the IR (text, `length` bytes) to object files of the host, optimized at
-    // level 0 ~ 3. With parts == 1 the object is `object_path`. With more parts the module is split, the
-    // parts are compiled by the threads of the library, the objects are `object_path.0` ... `object_path.(n-1)`
-    // (n <= parts), and the file `object_path.list` holds n. Returns 0 if it succeeded; else the message is written
-    // to `error`.
-    APRIL_JIT_EXPORT int april_jit_compile(const char * ir, size_t length, int optimize, int parts,
-                    const char * object_path, april_jit_progress_t progress,
+    // Compiles modules of IR (texts, `lengths` bytes each) to object files of the host, optimized at level 0 ~ 3. With one
+    // module the object is `object_path`. With more, the object of each is `cache_dir/<hash of the text and the options>.o`:
+    // it is made (by the threads of the library) only if the file is not there, so that a module that is the same as the one
+    // of an earlier build is not compiled again. The paths of the objects are written to the file `object_path.list`, one in
+    // a line. `cache_dir` may be null: the directory of `object_path`. The modules call each other by the names of their
+    // symbols. Returns 0 if it succeeded; else the message is written to `error`.
+    APRIL_JIT_EXPORT int april_jit_compile(const char * const * irs, const size_t * lengths, int count, int optimize,
+                    const char * object_path, const char * cache_dir, april_jit_progress_t progress,
                     char * error, size_t error_size);
 
     // Runs the `main` of the object files (`object_path` lists their paths, one in a line), with the symbols of april. Returns 0 if it was

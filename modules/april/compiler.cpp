@@ -649,12 +649,9 @@ namespace X_ROOT_NS::modules::april {
         hasher.add(__stamp_of(path));
     }
 
-    // Returns the key of the build.
-    std::string april_xcompiler_t::__cache_key(compile_file_type_t type)
+    // Adds what the compiler is to the key: its executable, its libraries (they are the compiler too).
+    static void __add_compiler_stamps(hasher_t & hasher)
     {
-        hasher_t hasher;
-        hasher.add(std::string("april-build-1"));
-
         // The compiler: a program that is built by another one is built again.
         std::string exe = native::executable_path();
         if (!exe.empty())
@@ -679,9 +676,22 @@ namespace X_ROOT_NS::modules::april {
             for (const fs::path & library : libraries)
                 __add_stamp(hasher, library);
         }
+    }
+
+    // Returns the key of the build.
+    std::string april_xcompiler_t::__cache_key(compile_file_type_t type)
+    {
+        hasher_t hasher;
+        hasher.add(std::string("april-build-1"));
+
+        __add_compiler_stamps(hasher);
 
         hasher.add((uint64_t)__options.optimize);
         hasher.add((uint64_t)__options.native_optimize);
+
+        // The unit of System that the program has (or the build that makes it): what it defines is not in the objects of the program.
+        hasher.add((uint64_t)__making_unit);
+        hasher.add(__making_unit? std::string() : __unit_directory().filename().string());
 
         // The passes over the xils that the environment asks (see xil_optimize).
         hasher.add((uint64_t)(std::getenv("APRIL_XIL_OPT") != nullptr));
@@ -761,6 +771,137 @@ namespace X_ROOT_NS::modules::april {
         });
 
         return hasher.hex();
+    }
+
+    // The key of the unit of System: it is the same while the compiler, the JIT, System.apl and the level of optimization are (the object files are
+    // those of the processor of this machine: the cache is not shared between machines).
+    std::string april_xcompiler_t::__unit_key()
+    {
+        if (__unit_key_known)
+            return __unit_key_text;
+
+        __unit_key_known = true;
+
+        std::string jit = native::jit_library_path();
+        if (jit.empty())
+            return __unit_key_text;
+
+        hasher_t hasher;
+        hasher.add(std::string("april-unit-1"));
+        __add_compiler_stamps(hasher);
+        __add_stamp(hasher, jit);
+        hasher.add((uint64_t)__options.native_optimize);
+
+        bool found = false;
+        for (const lib::path_t & path : __assemblies)
+        {
+            if (fs::path(path.string()).filename() == "System.apl")
+            {
+                hasher.add_file(path.string());
+                found = true;
+            }
+        }
+
+        if (found)
+            __unit_key_text = hasher.hex();
+
+        return __unit_key_text;
+    }
+
+    // The directory of the unit that the builds use: it has the names that it defines (symbols.txt) and its object files (program.objects).
+    // APRIL_NATIVE_UNIT=<directory> takes another one (an experiment), APRIL_NATIVE_UNIT=off takes none.
+    std::filesystem::path april_xcompiler_t::__unit_directory()
+    {
+        if (__making_unit)
+            return fs::path();
+
+        fs::path dir;
+
+        if (const char * env = std::getenv("APRIL_NATIVE_UNIT"))
+        {
+            if (*env == 0 || std::string(env) == "off")
+                return fs::path();
+
+            dir = env;
+        }
+        else
+        {
+            std::string key = __unit_key();
+            if (key.empty())
+                return fs::path();
+
+            dir = cache_root() / "units" / key;
+        }
+
+        std::error_code ec;
+        if (!fs::is_regular_file(dir / "symbols.txt", ec))
+            return fs::path();
+
+        // The objects must be there: a unit that lost one is none.
+        std::ifstream in((dir / "program.objects").string(), std::ios::binary);
+        std::string line;
+        size_t count = 0;
+
+        while (std::getline(in, line))
+        {
+            if (line.empty())
+                continue;
+
+            if (!fs::is_regular_file(line, ec))
+                return fs::path();
+
+            count++;
+        }
+
+        return count == 0? fs::path() : dir;
+    }
+
+    // The lock of the background precompile of a unit: a directory of the units (it is made by one process only). It stays while the unit is made
+    // (half an hour at most), and a day after a failure (it has the file `failed`); `april precompile` that ends takes it away, or marks it failed.
+    static fs::path __unit_lock(const std::string & key)
+    {
+        return cache_root() / "units" / (key + ".lock");
+    }
+
+    // The first run of a big program has the whole System in it, and compiles it: the unit of System is made by another process meanwhile (with a low
+    // priority, nothing on the screen), so the next builds and starts have only the code of their programs. It is not done when the cache is told
+    // (APRIL_CACHE: the tests, the scripts), or by APRIL_NO_PRECOMPILE=1.
+    void april_xcompiler_t::__precompile_in_background()
+    {
+        if (__making_unit || std::getenv("APRIL_NO_PRECOMPILE") != nullptr || std::getenv("APRIL_CACHE") != nullptr || std::getenv("APRIL_NATIVE_UNIT") != nullptr
+                || std::getenv("APRIL_NATIVE_MAKE_UNIT") != nullptr)
+            return;
+
+        std::string key = __unit_key();
+        std::string exe = native::executable_path();
+
+        if (key.empty() || exe.empty())
+            return;
+
+        std::error_code ec;
+        fs::path lock = __unit_lock(key);
+
+        if (fs::is_directory(lock, ec))
+        {
+            // Another process is making it, or did and failed lately.
+            auto time = fs::last_write_time(lock, ec);
+            double hours = ec? 0 : std::chrono::duration<double, std::ratio<3600>>(fs::file_time_type::clock::now() - time).count();
+            bool failed = fs::is_regular_file(lock / "failed", ec);
+
+            if (hours < (failed? 24 : 0.5))
+                return;
+
+            fs::remove_all(lock, ec);
+        }
+
+        fs::create_directories(lock.parent_path(), ec);
+
+        // The directory is the lock: only one process makes it.
+        if (!fs::create_directory(lock, ec) || ec)
+            return;
+
+        if (!os::start_detached({ exe, "precompile", "--quiet" }))
+            fs::remove_all(lock, ec);
     }
 
     // Compiles into the directory of the builds.
@@ -866,6 +1007,8 @@ namespace X_ROOT_NS::modules::april {
         return ir;
     }
 
+    void april_collect_cache(const fs::path & root, const fs::path & current);
+
     // Returns the object files of the build, for the JIT. The program is split to parts that are compiled in
     // parallel (APRIL_NATIVE_PARTS=n sets the number of them, 1 is the whole program); the objects are listed in
     // program.objects, which is also what tells that the build is made.
@@ -875,6 +1018,56 @@ namespace X_ROOT_NS::modules::april {
         fs::path dir(build.dir.string());
         fs::path manifest = dir / "program.objects";
         std::error_code ec;
+
+        // The unit of System (see make_unit): the program does not define what it does (the names are in symbols.txt of the unit), and has the
+        // objects of the unit besides its own. APRIL_NATIVE_MAKE_UNIT=<assemblies> makes a unit of other assemblies (an experiment).
+        native::unit_options_t unit;
+        fs::path unit_dir = __unit_directory();
+
+        if (__making_unit)
+        {
+            unit.make = true;
+            unit.assemblies.push_back("System");
+        }
+        else if (const char * env = std::getenv("APRIL_NATIVE_MAKE_UNIT"))
+        {
+            unit.make = true;
+            std::string names = env, name;
+
+            for (char c : names + ",")
+            {
+                if (c == ',')
+                {
+                    if (!name.empty())
+                        unit.assemblies.push_back(name);
+
+                    name.clear();
+                }
+                else
+                {
+                    name += c;
+                }
+            }
+        }
+
+        if (unit.make)
+            unit_dir.clear();
+
+        auto with_unit = [&](std::vector<std::string> objects) {
+            if (!unit_dir.empty())
+            {
+                std::ifstream in((unit_dir / "program.objects").string(), std::ios::binary);
+                std::string line;
+
+                while (std::getline(in, line))
+                {
+                    if (!line.empty())
+                        objects.push_back(line);
+                }
+            }
+
+            return objects;
+        };
 
         {
             std::ifstream in(manifest.string(), std::ios::binary);
@@ -893,39 +1086,85 @@ namespace X_ROOT_NS::modules::april {
             }
 
             if (complete && !objects.empty())
-                return objects;
+            {
+                // The build is in use: its list tells when (the cache frees the builds that are not used for long).
+                auto time = fs::last_write_time(manifest, ec);
+                if (!ec && fs::file_time_type::clock::now() - time > std::chrono::hours(24))
+                    fs::last_write_time(manifest, fs::file_time_type::clock::now(), ec);
+
+                return with_unit(objects);
+            }
         }
 
         if (__options.progress)
             std::cerr << "native: generating the IR..." << std::endl;
 
-        std::string ir = __generate_ir(build);
+        if (!unit_dir.empty())
+        {
+            std::ifstream in((unit_dir / "symbols.txt").string(), std::ios::binary);
+            std::string line;
 
-        // APRIL_DUMP_IR=file: the LLVM IR of the program is written to the file (to see why a build is slow).
+            while (std::getline(in, line))
+            {
+                if (!line.empty())
+                    unit.defined.push_back(line);
+            }
+        }
+
+        // A small program is one module. A bigger one is in a fixed number of modules (what is in a module is told by the
+        // names, so it does not depend on the machine): the object of a module is kept by its content, and the modules that
+        // a change did not touch are not compiled again.
+        __rt_assembly_provider_t provider(build.main);
+        for (auto & assembly : build.assemblies)
+            provider.append(assembly.first, assembly.second);
+
+        std::vector<std::string> irs;
+        {
+            // Only reads metadata: no managed objects are created, any heap will do.
+            rt_context_t rt_ctx(&__xheap, create_heap(&__xheap), &provider);
+
+            size_t split = (size_t)(12 << 20);
+            unsigned buckets = 64;
+
+            if (const char * env = std::getenv("APRIL_NATIVE_PARTS"))
+            {
+                int n = std::atoi(env);
+                if (n >= 1 && n <= 8192)
+                {
+                    buckets = (unsigned)n;
+                    split = n == 1? (size_t)-1 : 0;
+                }
+            }
+
+            irs = native::generate_ir_parts(rt_ctx, split, buckets, unit.make || !unit_dir.empty()? &unit : nullptr);
+        }
+
+        if (unit.make)
+        {
+            std::ofstream out((dir / "symbols.txt").string(), std::ios::binary | std::ios::trunc);
+            for (const std::string & name : unit.defined)
+                out << name << "\n";
+        }
+
+        size_t ir_size = 0;
+        for (const std::string & ir : irs)
+            ir_size += ir.size();
+
+        // APRIL_DUMP_IR=file: the LLVM IR of the program is written to the file (to see why a build is slow); the modules of
+        // a big program are file.0, file.1 ...
         if (const char * dump = std::getenv("APRIL_DUMP_IR"))
         {
             if (*dump != 0)
             {
-                std::ofstream out(dump, std::ios::binary);
-                out.write(ir.data(), (std::streamsize)ir.size());
+                for (size_t k = 0; k < irs.size(); k++)
+                {
+                    std::ofstream out(irs.size() == 1? std::string(dump) : std::string(dump) + "." + std::to_string(k), std::ios::binary);
+                    out.write(irs[k].data(), (std::streamsize)irs[k].size());
+                }
             }
         }
 
-        // A small program is not worth splitting.
-        int parts = 1;
-        // (one part for each 6 MB of IR, at most one for each core: a hello world, 14 MB, is faster in two parts than in 16)
-        if (ir.size() > (size_t)(12 << 20))
-        {
-            unsigned cores = std::thread::hardware_concurrency();
-            parts = (int)std::min<size_t>(std::min(cores == 0? 4u : cores, 32u), ir.size() / (6 << 20));
-        }
-
-        if (const char * env = std::getenv("APRIL_NATIVE_PARTS"))
-        {
-            int n = std::atoi(env);
-            if (n >= 1 && n <= 256)
-                parts = n;
-        }
+        size_t parts = irs.size();
 
         fs::path base = dir / "program.o.tmp";
 
@@ -939,8 +1178,8 @@ namespace X_ROOT_NS::modules::april {
 
         if (tell)
         {
-            std::cerr << "native: " << (ir.size() >> 20) << " MB of IR, compiling it in " << parts
-                      << " part(s) with LLVM (the object files are kept, it is done once)..." << std::endl;
+            std::cerr << "native: " << (ir_size >> 20) << " MB of IR, compiling it in " << parts
+                      << " part(s) with LLVM (the object files are kept, what did not change is not compiled again)..." << std::endl;
         }
 
         void (*progress)(int, int) = !tell? nullptr : [](int done, int total) {
@@ -949,26 +1188,39 @@ namespace X_ROOT_NS::modules::april {
                 std::cerr << "native: compiled " << done << "/" << total << " (" << (int)seconds << " s)" << std::endl;
         };
 
-        if (!jit->compile(ir, __options.native_optimize, parts, base.string(), made, error, progress))
+        // The objects of the buckets are shared by the builds: they are named by their content.
+        fs::path object_dir = dir.parent_path() / "objects";
+
+        if (!jit->compile(irs, __options.native_optimize, base.string(), object_dir.string(), made, error, progress))
             throw native::driver_error_t(error);
 
-        // The files appear with their names when all of them are complete.
-        for (size_t k = 0; k < made.size(); k++)
+        // A single object is the file of the build, with its name when it is complete.
+        if (parts == 1)
         {
-            fs::path object = dir / ("program." + std::to_string(k) + ".o");
+            fs::path object = dir / "program.0.o";
 
-            fs::rename(made[k], object, ec);
+            fs::rename(made.at(0), object, ec);
             if (ec)
                 throw native::driver_error_t("cannot make '" + object.string() + "': " + ec.message());
 
-            objects.push_back(object.string());
+            made.assign(1, object.string());
         }
 
-        std::ofstream out(manifest.string(), std::ios::binary);
-        for (const std::string & object : objects)
-            out << object << "\n";
+        objects = made;
 
-        return objects;
+        // A program that is big because it has the code of System in it: the unit makes it small.
+        if (!unit.make && unit_dir.empty() && ir_size > (size_t)(12 << 20))
+            __precompile_in_background();
+
+        {
+            std::ofstream out(manifest.string(), std::ios::binary);
+            for (const std::string & object : objects)
+                out << object << "\n";
+        }
+
+        april_collect_cache(dir.parent_path(), dir);
+
+        return with_unit(objects);
     }
 
     // Returns the executable of the build.
@@ -1819,6 +2071,119 @@ namespace X_ROOT_NS::modules::april {
         return true;
     }
 
+    // Makes the unit of System: the build of a program that has nothing, whose module has all that System defines, in the object files of the
+    // cache. The directory units/<key> of the cache has the names that it defines and the list of its objects; it is made apart and renamed when
+    // it is complete, so a build that looks for it finds it complete or not at all.
+    bool april_xcompiler_t::make_unit(bool force)
+    {
+        std::string reason;
+        native::jit_backend_t * jit = native::jit_backend_t::load(reason);
+
+        if (jit == nullptr)
+        {
+            std::cerr << "precompile: there is no JIT: " << reason << std::endl;
+            return false;
+        }
+
+        __making_unit = true;
+
+        __build_t build;
+        if (!__prepare_build(build))
+            return false;
+
+        std::string key = __unit_key();
+        if (key.empty())
+        {
+            std::cerr << "precompile: System.apl is not found" << std::endl;
+            return false;
+        }
+
+        fs::path root = cache_root();
+        fs::path dir = root / "units" / key;
+        std::error_code ec;
+
+        // The lock of the background precompile goes when the unit is made; when it is not, it says so (the automatic attempt waits a day).
+        struct __lock_t
+        {
+            fs::path path;
+            bool done = false;
+
+            ~__lock_t()
+            {
+                std::error_code e;
+
+                if (done)
+                {
+                    fs::remove_all(path, e);
+                }
+                else
+                {
+                    fs::create_directories(path, e);
+                    std::ofstream(( path / "failed").string()) << "failed\n";
+                }
+            }
+        } lock { __unit_lock(key) };
+
+        if (!force && fs::is_regular_file(dir / "program.objects", ec))
+        {
+            if (__options.progress)
+                std::cerr << "precompile: the unit of System is made (" << dir.string() << ")" << std::endl;
+
+            lock.done = true;
+            return true;
+        }
+
+        if (__options.progress)
+            std::cerr << "precompile: making the unit of System for this machine (it takes about half a minute)..." << std::endl;
+
+        std::vector<std::string> objects = __native_object(build, jit);
+
+        fs::path symbols = fs::path(build.dir.string()) / "symbols.txt";
+        if (!fs::is_regular_file(symbols, ec) || objects.empty())
+        {
+            std::cerr << "precompile: the unit was not made" << std::endl;
+            return false;
+        }
+
+        fs::path part = dir;
+        part += ".tmp";
+        fs::remove_all(part, ec);
+        fs::create_directories(part, ec);
+
+        fs::copy_file(symbols, part / "symbols.txt", fs::copy_options::overwrite_existing, ec);
+        if (ec)
+        {
+            std::cerr << "precompile: cannot write '" << part.string() << "': " << ec.message() << std::endl;
+            return false;
+        }
+
+        {
+            std::ofstream out((part / "program.objects").string(), std::ios::binary);
+            for (const std::string & object : objects)
+                out << object << "\n";
+        }
+
+        // The units of the other versions of april and of System are not used any more.
+        for (fs::directory_iterator it(root / "units", ec), end; !ec && it != end; it.increment(ec))
+        {
+            if (it->is_directory(ec) && it->path() != part)
+                fs::remove_all(it->path(), ec);
+        }
+
+        fs::rename(part, dir, ec);
+        if (ec)
+        {
+            std::cerr << "precompile: cannot make '" << dir.string() << "': " << ec.message() << std::endl;
+            return false;
+        }
+
+        if (__options.progress)
+            std::cerr << "precompile: done (" << dir.string() << ")" << std::endl;
+
+        lock.done = true;
+        return true;
+    }
+
     // Compiles, and builds a program that starts with the JIT.
     bool april_xcompiler_t::compile_jit()
     {
@@ -1859,7 +2224,9 @@ namespace X_ROOT_NS::modules::april {
             fs::path source = fs::absolute(path, e).lexically_normal();
             std::string text = source.string();
 
-            bool made = text.compare(0, built.string().size(), built.string()) == 0;
+            // Compared by the elements of the paths: the separators of the two may differ (a forward slash from the cache setting, a backslash from the normal form).
+            fs::path relative = source.lexically_relative(fs::absolute(built, e).lexically_normal());
+            bool made = !relative.empty() && *relative.begin() != "..";
             if (made)
             {
                 fs::path copy = directory / source.filename();
@@ -2321,6 +2688,59 @@ namespace X_ROOT_NS::modules::april {
             return true;
         }
 
+        // Removes the object files that no build of the cache has (`objects` of the root) and that were not made in the last
+        // `grace_days` days (a build that is being made has them before its list). Returns the number and the bytes.
+        void __remove_unreferenced_objects(const fs::path & root, double grace_days, size_t & count, uint64_t & bytes)
+        {
+            std::error_code ec;
+            std::set<std::string> kept;
+
+            for (fs::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec))
+            {
+                if (!it->is_directory(ec) || !__is_build_key(it->path().filename().string()))
+                    continue;
+
+                std::ifstream in((it->path() / "program.objects").string(), std::ios::binary);
+                std::string line;
+                while (std::getline(in, line))
+                {
+                    if (!line.empty())
+                        kept.insert(fs::path(line).filename().string());
+                }
+            }
+
+            // The objects of the units.
+            for (fs::directory_iterator it(root / "units", ec), end; !ec && it != end; it.increment(ec))
+            {
+                std::ifstream in((it->path() / "program.objects").string(), std::ios::binary);
+                std::string line;
+                while (std::getline(in, line))
+                {
+                    if (!line.empty())
+                        kept.insert(fs::path(line).filename().string());
+                }
+            }
+
+            auto now = fs::file_time_type::clock::now();
+
+            for (fs::directory_iterator it(root / "objects", ec), end; !ec && it != end; it.increment(ec))
+            {
+                if (!it->is_regular_file(ec) || kept.count(it->path().filename().string()) != 0)
+                    continue;
+
+                double days = std::chrono::duration<double, std::ratio<86400>>(now - fs::last_write_time(it->path(), ec)).count();
+                if (days < grace_days)
+                    continue;
+
+                uint64_t size = (uint64_t)it->file_size(ec);
+                if (fs::remove(it->path(), ec))
+                {
+                    count++;
+                    bytes += size;
+                }
+            }
+        }
+
         // The size of a number of bytes as a text.
         std::string __size_text(uint64_t bytes)
         {
@@ -2401,6 +2821,23 @@ namespace X_ROOT_NS::modules::april {
             }
 
             std::cout << entries.size() << " builds, " << __size_text(total) << " in " << root.string() << std::endl;
+
+            // The object files that the builds of the big programs share (see `objects`).
+            uint64_t shared_bytes = 0;
+            size_t shared_count = 0;
+
+            for (fs::directory_iterator it(root / "objects", ec), end; !ec && it != end; it.increment(ec))
+            {
+                if (it->is_regular_file(ec))
+                {
+                    shared_bytes += (uint64_t)it->file_size(ec);
+                    shared_count++;
+                }
+            }
+
+            if (shared_count > 0)
+                std::cout << shared_count << " shared object files, " << __size_text(shared_bytes) << std::endl;
+
             return true;
         }
 
@@ -2421,8 +2858,90 @@ namespace X_ROOT_NS::modules::april {
             }
         }
 
-        std::cout << "removed " << count << " builds, " << __size_text(freed) << std::endl;
+        // The shared object files that none of the builds that are left has.
+        size_t objects = 0;
+        __remove_unreferenced_objects(root, 0, objects, freed);
+
+        std::cout << "removed " << count << " builds, " << objects << " object files, " << __size_text(freed) << std::endl;
         return true;
+    }
+
+    // `april precompile`.
+    bool april_precompile(bool progress, bool force)
+    {
+        fs::path dir = cache_root() / "units";
+        std::error_code ec;
+        fs::create_directories(dir, ec);
+
+        // The program that the unit is made from: it has nothing, the unit is made of the library.
+        fs::path source = dir / "unit.cs";
+        const std::string text = "import System;\nusing System;\n\nclass UnitProgram\n{\n    static void Main() { }\n}\n";
+
+        {
+            std::ifstream in(source.string(), std::ios::binary);
+            std::string current((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+
+            if (current != text)
+            {
+                std::ofstream out(source.string(), std::ios::binary | std::ios::trunc);
+                out << text;
+            }
+        }
+
+        __compile_options_t options;
+        options.files.push_back(string_convert<char, char_t>(source.string()));
+        options.optimize = 0;
+        options.progress = progress;
+
+        try
+        {
+            april_xcompiler_t compiler(options);
+            return compiler.make_unit(force);
+        }
+        catch (const std::exception & e)
+        {
+            std::cerr << "precompile: " << e.what() << std::endl;
+            return false;
+        }
+    }
+
+    // Frees the cache of what is not used any more: the builds that were not used for 30 days (APRIL_CACHE_KEEP_DAYS), then
+    // the object files that none of the builds has (a day later: another build may be making them). `current` is the build
+    // that is being made. Called after a program was compiled, so it costs nothing to the runs that find their builds.
+    void april_collect_cache(const fs::path & root, const fs::path & current)
+    {
+        double keep_days = 30;
+        if (const char * env = std::getenv("APRIL_CACHE_KEEP_DAYS"))
+        {
+            if (*env != 0)
+                keep_days = std::atof(env);
+        }
+
+        std::error_code ec;
+        auto now = fs::file_time_type::clock::now();
+
+        // The days since the file or the directory was written (a very big number if it is not there).
+        auto age = [&](const fs::path & path) {
+            std::error_code e;
+            auto time = fs::last_write_time(path, e);
+            return e? 1e9 : std::chrono::duration<double, std::ratio<86400>>(now - time).count();
+        };
+
+        for (fs::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec))
+        {
+            std::string name = it->path().filename().string();
+            if (!it->is_directory(ec) || !__is_build_key(name) || it->path() == current)
+                continue;
+
+            // A build is used when its program is run (see __native_object), or made.
+            double days = std::min({ age(it->path() / "manifest.txt"), age(it->path() / "program.objects"), age(it->path()) });
+            if (days >= keep_days)
+                fs::remove_all(it->path(), ec);
+        }
+
+        size_t count = 0;
+        uint64_t bytes = 0;
+        __remove_unreferenced_objects(root, 1, count, bytes);
     }
 
     ////////// ////////// ////////// ////////// /////////

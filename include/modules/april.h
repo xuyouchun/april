@@ -50,6 +50,9 @@ namespace X_ROOT_NS::modules::april {
         // Cache: the builds of the programs that were run.
         cache,
 
+        // Precompile: the unit of System for this machine.
+        precompile,
+
         // Lang: the languages that can be embedded.
         lang,
 
@@ -370,6 +373,15 @@ namespace X_ROOT_NS::modules::april {
 
         //-------- ---------- ---------- ---------- ----------
 
+        // Precompile options: whether the steps are told, and whether the unit is made again when it is there.
+        struct precompile_options_t : object_t
+        {
+            bool     progress = true;
+            bool     force = false;
+        };
+
+        //-------- ---------- ---------- ---------- ----------
+
         // Help options.
         struct help_options_t : object_t
         {
@@ -394,7 +406,7 @@ namespace X_ROOT_NS::modules::april {
         X_TO_STRING_IMPL(_T("april_options_t"))
 
     private:
-        unions_t<compile_options_t, run_options_t, dump_options_t, cache_options_t, lang_options_t> __unions;
+        unions_t<compile_options_t, run_options_t, dump_options_t, cache_options_t, lang_options_t, precompile_options_t> __unions;
 
         // Parses running options.
         bool __parse_run(__cmdline_parser_t & parser, int argc, char ** argv);
@@ -408,6 +420,9 @@ namespace X_ROOT_NS::modules::april {
         bool __parse_env(__cmdline_parser_t & parser, int argc, char ** argv);
         bool __parse_lang(__cmdline_parser_t & parser, int argc, char ** argv);
         bool __parse_cache(__cmdline_parser_t & parser, int argc, char ** argv);
+
+        // Parses precompile command.
+        bool __parse_precompile(__cmdline_parser_t & parser, int argc, char ** argv);
 
         // Takes the options -X name[=value] out of the arguments, and sets what they say. Returns false for a mistake.
         bool __apply_x_options(std::vector<std::string> & args);
@@ -472,6 +487,9 @@ namespace X_ROOT_NS::modules::april {
         bool __execute_env();
         bool __execute_lang(const __t::lang_options_t & options);
         bool __execute_cache(const __t::cache_options_t & options);
+
+        // Executes precompile command.
+        bool __execute_precompile(const __t::precompile_options_t & options);
 
         // Executes helping command.
         bool __execute_help(const __t::help_options_t & options);

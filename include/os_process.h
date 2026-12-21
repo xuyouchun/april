@@ -25,6 +25,10 @@ namespace X_ROOT_NS::os {
     bool run_process(const std::vector<std::string> & argv, std::string * output, int & code,
                      std::string & error);
 
+    // Starts a program (the first of the arguments, searched in the path) that goes on after this process ends: no window, no console, nothing
+    // on the standard streams, and a low priority. Does not wait. Returns whether it was started.
+    bool start_detached(const std::vector<std::string> & argv);
+
     // Runs a command line with the shell, and takes its output (the standard output). Returns false
     // when the shell could not be started, else `code` is the exit code.
     bool shell_capture(const std::string & command, std::string & output, int & code);

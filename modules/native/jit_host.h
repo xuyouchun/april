@@ -33,9 +33,11 @@ namespace X_ROOT_NS::modules::native {
         const std::string & llvm_version() const { return __llvm_version; }
 
         // Compiles the IR to an object file. Returns false, with the message, if it failed.
-        // The IR is split to `parts` parts that are compiled in parallel; the objects (base_path.0 ... or base_path
-        // itself when there is one part) are returned in `objects`.
-        bool compile(const std::string & ir, int optimize, int parts, const std::string & base_path,
+        // Compiles the modules of the IR to object files, in parallel; with more than one module, the object of each is a file
+        // of `cache_dir` named by its content, it is made only when it is not there (with one module the object is base_path).
+        // The paths are returned in `objects`.
+        bool compile(const std::vector<std::string> & irs, int optimize, const std::string & base_path,
+                                        const std::string & cache_dir,
                                         std::vector<std::string> & objects, std::string & error,
                                         void (*progress)(int done, int total) = nullptr);
 
@@ -50,7 +52,7 @@ namespace X_ROOT_NS::modules::native {
 
         std::string __llvm_version;
 
-        typedef int (*__compile_t)(const char *, size_t, int, int, const char *, void (*)(int, int), char *, size_t);
+        typedef int (*__compile_t)(const char * const *, const size_t *, int, int, const char *, const char *, void (*)(int, int), char *, size_t);
         typedef int (*__run_t)(const char *, const void *, size_t, int, char **, int *,
                                                                     char *, size_t);
 

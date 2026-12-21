@@ -148,6 +148,9 @@ extern "C" {
     // collection, on the thread that allocates (or by GC.Collect); then the object is freed by the next collection.
     void * april_native_new_finalizable(uint64_t size, void * type, void * finalizer);
 
+    // Where the virtual function table is in a type descriptor.
+    #define APRIL_NATIVE_VTABLE_OFFSET      56
+
     // The type descriptor of a class, generated into the program:
     //
     //      +0              the interface table (see april_native_interface_entry_t), or null
@@ -155,12 +158,16 @@ extern "C" {
     //      +16             the cast table: the keys (addresses of globals of the program)
     //                      of the types the class is derived from or implements, or null
     //      +24             the number of keys of the cast table
-    //      +32             the virtual function table: one function address per virtual
-    //                      offset (null where the class has no function)
-    //      +32 + 8 * vcount    the name of the type, then its full name (strings), then the
-    //                          table of reflection of the type (rt_reflect_type_t of rt.h), or
-    //                          null when the program does not use the reflection
+    //      +32             the name of the type (a string)
+    //      +40             the full name of the type (a string)
+    //      +48             the table of reflection of the type (rt_reflect_type_t of rt.h), or null
+    //                      when the program does not use the reflection
+    //      +56             the virtual function table: one function address per virtual
+    //                      offset, up to the last one that the class has (null where the class has no function)
     //
+    // The offsets before the virtual functions do not depend on the program, so that the descriptor of a class is the same
+    // in every program that has the class. The functions of the virtual calls of generic methods are rows of the interface
+    // table: the key is a global of the call site, the offset is 0.
     // Finds the function an interface method of the object's class: `key` identifies the
     // interface (the address of a global of the program), `offset` is the index of the
     // method in the interface. Returns null if the class does not implement it.

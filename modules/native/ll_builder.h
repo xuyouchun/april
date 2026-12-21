@@ -13,12 +13,18 @@
 // one terminator, names are unique, operands are well formed); type correctness of
 // the operands is up to the caller, and finally verified by clang / llvm-as.
 
+#include <algorithm>
+#include <chrono>
+#include <cstdlib>
 #include <cstdint>
 #include <cstdio>
 #include <map>
+#include <set>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -487,6 +493,32 @@ namespace X_ROOT_NS::modules::native::ll {
             __blocks.push_back(__block_t { "entry", { }, false });
         }
 
+        // The declaration of the function (for the module that calls it, and does not define it).
+        std::string declaration() const
+        {
+            std::string out = "declare " + __ret_type + " @" + __name + "(";
+
+            for (size_t k = 0; k < __params.size(); k++)
+                out += (k > 0? ", " : "") + __params[k].first;
+
+            return out + ")";
+        }
+
+        // About the size of the text of the function.
+        size_t approx_size() const
+        {
+            size_t size = 64 + __name.size() + __params.size() * 16;
+
+            for (const __block_t & block : __blocks)
+            {
+                size += block.label.size() + 4;
+                for (const std::string & line : block.lines)
+                    size += line.size() + 3;
+            }
+
+            return size;
+        }
+
         // Writes the function.
         void write(std::string & out) const
         {
@@ -625,6 +657,44 @@ namespace X_ROOT_NS::modules::native::ll {
         // it is not known: null).
         std::string string_type_symbol;
 
+        // The group of what is made next: the definitions of a group are in the same module of buckets() (the functions and the
+        // tables of a type, so that a program that uses a few types needs a few modules). "" is none: the hash of the name.
+        void set_group(const std::string & group) { __group = group; }
+        const std::string & group() const { return __group; }
+
+        // The names that other objects define (a precompiled unit): what the module made of them is not written, a module that uses
+        // one declares it. Only buckets() does this, a program that has them is in buckets.
+        void set_external(std::unordered_set<std::string> names) { __external = std::move(names); }
+        bool is_external(const std::string & name) const { return __external.count(name) != 0; }
+        bool has_external() const { return !__external.empty(); }
+
+        // The names that the module defines (not the copies of the contents, not the external ones): what buckets() writes.
+        std::vector<std::string> defined_symbols() const
+        {
+            std::vector<std::string> names;
+
+            for (const std::string & g : __globals)
+            {
+                size_t end = g.find(' ');
+                std::string name = g.substr(1, end - 1);
+
+                if (name.compare(0, 6, ".wstr.") == 0 || name.compare(0, 5, ".str.") == 0 || name.compare(0, 12, "april.array.") == 0
+                        || __external.count(name))
+                    continue;
+
+                names.push_back(std::move(name));
+            }
+
+            for (auto && f : __functions)
+            {
+                if (!__external.count(f->name()))
+                    names.push_back(f->name());
+            }
+
+            std::sort(names.begin(), names.end());
+            return names;
+        }
+
         // Declares an external function (e.g. of the native runtime).
         void declare(const std::string & name, const std::string & ret_type,
                      const std::vector<std::string> & param_types)
@@ -646,6 +716,9 @@ namespace X_ROOT_NS::modules::native::ll {
                 const std::string & linkage = "")
         {
             __check_function_name(name);
+
+            if (!__group.empty())
+                __group_of[name] = __group;
 
             __functions.push_back(std::unique_ptr<function_t>(
                 new function_t(name, ret_type, linkage, params)
@@ -673,7 +746,7 @@ namespace X_ROOT_NS::modules::native::ll {
                 const std::string i16 = types::i16;
 
                 // { the type of the object, the length (32 bits), 32 bits that are reserved, the characters, 0 }
-                std::string text = name + " = private unnamed_addr constant <{ ptr, "
+                std::string text = name + " = unnamed_addr constant <{ ptr, "
                                  + types::array(chars.size() + 1 + 4, i16) + " }> <{ ptr "
                                  + (string_type_symbol.empty()? std::string("null") : string_type_symbol) + ", "
                                  + types::array(chars.size() + 1 + 4, i16) + " [";
@@ -699,7 +772,7 @@ namespace X_ROOT_NS::modules::native::ll {
 
             std::string type = types::i32;
 
-            std::string text = name + " = private unnamed_addr constant "
+            std::string text = name + " = unnamed_addr constant "
                              + types::array(chars.size() + 1, type) + " [";
 
             for (char32_t ch : chars)
@@ -718,7 +791,7 @@ namespace X_ROOT_NS::modules::native::ll {
             std::string name = __content_global("@.str.", bytes);
             bool exists = __content_exists;
 
-            std::string text = name + " = private unnamed_addr constant "
+            std::string text = name + " = unnamed_addr constant "
                              + types::array(bytes.size() + 1, types::i8) + " c\"";
 
             for (unsigned char c : bytes)
@@ -745,7 +818,264 @@ namespace X_ROOT_NS::modules::native::ll {
         // Adds a raw global definition line (the caller formats it).
         void add_global_line(const std::string & line)
         {
+            if (!__group.empty() && line.size() > 1 && line[0] == '@')
+                __group_of[line.substr(1, line.find(' ') - 1)] = __group;
+
             __globals.push_back(line);
+        }
+
+
+        // About the size of the text of the module.
+        size_t approx_size() const
+        {
+            size_t size = 0;
+
+            for (const std::string & g : __globals)
+                size += g.size() + 1;
+
+            for (const std::string & d : __declarations)
+                size += d.size() + 1;
+
+            for (auto && f : __functions)
+                size += f->approx_size();
+
+            return size;
+        }
+
+        // Generates the text of the module as `count` modules: a definition is in the one that its name tells (a descriptor is
+        // with its object), so that it is in the same one in every build; what a module uses from the others is declared
+        // in it. The same definitions are the same text, in the same order (see str). Modules without a definition are not
+        // in the result.
+        std::vector<std::string> buckets(unsigned count) const
+        {
+            if (count < 1)
+                count = 1;
+
+            struct __what_t { int kind; unsigned bucket; const function_t * function; const std::string * line; };
+
+            // The globals of the contents (strings, arrays of values) are not shared by the modules: each one that uses them has
+            // a copy of its own (internal), so that a function does not need a module for a string.
+            auto is_local = [](std::string_view name) {
+                return name.substr(0, 6) == ".wstr." || name.substr(0, 5) == ".str." || name.substr(0, 12) == "april.array.";
+            };
+
+            auto hash_of = [](std::string_view text) {
+                uint64_t h = 14695981039346656037ull;
+                for (unsigned char c : text)
+                {
+                    h ^= c;
+                    h *= 1099511628211ull;
+                }
+
+                return h;
+            };
+
+            // The group of a name: the one that was set when it was made, or the one of the name without its last parts (the
+            // tables of a type are named by the name of the type and a suffix), or the name.
+            auto bucket_of = [&](std::string_view name) {
+                std::string key(name);
+
+                for (int k = 0; k < 6; k++)
+                {
+                    auto found = __group_of.find(key);
+                    if (found != __group_of.end())
+                        return (unsigned)(hash_of(found->second) % count);
+
+                    size_t dot = key.rfind('.');
+                    if (dot >= key.size() || dot < 8)
+                        break;
+
+                    key.resize(dot);
+                }
+
+                return (unsigned)(hash_of(name) % count);
+            };
+
+            // The names of the globals: the line is "@name = ...".
+            auto name_of_global = [](const std::string & line) {
+                size_t end = line.find(' ');
+                return std::string_view(line).substr(1, end - 1);
+            };
+
+            // The name of a declaration: "declare type @name(...)".
+            auto name_of_declaration = [](const std::string & line) {
+                size_t at = line.find('@');
+                size_t end = line.find('(', at);
+                return std::string_view(line).substr(at + 1, end - at - 1);
+            };
+
+            auto t_table = std::chrono::steady_clock::now();
+            std::unordered_map<std::string_view, __what_t> table;
+            table.reserve(__globals.size() + __functions.size() + __declarations.size());
+
+            std::vector<std::vector<const std::string *>>   globals(count);
+            std::vector<std::vector<const function_t *>>    functions(count);
+
+            for (const std::string & g : __globals)
+            {
+                std::string_view name = name_of_global(g);
+
+                if (is_local(name))
+                {
+                    table[name] = __what_t { 3, 0, nullptr, &g };
+                    continue;
+                }
+
+                if (!__external.empty() && __external.count(std::string(name)))
+                {
+                    table[name] = __what_t { 0, (unsigned)-1, nullptr, &g };
+                    continue;
+                }
+
+                unsigned b = bucket_of(name);
+
+                table[name] = __what_t { 0, b, nullptr, &g };
+                globals[b].push_back(&g);
+            }
+
+            for (auto && f : __functions)
+            {
+                if (!__external.empty() && __external.count(f->name()))
+                {
+                    table[f->name()] = __what_t { 1, (unsigned)-1, f.get(), nullptr };
+                    continue;
+                }
+
+                unsigned b = bucket_of(f->name());
+
+                table[f->name()] = __what_t { 1, b, f.get(), nullptr };
+                functions[b].push_back(f.get());
+            }
+
+            for (const std::string & d : __declarations)
+                table[name_of_declaration(d)] = __what_t { 2, 0, nullptr, &d };
+
+            std::vector<std::string> result;
+            const bool timing = std::getenv("APRIL_NATIVE_TIMING") != nullptr;
+            auto t_start = std::chrono::steady_clock::now();
+            double t_write = 0, t_scan = 0, t_local = 0;
+            auto since = [](std::chrono::steady_clock::time_point & from) {
+                auto now = std::chrono::steady_clock::now();
+                double r = std::chrono::duration<double, std::milli>(now - from).count();
+                from = now;
+                return r;
+            };
+            if (timing) std::fprintf(stderr, "native: table built, %zu names, %d ms\n", table.size(), (int)std::chrono::duration<double, std::milli>(t_start - t_table).count());
+
+            for (unsigned b = 0; b < count; b++)
+            {
+                if (globals[b].empty() && functions[b].empty())
+                    continue;
+
+                std::sort(globals[b].begin(), globals[b].end(), [](const std::string * x, const std::string * y) { return *x < *y; });
+                std::sort(functions[b].begin(), functions[b].end(),
+                          [](const function_t * x, const function_t * y) { return x->name() < y->name(); });
+
+                auto t_lap = std::chrono::steady_clock::now();
+                std::string body;
+                for (const std::string * g : globals[b])
+                    body += *g + "\n";
+
+                body += "\n";
+
+                std::string code;
+                for (const function_t * f : functions[b])
+                {
+                    f->write(code);
+                    code += "\n";
+                }
+
+                // What the module uses and does not define: the names that follow a '@'. The copies of the contents (local) are
+                // made, and what they use is looked for too.
+                std::set<std::string_view> used, locals;
+                std::vector<std::string_view> pending;
+
+                auto scan = [&](const std::string & t) {
+                    size_t i = 0;
+                    const size_t n = t.size();
+
+                    while (i < n)
+                    {
+                        if (t[i] != '@')
+                        {
+                            i++;
+                            continue;
+                        }
+
+                        size_t begin = ++i;
+                        while (i < n)
+                        {
+                            char ch = t[i];
+                            if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')
+                                    || ch == '.' || ch == '_' || ch == '$' || ch == '-'))
+                                break;
+
+                            i++;
+                        }
+
+                        auto found = table.find(std::string_view(t).substr(begin, i - begin));
+                        if (found == table.end())
+                            continue;
+
+                        if (found->second.kind == 3)
+                        {
+                            if (locals.insert(found->first).second)
+                                pending.push_back(found->first);
+                        }
+                        else if (found->second.kind == 2 || found->second.bucket != b)
+                            used.insert(found->first);
+                    }
+                };
+
+                t_write += since(t_lap);
+                scan(body);
+                scan(code);
+                t_scan += since(t_lap);
+
+                std::string local_text;
+                std::vector<std::string> local_lines;
+                while (!pending.empty())
+                {
+                    std::string_view name = pending.back();
+                    pending.pop_back();
+
+                    std::string line = *table.at(name).line;
+                    size_t at = line.find(" = ");
+                    line.insert(at + 3, "internal ");
+
+                    local_lines.push_back(std::move(line));
+                    scan(local_lines.back());
+                }
+
+                std::sort(local_lines.begin(), local_lines.end());
+                for (const std::string & line : local_lines)
+                    local_text += line + "\n";
+
+                t_local += since(t_lap);
+                std::string declarations;
+                for (std::string_view name : used)
+                {
+                    const __what_t & what = table.at(name);
+
+                    if (what.kind == 0)
+                        declarations += "@" + std::string(name) + " = external global i8\n";
+                    else if (what.kind == 1)
+                        declarations += what.function->declaration() + "\n";
+                    else
+                        declarations += *what.line + "\n";
+                }
+
+                std::string out = "; ModuleID = '" + __source_name + "'\n";
+                out += "source_filename = \"" + __source_name + "\"\n\n";
+                out += body + local_text + declarations + "\n" + code;
+
+                result.push_back(std::move(out));
+            }
+
+            if (timing)
+                std::fprintf(stderr, "native: buckets: write %d ms, scan %d ms, local copies %d ms, total %d ms\n", (int)t_write, (int)t_scan, (int)t_local, (int)std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t_start).count());
+
+            return result;
         }
 
         // Generates the module text. Throws ll_error_t on a malformed function.
@@ -754,19 +1084,39 @@ namespace X_ROOT_NS::modules::native::ll {
             std::string out = "; ModuleID = '" + __source_name + "'\n";
             out += "source_filename = \"" + __source_name + "\"\n\n";
 
-            for (const std::string & g : __globals)
-                out += g + "\n";
+            // The order of the text is the one of the names, not the one in which the program was found: the same
+            // definition has the same text and place in every build, so that a bucket of it (see april_jit.cpp) is the same.
+            auto sorted = [](const std::vector<std::string> & lines) {
+                std::vector<const std::string *> r;
+                r.reserve(lines.size());
+
+                for (const std::string & line : lines)
+                    r.push_back(&line);
+
+                std::sort(r.begin(), r.end(), [](const std::string * a, const std::string * b) { return *a < *b; });
+                return r;
+            };
+
+            for (const std::string * g : sorted(__globals))
+                out += *g + "\n";
 
             if (!__globals.empty())
                 out += "\n";
 
-            for (const std::string & d : __declarations)
-                out += d + "\n";
+            for (const std::string * d : sorted(__declarations))
+                out += *d + "\n";
 
             if (!__declarations.empty())
                 out += "\n";
 
+            std::vector<const function_t *> functions;
             for (auto && f : __functions)
+                functions.push_back(f.get());
+
+            std::sort(functions.begin(), functions.end(),
+                      [](const function_t * a, const function_t * b) { return a->name() < b->name(); });
+
+            for (const function_t * f : functions)
             {
                 f->write(out);
                 out += "\n";
@@ -788,6 +1138,9 @@ namespace X_ROOT_NS::modules::native::ll {
 
         std::string                 __source_name;
         std::vector<std::string>    __globals, __declarations;
+        std::string                 __group;
+        std::unordered_map<std::string, std::string>    __group_of;
+        std::unordered_set<std::string>                 __external;
 
         // The globals of the contents (the strings) that were made: the name -> the identity. The hash of an identity is the
         // name; an identity that is not the one of the name (the hash is the same by chance) takes the next name.

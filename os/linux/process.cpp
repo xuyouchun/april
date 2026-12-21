@@ -46,6 +46,41 @@ namespace X_ROOT_NS::os {
         }
     }
 
+    // Starts a program that goes on after this process ends.
+    bool start_detached(const std::vector<std::string> & argv)
+    {
+        if (argv.empty())
+            return false;
+
+        std::vector<char *> c_argv = __to_c_argv(argv);
+
+        pid_t pid = fork();
+        if (pid < 0)
+            return false;
+
+        if (pid == 0)
+        {
+            // A session of its own, nothing on the standard streams, a low priority.
+            setsid();
+
+            int null = open("/dev/null", O_RDWR);
+            if (null >= 0)
+            {
+                dup2(null, 0);
+                dup2(null, 1);
+                dup2(null, 2);
+                if (null > 2)
+                    close(null);
+            }
+
+            nice(10);
+            execvp(c_argv[0], c_argv.data());
+            _exit(127);
+        }
+
+        return true;
+    }
+
     // Runs a program and waits for it.
     bool run_process(const std::vector<std::string> & argv, std::string * output, int & code,
                      std::string & error)

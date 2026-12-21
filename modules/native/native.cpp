@@ -13,6 +13,7 @@
 #include <deque>
 #include <map>
 #include <memory>
+#include <chrono>
 #include <set>
 
 namespace X_ROOT_NS::modules::core {
@@ -372,8 +373,8 @@ namespace X_ROOT_NS::modules::native {
             // Constructor.
             // `denied` has the methods that only Method.Invoke needs and that could not be generated
             // by a former try (see generate_ir): they have a body that traps, and no invoker.
-            __generator_t(rt_context_t & ctx, const std::set<string_t> & denied)
-                : __env(ctx.memory, ctx.rpool, ctx.assemblies), __module("april"), __denied(denied)
+            __generator_t(rt_context_t & ctx, const std::set<string_t> & denied, unit_options_t * unit = nullptr)
+                : __env(ctx.memory, ctx.rpool, ctx.assemblies), __module("april"), __denied(denied), __unit(unit)
             { }
 
             // Thrown when a method that only Method.Invoke needs could not be generated: the module is
@@ -381,7 +382,9 @@ namespace X_ROOT_NS::modules::native {
             struct retry_t { string_t method; };
 
             // Generates the module text.
-            std::string generate();
+            // Makes the module; the text is __module.str() (or its buckets).
+            void generate();
+            llb::module_t & module() { return __module; }
 
         private:
 
@@ -422,6 +425,7 @@ namespace X_ROOT_NS::modules::native {
             executor_env_t          __env;
             llb::module_t           __module;
             std::set<string_t>      __denied;
+            unit_options_t *        __unit = nullptr;           // A precompiled unit that is made or used (null: none).
             bool                    __invoke_phase = false;     // The functions of Invoke are made.
             bool                    __uses_trap = false;        // llvm.trap
 
@@ -497,7 +501,8 @@ namespace X_ROOT_NS::modules::native {
 
             // A virtual call of a generic method (or a call by an interface): the function that
             // runs is the method of the object with the generic arguments of the call, it is
-            // generated for them. The functions follow the virtual functions in the descriptor.
+            // generated for them. The functions are rows of the interface table of the class, their key is the one of the site
+            // (so that the descriptors do not depend on the number of the sites of the program).
             struct __generic_site_t
             {
                 rt_type_t *                 declared;       // The type of the method called.
@@ -505,6 +510,7 @@ namespace X_ROOT_NS::modules::native {
                 bool                        is_interface;
                 size_t                      interface_index;
                 std::vector<rt_type_t *>    atypes;
+                std::string                 symbol;         // The key of the site, a global: the tables find the function by it.
             };
 
             std::vector<__generic_site_t>              __generic_sites;
@@ -585,6 +591,9 @@ namespace X_ROOT_NS::modules::native {
             std::string __meta_descriptor_of(rt_type_t * type);
             std::string __static_data_global_of(rt_type_t * type);
             std::string __reflect_member_of(rt_reflect_member_t * member, const std::string & path = std::string());
+            std::string __member_identity(rt_reflect_member_t * member);
+            std::map<rt_reflect_member_t *, std::string>    __member_identities;
+            std::set<std::string>                           __reflect_emitted;
             std::string __reflect_meta_of(__class_t & c);
             std::map<rt_type_t *, __class_t *>         __class_of;
             std::set<std::pair<rt_type_t *, int>>      __virtual_sites;     // (declaring type, offset)
@@ -601,7 +610,6 @@ namespace X_ROOT_NS::modules::native {
             // The functions of the virtual tables of the primitive types (Int32.ToString): the
             // object that is boxed is the reference, the function takes the value as `this`.
             std::map<__fn_t *, std::string>            __unbox_thunks;
-            int                                        __max_virtual_offset = -1;
 
             // Functions ----------
 
@@ -686,6 +694,12 @@ namespace X_ROOT_NS::modules::native {
             }
 
             return it->second;
+        }
+
+        // The group of the definitions of a type (see llb::module_t::set_group).
+        std::string __group_of_type(rt_type_t * type)
+        {
+            return "t" + llb::stable_hash(__type_identity(type));
         }
 
         // Finds the functions of the descriptors; returns whether something was added.
@@ -959,7 +973,7 @@ namespace X_ROOT_NS::modules::native {
                 llb::value_t entry = __module.add_cstring(description.entry);
                 llb::value_t signature = __module.add_cstring(description.signature);
 
-                __module.add_global_line(symbol + " = private global { ptr, ptr, i64, ptr, ptr } { ptr " + library.text + ", ptr " + entry.text
+                __module.add_global_line(symbol + " = global { ptr, ptr, i64, ptr, ptr } { ptr " + library.text + ", ptr " + entry.text
                                          + ", i64 " + (description.utf16? "1" : "0") + ", ptr " + signature.text + ", ptr null }");
 
                 found = __dllimports.insert({ key, symbol }).first;
@@ -1137,11 +1151,7 @@ namespace X_ROOT_NS::modules::native {
             // tables of reflection (see native_abi.h).
             if (name == "Reflection_GetTypeName" || name == "Reflection_GetTypeFullName")
             {
-                llb::value_t count = f.load("i64", llb::value_t { llb::types::ptr, "@april.vcount" });
-                llb::value_t offset = f.binop("add", f.binop("mul", count, llb::const_int("i64", 8)),
-                                                     llb::const_int("i64", name == "Reflection_GetTypeName"? 32 : 40));
-
-                return f.load("ptr", f.gep(llb::types::i8, args.at(0), offset));
+                return f.load("ptr", f.gep_bytes(args.at(0), name == "Reflection_GetTypeName"? 32 : 40));
             }
 
             // The number of a box of an enum: the table of reflection of its type holds the type of the number (the
@@ -1228,10 +1238,7 @@ namespace X_ROOT_NS::modules::native {
                 // The type of the enum: the descriptor of the box, or the Type that is the argument.
                 llb::value_t desc = name == "Enum_Parse"? args.at(0) : f.load("ptr", f.gep_bytes(args.at(0), -8));
 
-                llb::value_t count = f.load("i64", llb::value_t { llb::types::ptr, "@april.vcount" });
-                llb::value_t offset = f.binop("add", f.binop("mul", count, llb::const_int("i64", 8)),
-                                                     llb::const_int("i64", 48));
-                llb::value_t table = f.load("ptr", f.gep(llb::types::i8, desc, offset));
+                llb::value_t table = f.load("ptr", f.gep_bytes(desc, 48));
 
                 if (name == "Enum_ToString")
                     return f.call("ptr", APRIL_NATIVE_SYM_ENUM_TO_STRING, { table, args.at(0) });
@@ -1253,11 +1260,7 @@ namespace X_ROOT_NS::modules::native {
                 __uses_new_array = __uses_new_array || name == "Reflection_NewArray";
 
                 auto meta_at = [&](llb::value_t type) {
-                    llb::value_t count = f.load("i64", llb::value_t { llb::types::ptr, "@april.vcount" });
-                    llb::value_t offset = f.binop("add", f.binop("mul", count, llb::const_int("i64", 8)),
-                                                         llb::const_int("i64", 48));
-
-                    return f.load("ptr", f.gep(llb::types::i8, type, offset));
+                    return f.load("ptr", f.gep_bytes(type, 48));
                 };
 
                 if (name == "Reflection_GetElementType")
@@ -1318,11 +1321,8 @@ namespace X_ROOT_NS::modules::native {
                 __uses_reflection = true;
                 __uses_find_member = true;
 
-                // The table of the type: after the table of the descriptor (+48 + 8 * the count of the virtual functions).
-                llb::value_t count = f.load("i64", llb::value_t { llb::types::ptr, "@april.vcount" });
-                llb::value_t offset = f.binop("add", f.binop("mul", count, llb::const_int("i64", 8)),
-                                                     llb::const_int("i64", 48));
-                llb::value_t table = f.load("ptr", f.gep(llb::types::i8, args.at(0), offset));
+                // The table of the type: at +48 of the descriptor.
+                llb::value_t table = f.load("ptr", f.gep_bytes(args.at(0), 48));
 
                 if (name == "Reflection_FindDefaultConstructor")
                     return f.call("ptr", APRIL_NATIVE_SYM_REFLECT_FIND_CTOR, { table });
@@ -1388,11 +1388,7 @@ namespace X_ROOT_NS::modules::native {
                 __uses_invoke = true;
 
                 auto meta_of = [&](llb::value_t type) {
-                    llb::value_t count = f.load("i64", llb::value_t { llb::types::ptr, "@april.vcount" });
-                    llb::value_t offset = f.binop("add", f.binop("mul", count, llb::const_int("i64", 8)),
-                                                         llb::const_int("i64", 48));
-
-                    return f.load("ptr", f.gep(llb::types::i8, type, offset));
+                    return f.load("ptr", f.gep_bytes(type, 48));
                 };
 
                 if (name == "Reflection_NewObject")
@@ -1441,11 +1437,7 @@ namespace X_ROOT_NS::modules::native {
 
                 // The table of a type is after the descriptor of it.
                 auto meta_of = [&](llb::value_t type) {
-                    llb::value_t count = f.load("i64", llb::value_t { llb::types::ptr, "@april.vcount" });
-                    llb::value_t offset = f.binop("add", f.binop("mul", count, llb::const_int("i64", 8)),
-                                                         llb::const_int("i64", 48));
-
-                    return f.load("ptr", f.gep(llb::types::i8, type, offset));
+                    return f.load("ptr", f.gep_bytes(type, 48));
                 };
 
                 // The item of an index in a list of members.
@@ -1608,6 +1600,39 @@ namespace X_ROOT_NS::modules::native {
         // Generates the body of a function.
         void __generator_t::__emit(__fn_t & fn)
         {
+            // The group of a function: its type; the instances of a generic method (Sort<T> of a static class) are groups of their own.
+            {
+                std::string group = __group_of_type(fn.base->get_host_type());
+
+                if (fn.base->this_type() == rt_member_type_t::generic)
+                {
+                    rt_generic_method_t * generic = static_cast<rt_generic_method_t *>(fn.base);
+                    std::string identity = group;
+
+                    for (int k = 0; k < generic->atype_count(); k++)
+                        identity += "|" + __type_identity(generic->atypes[k]);
+
+                    group = "g" + llb::stable_hash(identity);
+                }
+
+                __module.set_group(group);
+            }
+
+            // A function that the unit defines: only the signature (the module writes its declaration), the body is not
+            // made, so the functions and classes that only it needs are not reached from here either.
+            if (__module.is_external(fn.name))
+            {
+                std::vector<std::pair<std::string, std::string>> unit_params;
+                if (fn.returns_struct)
+                    unit_params.push_back({ "ptr", "retaddr" });
+
+                for (size_t k = 0; k < fn.param_types.size(); k++)
+                    unit_params.push_back({ fn.param_types[k], "p" + std::to_string(k) });
+
+                __module.define(fn.name, fn.ret_type, unit_params);
+                return;
+            }
+
             // A function that a former try could not make: only the signature, the body traps.
             if (fn.denied)
             {
@@ -2590,7 +2615,7 @@ namespace X_ROOT_NS::modules::native {
                                             (int64_t)data_type->get_size(__env)
                                         };
 
-                                        __module.add_global_line("@" + sd.global + " = internal global ptr null");
+                                        __module.add_global_line("@" + sd.global + " = global ptr null");
                                         sit = __static_data_map.emplace(data_type, sd).first;
                                     }
 
@@ -2691,7 +2716,6 @@ namespace X_ROOT_NS::modules::native {
                                         int voffset = analyzer.get_virtual_method_offset(push->get_ref());
 
                                         __virtual_sites.insert({ method->get_host_type(), voffset });
-                                        __max_virtual_offset = std::max(__max_virtual_offset, voffset);
                                         __virtual_delegate_offsets[method_info.text] = voffset;
                                     }
                                 }
@@ -3409,7 +3433,7 @@ namespace X_ROOT_NS::modules::native {
 
                                         llb::value_t desc = f.load("ptr", f.gep_bytes(instance, -8));
                                         method_ptr = f.load("ptr", f.gep_bytes(
-                                            desc, 32 + 8 * (int64_t)vit->second));
+                                            desc, APRIL_NATIVE_VTABLE_OFFSET + 8 * (int64_t)vit->second));
                                     }
 
                                     f.store(instance, f.gep_bytes(self, (int64_t)instance_offset));
@@ -3693,28 +3717,28 @@ namespace X_ROOT_NS::modules::native {
                                 for (int k = 0; k < gm->atype_count(); k++)
                                     site.atypes.push_back(gm->atypes[k]);
 
+                                std::string identity = std::to_string(site.offset) + "|" + __type_identity(site.declared);
+                                for (rt_type_t * a : site.atypes)
+                                    identity += "|" + __type_identity(a);
+
+                                site.symbol = "@" + __stable_name("april.gsite.", identity, "", true);
+
                                 size_t g = 0;
                                 for (; g < __generic_sites.size(); g++)
                                 {
-                                    const __generic_site_t & s = __generic_sites[g];
-                                    if (s.declared == site.declared && s.offset == site.offset
-                                            && s.atypes == site.atypes)
+                                    if (__generic_sites[g].symbol == site.symbol)
                                         break;
                                 }
 
                                 if (g == __generic_sites.size())
                                     __generic_sites.push_back(site);
 
-                                // The functions of the generic sites follow the virtual ones.
-                                llb::value_t real = f.load("i64",
-                                    llb::value_t { llb::types::ptr, "@april.vreal" });
-                                llb::value_t slot = f.binop("add", real,
-                                                            llb::const_int("i64", (int64_t)g));
-                                llb::value_t at = f.binop("add", f.binop("mul", slot,
-                                                            llb::const_int("i64", 8)),
-                                                            llb::const_int("i64", 32));
-
-                                target = f.load("ptr", f.gep(llb::types::i8, desc, at));
+                                __uses_find_interface = true;
+                                target = f.call("ptr", APRIL_NATIVE_SYM_FIND_IFACE, {
+                                    desc,
+                                    llb::value_t { llb::types::ptr, site.symbol },
+                                    llb::const_int("i64", 0)
+                                });
                             }
                             else if (declared->get_host_type()->get_ttype(__env) == ttype_t::interface_)
                             {
@@ -3740,9 +3764,8 @@ namespace X_ROOT_NS::modules::native {
                                 }
 
                                 __virtual_sites.insert({ site_host, offset });
-                                __max_virtual_offset = std::max(__max_virtual_offset, offset);
 
-                                target = f.load("ptr", f.gep_bytes(desc, 32 + 8 * (int64_t)offset));
+                                target = f.load("ptr", f.gep_bytes(desc, APRIL_NATIVE_VTABLE_OFFSET + 8 * (int64_t)offset));
                             }
 
                             result = f.call_indirect(callee->ret_type, target, call_args);
@@ -4901,6 +4924,9 @@ namespace X_ROOT_NS::modules::native {
             auto sit = __static_data_map.find(type);
             if (sit == __static_data_map.end())
             {
+                std::string saved_group = __module.group();
+                __module.set_group(__group_of_type(type));
+
                 type->pre_new(__env);
 
                 __static_data_t sd {
@@ -4909,8 +4935,9 @@ namespace X_ROOT_NS::modules::native {
                     (int64_t)type->get_size(__env)
                 };
 
-                __module.add_global_line("@" + sd.global + " = internal global ptr null");
+                __module.add_global_line("@" + sd.global + " = global ptr null");
                 sit = __static_data_map.emplace(type, sd).first;
+                __module.set_group(saved_group);
             }
 
             return sit->second.global;
@@ -5200,6 +5227,58 @@ namespace X_ROOT_NS::modules::native {
                 // The number of virtual functions: the base types follow them.
                 size_t vcount = ((byte_t *)vtbl->base_types - (byte_t *)vtbl->functions)
                                                                 / sizeof(rt_vfunction_t);
+
+                {
+                    // Every virtual function of the class, and every method of its interfaces (the program may
+                    // call any of them, the descriptor of the class does not depend on the program).
+                    for (size_t offset = 0; offset < vcount; offset++)
+                    {
+                        if (c.vfunctions.count((int)offset))
+                            continue;
+
+                        rt_method_base_t * target = method_of(vtbl->functions[offset], c.type);
+                        rt_method_t * target_method = target->this_type() == rt_member_type_t::general?
+                            (rt_method_t *)target : ((rt_generic_method_t *)target)->template_;
+
+                        // A generic method has the functions of its call sites (see __generic_sites).
+                        if (((decorate_t)(*target_method)->decorate).is_abstract || target_method->generic_param_count() > 0)
+                            continue;
+
+                        c.vfunctions[(int)offset] = queue(target);
+                        added = true;
+                    }
+
+                    for (msize_t i = 0; i < vtbl->interface_count; i++)
+                    {
+                        rt_vtable_interface_t * itf = &vtbl->interfaces->interfaces[i];
+                        size_t index = __interface_index(itf->interface_type);
+                        int count = 0;
+
+                        itf->interface_type->each_method(__env, [&](ref_t method_ref, rt_method_base_t * method) {
+                            if (method_ref != ref_t::null && !method->is_static())
+                                count++;
+
+                            return true;
+                        });
+
+                        for (int offset = 0; offset < count; offset++)
+                        {
+                            std::pair<size_t, int> key { index, offset };
+                            if (c.ifunctions.count(key) || itf->functions[offset].initialized())
+                                continue;
+
+                            rt_method_base_t * target = method_of(itf->functions[offset], c.type);
+                            rt_method_t * target_method = target->this_type() == rt_member_type_t::general?
+                                (rt_method_t *)target : ((rt_generic_method_t *)target)->template_;
+
+                            if (((decorate_t)(*target_method)->decorate).is_abstract || target_method->generic_param_count() > 0)
+                                continue;
+
+                            c.ifunctions[key] = queue(target);
+                            added = true;
+                        }
+                    }
+                }
 
                 for (auto & site : __virtual_sites)
                 {
@@ -5674,7 +5753,6 @@ namespace X_ROOT_NS::modules::native {
                     if (m->offset >= 0)
                     {
                         __virtual_sites.insert({ base->get_host_type(), (int)m->offset });
-                        __max_virtual_offset = std::max(__max_virtual_offset, (int)m->offset);
                     }
                 }
             }
@@ -5916,7 +5994,7 @@ namespace X_ROOT_NS::modules::native {
                 std::string block = "@" + __stable_name("april.array.", std::to_string(value_ref.count) + ":" + units, "", true);
                 if (__array_block_names.insert(block).second)
                 {
-                    __module.add_global_line(block + " = private constant [" + std::to_string(value_ref.count)
+                    __module.add_global_line(block + " = constant [" + std::to_string(value_ref.count)
                                              + " x i64] [" + units + "]");
                 }
 
@@ -6058,14 +6136,14 @@ namespace X_ROOT_NS::modules::native {
                 if (position > 0)
                 {
                     args = prefix + ".a";
-                    __module.add_global_line(args + " = private constant [" + std::to_string(position)
+                    __module.add_global_line(args + " = constant [" + std::to_string(position)
                                              + " x { i64, ptr, i64, i64, ptr }] [" + values + "]");
                 }
 
                 if (named_count > 0)
                 {
                     named_table = prefix + ".n";
-                    __module.add_global_line(named_table + " = private constant [" + std::to_string(named_count)
+                    __module.add_global_line(named_table + " = constant [" + std::to_string(named_count)
                                              + " x { ptr, ptr, i64, ptr, i64, i64, ptr }] [" + named + "]");
                 }
 
@@ -6078,13 +6156,55 @@ namespace X_ROOT_NS::modules::native {
             if (count == 0)
                 return "null";
 
-            __module.add_global_line(symbol + ".items = private constant [" + std::to_string(count)
+            __module.add_global_line(symbol + ".items = constant [" + std::to_string(count)
                                      + " x { ptr, ptr, i64, ptr }] [" + items + "]");
-            __module.add_global_line(symbol + " = private constant { i64, ptr } { i64 "
+            __module.add_global_line(symbol + " = constant { i64, ptr } { i64 "
                                      + std::to_string(count) + ", ptr " + symbol + ".items }");
 
             __attribute_tables[key] = symbol;
             return symbol;
+        }
+
+        // What a member of the reflection is, as a text (see __reflect_member_of).
+        std::string __generator_t::__member_identity(rt_reflect_member_t * m)
+        {
+            auto found = __member_identities.find(m);
+            if (found != __member_identities.end())
+                return found->second;
+
+            auto type_id = [&](void * t) { return t == nullptr? std::string("-") : __type_identity((rt_type_t *)t); };
+
+            std::string id = (m->name != nullptr? __narrow(m->name) : std::string()) + "|" + std::to_string(m->flags) + "|"
+                           + std::to_string(m->offset) + "|" + std::to_string(m->size) + "|" + std::to_string(m->value_kind) + "|"
+                           + std::to_string(m->param_count) + "|" + std::to_string(m->gparam_count)
+                           + "|d:" + type_id(m->declaring) + "|t:" + type_id(m->type);
+
+            for (int64_t k = 0; k < m->param_count; k++)
+                id += "|p(" + __member_identity(m->params[k]) + ")";
+
+            for (int64_t k = 0; k < m->gparam_count; k++)
+                id += "|g(" + __member_identity(m->gparams[k]) + ")";
+
+            if (m->accessor_a != nullptr) id += "|a(" + __member_identity(m->accessor_a) + ")";
+            if (m->accessor_b != nullptr) id += "|b(" + __member_identity(m->accessor_b) + ")";
+            if (m->accessor_c != nullptr) id += "|c(" + __member_identity(m->accessor_c) + ")";
+
+            rt_type_t * member_class = ((rt_type_t **)m)[-1];
+            id += "|k:" + type_id(member_class);
+
+            if (__fn_t * invoker_fn = __invoker_fn_of(m))
+                id += "|f:" + invoker_fn->name;
+
+            rt_reflect_attributes_t attributes;
+            if (__uses_attributes && __reflection.get_attributes(m, &attributes))
+            {
+                id += "|attrs:" + __narrow(attributes.assembly->get_name().c_str());
+                for (ref_t ref : attributes.refs)
+                    id += "," + std::to_string((int64_t)(uint32_t)ref.index);
+            }
+
+            __member_identities[m] = id;
+            return id;
         }
 
         // Returns the symbol of the table of a member (a parameter, an assembly): emitted once.
@@ -6094,11 +6214,16 @@ namespace X_ROOT_NS::modules::native {
             if (found != __reflect_members.end())
                 return found->second;
 
-            // The name is made of the way to the member (the class, the list, the place in it) and of what it is.
-            std::string identity = path + "|" + (m->name != nullptr? __narrow(m->name) : std::string()) + "|" + std::to_string(m->flags) + "|"
-                                 + std::to_string(m->offset) + "|" + std::to_string(m->size) + "|" + std::to_string(m->value_kind) + "|"
-                                 + std::to_string(m->param_count) + "|" + std::to_string(m->gparam_count);
-            std::string symbol = "@" + __stable_name("april.rm.", identity);
+            // The name is made of what the member is (the same one in every build, whatever way it was found by: the unit and the programs
+            // that use it have the same names): its fields, and those of the members that it has. The members of the same identity are the
+            // same definition.
+            std::string symbol = "@" + __stable_name("april.rm.", __member_identity(m), std::string(), true);
+            if (!__reflect_emitted.insert(symbol).second)
+            {
+                __reflect_members[m] = symbol;
+                return symbol;
+            }
+
             __reflect_members[m] = symbol;
 
             // The names of the tables are read as texts by the library (the first character): Reflection_GetInfoName
@@ -6125,7 +6250,7 @@ namespace X_ROOT_NS::modules::native {
                     text += std::string(k > 0? ", " : "") + "ptr " + __reflect_member_of(items[k], symbol + suffix + "/" + std::to_string(k));
 
                 std::string list = symbol + suffix;
-                __module.add_global_line(list + " = private constant [" + std::to_string(count)
+                __module.add_global_line(list + " = constant [" + std::to_string(count)
                                          + " x ptr] [" + text + "]");
                 return list;
             };
@@ -6200,7 +6325,7 @@ namespace X_ROOT_NS::modules::native {
             }
 
             const std::string member_body = "{ ptr, ptr, ptr, i64, ptr, ptr, i64, ptr, i64, ptr, ptr, i64, ptr, i64, i64, ptr, ptr, ptr }";
-            __module.add_global_line(symbol + ".obj = private constant { ptr, " + member_body + " } { ptr " + member_header + ", " + member_body + " { ptr "
+            __module.add_global_line(symbol + ".obj = constant { ptr, " + member_body + " } { ptr " + member_header + ", " + member_body + " { ptr "
                 + text_of(m->name) + ", ptr " + type_of(m->declaring) + ", ptr " + type_of(m->type)
                 + ", i64 " + std::to_string(m->flags) + ", ptr " + a + ", ptr " + b
                 + ", i64 " + std::to_string(m->param_count) + ", ptr " + params
@@ -6208,7 +6333,7 @@ namespace X_ROOT_NS::modules::native {
                 + ", ptr " + key_or_static + ", i64 " + std::to_string(m->size)
                 + ", i64 " + std::to_string(m->value_kind) + ", ptr " + type_key
                 + ", ptr " + invoker + ", ptr " + __attributes_of(m, symbol) + " } }");
-            __module.add_global_line(symbol + " = private alias " + member_body + ", ptr getelementptr inbounds ({ ptr, " + member_body
+            __module.add_global_line(symbol + " = alias " + member_body + ", ptr getelementptr inbounds ({ ptr, " + member_body
                 + " }, ptr " + symbol + ".obj, i32 0, i32 1)");
 
             return symbol;
@@ -6241,7 +6366,7 @@ namespace X_ROOT_NS::modules::native {
                         text += std::string(i > 0? ", " : "") + "ptr " + __reflect_member_of(list.items[i], meta + ".l" + std::to_string(k) + "/" + std::to_string(i));
 
                     items = meta + ".l" + std::to_string(k);
-                    __module.add_global_line(items + " = private constant [" + std::to_string(list.count)
+                    __module.add_global_line(items + " = constant [" + std::to_string(list.count)
                                              + " x ptr] [" + text + "]");
                 }
 
@@ -6260,7 +6385,7 @@ namespace X_ROOT_NS::modules::native {
                     text += std::string(i > 0? ", " : "") + "ptr " + type_of((void *)info->nested.items[i]);
 
                 nested_items = meta + ".nested";
-                __module.add_global_line(nested_items + " = private constant [" + std::to_string(info->nested.count)
+                __module.add_global_line(nested_items + " = constant [" + std::to_string(info->nested.count)
                                          + " x ptr] [" + text + "]");
             }
 
@@ -6278,7 +6403,7 @@ namespace X_ROOT_NS::modules::native {
 
             std::string element_member = info->element_member != nullptr? __reflect_member_of(info->element_member, meta + "/element") : "null";
 
-            __module.add_global_line(meta + " = private constant { ptr, i64, ptr, [5 x { i64, ptr }], i64, ptr, { i64, ptr }, ptr, i64, ptr } { ptr "
+            __module.add_global_line(meta + " = constant { ptr, i64, ptr, [5 x { i64, ptr }], i64, ptr, { i64, ptr }, ptr, i64, ptr } { ptr "
                 + type_of(info->base) + ", i64 " + std::to_string(info->flags) + ", ptr " + assembly
                 + ", [5 x { i64, ptr }] [" + lists + "], i64 " + std::to_string(size) + ", ptr "
                 + __attributes_of(c.type, c.name) + ", { i64, ptr } { i64 " + std::to_string(info->nested.count)
@@ -6332,6 +6457,8 @@ namespace X_ROOT_NS::modules::native {
         // Emits the type descriptors.
         void __generator_t::__emit_descriptors()
         {
+            __module.set_group(std::string());
+
             // The tables of reflection refer to other types: they are classes of their own (the
             // list grows).
             if (__uses_reflection)
@@ -6413,24 +6540,38 @@ namespace X_ROOT_NS::modules::native {
             for (auto & cp : __classes)
             {
                 __class_t & c = *cp;
+                __module.set_group(__group_of_type(c.type));
 
                 // The functions of the class of an array are those of Array<T>.
                 __class_t & functions = c.alias != nullptr? *c.alias : c;
 
                 // The interface table.
                 std::string table = "null";
-                if (!functions.ifunctions.empty())
+                size_t table_count = functions.ifunctions.size() + functions.gfunctions.size();
+                if (table_count > 0)
                 {
-                    std::string text = "@" + c.name + ".itab = private constant ["
-                                     + std::to_string(functions.ifunctions.size()) + " x { ptr, i64, ptr }] [";
-
-                    bool first = true;
+                    // The rows are sorted by their text (the symbols are the same in every build): the order of the discovery
+                    // of the interfaces is not.
+                    std::vector<std::string> rows;
                     for (auto & it : functions.ifunctions)
                     {
-                        text += std::string(first? "" : ", ") + "{ ptr, i64, ptr } { ptr " + __iface_symbol(it.first.first) + ", i64 " + std::to_string(it.first.second)
-                              + ", ptr @" + __virtual_symbol_of(it.second) + " }";
-                        first = false;
+                        rows.push_back("{ ptr, i64, ptr } { ptr " + __iface_symbol(it.first.first) + ", i64 " + std::to_string(it.first.second)
+                                       + ", ptr @" + __virtual_symbol_of(it.second) + " }");
                     }
+
+                    // The functions of the generic sites: the key of the site, offset 0.
+                    for (auto & it : functions.gfunctions)
+                    {
+                        rows.push_back("{ ptr, i64, ptr } { ptr " + __generic_sites.at(it.first).symbol + ", i64 0"
+                                       + ", ptr @" + __virtual_symbol_of(it.second) + " }");
+                    }
+
+                    std::sort(rows.begin(), rows.end());
+
+                    std::string text = "@" + c.name + ".itab = constant ["
+                                     + std::to_string(table_count) + " x { ptr, i64, ptr }] [";
+                    for (size_t r = 0; r < rows.size(); r++)
+                        text += std::string(r > 0? ", " : "") + rows[r];
 
                     __module.add_global_line(text + "]");
                     table = "@" + c.name + ".itab";
@@ -6444,47 +6585,50 @@ namespace X_ROOT_NS::modules::native {
                     c.type->pre_new(__env);
                     rt_vtable_t * vtbl = get_vtable(c.type);
 
-                    std::string text;
+                    // The class, its base classes and the interfaces it implements are always among the keys (so the
+                    // table does not depend on the casts of the rest of the program); a key that the class matches by
+                    // the variance of a generic interface is there only when the program uses it. Sorted by the symbols,
+                    // which are the same in every build.
+                    std::set<std::string> symbols;
+                    symbols.insert(__iface_symbol(__interface_index(c.type)));
+
+                    for (msize_t b = 0; b < vtbl->base_type_count; b++)
+                        symbols.insert(__iface_symbol(__interface_index(vtbl->base_types[b])));
+
+                    for (msize_t i = 0; i < vtbl->interface_count; i++)
+                        symbols.insert(__iface_symbol(__interface_index(vtbl->interfaces->interfaces[i].interface_type)));
+
                     for (size_t k = 0; k < __interfaces.size(); k++)
                     {
                         rt_type_t * key = __interfaces[k];
-                        bool is_a = c.type == key || vtbl->search_vtable_interface_variant(__env, key) != nullptr;
-                        for (msize_t b = 0; !is_a && b < vtbl->base_type_count; b++)
-                            is_a = vtbl->base_types[b] == key;
+                        if (vtbl->search_vtable_interface_variant(__env, key) != nullptr)
+                            symbols.insert(__iface_symbol(k));
+                    }
 
-                        if (!is_a)
-                            continue;
-
-                        text += std::string(cast_count > 0? ", " : "") + "ptr " + __iface_symbol(k);
+                    std::string text;
+                    for (const std::string & symbol : symbols)
+                    {
+                        text += std::string(cast_count > 0? ", " : "") + "ptr " + symbol;
                         cast_count++;
                     }
 
                     if (cast_count > 0)
                     {
-                        __module.add_global_line("@" + c.name + ".casts = private constant ["
+                        __module.add_global_line("@" + c.name + ".casts = constant ["
                                                  + std::to_string(cast_count) + " x ptr] [" + text + "]");
                         casts = "@" + c.name + ".casts";
                     }
                 }
 
-                // The virtual functions.
-                size_t real_count = (size_t)(__max_virtual_offset + 1);
-                size_t vcount = real_count + __generic_sites.size();
+                // The virtual functions: the class has the ones up to its last, the name, the full name and the table of reflection
+                // are before them (the descriptor does not depend on the other classes of the program).
+                size_t vcount = functions.vfunctions.empty()? 0 : (size_t)(functions.vfunctions.rbegin()->first + 1);
                 std::string vtext;
                 for (size_t k = 0; k < vcount; k++)
                 {
-                    if (k < real_count)
-                    {
-                        auto it = functions.vfunctions.find((int)k);
-                        vtext += std::string(k > 0? ", " : "") + "ptr "
-                               + (it == functions.vfunctions.end()? "null" : "@" + __virtual_symbol_of(it->second));
-                    }
-                    else
-                    {
-                        auto it = functions.gfunctions.find(k - real_count);
-                        vtext += std::string(k > 0? ", " : "") + "ptr "
-                               + (it == functions.gfunctions.end()? "null" : "@" + __virtual_symbol_of(it->second));
-                    }
+                    auto it = functions.vfunctions.find((int)k);
+                    vtext += std::string(k > 0? ", " : "") + "ptr "
+                           + (it == functions.vfunctions.end()? "null" : "@" + __virtual_symbol_of(it->second));
                 }
 
                 // The name of the type.
@@ -6498,19 +6642,21 @@ namespace X_ROOT_NS::modules::native {
                 // The word before the descriptor is the one that an object has: its class. A descriptor is a Type for the program, and a
                 // Type is an object of Reflection.Type (is, as, GetType(), the hash code of a key of a Dictionary).
                 std::string vtype = "[" + std::to_string(vcount) + " x ptr]";
-                std::string body = "{ ptr, i64, ptr, i64, " + vtype + ", ptr, ptr, ptr }";
+                std::string body = "{ ptr, i64, ptr, i64, ptr, ptr, ptr, " + vtype + " }";
                 __module.add_global_line(
-                    "@" + c.name + ".obj = private constant { ptr, " + body + " } { ptr " + __reflection_class_symbol(_T("Type"))
+                    "@" + c.name + ".obj = constant { ptr, " + body + " } { ptr " + __reflection_class_symbol(_T("Type"))
                     + ", " + body + " { ptr "
-                    + table + ", i64 " + std::to_string(functions.ifunctions.size()) + ", ptr " + casts
-                    + ", i64 " + std::to_string(cast_count) + ", " + vtype + " [" + vtext + "], ptr "
-                    + name_value.text + ", ptr " + full_name_value.text + ", ptr " + meta + " } }"
+                    + table + ", i64 " + std::to_string(table_count) + ", ptr " + casts
+                    + ", i64 " + std::to_string(cast_count) + ", ptr "
+                    + name_value.text + ", ptr " + full_name_value.text + ", ptr " + meta + ", " + vtype + " [" + vtext + "] } }"
                 );
                 __module.add_global_line(
-                    "@" + c.name + " = private alias " + body + ", ptr getelementptr inbounds ({ ptr, " + body
+                    "@" + c.name + " = alias " + body + ", ptr getelementptr inbounds ({ ptr, " + body
                     + " }, ptr @" + c.name + ".obj, i32 0, i32 1)"
                 );
             }
+
+            __module.set_group(std::string());
 
             // The functions that run the destructors of an object: its class, then its base classes. A destructor that throws
             // does not stop the program: the exception that is pending is dropped.
@@ -6525,18 +6671,18 @@ namespace X_ROOT_NS::modules::native {
                 thunk.ret();
             }
 
-            __module.add_global_line("@april.vcount = private constant i64 "
-                                     + std::to_string(__max_virtual_offset + 1 + __generic_sites.size()));
-            __module.add_global_line("@april.vreal = private constant i64 "
-                                     + std::to_string(__max_virtual_offset + 1));
+            for (const __generic_site_t & site : __generic_sites)
+                __module.add_global_line(site.symbol + " = constant i8 0");
 
             for (size_t k = 0; k < __interfaces.size(); k++)
-                __module.add_global_line(__iface_symbol(k) + " = private constant i8 0");
+                __module.add_global_line(__iface_symbol(k) + " = constant i8 0");
         }
 
         // Emits `main` and the initializer of the library functions.
         void __generator_t::__emit_main(__fn_t & entry)
         {
+            __module.set_group(std::string());
+
             if (!__static_data_map.empty())
                 __uses_new_object = true;
 
@@ -6659,7 +6805,7 @@ namespace X_ROOT_NS::modules::native {
             for (const std::string & name : __used_libfuncs)
             {
                 __module.add_global_line(
-                    "@" + __libfunc_global(name) + " = internal global ptr null"
+                    "@" + __libfunc_global(name) + " = global ptr null"
                 );
             }
 
@@ -6679,6 +6825,42 @@ namespace X_ROOT_NS::modules::native {
                 exc_slot.ret(exc_slot.call("ptr", APRIL_NATIVE_SYM_EXCEPTION_SLOT, { }));
             else
                 exc_slot.ret(llb::value_t { llb::types::ptr, "@april.exception" });
+
+            // A unit starts instead of main: the pointers of its libfuncs, the static data and the static constructors of its assemblies, which
+            // the program calls (april.unit.init) before its own.
+            if (__unit != nullptr && __unit->make)
+            {
+                llb::function_t & unit_init = __module.define("april.unit.init", "void", { });
+
+                for (const std::string & name : __used_libfuncs)
+                {
+                    llb::value_t name_ptr = __module.add_cstring(name);
+                    llb::value_t fp = unit_init.call("ptr", APRIL_NATIVE_SYM_FIND_LIBFUNC, { name_ptr });
+
+                    unit_init.store(fp, llb::value_t { llb::types::ptr, "@" + __libfunc_global(name) });
+                }
+
+                if (__callback_fn != nullptr)
+                    unit_init.call("void", APRIL_NATIVE_SYM_SET_CALLBACK, { llb::value_t { llb::types::ptr, "@" + __callback_fn->name } });
+
+                for (auto & it : __static_data_map)
+                {
+                    llb::value_t slot { llb::types::ptr, "@" + it.second.global };
+                    llb::value_t obj = unit_init.call("ptr", APRIL_NATIVE_SYM_NEW_OBJECT, {
+                        llb::const_int("i64", it.second.size),
+                        llb::value_t { llb::types::ptr, "@" + it.second.desc }
+                    });
+
+                    unit_init.store(obj, slot);
+                    unit_init.call("void", APRIL_NATIVE_SYM_ADD_ROOT, { slot });
+                }
+
+                for (__fn_t * ctor : __static_constructors)
+                    unit_init.call("void", ctor->name, { });
+
+                unit_init.ret();
+                return;
+            }
 
             // main.
             llb::function_t & main_f = __module.define("main", "i32",
@@ -6734,8 +6916,18 @@ namespace X_ROOT_NS::modules::native {
                 }
             }
 
+            // The unit that the program has: its static data and constructors are made by it.
+            if (__module.is_external("april.unit.init"))
+            {
+                __module.declare("april.unit.init", "void", { });
+                main_f.call("void", "april.unit.init", { });
+            }
+
             for (auto & it : __static_data_map)
             {
+                if (__module.is_external(it.second.global))
+                    continue;
+
                 llb::value_t slot { llb::types::ptr, "@" + it.second.global };
                 llb::value_t obj = main_f.call("ptr", APRIL_NATIVE_SYM_NEW_OBJECT, {
                     llb::const_int("i64", it.second.size),
@@ -6747,7 +6939,10 @@ namespace X_ROOT_NS::modules::native {
             }
 
             for (__fn_t * ctor : __static_constructors)
-                main_f.call("void", ctor->name, { });
+            {
+                if (!__module.is_external(ctor->name))
+                    main_f.call("void", ctor->name, { });
+            }
 
             main_f.call(entry.ret_type, entry.name, { });
 
@@ -6768,7 +6963,7 @@ namespace X_ROOT_NS::modules::native {
         //-------- ---------- ---------- ---------- ----------
 
         // Generates the module text.
-        std::string __generator_t::generate()
+        void __generator_t::generate()
         {
             rt_assembly_t * main_assembly = __env.assemblies.load_main_assembly();
             rt_method_t * entry_point = main_assembly->get_entry_point();
@@ -6785,8 +6980,37 @@ namespace X_ROOT_NS::modules::native {
                           _T("entry points with arguments or a return value"));
             }
 
-            entry->queued = true;
-            __queue.push_back(entry);
+            // Making a unit has no program: the functions that the assemblies have are the roots.
+            const bool making_unit = __unit != nullptr && __unit->make;
+
+            if (__unit != nullptr && !__unit->make)
+            {
+                std::unordered_set<std::string> names(__unit->defined.begin(), __unit->defined.end());
+                __module.set_external(std::move(names));
+            }
+            else if (making_unit)
+            {
+                // What the programs define, and the unit uses: declared in the unit.
+                __module.set_external({ "main", "april.init_libfuncs", "april.exc_slot", "april.exception", "april.yield" });
+            }
+
+            if (!making_unit)
+            {
+                entry->queued = true;
+                __queue.push_back(entry);
+            }
+
+            // The bodies of the functions of the unit are not made here, and they set these flags: a program that has the
+            // unit makes its classes and code as the unit does.
+            if (__unit != nullptr)
+            {
+                // The programs that have the unit use what they like of it: its tables are those of a program that reflects on everything
+                // (the invokers of the methods, the attributes, the fields), and its code has the safepoints and the exception slot of a program
+                // with threads.
+                __uses_reflection = __uses_field_access = __uses_enum_number = __uses_find_member = true;
+                __uses_invoke = __uses_attributes = true;
+                __uses_thread_start = __uses_poll = true;
+            }
 
             // The static constructors of the libraries run before the entry point (the main assembly calls its own at the
             // beginning of the entry point): the core library first, the others use it.
@@ -6835,74 +7059,209 @@ namespace X_ROOT_NS::modules::native {
             }
 
             // Emitting functions finds classes and call sites, which find functions...
-            do
-            {
+            auto run_queue = [&]() {
                 do
                 {
-                    while (!__queue.empty())
+                    do
                     {
-                        __fn_t * fn = __queue.front();
-                        __queue.pop_front();
+                        while (!__queue.empty())
+                        {
+                            __fn_t * fn = __queue.front();
+                            __queue.pop_front();
 
+                            size_t queued_before = __queue.size();
+
+                            try
+                            {
+                                __emit(*fn);
+                            }
+                            catch (const error_t &)
+                            {
+                                __give_up(fn);
+                                throw;
+                            }
+                            catch (const llb::ll_error_t &)
+                            {
+                                __give_up(fn);
+                                throw;
+                            }
+
+                            if (__invoke_phase)
+                                set_origins(queued_before, fn->origin);
+                        }
+
+                        // The functions that the program needs are all made before the first of those that
+                        // only Invoke needs: a failure of the latter does not stop the program.
                         size_t queued_before = __queue.size();
-
-                        try
-                        {
-                            __emit(*fn);
-                        }
-                        catch (const error_t &)
-                        {
-                            __give_up(fn);
-                            throw;
-                        }
-                        catch (const llb::ll_error_t &)
-                        {
-                            __give_up(fn);
-                            throw;
-                        }
+                        bool more = __resolve_virtuals();
 
                         if (__invoke_phase)
-                            set_origins(queued_before, fn->origin);
+                            set_origins(queued_before, nullptr);
+
+                        if (!more && __queue.empty())
+                            break;
                     }
+                    while (true);
 
-                    // The functions that the program needs are all made before the first of those that
-                    // only Invoke needs: a failure of the latter does not stop the program.
                     size_t queued_before = __queue.size();
-                    bool more = __resolve_virtuals();
+                    bool more = __queue_invokable();
 
-                    if (__invoke_phase)
-                        set_origins(queued_before, nullptr);
+                    if (more)
+                        __invoke_phase = true;
 
-                    if (!more && __queue.empty())
+                    set_origins(queued_before, nullptr);
+
+                    if (!more)
                         break;
                 }
                 while (true);
+            };
 
-                size_t queued_before = __queue.size();
-                bool more = __queue_invokable();
+            run_queue();
 
-                if (more)
-                    __invoke_phase = true;
-
-                set_origins(queued_before, nullptr);
-
-                if (!more)
-                    break;
+            // APRIL_NATIVE_ROOTS=System,...: every function (not generic) and every class (not generic) of the assemblies
+            // are in the module too, as if Method.Invoke needed them (one that cannot be made is left out): the module of a
+            // library that is made once, whatever the programs use of it.
+            std::string roots_text;
+            if (making_unit)
+            {
+                for (const std::string & name : __unit->assemblies)
+                    roots_text += (roots_text.empty()? "" : ",") + name;
             }
-            while (true);
+            else if (const char * roots = std::getenv("APRIL_NATIVE_ROOTS"))
+            {
+                roots_text = roots;
+            }
+
+            if (!roots_text.empty())
+            {
+                std::string names = std::string(",") + roots_text + ",";
+                __invoke_phase = true;
+
+                for (int k = 0; k < __env.assemblies.count(); k++)
+                {
+                    rt_assembly_t * assembly = __env.assemblies.at(k);
+                    if (names.find("," + __narrow(assembly->get_name().c_str()) + ",") == std::string::npos)
+                        continue;
+
+                    for (int index = 0, count = assembly->get_type_count(); index < count; index++)
+                    {
+                        rt_general_type_t * type = assembly->get_type(ref_t(index));
+                        // (System.Void has no value: its methods have no `this`.)
+                        if (type == nullptr || type->generic_param_count() > 0 || type->is_generic_template()
+                                || string_t(type->get_name(__env)) == _T("Void"))
+                            continue;
+
+                        try
+                        {
+                            if (type->get_ttype(__env) == ttype_t::class_ || type->get_ttype(__env) == ttype_t::struct_)
+                            {
+                                type->pre_new(__env);
+                                __descriptor_of(type);
+                            }
+
+                            ref_range_t methods = assembly->range_of(type->mt->methods);
+                            for (uint32_t i = 0; i < methods.count; i++)
+                            {
+                                rt_method_t * method = assembly->get_method(methods[i]);
+                                if (method == nullptr || method->generic_param_count() > 0)
+                                    continue;
+
+                                if (assembly->get_method_body(method).length == 0)
+                                    continue;
+
+                                __fn_t * fn = __function_of(method);
+                                if (fn->queued)
+                                    continue;
+
+                                fn->queued = true;
+                                fn->origin = fn;
+                                __queue.push_back(fn);
+                            }
+                        }
+                        catch (const error_t &)
+                        {
+                            continue;
+                        }
+                    }
+                }
+
+                run_queue();
+            }
+
+            // A unit has the descriptor of a generic class (a delegate, a list of Int32) in full, whatever its assemblies do with it: the program
+            // that uses the class in other ways has not another one (only one definition of a name is linked).
+            if (making_unit)
+            {
+                bool changed;
+                do
+                {
+                    changed = false;
+
+                    // The types that the tables of reflection refer to (the tables are made at the end: they are known now).
+                    for (size_t k = 0; k < __classes.size(); k++)
+                    {
+                        try
+                        {
+                            rt_reflect_type_t * info = __reflection.get_type(__classes[k]->type);
+                            __reflection.each_referenced_type(info, [&](rt_type_t * type) {
+                                size_t before = __classes.size();
+                                __meta_descriptor_of(type);
+                                if (__classes.size() != before)
+                                    changed = true;
+                            });
+                        }
+                        catch (const error_t &)
+                        {
+                        }
+                    }
+
+                    for (size_t k = 0; k < __classes.size(); k++)
+                    {
+                        __class_t & c = *__classes[k];
+                        if (!c.meta_only)
+                            continue;
+
+                        rt_type_kind_t kind = c.type->get_kind();
+                        if (kind != rt_type_kind_t::generic && kind != rt_type_kind_t::array)
+                            continue;
+
+                        try
+                        {
+                            ttype_t ttype = c.type->get_ttype(__env);
+                            if (ttype != ttype_t::class_ && ttype != ttype_t::struct_)
+                                continue;
+
+                            c.type->pre_new(__env);
+                            rt_type_t * type = c.type;
+                            __descriptor_of(type);
+                            changed = true;
+                        }
+                        catch (const error_t &)
+                        {
+                            // (it stays as it is)
+                        }
+                    }
+
+                    if (changed)
+                        run_queue();
+                }
+                while (changed);
+            }
 
             __emit_descriptors();
             __emit_main(*entry);
 
-            return __module.str();
+            if (making_unit)
+                __unit->defined = __module.defined_symbols();
         }
 
     }   // anonymous namespace
 
     ////////// ////////// ////////// ////////// //////////
 
-    // Generates the LLVM IR of the program.
-    std::string generate_ir(rt_context_t & ctx)
+    // Generates the LLVM IR of the program, in one module, or (when the text is longer than `split_size`) in `buckets` modules.
+    std::vector<std::string> generate_ir_parts(rt_context_t & ctx, size_t split_size, unsigned buckets, unit_options_t * unit)
     {
         // A method that only Method.Invoke needs may be one that native programs cannot have: it is
         // denied (its Invoke fails) and the module is made again, the program stays native.
@@ -6912,13 +7271,60 @@ namespace X_ROOT_NS::modules::native {
         {
             try
             {
-                return __generator_t(ctx, denied).generate();
+                // APRIL_NATIVE_TIMING=1: the times of making the module and of sharing it among the buckets, and the sizes of the biggest.
+                bool timing = std::getenv("APRIL_NATIVE_TIMING") != nullptr;
+                auto t0 = std::chrono::steady_clock::now();
+                auto ms = [&]() {
+                    auto t1 = std::chrono::steady_clock::now();
+                    int r = (int)std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
+                    t0 = t1;
+                    return r;
+                };
+
+                __generator_t generator(ctx, denied, unit);
+                generator.generate();
+
+                if (timing)
+                    std::fprintf(stderr, "native: made the module in %d ms\n", ms());
+
+                size_t approx = generator.module().approx_size();
+                if (timing)
+                    std::fprintf(stderr, "native: approx size %zu KB in %d ms\n", approx >> 10, ms());
+
+                if (approx > split_size || generator.module().has_external())
+                {
+                    std::vector<std::string> parts = generator.module().buckets(buckets);
+
+                    if (timing)
+                    {
+                        std::vector<size_t> sizes;
+                        for (const std::string & part : parts)
+                            sizes.push_back(part.size());
+
+                        std::sort(sizes.rbegin(), sizes.rend());
+                        std::fprintf(stderr, "native: shared it among %zu buckets in %d ms; the biggest (KB):", parts.size(), ms());
+                        for (size_t k = 0; k < sizes.size() && k < 6; k++)
+                            std::fprintf(stderr, " %zu", sizes[k] >> 10);
+
+                        std::fprintf(stderr, "\n");
+                    }
+
+                    return parts;
+                }
+
+                return { generator.module().str() };
             }
             catch (const __generator_t::retry_t & retry)
             {
                 denied.insert(retry.method);
             }
         }
+    }
+
+    // Generates the LLVM IR of the program.
+    std::string generate_ir(rt_context_t & ctx)
+    {
+        return generate_ir_parts(ctx, (size_t)-1, 1, nullptr).at(0);
     }
 
     ////////// ////////// ////////// ////////// //////////

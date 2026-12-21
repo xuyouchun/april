@@ -159,6 +159,35 @@ namespace X_ROOT_NS::os {
         return true;
     }
 
+    // Starts a program that goes on after this process ends.
+    bool start_detached(const std::vector<std::string> & argv)
+    {
+        if (argv.empty())
+            return false;
+
+        std::string command;
+        for (size_t k = 0; k < argv.size(); k++)
+            command += (k > 0? " " : "") + __quote(argv[k]);
+
+        STARTUPINFOA si = { };
+        si.cb = sizeof(si);
+
+        PROCESS_INFORMATION pi = { };
+        std::vector<char> buffer(command.begin(), command.end());
+        buffer.push_back(0);
+
+        // No handle is inherited: the process does not hold the pipes or the console of its parent.
+        BOOL ok = CreateProcessA(nullptr, buffer.data(), nullptr, nullptr, FALSE,
+                                 CREATE_NO_WINDOW | DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | BELOW_NORMAL_PRIORITY_CLASS,
+                                 nullptr, nullptr, &si, &pi);
+        if (!ok)
+            return false;
+
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        return true;
+    }
+
     ////////// ////////// ////////// ////////// //////////
     // A process that runs along the program.
 

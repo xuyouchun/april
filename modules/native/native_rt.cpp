@@ -950,7 +950,7 @@ extern "C" {
             if (member->offset >= 0 && !through_interface && (member->flags & (1 << 15)) == 0)
             {
                 void * descriptor = *(void **)((uint8_t *)object - 8);
-                void * found = *(void **)((uint8_t *)descriptor + 32 + 8 * member->offset);
+                void * found = *(void **)((uint8_t *)descriptor + APRIL_NATIVE_VTABLE_OFFSET + 8 * member->offset);
                 if (found != nullptr)
                     function = found;
             }

@@ -60,6 +60,25 @@ namespace X_ROOT_NS::modules::native {
     // Throws logic_error_t<native_error_code_t> for what is not supported yet.
     std::string generate_ir(rt_context_t & ctx);
 
+    // The same, in one module, or in `buckets` modules when the text would be longer than `split_size` bytes: a definition is in the
+    // module that the hash of its name tells (the same one in every build, with the same text when the definition is the same),
+    // what a module uses from the others is declared in it.
+    std::vector<std::string> generate_ir_parts(rt_context_t & ctx, size_t split_size, unsigned buckets);
+    //
+    // A unit is what the programs share: the definitions of some assemblies (System), made once and compiled in advance. Making one (`make`)
+    // is generating every function and type of the assemblies and nothing of the main assembly: the result is what the unit defines, and
+    // `defined` tells the names. A program that has one (`defined` is given) has no definition of these names: the modules declare them, and
+    // the program calls the function that starts the unit (april.unit.init: the libfunc pointers, the static data and the static
+    // constructors of the assemblies).
+    struct unit_options_t
+    {
+        bool                            make = false;
+        std::vector<std::string>        assemblies;     // make: the names of the assemblies of the unit
+        std::vector<std::string>        defined;        // make: the output; use: the names that the unit defines
+    };
+
+    std::vector<std::string> generate_ir_parts(rt_context_t & ctx, size_t split_size, unsigned buckets, unit_options_t * unit);
+
     ////////// ////////// ////////// ////////// //////////
 
 }   // namespace X_ROOT_NS::modules::native

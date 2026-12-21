@@ -72,7 +72,8 @@ def _april_run(args, cache, cwd, env_extra=None):
 
 
 def _entries(cache):
-    return sorted(p.name for p in cache.iterdir() if p.is_dir()) if cache.exists() else []
+    # The builds (`objects` has the object files that the builds share).
+    return sorted(p.name for p in cache.iterdir() if p.is_dir() and p.name not in ("objects", "units")) if cache.exists() else []
 
 
 def _write(path, value):
@@ -709,6 +710,41 @@ def test_build_jit_makes_a_launcher_with_the_name_of_the_program(tmp_path):
     # The arguments are those of the program; --native and --jit are not together.
     r = _april_run(["build", "--jit", "--native", "-o", str(exe), str(source)], cache, tmp_path)
     assert r.returncode == 2, r.stdout
+
+
+@pytest.mark.skipif(not _jit_available(), reason="no JIT (april_jit)")
+def test_precompile_makes_the_unit_that_the_builds_use(tmp_path):
+    source = tmp_path / "main.cs"
+    cache = tmp_path / "cache"
+    _write(source, 7)
+
+    r = _april_run(["precompile", "extra"], cache, tmp_path)
+    assert r.returncode == 2, r.stdout
+
+    # A build before the unit is made: the program has all it uses of System.
+    r = _april_run(["run", "--jit", str(source)], cache, tmp_path)
+    assert r.returncode == 0 and r.stdout.strip() == "7", r.stdout
+    before = _entries(cache)
+
+    r = _april_run(["precompile", "-q"], cache, tmp_path)
+    assert r.returncode == 0, r.stdout
+
+    units = [p for p in (cache / "units").iterdir() if p.is_dir()]
+    assert len(units) == 1 and (units[0] / "symbols.txt").is_file() and (units[0] / "program.objects").is_file()
+
+    # It is made once (a second command finds it).
+    r = _april_run(["precompile"], cache, tmp_path)
+    assert r.returncode == 0 and "is made" in r.stdout, r.stdout
+
+    # The program is built again with the unit, it does the same.
+    r = _april_run(["run", "--jit", str(source)], cache, tmp_path)
+    assert r.returncode == 0 and r.stdout.strip() == "7", r.stdout
+    assert len(set(_entries(cache)) - set(before)) == 2   # The build with the unit, and the one that made it.
+
+    # The cache does not take the unit away with the builds (the objects of it are kept).
+    r = _april_run(["cache", "clean"], cache, tmp_path)
+    assert r.returncode == 0, r.stdout
+    assert all(os.path.isfile(line.strip()) for line in (units[0] / "program.objects").read_text().splitlines() if line.strip())
 
 
 def test_build_makes_assemblies(tmp_path):
