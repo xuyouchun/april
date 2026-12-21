@@ -819,3 +819,29 @@ def test_the_mark_of_an_error_in_the_first_line_has_the_line_as_it_is(tmp_path):
     lines = r.stdout.replace('\r', '').split('\n')
     shown = [i for i, line in enumerate(lines) if line.strip().endswith('}') and 'class P' in line]
     assert r.returncode == 1 and shown and lines[shown[0]] == 'class P { static void Main() { Int32 x = "a"; } }'
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the crash dumps are written on Windows only")
+def test_crash_writes_a_dump_and_crashes_lists_it(tmp_path):
+    source = tmp_path / "crash.cs"
+    source.write_text("import System;\nusing System;\nusing System.Runtime.InteropServices;\nusing System.Memory;\nclass P { static void Main() { Console.WriteLine(\"before\"); Marshal.WriteInt32((Ptr)8, 5); } }\n")
+    dumps = tmp_path / "dumps"
+    env = dict(os.environ, APRIL_CRASH_DIR=str(dumps))
+
+    r = subprocess.run([_april(), "run", "--interpret", str(source)], capture_output=True, text=True, env=env, timeout=300)
+    assert r.returncode != 0
+    files = sorted(p.name for p in dumps.iterdir())
+    assert len(files) == 2 and files[0].endswith(".dmp") and files[1].endswith(".txt"), (files, r.stdout, r.stderr)
+    assert (dumps / files[0]).stat().st_size > 10000
+    assert "0xc0000005" in (dumps / files[1]).read_text() and "access violation writing 0x8" in (dumps / files[1]).read_text()
+
+    r = subprocess.run([_april(), "crashes"], capture_output=True, text=True, env=env, timeout=60)
+    assert r.returncode == 0 and ".dmp" in r.stdout and "0xc0000005" in r.stdout, r.stdout
+
+    r = subprocess.run([_april(), "crashes", "clean"], capture_output=True, text=True, env=env, timeout=60)
+    assert r.returncode == 0 and not list(dumps.iterdir())
+
+    # APRIL_CRASH_DUMP=off writes nothing.
+    env["APRIL_CRASH_DUMP"] = "off"
+    subprocess.run([_april(), "run", "--interpret", str(source)], capture_output=True, text=True, env=env, timeout=300)
+    assert not dumps.exists() or not list(dumps.iterdir())

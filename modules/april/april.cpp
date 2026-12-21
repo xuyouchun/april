@@ -10,11 +10,15 @@
 
 #include <os_system.h>
 #include <os_memory.h>
+#include <os_crash.h>
 
 #include <thread>
 #include <mutex>
 #include <condition_variable>
 #include <sstream>
+#include <fstream>
+#include <ctime>
+#include <iostream>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
@@ -48,6 +52,7 @@ namespace X_ROOT_NS::modules::april {
 
         // Precompile command.
         X_C(precompile,     _T("precompile"))
+        X_C(crashes,        _T("crashes"))
 
         // Lang command.
         X_C(lang,           _T("lang"))
@@ -218,6 +223,7 @@ namespace X_ROOT_NS::modules::april {
         _T("        dump        show the LLVM IR, the xils or the metadata of a program\n")
         _T("        env         show what april finds in the system: libraries, JIT, clang, cache\n")
         _T("        cache       list or clean the builds of the programs that were run\n")
+        _T("        crashes     list the dumps of the crashes (april crashes path, april crashes clean)\n")
         _T("        precompile  make the precompiled code of System for this machine (programs start and build faster)\n")
         _T("        lang        the languages that can be embedded (<%name ... %>): list, info, document, translate, eval, tokens, new\n")
         _T("        version     print April version\n")
@@ -259,6 +265,9 @@ namespace X_ROOT_NS::modules::april {
 
         if (al::equals(cmd, _T("precompile")))
             return april_command_t::precompile;
+
+        if (al::equals(cmd, _T("crashes")))
+            return april_command_t::crashes;
 
         if (al::equals(cmd, _T("lang")))
             return april_command_t::lang;
@@ -626,6 +635,9 @@ namespace X_ROOT_NS::modules::april {
             case april_command_t::precompile:
                 return __parse_precompile(parser, argc, argv);
 
+            case april_command_t::crashes:
+                return __parse_crashes(parser, argc, argv);
+
             case april_command_t::lang:
                 return __parse_lang(parser, argc, argv);
 
@@ -827,6 +839,26 @@ namespace X_ROOT_NS::modules::april {
         options.action = string_convert<char, char_t>(action);
         options.older_than_days = __get_int(parser, "older-than", -1);
 
+        return true;
+    }
+
+    // Parses crashes command.
+    bool april_options_t::__parse_crashes(__cmdline_parser_t & parser, int argc, char ** argv)
+    {
+        __add_options(parser);
+
+        if (!__check_parse(parser, argc, argv))
+            return false;
+
+        std::string action = parser.rest().empty()? std::string("list") : parser.rest()[0];
+        if ((action != "list" && action != "path" && action != "clean") || parser.rest().size() > 1)
+        {
+            __report_usage_error(_T("the action of crashes is list, path or clean"));
+            exit_code = exit_usage;
+            return false;
+        }
+
+        init_options<crashes_options_t>().action = action;
         return true;
     }
 
@@ -1221,6 +1253,9 @@ namespace X_ROOT_NS::modules::april {
             case april_command_t::cache:
                 return __execute_cache(__options.get<__t::cache_options_t>());
 
+            case april_command_t::crashes:
+                return __execute_crashes(__options.get<__t::crashes_options_t>());
+
             case april_command_t::precompile:
                 return __execute_precompile(__options.get<__t::precompile_options_t>());
 
@@ -1344,6 +1379,61 @@ namespace X_ROOT_NS::modules::april {
     bool april_t::__execute_cache(const __t::cache_options_t & options)
     {
         return april_manage_cache(string_convert<char_t, char>(options.action), options.older_than_days);
+    }
+
+    // Executes crashes command.
+    bool april_t::__execute_crashes(const __t::crashes_options_t & options)
+    {
+        namespace os = __root_ns::os;
+
+        if (options.action == "path")
+        {
+            std::cout << os::crash_directory() << std::endl;
+            return true;
+        }
+
+        std::vector<os::crash_entry_t> all = os::list_crashes();
+
+        if (options.action == "clean")
+        {
+            for (const os::crash_entry_t & e : all)
+            {
+                std::error_code ec;
+                std::filesystem::remove(std::filesystem::u8path(e.dump), ec);
+                std::filesystem::remove(std::filesystem::u8path(e.text), ec);
+            }
+
+            std::cout << "removed " << all.size() << " dump(s)" << std::endl;
+            return true;
+        }
+
+        if (all.empty())
+        {
+            std::cout << "no crash dumps in " << os::crash_directory() << std::endl;
+            return true;
+        }
+
+        for (const os::crash_entry_t & e : all)
+        {
+            char when[32] = "";
+            std::time_t t = (std::time_t)e.time;
+            std::tm * local = std::localtime(&t);
+            if (local != nullptr)
+                std::strftime(when, sizeof(when), "%Y-%m-%d %H:%M:%S", local);
+
+            std::cout << when << "  " << (e.size / 1024) << " KB  " << e.dump << std::endl;
+
+            // The first lines of the text that tell why: the exception and the address.
+            std::ifstream in(std::filesystem::u8path(e.text));
+            std::string line;
+            while (std::getline(in, line))
+            {
+                if (line.compare(0, 6, "reason") == 0 || line.compare(0, 9, "exception") == 0 || line.compare(0, 7, "address") == 0 || line.compare(0, 6, "access") == 0)
+                    std::cout << "    " << line << std::endl;
+            }
+        }
+
+        return true;
     }
 
     // Executes precompile command.
@@ -1727,6 +1817,20 @@ int main(int argc, char ** argv)
     }
 
     std::vector<std::string> args = __root_ns::os::command_line_arguments(argc, argv);
+
+    // A crash leaves a dump (see os_crash.h): the name of the program that was started names it.
+    {
+        std::string program = args.empty() ? "april" : args[0];
+        size_t slash = program.find_last_of("/\\");
+        if (slash != std::string::npos)
+            program = program.substr(slash + 1);
+
+        if (program.size() > 4 && program.compare(program.size() - 4, 4, ".exe") == 0)
+            program.resize(program.size() - 4);
+
+        std::wstring version = JC_VERSION;
+        __root_ns::os::install_crash_handler(program.empty() ? "april" : program, "April " + std::string(version.begin(), version.end()));
+    }
 
     std::vector<char *> pointers;
     for (std::string & arg : args)

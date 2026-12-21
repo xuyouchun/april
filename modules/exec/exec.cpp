@@ -907,6 +907,7 @@ namespace X_ROOT_NS::modules::exec {
             executor_env_t &    __env;
             int                 __seen = 0;
             int                 __known = 0;
+            rtlib::thread_host_t * __previous_host = nullptr;
             bool                __attached = false;     // The thread was made for the host (a thread of the editor), not the one that runs the program.
             std::vector<string_t> __owners;     // The name of the assembly of each language that was found.
 
@@ -963,6 +964,8 @@ namespace X_ROOT_NS::modules::exec {
                 __attached = rtlib::thread_manager_t::instance().current() == nullptr;
                 rtlib::thread_manager_t::instance().attach_main();
 
+                // The host of the threads that was there (a native program in this process) comes back when this one goes.
+                __previous_host = rtlib::thread_manager_t::instance().host();
                 __thread_host.reset(new __thread_host_t(__env, __ctx.heap));
                 rtlib::thread_manager_t::instance().set_host(__thread_host.get());
 
@@ -972,7 +975,7 @@ namespace X_ROOT_NS::modules::exec {
 
             void __stop()
             {
-                rtlib::thread_manager_t::instance().set_host(nullptr);
+                rtlib::thread_manager_t::instance().set_host(__previous_host);
                 __ctx.heap->remove_root_source(&__env);
                 __env.static_heap = nullptr;
 

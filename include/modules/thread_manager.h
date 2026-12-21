@@ -156,6 +156,7 @@ namespace X_ROOT_NS::modules::rtlib {
 
         // Sets the back end that runs the threads.
         void set_host(thread_host_t * host) { __host = host; }
+        thread_host_t * host() const { return __host; }
 
         // The code of the program that runs in parallel calls the runtime between runtime_enter and runtime_leave (they nest).
         // When the threads do not run in parallel they do nothing.

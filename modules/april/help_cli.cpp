@@ -199,6 +199,19 @@ namespace X_ROOT_NS::modules::april {
                     }
                 },
                 {
+                    "crashes", "", "the dumps of the crashes of april and of the programs that it makes: list, path, clean",
+                    "",
+                    "When a process of april crashes (an access violation, a stack overflow, an abort) it writes a dump (.dmp) and a text (.txt: the exception, the address, the\n"
+                    "modules, the command line) in the directory of the crashes, and keeps the newest 20. The directory is APRIL_CRASH_DIR, or crashes next to the cache of april.\n"
+                    "APRIL_CRASH_DUMP=full writes all the memory (large), off writes nothing. The dump can be opened with a debugger (WinDbg, cdb, Visual Studio).\n"
+                    "\n"
+                    "The action: list (the default) the dumps and why, path the directory, clean removes the dumps.",
+                    "april crashes\n"
+                    "april crashes path\n"
+                    "april crashes clean",
+                    {}
+                },
+                {
                     "precompile", "", "make the precompiled code of System for this machine (the programs start and build faster)",
                     "quiet force",
                     "Compiles the whole library System once, with the processor of this machine, and keeps it in the cache (april cache path). The programs that are built or run\n"

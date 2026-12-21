@@ -510,7 +510,9 @@ namespace X_ROOT_NS::modules::rtlib {
             int stack_mark = 0;
             __attach(*data, t, &stack_mark);
 
-            bool parallel = thread_parallel.load();
+            // A program that runs in parallel (the native code) can have the interpreter of a language in the same process (the analysis of an editor): the threads
+            // that the interpreter starts keep the lock, as in the first mode, since its code does not call the runtime between runtime_enter and runtime_leave.
+            bool parallel = thread_parallel.load() && host != nullptr && host->parallel();
 
             // The code of the thread runs without the lock.
             if (parallel)

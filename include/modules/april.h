@@ -52,6 +52,7 @@ namespace X_ROOT_NS::modules::april {
 
         // Precompile: the unit of System for this machine.
         precompile,
+        crashes,
 
         // Lang: the languages that can be embedded.
         lang,
@@ -373,6 +374,14 @@ namespace X_ROOT_NS::modules::april {
 
         //-------- ---------- ---------- ---------- ----------
 
+        // Crashes options: list, path or clean.
+        struct crashes_options_t : object_t
+        {
+            std::string action = "list";
+        };
+
+        //-------- ---------- ---------- ---------- ----------
+
         // Precompile options: whether the steps are told, and whether the unit is made again when it is there.
         struct precompile_options_t : object_t
         {
@@ -406,7 +415,7 @@ namespace X_ROOT_NS::modules::april {
         X_TO_STRING_IMPL(_T("april_options_t"))
 
     private:
-        unions_t<compile_options_t, run_options_t, dump_options_t, cache_options_t, lang_options_t, precompile_options_t> __unions;
+        unions_t<compile_options_t, run_options_t, dump_options_t, cache_options_t, lang_options_t, precompile_options_t, crashes_options_t> __unions;
 
         // Parses running options.
         bool __parse_run(__cmdline_parser_t & parser, int argc, char ** argv);
@@ -420,6 +429,9 @@ namespace X_ROOT_NS::modules::april {
         bool __parse_env(__cmdline_parser_t & parser, int argc, char ** argv);
         bool __parse_lang(__cmdline_parser_t & parser, int argc, char ** argv);
         bool __parse_cache(__cmdline_parser_t & parser, int argc, char ** argv);
+
+        // Parses crashes command.
+        bool __parse_crashes(__cmdline_parser_t & parser, int argc, char ** argv);
 
         // Parses precompile command.
         bool __parse_precompile(__cmdline_parser_t & parser, int argc, char ** argv);
@@ -487,6 +499,9 @@ namespace X_ROOT_NS::modules::april {
         bool __execute_env();
         bool __execute_lang(const __t::lang_options_t & options);
         bool __execute_cache(const __t::cache_options_t & options);
+
+        // Executes crashes command.
+        bool __execute_crashes(const __t::crashes_options_t & options);
 
         // Executes precompile command.
         bool __execute_precompile(const __t::precompile_options_t & options);

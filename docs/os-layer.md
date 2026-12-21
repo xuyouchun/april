@@ -20,6 +20,7 @@ not defined), so the compiler driver and the garbage collector use them too.
 | `os_memory.h` | address space (reserve, commit, decommit, release), the bound of the stack | `memory.cpp` |
 | `os_library.h` | dynamic libraries: load, symbol, the search of DllImport, the names of the files | `library.cpp` |
 | `os_process.h` | run a program, the shell, `child_process_t` (System.Diagnostics.Process), the toolchain of the native executables | `process.cpp`, `toolchain.cpp` |
+| `os_crash.h` | the dump that a crashed process writes (`install_crash_handler`, `crash_directory`, `list_crashes`); `april crashes` shows them | `crash.cpp` (Linux: not made) |
 | `os_socket.h` | the calls of the sockets that differ (start, close, poll, errors) | `socket.cpp`, `os_socket_sys.h` |
 | `os_system.h` | environment, process id, terminal, the arguments in UTF-8, files (fopen, tell, seek, truncate), paths, random bytes, root certificates, the stack of the calls | `system.cpp`, `file.cpp` |
 | `os_platform.h` (in `os/<platform>/`) | the macros `X_OS_DLL_EXPORT`, `X_OS_DLL_IMPORT` | itself |

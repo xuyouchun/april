@@ -372,7 +372,7 @@ def make_documents(stage):
     text = run([april, 'help'], env=environment).stdout
     pages.append(text)
 
-    for command, actions in (('build', []), ('run', []), ('check', []), ('dump', ['ir', 'xil', 'meta']), ('env', []), ('cache', ['list', 'path', 'clean']), ('precompile', []),
+    for command, actions in (('build', []), ('run', []), ('check', []), ('dump', ['ir', 'xil', 'meta']), ('env', []), ('cache', ['list', 'path', 'clean']), ('precompile', []), ('crashes', []),
                              ('lang', ['list', 'check', 'rules', 'info', 'document', 'translate', 'eval', 'tokens', 'new']), ('help', []), ('version', [])):
         pages.append('=' * 100 + '\n' + run([april, 'help', command], env=environment).stdout)
         for action in actions:
