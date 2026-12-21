@@ -11,6 +11,25 @@ using System.Forms.Platform;
 
 public class TabPage : Panel
 {
+    private int __icon = -1;
+
+    // The icon before the title of the tab (none by default).
+    public bool HasIcon => __icon >= 0;
+
+    public IconKind Icon
+    {
+        get => (IconKind)__icon;
+        set
+        {
+            __icon = (int)value;
+            if (Parent != null)
+            {
+                Parent.Invalidate();
+                Parent.RequestLayout();
+            }
+        }
+    }
+
     public TabPage() { Border = false; }
     public TabPage(string title) : this() { Text = title; }
 }
@@ -82,7 +101,13 @@ public class TabControl : Control
 
     private int CloseSize => Theme.Px(14);
 
-    private int TabWidth(int index) => Font.MeasureWidth(Controls[index].Text) + 2 * Theme.Px(14) + (__closeButtons ? CloseSize + Theme.Px(4) : 0);
+    private int IconSpace(int index)
+    {
+        TabPage? page = Controls[index] as TabPage;
+        return page != null && page.HasIcon ? Icons.RowSize(Theme) + Theme.Px(6) : 0;
+    }
+
+    private int TabWidth(int index) => IconSpace(index) + Font.MeasureWidth(Controls[index].Text) + 2 * Theme.Px(14) + (__closeButtons ? CloseSize + Theme.Px(4) : 0);
 
     // The square of the x of a tab that starts at the x.
     private Rectangle CloseRect(int tabX, int tabWidth)
@@ -217,7 +242,16 @@ public class TabControl : Control
                 g.FillRectangle(t.ButtonHover, x, 0, w, h - 1);
             }
 
-            g.DrawString(Controls[i].Text, f, on ? t.Text : t.TextDisabled, x + t.Px(14), (h - f.Height) / 2);
+            int textX = x + t.Px(14);
+            TabPage? tab = Controls[i] as TabPage;
+            if (tab != null && tab.HasIcon)
+            {
+                int size = Icons.RowSize(t);
+                Icons.Draw(g, tab.Icon, textX, (h - size) / 2, size, on ? t.Text : t.TextDisabled);
+                textX += size + t.Px(6);
+            }
+
+            g.DrawString(Controls[i].Text, f, on ? t.Text : t.TextDisabled, textX, (h - f.Height) / 2);
 
             // The x: seen on the tab that is selected and on the one that the pointer is over.
             if (__closeButtons && (on || i == __hover))

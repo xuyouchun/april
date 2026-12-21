@@ -151,6 +151,7 @@ public class RowsControl : Control
 public class ListBox : RowsControl
 {
     private List<string> __items = new List<string>();
+    private List<int> __icons = new List<int>();
     private int __selected = -1;
     private int __hover = -1;
     private bool __hotTrack;
@@ -171,12 +172,16 @@ public class ListBox : RowsControl
         set { __hotTrack = value; }
     }
 
-    public void Add(string item) { __items.Add(item); RefreshRows(); }
-    public void Insert(int index, string item) { __items.Insert(index, item); RefreshRows(); }
+    public void Add(string item) { __items.Add(item); __icons.Add(-1); RefreshRows(); }
+
+    // An item with an icon before the text.
+    public void Add(string item, IconKind icon) { __items.Add(item); __icons.Add((int)icon); RefreshRows(); }
+    public void Insert(int index, string item) { __items.Insert(index, item); __icons.Insert(index, -1); RefreshRows(); }
 
     public void RemoveAt(int index)
     {
         __items.RemoveAt(index);
+        __icons.RemoveAt(index);
         if (__selected >= __items.Count)
             SelectedIndex = __items.Count - 1;
 
@@ -186,6 +191,7 @@ public class ListBox : RowsControl
     public void Clear()
     {
         __items.Clear();
+        __icons.Clear();
         __selected = -1;
         RefreshRows();
         RaiseSelectionChanged();
@@ -220,7 +226,7 @@ public class ListBox : RowsControl
     {
         int w = 0;
         for (int i = 0; i < __items.Count; i++)
-            w = Math.Max(w, Font.MeasureWidth(__items[i]));
+            w = Math.Max(w, Font.MeasureWidth(__items[i]) + (__icons[i] >= 0 ? Icons.RowSize(Theme) + Theme.Px(5) : 0));
 
         return new Size(w + 2 * Theme.Px(8), Math.Min(__items.Count, 8) * RowHeight);
     }
@@ -237,7 +243,16 @@ public class ListBox : RowsControl
             g.FillRectangle(t.ButtonHover, r.X, r.Y, r.Width, r.Height);
 
         Font f = Font;
-        g.DrawString(__items[index], f, selected ? t.SelectionText : (Enabled ? ForeColor : t.TextDisabled), r.X + t.Px(8), r.Y + (r.Height - f.Height) / 2);
+        Color fore = selected ? t.SelectionText : (Enabled ? ForeColor : t.TextDisabled);
+        int x = r.X + t.Px(8);
+        if (__icons[index] >= 0)
+        {
+            int size = Math.Min(Icons.RowSize(t), r.Height - 2);
+            Icons.Draw(g, (IconKind)__icons[index], x, r.Y + (r.Height - size) / 2, size, fore);
+            x += size + t.Px(5);
+        }
+
+        g.DrawString(__items[index], f, fore, x, r.Y + (r.Height - f.Height) / 2);
     }
 
     public override void OnMouseDown(MouseEvent e)

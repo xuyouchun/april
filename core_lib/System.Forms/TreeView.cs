@@ -19,6 +19,16 @@ public class TreeNode
     private string __text;
 
     public object? Tag;
+    private int __icon = -1;
+
+    // The icon before the text (none by default). A folder shows the open one when it is expanded.
+    public bool HasIcon => __icon >= 0;
+
+    public IconKind Icon
+    {
+        get => (IconKind)__icon;
+        set { __icon = (int)value; Changed(); }
+    }
 
     public TreeNode(string text)
     {
@@ -267,7 +277,19 @@ public class TreeView : RowsControl
             }
         }
 
-        g.DrawString(n.Text, f, fore, x + Indent + t.Px(2), r.Y + (r.Height - f.Height) / 2);
+        int textX = x + Indent + t.Px(2);
+        if (n.HasIcon)
+        {
+            int size = Math.Min(Icons.RowSize(t), r.Height - 2);
+            IconKind kind = n.Icon;
+            if (kind == IconKind.Folder && n.Expanded)
+                kind = IconKind.FolderOpen;
+
+            Icons.Draw(g, kind, textX, r.Y + (r.Height - size) / 2, size, fore);
+            textX += size + t.Px(5);
+        }
+
+        g.DrawString(n.Text, f, fore, textX, r.Y + (r.Height - f.Height) / 2);
     }
 
     // A node is activated (a double click, Enter): the event; the controls that derive can do more.

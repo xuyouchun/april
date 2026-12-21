@@ -428,6 +428,34 @@ namespace X_ROOT_NS::modules::rtlib {
         return __attach(*__data, t, stack_base);
     }
 
+    // The thread of the running OS thread goes (it holds the global lock).
+    void thread_manager_t::detach_current()
+    {
+        thread_t * self = __current_thread;
+        if (self == nullptr)
+            return;
+
+        self->__finished = true;
+
+        if (__hooks != nullptr && __hooks->detached != nullptr)
+            __hooks->detached(self);
+
+        self->__depth = 0;
+        __current_thread = nullptr;
+
+        auto & threads = __data->threads;
+        for (size_t i = 0; i < threads.size(); i++)
+        {
+            if (threads[i].get() == self)
+            {
+                threads.erase(threads.begin() + i);
+                break;
+            }
+        }
+
+        __data->release(nullptr);
+    }
+
     // The thread of the running OS thread (it is made when there is none: a thread that the program did not start).
     thread_t * thread_manager_t::current()
     {

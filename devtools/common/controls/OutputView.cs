@@ -154,7 +154,18 @@ public class OutputView : RowsControl
             color = t.SelectionText;
 
         Font f = LineFont;
-        g.DrawString(line.Text, f, color, r.X + t.Px(6), r.Y + (r.Height - f.Height) / 2);
+        int x = r.X + t.Px(6);
+
+        // The lines that are an error, a warning or a note have the icon of it (the lines of the program that runs have none).
+        if (line.Kind != OutputKind.Normal)
+        {
+            int size = Math.Min(Icons.RowSize(t), r.Height - 2);
+            IconKind kind = line.Kind == OutputKind.Error ? IconKind.Error : (line.Kind == OutputKind.Warning ? IconKind.Warning : IconKind.Info);
+            Icons.Draw(g, kind, x, r.Y + (r.Height - size) / 2, size, color);
+            x += size + t.Px(6);
+        }
+
+        g.DrawString(line.Text, f, color, x, r.Y + (r.Height - f.Height) / 2);
     }
 
     public override void OnMouseDown(MouseEvent e)

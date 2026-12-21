@@ -19,6 +19,7 @@ public class MenuItem
     private bool __enabled = true, __checked, __separator, __checkOnClick;
     private Key __key = Key.None;
     private Modifiers __mods = Modifiers.None;
+    private int __icon = -1;
 
     public object? Tag;
 
@@ -50,6 +51,15 @@ public class MenuItem
     }
 
     public bool IsSeparator => __separator;
+
+    // The icon that a context menu shows before the text (the menu bar of the system has none).
+    public bool HasIcon => __icon >= 0;
+
+    public IconKind Icon
+    {
+        get => (IconKind)__icon;
+        set { __icon = (int)value; Changed(); }
+    }
 
     public bool Enabled
     {

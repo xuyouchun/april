@@ -232,6 +232,12 @@ internal class MenuPopup : Popup
                 Color c = item.Enabled ? t.Text : t.TextDisabled;
                 int ty = top + (h - f.Height) / 2;
 
+                if (item.HasIcon && !item.Checked)
+                {
+                    int size = Math.Min(Icons.RowSize(t), h - 2);
+                    Icons.Draw(g, item.Icon, t.Px(4), top + (h - size) / 2, size, c);
+                }
+
                 if (item.Checked)
                 {
                     int s = Math.Max(4, f.Height / 3);

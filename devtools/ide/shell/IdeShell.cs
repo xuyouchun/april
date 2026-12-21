@@ -50,6 +50,9 @@ public class IdeShell
     private MenuBar __menu = new MenuBar();
     private List<MenuItem> __menuItems = new List<MenuItem>();
     private List<string> __menuIds = new List<string>();
+    private ToolBar __toolBar = new ToolBar();
+    private List<ToolItem> __toolItems = new List<ToolItem>();
+    private List<string> __toolIds = new List<string>();
     private bool __closing;
     private string __title = "";
 
@@ -109,6 +112,8 @@ public class IdeShell
         __window.Controls.Add(__status);
         __window.Controls.Add(__goTo);
         __window.Controls.Add(__prompt);
+        __toolBar.Dock = System.Forms.Dock.Top;
+        __window.Controls.Add(__toolBar);
         __window.Controls.Add(__outer);
 
         __outer.SplitterDistance = __window.Theme.Px(240);
@@ -123,6 +128,7 @@ public class IdeShell
 
         RegisterCommands();
         BuildMenu();
+        BuildToolBar();
         __window.MenuBar = __menu;
         ApplyCommandKeys();
         UpdateAll();
@@ -143,6 +149,7 @@ public class IdeShell
     public PromptBar Prompt => __prompt;
     public BuildService Build => __build;
     public MenuBar Menu => __menu;
+    public ToolBar ToolBar => __toolBar;
     public SplitContainer OuterSplit => __outer;
     public SplitContainer InnerSplit => __inner;
     public WorkspaceModel? Workspace => __workspace;
@@ -279,6 +286,37 @@ public class IdeShell
         AddMenuItem(build, "build.run");
     }
 
+    private void AddTool(string id, IconKind icon)
+    {
+        Command? cmd = __commands.Find(id);
+        if (cmd == null)
+            return;
+
+        string commandId = id;
+        ToolItem item = new ToolItem(icon, cmd.Title, () => { __commands.Execute(commandId); });
+        __toolBar.Add(item);
+        __toolItems.Add(item);
+        __toolIds.Add(id);
+    }
+
+    private void BuildToolBar()
+    {
+        AddTool("file.new", IconKind.NewFile);
+        AddTool("file.open", IconKind.OpenFolder);
+        AddTool("file.save", IconKind.Save);
+        AddTool("file.saveAll", IconKind.SaveAll);
+        __toolBar.AddSeparator();
+        AddTool("edit.undo", IconKind.Undo);
+        AddTool("edit.redo", IconKind.Redo);
+        __toolBar.AddSeparator();
+        AddTool("edit.find", IconKind.Find);
+        AddTool("edit.findInFiles", IconKind.FindInFiles);
+        __toolBar.AddSeparator();
+        AddTool("build.check", IconKind.Check);
+        AddTool("build.build", IconKind.Build);
+        AddTool("build.run", IconKind.Run);
+    }
+
     // The keys of the user over the default ones; the shortcuts of the menu items follow.
     public void ApplyCommandKeys()
     {
@@ -300,6 +338,13 @@ public class IdeShell
             Command? c = __commands.Find(__menuIds[i]);
             if (c != null)
                 __menuItems[i].Enabled = c.Enabled;
+        }
+
+        for (int i = 0; i < __toolItems.Count; i++)
+        {
+            Command? c = __commands.Find(__toolIds[i]);
+            if (c != null)
+                __toolItems[i].Enabled = c.Enabled;
         }
 
         SetChecked("view.theme", __options.Theme == "dark");

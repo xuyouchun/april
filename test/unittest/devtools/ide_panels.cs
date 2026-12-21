@@ -131,7 +131,7 @@ class Program
 
         docs.Active = a;
         Console.WriteLine("active a " + Titles(tabs));
-        ClickTab(tabs, tabs.Width / 2 > 100 ? 90 : 10);
+        ClickTab(tabs, tabs.Width / 2 > 100 ? 150 : 10);
         Console.WriteLine("click second tab -> " + docs.Active!.Title + " " + Titles(tabs));
         ClickTab(tabs, 8);
         Console.WriteLine("click first tab -> " + docs.Active!.Title);

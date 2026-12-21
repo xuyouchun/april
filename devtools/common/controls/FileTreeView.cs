@@ -36,6 +36,7 @@ public class FileTreeView : TreeView
     private static TreeNode Make(FileNode f, List<string> open)
     {
         TreeNode n = new TreeNode(f.Name, f);
+        n.Icon = Icons.ForPath(f.Path, f.IsDirectory);
         for (int i = 0; i < f.Children.Count; i++)
             n.Add(Make(f.Children[i], open));
 

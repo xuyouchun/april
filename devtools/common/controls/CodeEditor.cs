@@ -869,7 +869,18 @@ public class CodeEditor : TextBox
     {
         __list.Clear();
         for (int i = 0; i < r.Items.Count; i++)
-            __list.Add(r.Items[i].Text);
+            __list.Add(r.Items[i].Text, KindIcon(r.Items[i].Kind));
+    }
+
+    private static IconKind KindIcon(CompletionKind kind)
+    {
+        switch (kind)
+        {
+            case CompletionKind.Keyword: return IconKind.Keyword;
+            case CompletionKind.TypeName: return IconKind.Class;
+            case CompletionKind.Member: return IconKind.Method;
+            default: return IconKind.Variable;
+        }
     }
 
     // The word changed while the list is open: the list of the new word, or it closes.

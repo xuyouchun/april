@@ -29,6 +29,7 @@ public class OutputPanel : TabControl
         __output.Dock = System.Forms.Dock.Fill;
         __output.LineActivated += OnLineActivated;
         __outputPage = new TabPage("Output");
+        __outputPage.Icon = IconKind.Output;
         __outputPage.Controls.Add(__output);
 
         __problems = new OutputView();
@@ -36,6 +37,7 @@ public class OutputPanel : TabControl
         __problems.AutoScroll = false;
         __problems.LineActivated += OnLineActivated;
         __problemsPage = new TabPage("Problems");
+        __problemsPage.Icon = IconKind.Problems;
         __problemsPage.Controls.Add(__problems);
 
         __search = new OutputView();
@@ -43,6 +45,7 @@ public class OutputPanel : TabControl
         __search.AutoScroll = false;
         __search.LineActivated += OnLineActivated;
         __searchPage = new TabPage("Search");
+        __searchPage.Icon = IconKind.Search;
         __searchPage.Controls.Add(__search);
 
         AddPage(__outputPage);

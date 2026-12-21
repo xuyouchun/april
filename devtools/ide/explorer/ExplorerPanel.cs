@@ -41,12 +41,16 @@ public class ExplorerPanel : Panel
 
         ContextMenu menu = new ContextMenu();
         __miNewFile = menu.Add("New File...", OnNewFile);
+        __miNewFile.Icon = IconKind.NewFile;
         __miNewFolder = menu.Add("New Folder...", OnNewFolder);
+        __miNewFolder.Icon = IconKind.Folder;
         menu.AddSeparator();
         __miRename = menu.Add("Rename...", OnRename);
+        __miRename.Icon = IconKind.Replace;
         __miDelete = menu.Add("Delete", OnDelete);
+        __miDelete.Icon = IconKind.Close;
         menu.AddSeparator();
-        menu.Add("Refresh", OnRefresh);
+        menu.Add("Refresh", OnRefresh).Icon = IconKind.Refresh;
         menu.Opening += UpdateMenu;
         __tree.ContextMenu = menu;
     }

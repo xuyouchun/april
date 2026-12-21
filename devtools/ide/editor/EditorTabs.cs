@@ -89,6 +89,7 @@ public class EditorTabs : TabControl
         __views.Add(v);
 
         TabPage page = new TabPage(TitleOf(d));
+        page.Icon = Icons.ForPath(d.Path, false);
         page.Controls.Add(v);
         AddPage(page);
 
@@ -159,6 +160,11 @@ public class EditorTabs : TabControl
                 string title = TitleOf(__views[i].Document);
                 if (page.Text != title)
                     page.Text = title;
+
+                // Saved under another name: the kind of the file may be another.
+                IconKind kind = Icons.ForPath(__views[i].Document.Path, false);
+                if (!page.HasIcon || page.Icon != kind)
+                    page.Icon = kind;
             }
         }
     }

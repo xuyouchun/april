@@ -144,6 +144,10 @@ namespace X_ROOT_NS::modules::rtlib {
         // `stack_base` is the highest address of its stack that has frames of the program (for the hooks).
         thread_t * attach_main(void * stack_base = nullptr);
 
+        // The thread that was made by attach_main goes: it gives the global lock and is forgotten (a thread that runs the interpreter for a while, as the analysis of an
+        // editor does, must not keep the lock when it waits for the next job: the threads of the program wait for it).
+        void detach_current();
+
         // The main thread ended: waits for the foreground threads.
         void wait_for_foreground();
 

@@ -202,6 +202,60 @@ public class Graphics
                                         y1 + __ty, color, antialias ? 1 : 0);
     }
 
+    // Fills the shapes of a path (the shapes that go round the same way are one, a shape that goes round the other way is a hole). The edges are antialiased.
+    public void FillPath(Color color, GraphicsPath path)
+    {
+        if (__clip.IsEmpty || color.A == 0 || path.IsEmpty)
+            return;
+
+        RectangleF b = path.GetBounds();
+        int x0 = Math.Max(__clip.X, (int)Math.Floor(b.X + __tx)), y0 = Math.Max(__clip.Y, (int)Math.Floor(b.Y + __ty));
+        int x1 = Math.Min(__clip.X + __clip.Width, (int)Math.Ceiling(b.Right + __tx)), y1 = Math.Min(__clip.Y + __clip.Height, (int)Math.Ceiling(b.Bottom + __ty));
+        int w = x1 - x0, h = y1 - y0;
+
+        if (w <= 0 || h <= 0)
+            return;
+
+        float[] acc = PathRaster.Accumulate(path, __tx - x0, __ty - y0, w, h);
+        int[] coverage = new int[w];
+        uint source = color.ToPremultiplied();
+        long sa = (long)(source >> 24), sr = (long)((source >> 16) & 0xFF), sg = (long)((source >> 8) & 0xFF), sb = (long)(source & 0xFF);
+
+        for (int row = 0; row < h; row++)
+        {
+            PathRaster.Resolve(acc, w + 2, w, row, coverage);
+
+            for (int x = 0; x < w; x++)
+            {
+                long c = coverage[x];
+                if (c == 0)
+                    continue;
+
+                // source over destination, the source scaled by the coverage (premultiplied pixels).
+                long dst = (long)__bitmap.GetRaw(x0 + x, y0 + row);
+                long inv = 255 - (sa * c + 127) / 255;
+                long da = (dst >> 24) & 0xFF, dr = (dst >> 16) & 0xFF, dg = (dst >> 8) & 0xFF, db = dst & 0xFF;
+                long ra = Math.Min(255L, (sa * c + 127) / 255 + (da * inv + 127) / 255);
+                long rr = Math.Min(255L, (sr * c + 127) / 255 + (dr * inv + 127) / 255);
+                long rg = Math.Min(255L, (sg * c + 127) / 255 + (dg * inv + 127) / 255);
+                long rb = Math.Min(255L, (sb * c + 127) / 255 + (db * inv + 127) / 255);
+
+                __bitmap.SetRaw(x0 + x, y0 + row, (uint)((ra << 24) | (rr << 16) | (rg << 8) | rb));
+            }
+        }
+    }
+
+    // The lines of a path drawn with the pen (width in pixels, antialiased, the corners are filled). roundCaps: the ends of the lines are round.
+    public void DrawPath(Pen pen, GraphicsPath path) => DrawPath(pen, path, true);
+
+    public void DrawPath(Pen pen, GraphicsPath path, bool roundCaps)
+    {
+        if (pen.Color.A == 0 || path.IsEmpty)
+            return;
+
+        FillPath(pen.Color, PathRaster.Stroke(path, pen.Width, roundCaps));
+    }
+
     // Draws a bitmap with its upper left corner at (x, y), the pixels blended over (opacity 0..255).
     public void DrawImage(Bitmap image, int x, int y) => DrawImage(image, x, y, 255);
 

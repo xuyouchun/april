@@ -907,6 +907,7 @@ namespace X_ROOT_NS::modules::exec {
             executor_env_t &    __env;
             int                 __seen = 0;
             int                 __known = 0;
+            bool                __attached = false;     // The thread was made for the host (a thread of the editor), not the one that runs the program.
             std::vector<string_t> __owners;     // The name of the assembly of each language that was found.
 
             std::unique_ptr<gc_type_resolver_scope_t>   __gc_resolver_scope;
@@ -959,6 +960,7 @@ namespace X_ROOT_NS::modules::exec {
                 __env.static_data_getter = [this](rt_type_t * type) { return __env.static_data_of(type); };
                 __ctx.heap->add_root_source(&__env);
 
+                __attached = rtlib::thread_manager_t::instance().current() == nullptr;
                 rtlib::thread_manager_t::instance().attach_main();
 
                 __thread_host.reset(new __thread_host_t(__env, __ctx.heap));
@@ -978,6 +980,10 @@ namespace X_ROOT_NS::modules::exec {
                 __thread_host.reset();
                 __gc_services_scope.reset();
                 __gc_resolver_scope.reset();
+
+                // The thread that runs the analysis holds the global lock of the threads until here: the threads of a program that runs in this process wait for it.
+                if (__attached)
+                    rtlib::thread_manager_t::instance().detach_current();
             }
 
             // Finds a method of LanguageHost.

@@ -4,6 +4,7 @@
 #include <phase_times.h>
 #include "lang_new.h"
 #include "help_cli.h"
+#include <thread_manager.h>
 
 #include <filesystem>
 
@@ -1559,6 +1560,10 @@ namespace X_ROOT_NS::modules::april {
                         // A compile now and then fails with std::bad_alloc, and the same one a moment later does not (not understood yet): it is made again once.
                         if (answer.compare(0, 2, "3\n") == 0 && answer.find("bad_alloc") != std::string::npos)
                             answer = __session_run(next->request);
+
+                        // Whatever made this thread a managed one (the interpreter of a language, a function of the runtime) holds the global lock of the threads:
+                        // the program of this process (the editor) must not wait for it while the thread waits for the next job.
+                        rtlib::thread_manager_t::instance().detach_current();
 
                         {
                             std::lock_guard<std::mutex> guard(next->lock);
