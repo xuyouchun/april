@@ -99,6 +99,7 @@ class Program
         TextBox.CaretBlink = false;
         Application.SetDarkMode(false);
         Application.Initialize("ide", "null");
+        DockHost.AnimationMs = 0;
         W = new Window("Split", 900, 500);
 
         IdeOptions options = new IdeOptions(SettingsStore.Load(dir + "/settings.json"));

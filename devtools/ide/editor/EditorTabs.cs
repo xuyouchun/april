@@ -339,7 +339,7 @@ public class EditorTabs : TabControl
     {
         DocumentView? v = ViewAt(index);
         if (v != null && __area.Host != null)
-            __area.Host.BeginDocumentDrag(v, x, y);
+            __area.Host.BeginDocumentDrag(v, TitleOf(v.Document), PageCount < 2 ? __node : null, x, y);
     }
 
     private void OnDragMoved(int x, int y)

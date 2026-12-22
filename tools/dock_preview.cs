@@ -40,6 +40,7 @@ class DockPreview
         String prefix = args.Length > 0 ? args[0] : "dock";
         Application.SetDarkMode(false);
         Application.Initialize("dockpreview", "null");
+        DockHost.AnimationMs = 0;
         W = new Window("Dock", 900, 560);
 
         Panel doc = new Panel();

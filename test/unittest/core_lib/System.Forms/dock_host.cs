@@ -5,7 +5,8 @@ dragging True
 dropped V([a] [b] D) dragging False changes>0 True
 closed V([a] D) b shown False
 shown again V([b] [a] D) b shown True
-no drop True
+nowhere True floating True
+back V([a] [b] D) windows 1
 auto hidden True shown True layout V([b] D)
 flyout True a shown True over the layout True tall True
 docked False V([a] [b] D) flyout True
@@ -17,6 +18,11 @@ docked False True windows 1 layout V([a] [b] D)
 float command True windows 2 True
 closed window False windows 1 saved has float True
 restore True floating True windows 2
+slide out True True panel True
+going back True
+slid in True True
+ghost while dragging 6
+ghost gone 2 floating True
 */
 
 import System;
@@ -94,6 +100,7 @@ class DockHostTest
     {
         Application.SetDarkMode(false);
         Application.Initialize("dockhost", "null");
+        DockHost.AnimationMs = 0;
         W = new Window("Dock", 800, 500);
 
         Panel doc = new Panel();
@@ -135,12 +142,18 @@ class DockHostTest
         Console.WriteLine("shown again " + Show(host.Layout.Root) + " b shown " + host.IsShown(b));
 
         // A drag that ends outside a button does nothing.
+        Application.Step(0);
         Rectangle a2 = a.AbsoluteBounds;
         String before = Show(host.Layout.Root);
         Down(a2.X + 30, a2.Y - 10);
         Move(a2.X + 60, a2.Y + 100);
         Up(a2.X + 60, a2.Y + 100);
-        Console.WriteLine("no drop " + (before == Show(host.Layout.Root)));
+        // Dropped on no compass: the panel gets a window of its own (the group that is dragged shows no compass of its own).
+        Console.WriteLine("nowhere " + (before != Show(host.Layout.Root)) + " floating " + host.IsFloating(a));
+        host.Unfloat(a);
+        Application.Step(20);
+        Application.Step(20);
+        Console.WriteLine("back " + Show(host.Layout.Root) + " windows " + Application.WindowCount);
 
         // The pin of a caption sends the panel to the strip at the edge: the strip takes a bit of the place, the tab is in the strip.
         Rectangle docBefore = doc.AbsoluteBounds;
@@ -209,6 +222,38 @@ class DockHostTest
 
         // A saved layout makes the window again.
         Console.WriteLine("restore " + host.Restore(saved) + " floating " + host.IsFloating(a) + " windows " + Application.WindowCount);
+
+        // The animations: the flyout slides out and back; the window that follows the pointer is there while a caption is dragged.
+        host.Layout.Unfloat(a);
+        Application.Step(20);
+        Application.Step(20);
+        DockHost.AnimationMs = 120;
+        host.AutoHide(a);
+        Application.Step(0);
+        host.ShowFlyout(a, false);
+        Application.Step(0);
+        Int32 w0 = a.Parent.AbsoluteBounds.Width;
+        for (Int32 i = 0; i < 8; i++)
+            Application.Step(20);
+
+        Int32 w1 = a.Parent.AbsoluteBounds.Width;
+        Console.WriteLine("slide out " + (w0 < w1) + " " + (w1 > 150) + " panel " + (host.FlyoutPanel == a));
+        host.CloseFlyout();
+        Console.WriteLine("going back " + (host.FlyoutPanel == null));
+        for (Int32 i = 0; i < 8; i++)
+            Application.Step(20);
+
+        Console.WriteLine("slid in " + (a.Parent == null) + " " + host.IsAutoHidden(a));
+
+        host.Pin(a);
+        Application.Step(0);
+        Rectangle a5 = a.AbsoluteBounds;
+        Down(a5.X + 30, a5.Y - 10);
+        Move(a5.X + 60, a5.Y + 60);
+        Console.WriteLine("ghost while dragging " + Application.WindowCount);
+        Up(a5.X + 60, a5.Y + 60);
+        Application.Step(20);
+        Console.WriteLine("ghost gone " + Application.WindowCount + " floating " + host.IsFloating(a));
         Application.Shutdown();
     }
 }

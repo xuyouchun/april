@@ -26,7 +26,22 @@ public class DockHost : Control
     private DockPanel? __flyPanel;
     private DockPanel? __hoverPanel;
     private DockPanel? __pendingPanel;
-    private long __hoverTimer, __watchTimer;
+    private long __hoverTimer, __watchTimer, __flyTimer, __animTimer;
+    private float __flyT = 1.0f;          // how far the flyout is out: 0 (in the strip) .. 1
+    private int __flyDir = 1;             // 1: coming out, -1: going back
+    private bool __flyLeaving;
+
+    // The preview of the drop moves from the place of the last one to the new one; a small window with the title follows the pointer.
+    private Rectangle __animFrom, __animGoal;
+    private float __animT = 1.0f;
+    private bool __animHas;
+    private DockGhostWindow? __ghost;
+    private DockOutline? __outline;
+    private DockGroupNode? __dragSource;      // the group that the document tab comes from, when it has no other tab (it shows no compass)
+    private int __floatW, __floatH;
+
+    // How long the moves take (ms): the flyouts of the strips, the preview of the drop. 0: no animation.
+    public static int AnimationMs = 150;
     private ContextMenu __stripMenu;
     private Dictionary<string, Bitmap> __vertical = new Dictionary<string, Bitmap>();
 
@@ -139,7 +154,7 @@ public class DockHost : Control
     public bool IsAutoHidden(DockPanel panel) => __layout.IsAutoHidden(panel);
 
     // The auto-hidden panel that is out now.
-    public DockPanel? FlyoutPanel => __flyPanel;
+    public DockPanel? FlyoutPanel => __flyLeaving ? null : __flyPanel;
 
     // Shows the panel (if it is hidden) and makes it the tab of its group; an auto-hidden panel comes out of its strip.
     public void Activate(DockPanel panel)
@@ -292,7 +307,7 @@ public class DockHost : Control
 
     private void Rebuild()
     {
-        CloseFlyout();
+        CloseFlyout(false);
 
         if (__view != null)
         {
@@ -369,7 +384,7 @@ public class DockHost : Control
 
         // The focus went out of the flyout (to the editor, say): the panel goes back to its strip.
         if (__flyout != null && f0 != null && !IsInside(f0, __flyout))
-            CloseFlyout();
+            CloseFlyout(true);
 
         if (found != null && found != __activeGroup)
         {
@@ -388,14 +403,141 @@ public class DockHost : Control
     internal void BeginDrag(List<DockPanel> panels, int x, int y)
     {
         __dragPanels = panels;
+        __dragSource = null;
+        DockPanel p = panels[0];
+        FloatSize(p);
+        StartGhost(p.Title + (panels.Count > 1 ? " ..." : ""), p.HasIcon ? (int)p.Icon : -1);
         MoveDrag(x, y);
     }
 
     // A tab of a group of documents is dragged: only the groups of documents take it (all five places).
-    public void BeginDocumentDrag(object tag, int x, int y)
+    public void BeginDocumentDrag(object tag, int x, int y) => BeginDocumentDrag(tag, "", x, y);
+
+    // title: what the small window that follows the pointer shows.
+    public void BeginDocumentDrag(object tag, string title, int x, int y) => BeginDocumentDrag(tag, title, null, x, y);
+
+    // source: the group of documents that the tab comes from, when it has no other tab (the compass is not shown on it).
+    public void BeginDocumentDrag(object tag, string title, DockGroupNode? source, int x, int y)
     {
         __dragDocument = tag;
+        __dragSource = source;
+        StartGhost(title, -1);
         MoveDrag(x, y);
+    }
+
+    private void StartGhost(string title, int icon)
+    {
+        StopGhost();
+        if (AnimationMs > 0 && Window != null)
+        {
+            __ghost = new DockGhostWindow(this, title, icon);
+            if (__dragPanels != null)
+                __outline = new DockOutline(this, __floatW, __floatH);
+        }
+    }
+
+    // The size of the window that the dragged panel would get.
+    private void FloatSize(DockPanel first)
+    {
+        Rectangle a = first.AbsoluteBounds;
+        __floatW = Math.Min(Theme.Px(520), Math.Max(Theme.Px(260), a.Width));
+        __floatH = Math.Min(Theme.Px(420), Math.Max(Theme.Px(200), a.Height + Theme.Px(40)));
+    }
+
+    // Is the group the one that the dragged panels come from (all of them are dragged): a compass on it has no use.
+    private bool IsSourceGroup(DockGroupNode n)
+    {
+        if (__dragSource != null)
+            return n == __dragSource;
+
+        if (__dragPanels == null || n.IsDocument || n.Panels.Count != __dragPanels.Count)
+            return false;
+
+        for (int i = 0; i < __dragPanels.Count; i++)
+            if (n.Panels.IndexOf(__dragPanels[i]) < 0)
+                return false;
+
+        return true;
+    }
+
+    // A drop where there is no place makes a window (not when the panels are the only ones in a window already).
+    private bool WillFloat()
+    {
+        if (__dragPanels == null || __target.Kind != DockTargetKind.None)
+            return false;
+
+        DockFloat? own = __layout.FloatOf(__dragPanels[0]);
+        return !(own != null && own.Group.Panels.Count == __dragPanels.Count);
+    }
+
+    private void StopGhost()
+    {
+        if (__ghost != null)
+        {
+            DockGhostWindow g = __ghost;
+            __ghost = null;
+            g.Close();
+        }
+
+        if (__outline != null)
+        {
+            __outline.Close();
+            __outline = null;
+        }
+
+        if (__animTimer != 0)
+        {
+            Application.StopTimer(__animTimer);
+            __animTimer = 0;
+        }
+
+        __animHas = false;
+    }
+
+    private void AnimStep()
+    {
+        __animT += 15.0f / Math.Max(1, AnimationMs);
+        if (__animT >= 1.0f)
+        {
+            __animT = 1.0f;
+            if (__animTimer != 0)
+            {
+                Application.StopTimer(__animTimer);
+                __animTimer = 0;
+            }
+        }
+
+        Invalidate();
+    }
+
+    // The rectangle of the preview now: on its way from the last one to the goal.
+    private Rectangle PreviewNow()
+    {
+        float e = 1.0f - (1.0f - __animT) * (1.0f - __animT);
+        Rectangle f = __animFrom, g = __animGoal;
+        return new Rectangle(f.X + (int)((g.X - f.X) * e), f.Y + (int)((g.Y - f.Y) * e), f.Width + (int)((g.Width - f.Width) * e), f.Height + (int)((g.Height - f.Height) * e));
+    }
+
+    private void UpdatePreview()
+    {
+        if (__target.Kind == DockTargetKind.None)
+        {
+            __animHas = false;
+            return;
+        }
+
+        Rectangle goal = __target.Preview;
+        if (__animHas && __animGoal.X == goal.X && __animGoal.Y == goal.Y && __animGoal.Width == goal.Width && __animGoal.Height == goal.Height)
+            return;
+
+        Rectangle start = __animHas ? PreviewNow() : new Rectangle(goal.X + goal.Width / 4, goal.Y + goal.Height / 4, goal.Width / 2, goal.Height / 2);
+        __animFrom = AnimationMs > 0 ? start : goal;
+        __animGoal = goal;
+        __animHas = true;
+        __animT = AnimationMs > 0 ? 0.0f : 1.0f;
+
+        if (AnimationMs > 0 && __animTimer == 0)
+            __animTimer = Application.StartTimer(15, true, AnimStep);
     }
 
     public void MoveDrag(int x, int y)
@@ -410,6 +552,15 @@ public class DockHost : Control
         __dragY = y - nb.Y - ab.Y;
         __dragOutside = !nb.Contains(x, y);
         __target = __dragOutside ? new DockTarget() : FindTarget(__dragX, __dragY);
+        UpdatePreview();
+
+        bool floating = WillFloat();
+        if (__ghost != null)
+            __ghost.Follow(x + Theme.Px(14), y + Theme.Px(14), floating);
+
+        if (__outline != null)
+            __outline.Follow(x - Theme.Px(40), y - Theme.Px(12), floating);
+
         Invalidate();
     }
 
@@ -418,10 +569,11 @@ public class DockHost : Control
         List<DockPanel>? panels = __dragPanels;
         object? doc = __dragDocument;
         DockTarget t = __target;
-        bool outside = __dragOutside;
         __dragPanels = null;
         __dragDocument = null;
+        __dragSource = null;
         __target = new DockTarget();
+        StopGhost();
         Invalidate();
 
         if (!commit)
@@ -438,15 +590,11 @@ public class DockHost : Control
         if (panels == null)
             return;
 
-        // Dropped outside of the window: the panels get a window of their own there.
-        if (outside)
-        {
-            FloatAt(panels, __dragScreenX, __dragScreenY);
-            return;
-        }
-
+        // Dropped on a compass: the place; anywhere else: a window of its own there.
         if (t.Kind != DockTargetKind.None)
             Drop(panels, t);
+        else
+            FloatAt(panels, __dragScreenX, __dragScreenY);
     }
 
     private void FloatAt(List<DockPanel> panels, int sx, int sy)
@@ -459,9 +607,8 @@ public class DockHost : Control
         if (own != null && own.Group.Panels.Count == panels.Count)
             return;
 
-        Rectangle a = first.AbsoluteBounds;
-        int w = Math.Min(Theme.Px(520), Math.Max(Theme.Px(260), a.Width)), h = Math.Min(Theme.Px(420), Math.Max(Theme.Px(200), a.Height + Theme.Px(40)));
-        Rectangle bounds = new Rectangle(sx - Theme.Px(40), sy - Theme.Px(12), w, h);
+        FloatSize(first);
+        Rectangle bounds = new Rectangle(sx - Theme.Px(40), sy - Theme.Px(12), __floatW, __floatH);
         bool whole = g != null && g.Panels.Count == panels.Count;
         __layout.Float(first, bounds, whole);
 
@@ -573,8 +720,8 @@ public class DockHost : Control
             if (!r.Contains(x, y))
                 continue;
 
-            // A tab of documents goes to groups of documents only.
-            if (__dragDocument != null && !v.Node.IsDocument)
+            // A tab of documents goes to groups of documents only; the group that the panels come from has no compass.
+            if ((__dragDocument != null && !v.Node.IsDocument) || IsSourceGroup(v.Node))
                 return none;
 
             Rectangle[]? c = CompassRects(r, v.Node.IsDocument);
@@ -758,7 +905,7 @@ public class DockHost : Control
             {
                 DockPanel p = list[i];
                 Rectangle r = rects[i];
-                bool out0 = p == __flyPanel;
+                bool out0 = p == FlyoutPanel;
 
                 if (out0)
                     g.FillRectangle(t.ButtonFace, r.X, r.Y, r.Width, r.Height);
@@ -841,17 +988,23 @@ public class DockHost : Control
         if (!__layout.IsAutoHidden(panel))
             return;
 
-        if (__flyPanel != panel)
+        if (__flyPanel != panel || __flyLeaving)
         {
-            CloseFlyout();
+            CloseFlyout(false);
 
             __flyPanel = panel;
             __flyout = new DockFlyout(this, panel);
             Controls.Add(__flyout);
             panel.Visible = true;
+
+            __flyDir = 1;
+            __flyT = AnimationMs > 0 ? 0.0f : 1.0f;
             PlaceFlyout();
             RequestLayout();
             Invalidate();
+
+            if (AnimationMs > 0)
+                __flyTimer = Application.StartTimer(15, true, FlyStep);
 
             __watchTimer = Application.StartTimer(250, true, WatchFlyout);
         }
@@ -864,7 +1017,10 @@ public class DockHost : Control
         }
     }
 
-    public void CloseFlyout()
+    // The panel goes back to its strip (it slides in).
+    public void CloseFlyout() => CloseFlyout(true);
+
+    private void CloseFlyout(bool animate)
     {
         if (__watchTimer != 0)
         {
@@ -875,10 +1031,31 @@ public class DockHost : Control
         if (__flyout == null)
             return;
 
+        if (animate && AnimationMs > 0)
+        {
+            if (!__flyLeaving)
+            {
+                __flyLeaving = true;
+                __flyDir = -1;
+                if (__flyTimer == 0)
+                    __flyTimer = Application.StartTimer(15, true, FlyStep);
+            }
+
+            return;
+        }
+
+        if (__flyTimer != 0)
+        {
+            Application.StopTimer(__flyTimer);
+            __flyTimer = 0;
+        }
+
         DockFlyout fl = __flyout;
         DockPanel? p = __flyPanel;
         __flyout = null;
         __flyPanel = null;
+        __flyLeaving = false;
+        __flyT = 1.0f;
 
         fl.Controls.Clear();
         Controls.Remove(fl);
@@ -886,6 +1063,29 @@ public class DockHost : Control
             p.Visible = false;
 
         RequestLayout();
+        Invalidate();
+    }
+
+    private void FlyStep()
+    {
+        __flyT += __flyDir * 15.0f / AnimationMs;
+        if (__flyDir > 0 && __flyT >= 1.0f)
+        {
+            __flyT = 1.0f;
+            if (__flyTimer != 0)
+            {
+                Application.StopTimer(__flyTimer);
+                __flyTimer = 0;
+            }
+        }
+        else if (__flyDir < 0 && __flyT <= 0.0f)
+        {
+            __flyLeaving = false;
+            CloseFlyout(false);
+            return;
+        }
+
+        PlaceFlyout();
         Invalidate();
     }
 
@@ -900,12 +1100,16 @@ public class DockHost : Control
         int w = Math.Min(a.Width * 3 / 4, Math.Max(Theme.Px(220), (int)(Width * f)));
         int h = Math.Min(a.Height * 3 / 4, Math.Max(Theme.Px(140), (int)(Height * f)));
 
+        // The part that is out: the rest is still behind the edge of the strip.
+        float e = 1.0f - (1.0f - __flyT) * (1.0f - __flyT);
+        int vw = Math.Max(1, (int)(w * e)), vh = Math.Max(1, (int)(h * e));
+
         switch (side)
         {
-            case DockSide.Left: __flyout.SetBounds(a.X, a.Y, w, a.Height); break;
-            case DockSide.Right: __flyout.SetBounds(a.X + a.Width - w, a.Y, w, a.Height); break;
-            case DockSide.Top: __flyout.SetBounds(a.X, a.Y, a.Width, h); break;
-            default: __flyout.SetBounds(a.X, a.Y + a.Height - h, a.Width, h); break;
+            case DockSide.Left: __flyout.SetShown(a.X, a.Y, vw, a.Height, w, a.Height, vw - w, 0); break;
+            case DockSide.Right: __flyout.SetShown(a.X + a.Width - vw, a.Y, vw, a.Height, w, a.Height, 0, 0); break;
+            case DockSide.Top: __flyout.SetShown(a.X, a.Y, a.Width, vh, a.Width, h, 0, vh - h); break;
+            default: __flyout.SetShown(a.X, a.Y + a.Height - vh, a.Width, vh, a.Width, h, 0, 0); break;
         }
     }
 
@@ -913,7 +1117,7 @@ public class DockHost : Control
     private void WatchFlyout()
     {
         Window? w = Window;
-        if (__flyout == null || w == null || IsDragging)
+        if (__flyout == null || w == null || IsDragging || __flyLeaving)
             return;
 
         Point m = w.MousePosition;
@@ -956,7 +1160,7 @@ public class DockHost : Control
             Invalidate();
             CancelHover();
 
-            if (p != null && p != __flyPanel)
+            if (p != null && p != FlyoutPanel)
             {
                 __pendingPanel = p;
                 __hoverTimer = Application.StartTimer(__flyPanel != null ? 80 : 300, false, HoverFire);
@@ -981,7 +1185,7 @@ public class DockHost : Control
             return;
 
         CancelHover();
-        if (p == __flyPanel)
+        if (p == FlyoutPanel)
             CloseFlyout();
         else
             ShowFlyout(p, true);
@@ -1009,7 +1213,7 @@ public class DockHost : Control
         {
             DockGroupView v = __groupViews[i];
             Rectangle r = BoundsOf(v);
-            if (__dragDocument != null && !v.Node.IsDocument)
+            if ((__dragDocument != null && !v.Node.IsDocument) || IsSourceGroup(v.Node))
                 continue;
 
             Rectangle[]? c = CompassRects(r, v.Node.IsDocument);
@@ -1030,7 +1234,7 @@ public class DockHost : Control
 
         if (__target.Kind != DockTargetKind.None)
         {
-            Rectangle p = __target.Preview;
+            Rectangle p = PreviewNow();
             g.FillRectangle(Color.FromArgb(70, t.Accent), p.X, p.Y, p.Width, p.Height);
             g.DrawRectangle(new Pen(t.Accent, Math.Max(2, t.Px(2))), p.X, p.Y, p.Width, p.Height);
         }
@@ -1398,6 +1602,22 @@ internal class DockGroupView : Control
         if (e.Button != MouseButton.Left || !HasCaption)
             return;
 
+        // A double click on a caption: a group goes into a window, a window goes back into the layout.
+        if (e.Clicks == 2 && OnCaption(e.Y) && !PinRect().Contains(e.X, e.Y) && !CloseRect().Contains(e.X, e.Y))
+        {
+            DockPanel? dp = __node.ActivePanel;
+            if (dp != null)
+            {
+                __pressTab = -2;
+                if (__node.Float != null)
+                    __host.Unfloat(dp);
+                else
+                    __host.Float(dp, true);
+
+                return;
+            }
+        }
+
         __pressX = e.X;
         __pressY = e.Y;
         __dragging = false;
@@ -1615,12 +1835,14 @@ internal class DockGroupView : Control
     }
 }
 
-// An auto-hidden panel that is out of its strip: a caption (title, the pin that docks it again, the close) over the panel.
+// An auto-hidden panel that is out of its strip: a caption (title, the pin that docks it again, the close) over the panel. While it slides, the bounds are the part that is
+// out; the content has its full size and is moved (the origin), the part that is behind the edge is cut.
 internal class DockFlyout : Control
 {
     private DockHost __host;
     private DockPanel __panel;
     private bool __hoverPin, __hoverClose;
+    private int __fw, __fh, __ox, __oy;
 
     public DockFlyout(DockHost host, DockPanel panel)
     {
@@ -1632,13 +1854,29 @@ internal class DockFlyout : Control
 
     public DockPanel Panel => __panel;
 
+    // The part that is out (x, y, width, height in the host), the full size of the content and where its upper left corner is in the part.
+    public void SetShown(int x, int y, int width, int height, int fullWidth, int fullHeight, int originX, int originY)
+    {
+        bool moved = __fw != fullWidth || __fh != fullHeight || __ox != originX || __oy != originY;
+        __fw = fullWidth;
+        __fh = fullHeight;
+        __ox = originX;
+        __oy = originY;
+        SetBounds(x, y, width, height);
+        if (moved)
+        {
+            RequestLayout();
+            Invalidate();
+        }
+    }
+
     private int CaptionHeight => Font.Height + 2 * Theme.Px(4);
     private int IconSize => Icons.RowSize(Theme);
 
     private Rectangle CloseRect()
     {
         int s = Theme.Px(14);
-        return new Rectangle(Width - s - Theme.Px(6), (CaptionHeight - s) / 2, s, s);
+        return new Rectangle(__fw - s - Theme.Px(6), (CaptionHeight - s) / 2, s, s);
     }
 
     private Rectangle PinRect()
@@ -1651,13 +1889,14 @@ internal class DockFlyout : Control
     {
         int top = CaptionHeight;
         int b = Math.Max(1, Theme.BorderWidth);
-        __panel.SetBounds(b, top, Math.Max(0, Width - 2 * b), Math.Max(0, Height - top - b));
+        __panel.SetBounds(__ox + b, __oy + top, Math.Max(0, __fw - 2 * b), Math.Max(0, __fh - top - b));
     }
 
     public override void OnMouseMove(MouseEvent e)
     {
-        bool close = __panel.Closable && CloseRect().Contains(e.X, e.Y);
-        bool pin = PinRect().Contains(e.X, e.Y);
+        int x = e.X - __ox, y = e.Y - __oy;
+        bool close = __panel.Closable && CloseRect().Contains(x, y);
+        bool pin = PinRect().Contains(x, y);
         if (close != __hoverClose || pin != __hoverPin)
         {
             __hoverClose = close;
@@ -1681,9 +1920,10 @@ internal class DockFlyout : Control
         if (e.Button != MouseButton.Left)
             return;
 
-        if (PinRect().Contains(e.X, e.Y))
+        int x = e.X - __ox, y = e.Y - __oy;
+        if (PinRect().Contains(x, y))
             __host.Pin(__panel);
-        else if (__panel.Closable && CloseRect().Contains(e.X, e.Y))
+        else if (__panel.Closable && CloseRect().Contains(x, y))
             __host.Hide(__panel);
     }
 
@@ -1691,8 +1931,12 @@ internal class DockFlyout : Control
     {
         Theme t = Theme;
         int ch = CaptionHeight;
-        g.FillRectangle(t.Panel, 0, 0, Width, Height);
-        g.FillRectangle(t.ButtonFace, 0, 0, Width, ch);
+
+        g.Save();
+        g.Translate(__ox, __oy);
+
+        g.FillRectangle(t.Panel, 0, 0, __fw, __fh);
+        g.FillRectangle(t.ButtonFace, 0, 0, __fw, ch);
 
         int x = t.Px(8);
         if (__panel.HasIcon)
@@ -1722,7 +1966,67 @@ internal class DockFlyout : Control
         }
 
         // The border: all round (the flyout lies over the layout).
-        g.DrawRectangle(new Pen(t.Border, t.BorderWidth), 0, 0, Width - 1, Height - 1);
+        g.DrawRectangle(new Pen(t.Border, t.BorderWidth), 0, 0, __fw - 1, __fh - 1);
+        g.Restore();
+    }
+}
+
+// The small window that follows the pointer while a panel or a tab is dragged (it is seen also outside of the window of the host: there the panel gets a window of its own).
+internal class DockGhostWindow : Window
+{
+    private DockGhostView __view;
+
+    public DockGhostWindow(DockHost host, string title, int icon) : base("", 160, 28, WindowFlags.NoFrame | WindowFlags.Topmost | WindowFlags.NoActivate)
+    {
+        __view = new DockGhostView(title, icon);
+        __view.Dock = System.Forms.Dock.Fill;
+        Controls.Add(__view);
+        RequestLayout();
+        NativeWindow.Show();
+    }
+
+    // The window goes to the point (the screen); outside: the color tells that a window of its own will be made.
+    public void Follow(int x, int y, bool outside)
+    {
+        NativeWindow.SetPosition(x, y);
+        if (__view.Outside != outside)
+        {
+            __view.Outside = outside;
+            __view.Invalidate();
+        }
+    }
+}
+
+internal class DockGhostView : Control
+{
+    private string __title;
+    private int __icon;
+    public bool Outside;
+
+    public DockGhostView(string title, int icon)
+    {
+        __title = title;
+        __icon = icon;
+        Focusable = false;
+    }
+
+    public override void OnPaint(Graphics g)
+    {
+        Theme t = Theme;
+        Color back = Outside ? t.Accent : t.ButtonFace;
+        Color fore = Outside ? t.AccentText : t.Text;
+        g.FillRectangle(back, 0, 0, Width, Height);
+        g.DrawRectangle(new Pen(t.Accent, Math.Max(1, t.BorderWidth)), 0, 0, Width - 1, Height - 1);
+
+        int x = t.Px(8);
+        if (__icon >= 0)
+        {
+            int s = Icons.RowSize(t);
+            Icons.Draw(g, (IconKind)__icon, x, (Height - s) / 2, s, fore);
+            x += s + t.Px(5);
+        }
+
+        g.DrawString(__title, Font, fore, x, (Height - Font.Height) / 2);
     }
 }
 
@@ -1816,5 +2120,82 @@ internal class DockFloatWindow : Window
         }
 
         __host.FloatClosed(__float);
+    }
+}
+
+// The frame of the window that a drop would make: four thin windows without a frame (the pointer sees through the gaps: the compass under them stays visible).
+internal class DockOutline
+{
+    private Window[] __bars = new Window[4];
+    private int __w, __h, __t;
+    private bool __shown;
+    private int __x, __y;
+
+    public DockOutline(DockHost host, int width, int height)
+    {
+        __w = width;
+        __h = height;
+        __t = Math.Max(2, host.Theme.Px(2));
+
+        // The top and the bottom bars are wide, the left and the right bars are high.
+        for (int i = 0; i < 4; i++)
+        {
+            bool wide = i < 2;
+            int dw = Dip(host, wide ? width : __t), dh = Dip(host, wide ? __t : height);
+            Window w = new Window("", dw, dh, WindowFlags.NoFrame | WindowFlags.Topmost | WindowFlags.NoActivate | WindowFlags.Tool);
+            DockSolid s = new DockSolid();
+            s.Dock = System.Forms.Dock.Fill;
+            w.Controls.Add(s);
+            __bars[i] = w;
+        }
+    }
+
+    private static int Dip(DockHost host, int device)
+    {
+        int one = Math.Max(1, host.Theme.Px(100));
+        return Math.Max(1, device * 100 / one);
+    }
+
+    // The frame has its upper left corner at the point (the screen); shown: it is seen.
+    public void Follow(int x, int y, bool shown)
+    {
+        if (shown)
+        {
+            __bars[0].NativeWindow.SetPosition(x, y);
+            __bars[1].NativeWindow.SetPosition(x, y + __h - __t);
+            __bars[2].NativeWindow.SetPosition(x, y);
+            __bars[3].NativeWindow.SetPosition(x + __w - __t, y);
+        }
+
+        if (shown != __shown)
+        {
+            __shown = shown;
+            for (int i = 0; i < 4; i++)
+            {
+                if (shown)
+                    __bars[i].NativeWindow.Show();
+                else
+                    __bars[i].NativeWindow.Hide();
+            }
+        }
+    }
+
+    public void Close()
+    {
+        for (int i = 0; i < 4; i++)
+            __bars[i].Close();
+    }
+}
+
+internal class DockSolid : Control
+{
+    public DockSolid()
+    {
+        Focusable = false;
+    }
+
+    public override void OnPaint(Graphics g)
+    {
+        g.FillRectangle(Theme.Accent, 0, 0, Width, Height);
     }
 }
