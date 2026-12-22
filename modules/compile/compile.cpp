@@ -1020,6 +1020,20 @@ namespace X_ROOT_NS::modules::compile {
         if (block_lang == unknown_lang_id)
             return block_lang;
 
+        // Every language can be a block of any other one, but not of itself (nor of a language that is merged with it).
+        if (host_lang != unknown_lang_id)
+        {
+            bool inside = block_lang == host_lang;
+            if (const std::vector<lang_id_t> * host = merged_members_of(host_lang))
+                inside = inside || std::find(host->begin(), host->end(), block_lang) != host->end();
+
+            if (inside)
+            {
+                throw _E(compile_error_code_t::unknown_lang, sprintf(
+                    _T("language \"%1%\" cannot be embedded in itself"), lang_factory->get_lang_name(block_lang)));
+            }
+        }
+
         // Whether the language has the form of a block (its service says it): found once.
         bool known = false, capable = false;
         {
@@ -2404,16 +2418,6 @@ namespace X_ROOT_NS::modules::compile {
         return nullptr;
     }
 
-    void simple_lang_factory_t::set_lang_block(lang_id_t lang_id, bool block)
-    {
-        _L(__lock);
-
-        if (block)
-            __not_blocks.erase(lang_id);
-        else
-            __not_blocks.insert(lang_id);
-    }
-
     // The languages that are registered (not the ones that a file makes of many), with their names.
     std::vector<lang_catalog_item_t> simple_lang_factory_t::get_lang_catalog()
     {
@@ -2426,7 +2430,6 @@ namespace X_ROOT_NS::modules::compile {
             item.id = creator.first;
             auto name_it = __id_name_map.find(item.id);
             item.name = name_it == __id_name_map.end()? string_t() : name_it->second;
-            item.block = __not_blocks.count(item.id) == 0;
 
             for (auto & name : __name_id_map)
             {

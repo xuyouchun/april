@@ -57,7 +57,6 @@ namespace X_ROOT_NS::modules::lang_apl {
         string_t                    pattern;        // The grammar.
         string_t                    lexicon;        // The lexicon (lang_lexicon.h), or `base csharp`.
         string_t                    params;         // The parameters: a line for each key, `key=value1|value2` (the first value is the default); empty: none.
-        bool                        block = true;   // It can be written as a block of its own (<%x ... %>).
         int                         host_index = -1;    // The number in the host (lang_host.h), for the translation.
         apl_native_translate_t      native_translate;   // The translation when the language is written in C++ (it has no host).
     };

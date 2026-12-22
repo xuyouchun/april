@@ -20,7 +20,6 @@ namespace X_ROOT_NS::modules::april {
         std::string                 source;         // The assembly that has it, or "built-in".
         std::string                 info;           // The details, as XML: <info><author>...</author></info>.
         std::string                 doc;            // The documents: "en=Sci.en.md;zh=Sci.zh.md" (see LanguageAttribute.Doc).
-        bool                        block = false;  // It can be the language of a block of C#: <%name ... %> (the main languages and the ones that add words to C# cannot).
         int                         host_index = -1;    // The number in the host of the languages (the documents are read through it).
     };
 

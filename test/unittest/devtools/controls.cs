@@ -34,13 +34,13 @@ place 4 True False
 place 5 True False
 place 6 False True
 typed in a string False
-block True linq,lm,loom,lq,System.Compiler.Languages.Linq,System.Compiler.Languages.Loom
+block True linq,lm,loom,lq,rec,records,System.Compiler.Languages.Linq,System.Compiler.Languages.Loom,System.Compiler.Languages.Records
 block l True linq,lm,loom,lq
 block lm True lm
 block text [x = f(<%lm  %>] caret 11
-block given True lm,loom,qq,System.Compiler.Languages.Linq,System.Compiler.Languages.Loom
+block given True lm,loom,qq,rec,records,System.Compiler.Languages.Linq,System.Compiler.Languages.Loom,System.Compiler.Languages.Records
 block closed [x = <%linq  %>] 11
-flag True linq,lm,loom,lq,System.Compiler.Languages.Linq,System.Compiler.Languages.Loom
+flag True linq,lm,loom,lq,rec,records,System.Compiler.Languages.Linq,System.Compiler.Languages.Loom,System.Compiler.Languages.Records
 flag text [x = ``lm ]
 using True linq,lm,loom,lq,modern,rec,records,System.Compiler.Languages.Linq,System.Compiler.Languages.Loom,System.Compiler.Languages.Records
 using given True
@@ -292,9 +292,9 @@ class Program
 
         // the languages that the file can name: after "<%", after two backticks and in `using language` (what the compiler told, and the names that the head gives)
         string languagesLine = "{\"kind\":\"languages\",\"file\":\"C:/t/a.cs\",\"items\":["
-            + "{\"name\":\"lq\",\"aliases\":[\"linq\"],\"full\":[\"System.Compiler.Languages.Linq\"],\"block\":true},"
-            + "{\"name\":\"lm\",\"aliases\":[\"loom\"],\"full\":[\"System.Compiler.Languages.Loom\"],\"block\":true},"
-            + "{\"name\":\"rec\",\"aliases\":[\"records\"],\"full\":[\"System.Compiler.Languages.Records\"],\"block\":false}],"
+            + "{\"name\":\"lq\",\"aliases\":[\"linq\"],\"full\":[\"System.Compiler.Languages.Linq\"]},"
+            + "{\"name\":\"lm\",\"aliases\":[\"loom\"],\"full\":[\"System.Compiler.Languages.Loom\"]},"
+            + "{\"name\":\"rec\",\"aliases\":[\"records\"],\"full\":[\"System.Compiler.Languages.Records\"]}],"
             + "\"packages\":[\"modern\"],\"given\":[],\"hidden\":[]}";
         editor.Semantic = SemanticMap.Parse(languagesLine);
         editor.SemanticPath = "C:/t/a.cs";

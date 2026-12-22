@@ -75,6 +75,12 @@ class TestLanguageEmbed:
         assert code == 1, output
         assert 'error AP0030: unknown embedded language "calc"' in output, output
 
+    def test_language_is_not_embedded_in_itself(self, tmp_path):
+        # Any language can be a block of another one, but not of itself: the error is told at the block, with its position.
+        code, output = _compile([], 'embed_itself', tmp_path)
+        assert code == 1, output
+        assert re.search(r'error AP0034: language "cs" cannot be embedded in itself\s+\S*embed_itself\.cs:9:', output), output
+
     def test_languages_that_are_built_in_have_a_full_name(self, tmp_path):
         code, output = _compile([], 'builtin_full', tmp_path)
         assert code == 0, output
@@ -218,8 +224,7 @@ class TestLanguagesOfAFile:
         o = self._languages(tmp_path, 'import System; using System; class P { }')
         items = {item['name']: item for item in o['items']}
         assert items['lq']['aliases'] == ['linq'] and 'System.Compiler.Languages.Linq' in items['lq']['full'], items['lq']
-        assert items['lq']['block'] and items['lm']['block'] and items['c']['block']
-        assert not items['cs']['block'] and not items['rec']['block'] and not items['dialect']['block']
+        assert 'block' not in items['lq'] and 'cs' in items and 'rec' in items and 'dialect' in items      # every language can be a block
         assert 'modern' in o['packages']
         assert o['given'] == [] and o['hidden'] == []
         assert 'sci' not in items and 'science' not in items      # its assembly is not referenced
@@ -240,7 +245,6 @@ class TestLanguagesOfAFile:
 
         o = self._languages(tmp_path, 'class P { }', str(out / 'lib_complete.apl'))
         item = [item for item in o['items'] if item['name'] == 'calcx'][0]
-        assert item['block'] is True, item
 
 
 class TestTolerance:

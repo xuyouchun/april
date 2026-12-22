@@ -1761,7 +1761,6 @@ namespace X_ROOT_NS::modules::april {
             entry.info = april_to_utf8(language.info);
             entry.doc = april_to_utf8(language.doc);
             entry.host_index = language.index;
-            entry.block = true;         // The languages of the libraries and of the files are blocks of their own.
 
             // The aliases: separated by a comma or a space.
             std::string aliases = april_to_utf8(language.aliases), word;

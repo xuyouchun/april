@@ -44,7 +44,6 @@ namespace X_ROOT_NS::modules::lang_dialect {
 
         def.full_name = _T("System.Compiler.Languages.Dialect");
         def.name = _T("dialect");
-        def.block = false;
         def.aliases.push_back(_T("dl"));
         def.info = _T("<info><description>The text of a language that is written in a few lines (a .dialect file).</description></info>");
         def.pattern = __pattern;

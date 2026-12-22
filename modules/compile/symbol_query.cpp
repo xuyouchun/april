@@ -191,7 +191,7 @@ namespace X_ROOT_NS::modules::compile {
         std::vector<lang_catalog_item_t> items = factory->get_lang_catalog();
         for (size_t k = 0; k < items.size(); k++)
             line << (k > 0? _T(",") : _T("")) << _T("{\"name\":") << __json(items[k].name) << _T(",\"aliases\":") << list(items[k].aliases)
-                 << _T(",\"full\":") << list(items[k].full_names) << _T(",\"block\":") << (items[k].block? _T("true") : _T("false")) << _T("}");
+                 << _T(",\"full\":") << list(items[k].full_names) << _T("}");
 
         line << _T("],\"packages\":") << list(factory->get_lang_package_names()) << _T(",\"given\":[");
 

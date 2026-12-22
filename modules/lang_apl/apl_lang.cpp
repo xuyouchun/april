@@ -257,7 +257,6 @@ namespace X_ROOT_NS::modules::lang_apl {
         const string_t & primary_name = def.name.empty()? def.full_name : def.name;
         lang_id_t lang_id = factory.register_lang(primary_name.c_str(), item.get());
         item->lang_id = lang_id;
-        factory.set_lang_block(lang_id, def.block);
 
         for (const string_t & alias : def.aliases)
             __add_name(factory, lang_id, alias);

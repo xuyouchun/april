@@ -84,7 +84,6 @@ public class LanguageEntry
     public string Name = "";
     public string[] Aliases = new string[0];
     public string[] Full = new string[0];       // the full names (the namespace and the class, with and without System.)
-    public bool Block;                          // it can be written as a block of its own: <%x ... %>
 }
 
 // A name that a code can write for a language, and what it is.
@@ -155,8 +154,7 @@ public class FileLanguages
 
         List<LanguageName> names = new List<LanguageName>();
         for (int i = 0; i < Items.Count; i++)
-            if (Items[i].Block)
-                AddNames(names, Items[i], hidden);
+            AddNames(names, Items[i], hidden);
 
         for (int i = 0; i < given.Count; i++)
             names.Add(new LanguageName { Text = given[i], Kind = LanguageName.Given });
@@ -352,7 +350,6 @@ public class SemanticMap
                         entry.Name = Str(m, "name");
                         entry.Aliases = Strings(m, "aliases");
                         entry.Full = Strings(m, "full");
-                        entry.Block = Str(m, "block") == "true";
                         languages.Items.Add(entry);
                     }
                 }

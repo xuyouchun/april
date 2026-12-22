@@ -1653,7 +1653,6 @@ namespace X_ROOT_NS::modules::compile {
         string_t                name;           // The name that it was registered with.
         std::vector<string_t>   aliases;        // The other names that are not full names.
         std::vector<string_t>   full_names;     // The full names (the namespace and the name of the class, with and without System.).
-        bool                    block = true;   // It can be written as a block of its own: <%name ... %> (not the main languages, nor those that add words to cs).
     };
 
     // Interface for language factory.
@@ -2661,7 +2660,6 @@ namespace X_ROOT_NS::modules::compile {
 
         // Tells whether a language can be written as a block of its own (<%x ... %>): true by default. The main languages and the ones that only add words
         // to cs say that they cannot.
-        void set_lang_block(lang_id_t lang_id, bool block);
 
         virtual std::vector<lang_catalog_item_t> get_lang_catalog() override;
         virtual std::vector<string_t> get_lang_package_names() override;
@@ -2706,7 +2704,6 @@ namespace X_ROOT_NS::modules::compile {
         std::map<lang_id_t, string_t> __id_name_map;
         std::map<string_t, lang_id_t> __name_id_map;
         std::set<string_t> __full_names;
-        std::set<lang_id_t> __not_blocks;
         std::map<string_t, lang_id_t> __folded_names;      // The names that are not full names, with the case folded: they are not sensitive to the case.
         std::map<string_t, std::vector<string_t>> __packages;
         std::map<string_t, std::shared_ptr<void>> __extensions;
