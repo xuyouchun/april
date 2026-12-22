@@ -225,6 +225,21 @@ LRESULT CALLBACK __wndproc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
         {
             int key = (int)wparam;
 
+            // An input method that takes the key (Ctrl+Space is the switch of the Chinese ones) sends VK_PROCESSKEY: the key that was pressed is asked from it, so that the
+            // shortcuts of the program still get it.
+            if (key == VK_PROCESSKEY)
+            {
+                int real = (int)ImmGetVirtualKey(hwnd);
+                if (real == 0 || real == VK_PROCESSKEY)
+                    break;
+
+                // Only the shortcuts (Ctrl and a key): the keys that build a composition stay with the input method.
+                if (!(GetKeyState(VK_CONTROL) & 0x8000))
+                    break;
+
+                key = real;
+            }
+
             // Alt+F4 and Alt+Space are the ones of the system.
             if (message == WM_SYSKEYDOWN && (key == VK_F4 || key == VK_SPACE))
                 break;

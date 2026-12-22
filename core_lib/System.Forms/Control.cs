@@ -491,6 +491,9 @@ public class Control
 
     public virtual void OnMouseDown(MouseEvent e) { }
     public virtual void OnMouseUp(MouseEvent e) { }
+
+    // The mouse was captured by the control and the release of the button did not come (another window took the capture): what the control began with the press is over.
+    public virtual void OnCaptureLost() { }
     public virtual void OnMouseMove(MouseEvent e) { }
     public virtual void OnMouseWheel(MouseEvent e) { }
     public virtual void OnMouseEnter() { }

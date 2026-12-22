@@ -80,6 +80,8 @@ namespace X_ROOT_NS::modules::lang_apl {
 
         virtual const string_t get_token_string(token_value_t value) override;
 
+        virtual bool is_token_kind(token_value_t value) override;
+
         // lang_operator_property_service_t: the tokens of the lexicon that are operators of the language (`binary "*"`).
         virtual const operator_property_t * get_operator_property(token_value_t value) override;
 

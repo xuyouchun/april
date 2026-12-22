@@ -660,6 +660,19 @@ namespace X_ROOT_NS::modules::lang_apl {
         return __super_t::get_token_string(value);
     }
 
+    // Whether the token is a kind of words (the lexicon has kinds, not words): a name, a constant, an operator sign class.
+    bool apl_lang_service_t::is_token_kind(token_value_t value)
+    {
+        // The kinds that are signs ("(") are written as they are.
+        if (!__data->lexicon->is_base() && __range.contains(value))
+        {
+            string_t text = get_token_string(value);
+            return !text.empty() && (std::iswalpha((wint_t)text[0]) || text[0] == _T('_'));
+        }
+
+        return __super_t::is_token_kind(value);
+    }
+
     // Returns string description of branch.
     const string_t apl_lang_service_t::get_branch_string(analyze_node_value_t value)
     {

@@ -50,6 +50,7 @@ public class TabControl : Control
     // button is released: then TabDragEnded tells it (true: released over the control that the owner chose, the owner decides, the control does not move the page).
     public event Action<int, int, int> TabDragStarted;
     public event Action<int, int> TabDragMoved;
+    public event Action TabDragCanceled;
     public event Action<int, int> TabDragEnded;
 
     private int __pressTab = -1;
@@ -197,6 +198,15 @@ public class TabControl : Control
         {
             RequestClose(i);
         }
+    }
+
+    public override void OnCaptureLost()
+    {
+        if (__dragging && TabDragCanceled != null)
+            TabDragCanceled();
+
+        __dragging = false;
+        __pressTab = -1;
     }
 
     public override void OnMouseUp(MouseEvent e)

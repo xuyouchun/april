@@ -65,7 +65,12 @@ public static class ContextCompletion
             for (int i = 0; i < set.Items.Count; i++)
             {
                 ExpectedItem item = set.Items[i];
-                if (item.IsRule)
+                if (item.IsClass)
+                {
+                    // The words of the text can be written (a name, a constant), the text of the kind itself cannot.
+                    names2 = true;
+                }
+                else if (item.IsRule)
                 {
                     // The mark of the rule in the pattern says it; a rule that has none is read by its name.
                     if (item.As.Length > 0)

@@ -1735,6 +1735,17 @@ internal class DockGroupView : Control
         __pressTab = -2;
     }
 
+    public override void OnCaptureLost()
+    {
+        if (__dragging)
+            __host.EndDrag(false);
+
+        __dragging = false;
+        __pressTab = -2;
+        __pressClose = false;
+        __pressPin = false;
+    }
+
     public override void OnMouseLeave()
     {
         if (__hoverTab >= 0 || __hoverClose || __hoverPin)

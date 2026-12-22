@@ -6888,6 +6888,9 @@ namespace X_ROOT_NS::modules::native {
             // A program that calls a function of a library (DllImport) has the native parts of the assemblies for this platform, so that the
             // libraries that are inside an assembly are found (the resources named <Assembly>.native.<platform>.<file>).
             bool reads_resources = __used_libfuncs.count("Resource_GetSize") != 0 || __used_libfuncs.count("Resource_Read") != 0;
+            // The code of System that a unit has is not seen here: it reads resources (the time zones, the tables of the cultures) when it runs.
+            if (__unit != nullptr && !__unit->make)
+                reads_resources = true;
             if (reads_resources || !__dllimports.empty())
             {
                 __module.declare(APRIL_NATIVE_SYM_ADD_RESOURCE, "void", { "ptr", "ptr", "i64" });

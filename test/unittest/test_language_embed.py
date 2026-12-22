@@ -140,7 +140,7 @@ class TestCompletion:
 
         line = [l for l in symbols.read_text(encoding='utf-8').splitlines() if '"kind":"expected"' in l][0]
         assert '"lang":"calcx"' in line, line
-        assert '{"text":"number","kind":"token"}' in line, line
+        assert '{"text":"number","kind":"class"}' in line, line
         assert '{"text":"sqrt","kind":"token"}' in line and '{"text":"function","kind":"rule"}' in line, line
         assert '{"text":"(","kind":"token"}' not in line, line
         assert '"as":' in line, line   # the rules of the pattern carry [complete: ...]

@@ -600,7 +600,7 @@ namespace X_ROOT_NS::modules::april {
 
                     std::cout << (k == 0? "\n" : ",\n") << "  {\"name\": " << __json(language.name) << ", \"aliases\": " << __json_array(language.aliases)
                               << ", \"class\": " << __json(language.class_name) << ", \"source\": " << __json(rows[k].source)
-                              << ", \"summary\": " << __json(rows[k].summary) << ", \"documents\": " << __json_array(cultures) << "}";
+                              << ", \"summary\": " << __json(rows[k].summary) << ", \"block\": " << (language.block? "true" : "false") << ", \"documents\": " << __json_array(cultures) << "}";
                 }
 
                 std::cout << (rows.empty()? "]" : "\n]") << std::endl;
@@ -1242,6 +1242,10 @@ namespace X_ROOT_NS::modules::april {
         languages.push_back(make("patterns", { "pat" }, "System.Compiler.Languages.Patterns", "is, switch, positional, list and property patterns", "Patterns: is, switch, positional, list and property patterns."));
         languages.push_back(make("ranges", { "rng" }, "System.Compiler.Languages.Ranges", "Index from the end (^1) and ranges (1..3)", "Index from the end (^1) and ranges (1..3)."));
         languages.push_back(make("records", { "rec" }, "System.Compiler.Languages.Records", "Records: value equality, with, deconstruction", "Records: types with value equality, with and deconstruction."));
+        // The ones that are written as a block of their own.
+        for (lang_entry_t & language : languages)
+            language.block = language.name == "linq" || language.name == "loom" || language.name == "c";
+
         return languages;
     }
 

@@ -24,7 +24,21 @@ escape False
 accepted False [count2] 31/31
 undo co
 empty prefix open
+alt+right True const,continue,counter
 auto True const,continue,counter
+place 0 False True
+place 1 True False
+place 2 False True
+place 3 False True
+place 4 True False
+place 5 True False
+place 6 False True
+typed in a string False
+block True linq,lm,loom,lq
+block l True linq,lm,loom,lq
+block lm True lm
+block text [x = f(<%lm]
+block in a string False
 bar True height True
 incremental 0+3 1 of 3
 next True 8 2 of 3
@@ -236,6 +250,13 @@ class Program
         Console.WriteLine("empty prefix " + (editor.IsCompletionOpen ? "open" : "closed"));
         Key(Key.Escape, Modifiers.None);
 
+        // Alt+Right asks the same, for the machines where an input method keeps Ctrl+Space
+        editor.Text = "counter = 1;\nco";
+        editor.CaretPosition = editor.Buffer.Length;
+        Key(Key.Right, Modifiers.Alt);
+        Console.WriteLine("alt+right " + editor.IsCompletionOpen + " " + Words(editor));
+        Key(Key.Escape, Modifiers.None);
+
         editor.AutoComplete = true;
         editor.Text = "counter = 1;\nc";
         editor.CaretPosition = editor.Buffer.Length;
@@ -243,6 +264,47 @@ class Program
         Console.WriteLine("auto " + editor.IsCompletionOpen + " " + Words(editor));
         editor.CloseCompletion();
         editor.AutoComplete = false;
+
+        // a string or a comment offers nothing, after it the list is back
+        editor.AutoComplete = true;
+        string[] places = { "x = \"co", "x = \"a\" co", "// co", "/* co", "/* a */ co", "x = 1; // note\nco", "/* a\n b co" };
+        for (int i = 0; i < places.Length; i++)
+        {
+            editor.Text = "counter = 1;\n" + places[i];
+            editor.CaretPosition = editor.Buffer.Length;
+            editor.CloseCompletion();
+            Key(Key.Space, Modifiers.Control);
+            Console.WriteLine("place " + i + " " + editor.IsCompletionOpen + " " + editor.IsInStringOrComment(editor.CaretPosition));
+            Key(Key.Escape, Modifiers.None);
+        }
+
+        editor.Text = "counter = 1;\nx = \"c";
+        editor.CaretPosition = editor.Buffer.Length;
+        Type("o");
+        Console.WriteLine("typed in a string " + editor.IsCompletionOpen);
+        editor.AutoComplete = false;
+
+        // "<%": the languages of a block (the list that `april lang list` gives: the ones that have `block`), the word that follows filters them
+        EmbeddedLanguages.Set(EmbeddedLanguages.Parse("[{\"name\":\"linq\",\"aliases\":[\"lq\"],\"summary\":\"q\",\"block\":true},{\"name\":\"loom\",\"aliases\":[\"lm\"],\"summary\":\"p\",\"block\":true},{\"name\":\"records\",\"aliases\":[\"rec\"],\"summary\":\"r\",\"block\":false}]"));
+        editor.AutoComplete = true;
+        editor.Text = "x = f(";
+        editor.CaretPosition = editor.Buffer.Length;
+        Type("<");
+        Type("%");
+        Console.WriteLine("block " + editor.IsCompletionOpen + " " + Words(editor));
+        Type("l");
+        Console.WriteLine("block l " + editor.IsCompletionOpen + " " + Words(editor));
+        Type("m");
+        Console.WriteLine("block lm " + editor.IsCompletionOpen + " " + Words(editor));
+        Key(Key.Enter, Modifiers.None);
+        Console.WriteLine("block text [" + editor.Text + "]");
+        editor.Text = "x = \"<%";
+        editor.CaretPosition = editor.Buffer.Length;
+        editor.CloseCompletion();
+        Key(Key.Space, Modifiers.Control);
+        Console.WriteLine("block in a string " + editor.IsCompletionOpen);
+        editor.AutoComplete = false;
+        EmbeddedLanguages.Set(null);
 
         // the find bar
         editor.Text = "one two one\nthree One";

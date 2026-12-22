@@ -67,6 +67,7 @@ public class EditorTabs : TabControl
         this.TabDragStarted += OnDragStarted;
         this.TabDragMoved += OnDragMoved;
         this.TabDragEnded += OnDragEnded;
+        this.TabDragCanceled += OnDragCanceled;
         this.ShowCloseButtons = true;
     }
 
@@ -346,6 +347,12 @@ public class EditorTabs : TabControl
     {
         if (__area.Host != null)
             __area.Host.MoveDrag(x, y);
+    }
+
+    private void OnDragCanceled()
+    {
+        if (__area.Host != null)
+            __area.Host.EndDrag(false);
     }
 
     private void OnDragEnded(int x, int y)

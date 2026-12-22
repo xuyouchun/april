@@ -767,6 +767,10 @@ namespace X_ROOT_NS::modules::april {
             {
                 for (auto && resource : __resource_files(project_config))
                     hasher.add_file(resource.second.string());
+
+                // The sources of a project of another directory than the solution (../common/x.project) change the build too.
+                for (file_config_t * file_config : project_config->files)
+                    each_files(file_config->path, [&](const lib::path_t & source) { hasher.add_file(source.string()); }, true);
             }
         });
 
@@ -1702,6 +1706,7 @@ namespace X_ROOT_NS::modules::april {
             entry.info = april_to_utf8(language.info);
             entry.doc = april_to_utf8(language.doc);
             entry.host_index = language.index;
+            entry.block = true;         // The languages of the libraries and of the files are blocks of their own.
 
             // The aliases: separated by a comma or a space.
             std::string aliases = april_to_utf8(language.aliases), word;

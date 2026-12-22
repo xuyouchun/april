@@ -5805,7 +5805,8 @@ namespace X_ROOT_NS::modules::compile {
                 if (text.empty() || text.compare(0, 2, _T("__")) == 0)
                     continue;
 
-                string_t kind = key.type == analyze_node_type_t::token? string_t(_T("token")) : string_t(_T("rule"));
+                // A kind of words (name, cvalue) is not written as it is: the editor takes what it means.
+                string_t kind = key.type == analyze_node_type_t::token? string_t(h.is_token_kind((token_value_t)key.value)? _T("class") : _T("token")) : string_t(_T("rule"));
                 if (key.type != analyze_node_type_t::token)
                 {
                     // The kinds of things that the mark of the rule says: rule:type,name

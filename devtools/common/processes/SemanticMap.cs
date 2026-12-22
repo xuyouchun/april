@@ -65,6 +65,7 @@ public class ExpectedItem
 {
     public string Text = "";
     public bool IsRule;                 // the name of a rule, else a token
+    public bool IsClass;                // a kind of words (name, cvalue): it is not written as it is
     public string As = "";              // the kinds of things that the mark [complete: ...] of the rule says (type, name, member, none), separated by commas
 }
 
@@ -180,6 +181,7 @@ public class SemanticMap
                         ExpectedItem item = new ExpectedItem();
                         item.Text = Str(m, "text");
                         item.IsRule = Str(m, "kind") == "rule";
+                    item.IsClass = Str(m, "kind") == "class";
                         item.As = Str(m, "as");
                         set.Items.Add(item);
                     }

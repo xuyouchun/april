@@ -140,6 +140,15 @@ class TestLangList:
         assert docs['source'] == 'Docs'
         assert docs['documents'] == ['en', 'zh-cn']
         assert docs['summary'].startswith('The language `docs`')
+        assert docs['block'] is True
+
+    def test_list_json_tells_the_languages_of_a_block(self):
+        code, out, err = _run('lang', 'list', '--format', 'json')
+        assert code == 0, err
+
+        blocks = {item['name']: item['block'] for item in json.loads(out)}
+        assert blocks['linq'] and blocks['loom'] and blocks['c']
+        assert blocks['csharp'] is False and blocks['records'] is False
 
     def test_list_without_files_has_the_languages_of_the_compiler(self):
         code, out, err = _run('lang', 'list')

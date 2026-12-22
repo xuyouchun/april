@@ -2077,7 +2077,7 @@ namespace X_ROOT_NS::modules::compile {
 
         // The code that has syntax errors is not analyzed: the errors of its meaning would be
         // those of the code that was repaired.
-        if (context.error_count() == 0)
+        if (context.error_count() == context.recovered_error_count())
         {
             phase_scope_t scope("  walk (types, members, bodies)");
 
@@ -2467,6 +2467,15 @@ namespace X_ROOT_NS::modules::compile {
             return &unreadable_property;
 
         return __RequireService(token_property)->get_token_property(value);
+    }
+
+    // Token property service, whether the token is a kind of words.
+    bool lang_service_helper_t::is_token_kind(token_value_t value)
+    {
+        if (value == code_end_token_value || value == unreadable_token_value)
+            return false;
+
+        return __RequireService(token_property)->is_token_kind(value);
     }
 
     // Token property service, get string description of token.

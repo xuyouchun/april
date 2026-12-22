@@ -32,6 +32,8 @@ namespace X_ROOT_NS::modules::compile {
 
         virtual const string_t get_token_string(token_value_t value) override;
 
+        virtual bool is_token_kind(token_value_t value) override;
+
         virtual const string_t get_branch_string(analyze_node_value_t value) override;
 
         // lang_operator_property_service_t

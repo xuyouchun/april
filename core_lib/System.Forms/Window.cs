@@ -24,6 +24,7 @@ public class Window : Control
     private bool __layoutDirty = true, __inLayout;
     private Control? __focus, __hover, __capture;
     private int __buttonsDown;
+    private int __downMask;
     private CursorKind __cursorShown = CursorKind.Arrow;
     private bool __active, __closed;
     private string __composition = "";
@@ -613,9 +614,27 @@ public class Window : Control
             TipTargetChanged(target);
     }
 
+    // A button goes down that was down already: the release was lost (the capture went to another window, or the window that had it went away). What was held is let go.
+    private void ResetMouse()
+    {
+        Control? c = __capture;
+        __capture = null;
+        __buttonsDown = 0;
+        __downMask = 0;
+        __native.CaptureMouse(false);
+        if (c != null)
+            c.OnCaptureLost();
+    }
+
     private void MouseDown(PlatformEvent e)
     {
         HideTip();
+
+        int bit = 1 << (int)(MouseButton)e.C;
+        if ((__downMask & bit) != 0 || (__capture != null && __buttonsDown == 0))
+            ResetMouse();
+
+        __downMask |= bit;
 
         Control? target = __capture != null ? __capture : Hit(e.A, e.B);
 
@@ -664,6 +683,7 @@ public class Window : Control
         if (target != null && target.Enabled)
             target.OnMouseUp(MakeMouse(target, e.A, e.B, (MouseButton)e.C, 1, e.Modifiers));
 
+        __downMask &= ~(1 << (int)(MouseButton)e.C);
         if (__buttonsDown > 0)
             __buttonsDown--;
 

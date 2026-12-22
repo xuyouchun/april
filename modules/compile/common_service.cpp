@@ -24,6 +24,22 @@ namespace X_ROOT_NS::modules::compile {
         return get_common_token_string((common_token_value_t)value);
     }
 
+    // Whether the token is a kind of words: a name, a constant, a comment.
+    bool common_lang_service_t::is_token_kind(token_value_t value)
+    {
+        switch ((common_token_value_t)value)
+        {
+            case common_token_value_t::name:
+            case common_token_value_t::cvalue:
+            case common_token_value_t::comment:
+            case common_token_value_t::line_end:
+                return true;
+
+            default:
+                return false;
+        }
+    }
+
     // Returns string description of branch.
     const string_t common_lang_service_t::get_branch_string(analyze_node_value_t value)
     {

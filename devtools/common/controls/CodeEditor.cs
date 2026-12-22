@@ -410,6 +410,66 @@ public class CodeEditor : TextBox
         return true;
     }
 
+    // true when what is typed at the caret is in a string or a comment: nothing is offered there. The caret at the end of a string or a comment that is not closed (the
+    // one that is being typed, a comment up to the end of the line) is in it, after the closing quote or "*/" it is not.
+    public bool IsInStringOrComment(int caret)
+    {
+        int line = Buffer.LineOfOffset(caret);
+        int column = caret - Buffer.LineStart(line);
+        string text = Buffer.GetLine(line);
+        List<Token> tokens = TokensOfLine(line);
+        for (int i = 0; i < tokens.Count; i++)
+        {
+            Token t = tokens[i];
+            if (t.Kind != TokenKind.String && t.Kind != TokenKind.Comment)
+                continue;
+
+            if (column > t.Start && column < t.End)
+                return true;
+
+            if (column != t.End || t.End != text.Length)
+                continue;
+
+            // The token goes up to the end of the line and the caret is there: it is in it when it goes on or is not closed.
+            if (StateAt(line + 1) != Lexer.StateNormal)
+                return true;
+
+            string word = text.Substring(t.Start, t.End - t.Start);
+            if (t.Kind == TokenKind.Comment)
+            {
+                string close = __language.BlockCommentClose;
+                bool closed = close != null && close.Length > 0 && word.Length >= close.Length + 1 && word.EndsWith(close) && __language.BlockCommentOpen != null
+                    && word.StartsWith(__language.BlockCommentOpen);
+                if (!closed)
+                    return true;
+            }
+            else
+            {
+                // The quote is the first one (a prefix such as @ or $ may come before it).
+                int open = 0;
+                while (open < word.Length && word[open] != '"' && word[open] != '\'' && word[open] != '`')
+                    open++;
+
+                char q = open < word.Length ? word[open] : '\0';
+                bool closed = q != '\0' && word.Length >= open + 2 && word[word.Length - 1] == q;
+                if (closed)
+                {
+                    // A quote that is escaped does not close it.
+                    int slashes = 0;
+                    for (int k = word.Length - 2; k > 0 && word[k] == '\\'; k--)
+                        slashes++;
+
+                    closed = slashes % 2 == 0;
+                }
+
+                if (!closed)
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
     // The state of the lexer at the start of the line.
     private int StateAt(int line)
     {
@@ -591,9 +651,13 @@ public class CodeEditor : TextBox
             }
         }
 
-        if (e.Key == Key.Space && e.Control && !ReadOnly)
+        // Ctrl+Space, and Alt+Right (Visual Studio's "complete word") for the machines where an input method keeps Ctrl+Space for itself.
+        if (((e.Key == Key.Space && e.Control) || (e.Key == Key.Right && (e.Modifiers & Modifiers.Alt) != 0 && !e.Control)) && !ReadOnly)
         {
-            ShowCompletion();
+            IdeLog.Write("completion: asked by the keyboard at " + CaretPosition);
+            if (!IsInStringOrComment(CaretPosition))
+                ShowCompletion();
+
             e.Handled = true;
             return;
         }
@@ -629,8 +693,16 @@ public class CodeEditor : TextBox
         if (ReadOnly)
             return;
 
-        if (__popup.IsOpen)
+        // Nothing is offered in a string or a comment (a list that is open when the string starts closes).
+        if (IsInStringOrComment(CaretPosition))
+            CloseCompletion();
+        else if (__popup.IsOpen)
             RefreshCompletion();
+        else if (__autoComplete && text == "%" && CaretPosition >= 2 && Buffer[CaretPosition - 2] == '<' && EmbeddedLanguages.Cached != null)
+        {
+            // "<%": the languages of a block.
+            OpenCompletion(false);
+        }
         else if (__autoComplete && text == "." && (MemberQuery != null || MemberRequest != null))
         {
             IdeLog.Write("members: '.' typed at " + CaretPosition);
@@ -811,9 +883,46 @@ public class CodeEditor : TextBox
         OpenCompletion(false);
     }
 
+    // After "<%" the languages that a block can be written in are the list (the word that is typed filters them).
+    private CompletionResult? CompleteEmbedded()
+    {
+        int caret = CaretPosition;
+        int start = CompletionProvider.WordStart(__language, Text, caret);
+        if (start < 2 || Buffer[start - 1] != '%' || Buffer[start - 2] != '<' || !IsCodeAt(start - 2))
+            return null;
+
+        EmbeddedLanguages.Preload();
+        List<EmbeddedLanguage>? languages = EmbeddedLanguages.Cached;
+        if (languages == null)
+            return null;
+
+        string prefix = Text.Substring(start, caret - start).ToLower();
+        CompletionResult r = new CompletionResult();
+        r.Start = start;
+        r.Length = caret - start;
+
+        List<string> names = new List<string>();
+        for (int i = 0; i < languages.Count; i++)
+        {
+            names.Add(languages[i].Name);
+            for (int k = 0; k < languages[i].Aliases.Length; k++)
+                names.Add(languages[i].Aliases[k]);
+        }
+
+        names.Sort();
+        for (int i = 0; i < names.Count; i++)
+            if (names[i].ToLower().StartsWith(prefix))
+                r.Items.Add(new CompletionItem(names[i], CompletionKind.Keyword));
+
+        return r;
+    }
+
     private CompletionResult CompleteNow(bool fresh)
     {
-        CompletionResult? r = CompleteMembers(fresh);
+        CompletionResult? r = CompleteEmbedded();
+        if (r == null)
+            r = CompleteMembers(fresh);
+
         if (r == null && __context != null && __context.Start == CompletionProvider.WordStart(__language, Text, CaretPosition))
             r = ContextCompletion.Build(__language, Text, CaretPosition, __context);
 
@@ -825,7 +934,8 @@ public class CodeEditor : TextBox
     {
         // The list that the user asks for is the lexical one at once, and the one of the grammar when the compiler answers.
         int wordStart = CompletionProvider.WordStart(__language, Text, CaretPosition);
-        if (ContextRequest != null && (__context == null || __context.Start != wordStart) && !(wordStart > 0 && Buffer[wordStart - 1] == '.'))
+        bool afterBlockStart = wordStart >= 2 && Buffer[wordStart - 1] == '%' && Buffer[wordStart - 2] == '<';
+        if (ContextRequest != null && (__context == null || __context.Start != wordStart) && !(wordStart > 0 && Buffer[wordStart - 1] == '.') && !afterBlockStart)
             RequestContext();
 
         OpenCompletion(true);

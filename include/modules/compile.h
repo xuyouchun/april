@@ -1016,6 +1016,9 @@ namespace X_ROOT_NS::modules::compile {
 
         virtual const string_t get_token_string(token_value_t value) = 0;
 
+        // Whether the token is a kind of words (a name, a constant), not a word that is written as it is (a keyword, a sign).
+        virtual bool is_token_kind(token_value_t value) { return false; }
+
         virtual const string_t get_branch_string(analyze_node_value_t value) = 0;
     };
 
@@ -1484,6 +1487,11 @@ namespace X_ROOT_NS::modules::compile {
         virtual const string_t get_token_string(token_value_t value) override
         {
             return __base->get_token_string(value);
+        }
+
+        virtual bool is_token_kind(token_value_t value) override
+        {
+            return __base->is_token_kind(value);
         }
 
         virtual const string_t get_branch_string(analyze_node_value_t value) override
@@ -2101,6 +2109,7 @@ namespace X_ROOT_NS::modules::compile {
 
             logs.append(child->logs);
             __error_count += child->__error_count;
+            __recovered_count += child->__recovered_count;
             child->__merged_to = this;
         }
 
@@ -2162,7 +2171,13 @@ namespace X_ROOT_NS::modules::compile {
             logs.append(new_obj<compile_log_t>(lang, element, level, name, code, message));
 
             if (level == __log_level_t::error)
+            {
                 __error_count++;
+
+                // The code of an unknown embedded language is skipped: what is around it is still analyzed.
+                if (code == (int)compile_log_code_t::unknown_embedded_language || code == (int)compile_log_code_t::embedded_translate_error)
+                    __recovered_count++;
+            }
         }
 
         // Log message.
@@ -2180,6 +2195,12 @@ namespace X_ROOT_NS::modules::compile {
             return __merged_to != nullptr? __merged_to->error_count() : __error_count;
         }
 
+        // The errors after which the code that is around is still analyzed (an embedded language that is not known: its code is skipped).
+        size_t recovered_error_count() const
+        {
+            return __merged_to != nullptr? __merged_to->recovered_error_count() : __recovered_count;
+        }
+
         // Creates output stream of project.
         xostream_t * create_output_stream(ast_project_t * project);
 
@@ -2189,6 +2210,7 @@ namespace X_ROOT_NS::modules::compile {
         lang_factory_t * __lang_factory;
         al::xheap_t __heap;
         size_t __error_count = 0;
+        size_t __recovered_count = 0;
         assembly_writer_t * __writer;
         compile_context_t * __merged_to = nullptr;
         int __serials[(size_t)serial_t::__count__] = { 0 };
@@ -2743,6 +2765,9 @@ namespace X_ROOT_NS::modules::compile {
 
         // Token property service, get string description of token.
         const string_t get_token_string(token_value_t value);
+
+        // Token property service, whether the token is a kind of words.
+        bool is_token_kind(token_value_t value);
 
         // Token property service, get string description of branch.
         const string_t get_branch_string(analyze_node_value_t value);
