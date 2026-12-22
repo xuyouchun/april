@@ -1,5 +1,5 @@
 /* EXPECT
-menus File(10) Edit(9) View(7) Build(3)
+menus File(10) Edit(9) View(10) Build(3)
 shortcuts Ctrl+S F5 Ctrl+E []
 enabled True False False True
 title [April IDE] status []
@@ -258,12 +258,12 @@ class Program
         Item(shell, "View", "Line Numbers").PerformClick();
         Console.WriteLine("numbers " + options.ShowLineNumbers + " " + Item(shell, "View", "Line Numbers").Checked);
         Item(shell, "View", "Output").PerformClick();
-        Console.WriteLine("output hidden " + shell.InnerSplit.Panel2.Visible + " " + Item(shell, "View", "Output").Checked);
+        Console.WriteLine("output hidden " + shell.Docking.IsShown(shell.Output.OutputDock) + " " + Item(shell, "View", "Output").Checked);
         Item(shell, "View", "Output").PerformClick();
         Key(Key.E, Modifiers.Control);
-        Console.WriteLine("explorer key " + shell.OuterSplit.Panel1.Visible);
+        Console.WriteLine("explorer key " + shell.Docking.IsShown(shell.ExplorerDock));
         Key(Key.E, Modifiers.Control);
-        Console.WriteLine("explorer back " + shell.OuterSplit.Panel1.Visible);
+        Console.WriteLine("explorer back " + shell.Docking.IsShown(shell.ExplorerDock));
 
         // run a file (no project in the folder)
         shell.OpenFolder(dir + "/hello");

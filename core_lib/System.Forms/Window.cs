@@ -79,6 +79,9 @@ public class Window : Control
 
     public NativeWindow NativeWindow => __native;
     public Control? FocusedControl => __focus;
+
+    // Where the pointer was last seen, in the coordinates of the window.
+    public Point MousePosition => new Point(__mouseX, __mouseY);
     public bool IsActive => __active;
     public bool IsClosed => __closed;
     public long Handle => __native.Handle;
@@ -113,6 +116,25 @@ public class Window : Control
     }
 
     public void Hide() { __native.Hide(); }
+
+    // The picture follows the size of the client area (the resize event does it; this is for a size that was set while the event could not come).
+    public void SyncSize()
+    {
+        Size s = __native.ClientSize;
+        ApplySize(s.Width, s.Height);
+    }
+
+    private void ApplySize(int width, int height)
+    {
+        if (width > 0 && height > 0 && (width != __buffer.Width || height != __buffer.Height))
+        {
+            __buffer.Dispose();
+            __buffer = new Bitmap(width, height);
+            SetBounds(0, 0, width, height);
+            RequestLayout();
+            InvalidateRect(new Rectangle(0, 0, width, height));
+        }
+    }
 
     public void Close()
     {
@@ -336,7 +358,13 @@ public class Window : Control
 
         if (c != null)
             c.OnGotFocus();
+
+        if (FocusChanged != null)
+            FocusChanged();
     }
+
+    // The focus went to another control (or to none).
+    public event Action FocusChanged;
 
     private static void CollectTabStops(Control root, List<Control> list)
     {
@@ -381,14 +409,7 @@ public class Window : Control
                 break;
 
             case EventKind.Resize:
-                if (e.A > 0 && e.B > 0 && (e.A != __buffer.Width || e.B != __buffer.Height))
-                {
-                    __buffer.Dispose();
-                    __buffer = new Bitmap(e.A, e.B);
-                    SetBounds(0, 0, e.A, e.B);
-                    RequestLayout();
-                    InvalidateRect(new Rectangle(0, 0, e.A, e.B));
-                }
+                ApplySize(e.A, e.B);
                 break;
 
             case EventKind.Focus:

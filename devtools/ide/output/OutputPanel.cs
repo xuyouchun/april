@@ -12,51 +12,69 @@ using April.DevTools.Controls;
 using April.DevTools.Processes;
 using April.Ide.Core;
 
-public class OutputPanel : TabControl
+public class OutputPanel
 {
     private OutputView __output;
     private OutputView __problems;
-    private TabPage __outputPage;
-    private TabPage __problemsPage;
     private OutputView __search;
-    private TabPage __searchPage;
+    private DockPanel __outputPanel;
+    private DockPanel __problemsPanel;
+    private DockPanel __searchPanel;
+    private DockHost? __host;
+    private int __selected;
 
     public event Action<Diagnostic> LocationActivated;
 
     public OutputPanel()
     {
         __output = new OutputView();
-        __output.Dock = System.Forms.Dock.Fill;
         __output.LineActivated += OnLineActivated;
-        __outputPage = new TabPage("Output");
-        __outputPage.Icon = IconKind.Output;
-        __outputPage.Controls.Add(__output);
+        __outputPanel = new DockPanel("output", "Output", __output);
+        __outputPanel.Icon = IconKind.Output;
 
         __problems = new OutputView();
-        __problems.Dock = System.Forms.Dock.Fill;
         __problems.AutoScroll = false;
         __problems.LineActivated += OnLineActivated;
-        __problemsPage = new TabPage("Problems");
-        __problemsPage.Icon = IconKind.Problems;
-        __problemsPage.Controls.Add(__problems);
+        __problemsPanel = new DockPanel("problems", "Problems", __problems);
+        __problemsPanel.Icon = IconKind.Problems;
 
         __search = new OutputView();
-        __search.Dock = System.Forms.Dock.Fill;
         __search.AutoScroll = false;
         __search.LineActivated += OnLineActivated;
-        __searchPage = new TabPage("Search");
-        __searchPage.Icon = IconKind.Search;
-        __searchPage.Controls.Add(__search);
+        __searchPanel = new DockPanel("search", "Search", __search);
+        __searchPanel.Icon = IconKind.Search;
+    }
 
-        AddPage(__outputPage);
-        AddPage(__problemsPage);
-        AddPage(__searchPage);
+    // The three tool windows: Output, Problems and Search (the shell puts them in the layout).
+    public DockPanel OutputDock => __outputPanel;
+    public DockPanel ProblemsDock => __problemsPanel;
+    public DockPanel SearchDock => __searchPanel;
+
+    // The host that shows the panels: choosing a tab makes the panel the active one (and shows it when it was hidden).
+    public void Attach(DockHost host)
+    {
+        __host = host;
+        host.Register(__outputPanel);
+        host.Register(__problemsPanel);
+        host.Register(__searchPanel);
+    }
+
+    // The tab that was chosen last: 0 Output, 1 Problems, 2 Search.
+    public int SelectedIndex
+    {
+        get => __selected;
+        set
+        {
+            __selected = value;
+            if (__host != null)
+                __host.Activate(value == 0 ? __outputPanel : (value == 1 ? __problemsPanel : __searchPanel));
+        }
     }
 
     // The results of Find in Files.
     public OutputView Search => __search;
 
-    public string SearchTitle => __searchPage.Text;
+    public string SearchTitle => __searchPanel.Title;
 
     // Shows the places of a search: one line each (the path relative to the root, the place, the text); a double click on a line tells its place.
     public void ShowSearch(string query, List<SearchHit> hits, string root, bool truncated)
@@ -83,7 +101,7 @@ public class OutputPanel : TabControl
         else if (hits.Count == 0)
             __search.Add("No place has \"" + query + "\".", OutputKind.Info);
 
-        __searchPage.Text = hits.Count == 0 ? "Search" : "Search (" + hits.Count + ")";
+        __searchPanel.Title = hits.Count == 0 ? "Search" : "Search (" + hits.Count + ")";
         SelectedIndex = 2;
     }
 
@@ -91,14 +109,14 @@ public class OutputPanel : TabControl
 
     public OutputView Problems => __problems;
 
-    public string ProblemsTitle => __problemsPage.Text;
+    public string ProblemsTitle => __problemsPanel.Title;
 
     // The output and the problems are empty.
     public void Clear()
     {
         __output.Clear();
         __problems.Clear();
-        __problemsPage.Text = "Problems";
+        __problemsPanel.Title = "Problems";
     }
 
     // A line while the tool runs.
@@ -129,7 +147,7 @@ public class OutputPanel : TabControl
             p.Diagnostic = g;
         }
 
-        __problemsPage.Text = result.Diagnostics.Count == 0 ? "Problems" : "Problems (" + result.Diagnostics.Count + ")";
+        __problemsPanel.Title = result.Diagnostics.Count == 0 ? "Problems" : "Problems (" + result.Diagnostics.Count + ")";
         if (result.ErrorCount > 0)
             SelectedIndex = 1;
     }
@@ -146,7 +164,7 @@ public class OutputPanel : TabControl
             p.Diagnostic = g;
         }
 
-        __problemsPage.Text = diagnostics.Count == 0 ? "Problems" : "Problems (" + diagnostics.Count + ")";
+        __problemsPanel.Title = diagnostics.Count == 0 ? "Problems" : "Problems (" + diagnostics.Count + ")";
     }
 
     public void ShowOutput()

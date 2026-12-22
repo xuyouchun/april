@@ -964,10 +964,9 @@ namespace X_ROOT_NS::modules::exec {
                 __attached = rtlib::thread_manager_t::instance().current() == nullptr;
                 rtlib::thread_manager_t::instance().attach_main();
 
-                // The host of the threads that was there (a native program in this process) comes back when this one goes.
-                __previous_host = rtlib::thread_manager_t::instance().host();
+                // The threads that this thread starts are run by the interpreter; the host of the manager (a native program in this process starts its threads with it) is not touched.
                 __thread_host.reset(new __thread_host_t(__env, __ctx.heap));
-                rtlib::thread_manager_t::instance().set_host(__thread_host.get());
+                __previous_host = rtlib::thread_manager_t::instance().set_local_host(__thread_host.get());
 
                 __exec_ctx.reset(new command_execute_context_t(__ctx.heap, __env));
                 execute_commands(*__exec_ctx, commands.data());
@@ -975,7 +974,7 @@ namespace X_ROOT_NS::modules::exec {
 
             void __stop()
             {
-                rtlib::thread_manager_t::instance().set_host(__previous_host);
+                rtlib::thread_manager_t::instance().set_local_host(__previous_host);
                 __ctx.heap->remove_root_source(&__env);
                 __env.static_heap = nullptr;
 

@@ -190,9 +190,14 @@ class Program
 
         // the output and the problems
         OutputPanel panel = new OutputPanel();
-        panel.Dock = System.Forms.Dock.Bottom;
-        panel.SetSize(100, 150);
-        W.Controls.Add(panel);
+        DockHost dockHost = new DockHost(new Panel());
+        dockHost.Dock = System.Forms.Dock.Bottom;
+        dockHost.SetSize(100, 150);
+        W.Controls.Add(dockHost);
+        panel.Attach(dockHost);
+        dockHost.Layout.AddToEdge(panel.OutputDock, DockSide.Bottom, 0.5f);
+        dockHost.Layout.Dock(panel.ProblemsDock, dockHost.Layout.GroupOf(panel.OutputDock)!, DockPosition.Center, 0.5f);
+        dockHost.Layout.Dock(panel.SearchDock, dockHost.Layout.GroupOf(panel.OutputDock)!, DockPosition.Center, 0.5f);
         Application.Step(0);
 
         ToolResult r = new ToolResult();

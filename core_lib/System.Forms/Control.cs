@@ -216,6 +216,18 @@ public class Control
         return new Point(a.X + x, a.Y + y);
     }
 
+    // The point on the screen (device pixels); the same as PointToWindow when the control has no window.
+    public Point PointToScreen(int x, int y)
+    {
+        Point p = PointToWindow(x, y);
+        Window? w = Window;
+        if (w == null)
+            return p;
+
+        Rectangle b = w.NativeWindow.Bounds;
+        return new Point(b.X + p.X, b.Y + p.Y);
+    }
+
     public Dock Dock
     {
         get => __dock;

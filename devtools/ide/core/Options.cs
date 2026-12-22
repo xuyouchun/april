@@ -122,6 +122,14 @@ public class IdeOptions
         Store.SetString("session.active", active);
     }
 
+    // The layout of the tool windows (DockLayout.Serialize); empty when none was saved.
+    public string DockLayout => Store.GetString("layout.dock", "");
+
+    public void SaveDockLayout(string text)
+    {
+        Store.SetString("layout.dock", text);
+    }
+
     // Writes the recent lists into the store and the store into its file.
     public void Save()
     {

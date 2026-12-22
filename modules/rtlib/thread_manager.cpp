@@ -413,6 +413,16 @@ namespace X_ROOT_NS::modules::rtlib {
         __data->state_cv.notify_all();
     }
 
+    // The host of the threads that this OS thread starts (null: the one of the manager).
+    static thread_local thread_host_t * __local_host = nullptr;
+
+    thread_host_t * thread_manager_t::set_local_host(thread_host_t * host)
+    {
+        thread_host_t * previous = __local_host;
+        __local_host = host;
+        return previous;
+    }
+
     // Makes the running OS thread the main thread.
     thread_t * thread_manager_t::attach_main(void * stack_base)
     {
@@ -495,7 +505,8 @@ namespace X_ROOT_NS::modules::rtlib {
             __data->foreground_running++;
 
         thread_manager_data_t * data = __data;
-        thread_host_t * host = __host;
+        thread_host_t * local = __local_host;
+        thread_host_t * host = local != nullptr ? local : __host;
 
         // The first thread of a program that can run them in parallel: the one that starts it goes on without the lock when
         // it goes back to the program (its call of the runtime ends).
@@ -505,7 +516,10 @@ namespace X_ROOT_NS::modules::rtlib {
             thread_parallel.store(true);
         }
 
-        std::thread([data, host, t] {
+        std::thread([data, host, local, t] {
+
+            // The threads that the interpreter starts go on with its host.
+            __local_host = local;
 
             int stack_mark = 0;
             __attach(*data, t, &stack_mark);

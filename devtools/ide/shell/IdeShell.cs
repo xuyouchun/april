@@ -44,8 +44,8 @@ public class IdeShell
     private StatusBar __status;
     private GoToBar __goTo;
     private PromptBar __prompt;
-    private SplitContainer __outer;
-    private SplitContainer __inner;
+    private DockHost __dock;
+    private DockPanel __explorerDock;
     private WorkspaceModel? __workspace;
     private MenuBar __menu = new MenuBar();
     private List<MenuItem> __menuItems = new List<MenuItem>();
@@ -79,16 +79,7 @@ public class IdeShell
         __prompt = new PromptBar();
         __prompt.Dock = System.Forms.Dock.Bottom;
 
-        __outer = new SplitContainer();
-        __outer.Dock = System.Forms.Dock.Fill;
-        __outer.Orientation = Orientation.Vertical;
-
-        __inner = new SplitContainer();
-        __inner.Dock = System.Forms.Dock.Fill;
-        __inner.Orientation = Orientation.Horizontal;
-
         __explorer = new ExplorerPanel();
-        __explorer.Dock = System.Forms.Dock.Fill;
         __explorer.FileOpenRequested += OpenFileRequested;
         __explorer.NewFileRequested += NewFileIn;
         __explorer.NewFolderRequested += NewFolderIn;
@@ -97,27 +88,31 @@ public class IdeShell
         __explorer.RefreshRequested += RefreshExplorer;
 
         __tabs = new EditorTabs(__documents, options);
-        __tabs.Dock = System.Forms.Dock.Fill;
         __tabs.CloseRequested += OnTabCloseRequested;
 
         __output = new OutputPanel();
-        __output.Dock = System.Forms.Dock.Fill;
         __output.LocationActivated += OpenLocation;
 
-        __outer.Panel1.Controls.Add(__explorer);
-        __outer.Panel2.Controls.Add(__inner);
-        __inner.Panel1.Controls.Add(__tabs);
-        __inner.Panel2.Controls.Add(__output);
+        // The tool windows: the explorer, and the output, the problems and the search; the documents are in the middle.
+        __dock = new DockHost(__tabs);
+        __tabs.Attach(__dock);
+        __dock.Dock = System.Forms.Dock.Fill;
+        __explorerDock = new DockPanel("explorer", "Explorer", __explorer);
+        __explorerDock.Icon = IconKind.Folder;
+        __dock.Register(__explorerDock);
+        __output.Attach(__dock);
 
         __window.Controls.Add(__status);
         __window.Controls.Add(__goTo);
         __window.Controls.Add(__prompt);
         __toolBar.Dock = System.Forms.Dock.Top;
         __window.Controls.Add(__toolBar);
-        __window.Controls.Add(__outer);
+        __window.Controls.Add(__dock);
 
-        __outer.SplitterDistance = __window.Theme.Px(240);
-        __inner.SplitterDistance = __window.Theme.Px(480);
+        if (!__dock.Restore(options.DockLayout))
+            ResetLayout();
+
+        __dock.LayoutChanged += UpdateCommandStates;
 
         __documents.Opened += OnDocumentOpened;
         __documents.Closed += OnDocumentClosed;
@@ -150,8 +145,8 @@ public class IdeShell
     public BuildService Build => __build;
     public MenuBar Menu => __menu;
     public ToolBar ToolBar => __toolBar;
-    public SplitContainer OuterSplit => __outer;
-    public SplitContainer InnerSplit => __inner;
+    public DockHost Docking => __dock;
+    public DockPanel ExplorerDock => __explorerDock;
     public WorkspaceModel? Workspace => __workspace;
 
     public string Message
@@ -186,6 +181,9 @@ public class IdeShell
 
         c.Register("view.explorer", "Explorer", "Ctrl+B", ToggleExplorer);
         c.Register("view.output", "Output", "Ctrl+J", ToggleOutput);
+        c.Register("view.problems", "Problems", "", ToggleProblems);
+        c.Register("view.search", "Search Results", "", ToggleSearch);
+        c.Register("view.resetLayout", "Reset Layout", "", ResetLayout);
         c.Register("view.theme", "Dark Theme", "", ToggleTheme);
         c.Register("view.lineNumbers", "Line Numbers", "", ToggleLineNumbers);
         c.Register("view.solutionView", "Solution View", "", ToggleSolutionView);
@@ -226,8 +224,6 @@ public class IdeShell
         __lastSearch = query;
         SearchResult r = FileSearch.Find(__workspace.Tree, query, false);
         __output.ShowSearch(query, r.Hits, __workspace.Root, r.Truncated);
-        __inner.Panel2.Visible = true;
-        __inner.RequestLayout();
         Message = r.Hits.Count + " places in " + r.FilesSearched + " files";
     }
 
@@ -274,6 +270,9 @@ public class IdeShell
         MenuItem view = __menu.Add("View");
         AddMenuItem(view, "view.explorer");
         AddMenuItem(view, "view.output");
+        AddMenuItem(view, "view.problems");
+        AddMenuItem(view, "view.search");
+        AddMenuItem(view, "view.resetLayout");
         view.AddSeparator();
         AddMenuItem(view, "view.theme");
         AddMenuItem(view, "view.lineNumbers");
@@ -350,8 +349,10 @@ public class IdeShell
         SetChecked("view.theme", __options.Theme == "dark");
         SetChecked("view.lineNumbers", __options.ShowLineNumbers);
         SetChecked("view.solutionView", __options.SolutionView);
-        SetChecked("view.explorer", __outer.SplitterDistance > 0);
-        SetChecked("view.output", __inner.Panel2.Visible);
+        SetChecked("view.explorer", __dock.IsShown(__explorerDock));
+        SetChecked("view.output", __dock.IsShown(__output.OutputDock));
+        SetChecked("view.problems", __dock.IsShown(__output.ProblemsDock));
+        SetChecked("view.search", __dock.IsShown(__output.SearchDock));
     }
 
     private void SetChecked(string id, bool value)
@@ -645,6 +646,7 @@ public class IdeShell
         }
 
         __closing = true;
+        __options.SaveDockLayout(__dock.Serialize());
         __options.SaveSession(__workspace == null ? "" : __workspace.Root, files.ToArray(), active);
         try
         {
@@ -719,25 +721,39 @@ public class IdeShell
 
     private void ToggleExplorer()
     {
-        if (__outer.SplitterDistance > 0 && __outer.Panel1.Visible)
-        {
-            __outer.Panel1.Visible = false;
-            __outer.SplitterDistance = 0;
-        }
-        else
-        {
-            __outer.Panel1.Visible = true;
-            __outer.SplitterDistance = __window.Theme.Px(240);
-        }
-
+        __dock.Toggle(__explorerDock);
         UpdateCommandStates();
     }
 
     private void ToggleOutput()
     {
-        __inner.Panel2.Visible = !__inner.Panel2.Visible;
-        __inner.RequestLayout();
+        __dock.Toggle(__output.OutputDock);
         UpdateCommandStates();
+    }
+
+    private void ToggleProblems()
+    {
+        __dock.Toggle(__output.ProblemsDock);
+        UpdateCommandStates();
+    }
+
+    private void ToggleSearch()
+    {
+        __dock.Toggle(__output.SearchDock);
+        UpdateCommandStates();
+    }
+
+    // The tool windows where they are at the start: the explorer at the left (the whole height), the output, the problems and the search as tabs under the documents.
+    public void ResetLayout()
+    {
+        DockLayout l = __dock.Layout;
+        l.Restore("D|", __dock.Panels);
+        l.AddToEdge(__explorerDock, DockSide.Left, 0.2f);
+        l.Dock(__output.OutputDock, l.Documents, DockPosition.Bottom, 0.3f);
+        l.Dock(__output.ProblemsDock, l.GroupOf(__output.OutputDock)!, DockPosition.Center, 0.5f);
+        l.Dock(__output.SearchDock, l.GroupOf(__output.OutputDock)!, DockPosition.Center, 0.5f);
+        l.GroupOf(__output.OutputDock)!.Active = 0;
+        __dock.Activate(__output.OutputDock);
     }
 
     private void ToggleTheme()
@@ -866,8 +882,6 @@ public class IdeShell
         }
 
         __output.ShowSearch(query, hits, __workspace != null ? __workspace.Root : "", false);
-        __inner.Panel2.Visible = true;
-        __inner.RequestLayout();
         Message = list.Count + " declarations of " + query;
     }
 

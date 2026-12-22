@@ -158,6 +158,10 @@ namespace X_ROOT_NS::modules::rtlib {
         void set_host(thread_host_t * host) { __host = host; }
         thread_host_t * host() const { return __host; }
 
+        // The host of the threads that are started by the running OS thread (and by those that it starts), over the one of the manager: the interpreter of a language in the
+        // process of a native program (the analysis of an editor) must not become the host of the threads that the program starts. Returns the one that was set before.
+        thread_host_t * set_local_host(thread_host_t * host);
+
         // The code of the program that runs in parallel calls the runtime between runtime_enter and runtime_leave (they nest).
         // When the threads do not run in parallel they do nothing.
         void runtime_enter();

@@ -46,6 +46,16 @@ public class TabControl : Control
     // A tab asks to be closed (its x was clicked, or the middle button was pressed on it): the owner decides, the control does not remove the page.
     public event Action<int> TabCloseRequested;
 
+    // A tab is dragged (the pointer moved a few pixels with the button down; only when someone listens): the index and the point on the screen. The move goes on until the
+    // button is released: then TabDragEnded tells it (true: released over the control that the owner chose, the owner decides, the control does not move the page).
+    public event Action<int, int, int> TabDragStarted;
+    public event Action<int, int> TabDragMoved;
+    public event Action<int, int> TabDragEnded;
+
+    private int __pressTab = -1;
+    private int __pressX, __pressY;
+    private bool __dragging;
+
     // Each tab has an x at its right.
     public bool ShowCloseButtons
     {
@@ -171,9 +181,17 @@ public class TabControl : Control
         if (e.Button == MouseButton.Left)
         {
             if (OnClose(i, e.X, e.Y))
+            {
                 RequestClose(i);
+            }
             else
+            {
                 SelectedIndex = i;
+                __pressTab = i;
+                __pressX = e.X;
+                __pressY = e.Y;
+                __dragging = false;
+            }
         }
         else if (e.Button == MouseButton.Middle && __closeButtons)
         {
@@ -181,8 +199,40 @@ public class TabControl : Control
         }
     }
 
+    public override void OnMouseUp(MouseEvent e)
+    {
+        if (__dragging)
+        {
+            Point p = PointToScreen(e.X, e.Y);
+            __dragging = false;
+            __pressTab = -1;
+            if (TabDragEnded != null)
+                TabDragEnded(p.X, p.Y);
+        }
+
+        __pressTab = -1;
+    }
+
     public override void OnMouseMove(MouseEvent e)
     {
+        if (__pressTab >= 0 && TabDragStarted != null)
+        {
+            Point p = PointToScreen(e.X, e.Y);
+            if (!__dragging)
+            {
+                int dx = e.X - __pressX, dy = e.Y - __pressY;
+                if (dx * dx + dy * dy >= 36)
+                {
+                    __dragging = true;
+                    TabDragStarted(__pressTab, p.X, p.Y);
+                }
+            }
+            else if (TabDragMoved != null)
+            {
+                TabDragMoved(p.X, p.Y);
+            }
+        }
+
         int i = TabAt(e.X, e.Y);
         bool over = OnClose(i, e.X, e.Y);
         if (i != __hover || over != __overClose)

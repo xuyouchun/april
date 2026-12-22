@@ -26,7 +26,7 @@ public enum IconKind
     Namespace, Class, Struct, Interface, Enum, Delegate, Method, Field, Property, Event, Variable, Constant, Keyword,
 
     // The panels, and the program.
-    Output, Problems, Search, AppLogo,
+    Output, Problems, Search, Pin, Unpin, AppLogo,
 }
 
 
@@ -551,6 +551,19 @@ internal class IconCanvas
                 Stroke(S().RRect(2.0f, 3.0f, 12.0f, 10.0f, 1.6f), __line);
                 Stroke(S().Poly(false, P(4.6f, 6.2f, 7.0f, 8.0f, 4.6f, 9.8f)), __line);
                 Stroke(S().M(8.6f, 10.4f).L(11.4f, 10.4f), __line);
+                break;
+
+            // The pin of a tool window: upright (the window stays), lying (it hides at the edge).
+            case IconKind.Pin:
+                Stroke(S().Poly(false, P(6.4f, 9.0f, 6.4f, 2.8f, 9.6f, 2.8f, 9.6f, 9.0f)), __line);
+                Stroke(S().M(4.4f, 9.0f).L(11.6f, 9.0f), __line);
+                Stroke(S().M(8.0f, 9.0f).L(8.0f, 13.6f), __line);
+                break;
+
+            case IconKind.Unpin:
+                Stroke(S().Poly(false, P(9.0f, 6.4f, 2.8f, 6.4f, 2.8f, 9.6f, 9.0f, 9.6f)), __line);
+                Stroke(S().M(9.0f, 4.4f).L(9.0f, 11.6f), __line);
+                Stroke(S().M(9.0f, 8.0f).L(13.6f, 8.0f), __line);
                 break;
 
             case IconKind.AppLogo:
