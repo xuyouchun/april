@@ -698,9 +698,9 @@ public class CodeEditor : TextBox
             CloseCompletion();
         else if (__popup.IsOpen)
             RefreshCompletion();
-        else if (__autoComplete && text == "%" && CaretPosition >= 2 && Buffer[CaretPosition - 2] == '<' && EmbeddedLanguages.Cached != null)
+        else if (__autoComplete && IsAtLanguageSite() && (text == "%" || text == "`" || text == " " || text == "="))
         {
-            // "<%": the languages of a block.
+            // "<%", two backticks, `using language `: the languages that the file can name.
             OpenCompletion(false);
         }
         else if (__autoComplete && text == "." && (MemberQuery != null || MemberRequest != null))
@@ -883,43 +883,104 @@ public class CodeEditor : TextBox
         OpenCompletion(false);
     }
 
-    // After "<%" the languages that a block can be written in are the list (the word that is typed filters them).
-    private CompletionResult? CompleteEmbedded()
+    // The places where a language is named: "<%x" (a block, that ends with "%>"), "``x" (an expression of a language) and `using language x` (the languages of the file).
+    private const int SiteBlock = 1;
+    private const int SiteFlag = 2;
+    private const int SiteUsing = 3;
+
+    // The word is of letters, digits, "_" and "." (a full name).
+    private static bool IsLanguageNameChar(char c)
+    {
+        return char.IsLetterOrDigit(c) || c == '_' || c == '.';
+    }
+
+    // Where the language is named at the caret: the site, and where the name starts (the name is the text up to the caret). 0: it is not a place of a language.
+    private int LanguageSiteAt(int caret, out int start)
+    {
+        start = caret;
+        string t = Text;
+        while (start > 0 && IsLanguageNameChar(t[start - 1]))
+            start--;
+
+        if (start >= 2 && t[start - 1] == '%' && t[start - 2] == '<' && IsCodeAt(start - 2))
+            return SiteBlock;
+
+        if (start >= 2 && t[start - 1] == '`' && t[start - 2] == '`' && (start < 3 || t[start - 3] != '`') && IsCodeAt(start - 2))
+            return SiteFlag;
+
+        // using language x / using language xx = x: the line up to the name.
+        int line = Buffer.LineOfOffset(caret);
+        string head = t.Substring(Buffer.LineStart(line), start - Buffer.LineStart(line)).TrimStart();
+        if (head.StartsWith("using language "))
+        {
+            string rest = head.Substring("using language ".Length).Trim();
+            if (rest.Length == 0 || (rest.EndsWith("=") && rest.IndexOf(' ') > 0 && rest.IndexOf('(') < 0 && rest.IndexOf(';') < 0))
+                return SiteUsing;
+        }
+
+        return 0;
+    }
+
+    private bool IsAtLanguageSite()
+    {
+        int start;
+        return Semantic != null && LanguageSiteAt(CaretPosition, out start) != 0;
+    }
+
+    // The languages that the file can name, where one is named. Null: it is not such a place, or the compiler has not told the languages of the file yet.
+    private CompletionResult? CompleteLanguages()
     {
         int caret = CaretPosition;
-        int start = CompletionProvider.WordStart(__language, Text, caret);
-        if (start < 2 || Buffer[start - 1] != '%' || Buffer[start - 2] != '<' || !IsCodeAt(start - 2))
+        int start;
+        int site = LanguageSiteAt(caret, out start);
+        if (site == 0 || Semantic == null)
             return null;
 
-        EmbeddedLanguages.Preload();
-        List<EmbeddedLanguage>? languages = EmbeddedLanguages.Cached;
+        FileLanguages? languages = Semantic.LanguagesOf(SemanticPath);
         if (languages == null)
             return null;
 
+        List<LanguageName> names = site == SiteUsing ? languages.UsingNames() : languages.BlockNames(Text);
         string prefix = Text.Substring(start, caret - start).ToLower();
+
         CompletionResult r = new CompletionResult();
         r.Start = start;
         r.Length = caret - start;
 
-        List<string> names = new List<string>();
-        for (int i = 0; i < languages.Count; i++)
-        {
-            names.Add(languages[i].Name);
-            for (int k = 0; k < languages[i].Aliases.Length; k++)
-                names.Add(languages[i].Aliases[k]);
-        }
+        // After a block's name the end is written, when it is not there: <%lq | %> (the caret is where the code goes).
+        string rest = Text.Substring(caret);
+        int lineEnd = rest.IndexOf('\n');
+        string tail = (lineEnd < 0 ? rest : rest.Substring(0, lineEnd)).TrimStart();
+        bool closed = tail.StartsWith("%>");
 
-        names.Sort();
         for (int i = 0; i < names.Count; i++)
-            if (names[i].ToLower().StartsWith(prefix))
-                r.Items.Add(new CompletionItem(names[i], CompletionKind.Keyword));
+        {
+            LanguageName n = names[i];
+            if (!n.Text.ToLower().StartsWith(prefix))
+                continue;
+
+            CompletionKind kind = n.Kind == LanguageName.Alias ? CompletionKind.Keyword : n.Kind == LanguageName.Full ? CompletionKind.Word : CompletionKind.TypeName;
+            CompletionItem item = new CompletionItem(n.Text, kind);
+            if (site == SiteBlock && n.Kind != LanguageName.Package)
+            {
+                bool spaceFollows = caret < Text.Length && Text[caret] == ' ';
+                item.Insert = closed ? (spaceFollows ? n.Text : n.Text + " ") : n.Text + "  %>";
+                item.CaretOffset = n.Text.Length + 1;
+            }
+            else if (site == SiteFlag)
+            {
+                item.Insert = n.Text + " ";
+            }
+
+            r.Items.Add(item);
+        }
 
         return r;
     }
 
     private CompletionResult CompleteNow(bool fresh)
     {
-        CompletionResult? r = CompleteEmbedded();
+        CompletionResult? r = CompleteLanguages();
         if (r == null)
             r = CompleteMembers(fresh);
 
@@ -934,7 +995,8 @@ public class CodeEditor : TextBox
     {
         // The list that the user asks for is the lexical one at once, and the one of the grammar when the compiler answers.
         int wordStart = CompletionProvider.WordStart(__language, Text, CaretPosition);
-        bool afterBlockStart = wordStart >= 2 && Buffer[wordStart - 1] == '%' && Buffer[wordStart - 2] == '<';
+        int languageStart;
+        bool afterBlockStart = LanguageSiteAt(CaretPosition, out languageStart) != 0;
         if (ContextRequest != null && (__context == null || __context.Start != wordStart) && !(wordStart > 0 && Buffer[wordStart - 1] == '.') && !afterBlockStart)
             RequestContext();
 
@@ -953,6 +1015,12 @@ public class CodeEditor : TextBox
             return;
         }
 
+        ShowPopup(r);
+    }
+
+    // The list is shown under the caret, as big as its words need (up to 8 rows).
+    private void ShowPopup(CompletionResult r)
+    {
         __completion = r;
         FillList(r);
 
@@ -1003,9 +1071,8 @@ public class CodeEditor : TextBox
             return;
         }
 
-        __completion = r;
-        FillList(r);
-        __list.SelectedIndex = 0;
+        // (The words changed with the place, not only with the prefix: the list may be bigger than the one that was shown.)
+        ShowPopup(r);
     }
 
     public void CloseCompletion()
@@ -1025,9 +1092,10 @@ public class CodeEditor : TextBox
         if (r == null || index < 0 || index >= r.Items.Count)
             return;
 
-        string text = r.Items[index].Text;
+        CompletionItem chosen = r.Items[index];
+        string text = chosen.Insert != null ? chosen.Insert : chosen.Text;
         Buffer.Replace(r.Start, r.Length, text);
-        CaretPosition = r.Start + text.Length;
+        CaretPosition = r.Start + (chosen.CaretOffset >= 0 ? chosen.CaretOffset : text.Length);
     }
 
     // The words that the completion would offer now (the tests and the IDE ask for them).

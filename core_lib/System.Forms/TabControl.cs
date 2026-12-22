@@ -56,6 +56,10 @@ public class TabControl : Control
     private int __pressTab = -1;
     private int __pressX, __pressY;
     private bool __dragging;
+    private int __contextTab = -1;
+
+    // The tab that the right button was pressed on last (-1: it was pressed elsewhere): the menu of the control (ContextMenu) is for it. The tab is selected too.
+    public int ContextTab => __contextTab;
 
     // Each tab has an x at its right.
     public bool ShowCloseButtons
@@ -176,6 +180,13 @@ public class TabControl : Control
     public override void OnMouseDown(MouseEvent e)
     {
         int i = TabAt(e.X, e.Y);
+        if (e.Button == MouseButton.Right)
+        {
+            __contextTab = i;
+            if (i >= 0)
+                SelectedIndex = i;
+        }
+
         if (i < 0)
             return;
 

@@ -1646,9 +1646,23 @@ namespace X_ROOT_NS::modules::compile {
 
     struct lang_create_args_t;
 
+    // What the factory tells of a language that is registered (the editors list them).
+    struct lang_catalog_item_t
+    {
+        lang_id_t               id = unknown_lang_id;
+        string_t                name;           // The name that it was registered with.
+        std::vector<string_t>   aliases;        // The other names that are not full names.
+        std::vector<string_t>   full_names;     // The full names (the namespace and the name of the class, with and without System.).
+        bool                    block = true;   // It can be written as a block of its own: <%name ... %> (not the main languages, nor those that add words to cs).
+    };
+
     // Interface for language factory.
     X_INTERFACE lang_factory_t
     {
+        // The languages that are registered, and the names of the packages of languages.
+        virtual std::vector<lang_catalog_item_t> get_lang_catalog() { return std::vector<lang_catalog_item_t>(); }
+        virtual std::vector<string_t> get_lang_package_names() { return std::vector<string_t>(); }
+
         // Returns language id of specified name.
         virtual lang_id_t get_lang_id(const string_t & name) = 0;
 
@@ -2278,6 +2292,11 @@ namespace X_ROOT_NS::modules::compile {
     void symbol_query_members(const code_unit_t * marker, type_t * type, bool is_static);
     void symbol_query_type_use(code_element_t * element, name_t last_name, type_t * type);
     void symbol_query_only(const string_t & paths);
+
+    // Tells that a project was compiled (its name, how many are compiled, how many there are): the tool shows the progress of a solution.
+    typedef std::function<void(const string_t & project, size_t done, size_t total)> project_progress_t;
+    void set_project_progress(project_progress_t progress);
+    void symbol_query_languages(const string_t & file, lang_factory_t * factory, const lang_scope_t & scope);
     // The languages that are written in April can change what is expected at a place (the items are the kind, `token` or `rule`, and the text).
     typedef std::function<void(const string_t & lang, std::vector<std::pair<string_t, string_t>> & items)> symbol_query_adjuster_t;
     void symbol_query_set_adjuster(symbol_query_adjuster_t adjuster);
@@ -2640,6 +2659,13 @@ namespace X_ROOT_NS::modules::compile {
         // Returns the members of a package of languages, or null.
         virtual const std::vector<string_t> * get_lang_package(const string_t & name) override;
 
+        // Tells whether a language can be written as a block of its own (<%x ... %>): true by default. The main languages and the ones that only add words
+        // to cs say that they cannot.
+        void set_lang_block(lang_id_t lang_id, bool block);
+
+        virtual std::vector<lang_catalog_item_t> get_lang_catalog() override;
+        virtual std::vector<string_t> get_lang_package_names() override;
+
         // Gives an id and a name to the language of a file that has many languages.
         virtual lang_id_t register_merged_lang(const string_t & name) override;
 
@@ -2680,6 +2706,7 @@ namespace X_ROOT_NS::modules::compile {
         std::map<lang_id_t, string_t> __id_name_map;
         std::map<string_t, lang_id_t> __name_id_map;
         std::set<string_t> __full_names;
+        std::set<lang_id_t> __not_blocks;
         std::map<string_t, lang_id_t> __folded_names;      // The names that are not full names, with the case folded: they are not sensitive to the case.
         std::map<string_t, std::vector<string_t>> __packages;
         std::map<string_t, std::shared_ptr<void>> __extensions;

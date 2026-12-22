@@ -26,6 +26,7 @@ workspace april_ide_core_test 1 [] True 6
 two projects 2 []
 solution True 1 True True
 target True [] True [] True
+outside True inside True
 defaults light 4 True True True light 0
 reloaded dark dark 16 1 2 C:/b.cs C:/work
 session C:/work 2 C:/work/b.cs C:/work/b.cs
@@ -147,6 +148,14 @@ class Program
         Document cs = Document.Open(dir + "/a.cs");
         Document txt = Document.Open(dir + "/b.txt");
         Console.WriteLine("target " + (BuildService.ChooseTarget(w, null) == w.SolutionPath) + " [" + BuildService.ChooseTarget(null, txt) + "] " + (BuildService.ChooseTarget(null, cs) == cs.Path) + " [" + BuildService.ChooseTarget(null, Document.CreateUntitled(1)) + "] " + (BuildService.OutputDirectory(dir + "/a.cs") == dir + "/bin"));
+
+        // a file that is not in the workspace is built by itself (not the solution of the workspace)
+        string other = dir + "_other";
+        Directory.CreateDirectory(other);
+        File.WriteAllText(other + "/o.cs", "class O { }\n");
+        Document outside = Document.Open(other + "/o.cs");
+        Console.WriteLine("outside " + (BuildService.ChooseTarget(w, outside) == outside.Path) + " inside " + (BuildService.ChooseTarget(w, cs) == w.SolutionPath));
+        Directory.Delete(other, true);
 
         // the options and the session
         string settings = dir + "/home/settings.json";

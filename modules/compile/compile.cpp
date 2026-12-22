@@ -466,18 +466,20 @@ namespace X_ROOT_NS::modules::compile {
         file->code = memory_t::new_obj<code_t>(memory, global_context, std::move(code),
                                                                         lang_id, file);
 
-        if (!file_aliases.empty())
+        lang_scope_t scope;
+        for (auto & item : file_aliases)
         {
-            lang_scope_t scope;
-            for (auto & item : file_aliases)
-            {
-                scope.aliases[item.first] = item.second;
-                for (const string_t & short_name : global_context.lang_factory->get_lang_short_names(item.second))
-                    scope.hidden.insert(short_name);
-            }
-
-            global_context.set_lang_scope(file->code, std::move(scope));
+            scope.aliases[item.first] = item.second;
+            for (const string_t & short_name : global_context.lang_factory->get_lang_short_names(item.second))
+                scope.hidden.insert(short_name);
         }
+
+        // The editors ask which languages the file can write as a block (<%x ... %>): the ones that are registered, with the names that the file gives.
+        if (symbol_query_enabled())
+            symbol_query_languages(lib::to_str(path), global_context.lang_factory, scope);
+
+        if (!file_aliases.empty())
+            global_context.set_lang_scope(file->code, std::move(scope));
 
         return file;
     }
@@ -1990,10 +1992,28 @@ namespace X_ROOT_NS::modules::compile {
     }
 
     // Compiles a solution.
+    static project_progress_t __project_progress;
+    static std::atomic<size_t> __projects_done(0), __projects_total(0);
+
+    void set_project_progress(project_progress_t progress)
+    {
+        __project_progress = std::move(progress);
+    }
+
     compiler_result_t compiler_t::compile(compile_context_t & context, ast_solution_t * csolution,
                                                         ref_assemblies_t * ref_assemblies)
     {
         _A(csolution != nullptr);
+
+        size_t project_count = 0;
+        for (ast_project_t * cproject : *csolution)
+        {
+            (void)cproject;
+            project_count++;
+        }
+
+        __projects_done = 0;
+        __projects_total = project_count;
 
         // The analysis of the null states of the references.
         core::nullable_analyzer = &core::analyze_nullable;
@@ -2135,6 +2155,9 @@ namespace X_ROOT_NS::modules::compile {
         }
 
         bctx.end_compile(assembly);
+
+        if (__project_progress)
+            __project_progress(cproject->name == nullptr? string_t() : (string_t)*cproject->name, ++__projects_done, __projects_total);
 
         project_t * project = (project_t *)__code_relation_map[cproject];
         _A(project != nullptr);
@@ -2379,6 +2402,55 @@ namespace X_ROOT_NS::modules::compile {
         }
 
         return nullptr;
+    }
+
+    void simple_lang_factory_t::set_lang_block(lang_id_t lang_id, bool block)
+    {
+        _L(__lock);
+
+        if (block)
+            __not_blocks.erase(lang_id);
+        else
+            __not_blocks.insert(lang_id);
+    }
+
+    // The languages that are registered (not the ones that a file makes of many), with their names.
+    std::vector<lang_catalog_item_t> simple_lang_factory_t::get_lang_catalog()
+    {
+        _L(__lock);
+
+        std::vector<lang_catalog_item_t> items;
+        for (auto & creator : __creators)
+        {
+            lang_catalog_item_t item;
+            item.id = creator.first;
+            auto name_it = __id_name_map.find(item.id);
+            item.name = name_it == __id_name_map.end()? string_t() : name_it->second;
+            item.block = __not_blocks.count(item.id) == 0;
+
+            for (auto & name : __name_id_map)
+            {
+                if (name.second != item.id || name.first == item.name)
+                    continue;
+
+                (__full_names.count(name.first) > 0? item.full_names : item.aliases).push_back(name.first);
+            }
+
+            items.push_back(std::move(item));
+        }
+
+        return items;
+    }
+
+    std::vector<string_t> simple_lang_factory_t::get_lang_package_names()
+    {
+        _L(__lock);
+
+        std::vector<string_t> names;
+        for (auto & package : __packages)
+            names.push_back(package.first);
+
+        return names;
     }
 
     // Sets an extension of the factory (what a package gives besides its languages).

@@ -20,6 +20,8 @@ public class CompletionItem
 {
     public string Text;
     public CompletionKind Kind;
+    public string? Insert;                  // what is written in place of the word when it is taken (null: Text)
+    public int CaretOffset = -1;            // where the caret goes in what is written (-1: after it)
 
     public CompletionItem(string text, CompletionKind kind)
     {

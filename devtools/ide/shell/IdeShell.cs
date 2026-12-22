@@ -59,12 +59,6 @@ public class IdeShell
     // The tools run on a thread of their own; the tests run them on the thread of the caller.
     public bool RunToolsInBackground = true;
 
-    // Reads the languages of the blocks (<%lq ... %>) in the background, the editors offer them after "<%".
-    public static void PreloadLanguages()
-    {
-        EmbeddedLanguages.Preload();
-    }
-
     public IdeShell(IdeOptions options, ShellDialogs dialogs)
     {
         __options = options;

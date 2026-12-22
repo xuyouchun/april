@@ -1,5 +1,6 @@
 #! /usr/bin/python
 
+import json
 import os
 import re
 import subprocess
@@ -197,6 +198,49 @@ class TestCompletion:
         source.write_text('class A { void F() { typedef I = int; } }', encoding='utf-8')
         completed = subprocess.run((common.get_april_path(), 'check', str(source)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, errors='replace')
         assert completed.returncode == 0, completed.stdout
+
+
+class TestLanguagesOfAFile:
+    """The languages that a file can name (<%x ... %>, using language x): april check writes a line `languages` for each file (APRIL_SYMBOLS)."""
+
+    def _languages(self, tmp_path, source, *extra):
+        file = tmp_path / 'a.cs'
+        file.write_text(source, encoding='utf-8')
+        symbols = tmp_path / 'a.symbols'
+        env = dict(os.environ, APRIL_SYMBOLS=str(symbols))
+        subprocess.run((common.get_april_path(), 'check', str(file)) + extra, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                       universal_newlines=True, errors='replace', cwd=DIRECTORY, env=env)
+        lines = [l for l in symbols.read_text(encoding='utf-8').splitlines() if '"kind":"languages"' in l]
+        assert len(lines) == 1, lines
+        return json.loads(lines[0])
+
+    def test_the_registered_languages_with_all_their_names(self, tmp_path):
+        o = self._languages(tmp_path, 'import System; using System; class P { }')
+        items = {item['name']: item for item in o['items']}
+        assert items['lq']['aliases'] == ['linq'] and 'System.Compiler.Languages.Linq' in items['lq']['full'], items['lq']
+        assert items['lq']['block'] and items['lm']['block'] and items['c']['block']
+        assert not items['cs']['block'] and not items['rec']['block'] and not items['dialect']['block']
+        assert 'modern' in o['packages']
+        assert o['given'] == [] and o['hidden'] == []
+        assert 'sci' not in items and 'science' not in items      # its assembly is not referenced
+
+    def test_the_names_that_the_file_gives(self, tmp_path):
+        o = self._languages(tmp_path, 'import System; using System; using language qq = System.Compiler.Languages.Linq; class P { }')
+        assert o['given'] == [{'name': 'qq', 'language': 'lq'}], o['given']
+        assert sorted(o['hidden']) == ['linq', 'lq'], o['hidden']
+
+    def test_a_language_of_a_library_is_there_when_it_is_referenced(self, tmp_path):
+        out = tmp_path / 'lib'
+        out.mkdir()
+        code, output = _april('build', 'lib_complete.cs', '-o', str(out))
+        assert code == 0, output
+
+        without = self._languages(tmp_path, 'class P { }')
+        assert 'calcx' not in [item['name'] for item in without['items']]
+
+        o = self._languages(tmp_path, 'class P { }', str(out / 'lib_complete.apl'))
+        item = [item for item in o['items'] if item['name'] == 'calcx'][0]
+        assert item['block'] is True, item
 
 
 class TestTolerance:

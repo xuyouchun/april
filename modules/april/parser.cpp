@@ -303,7 +303,9 @@ namespace X_ROOT_NS::modules::april {
     // Parges project.
     project_config_t * parse_project(memory_t * memory, const lib::path_t & path)
     {
-        return __parse_config<project_config_t>(memory, path);
+        project_config_t * config = __parse_config<project_config_t>(memory, path);
+        config->path = path;
+        return config;
     }
 
     ////////// ////////// ////////// ////////// //////////

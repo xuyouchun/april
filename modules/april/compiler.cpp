@@ -444,6 +444,17 @@ namespace X_ROOT_NS::modules::april {
     // Gets assembly name.
     static string_t __get_assembly_name(const lib::path_t & path);
 
+    // The time since a moment, as a short text for the messages: "<1 s", "8 s", "1 min 5 s".
+    static std::string __time_text(std::chrono::steady_clock::time_point since)
+    {
+        double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - since).count();
+        if (seconds < 1)
+            return "<1 s";
+
+        int n = (int)(seconds + 0.5);
+        return n >= 60? std::to_string(n / 60) + " min " + std::to_string(n % 60) + " s" : std::to_string(n) + " s";
+    }
+
     // Constructor.
     april_xcompiler_t::april_xcompiler_t(const __compile_options_t & options)
         : __options(options), __xheap(_T("april_xcompiler")), __controller(__options), __file_controller(__options)
@@ -473,7 +484,7 @@ namespace X_ROOT_NS::modules::april {
 
             std::error_code ec;
             std::filesystem::path path = std::filesystem::absolute(std::filesystem::path(ca->get_assembly_path().string()), ec);
-            std::cout << "built " << path.lexically_normal().string() << std::endl;
+            std::cout << "Built " << path.lexically_normal().string() << std::endl;
         }
 
         return true;
@@ -765,6 +776,10 @@ namespace X_ROOT_NS::modules::april {
 
             for (project_config_t * project_config : projects)
             {
+                // The file of the project: its imports, languages and files change the build.
+                if (!project_config->path.empty())
+                    hasher.add_file(project_config->path.string());
+
                 for (auto && resource : __resource_files(project_config))
                     hasher.add_file(resource.second.string());
 
@@ -929,7 +944,24 @@ namespace X_ROOT_NS::modules::april {
             {
                 __options.output_path = dir.wstring();
 
-                if (!__compile_type(type))
+                // A solution tells its projects one by one (a project or a file is a short step: the next ones tell).
+                if (__options.progress && type == compile_file_type_t::solution)
+                {
+                    __each_files([&](const __path_t & path) {
+                        if (file_type_of(path) == compile_file_type_t::solution)
+                            std::cerr << "Compiling " << fs::path(path.string()).filename().string() << " ("
+                                      << ((solution_config_t *)parse_config(&__xheap, path))->projects.size() << " projects)" << std::endl;
+                    });
+
+                    set_project_progress([](const string_t & name, size_t done, size_t total) {
+                        std::cerr << "  [" << done << "/" << total << "] " << string_convert<char_t, char>(name) << std::endl;
+                    });
+                }
+
+                bool compiled = __compile_type(type);
+                set_project_progress(nullptr);
+
+                if (!compiled)
                 {
                     fs::remove_all(dir, ec);
                     return false;
@@ -954,6 +986,11 @@ namespace X_ROOT_NS::modules::april {
                         << ca->get_assembly_path().string() << "\n";
                 }
             }
+        }
+
+        else if (__options.progress && type == compile_file_type_t::solution)
+        {
+            std::cerr << "The projects are unchanged" << std::endl;
         }
 
         // The build: the assemblies of the manifest, and those that were given.
@@ -1096,12 +1133,15 @@ namespace X_ROOT_NS::modules::april {
                 if (!ec && fs::file_time_type::clock::now() - time > std::chrono::hours(24))
                     fs::last_write_time(manifest, fs::file_time_type::clock::now(), ec);
 
+                if (__options.progress)
+                    std::cerr << "Native code is up to date" << std::endl;
+
                 return with_unit(objects);
             }
         }
 
         if (__options.progress)
-            std::cerr << "native: generating the IR..." << std::endl;
+            std::cerr << "Generating native code..." << std::endl;
 
         if (!unit_dir.empty())
         {
@@ -1175,21 +1215,36 @@ namespace X_ROOT_NS::modules::april {
         std::vector<std::string> made, objects;
         std::string error;
 
-        // A long step: tell where it is (on the standard error; a small program is quick and says nothing).
-        static auto started = std::chrono::steady_clock::now();
-        started = std::chrono::steady_clock::now();
-        bool tell = __options.progress;
+        // A long step: tell where it is (on the standard error; a small program is one part, it is quick and says nothing). The parts that an earlier build made
+        // are not compiled again: the first call tells how many are left, then a line for each 10 % or each 2 seconds.
+        static std::chrono::steady_clock::time_point started, last_time;
+        static size_t all_parts, ir_megabytes;
+        static int last_percent;
 
-        if (tell)
-        {
-            std::cerr << "native: " << (ir_size >> 20) << " MB of IR, compiling it in " << parts
-                      << " part(s) with LLVM (the object files are kept, what did not change is not compiled again)..." << std::endl;
-        }
+        started = last_time = std::chrono::steady_clock::now();
+        all_parts = parts;
+        ir_megabytes = ir_size >> 20;
+        last_percent = 0;
 
-        void (*progress)(int, int) = !tell? nullptr : [](int done, int total) {
-            double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-            if (done < total || total > 1)
-                std::cerr << "native: compiled " << done << "/" << total << " (" << (int)seconds << " s)" << std::endl;
+        void (*progress)(int, int) = !__options.progress || parts == 1? nullptr : [](int done, int total) {
+            auto now = std::chrono::steady_clock::now();
+            if (done == 0)
+            {
+                if (total == 0)
+                    std::cerr << "Native code is up to date (" << all_parts << " parts cached)" << std::endl;
+                else
+                    std::cerr << "Compiling native code: " << total << " of " << all_parts << " parts changed (" << ir_megabytes << " MB of IR)" << std::endl;
+
+                return;
+            }
+
+            int percent = done * 100 / total;
+            if (done < total && percent < last_percent + 10 && now - last_time < std::chrono::seconds(2))
+                return;
+
+            last_percent = percent;
+            last_time = now;
+            std::cerr << "Compiling native code: " << percent << "% (" << done << " of " << total << " parts, " << __time_text(started) << ")" << std::endl;
         };
 
         // The objects of the buckets are shared by the builds: they are named by their content.
@@ -1263,7 +1318,7 @@ namespace X_ROOT_NS::modules::april {
         bo.libs_dir = string_convert<char_t, char>(__options.native_libs);
 
         if (__options.verbose)
-            bo.log = [](const std::string & cmd) { std::cerr << "native: " << cmd << std::endl; };
+            bo.log = [](const std::string & cmd) { std::cerr << cmd << std::endl; };
 
         std::string exe = native::build_executable(bo);
 
@@ -1319,7 +1374,7 @@ namespace X_ROOT_NS::modules::april {
                     throw native::driver_error_t("no JIT: " + reason);
 
                 if (__options.verbose)
-                    std::cerr << "native: no JIT: " << reason << std::endl;
+                    std::cerr << "No JIT: " << reason << std::endl;
             }
 
             exe = __native_executable(build);
@@ -1328,14 +1383,14 @@ namespace X_ROOT_NS::modules::april {
         {
             if (strict)
             {
-                std::wcerr << _T("native: error: ") << e.get_message() << std::endl;
+                std::wcerr << _T("Error: ") << e.get_message() << std::endl;
                 return false;
             }
 
             // The output of the program is its own: tell why only when it is asked.
             if (__options.verbose)
             {
-                std::wcerr << _T("native: ") << e.get_message()
+                std::wcerr << e.get_message()
                            << _T("; the program is run with the interpreter") << std::endl;
             }
 
@@ -1345,13 +1400,13 @@ namespace X_ROOT_NS::modules::april {
         {
             if (strict)
             {
-                std::cerr << "native: error: " << e.what() << std::endl;
+                std::cerr << "Error: " << e.what() << std::endl;
                 return false;
             }
 
             if (__options.verbose)
             {
-                std::cerr << "native: " << e.what()
+                std::cerr << e.what()
                           << "; the program is run with the interpreter" << std::endl;
             }
 
@@ -2086,7 +2141,7 @@ namespace X_ROOT_NS::modules::april {
 
         if (jit == nullptr)
         {
-            std::cerr << "precompile: there is no JIT: " << reason << std::endl;
+            std::cerr << "There is no JIT: " << reason << std::endl;
             return false;
         }
 
@@ -2099,7 +2154,7 @@ namespace X_ROOT_NS::modules::april {
         std::string key = __unit_key();
         if (key.empty())
         {
-            std::cerr << "precompile: System.apl is not found" << std::endl;
+            std::cerr << "System.apl is not found" << std::endl;
             return false;
         }
 
@@ -2132,21 +2187,21 @@ namespace X_ROOT_NS::modules::april {
         if (!force && fs::is_regular_file(dir / "program.objects", ec))
         {
             if (__options.progress)
-                std::cerr << "precompile: the unit of System is made (" << dir.string() << ")" << std::endl;
+                std::cerr << "The unit of System is made (" << dir.string() << ")" << std::endl;
 
             lock.done = true;
             return true;
         }
 
         if (__options.progress)
-            std::cerr << "precompile: making the unit of System for this machine (it takes about half a minute)..." << std::endl;
+            std::cerr << "Making the unit of System for this machine (it takes about half a minute)..." << std::endl;
 
         std::vector<std::string> objects = __native_object(build, jit);
 
         fs::path symbols = fs::path(build.dir.string()) / "symbols.txt";
         if (!fs::is_regular_file(symbols, ec) || objects.empty())
         {
-            std::cerr << "precompile: the unit was not made" << std::endl;
+            std::cerr << "Error: the unit was not made" << std::endl;
             return false;
         }
 
@@ -2158,7 +2213,7 @@ namespace X_ROOT_NS::modules::april {
         fs::copy_file(symbols, part / "symbols.txt", fs::copy_options::overwrite_existing, ec);
         if (ec)
         {
-            std::cerr << "precompile: cannot write '" << part.string() << "': " << ec.message() << std::endl;
+            std::cerr << "Error: cannot write '" << part.string() << "': " << ec.message() << std::endl;
             return false;
         }
 
@@ -2178,12 +2233,12 @@ namespace X_ROOT_NS::modules::april {
         fs::rename(part, dir, ec);
         if (ec)
         {
-            std::cerr << "precompile: cannot make '" << dir.string() << "': " << ec.message() << std::endl;
+            std::cerr << "Error: cannot make '" << dir.string() << "': " << ec.message() << std::endl;
             return false;
         }
 
         if (__options.progress)
-            std::cerr << "precompile: done (" << dir.string() << ")" << std::endl;
+            std::cerr << "The unit of System is ready (" << dir.string() << ")" << std::endl;
 
         lock.done = true;
         return true;
@@ -2192,6 +2247,7 @@ namespace X_ROOT_NS::modules::april {
     // Compiles, and builds a program that starts with the JIT.
     bool april_xcompiler_t::compile_jit()
     {
+        auto began = std::chrono::steady_clock::now();
         string_t output = __options.output_path;
 
         __build_t build;
@@ -2214,7 +2270,7 @@ namespace X_ROOT_NS::modules::april {
         fs::create_directories(directory, ec);
         if (ec)
         {
-            std::cerr << "jit: cannot make '" << directory.string() << "': " << ec.message() << std::endl;
+            std::cerr << "Error: cannot make '" << directory.string() << "': " << ec.message() << std::endl;
             return false;
         }
 
@@ -2267,7 +2323,7 @@ namespace X_ROOT_NS::modules::april {
         }
         catch (const native::driver_error_t & e)
         {
-            std::cerr << "jit: " << e.what() << std::endl;
+            std::cerr << "Error: " << e.what() << std::endl;
             return false;
         }
 
@@ -2300,7 +2356,7 @@ namespace X_ROOT_NS::modules::april {
         std::string error;
         if (!os::make_launcher(target.string(), __windows_application, run_arguments, error))
         {
-            std::cerr << "jit: " << error << std::endl;
+            std::cerr << "Error: " << error << std::endl;
             return false;
         }
 
@@ -2318,30 +2374,31 @@ namespace X_ROOT_NS::modules::april {
             try
             {
                 if (__options.progress)
-                    std::cerr << "jit: preparing the object files of the program, so that its first start is quick..." << std::endl;
+                    std::cerr << "Preparing the program for a quick first start..." << std::endl;
 
                 if (!april_xcompiler_t(options).warm_jit() && __options.verbose)
-                    std::cerr << "jit: the object file of the program is made at its first start (no JIT here)" << std::endl;
+                    std::cerr << "The object file of the program is made at its first start (no JIT here)" << std::endl;
             }
             catch (const logic_error_t<native::native_error_code_t> & e)
             {
                 if (__options.verbose)
-                    std::wcerr << _T("jit: the object file of the program is made at its first start: ") << e.get_message() << std::endl;
+                    std::wcerr << _T("The object file of the program is made at its first start: ") << e.get_message() << std::endl;
             }
             catch (...)
             {
                 if (__options.verbose)
-                    std::cerr << "jit: the object file of the program is made at its first start" << std::endl;
+                    std::cerr << "The object file of the program is made at its first start" << std::endl;
             }
         }
 
-        std::cout << "jit: built " << target.string() << std::endl;
+        std::cout << "Built " << target.string() << " in " << __time_text(began) << std::endl;
         return true;
     }
 
     // Compiles, and builds a native executable.
     bool april_xcompiler_t::compile_native()
     {
+        auto began = std::chrono::steady_clock::now();
         string_t output = __options.output_path;
 
         __build_t build;
@@ -2355,7 +2412,7 @@ namespace X_ROOT_NS::modules::april {
         }
         catch (const native::driver_error_t & e)
         {
-            std::cerr << "native: error: " << e.what() << std::endl;
+            std::cerr << "Error: " << e.what() << std::endl;
             return false;
         }
 
@@ -2369,12 +2426,12 @@ namespace X_ROOT_NS::modules::april {
         fs::copy_file(exe, target, fs::copy_options::overwrite_existing, ec);
         if (ec)
         {
-            std::cerr << "native: cannot write '" << target.string() << "': "
+            std::cerr << "Error: cannot write '" << target.string() << "': "
                       << ec.message() << std::endl;
             return false;
         }
 
-        std::cout << "native: built " << target.string() << std::endl;
+        std::cout << "Built " << target.string() << " in " << __time_text(began) << std::endl;
         return true;
     }
 
@@ -2905,7 +2962,7 @@ namespace X_ROOT_NS::modules::april {
         }
         catch (const std::exception & e)
         {
-            std::cerr << "precompile: " << e.what() << std::endl;
+            std::cerr << "Error: " << e.what() << std::endl;
             return false;
         }
     }

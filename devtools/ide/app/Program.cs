@@ -26,9 +26,6 @@ public static class Program
         IdeOptions options = new IdeOptions(SettingsStore.Load(IdeOptions.DefaultPath()));
         Application.SetDarkMode(options.Theme == "dark");
 
-        // The languages of the blocks (<%lq ... %>) are read in the background, the editors offer them after "<%".
-        IdeShell.PreloadLanguages();
-
         IdeShell shell = new IdeShell(options, new ShellDialogs());
         if (args.Length == 0)
             shell.RestoreSession();

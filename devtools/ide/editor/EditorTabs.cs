@@ -69,6 +69,50 @@ public class EditorTabs : TabControl
         this.TabDragEnded += OnDragEnded;
         this.TabDragCanceled += OnDragCanceled;
         this.ShowCloseButtons = true;
+
+        // The menu of a tab (the right button): where the file is, and its path.
+        __tabMenu = new ContextMenu();
+        __tabMenu.Opening += OnTabMenuOpening;
+        __miReveal = __tabMenu.Add("Open Containing Folder", OnRevealFile);
+        __miReveal.Icon = IconKind.Folder;
+        __miCopyPath = __tabMenu.Add("Copy Path", OnCopyPath);
+        __miCopyPath.Icon = IconKind.Copy;
+        ContextMenu = __tabMenu;
+    }
+
+    private ContextMenu __tabMenu;
+    private MenuItem __miReveal;
+    private MenuItem __miCopyPath;
+
+    // The document of the tab that the menu was opened on (null: elsewhere, or a document that is not saved: it has no file).
+    private Document? MenuDocument()
+    {
+        DocumentView? v = ViewAt(ContextTab);
+        if (v == null || v.Document.IsUntitled || v.Document.Path.Length == 0)
+            return null;
+
+        return v.Document;
+    }
+
+    private void OnTabMenuOpening()
+    {
+        bool file = MenuDocument() != null;
+        __miReveal.Enabled = file;
+        __miCopyPath.Enabled = file;
+    }
+
+    private void OnCopyPath()
+    {
+        Document? d = MenuDocument();
+        if (d != null)
+            FileActions.CopyPath(d.Path);
+    }
+
+    private void OnRevealFile()
+    {
+        Document? d = MenuDocument();
+        if (d != null)
+            FileActions.Reveal(d.Path);
     }
 
     // The group of documents of the layout where the tabs are: the owner gives the host so that the tabs can be dragged to the sides.

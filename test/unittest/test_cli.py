@@ -713,6 +713,23 @@ def test_build_jit_makes_a_launcher_with_the_name_of_the_program(tmp_path):
 
 
 @pytest.mark.skipif(not _jit_available(), reason="no JIT (april_jit)")
+def test_build_jit_output_is_readable(tmp_path):
+    source = tmp_path / "main.cs"
+    cache = tmp_path / "cache"
+    _write(source, 7)
+
+    exe = tmp_path / "prog.exe"
+    r = _april_run(["build", "--jit", "-o", str(exe), str(source)], cache, tmp_path)
+    assert r.returncode == 0, r.stdout
+    lines = [l for l in r.stdout.splitlines() if l.strip()]
+    # No prefixes of the phases, every line starts with a capital letter, the last one says what was built and how long it took.
+    assert not any(l.startswith(("jit:", "native:")) for l in lines), r.stdout
+    assert all(l[0].isupper() or l[0] == " " for l in lines), r.stdout
+    assert lines[-1].startswith("Built ") and " in " in lines[-1], r.stdout
+    assert len(lines) < 40, r.stdout
+
+
+@pytest.mark.skipif(not _jit_available(), reason="no JIT (april_jit)")
 def test_precompile_makes_the_unit_that_the_builds_use(tmp_path):
     source = tmp_path / "main.cs"
     cache = tmp_path / "cache"
@@ -771,7 +788,7 @@ def test_build_default_output_is_next_to_the_first_file(tmp_path):
     r = _april_run(["build", str(source)], tmp_path / "cache", other)
     assert r.returncode == 0, r.stdout
     assert (src / "prog.apl").is_file()
-    assert "built " + str(src / "prog.apl").replace("\\", "/") in r.stdout.replace("\\", "/")
+    assert "Built " + str(src / "prog.apl").replace("\\", "/") in r.stdout.replace("\\", "/")
     assert not list(other.iterdir())
 
 

@@ -78,6 +78,178 @@ public class ExpectedSet
     public List<ExpectedItem> Items = new List<ExpectedItem>();
 }
 
+// A language that the compiler has (the factory): its names.
+public class LanguageEntry
+{
+    public string Name = "";
+    public string[] Aliases = new string[0];
+    public string[] Full = new string[0];       // the full names (the namespace and the class, with and without System.)
+    public bool Block;                          // it can be written as a block of its own: <%x ... %>
+}
+
+// A name that a code can write for a language, and what it is.
+public class LanguageName
+{
+    public const int Name = 0;
+    public const int Alias = 1;
+    public const int Full = 2;
+    public const int Package = 3;
+    public const int Given = 4;                 // a name that the file gives: using language xx = Full.Name;
+
+    public string Text = "";
+    public int Kind;
+}
+
+// The languages that a file can name: all of the ones that the compiler has (the libraries that the project uses have put theirs), the packages, and what the file
+// changes (the names it gives, the ones that it hides for that).
+public class FileLanguages
+{
+    public string Path = "";
+    public List<LanguageEntry> Items = new List<LanguageEntry>();
+    public List<string> Packages = new List<string>();
+    public List<string[]> Given = new List<string[]>();     // {name, the language}
+    public List<string> Hidden = new List<string>();
+
+    // The names of `using language x`: the languages with their names and full names, and the packages.
+    public List<LanguageName> UsingNames()
+    {
+        List<LanguageName> names = new List<LanguageName>();
+        for (int i = 0; i < Items.Count; i++)
+            AddNames(names, Items[i], null);
+
+        for (int i = 0; i < Packages.Count; i++)
+            names.Add(new LanguageName { Text = Packages[i], Kind = LanguageName.Package });
+
+        return Sorted(names);
+    }
+
+    // The names that a block can use (<%x ... %>, ``x): the languages that can be a block, without the names that the file hides, with the names that it gives. The
+    // directives of the text (when it is given) are the ones that count: the file may have changed since the compiler was asked.
+    public List<LanguageName> BlockNames(string? text)
+    {
+        List<string> given = new List<string>();
+        HashSet<string> hidden = new HashSet<string>();
+        if (text == null)
+        {
+            for (int i = 0; i < Given.Count; i++)
+                given.Add(Given[i][0]);
+
+            for (int i = 0; i < Hidden.Count; i++)
+                hidden.Add(Hidden[i]);
+        }
+        else
+        {
+            List<string[]> said = GivenIn(text);
+            for (int i = 0; i < said.Count; i++)
+            {
+                LanguageEntry? target = Find(said[i][1]);
+                if (target == null)
+                    continue;
+
+                given.Add(said[i][0]);
+                hidden.Add(target.Name);
+                for (int k = 0; k < target.Aliases.Length; k++)
+                    hidden.Add(target.Aliases[k]);
+            }
+        }
+
+        List<LanguageName> names = new List<LanguageName>();
+        for (int i = 0; i < Items.Count; i++)
+            if (Items[i].Block)
+                AddNames(names, Items[i], hidden);
+
+        for (int i = 0; i < given.Count; i++)
+            names.Add(new LanguageName { Text = given[i], Kind = LanguageName.Given });
+
+        return Sorted(names);
+    }
+
+    private static void AddNames(List<LanguageName> names, LanguageEntry item, HashSet<string>? hidden)
+    {
+        if (item.Name.Length > 0 && (hidden == null || !hidden.Contains(item.Name)))
+            names.Add(new LanguageName { Text = item.Name, Kind = LanguageName.Name });
+
+        for (int k = 0; k < item.Aliases.Length; k++)
+            if (hidden == null || !hidden.Contains(item.Aliases[k]))
+                names.Add(new LanguageName { Text = item.Aliases[k], Kind = LanguageName.Alias });
+
+        for (int k = 0; k < item.Full.Length; k++)
+            names.Add(new LanguageName { Text = item.Full[k], Kind = LanguageName.Full });
+    }
+
+    private static List<LanguageName> Sorted(List<LanguageName> names)
+    {
+        HashSet<string> seen = new HashSet<string>();
+        List<LanguageName> result = new List<LanguageName>();
+        for (int i = 0; i < names.Count; i++)
+            if (seen.Add(names[i].Text))
+                result.Add(names[i]);
+
+        result.Sort((a, b) => string.Compare(a.Text, b.Text, StringComparison.OrdinalIgnoreCase));
+        return result;
+    }
+
+    // The language that a name (a name, an alias, a full name) stands for.
+    public LanguageEntry? Find(string name)
+    {
+        for (int i = 0; i < Items.Count; i++)
+        {
+            LanguageEntry item = Items[i];
+            if (string.Compare(item.Name, name, StringComparison.OrdinalIgnoreCase) == 0)
+                return item;
+
+            for (int k = 0; k < item.Aliases.Length; k++)
+                if (string.Compare(item.Aliases[k], name, StringComparison.OrdinalIgnoreCase) == 0)
+                    return item;
+
+            for (int k = 0; k < item.Full.Length; k++)
+                if (item.Full[k] == name)
+                    return item;
+        }
+
+        return null;
+    }
+
+    // The names that the head of a text gives to the languages: `using language xx = Full.Name;` -> {xx, Full.Name}.
+    public static List<string[]> GivenIn(string text)
+    {
+        List<string[]> result = new List<string[]>();
+        string[] lines = text.Replace("\r", "").Split('\n');
+        for (int i = 0; i < lines.Length; i++)
+        {
+            string line = lines[i].Trim();
+            if (line.Length == 0 || line.StartsWith("//") || line.StartsWith("#"))
+                continue;
+
+            if (!line.StartsWith("using ") && !line.StartsWith("import ") && !line.StartsWith("from "))
+                break;
+
+            if (!line.StartsWith("using language "))
+                continue;
+
+            string rest = line.Substring("using language ".Length);
+            int semicolon = rest.IndexOf(';');
+            if (semicolon >= 0)
+                rest = rest.Substring(0, semicolon);
+
+            int equals = rest.IndexOf('=');
+            if (equals < 0)
+                continue;
+
+            string name = rest.Substring(0, equals).Trim();
+            string target = rest.Substring(equals + 1).Trim();
+            int paren = target.IndexOf('(');
+            if (paren >= 0)
+                target = target.Substring(0, paren).Trim();
+
+            if (name.Length > 0 && target.Length > 0)
+                result.Add(new string[] { name, target });
+        }
+
+        return result;
+    }
+}
+
 public class SemanticMap
 {
     public const string Marker = "__april_complete__";
@@ -89,6 +261,7 @@ public class SemanticMap
     public List<SemanticUse> Uses = new List<SemanticUse>();
     public List<MemberList> Lists = new List<MemberList>();
     public List<ExpectedSet> Expected = new List<ExpectedSet>();
+    public List<FileLanguages> Languages = new List<FileLanguages>();
 
     // Reads the file that the compiler wrote; an empty map when there is no file.
     public static SemanticMap Load(string path)
@@ -161,6 +334,47 @@ public class SemanticMap
                 continue;
             }
 
+            if (Str(o, "kind") == "languages")
+            {
+                FileLanguages languages = new FileLanguages();
+                languages.Path = Str(o, "file");
+
+                JsonArray? entries = o["items"] as JsonArray;
+                if (entries != null)
+                {
+                    for (int k = 0; k < entries.Count; k++)
+                    {
+                        JsonObject? m = entries[k] as JsonObject;
+                        if (m == null)
+                            continue;
+
+                        LanguageEntry entry = new LanguageEntry();
+                        entry.Name = Str(m, "name");
+                        entry.Aliases = Strings(m, "aliases");
+                        entry.Full = Strings(m, "full");
+                        entry.Block = Str(m, "block") == "true";
+                        languages.Items.Add(entry);
+                    }
+                }
+
+                languages.Packages.AddRange(Strings(o, "packages"));
+                languages.Hidden.AddRange(Strings(o, "hidden"));
+
+                JsonArray? given = o["given"] as JsonArray;
+                if (given != null)
+                {
+                    for (int k = 0; k < given.Count; k++)
+                    {
+                        JsonObject? m = given[k] as JsonObject;
+                        if (m != null)
+                            languages.Given.Add(new string[] { Str(m, "name"), Str(m, "language") });
+                    }
+                }
+
+                map.Languages.Add(languages);
+                continue;
+            }
+
             if (Str(o, "kind") == "expected")
             {
                 ExpectedSet set = new ExpectedSet();
@@ -216,6 +430,19 @@ public class SemanticMap
         return n == null ? "" : n.ToString();
     }
 
+    private static string[] Strings(JsonObject o, string name)
+    {
+        JsonArray? array = o[name] as JsonArray;
+        if (array == null)
+            return new string[0];
+
+        string[] result = new string[array.Count];
+        for (int i = 0; i < result.Length; i++)
+            result[i] = array[i] == null ? "" : array[i]!.ToString();
+
+        return result;
+    }
+
     private static int Int(JsonObject o, string name)
     {
         int v;
@@ -268,6 +495,18 @@ public class SemanticMap
             SemanticUse u = Uses[i];
             if (u.Line == line && column >= u.Column && column <= u.Column + u.Length && Same(u.Path, path))
                 return u;
+        }
+
+        return null;
+    }
+
+    // The languages that the file can name.
+    public FileLanguages? LanguagesOf(string path)
+    {
+        for (int i = 0; i < Languages.Count; i++)
+        {
+            if (Same(Languages[i].Path, path))
+                return Languages[i];
         }
 
         return null;

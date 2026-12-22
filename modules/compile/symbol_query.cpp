@@ -171,6 +171,43 @@ namespace X_ROOT_NS::modules::compile {
         __lists.push_back(line.str());
     }
 
+    // The languages that a file can name (<%x ... %>, `using language x`): every registered language with its names, the packages, and what the file changes:
+    // the names that it gives (`using language xx = Full.Name;`) and the names that it hides for that.
+    void symbol_query_languages(const string_t & file, lang_factory_t * factory, const lang_scope_t & scope)
+    {
+        if (!__enabled || factory == nullptr)
+            return;
+
+        auto list = [](const std::vector<string_t> & names) {
+            string_t text = _T("[");
+            for (size_t k = 0; k < names.size(); k++)
+                text += (k > 0? _T(",") : _T("")) + __json(names[k]);
+            return text + _T("]");
+        };
+
+        std::wostringstream line;
+        line << _T("{\"kind\":\"languages\",\"file\":") << __json(file) << _T(",\"items\":[");
+
+        std::vector<lang_catalog_item_t> items = factory->get_lang_catalog();
+        for (size_t k = 0; k < items.size(); k++)
+            line << (k > 0? _T(",") : _T("")) << _T("{\"name\":") << __json(items[k].name) << _T(",\"aliases\":") << list(items[k].aliases)
+                 << _T(",\"full\":") << list(items[k].full_names) << _T(",\"block\":") << (items[k].block? _T("true") : _T("false")) << _T("}");
+
+        line << _T("],\"packages\":") << list(factory->get_lang_package_names()) << _T(",\"given\":[");
+
+        bool first = true;
+        for (auto & given : scope.aliases)
+        {
+            line << (first? _T("") : _T(",")) << _T("{\"name\":") << __json(given.first) << _T(",\"language\":") << __json(factory->get_lang_name(given.second)) << _T("}");
+            first = false;
+        }
+
+        line << _T("],\"hidden\":") << list(std::vector<string_t>(scope.hidden.begin(), scope.hidden.end())) << _T("}");
+
+        std::lock_guard<std::mutex> guard(__lock);
+        __lists.push_back(line.str());
+    }
+
     // Sets whether the symbols are kept.
     void symbol_query_enable(bool enabled)
     {

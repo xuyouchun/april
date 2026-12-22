@@ -232,11 +232,11 @@ extern "C" {
             return 1;
         }
 
-        if (progress) progress(0, count);
-
         // One module: the object is the file, made in this thread.
         if (count == 1)
         {
+            if (progress) progress(0, count);
+
             std::string e = __compile_ir(irs[0], lengths[0], optimize, object_path);
             if (!e.empty())
             {
@@ -283,6 +283,9 @@ extern "C" {
             if (!std::filesystem::is_regular_file(objects[k], ec))
                 todo.push_back((size_t)k);
         }
+
+        // What must be compiled is known: the modules that an earlier build made are not counted.
+        if (progress) progress(0, (int)todo.size());
 
         std::vector<std::string> errors(todo.size());
         std::vector<std::thread> threads;

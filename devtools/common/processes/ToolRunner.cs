@@ -198,7 +198,8 @@ public static class AprilTool
 
     private static string Quote(string path) => "\"" + path + "\"";
 
-    // The libraries of april that a program can import (System.Forms, ...): the apl files of the folder lib next to april, except System that every program has.
+    // The libraries of april that a program can import (System.Forms, ...): the apl files of the folder lib next to april, except System that every program has and the
+    // libraries of the science (a file that needs them is in a project that references them).
     public static string[] LibraryFiles()
     {
         string exe = Path;
@@ -215,7 +216,7 @@ public static class AprilTool
         for (int i = 0; i < files.Length; i++)
         {
             string name = System.IO.Path.GetFileName(files[i]);
-            if (name.EndsWith(".apl") && name != "System.apl")
+            if (name.EndsWith(".apl") && name != "System.apl" && !name.StartsWith("System.ScientificComputing"))
                 list.Add(files[i]);
         }
 

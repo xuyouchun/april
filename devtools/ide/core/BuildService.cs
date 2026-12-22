@@ -19,10 +19,12 @@ public class BuildService
     public event Action Finished;
 
     // What is built for the active document and the workspace: the solution or the project of the workspace; else the file of the document when it is a
-    // source of april ("" when there is nothing to build).
+    // source of april ("" when there is nothing to build). The target of the workspace is for the files that are in it (as for the check): a file that is somewhere
+    // else is built and run by itself, with its output in the Output window, and does not start the program of the workspace.
     public static string ChooseTarget(WorkspaceModel? workspace, Document? active)
     {
-        if (workspace != null && workspace.MainTarget.Length > 0)
+        if (workspace != null && workspace.MainTarget.Length > 0
+            && (active == null || active.IsUntitled || CheckService.IsUnder(workspace.Root, active.Path)))
             return workspace.MainTarget;
 
         if (active != null && !active.IsUntitled)

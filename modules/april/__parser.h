@@ -111,6 +111,9 @@ namespace X_ROOT_NS::modules::april {
 
         std::vector<file_config_t *> files;
 
+        // The file of the project (empty for a project that the solution has inside).
+        lib::path_t path;
+
         // <resources><resource><path>data/*.bin</path><name>MyApp.data</name></resource></resources>
         std::vector<resource_config_t> resources;
 

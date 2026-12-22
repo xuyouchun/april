@@ -32,6 +32,7 @@ X_LANG_PACKAGE(records)
     using namespace X_ROOT_NS::modules;
 
     auto id = factory->register_lang_t<lang_records::records_lang_t>();
+    factory->set_lang_block(id, false);     // It adds to the words of cs (or it is a main language): it is not a block.
     factory->add_lang_alias(id, _T("records"));
     X_ROOT_NS::modules::compile::add_lang_full_names(*factory, id, _T("Records"));
 }

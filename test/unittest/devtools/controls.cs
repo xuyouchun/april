@@ -34,10 +34,16 @@ place 4 True False
 place 5 True False
 place 6 False True
 typed in a string False
-block True linq,lm,loom,lq
+block True linq,lm,loom,lq,System.Compiler.Languages.Linq,System.Compiler.Languages.Loom
 block l True linq,lm,loom,lq
 block lm True lm
-block text [x = f(<%lm]
+block text [x = f(<%lm  %>] caret 11
+block given True lm,loom,qq,System.Compiler.Languages.Linq,System.Compiler.Languages.Loom
+block closed [x = <%linq  %>] 11
+flag True linq,lm,loom,lq,System.Compiler.Languages.Linq,System.Compiler.Languages.Loom
+flag text [x = ``lm ]
+using True linq,lm,loom,lq,modern,rec,records,System.Compiler.Languages.Linq,System.Compiler.Languages.Loom,System.Compiler.Languages.Records
+using given True
 block in a string False
 bar True height True
 incremental 0+3 1 of 3
@@ -284,8 +290,14 @@ class Program
         Console.WriteLine("typed in a string " + editor.IsCompletionOpen);
         editor.AutoComplete = false;
 
-        // "<%": the languages of a block (the list that `april lang list` gives: the ones that have `block`), the word that follows filters them
-        EmbeddedLanguages.Set(EmbeddedLanguages.Parse("[{\"name\":\"linq\",\"aliases\":[\"lq\"],\"summary\":\"q\",\"block\":true},{\"name\":\"loom\",\"aliases\":[\"lm\"],\"summary\":\"p\",\"block\":true},{\"name\":\"records\",\"aliases\":[\"rec\"],\"summary\":\"r\",\"block\":false}]"));
+        // the languages that the file can name: after "<%", after two backticks and in `using language` (what the compiler told, and the names that the head gives)
+        string languagesLine = "{\"kind\":\"languages\",\"file\":\"C:/t/a.cs\",\"items\":["
+            + "{\"name\":\"lq\",\"aliases\":[\"linq\"],\"full\":[\"System.Compiler.Languages.Linq\"],\"block\":true},"
+            + "{\"name\":\"lm\",\"aliases\":[\"loom\"],\"full\":[\"System.Compiler.Languages.Loom\"],\"block\":true},"
+            + "{\"name\":\"rec\",\"aliases\":[\"records\"],\"full\":[\"System.Compiler.Languages.Records\"],\"block\":false}],"
+            + "\"packages\":[\"modern\"],\"given\":[],\"hidden\":[]}";
+        editor.Semantic = SemanticMap.Parse(languagesLine);
+        editor.SemanticPath = "C:/t/a.cs";
         editor.AutoComplete = true;
         editor.Text = "x = f(";
         editor.CaretPosition = editor.Buffer.Length;
@@ -297,14 +309,44 @@ class Program
         Type("m");
         Console.WriteLine("block lm " + editor.IsCompletionOpen + " " + Words(editor));
         Key(Key.Enter, Modifiers.None);
-        Console.WriteLine("block text [" + editor.Text + "]");
+        Console.WriteLine("block text [" + editor.Text + "] caret " + editor.CaretPosition);
+        editor.Text = "using language qq = System.Compiler.Languages.Linq;\nx = <%";
+        editor.CaretPosition = editor.Buffer.Length;
+        editor.CloseCompletion();
+        Key(Key.Space, Modifiers.Control);
+        Console.WriteLine("block given " + editor.IsCompletionOpen + " " + Words(editor));
+        editor.CloseCompletion();
+        editor.Text = "x = <%l  %>";
+        editor.CaretPosition = 7;
+        Key(Key.Space, Modifiers.Control);
+        Key(Key.Enter, Modifiers.None);
+        Console.WriteLine("block closed [" + editor.Text + "] " + editor.CaretPosition);
+        editor.Text = "x = `";
+        editor.CaretPosition = editor.Buffer.Length;
+        Type("`");
+        Console.WriteLine("flag " + editor.IsCompletionOpen + " " + Words(editor));
+        Key(Key.Down, Modifiers.None);
+        Key(Key.Enter, Modifiers.None);
+        Console.WriteLine("flag text [" + editor.Text + "]");
+        editor.Text = "using language";
+        editor.CaretPosition = editor.Buffer.Length;
+        Type(" ");
+        Console.WriteLine("using " + editor.IsCompletionOpen + " " + Words(editor));
+        editor.CloseCompletion();
+        editor.Text = "using language qq";
+        editor.CaretPosition = editor.Buffer.Length;
+        Type(" ");
+        Type("=");
+        Console.WriteLine("using given " + editor.IsCompletionOpen);
+        editor.CloseCompletion();
         editor.Text = "x = \"<%";
         editor.CaretPosition = editor.Buffer.Length;
         editor.CloseCompletion();
         Key(Key.Space, Modifiers.Control);
         Console.WriteLine("block in a string " + editor.IsCompletionOpen);
         editor.AutoComplete = false;
-        EmbeddedLanguages.Set(null);
+        editor.Semantic = null;
+
 
         // the find bar
         editor.Text = "one two one\nthree One";
