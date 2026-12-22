@@ -223,6 +223,19 @@ class TestLanguagesOfAFile:
         assert o['given'] == [] and o['hidden'] == []
         assert 'sci' not in items and 'science' not in items      # its assembly is not referenced
 
+    def test_the_namespaces_that_the_file_can_name(self, tmp_path):
+        # `using x`: the editors complete the namespaces, one part at a time.
+        file = tmp_path / 'a.cs'
+        file.write_text('class P { }', encoding='utf-8')      # no import, no using: System is imported by every file
+        symbols = tmp_path / 'a.symbols'
+        env = dict(os.environ, APRIL_SYMBOLS=str(symbols))
+        subprocess.run((common.get_april_path(), 'check', str(file)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                       universal_newlines=True, errors='replace', cwd=DIRECTORY, env=env)
+        lines = [json.loads(l) for l in symbols.read_text(encoding='utf-8').splitlines() if '"kind":"namespaces"' in l]
+        assert len(lines) == 1, lines
+        items = lines[0]['items']
+        assert 'System' in items and 'System.Collections' in items and 'System.Linq' in items, items
+
     def test_the_names_that_the_file_gives(self, tmp_path):
         o = self._languages(tmp_path, 'import System; using System; using language qq = System.Compiler.Languages.Linq; class P { }')
         assert o['given'] == [{'name': 'qq', 'language': 'lq'}], o['given']

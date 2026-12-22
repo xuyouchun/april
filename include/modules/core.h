@@ -7411,6 +7411,9 @@ namespace X_ROOT_NS::modules::core {
 
         // On walk it.
         virtual bool on_walk(ast_walk_context_t & context, int step, void * tag) override;
+
+        // The document has its imports and usings of the project, and its children are not walked yet.
+        virtual void on_document_ready(ast_walk_context_t & context, document_t * document) { }
     };
 
     ////////// ////////// ////////// ////////// //////////

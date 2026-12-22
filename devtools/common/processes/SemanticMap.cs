@@ -260,6 +260,7 @@ public class SemanticMap
     public List<MemberList> Lists = new List<MemberList>();
     public List<ExpectedSet> Expected = new List<ExpectedSet>();
     public List<FileLanguages> Languages = new List<FileLanguages>();
+    public List<string[]> Namespaces = new List<string[]>();       // {path, name, name ...}: the namespaces that a file can name (`using x`)
 
     // Reads the file that the compiler wrote; an empty map when there is no file.
     public static SemanticMap Load(string path)
@@ -329,6 +330,18 @@ public class SemanticMap
                 }
 
                 map.Lists.Add(list);
+                continue;
+            }
+
+            if (Str(o, "kind") == "namespaces")
+            {
+                string[] items = Strings(o, "items");
+                string[] row = new string[items.Length + 1];
+                row[0] = Str(o, "file");
+                for (int k = 0; k < items.Length; k++)
+                    row[k + 1] = items[k];
+
+                map.Namespaces.Add(row);
                 continue;
             }
 
@@ -492,6 +505,81 @@ public class SemanticMap
             SemanticUse u = Uses[i];
             if (u.Line == line && column >= u.Column && column <= u.Column + u.Length && Same(u.Path, path))
                 return u;
+        }
+
+        return null;
+    }
+
+    private Dictionary<int, List<SemanticUse>>? __byLine;
+    private int __indexed = -1;
+
+    // The names of types that are used in a line (from 1) of the file: the editor paints them as types. The lines are indexed once for the uses that are known.
+    public List<SemanticUse>? TypeUsesOfLine(string path, int line)
+    {
+        if (__byLine == null || __indexed != Uses.Count)
+        {
+            Dictionary<int, List<SemanticUse>> index = new Dictionary<int, List<SemanticUse>>();
+            for (int i = 0; i < Uses.Count; i++)
+            {
+                if (Uses[i].Kind != "type")
+                    continue;
+
+                List<SemanticUse>? list;
+                if (!index.TryGetValue(Uses[i].Line, out list))
+                {
+                    list = new List<SemanticUse>();
+                    index[Uses[i].Line] = list;
+                }
+
+                list.Add(Uses[i]);
+            }
+
+            __byLine = index;
+            __indexed = Uses.Count;
+        }
+
+        List<SemanticUse>? found;
+        if (!__byLine.TryGetValue(line, out found))
+            return null;
+
+        List<SemanticUse> result = new List<SemanticUse>();
+        for (int i = 0; i < found.Count; i++)
+            if (Same(found[i].Path, path))
+                result.Add(found[i]);
+
+        return result.Count == 0 ? null : result;
+    }
+
+    // The namespaces of a file that the last check could not tell (the code was broken before its usings: `using |`) are the ones that were known before.
+    public void KeepNamespacesFrom(SemanticMap? before)
+    {
+        if (before == null || before == this)
+            return;
+
+        for (int i = 0; i < before.Namespaces.Count; i++)
+        {
+            bool has = false;
+            for (int k = 0; k < Namespaces.Count && !has; k++)
+                has = Same(Namespaces[k][0], before.Namespaces[i][0]);
+
+            if (!has)
+                Namespaces.Add(before.Namespaces[i]);
+        }
+    }
+
+    // The namespaces that the file can name (null: the compiler has not told them).
+    public List<LanguageName>? NamespacesOf(string path)
+    {
+        for (int i = 0; i < Namespaces.Count; i++)
+        {
+            if (!Same(Namespaces[i][0], path))
+                continue;
+
+            List<LanguageName> names = new List<LanguageName>();
+            for (int k = 1; k < Namespaces[i].Length; k++)
+                names.Add(new LanguageName { Text = Namespaces[i][k], Kind = LanguageName.Full });
+
+            return names;
         }
 
         return null;

@@ -563,6 +563,7 @@ public class CodeEditor : TextBox
 
         // The text that is shown can have a composition of an input method: the tokens are of the line of the buffer then; cut at the end of the text.
         List<Token> tokens = TokensOfLine(line);
+        List<SemanticUse>? types = Semantic != null ? Semantic.TypeUsesOfLine(SemanticPath, line + 1) : null;
         int covered = 0;
         for (int i = 0; i < tokens.Count; i++)
         {
@@ -571,8 +572,14 @@ public class CodeEditor : TextBox
                 break;
 
             int len = Math.Min(t.Length, text.Length - t.Start);
+            TokenKind kind = t.Kind;
+
+            // A name that the compiler says is a type (List, Console) is painted as one, where the text is still what it said.
+            if (kind == TokenKind.Identifier && types != null && IsTypeUse(types, text, t.Start, len))
+                kind = TokenKind.TypeName;
+
             if (t.Kind != TokenKind.Text || !IsBlank(text, t.Start, len))
-                DrawRun(g, text, t.Start, len, Enabled ? __scheme.ForToken(t.Kind) : color, x, y);
+                DrawRun(g, text, t.Start, len, Enabled ? __scheme.ForToken(kind) : color, x, y);
 
             covered = t.Start + len;
         }
@@ -582,6 +589,18 @@ public class CodeEditor : TextBox
 
         if (__marks.Count > 0)
             DrawMarks(g, line, text, x, y, LineHeight);
+    }
+
+    private static bool IsTypeUse(List<SemanticUse> types, string text, int start, int length)
+    {
+        for (int i = 0; i < types.Count; i++)
+        {
+            SemanticUse u = types[i];
+            if (u.Column - 1 == start && u.Name.Length == length && text.Substring(start, length) == u.Name)
+                return true;
+        }
+
+        return false;
     }
 
     private static bool IsBlank(string text, int start, int length)
@@ -698,7 +717,7 @@ public class CodeEditor : TextBox
             CloseCompletion();
         else if (__popup.IsOpen)
             RefreshCompletion();
-        else if (__autoComplete && IsAtLanguageSite() && (text == "%" || text == "`" || text == " " || text == "="))
+        else if (__autoComplete && IsAtLanguageSite() && (text == "%" || text == "`" || text == " " || text == "=" || text == "."))
         {
             // "<%", two backticks, `using language `: the languages that the file can name.
             OpenCompletion(false);
@@ -887,6 +906,8 @@ public class CodeEditor : TextBox
     private const int SiteBlock = 1;
     private const int SiteFlag = 2;
     private const int SiteUsing = 3;
+    private const int SiteNamespace = 4;        // `using x`: language, static and the namespaces
+    private const int SiteNamespaceOnly = 5;    // `using static x`, `using a = x`: the namespaces
 
     // The word is of letters, digits, "_" and "." (a full name).
     private static bool IsLanguageNameChar(char c)
@@ -917,6 +938,15 @@ public class CodeEditor : TextBox
             if (rest.Length == 0 || (rest.EndsWith("=") && rest.IndexOf(' ') > 0 && rest.IndexOf('(') < 0 && rest.IndexOf(';') < 0))
                 return SiteUsing;
         }
+        else if (head.StartsWith("using "))
+        {
+            string rest = head.Substring("using ".Length).Trim();
+            if (rest.Length == 0)
+                return SiteNamespace;
+
+            if (rest == "static" || (rest.EndsWith("=") && rest.IndexOf('(') < 0 && rest.IndexOf(';') < 0 && !rest.StartsWith("language")))
+                return SiteNamespaceOnly;
+        }
 
         return 0;
     }
@@ -936,16 +966,89 @@ public class CodeEditor : TextBox
         if (site == 0 || Semantic == null)
             return null;
 
+        bool namespaces = site == SiteNamespace || site == SiteNamespaceOnly;
         FileLanguages? languages = Semantic.LanguagesOf(SemanticPath);
-        if (languages == null)
+        if (languages == null && !namespaces)
             return null;
 
-        List<LanguageName> names = site == SiteUsing ? languages.UsingNames() : languages.BlockNames(Text);
-        string prefix = Text.Substring(start, caret - start).ToLower();
+        List<LanguageName> names;
+        if (namespaces)
+        {
+            List<LanguageName>? known = Semantic.NamespacesOf(SemanticPath);
+            names = known != null ? known : new List<LanguageName>();
+        }
+        else
+        {
+            names = site == SiteUsing ? languages!.UsingNames() : languages!.BlockNames(Text);
+        }
+
+        string typed = Text.Substring(start, caret - start);
+        string prefix = typed.ToLower();
 
         CompletionResult r = new CompletionResult();
         r.Start = start;
         r.Length = caret - start;
+
+        // After a point (`using language System.`): what is in the namespace, one part of the name at a time.
+        int dot = typed.LastIndexOf('.');
+        if (dot >= 0 || namespaces)
+        {
+            string ns = prefix.Substring(0, dot + 1);
+            string partial = prefix.Substring(dot + 1);
+            r.Start = start + dot + 1;
+            r.Length = typed.Length - dot - 1;
+
+            HashSet<string> seen = new HashSet<string>();
+
+            // `using |`: the words of the statement come first.
+            if (site == SiteNamespace && dot < 0)
+            {
+                string[] words = new string[] { "language", "static" };
+                for (int i = 0; i < words.Length; i++)
+                {
+                    if (!words[i].StartsWith(partial))
+                        continue;
+
+                    CompletionItem word = new CompletionItem(words[i], CompletionKind.Keyword);
+                    word.Insert = words[i] + " ";
+                    word.Continues = true;
+                    r.Items.Add(word);
+                }
+            }
+
+            for (int i = 0; i < names.Count; i++)
+            {
+                LanguageName n = names[i];
+                string lower = n.Text.ToLower();
+                if (n.Kind == LanguageName.Package || !lower.StartsWith(ns) || !lower.Substring(ns.Length).StartsWith(partial))
+                    continue;
+
+                string remainder = n.Text.Substring(ns.Length);
+                int next = remainder.IndexOf('.');
+                string part = next < 0 ? remainder : remainder.Substring(0, next);
+                if (!seen.Add(part + (next < 0 || namespaces ? "" : ".")))
+                    continue;
+
+                CompletionItem item = new CompletionItem(part, namespaces || next >= 0 ? CompletionKind.Namespace : CompletionKind.TypeName);
+                if (namespaces)
+                {
+                    // Every part is a namespace that can end the statement: the point goes on by itself.
+                }
+                else if (next >= 0)
+                {
+                    item.Insert = part + ".";
+                    item.Continues = true;
+                }
+                else if (site == SiteFlag)
+                {
+                    item.Insert = part + " ";
+                }
+
+                r.Items.Add(item);
+            }
+
+            return r;
+        }
 
         // After a block's name the end is written, when it is not there: <%lq | %> (the caret is where the code goes).
         string rest = Text.Substring(caret);
@@ -1057,6 +1160,7 @@ public class CodeEditor : TextBox
             case CompletionKind.Keyword: return IconKind.Keyword;
             case CompletionKind.TypeName: return IconKind.Class;
             case CompletionKind.Member: return IconKind.Method;
+            case CompletionKind.Namespace: return IconKind.Namespace;
             default: return IconKind.Variable;
         }
     }
@@ -1096,6 +1200,9 @@ public class CodeEditor : TextBox
         string text = chosen.Insert != null ? chosen.Insert : chosen.Text;
         Buffer.Replace(r.Start, r.Length, text);
         CaretPosition = r.Start + (chosen.CaretOffset >= 0 ? chosen.CaretOffset : text.Length);
+
+        if (chosen.Continues)
+            OpenCompletion(false);
     }
 
     // The words that the completion would offer now (the tests and the IDE ask for them).

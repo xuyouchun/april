@@ -1145,6 +1145,7 @@ public class IdeShell
                 v.Editor.SetDiagnostics(d.IsUntitled ? new List<Diagnostic>() : CheckService.For(r, d.Path));
                 if (r.Semantic != null)
                 {
+                    r.Semantic.KeepNamespacesFrom(v.Editor.Semantic);
                     v.Editor.Semantic = r.Semantic;
                     v.Editor.SemanticPath = d.IsUntitled ? "" : d.Path;
                     IdeLog.Write("semantic map given to " + d.Path);

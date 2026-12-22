@@ -44,6 +44,19 @@ flag True linq,lm,loom,lq,rec,records,System.Compiler.Languages.Linq,System.Comp
 flag text [x = ``lm ]
 using True linq,lm,loom,lq,modern,rec,records,System.Compiler.Languages.Linq,System.Compiler.Languages.Loom,System.Compiler.Languages.Records
 using given True
+using dot True Compiler
+using dot text [using language System.Compiler.] True Languages
+using dot text [using language System.Compiler.Languages.] True Linq,Loom,Records
+using words True language,static,System,Zed
+using S True static,System
+using System. True Collections,Linq,Text
+using System.T True Text
+using text [import System;
+using System.Text]
+using language word [using language ] True linq,lm,loom,lq,modern,rec,records,System.Compiler.Languages.Linq,System.Compiler.Languages.Loom,System.Compiler.Languages.Records
+using static True System,Zed
+language word Keyword Identifier
+type uses 1 True
 block in a string False
 bar True height True
 incremental 0+3 1 of 3
@@ -339,6 +352,58 @@ class Program
         Type("=");
         Console.WriteLine("using given " + editor.IsCompletionOpen);
         editor.CloseCompletion();
+        // a full name is completed one part at a time, after each point
+        editor.Text = "using language System";
+        editor.CaretPosition = editor.Buffer.Length;
+        Type(".");
+        Console.WriteLine("using dot " + editor.IsCompletionOpen + " " + Words(editor));
+        Key(Key.Enter, Modifiers.None);
+        Console.WriteLine("using dot text [" + editor.Text + "] " + editor.IsCompletionOpen + " " + Words(editor));
+        Key(Key.Down, Modifiers.None);
+        Key(Key.Enter, Modifiers.None);
+        Console.WriteLine("using dot text [" + editor.Text + "] " + editor.IsCompletionOpen + " " + Words(editor));
+        editor.CloseCompletion();
+
+        // `using x`: the words of the statement and the namespaces that the compiler told; after a point, the parts that follow
+        editor.Semantic = SemanticMap.Parse(languagesLine + "\n{\"kind\":\"namespaces\",\"file\":\"C:/t/a.cs\",\"items\":[\"System\",\"System.Collections\",\"System.Linq\",\"System.Text\",\"System.Text.Json\",\"Zed\"]}");
+        editor.Text = "import System;\nusing";
+        editor.CaretPosition = editor.Buffer.Length;
+        Type(" ");
+        Console.WriteLine("using words " + editor.IsCompletionOpen + " " + Words(editor));
+        Type("S");
+        Console.WriteLine("using S " + editor.IsCompletionOpen + " " + Words(editor));
+        Type("y"); Type("s"); Type("t"); Type("e"); Type("m"); Type(".");
+        Console.WriteLine("using System. " + editor.IsCompletionOpen + " " + Words(editor));
+        Type("T");
+        Console.WriteLine("using System.T " + editor.IsCompletionOpen + " " + Words(editor));
+        Key(Key.Enter, Modifiers.None);
+        Console.WriteLine("using text [" + editor.Text + "]");
+        editor.CloseCompletion();
+        editor.Text = "using";
+        editor.CaretPosition = editor.Buffer.Length;
+        Type(" ");
+        Type("l");
+        Key(Key.Enter, Modifiers.None);
+        Console.WriteLine("using language word [" + editor.Text + "] " + editor.IsCompletionOpen + " " + Words(editor));
+        editor.CloseCompletion();
+        editor.Text = "using static";
+        editor.CaretPosition = editor.Buffer.Length;
+        Type(" ");
+        Console.WriteLine("using static " + editor.IsCompletionOpen + " " + Words(editor));
+        editor.CloseCompletion();
+        editor.Semantic = SemanticMap.Parse(languagesLine);
+
+        // `language` after `using` is a keyword; the names that the compiler says are types are known by line
+        editor.Text = "using language lq;\nList<int> x;\nint language;";
+        List<Token> usingTokens = editor.TokensOfLine(0);
+        List<Token> plainTokens = editor.TokensOfLine(2);
+        Console.WriteLine("language word " + usingTokens[2].Kind + " " + plainTokens[2].Kind);
+        editor.Semantic = SemanticMap.Parse("{\"file\":\"C:/t/a.cs\",\"line\":2,\"column\":1,\"length\":4,\"kind\":\"type\",\"name\":\"List\",\"type\":\"List<Int32>\",\"signature\":\"List<Int32>\"}");
+        editor.SemanticPath = "C:/t/a.cs";
+        List<SemanticUse>? typeUses = editor.Semantic.TypeUsesOfLine("C:/t/a.cs", 2);
+        Console.WriteLine("type uses " + (typeUses == null ? -1 : typeUses.Count) + " " + (editor.Semantic.TypeUsesOfLine("C:/t/a.cs", 1) == null));
+        editor.Semantic = SemanticMap.Parse(languagesLine);
+
         editor.Text = "x = \"<%";
         editor.CaretPosition = editor.Buffer.Length;
         editor.CloseCompletion();

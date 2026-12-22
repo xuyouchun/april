@@ -2296,6 +2296,10 @@ namespace X_ROOT_NS::modules::compile {
     typedef std::function<void(const string_t & project, size_t done, size_t total)> project_progress_t;
     void set_project_progress(project_progress_t progress);
     void symbol_query_languages(const string_t & file, lang_factory_t * factory, const lang_scope_t & scope);
+
+    // The namespaces that a file can name (`using x`): asked once for a key (the document), then given with the place of the file.
+    bool symbol_query_wants_namespaces(const void * key);
+    void symbol_query_namespaces(const code_unit_t * cu, const std::vector<string_t> & names);
     // The languages that are written in April can change what is expected at a place (the items are the kind, `token` or `rule`, and the text).
     typedef std::function<void(const string_t & lang, std::vector<std::pair<string_t, string_t>> & items)> symbol_query_adjuster_t;
     void symbol_query_set_adjuster(symbol_query_adjuster_t adjuster);

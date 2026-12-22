@@ -16,6 +16,16 @@ public static class Lexer
     public const int StateBlockComment = 1;
 
     // Reads `line` that starts in `state`; the tokens are added to `tokens` (they cover the whole line, the spaces are Text tokens); returns the state at the end of the line.
+    // Whether the word at the start follows the word `using` (only blanks between).
+    private static bool AfterUsing(string line, List<Token> tokens, int start)
+    {
+        int p = start;
+        while (p > 0 && (line[p - 1] == ' ' || line[p - 1] == '\t'))
+            p--;
+
+        return p >= 5 && p < start && line.Substring(p - 5, 5) == "using" && (p == 5 || !char.IsLetterOrDigit(line[p - 6]) && line[p - 6] != '_');
+    }
+
     public static int TokenizeLine(LanguageDefinition language, string line, int state, List<Token> tokens)
     {
         int pos = 0;
@@ -132,6 +142,11 @@ public static class Lexer
 
                 string word = line.Substring(start, pos - start);
                 TokenKind kind = language.IsKeyword(word) ? TokenKind.Keyword : (language.IsTypeName(word) ? TokenKind.TypeName : TokenKind.Identifier);
+
+                // `using language x;` of April: "language" is a word of the statement, not a name.
+                if (kind == TokenKind.Identifier && word == "language" && language.IsKeyword("using") && AfterUsing(line, tokens, start))
+                    kind = TokenKind.Keyword;
+
                 tokens.Add(new Token(kind, start, pos - start));
                 continue;
             }

@@ -10317,6 +10317,8 @@ namespace X_ROOT_NS::modules::core {
             }
         }
 
+        this->on_document_ready(context, document);
+
         bool r = __super_t::on_walk(context, step, tag);
         context.pop();
 

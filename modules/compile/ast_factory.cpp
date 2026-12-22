@@ -20,6 +20,63 @@ namespace X_ROOT_NS::modules::compile {
         using __super_t::__super_t;
         __root_ast_node_t(ast_context_t & context) : __context(context) { }
 
+        // The editors complete `using x.`: the namespaces that the file can name (the ones of the assemblies that it imports, System is one) are told once for the file.
+        virtual void on_document_ready(ast_walk_context_t & walk_context, document_t * document) override
+        {
+            if (!symbol_query_wants_namespaces(document))
+                return;
+
+            const code_unit_t * cu = nullptr;
+            for (size_t index = 0, count = this->child_count(); cu == nullptr && index < count; index++)
+            {
+                ast_node_t * child = this->child_at(index);
+                cu = child == nullptr? nullptr : child->get_code_unit();
+            }
+
+            if (cu == nullptr)
+                return;
+
+            std::set<string_t> names;
+            auto add = [&](const string_t & full) {
+                for (size_t at = 0; at <= full.size(); at++)
+                {
+                    if (at > 0 && (at == full.size() || full[at] == _T('.')))
+                        names.insert(full.substr(0, at));
+                }
+            };
+
+            std::vector<assembly_t *> assemblies { &walk_context.assembly };
+            for (import_t * import : document->all_imports())
+            {
+                assembly_t * assembly = nullptr;
+                try { assembly = walk_context.load_assembly(to_mname(import->package), to_mname(import->assembly)); }
+                catch (...) { }
+
+                if (assembly != nullptr && std::find(assemblies.begin(), assemblies.end(), assembly) == assemblies.end())
+                    assemblies.push_back(assembly);
+            }
+
+            for (assembly_t * assembly : assemblies)
+            {
+                bool compiling = assembly == &walk_context.assembly;
+                string_t assembly_name = assembly->name == nullptr? string_t() : (string_t)*assembly->name;
+                if (!compiling && !assembly_name.empty())
+                    add(assembly_name);
+
+                // (The namespace of a type of another assembly begins with the name of the assembly.)
+                assembly->types.each_general_types([&](general_type_t * t) {
+                    if (t->namespace_ == nullptr || t->namespace_->full_name == nullptr)
+                        return;
+
+                    string_t ns = (string_t)*t->namespace_->full_name;
+                    if (!ns.empty())
+                        add(compiling || assembly_name.empty()? ns : assembly_name + _T(".") + ns);
+                });
+            }
+
+            symbol_query_namespaces(cu, std::vector<string_t>(names.begin(), names.end()));
+        }
+
     private:
         ast_context_t & __context;
     };

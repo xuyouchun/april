@@ -208,6 +208,34 @@ namespace X_ROOT_NS::modules::compile {
         __lists.push_back(line.str());
     }
 
+    static std::set<const void *> __namespace_keys;
+
+    bool symbol_query_wants_namespaces(const void * key)
+    {
+        std::lock_guard<std::mutex> guard(__lock);
+        return __enabled && __namespace_keys.insert(key).second;
+    }
+
+    // The namespaces that a file can name, for `using x.`: all of them, with every part of a name (System, System.Collections ...).
+    void symbol_query_namespaces(const code_unit_t * cu, const std::vector<string_t> & names)
+    {
+        std::lock_guard<std::mutex> guard(__lock);
+        if (!__enabled)
+            return;
+
+        __place_t place = __place_of(cu);
+        if (place.file.empty())
+            return;
+
+        std::wostringstream line;
+        line << _T("{\"kind\":\"namespaces\",\"file\":") << __json(place.file) << _T(",\"items\":[");
+        for (size_t k = 0; k < names.size(); k++)
+            line << (k > 0? _T(",") : _T("")) << __json(names[k]);
+
+        line << _T("]}");
+        __lists.push_back(line.str());
+    }
+
     // Sets whether the symbols are kept.
     void symbol_query_enable(bool enabled)
     {
@@ -571,5 +599,6 @@ namespace X_ROOT_NS::modules::compile {
         __lists.clear();
         __helpers.clear();
         __expected_best.clear();
+        __namespace_keys.clear();
     }
 }

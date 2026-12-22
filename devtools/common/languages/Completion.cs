@@ -14,6 +14,7 @@ public enum CompletionKind : int
     TypeName,
     Word,           // an identifier of the text
     Member,         // a member that the compiler told
+    Namespace,      // a part of a full name that goes on after a point
 }
 
 public class CompletionItem
@@ -22,6 +23,7 @@ public class CompletionItem
     public CompletionKind Kind;
     public string? Insert;                  // what is written in place of the word when it is taken (null: Text)
     public int CaretOffset = -1;            // where the caret goes in what is written (-1: after it)
+    public bool Continues;                  // the list opens again after it is taken (a part of a name that goes on)
 
     public CompletionItem(string text, CompletionKind kind)
     {
