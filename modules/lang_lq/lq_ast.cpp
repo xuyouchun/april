@@ -106,7 +106,7 @@ namespace X_ROOT_NS::modules::lang_lq {
         {
         public:
             __translator_t(ast_context_t & context, lang_id_t lang_id)
-                : common_node_maker_t(context), __branches(lang_id) { }
+                : common_node_maker_t(context), __branches(lang_id) { extension_namespace = _T("System.Linq"); }
 
             // Fills the node with the calls of the methods for the clauses.
             void translate(__single_t * result, const std::vector<ast_node_t *> & parts)
@@ -376,8 +376,7 @@ namespace X_ROOT_NS::modules::lang_lq {
                 // The function is the first argument, the values follow it.
                 arguments.insert(arguments.begin(), lambda(__vars, body_function(), position));
 
-                ast_node_t * bind = static_call(_T("TransparentIdentifier"), _T("Bind"),
-                                                                    arguments, position);
+                ast_node_t * bind = call(nullptr, __transparent(position), _T("Bind"), arguments, position);
 
                 return lambda({ item }, expression(bind, position), position);
             }
@@ -408,10 +407,16 @@ namespace X_ROOT_NS::modules::lang_lq {
                 return item;
             }
 
+            // System.Linq.TransparentIdentifier: it is written with its namespace, the file needs no `using System.Linq;`.
+            ast_node_t * __transparent(ast_node_t * position)
+            {
+                return member_expression(to_name(_T("System")), { _T("Linq"), _T("TransparentIdentifier") }, position);
+            }
+
             // TransparentIdentifier.Create(first, second).
             ast_node_t * __create(ast_node_t * first, ast_node_t * second, ast_node_t * position)
             {
-                return static_call(_T("TransparentIdentifier"), _T("Create"),
+                return call(nullptr, __transparent(position), _T("Create"),
                     { expression(first, position), expression(second, position) }, position);
             }
         };

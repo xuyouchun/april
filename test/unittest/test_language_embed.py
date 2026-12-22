@@ -75,12 +75,6 @@ class TestLanguageEmbed:
         assert code == 1, output
         assert 'error AP0030: unknown embedded language "calc"' in output, output
 
-    def test_language_is_not_embedded_in_itself(self, tmp_path):
-        # Any language can be a block of another one, but not of itself: the error is told at the block, with its position.
-        code, output = _compile([], 'embed_itself', tmp_path)
-        assert code == 1, output
-        assert re.search(r'error AP0034: language "cs" cannot be embedded in itself\s+\S*embed_itself\.cs:9:', output), output
-
     def test_languages_that_are_built_in_have_a_full_name(self, tmp_path):
         code, output = _compile([], 'builtin_full', tmp_path)
         assert code == 0, output

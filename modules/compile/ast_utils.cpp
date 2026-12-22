@@ -6388,6 +6388,9 @@ namespace X_ROOT_NS::modules::compile {
             for (const mname_t * ns : namespaces)
                 used_namespaces.insert(__text_of(ns));
 
+            if (function_exp->implicit_extension_namespace != nullptr)
+                used_namespaces.insert(string_t(function_exp->implicit_extension_namespace));
+
             general_type_t * found_type = nullptr;
             bool ambiguous = false;
 

@@ -24,6 +24,9 @@ namespace X_ROOT_NS::modules::compile {
     public:
         common_node_maker_t(ast_context_t & context) : __context(context) { }
 
+        // The namespace where the extension methods of the calls that are made are searched too (the calls of a query: System.Linq), or null.
+        const char_t * extension_namespace = nullptr;
+
         // Returns a name.
         name_t to_name(const string_t & s)
         {
@@ -200,6 +203,7 @@ namespace X_ROOT_NS::modules::compile {
             auto * function = new_node<function_ast_node_t>();
             function->set_child(function_ast_node_t::__namex__, name_node);
             function->set_child(function_ast_node_t::__arguments__, arguments_node);
+            function->implicit_extension_namespace = extension_namespace;
             at(function, position);
             function->on_commit();
 

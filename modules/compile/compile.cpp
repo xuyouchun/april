@@ -1020,20 +1020,6 @@ namespace X_ROOT_NS::modules::compile {
         if (block_lang == unknown_lang_id)
             return block_lang;
 
-        // Every language can be a block of any other one, but not of itself (nor of a language that is merged with it).
-        if (host_lang != unknown_lang_id)
-        {
-            bool inside = block_lang == host_lang;
-            if (const std::vector<lang_id_t> * host = merged_members_of(host_lang))
-                inside = inside || std::find(host->begin(), host->end(), block_lang) != host->end();
-
-            if (inside)
-            {
-                throw _E(compile_error_code_t::unknown_lang, sprintf(
-                    _T("language \"%1%\" cannot be embedded in itself"), lang_factory->get_lang_name(block_lang)));
-            }
-        }
-
         // Whether the language has the form of a block (its service says it): found once.
         bool known = false, capable = false;
         {

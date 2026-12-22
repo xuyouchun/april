@@ -8785,6 +8785,9 @@ namespace X_ROOT_NS::modules::core {
         // The call is left out: the method has [Conditional("X")] and X is not defined for the file. Its arguments are checked, not run.
         bool              omitted = false;
 
+        // A namespace where the extension methods are searched for this call, as if the file had `using` it (the calls that a language makes: the methods of a query are those of System.Linq).
+        const char_t *    implicit_extension_namespace = nullptr;
+
         // Sets namex, namex maybe a name or an expression.
         void set_namex(expression_t * namex) _NE;
 
