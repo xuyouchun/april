@@ -100,6 +100,19 @@ public class SourceEdit
     }
 }
 
+// A thing that the editor describes (a member, a type): what the compiler says of it, as data; the language writes it the way its code does.
+public class SymbolInfo
+{
+    public string Kind = "";                                    // method, field, property, event, type
+    public string Name = "";
+    public string Type = "";                                    // the type of a field or a property, the return type of a method (the compiler's names: Int32)
+    public List<string[]> Parameters = new List<string[]>();    // {name, type, mode}: the mode is ref, out, params or empty
+    public bool IsStatic;
+    public char TypeKind = 'c';                                 // of a type: c class, s struct, i interface, e enum
+    public string Namespace = "";                               // of a type
+    public int Generics;                                        // of a type: the count of the generic params
+}
+
 public class LanguageSupport
 {
     public string Name;
@@ -302,6 +315,276 @@ public class LanguageSupport
 
     public string[] ImportWords = new string[0];            // a line that starts with one of them is an import (`using `, `Imports `)
     public string[] ImportSkips = new string[0];            // an import line that starts with one of them is not a plain import: it is no place to write the new one after (`using static `)
+
+    ////////// ////////// ////////// ////////// //////////
+    // How the language shows what it has: the prototypes of the members and of the types, its keywords, and the calls (the help of the params that is shown while the
+    // arguments are written). The base is the way C# writes; a language that writes it another way overrides the parts.
+
+    public string SignatureOpen = "(";          // the sign that opens the args of a call
+    public string SignatureSeparator = ",";     // the sign between the args
+    public string SignatureClose = ")";         // the sign that ends them
+
+    // The name of a type of the compiler (Int32) as this language writes it.
+    protected virtual string TypeText(string type)
+    {
+        return type;
+    }
+
+    // Replaces the words of a text that the map has (the names of the types: Int32 -> int).
+    protected static string MapWords(string text, Dictionary<string, string> map)
+    {
+        string result = "";
+        int i = 0;
+        while (i < text.Length)
+        {
+            if (char.IsLetter(text[i]) || text[i] == '_')
+            {
+                int j = i;
+                while (j < text.Length && (char.IsLetterOrDigit(text[j]) || text[j] == '_'))
+                    j++;
+
+                string word = text.Substring(i, j - i);
+                string mapped;
+                result += map.TryGetValue(word, out mapped) ? mapped : word;
+                i = j;
+            }
+            else
+            {
+                result += text[i];
+                i++;
+            }
+        }
+
+        return result;
+    }
+
+    // A param as the language writes it: `ref int value`.
+    protected virtual string ParameterText(string[] p)
+    {
+        string mode = p[2] == "ref" ? "ref " : (p[2] == "out" ? "out " : (p[2] == "params" ? "params " : ""));
+        return mode + TypeText(p[1]) + " " + p[0];
+    }
+
+    // What comes before the params of a method (`static void Write`) and after them.
+    protected virtual string MethodHead(SymbolInfo s)
+    {
+        return (s.IsStatic ? "static " : "") + (s.Type.Length > 0 ? TypeText(s.Type) + " " : "") + s.Name;
+    }
+
+    protected virtual string MethodTail(SymbolInfo s)
+    {
+        return "";
+    }
+
+    // A field, a property or an event: `int Size`.
+    protected virtual string ValueText(SymbolInfo s)
+    {
+        return (s.IsStatic ? "static " : "") + (s.Type.Length > 0 ? TypeText(s.Type) + " " : "") + s.Name;
+    }
+
+    // The word that tells the kind of a type (class, struct ...).
+    protected virtual string TypeKindWord(char kind)
+    {
+        return kind == 's' ? "struct" : (kind == 'i' ? "interface" : (kind == 'e' ? "enum" : "class"));
+    }
+
+    // The one-line text of a thing. For a method, `active` is the param that the call is at (-1: none), and its place in the text is told.
+    public virtual string DescribeSymbol(SymbolInfo s, int active, out int highlightStart, out int highlightLength)
+    {
+        highlightStart = -1;
+        highlightLength = 0;
+
+        if (s.Kind == "method")
+        {
+            string text = MethodHead(s) + SignatureOpen;
+            int count = s.Parameters.Count;
+            if (active >= count && count > 0 && s.Parameters[count - 1][2] == "params")
+                active = count - 1;
+
+            for (int i = 0; i < count; i++)
+            {
+                if (i > 0)
+                    text += SignatureSeparator + " ";
+
+                string p = ParameterText(s.Parameters[i]);
+                if (i == active)
+                {
+                    highlightStart = text.Length;
+                    highlightLength = p.Length;
+                }
+
+                text += p;
+            }
+
+            return text + SignatureClose + MethodTail(s);
+        }
+
+        if (s.Kind == "type")
+        {
+            string generic = s.Generics > 0 ? Describe(LanguageFact.GenericMark, s.Generics.ToString()) : "";
+            return TypeKindWord(s.TypeKind) + " " + (s.Namespace.Length > 0 ? s.Namespace + "." : "") + s.Name + generic;
+        }
+
+        return ValueText(s);
+    }
+
+    // What is said of a keyword: the first line is the word as the language shows it, the other lines tell whose it is (`titles`: the names of the languages that have it).
+    public virtual string DescribeKeyword(string word, string[] titles)
+    {
+        return "keyword " + word + "\n" + (titles.Length == 1 ? "A keyword of " + titles[0] + "." : "A keyword of the languages " + string.Join(", ", titles) + ".");
+    }
+
+    // Where a call is being written at the caret: the name before the `(` of the call that has the caret inside its args, and the index of the arg. False when the
+    // caret is not in the args of a call (in a string or a comment, in a group, after a keyword like `if`). The words that are not calls are the language's keywords.
+    public virtual bool FindCall(string text, int caret, out int nameStart, out int nameEnd, out int argIndex)
+    {
+        nameStart = 0;
+        nameEnd = 0;
+        argIndex = 0;
+
+        // The groups that are open: the place of the sign (-1: it is not a call) and the count of the separators.
+        List<int> opens = new List<int>();
+        List<int> commas = new List<int>();
+        List<int> names = new List<int>();
+        int i = 0;
+        while (i < caret)
+        {
+            int skipped = SkipLiteral(text, i, caret);
+            if (skipped < 0)
+                return false;           // the caret is in a string or a comment
+
+            if (skipped > i)
+            {
+                i = skipped;
+                continue;
+            }
+
+            if (Matches(text, i, SignatureOpen) && SignatureOpen.Length > 0)
+            {
+                int end = i;
+                while (end > 0 && text[end - 1] == ' ')
+                    end--;
+
+                int start = end;
+                while (start > 0 && IsIdentifierPart(text[start - 1]))
+                    start--;
+
+                bool call = start < end && !IsKeyword(text.Substring(start, end - start)) && IsIdentifierStart(text[start]);
+                opens.Add(i);
+                commas.Add(0);
+                names.Add(call ? start : -1);
+                i += SignatureOpen.Length;
+                continue;
+            }
+
+            char c = text[i];
+            if (c == '[' || c == '{')
+            {
+                opens.Add(i);
+                commas.Add(0);
+                names.Add(-1);
+            }
+            else if ((SignatureClose.Length > 0 && Matches(text, i, SignatureClose)) || c == ']' || c == '}')
+            {
+                if (opens.Count > 0)
+                {
+                    opens.RemoveAt(opens.Count - 1);
+                    commas.RemoveAt(commas.Count - 1);
+                    names.RemoveAt(names.Count - 1);
+                }
+            }
+            else if (Matches(text, i, SignatureSeparator) && SignatureSeparator.Length > 0 && commas.Count > 0)
+            {
+                commas[commas.Count - 1] = commas[commas.Count - 1] + 1;
+            }
+
+            i++;
+        }
+
+        if (opens.Count == 0 || names[names.Count - 1] < 0)
+            return false;
+
+        int open = opens[opens.Count - 1];
+        nameStart = names[names.Count - 1];
+        nameEnd = open;
+        while (nameEnd > nameStart && text[nameEnd - 1] == ' ')
+            nameEnd--;
+
+        argIndex = commas[commas.Count - 1];
+        return true;
+    }
+
+    // The end of the comment or the string that starts at `i` (`i` when none starts there; -1 when it does not end before `limit`: the caret is in it).
+    private int SkipLiteral(string text, int i, int limit)
+    {
+        for (int k = 0; k < LineComments.Length; k++)
+        {
+            string c = LineComments[k];
+            if (c.Length > 0 && StartsAt(text, i, c) && (!char.IsLetter(c[0]) || i == 0 || !IsIdentifierPart(text[i - 1])))
+            {
+                int end = text.IndexOf('\n', i);
+                return end < 0 || end >= limit ? -1 : end;
+            }
+        }
+
+        if (BlockCommentOpen.Length > 0 && Matches(text, i, BlockCommentOpen))
+        {
+            int end = text.IndexOf(BlockCommentClose, i + BlockCommentOpen.Length);
+            return end < 0 || end + BlockCommentClose.Length > limit ? -1 : end + BlockCommentClose.Length;
+        }
+
+        for (int k = 0; k < Strings.Count; k++)
+        {
+            StringRule rule = Strings[k];
+            if (!Matches(text, i, rule.Open))
+                continue;
+
+            int p = i + rule.Open.Length;
+            while (p < text.Length)
+            {
+                if (rule.Escape != '\0' && text[p] == rule.Escape)
+                {
+                    p += 2;
+                    continue;
+                }
+
+                if (Matches(text, p, rule.Close))
+                {
+                    // A doubled quote is a quote inside the string (when the language has no escape char).
+                    if (rule.Escape == '\0' && rule.Close.Length == 1 && rule.Open.EndsWith(rule.Close) && p + 1 < text.Length && text[p + 1] == rule.Close[0])
+                    {
+                        p += 2;
+                        continue;
+                    }
+
+                    return p + rule.Close.Length > limit ? -1 : p + rule.Close.Length;
+                }
+
+                if (text[p] == '\n' && !rule.Multiline)
+                    break;
+
+                p++;
+            }
+
+            return p < limit ? p : -1;
+        }
+
+        return i;
+    }
+
+    private static bool Matches(string text, int i, string word)
+    {
+        return i + word.Length <= text.Length && text.Substring(i, word.Length) == word;
+    }
+
+    private bool StartsAt(string text, int i, string word)
+    {
+        if (i + word.Length > text.Length)
+            return false;
+
+        string part = text.Substring(i, word.Length);
+        return CaseInsensitive ? part.ToLower() == word.ToLower() : part == word;
+    }
 
     // A fact of the language, as text; "" when the language has none (see LanguageFact for the argument).
     public virtual string Describe(LanguageFact fact, string argument)

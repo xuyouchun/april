@@ -9,6 +9,25 @@ using System.Collections;
 
 public class CSharpLanguage : LanguageSupport
 {
+    // The names of the types that the compiler tells, as C# writes them.
+    private static Dictionary<string, string> __aliases = new Dictionary<string, string>();
+
+    static CSharpLanguage()
+    {
+        string[] pairs = new string[] { "Void=void", "Int8=sbyte", "UInt8=byte", "SByte=sbyte", "Byte=byte", "Int16=short", "UInt16=ushort", "Int32=int", "UInt32=uint", "Int64=long",
+                                        "UInt64=ulong", "Boolean=bool", "Char=char", "String=string", "Object=object", "Single=float", "Double=double", "Decimal=decimal" };
+        for (int i = 0; i < pairs.Length; i++)
+        {
+            int eq = pairs[i].IndexOf('=');
+            __aliases[pairs[i].Substring(0, eq)] = pairs[i].Substring(eq + 1);
+        }
+    }
+
+    protected override string TypeText(string type)
+    {
+        return MapWords(type, __aliases);
+    }
+
     public CSharpLanguage() : base("csharp")
     {
         Extensions = new string[] { ".cs", ".csx" };

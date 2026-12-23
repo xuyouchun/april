@@ -9,6 +9,59 @@ using System.Collections;
 
 public class VisualBasicLanguage : LanguageSupport
 {
+    // The names of the types that the compiler tells, as Visual Basic writes them.
+    private static Dictionary<string, string> __aliases = new Dictionary<string, string>();
+
+    static VisualBasicLanguage()
+    {
+        string[] pairs = new string[] { "Int8=SByte", "UInt8=Byte", "Int16=Short", "UInt16=UShort", "Int32=Integer", "UInt32=UInteger", "Int64=Long", "UInt64=ULong" };
+        for (int i = 0; i < pairs.Length; i++)
+        {
+            int eq = pairs[i].IndexOf('=');
+            __aliases[pairs[i].Substring(0, eq)] = pairs[i].Substring(eq + 1);
+        }
+    }
+
+    // `List<Int32>` is `List(Of Integer)`, `Int32[]` is `Integer()`.
+    protected override string TypeText(string type)
+    {
+        return MapWords(type, __aliases).Replace("<", "(Of ").Replace(">", ")").Replace("[]", "()");
+    }
+
+    // `ByRef value As Integer`
+    protected override string ParameterText(string[] p)
+    {
+        string mode = p[2] == "ref" || p[2] == "out" ? "ByRef " : (p[2] == "params" ? "ParamArray " : "");
+        return mode + p[0] + " As " + TypeText(p[1]);
+    }
+
+    // `Shared Sub Write`, `Function Twice`: what comes after the params is ` As Integer`.
+    protected override string MethodHead(SymbolInfo s)
+    {
+        return (s.IsStatic ? "Shared " : "") + (s.Type == "Void" || s.Type.Length == 0 ? "Sub " : "Function ") + s.Name;
+    }
+
+    protected override string MethodTail(SymbolInfo s)
+    {
+        return s.Type == "Void" || s.Type.Length == 0 ? "" : " As " + TypeText(s.Type);
+    }
+
+    // `Size As Integer`
+    protected override string ValueText(SymbolInfo s)
+    {
+        return (s.IsStatic ? "Shared " : "") + s.Name + (s.Type.Length > 0 ? " As " + TypeText(s.Type) : "");
+    }
+
+    protected override string TypeKindWord(char kind)
+    {
+        return kind == 's' ? "Structure" : (kind == 'i' ? "Interface" : (kind == 'e' ? "Enum" : "Class"));
+    }
+
+    public override string DescribeKeyword(string word, string[] titles)
+    {
+        return "Keyword " + word + "\n" + (titles.Length == 1 ? "A keyword of " + titles[0] + "." : "A keyword of the languages " + string.Join(", ", titles) + ".");
+    }
+
     public VisualBasicLanguage() : base("visualbasic")
     {
         CaseInsensitive = true;

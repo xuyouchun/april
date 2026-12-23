@@ -1,5 +1,6 @@
 
 #include "compile.h"
+#include <compile_docs.h>
 
 namespace X_ROOT_NS::modules::compile {
 
@@ -96,6 +97,7 @@ namespace X_ROOT_NS::modules::compile {
                 });
 
                 std::vector<std::tuple<string_t, string_t, char_t, int>> types;
+                std::vector<general_type_t *> type_sources;
                 std::set<std::tuple<string_t, string_t, int>> seen;
                 for (assembly_t * assembly : assemblies)
                 {
@@ -118,9 +120,19 @@ namespace X_ROOT_NS::modules::compile {
 
                         char_t kind = t->ttype == ttype_t::struct_? _T('s') : t->ttype == ttype_t::interface_? _T('i') : t->ttype == ttype_t::enum_? _T('e') : _T('c');
                         types.push_back(std::make_tuple(name, full, kind, generics));
+                        type_sources.push_back(t);
                     });
                 }
 
+                // What the documents say of the types.
+                std::vector<string_t> type_docs;
+                for (general_type_t * t : type_sources)
+                {
+                    docs::doc_entry_t doc;
+                    type_docs.push_back(doc_find(t, doc)? symbol_query_doc_json(doc) : string_t());
+                }
+
+                symbol_query_type_docs(cu, type_docs);
                 symbol_query_types(cu, types, std::vector<string_t>(used.begin(), used.end()));
                 });
             }

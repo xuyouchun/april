@@ -3,8 +3,10 @@ parsed 2 sets cs 4 calcx 3 members 2
 keywords where, rule type: no
 restricted True int False
 april sqrt True
+kw keyword where|A keyword of C#. / keyword sqrt|A keyword of calcx.
 types True
 compiler types Console,ConsoleKey,Container Container->App.Ui
+type detail class System.Console|The console.
 generic List<> List
 vb (Of ) Dictionary(Of ,)
 members Size Twice
@@ -62,6 +64,13 @@ class Program
         context.Expected.Add(sets[1]);
         CompletionResult all = ContextCompletion.Build(cs, "class A s", 9, context);
         Console.WriteLine("april " + Words(all) + " " + (Words(all).IndexOf("sqrt") >= 0));
+        MemberDetail whereDetail = (MemberDetail)r.Items[0].Detail!;
+        MemberDetail sqrtDetail = null!;
+        for (int i = 0; i < all.Items.Count; i++)
+            if (all.Items[i].Text == "sqrt")
+                sqrtDetail = (MemberDetail)all.Items[i].Detail!;
+
+        Console.WriteLine("kw " + whereDetail.Prototype + "|" + whereDetail.Summary + " / " + sqrtDetail.Prototype + "|" + sqrtDetail.Summary);
 
         CompletionContext typeContext = new CompletionContext();
         ExpectedSet typeSet = new ExpectedSet();
@@ -74,13 +83,15 @@ class Program
         Console.WriteLine("types " + (Words(types).IndexOf("int") >= 0));
 
         // The types that the compiler says the code can name: the ones of the namespaces that the file uses first, the others carry their using
-        SemanticMap typeMap = SemanticMap.Parse("{\"kind\":\"types\",\"file\":\"C:/a.cs\",\"items\":[[\"Console\",\"System\",\"c\",0],[\"ConsoleKey\",\"System\",\"e\",0],[\"Container\",\"App.Ui\",\"c\",0],[\"List\",\"System.Collections.Generic\",\"c\",1]],\"used\":[\"System\"]}");
+        SemanticMap typeMap = SemanticMap.Parse("{\"kind\":\"types\",\"file\":\"C:/a.cs\",\"items\":[[\"Console\",\"System\",\"c\",0,{\"summary\":\"The console.\"}],[\"ConsoleKey\",\"System\",\"e\",0],[\"Container\",\"App.Ui\",\"c\",0],[\"List\",\"System.Collections.Generic\",\"c\",1]],\"used\":[\"System\"]}");
         typeContext.Types = typeMap.TypesOf("C:/a.cs");
         CompletionResult withTypes = ContextCompletion.Build(cs, "x Con", 5, typeContext);
         string usings = "";
         for (int i = 0; i < withTypes.Items.Count; i++)
             usings += (withTypes.Items[i].UsingNamespace == null ? "" : " " + withTypes.Items[i].Text + "->" + withTypes.Items[i].UsingNamespace);
         Console.WriteLine("compiler types " + Words(withTypes) + usings);
+        MemberDetail typeDetail = (MemberDetail)withTypes.Items[0].Detail!;
+        Console.WriteLine("type detail " + typeDetail.Prototype + "|" + typeDetail.Summary);
         CompletionResult generic = ContextCompletion.Build(cs, "x Li", 4, typeContext);
         Console.WriteLine("generic " + Words(generic) + " " + generic.Items[0].Insert);
         LanguageSupport vb = Languages.ForName("visualbasic");

@@ -55,6 +55,12 @@ namespace X_ROOT_NS::modules::compile {
     // be read), with the id or the path. Taken once.
     std::vector<std::pair<bool, string_t>> doc_take_problems();
 
+    // The documents as JSON ({"summary":..,"params":[[name,text]],..}; what is empty is not told), for the symbol query.
+    string_t symbol_query_doc_json(const docs::doc_entry_t & doc);
+
+    // The documents of the types that the next `types` line tells, in the order of its items (an empty text: none). Told before symbol_query_types.
+    void symbol_query_type_docs(const core::code_unit_t * cu, const std::vector<string_t> & docs);
+
     // Forgets all (a new compilation).
     void doc_clear();
 

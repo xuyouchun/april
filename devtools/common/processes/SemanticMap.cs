@@ -61,6 +61,7 @@ public class MemberItem
     public string Type = "";
     public string Signature = "";
     public bool IsStatic;
+    public List<string[]> Parameters = new List<string[]>();    // of a method: {name, type, mode}
     public MemberDoc? Doc;
 }
 
@@ -90,6 +91,7 @@ public class TypeEntry
     public string Namespace = "";
     public char Kind = 'c';             // c class, s struct, i interface, e enum
     public int Generics;                // the count of the generic params
+    public MemberDoc? Doc;
 }
 
 public class FileTypes
@@ -383,6 +385,13 @@ public class SemanticMap
                         item.Signature = Str(m, "signature");
                         item.IsStatic = Str(m, "static") == "true";
                         item.Doc = ReadDoc(m["doc"] as JsonObject);
+                        JsonArray? parameters = m["parameters"] as JsonArray;
+                        for (int p = 0; parameters != null && p < parameters.Count; p++)
+                        {
+                            JsonArray? row = parameters[p] as JsonArray;
+                            if (row != null && row.Count >= 3)
+                                item.Parameters.Add(new string[] { row[0]!.ToString(), row[1]!.ToString(), row[2]!.ToString() });
+                        }
                         list.Items.Add(item);
                     }
                 }
@@ -442,6 +451,7 @@ public class SemanticMap
                     int generics = 0;
                     int.TryParse(row[3]!.ToString(), out generics);
                     entry.Generics = generics;
+                    entry.Doc = row.Count > 4 ? ReadDoc(row[4] as JsonObject) : null;
                     ft.Items.Add(entry);
                 }
 

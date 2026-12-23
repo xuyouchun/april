@@ -34,6 +34,14 @@ public class CodeEditor : TextBox
     private ListBox __list;
     private Popup __popup;
     private DetailPopup __detail;          // beside the list: what the documents say of the chosen member
+    private DetailPopup __sigPopup;        // above the line: the help of the call that is being written (the params, the doc of the one at the caret)
+    private List<MemberItem>? __sigOverloads;
+    private string __sigNameText = "";
+    private int __sigName = -1;            // where the name of the call starts (-1: no help)
+    private int __sigPending = -1;
+    private int __sigIndex;                // the overload that is shown
+    private int __sigArg;                  // the arg that the caret is at
+    private MemberDetail? __sigDetail;
     private CompletionResult? __completion;
     private QuickFix? __quickFix;          // the list that is open is the ways to fix a mistake (Ctrl+.), not words
     private MemberList? __members;
@@ -106,6 +114,8 @@ public class CodeEditor : TextBox
         __list.SelectionChanged += ShowDetail;
 
         __detail = new DetailPopup();
+        __sigPopup = new DetailPopup();
+        this.CaretMoved += UpdateSignature;
 
         __popup = new Popup();
         __popup.Controls.Add(__list);
@@ -119,6 +129,7 @@ public class CodeEditor : TextBox
             __language = value;
             __valid = 0;
             CloseCompletion();
+            CloseSignature();
             Invalidate();
         }
     }
@@ -850,6 +861,26 @@ public class CodeEditor : TextBox
 
     public override void OnKeyDown(KeyEvent e)
     {
+        // The help of a call: Esc closes it, Up and Down choose among the overloads (when no list is open).
+        if (!__popup.IsOpen && __sigPopup.IsOpen)
+        {
+            if (e.Key == Key.Escape)
+            {
+                CloseSignature();
+                e.Handled = true;
+                return;
+            }
+
+            if ((e.Key == Key.Up || e.Key == Key.Down) && !e.Control && __sigOverloads != null && __sigOverloads.Count > 1)
+            {
+                int n = __sigOverloads.Count;
+                __sigIndex = (__sigIndex + (e.Key == Key.Down ? 1 : n - 1)) % n;
+                ShowSignature();
+                e.Handled = true;
+                return;
+            }
+        }
+
         if (__popup.IsOpen)
         {
             switch (e.Key)
@@ -923,6 +954,9 @@ public class CodeEditor : TextBox
 
         if (__popup.IsOpen && (e.Key == Key.Back || e.Key == Key.Delete))
             RefreshCompletion();
+
+        if (__sigName >= 0)
+            UpdateSignature();
     }
 
     public override void OnTextInput(string text)
@@ -943,6 +977,12 @@ public class CodeEditor : TextBox
             typed.Argument = text;
             ApplyEdits(__language.Edit(EditKind.CharTyped, typed));
         }
+
+        // The help of the params: it opens with the sign that opens the args of a call, and follows the caret.
+        if (text == __language.SignatureOpen && __language.SignatureOpen.Length > 0 && !IsInStringOrComment(CaretPosition - 1))
+            StartSignature();
+        else if (__sigName >= 0)
+            UpdateSignature();
 
         // A sign after a word: the word is done, and the list that was offered for it says what it is.
         if (text.Length == 1 && !IsWordChar(text[0]) && CaretPosition >= 2 && !IsInStringOrComment(CaretPosition - 1))
@@ -1082,13 +1122,30 @@ public class CodeEditor : TextBox
             return r;
 
         string prefix = Buffer.GetText(start, caret - start).ToLower();
-        MemberDetail.AddItems(__members, prefix, CompletionProvider.MaxItems, r.Items);
+        MemberDetail.AddItems(__members, prefix, CompletionProvider.MaxItems, r.Items, __language);
         return r;
     }
 
     // The answer of MemberRequest: `start` is where the word after the point starts. The list is shown when the caret is still in that word.
     public void ProvideMembers(MemberList? list, int start)
     {
+        // The answer to the help of a call.
+        if (__sigPending == start)
+        {
+            __sigPending = -1;
+            if (list != null && __sigName == start)
+            {
+                __members = list;
+                __membersDot = start - 1;
+            }
+
+            ApplySignature(list);
+            if (__membersPending == start)
+                __membersPending = -1;
+
+            return;
+        }
+
         if (__membersPending == start)
             __membersPending = -1;
 
@@ -1311,6 +1368,111 @@ public class CodeEditor : TextBox
         __list.SetBounds(t.BorderWidth, t.BorderWidth, __popup.Width - 2 * t.BorderWidth, __popup.Height - 2 * t.BorderWidth);
         __list.SelectedIndex = 0;
         ShowDetail();
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // The help of a call: `Console.Write(` shows the overloads, with the param that the caret is at (the language says what a call is and how its params are written)
+
+    // What the help shows now (null: nothing).
+    public MemberDetail? CurrentSignature => __sigPopup.IsOpen ? __sigDetail : null;
+
+    private void StartSignature()
+    {
+        int ns, ne, arg;
+        if (Window == null || !__language.FindCall(Text, CaretPosition, out ns, out ne, out arg) || ns == 0 || Buffer[ns - 1] != '.')
+            return;
+
+        __sigName = ns;
+        __sigNameText = Text.Substring(ns, ne - ns);
+        __sigArg = arg;
+        __sigOverloads = null;
+
+        if (__members != null && __membersDot == ns - 1)
+        {
+            ApplySignature(__members);
+        }
+        else if (MemberRequest != null)
+        {
+            __sigPending = ns;
+            MemberRequest(this, ns);
+        }
+        else if (MemberQuery != null)
+        {
+            ApplySignature(MemberQuery(this, ns));
+        }
+    }
+
+    // The members of the object of the call are known: the overloads of the name are the help.
+    private void ApplySignature(MemberList? list)
+    {
+        if (__sigName < 0)
+            return;
+
+        List<MemberItem> overloads = new List<MemberItem>();
+        for (int i = 0; list != null && i < list.Items.Count; i++)
+            if (list.Items[i].Name == __sigNameText && list.Items[i].Kind == "method")
+                overloads.Add(list.Items[i]);
+
+        if (overloads.Count == 0)
+        {
+            CloseSignature();
+            return;
+        }
+
+        __sigOverloads = overloads;
+        __sigIndex = MemberDetail.BestOverload(overloads, __sigArg);
+        ShowSignature();
+    }
+
+    // The caret or the text changed: the call is the same one (the arg changes) or the help closes.
+    private void UpdateSignature()
+    {
+        if (__sigName < 0)
+            return;
+
+        int ns, ne, arg;
+        if (!__language.FindCall(Text, CaretPosition, out ns, out ne, out arg) || ns != __sigName)
+        {
+            CloseSignature();
+            return;
+        }
+
+        if (arg != __sigArg)
+        {
+            __sigArg = arg;
+            if (__sigOverloads != null && __sigArg >= __sigOverloads[__sigIndex].Parameters.Count && !MemberDetail.HasParamsAt(__sigOverloads[__sigIndex], __sigArg))
+                __sigIndex = MemberDetail.BestOverload(__sigOverloads, __sigArg);
+        }
+
+        ShowSignature();
+    }
+
+    private void ShowSignature()
+    {
+        if (__sigOverloads == null || Window == null)
+            return;
+
+        MemberDetail d = MemberDetail.ForCall(__sigOverloads, __sigIndex, __sigArg, __language);
+        __sigDetail = d;
+        Theme t = Theme;
+        Font f = TextFont;
+        Size size = __sigPopup.Prepare(d, f, Math.Min(t.Px(420), Math.Max(t.Px(200), Window.Width / 3)));
+        Rectangle a = AbsoluteBounds;
+        Point p = CaretPoint;
+        int y = a.Y + p.Y - size.Height - t.Px(2);
+        if (y < 0)
+            y = a.Y + p.Y + f.Height + t.Px(2);
+
+        __sigPopup.Show(Window, a.X + p.X, y, size.Width, size.Height);
+    }
+
+    public void CloseSignature()
+    {
+        __sigName = -1;
+        __sigPending = -1;
+        __sigOverloads = null;
+        if (__sigPopup.IsOpen)
+            __sigPopup.Close();
     }
 
     // What is shown beside the list now (null: nothing).

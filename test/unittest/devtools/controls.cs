@@ -50,6 +50,10 @@ using dot text [using language System.Compiler.Languages.] True Linq,Loom,Record
 detail True int Twice(int k)|Doubles a number.|+1
 detail down True int Zero()||+0
 detail closed False False
+sig asked 3
+sig int Twice(int k)|10,5|0/2
+sig down long Twice(long k)|1/2
+sig closed False
 using words True language,static,System,Zed
 using S True static,System
 using System. True Collections,Linq,Text
@@ -167,6 +171,8 @@ class Program
 
         return s.TrimEnd();
     }
+
+    static int Asked;
 
     static string Words(CodeEditor e)
     {
@@ -383,10 +389,11 @@ class Program
         editor.MemberRequest = (CodeEditor e, int s) => { };
         editor.Text = "b.";
         editor.CaretPosition = 2;
-        editor.ProvideMembers(SemanticMap.Parse("{\"kind\":\"members\",\"file\":\"C:/a.cs\",\"line\":1,\"column\":1,\"type\":\"Box\",\"items\":["
-            + "{\"name\":\"Twice\",\"kind\":\"method\",\"type\":\"Int32\",\"signature\":\"int Twice(int k)\",\"doc\":{\"summary\":\"Doubles a number.\"}},"
-            + "{\"name\":\"Twice\",\"kind\":\"method\",\"type\":\"Int64\",\"signature\":\"long Twice(long k)\"},"
-            + "{\"name\":\"Zero\",\"kind\":\"method\",\"type\":\"Int32\",\"signature\":\"int Zero()\"}]}").MembersAt("C:/a.cs", 1), 2);
+        MemberList boxList = SemanticMap.Parse("{\"kind\":\"members\",\"file\":\"C:/a.cs\",\"line\":1,\"column\":1,\"type\":\"Box\",\"items\":["
+            + "{\"name\":\"Twice\",\"kind\":\"method\",\"type\":\"Int32\",\"signature\":\"int Twice(int k)\",\"parameters\":[[\"k\",\"Int32\",\"\"]],\"doc\":{\"summary\":\"Doubles a number.\"}},"
+            + "{\"name\":\"Twice\",\"kind\":\"method\",\"type\":\"Int64\",\"signature\":\"long Twice(long k)\",\"parameters\":[[\"k\",\"Int64\",\"\"]]},"
+            + "{\"name\":\"Zero\",\"kind\":\"method\",\"type\":\"Int32\",\"signature\":\"int Zero()\",\"parameters\":[]}]}").MembersAt("C:/a.cs", 1);
+        editor.ProvideMembers(boxList, 2);
         MemberDetail? first = editor.CurrentDetail;
         Console.WriteLine("detail " + editor.IsCompletionOpen + " " + first!.Prototype + "|" + first.Summary + "|+" + first.MoreOverloads);
         Key(Key.Down, Modifiers.None);
@@ -394,6 +401,22 @@ class Program
         Console.WriteLine("detail down " + editor.IsCompletionOpen + " " + second!.Prototype + "|" + second.Summary + "|+" + second.MoreOverloads);
         editor.CloseCompletion();
         Console.WriteLine("detail closed " + editor.IsCompletionOpen + " " + (editor.CurrentDetail != null));
+
+        // the help of a call: `b.Twice(` shows the overloads with the param at the caret (the answer of the compiler comes after it was asked)
+        Asked = -1;
+        editor.MemberRequest = (CodeEditor e, int s) => { Asked = s; };
+        editor.Text = "bb.Twice";
+        editor.CaretPosition = editor.Buffer.Length;
+        Type("(");
+        Console.WriteLine("sig asked " + Asked);
+        editor.ProvideMembers(boxList, 3);
+        MemberDetail? sig = editor.CurrentSignature;
+        Console.WriteLine("sig " + sig!.Prototype + "|" + sig.HighlightStart + "," + sig.HighlightLength + "|" + sig.OverloadIndex + "/" + sig.OverloadCount);
+        Key(Key.Down, Modifiers.None);
+        sig = editor.CurrentSignature;
+        Console.WriteLine("sig down " + sig!.Prototype + "|" + sig.OverloadIndex + "/" + sig.OverloadCount);
+        Type(")");
+        Console.WriteLine("sig closed " + (editor.CurrentSignature != null));
 
         // `using x`: the words of the statement and the namespaces that the compiler told; after a point, the parts that follow
         editor.Semantic = SemanticMap.Parse(languagesLine + "\n{\"kind\":\"namespaces\",\"file\":\"C:/t/a.cs\",\"items\":[\"System\",\"System.Collections\",\"System.Linq\",\"System.Text\",\"System.Text.Json\",\"Zed\"]}");

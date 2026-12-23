@@ -32,6 +32,20 @@ public static class Languages
 
     public static LanguageSupport PlainText => ForName("text")!;
 
+    // The name that people read for a language of the compiler (cs: C#); the id when it is not known.
+    public static string TitleOf(string id)
+    {
+        switch (id.ToLower())
+        {
+            case "cs": return "C#";
+            case "vb": return "Visual Basic";
+            case "c": return "C";
+            case "lq": case "linq": return "Linq";
+            case "lm": case "loom": return "Loom";
+            default: return id;
+        }
+    }
+
     // By name ("csharp"), without regard to case; null if there is none.
     public static LanguageSupport? ForName(string name)
     {

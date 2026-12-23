@@ -231,6 +231,7 @@ namespace X_ROOT_NS::modules::compile {
     };
 
     static std::map<string_t, std::vector<__fix_t>> __fixes;
+    static std::map<string_t, std::vector<string_t>> __type_docs;    // by file: the documents of the types that the next line of the types tells
     static std::map<string_t, string_t> __types;      // by file: the line of the types that its code can name (told for the files that are completed)
     static std::map<std::pair<string_t, size_t>, size_t> __fix_starts;   // The first column of a fix of each line: what follows it is read as the language that is missing reads it.
 
@@ -337,12 +338,21 @@ namespace X_ROOT_NS::modules::compile {
         if (!place.valid())
             return;
 
+        std::vector<string_t> type_docs;
+        auto pending = __type_docs.find(place.file);
+        if (pending != __type_docs.end())
+        {
+            type_docs = std::move(pending->second);
+            __type_docs.erase(pending);
+        }
+
         std::wostringstream line;
         line << _T("{\"kind\":\"types\",\"file\":") << __json(place.file) << _T(",\"items\":[");
         for (size_t k = 0; k < types.size(); k++)
         {
             line << (k > 0? _T(",") : _T("")) << _T("[") << __json(std::get<0>(types[k])) << _T(",") << __json(std::get<1>(types[k])) << _T(",")
-                 << __json(string_t(1, std::get<2>(types[k]))) << _T(",") << std::get<3>(types[k]) << _T("]");
+                 << __json(string_t(1, std::get<2>(types[k]))) << _T(",") << std::get<3>(types[k])
+                 << (k < type_docs.size() && !type_docs[k].empty()? _T(",") + type_docs[k] : string_t()) << _T("]");
         }
 
         line << _T("],\"used\":[");
@@ -351,6 +361,17 @@ namespace X_ROOT_NS::modules::compile {
 
         line << _T("]}");
         __types[place.file] = line.str();
+    }
+
+    void symbol_query_type_docs(const code_unit_t * cu, const std::vector<string_t> & docs)
+    {
+        std::lock_guard<std::mutex> guard(__lock);
+        if (!__on())
+            return;
+
+        __place_t place = __place_of(cu, 0, 0);
+        if (place.valid())
+            __type_docs[place.file] = docs;
     }
 
     // From here the keywords that are told are the ones that the languages of the file did not tell (until it is false again).
@@ -612,6 +633,11 @@ namespace X_ROOT_NS::modules::compile {
         }
     }
 
+    string_t symbol_query_doc_json(const docs::doc_entry_t & doc)
+    {
+        return __doc_json(doc);
+    }
+
     // Keeps the members that can follow a point (the editor puts the name __april_complete__ there): the members of the type and of its
     // super types, the ones that are static when the object is a type.
     void symbol_query_members(const code_unit_t * marker, type_t * type, bool is_static)
@@ -667,10 +693,28 @@ namespace X_ROOT_NS::modules::compile {
                 type_t * mtype = nullptr;
                 try { mtype = mt == member_type_t::method? ((method_t *)m)->get_type() : m->get_type(); } catch (...) { }
 
+                // The params of a method: [name, type, mode (ref, out, params or empty)] (the editors write them as the language does).
+                string_t parameters;
+                if (mt == member_type_t::method && ((method_t *)m)->params != nullptr)
+                {
+                    for (param_t * param : *((method_t *)m)->params)
+                    {
+                        type_t * ptype = nullptr;
+                        try { ptype = param->get_type(); } catch (...) { }
+                        const char_t * mode = param->ptype == param_type_t::ref? _T("ref") : param->ptype == param_type_t::out? _T("out")
+                                            : param->ptype == param_type_t::params? _T("params") : _T("");
+                        parameters += (parameters.empty()? string_t() : string_t(_T(","))) + _T("[") + __json((string_t)param->name) + _T(",")
+                                    + __json(__type_text(ptype)) + _T(",") + __json(string_t(mode)) + _T("]");
+                    }
+                }
+
                 std::wostringstream item;
                 item << _T("{\"name\":") << __json(name) << _T(",\"kind\":") << __json(kind) << _T(",\"type\":") << __json(__type_text(mtype))
                      << _T(",\"signature\":") << __json(mt == member_type_t::method? m->to_prototype() : string_t())
                      << _T(",\"static\":") << (member_static? _T("true") : _T("false"));
+                if (mt == member_type_t::method)
+                    item << _T(",\"parameters\":[") << parameters << _T("]");
+
                 entries.push_back(std::make_pair(item.str(), m));
             }
         }

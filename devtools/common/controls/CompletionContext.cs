@@ -41,12 +41,13 @@ public static class ContextCompletion
         // After a point only the members can follow.
         if (context.Members != null)
         {
-            MemberDetail.AddItems(context.Members, lower, CompletionProvider.MaxItems, result.Items);
+            MemberDetail.AddItems(context.Members, lower, CompletionProvider.MaxItems, result.Items, language);
             return result;
         }
 
         // What the languages take: the words that are tokens, and the kinds of things.
         HashSet<string> tokens = new HashSet<string>();
+        Dictionary<string, List<string>> owners = new Dictionary<string, List<string>>();     // the languages that have each token
         bool types = false, names2 = false;
         for (int s = 0; s < context.Expected.Count; s++)
         {
@@ -81,7 +82,17 @@ public static class ContextCompletion
                 }
                 else if (IsWord(item.Text))
                 {
-                    tokens.Add(language.CaseInsensitive ? item.Text.ToLower() : item.Text);
+                    string key = language.CaseInsensitive ? item.Text.ToLower() : item.Text;
+                    tokens.Add(key);
+                    List<string>? who;
+                    if (!owners.TryGetValue(key, out who))
+                    {
+                        who = new List<string>();
+                        owners[key] = who;
+                    }
+
+                    if (!who.Contains(set.Lang))
+                        who.Add(set.Lang);
                 }
             }
         }
@@ -106,6 +117,7 @@ public static class ContextCompletion
                     // A generic type is shown with its params open (`List<>`, `List(Of )` in Visual Basic); only the name is written when it is taken.
                     CompletionItem item = new CompletionItem(entry.Name + GenericMark(language, entry.Generics), CompletionKind.TypeName);
                     item.Insert = entry.Name;
+                    item.Detail = MemberDetail.ForType(entry, language);
                     if (!used)
                         item.UsingNamespace = entry.Namespace;
 
@@ -131,13 +143,22 @@ public static class ContextCompletion
             }
 
             if (keep && seen.Add(item.Text))
+            {
+                if (item.Kind == CompletionKind.Keyword)
+                    item.Detail = KeywordDetail(item.Text, owners, language);
+
                 items.Add(item);
+            }
         }
 
         foreach (string token in tokens)
         {
             if (token.ToLower().StartsWith(lower) && !(inBody && MemberOnly.Contains(token)) && seen.Add(token))
-                items.Add(new CompletionItem(token, CompletionKind.Keyword));
+            {
+                CompletionItem word = new CompletionItem(token, CompletionKind.Keyword);
+                word.Detail = KeywordDetail(token, owners, language);
+                items.Add(word);
+            }
         }
 
         // The word that is typed is kept in the list (`int` is still offered after it is typed, next to `internal`), unless it is all that there is.
@@ -149,6 +170,14 @@ public static class ContextCompletion
             result.Items.Add(items[i]);
 
         return result;
+    }
+
+    // What is shown for a keyword: the languages of the grammars that take it here (when the compiler said), else the language of the file.
+    private static MemberDetail KeywordDetail(string word, Dictionary<string, List<string>> owners, LanguageSupport language)
+    {
+        List<string>? who;
+        string[] ids = owners.TryGetValue(language.CaseInsensitive ? word.ToLower() : word, out who) && who.Count > 0 ? who.ToArray() : new string[] { language.Name };
+        return MemberDetail.ForKeyword(word, ids, language);
     }
 
     // The open params of a generic type as the language writes them (`<,>`, `(Of ,)`): the language tells, "" when it has no generics.

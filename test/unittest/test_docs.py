@@ -251,6 +251,25 @@ def test_project_file_doc_and_translations(tmp_path):
     assert b'xmldoc' not in (out2 / 'Box.apl').read_bytes()
 
 
+def test_types_and_params(tmp_path):
+    """The list of the types carries their documents; a method tells its params (name, type, mode) for the help of a call."""
+    src = tmp_path / 'a.cs'
+    src.write_text(LIBRARY + "\nclass P { static void Main() { Box b = new Box(); b.__april_complete__; } }\n", encoding='utf8')
+    out = _symbols([src], tmp_path)
+    members = _members(out, 'Box')
+    assert members['Plain']['parameters'] == [['a', 'Int32', ''], ['s', 'String', '']]
+    assert members['Silent']['parameters'] == []
+    assert 'parameters' not in members['Size']
+
+    marker = tmp_path / 'b.cs'
+    marker.write_text(LIBRARY + "\nclass P { static void Main() { Console.WriteLine(1); `\n } }\n", encoding='utf8')
+    out = _symbols([marker], tmp_path)
+    types = [json.loads(line) for line in open(str(out), encoding='utf8')]
+    rows = [row for item in types if item.get('kind') == 'types' for row in item['items']]
+    box = [row for row in rows if row[0] == 'Box'][0]
+    assert box[4] == {'summary': 'A box of things.'}
+
+
 def test_doc_option_is_checked(tmp_path):
     src = tmp_path / 'a.cs'
     src.write_text(LIBRARY, encoding='utf8')
