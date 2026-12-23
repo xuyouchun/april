@@ -179,7 +179,7 @@ namespace X_ROOT_NS::modules::compile {
             _A(memory != nullptr);
 
             size_t count = size();
-            __many_t * many = (__many_t *)memory->alloc(sizeof(size_t) + (count + 1) * sizeof(token_t *));
+            __many_t * many = (__many_t *)memory->alloc(sizeof(__many_t) + count * sizeof(token_t *));   // (the items start after the count and its padding: size_t is 4 bytes here)
             _A((((uintptr_t)many) & 1) == 0);
 
             many->count = count + 1;

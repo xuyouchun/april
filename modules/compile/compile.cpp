@@ -589,14 +589,14 @@ namespace X_ROOT_NS::modules::compile {
             else
                 members.push_back(lang);
 
-            // The languages of any file are tried (the built-in ones and the ones of a library).
+            // The languages of any file are tried: the built-in ones, and the ones of a library, as main language or as the ones that are tried.
             std::vector<lang_catalog_item_t> catalog = global.lang_factory->get_lang_catalog();
 
-            // (A file whose own language is one of a library is not tried: its reader is not made to be merged with others.)
-            bool tried = true;
-            for (const lang_catalog_item_t & item : catalog)
-                if (item.from_assembly && std::find(members.begin(), members.end(), item.id) != members.end())
-                    tried = false;
+
+            // Only a file that can say its languages (`using language`, `Imports Language`: the files of cs, vb and ap, file_t::load) is told what it is missing: the file of
+            // another language (a dialect, the file of a library language) has no place where to say one.
+            string_t extension = this->file != nullptr? string_t(lib::fileext(lib::path_t(this->file->get_file_path()))) : string_t();
+            bool can_say = extension == _T("cs") || extension == _T("vb") || extension == _T("ap");
 
             // A language that translates makes the text of the file its source from now on: what the file was is put back after each try.
             file_t * owner = const_cast<file_t *>(dynamic_cast<const file_t *>(this->file));
@@ -614,7 +614,7 @@ namespace X_ROOT_NS::modules::compile {
             for (const lang_catalog_item_t & item : catalog)
             {
                 lang_id_t id = global.lang_factory->get_lang_id(item.name);
-                if (!tried || id == unknown_lang_id || std::find(members.begin(), members.end(), id) != members.end())
+                if (!can_say || id == unknown_lang_id || std::find(members.begin(), members.end(), id) != members.end())
                     continue;
 
                 try

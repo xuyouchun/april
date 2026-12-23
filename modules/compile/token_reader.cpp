@@ -939,6 +939,10 @@ namespace X_ROOT_NS::modules::compile {
 
                 for (const __item_t & item : group)
                 {
+                    // (A reading that has no token, a comment, gives no value.)
+                    if (item.candidate.tokens.size() == 0)
+                        continue;
+
                     const token_t * token = item.candidate.tokens[0];
 
                     // (A value is once in the list: two languages can read the same token, as the dots of a range.)
@@ -961,7 +965,7 @@ namespace X_ROOT_NS::modules::compile {
                 const token_data_t * source = nullptr;
                 for (const __item_t & item : group)
                 {
-                    if (__has_meaning(item.candidate.tokens[0]->data))
+                    if (item.candidate.tokens.size() > 0 && __has_meaning(item.candidate.tokens[0]->data))
                     {
                         source = item.candidate.tokens[0]->data;
                         break;
@@ -1106,7 +1110,7 @@ namespace X_ROOT_NS::modules::compile {
                     auto view_of = [](const __item_t & item) {
                         const token_candidate_t & c = item.candidate;
                         bool single = c.tokens.size() == 1;
-                        return __view_t { c.begin, c.end(), (bool)c.extends, single && c.tokens[0]->data != nullptr && c.tokens[0]->data->error != nullptr, single };
+                        return __view_t { c.begin, c.end(), (bool)c.extends, single && c.tokens.size() > 0 && c.tokens[0]->data != nullptr && c.tokens[0]->data->error != nullptr, single };
                     };
 
                     std::vector<__view_t> views;
@@ -1333,7 +1337,7 @@ namespace X_ROOT_NS::modules::compile {
                 {
                     for (const token_t * token : lane.tokens)
                     {
-                        if (token->value == embed_token_value)
+                        if (token != nullptr && token->value == embed_token_value)
                             synced = false;
                     }
                 }
