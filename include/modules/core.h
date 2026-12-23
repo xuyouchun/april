@@ -7575,6 +7575,9 @@ namespace X_ROOT_NS::modules::core {
         string_t doc_mode;
         std::vector<std::pair<string_t, string_t>> doc_files;
 
+        // The debug information: none, embed, file, or empty.
+        string_t debug_mode;
+
         X_TO_STRING_IMPL(_T("ast_project_t"))
 
     private:
@@ -9482,6 +9485,36 @@ namespace X_ROOT_NS::modules::core {
     };
 
     //-------- ---------- ---------- ---------- ----------
+    // Debug information (april build --debug): what the compiler tells about a method, for the debuggers.
+
+    // A place of the code: the first xil of a statement (an expression) and where the statement is written.
+    struct debug_point_t
+    {
+        xil_t *                 xil;
+        const code_unit_t *     unit;
+    };
+
+    // A local variable of the method: the name, the slot (index) and the type. A slot can be shared by variables of different blocks.
+    struct debug_local_t
+    {
+        string_t                name;
+        msize_t                 index;
+        type_t *                type;
+        bool                    is_temp;
+    };
+
+    // Called when a method was compiled to xils, with the places of its statements (the xils are numbered: pool.index_of(xil)) and its locals. It is set
+    // only when the debug information is asked for.
+    typedef void (* debug_info_hook_t)(method_t * method, xil_pool_t & pool,
+                const std::vector<debug_point_t> & points, const std::vector<debug_local_t> & locals);
+    extern debug_info_hook_t debug_info_hook;
+
+    // Called by the writer of an assembly when all its methods are compiled and before the resources are written: the place for the resources that come from the
+    // compilation of the methods (the debug information).
+    typedef void (* late_resources_hook_t)(assembly_t * assembly);
+    extern late_resources_hook_t late_resources_hook;
+
+    //-------- ---------- ---------- ---------- ----------
 
     // Context for write xilx.
     class xilx_write_context_t : public object_t, public no_copy_ctor_t
@@ -9511,6 +9544,9 @@ namespace X_ROOT_NS::modules::core {
 
         // Xilx block manager.
         xilx_block_manager_t & block_manager;
+
+        // Where the debug information of the statements is collected (null: it is not asked for).
+        std::vector<debug_point_t> * debug_points = nullptr;
 
         X_TO_STRING_IMPL(_T("xilx_write_context_t"))
     };

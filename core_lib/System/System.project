@@ -4,6 +4,8 @@
 
     <name>System</name>
 
+    <doc>embed</doc>
+
     <languages>
         <language>async</language>
         <language>c</language>

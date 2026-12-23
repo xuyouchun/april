@@ -69,6 +69,18 @@ namespace X_ROOT_NS::modules::april {
 
     class project_config_t;
 
+    // <configuration>: a set of the settings of a build (see docs/debugging.md). A solution has all of them; a project only says `doc` and `defines` (for the
+    // configurations of the solution that has the name).
+    struct configuration_config_t
+    {
+        string_t                name;
+        string_t                base;               // The configuration that this one changes (empty: the built-in one of the same name, else none).
+        int                     optimize = -1;      // -1: not said.
+        string_t                debug;              // none, embed, file; empty: not said.
+        string_t                doc;                // none, embed, xml; empty: not said.
+        std::vector<string_t>   defines;
+    };
+
     class solution_config_t : public config_t
     {
         typedef config_t __super_t;
@@ -77,6 +89,11 @@ namespace X_ROOT_NS::modules::april {
         using __super_t::__super_t;
 
         std::vector<project_config_t *> projects;
+
+        // <configurations><configuration name="Debug"><optimize>0</optimize><debug>embed</debug><defines>DEBUG;TRACE</defines></configuration></configurations>
+        // <default-configuration>Debug</default-configuration>
+        std::vector<configuration_config_t> configurations;
+        string_t default_configuration;
 
         X_TO_STRING_IMPL(_T("solution_config_t"))
 
@@ -121,6 +138,9 @@ namespace X_ROOT_NS::modules::april {
         // <path>docs/zh.xml</path></doc></docs>: the files of the translations of the documents of the project.
         string_t doc_mode;
         std::vector<std::pair<string_t, lib::path_t>> doc_files;
+
+        // <configurations><configuration name="Release"><doc>xml</doc><defines>X</defines></configuration></configurations>: only doc and defines.
+        std::vector<configuration_config_t> configurations;
 
         // <languages><language>c</language></languages>: the languages that all the files of the project have, besides cs (`using language`
         // of the project); a file adds its own with `using language x;` at its head.

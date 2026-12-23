@@ -1849,6 +1849,8 @@ namespace X_ROOT_NS::modules::core {
     }
     nullable_analyzer_t nullable_analyzer = nullptr;
     flow_analyzer_t flow_analyzer = nullptr;
+    debug_info_hook_t debug_info_hook = nullptr;
+    late_resources_hook_t late_resources_hook = nullptr;
 
     static std::set<const code_file_t *> __nullable_files;
 
@@ -1917,6 +1919,10 @@ namespace X_ROOT_NS::modules::core {
         xilx_block_manager_t block_manager;
         xilx_write_context_t xw_ctx(sctx, block_manager, region);
 
+        std::vector<debug_point_t> debug_points;
+        if (debug_info_hook != nullptr)
+            xw_ctx.debug_points = &debug_points;
+
         while (!xw_ctx.regions.empty())
         {
             statement_region_t * region = al::queue_pop(xw_ctx.regions);
@@ -1933,6 +1939,16 @@ namespace X_ROOT_NS::modules::core {
 
         // The passes change the xils, before the jumps and the tables use their places.
         xil_optimize(sctx, xw_ctx.block_manager, mctx.xil_pool, mctx.controller->optimize(xil_optimize_code));
+
+        if (debug_info_hook != nullptr)
+        {
+            std::vector<debug_local_t> locals;
+            __local_variables.each([&](local_variable_t * variable) {
+                locals.push_back({ (string_t)variable->name, variable->index, variable->get_type(), variable->is_temp });
+            });
+
+            debug_info_hook(this, mctx.xil_pool, debug_points, locals);
+        }
 
         sctx.jmp_manager.commit(sctx);
 

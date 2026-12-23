@@ -1,6 +1,7 @@
 
 #include <compile.h>
 #include <compile_docs.h>
+#include <compile_debug.h>
 #include <lib.h>
 #include <algorithm.h>
 #include <phase_times.h>
@@ -2263,6 +2264,7 @@ namespace X_ROOT_NS::modules::compile {
 
         cproject->doc_mode = project->doc_mode;
         cproject->doc_files = project->doc_files;
+        cproject->debug_mode = project->debug_mode;
 
         return cproject;
     }
@@ -2381,6 +2383,7 @@ namespace X_ROOT_NS::modules::compile {
         // The documents of the project are those of its comments (the ones of the project before are not).
         doc_clear();
         doc_begin_project(cproject->doc_mode, cproject->doc_files);
+        debug_begin_project(cproject->debug_mode);
 
         {
             phase_scope_t scope("  walk (types, members, bodies)");
@@ -2445,6 +2448,7 @@ namespace X_ROOT_NS::modules::compile {
 
             // (The path of the assembly is known when its stream is made.)
             doc_write_files(assembly, cproject->assembly_path);
+            debug_write_file(assembly, cproject->assembly_path);
         }
 
         bctx.end_compile(assembly);

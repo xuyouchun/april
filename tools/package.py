@@ -148,7 +148,7 @@ def check_binaries(allow_dev_paths):
 
     system = os.path.join(BIN, 'lib', 'System.apl')
     if not os.path.isfile(system):
-        fail('bin/lib/System.apl is not there: build it (april build core_lib/System/System.project -o ...)')
+        fail('bin/lib/System.apl is not there: build it (april build core_lib/System/System.project -c Release -o ...)')
 
     newest = 0
     for base, _, files in os.walk(os.path.join(ROOT, 'core_lib', 'System')):

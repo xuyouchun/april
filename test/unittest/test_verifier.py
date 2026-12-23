@@ -372,6 +372,8 @@ def test_unmanaged_types_and_values_in_range_are_valid(tmp_path):
                            (-5, 40000, "the value 40000 of the param A does not fit its type Int16"),
                            (60001, -1, "the value -1 of the param B does not fit its type UInt16")):
         assert data.count(pack(old)) >= 1
-        (tmp_path / "bad.apl").write_bytes(data.replace(pack(old), pack(new)))
+        # (The last one: the table of the metadata has numbers that are the same by chance.)
+        at = data.rfind(pack(old))
+        (tmp_path / "bad.apl").write_bytes(data[:at] + pack(new) + data[at + 8:])
         r = _run(["dump", "verify", "bad.apl"], tmp_path)
         assert r.returncode == 1 and text in r.stdout, r.stdout + r.stderr

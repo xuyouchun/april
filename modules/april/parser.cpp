@@ -94,10 +94,90 @@ namespace X_ROOT_NS::modules::april {
     }
 
     // Reads the solution.
+    // The symbols of a text: separated by , or ; and spaces.
+    static void __split_symbols(const string_t & text, std::vector<string_t> & into)
+    {
+        string_t current;
+        for (char_t c : text + _T(";"))
+        {
+            if (c == _T(',') || c == _T(';') || c == _T(' '))
+            {
+                if (!current.empty())
+                    into.push_back(current);
+
+                current.clear();
+            }
+            else
+            {
+                current.push_back(c);
+            }
+        }
+    }
+
+    // <configurations><configuration name="..." base="..."><optimize/><debug/><doc/><defines/></configuration></configurations>. A project (solution_level false)
+    // cannot say optimize and debug: they are the same for all the projects of a build.
+    static void __read_configurations(__ptree_t & root, const lib::path_t & relative_path, bool solution_level, std::vector<configuration_config_t> & into)
+    {
+        auto nodes = root.get_child_optional(_T("configurations"));
+        if (!nodes)
+            return;
+
+        for (auto && it : *nodes)
+        {
+            __ptree_t & node = it.second;
+            configuration_config_t config;
+            config.name = node.get<string_t>(_T("<xmlattr>.name"), string_t());
+            config.base = node.get<string_t>(_T("<xmlattr>.base"), string_t());
+            if (config.name.empty())
+                config.name = __read_string(node, _T("name"));
+
+            if (config.name.empty())
+                throw _ED(__e_t::config_format_error, relative_path);
+
+            if (node.get_child_optional(_T("optimize")) || node.get_child_optional(_T("debug")))
+            {
+                // optimize and debug are the ones of the solution: the same for all the projects.
+                if (!solution_level)
+                    throw _ED(__e_t::config_format_error, relative_path);
+
+                if (auto n = node.get_child_optional(_T("optimize")))
+                {
+                    string_t value = n->get_value<string_t>();
+                    if (value.size() != 1 || value[0] < _T('0') || value[0] > _T('3'))
+                        throw _ED(__e_t::config_format_error, relative_path);
+
+                    config.optimize = (int)(value[0] - _T('0'));
+                }
+
+                if (auto n = node.get_child_optional(_T("debug")))
+                {
+                    config.debug = n->get_value<string_t>();
+                    if (config.debug != _T("none") && config.debug != _T("embed") && config.debug != _T("file"))
+                        throw _ED(__e_t::config_format_error, relative_path);
+                }
+            }
+
+            if (auto n = node.get_child_optional(_T("doc")))
+            {
+                config.doc = n->get_value<string_t>();
+                if (config.doc != _T("none") && config.doc != _T("embed") && config.doc != _T("xml"))
+                    throw _ED(__e_t::config_format_error, relative_path);
+            }
+
+            if (auto n = node.get_child_optional(_T("defines")))
+                __split_symbols(n->get_value<string_t>(), config.defines);
+
+            into.push_back(config);
+        }
+    }
+
     void solution_config_t::on_read(memory_t * memory, __ptree_t & root,
                                                     const lib::path_t & relative_path)
     {
         this->name = __read_string(root, _T("name"));
+        __read_configurations(root, relative_path, true, this->configurations);
+        if (auto node = root.get_child_optional(_T("default-configuration")))
+            this->default_configuration = node->get_value<string_t>();
         __ptree_t & project_nodes = __read_child(root, _T("projects"));
 
         for (auto && it : project_nodes)
@@ -220,6 +300,12 @@ namespace X_ROOT_NS::modules::april {
             else
                 throw _ED(__e_t::config_format_error, relative_path);
         }
+
+        // optimize and debug are said by the configuration of the solution: a project that says them is wrong.
+        if (root.get_child_optional(_T("optimize")) || root.get_child_optional(_T("debug")))
+            throw _ED(__e_t::config_format_error, relative_path);
+
+        __read_configurations(root, relative_path, false, this->configurations);
 
         // <doc>none|embed|xml</doc>
         if (auto node = root.get_child_optional(_T("doc")))

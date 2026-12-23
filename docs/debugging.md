@@ -1,0 +1,98 @@
+# 调试（设计）
+
+目标：IDE 里能下断点、单步、看调用栈和变量、异常时中断。分期：P0 配置和调试信息，P1 解释器的调试引擎和 `april debug`，P2 IDE，P3 异常中断、条件断点、表达式求值，P4 JIT/native。
+
+## 1. 编译配置
+
+配置是一组有名字的构建设置，放在 **solution** 里。内置 `Debug` 和 `Release` 始终存在，solution 可以重写它们，也可以加自己的（`base=` 继承）。
+
+```xml
+<solution>
+    <configurations>
+        <configuration name="Debug">
+            <optimize>0</optimize>
+            <debug>embed</debug>            <!-- none | embed | file -->
+            <defines>DEBUG;TRACE</defines>
+        </configuration>
+        <configuration name="Release">
+            <optimize>2</optimize>
+            <debug>none</debug>
+            <defines>TRACE</defines>
+        </configuration>
+        <configuration name="Profile" base="Release"><debug>file</debug></configuration>
+    </configurations>
+    <default-configuration>Debug</default-configuration>
+    ...
+</solution>
+```
+
+| 设置 | 放在哪 |
+|---|---|
+| `optimize`、`debug` | 只在 solution 的配置里；project 里写了是配置格式错误 |
+| `doc`、`defines` | solution 的配置给默认值，project 可以改（见下） |
+| `nullable`、`files`、`imports`、`usings`、`type` | project，不随配置变 |
+
+project 里：`<doc>` 对所有配置生效；`<configurations><configuration name="Release"><doc>xml</doc></configuration></configurations>` 按配置设置，里面只许 `doc` 和 `defines`。
+
+优先级（低到高）：内置默认 < solution 的配置 < project 的 `<doc>` < project 的按配置设置 < 命令行（`--optimize`、`--debug`、`--doc`）。`defines` 是叠加的：配置的符号 + project 的 `<defines>` + `-D`。
+
+- Debug 的 `optimize` 是 0，同时关掉 xil 优化、内联、融合指令和 OSR，序列点按最终的 xil 下标记录。Release 取默认启用 xil 优化加 native 优化的那一级（`-O 2`）。
+- 命令行：`april build x.solution -c Release`（`--configuration`）；没有 solution 的 project 和单个源文件只能用内置的 Debug 和 Release；名字不存在是错误（退出码 1）。不写 `-c` 就是 `<default-configuration>`，再没有就是 Debug。
+- 输出目录默认 `bin/<配置名>/`（solution 构建时相对于 solution 所在目录，单独构建 project 时相对于 project 所在目录）；`-o` 覆盖。
+- 配置展开成具体的选项后进编译缓存的 key。
+- 内置默认 doc 是 `none`；System.project 自己写 `<doc>embed</doc>`。
+
+## 2. 调试信息
+
+`debug` 为 `embed` 时是程序集的资源 `<名>.apdb`，为 `file` 时是 apl 旁的文件 `<名>.apdb`（读取方式同文档，见 documents.md）。内容：
+
+- 文件表：路径和内容哈希（源码改了没重新编译时断点标为失效）。
+- 每个方法：序列点（xil 下标 → 文件、起止行列），局部变量表（名字、类型、槽位、起止下标），参数名，隐藏标记（lambda 闭包、async 状态机、内嵌语言翻译出来的代码：单步跳过，映射回用户方法）。
+
+`april dump debug` 列出它。栈遍历器也用来填 `Exception.StackTrace`。
+
+## 3. 调试引擎
+
+- 调试构建里序列点是真实的 `seq_point` 命令，只检查一个原子标志；断点是命中表里的标志，不改写命令，不调试时零开销。
+- 单步进入、跳过、跳出：调用深度加下一个序列点。
+- 全停：命中的线程在钩子里等调试器，其它线程在安全点停住（复用停世界机制）。
+- 栈：解释器帧链（方法、当前命令、帧基址）；变量按运行时类型布局格式化。
+- 异常：抛出时中断（首次机会、未处理）。
+- 表达式：先做变量路径 `a.b[2]`，再用进程内编译会话做完整表达式（属性 getter 和 `ToString` 带超时）。
+- 不做 Edit and Continue。
+
+## 4. 进程和协议
+
+被调试程序是独立进程，stdio 留给程序，调试通道走命名管道。协议是 DAP 的子集（`setBreakpoints`、`stackTrace`、`scopes`、`variables`、`next`、`stepIn`、`stepOut`、`continue`、`evaluate`，事件 `stopped`、`output`、`terminated`）。命令行：`april debug <程序> --pipe <名>`。测试用 Python 写 DAP 客户端，不需要 GUI。
+
+## 5. IDE
+
+行号区点击设断点，当前行高亮，断点失效灰色；F5、F9、F10、F11、Shift+F11；面板：调用堆栈、局部变量、监视、断点；暂停时悬停显示值；工具栏的配置下拉框（选择存在工作区设置里）；F5 用当前配置，没有调试信息时提示用 Debug 重新构建。Release 的库（System.apl）没有调试信息，单步不进入（仅我的代码）。
+
+## 6. JIT 和 native（P4）
+
+同一张序列点表：LLVM 里在序列点处检查标志，命中则调用 `april_debug_hit(点)`；局部变量放影子帧。语义和解释器一致，不依赖 windbg 或 lldb。前几期的调试会话固定走解释器。
+
+## 7. 风险
+
+内嵌语言块（Linq、Loom 等）的位置映射靠代码单元，第一版给整块的位置；async 和迭代器的单步语义放 P3 之后；遍历对象时要保持暂停（GC 不会搬动）。
+
+## P0 实现状态
+
+已完成：配置系统（solution/project/命令行、`bin/<配置名>/`）、`--debug none|embed|file`、调试信息输出、`april dump debug`、测试 `test/unittest/test_debug.py`。
+
+调试信息是文本（资源 `<程序集名>.apdb`，或 `--debug file` 时 apl 旁边的 `<名>.apdb`）：
+
+```
+apdb 1 <程序集名>
+method M:a.P.Main()              ← 与文档相同的 id
+source C:\path\a.cs
+point <xil 序号> <行>:<列>-<行>:<列>   ← 语句的第一条 xil 和它在源码里的位置（行、列从 1 起）
+local <槽位> var|temp <名字> : <类型>
+```
+
+收集点：`method_t::compile` 在 xil 优化之后调用 `core::debug_info_hook`（`modules/compile/debug_support.cpp`）；`expression_xilx_t`、`local_assign_xilx_t`、`return_xilx_t` 写 xil 时记录 `debug_point_t`；资源由写程序集前的 `core::late_resources_hook` 放进 apl。
+
+没做（留到 P1 及以后）：局部变量的作用域范围、`return;` 等没有表达式的语句、`Exception.StackTrace`（要运行时按 xil 序号反查 apdb）、一条语句里多个子表达式的精确起点（现在是表达式自己的位置，行号是对的）。
+
+已知的旧问题：一个 solution 用 `-O 2` 编译带常量局部变量的程序会断言 `cvalue != cvalue_t::nan`（expression.cpp:4477），单独编译 project 或单文件没有这个问题；与调试信息无关。

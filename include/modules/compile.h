@@ -596,6 +596,9 @@ namespace X_ROOT_NS::modules::compile {
         string_t doc_mode;
         std::vector<std::pair<string_t, string_t>> doc_files;
 
+        // The debug information: none, embed (a resource of the assembly) or file (next to it); empty is none.
+        string_t debug_mode;
+
         X_TO_STRING_IMPL(_T("project_t"))
 
     private:

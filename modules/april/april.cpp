@@ -778,16 +778,16 @@ namespace X_ROOT_NS::modules::april {
 
         if (parser.rest().empty())
         {
-            __report_usage_error(_T("what to dump is missing: ir, xil, meta or verify"));
+            __report_usage_error(_T("what to dump is missing: ir, xil, meta, verify or debug"));
             exit_code = exit_usage;
             return false;
         }
 
         std::string kind = parser.rest()[0];
         // lang-tree-sample and languages are for the tests of the languages that are written in April: they are not told in the help.
-        if (kind != "ir" && kind != "xil" && kind != "meta" && kind != "verify" && kind != "lang-tree-sample" && kind != "languages" && kind != "lexicon")
+        if (kind != "ir" && kind != "xil" && kind != "meta" && kind != "verify" && kind != "debug" && kind != "lang-tree-sample" && kind != "languages" && kind != "lexicon")
         {
-            __report_usage_error(_F(_T("cannot dump '%1%': ir, xil, meta or verify"), string_convert<char, char_t>(kind)));
+            __report_usage_error(_F(_T("cannot dump '%1%': ir, xil, meta, verify or debug"), string_convert<char, char_t>(kind)));
             exit_code = exit_usage;
             return false;
         }
@@ -1092,6 +1092,15 @@ namespace X_ROOT_NS::modules::april {
             __copy_strings(words, options.files);
         }
         options.optimize    = __get_int(parser, "optimize", 0);
+        options.optimize_given = __exists(parser, "optimize");
+        options.configuration = __read_string(parser, "configuration");
+        options.debug_mode    = __read_string(parser, "debug");
+        if (!options.debug_mode.empty() && options.debug_mode != _T("none") && options.debug_mode != _T("embed") && options.debug_mode != _T("file"))
+        {
+            __report_usage_error(_T("--debug is none, embed or file"));
+            exit_code = exit_usage;
+            return false;
+        }
 
         // The native code is optimized by default.
         if (__exists(parser, "optimize"))

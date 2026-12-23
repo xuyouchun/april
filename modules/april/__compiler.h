@@ -165,6 +165,10 @@ namespace X_ROOT_NS::modules::april {
         class __method_compile_controller_t;
 
         __compile_options_t __options;
+        string_t                __config_doc;                       // The documents that the configuration says (a project can say another).
+
+        // Takes the settings of the configuration (-c, the default of the solution, Debug) into the options: what the command line said is kept.
+        void __apply_configuration();
         bool                    __windows_application = false;      // A project is of the type forms: the native program has no console.
         bool                    __library_project = false;          // A project is of the type library.
         std::vector<lib::path_t> __assemblies;

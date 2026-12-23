@@ -165,7 +165,7 @@ The names of resources are looked up in all the loaded assemblies (docs/resource
 **The documents of the languages of the compiler** are resources of `System.apl` (the project `core_lib/System/System.project` lists them), named
 `System.Compiler.Languages.<Class>.<culture>.md` (`Linq`, `Loom`, `C`, `Dialect`; `en` and `zh`), and their files are in `core_lib/System/Compiler/Languages/doc/`. The table of the built-in languages
 (`april_builtin_languages` in `modules/april/lang_cli.cpp`) tells the names, and `april lang` reads the resources of `System.apl` (the libraries that are loaded have it, else it is loaded for the reading).
-After a change of them rebuild the library: `bin/april build core_lib/System/System.project -o .`. The document of `dialect` has no examples to run: its blocks ```` ```dialect ```` are whole files, and the test builds each of them.
+After a change of them rebuild the library: `bin/april build core_lib/System/System.project -c Release -o .`. The document of `dialect` has no examples to run: its blocks ```` ```dialect ```` are whole files, and the test builds each of them.
 
 The usual sections of a document (the ids are the same in all the languages, so `--section` does not depend on the language): `summary` (the title and the first paragraph),
 `quickstart`, `syntax`, `values`, `literals`, `operators`, `indexing`, `statements`, `functions`, `host`, `examples`, `errors`, `limits` (and the ones that the language needs, `complex`, `sparse`...).

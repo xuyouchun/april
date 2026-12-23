@@ -87,10 +87,12 @@ class TestConditional:
         return result.stdout.split()
 
     def test_not_defined(self, tmp_path):
-        assert self._run(tmp_path) == ['end']
+        # (Release does not define DEBUG; Debug, the default configuration, does.)
+        assert self._run(tmp_path, '-c', 'Release') == ['end']
+        assert self._run(tmp_path) == ['side', 'x', 'debug', 'x', 'end']
 
     def test_defined(self, tmp_path):
         assert self._run(tmp_path, '-D', 'DEBUG') == ['side', 'x', 'debug', 'x', 'end']
 
     def test_any_of_many(self, tmp_path):
-        assert self._run(tmp_path, '-D', 'Z;B') == ['either', 'e', 'end']
+        assert self._run(tmp_path, '-c', 'Release', '-D', 'Z;B') == ['either', 'e', 'end']

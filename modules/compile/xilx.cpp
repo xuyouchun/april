@@ -380,6 +380,31 @@ namespace X_ROOT_NS::modules::compile {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // Tells the debug information (when it is asked for) where the xils that a xilx writes come from: the first of them, and the code of its expression.
+    namespace {
+        struct __debug_place_t
+        {
+            __debug_place_t(__xw_context_t & ctx, xil_pool_t & pool, expression_t * expression)
+                : __ctx(ctx), __pool(pool), __expression(expression), __count(pool.size())
+            { }
+
+            ~__debug_place_t()
+            {
+                if (__ctx.debug_points == nullptr || __expression == nullptr || __pool.size() <= __count)
+                    return;
+
+                const code_unit_t * unit = __expression->get_code_unit();
+                if (unit != nullptr && unit->file != nullptr)
+                    __ctx.debug_points->push_back({ __pool[__count], unit });
+            }
+
+            __xw_context_t &    __ctx;
+            xil_pool_t &        __pool;
+            expression_t *      __expression;
+            size_t              __count;
+        };
+    }
+
     // Local define xilx.
     void local_define_xilx_t::write(__xw_context_t & ctx, xil_pool_t & pool)
     {
@@ -436,6 +461,8 @@ namespace X_ROOT_NS::modules::compile {
     // Local assign xilx.
     void local_assign_xilx_t::write(__xw_context_t & ctx, xil_pool_t & pool)
     {
+        __debug_place_t place(ctx, pool, expression);
+
         // null expression.
         if (expression == nullptr)
         {
@@ -487,6 +514,8 @@ namespace X_ROOT_NS::modules::compile {
     // Writes ret xil.
     void return_xilx_t::write(__xw_context_t & ctx, xil_pool_t & pool)
     {
+        __debug_place_t place(ctx, pool, expression);
+
         if (expression != nullptr)
         {
             statement_compile_context_t & sctx = (statement_compile_context_t &)ctx;
@@ -569,6 +598,7 @@ namespace X_ROOT_NS::modules::compile {
     // Writes xils to pool.
     void expression_xilx_t::write(__xw_context_t & ctx, xil_pool_t & pool)
     {
+        __debug_place_t place(ctx, pool, __expression);
         __compile_expression(ctx, pool, __expression);
     }
 

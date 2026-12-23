@@ -306,6 +306,9 @@ namespace X_ROOT_NS::modules::april {
             // The analysis of the null states of the references is enabled for all the files,
             // as #nullable enable at the beginning of them.
             bool                    nullable = false;
+            string_t                configuration;                      // The configuration (-c): empty is the default one of the solution, then Debug.
+            string_t                debug_mode;                         // The debug information (--debug): none, embed or file; empty: the one of the configuration.
+            bool                    optimize_given = false;             // -O was on the command line (it replaces the one of the configuration).
             string_t                doc_mode;                           // The documents: none, embed or xml (--doc).
             string_t                doc_lang;                           // The language that they are read in (--doc-lang).
 

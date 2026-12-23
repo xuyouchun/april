@@ -29,6 +29,8 @@ namespace X_ROOT_NS::modules::april {
             { "jit",            'j', 'f', nullptr,     nullptr,  "run",   "run with the JIT, in this process; no other way when it cannot" },
             { "jit",            'j', 'f', nullptr,     nullptr,  "build", "build a small program with the name of the program that starts the assemblies with the JIT (not april.exe)" },
             { "whole",          0,   'f', nullptr,     nullptr,  "build", "with --jit: the program carries its assemblies in itself (not those of the libraries of april), and takes them out when it is started the first time" },
+            { "configuration",  'c', 's', "<name>",    "",       nullptr, "the configuration (Debug and Release, and the ones of the solution): its optimize, debug and symbols; default: the one of the solution, then Debug" },
+            { "debug",          0,   's', "<none|embed|file>", "", nullptr, "the debug information (source places and local variables): not made, a resource of the assembly, or a file .apdb next to it; replaces the one of the configuration" },
             { "doc",            0,   's', "<none|embed|xml>", "", "build", "the documents (the comments /// <summary>): not made (none, the default; the <doc> of the project file can say another), a resource of the assembly (embed), or a file .xml next to it (xml). Made for System with embed" },
             { "doc-lang",       0,   's', "<tag>",     "",       nullptr, "the language that the documents are read in (zh-CN: that, zh, then the default language); the default is the environment APRIL_DOC_LANG" },
             { "diagnostics",    0,   's', "<text|json>", "text", nullptr, "how the errors are shown: text, or json (an object a line)" },
@@ -93,7 +95,7 @@ namespace X_ROOT_NS::modules::april {
 
         // The options of the commands that build or load files: how the errors are told, and what the files define.
         #define __DIAG      "diagnostics all-errors color"
-        #define __SOURCES   "define nullable " __DIAG
+        #define __SOURCES   "define nullable configuration debug " __DIAG
 
         const std::vector<__command_t> & __commands()
         {
@@ -173,6 +175,12 @@ namespace X_ROOT_NS::modules::april {
                           "--method keeps the methods that have its text in their names.",
                           "april dump verify out/main.apl\n"
                           "april dump verify bin/lib/System.apl --method Console" },
+                        { "debug", "<files ...>", "the debug information of an assembly: the places of the statements, the locals", "output method filter " __SOURCES,
+                          "Shows the debug information that was built with --debug embed or --debug file (the configuration Debug has it): for each method the source file, the\n"
+                          "places of the statements (the xil index, the lines and the columns), and the local variables with their slots. --method keeps the methods that have\n"
+                          "its text in their ids.",
+                          "april dump debug bin/Debug/main.apl\n"
+                          "april dump debug bin/Debug/main.apl --method Main" },
                     }
                 },
                 {

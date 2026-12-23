@@ -16,7 +16,7 @@ The tools are in `modules/core/xil_tools.cpp`, they are asked by the environment
 | `APRIL_VERIFY_XIL=1` | checks the structure of the xils of each method (a jump goes into the method), a mistake is an error of the compiler |
 
 Only the code that is compiled is shown: the library `System.apl` is compiled once, to see its xils compile it again
-(`april build core_lib/System/System.project -o .`) with the variable set.
+(`april build core_lib/System/System.project -c Release -o .`) with the variable set.
 
 ```
 > APRIL_DUMP_XIL=Sign april build prog.cs -o out
@@ -71,7 +71,7 @@ file was made on: compare the *change* of a run on a machine, not the millisecon
 Run the suites with the passes forced on; the library is compiled with them too:
 
 ```
-APRIL_XIL_OPT=1 APRIL_VERIFY_XIL=1 april build core_lib/System/System.project -o .
+APRIL_XIL_OPT=1 APRIL_VERIFY_XIL=1 april build core_lib/System/System.project -c Release -o .
 cd test/unittest
 APRIL_XIL_OPT=1 APRIL_VERIFY_XIL=1 python -m pytest -q --ignore=test_jit.py --ignore=test_native.py
 APRIL_XIL_OPT=1 python -m pytest -q test_jit.py

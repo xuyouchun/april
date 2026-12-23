@@ -822,6 +822,10 @@ namespace X_ROOT_NS::modules::core {
         {
             __commit_eobjects();
             __compile();
+
+            if (late_resources_hook != nullptr)
+                late_resources_hook(&this->__assembly);
+
             __commit_resources();
             __fill_metadatas();
 

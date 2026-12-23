@@ -458,16 +458,121 @@ namespace X_ROOT_NS::modules::april {
     // Constructor.
     april_xcompiler_t::april_xcompiler_t(const __compile_options_t & options)
         : __options(options), __xheap(_T("april_xcompiler")), __controller(__options), __file_controller(__options)
-    { }
+    {
+        __apply_configuration();
+    }
+
+    // The settings of a configuration, after its bases.
+    struct __resolved_configuration_t
+    {
+        int                     optimize = 0;
+        string_t                debug = _T("none");
+        string_t                doc = _T("none");
+        std::vector<string_t>   defines;
+    };
+
+    // Resolves the configuration `name`: the built-in Debug and Release are the base of the ones of the same name, and the configurations of the solution change them.
+    static bool __resolve_configuration(const std::vector<configuration_config_t> & list, const string_t & name, __resolved_configuration_t & out, int depth = 0)
+    {
+        if (depth > 8)
+            return false;
+
+        const configuration_config_t * found = nullptr;
+        for (const configuration_config_t & item : list)
+            if (item.name == name)
+                found = &item;
+
+        bool debug_builtin = name == _T("Debug"), release_builtin = name == _T("Release");
+        if (found == nullptr && !debug_builtin && !release_builtin)
+            return false;
+
+        if (found != nullptr && !found->base.empty())
+        {
+            if (!__resolve_configuration(list, found->base, out, depth + 1))
+                return false;
+        }
+        else if (debug_builtin)
+        {
+            out.optimize = 0;
+            out.debug = _T("embed");
+            out.defines = { _T("DEBUG"), _T("TRACE") };
+        }
+        else if (release_builtin)
+        {
+            out.optimize = 2;
+            out.debug = _T("none");
+            out.defines = { _T("TRACE") };
+        }
+
+        if (found != nullptr)
+        {
+            if (found->optimize >= 0)
+                out.optimize = found->optimize;
+
+            if (!found->debug.empty())
+                out.debug = found->debug;
+
+            if (!found->doc.empty())
+                out.doc = found->doc;
+
+            if (!found->defines.empty())
+                out.defines = found->defines;
+        }
+
+        return true;
+    }
+
+    // The configuration of the build: the settings that the command line did not say come from it.
+    void april_xcompiler_t::__apply_configuration()
+    {
+        std::vector<configuration_config_t> list;
+        string_t default_name;
+        bool seen = false;
+
+        try
+        {
+            __each_files([&](const __path_t & path) {
+                if (seen || file_type_of(path) != compile_file_type_t::solution)
+                    return;
+
+                seen = true;
+                solution_config_t * solution = (solution_config_t *)parse_config(&__xheap, path);
+                list = solution->configurations;
+                default_name = solution->default_configuration;
+            });
+        }
+        catch (...)
+        {
+            // (The file is read again when it is compiled: its error is told then.)
+        }
+
+        string_t name = !__options.configuration.empty()? __options.configuration : (!default_name.empty()? default_name : string_t(_T("Debug")));
+        __resolved_configuration_t resolved;
+        if (!__resolve_configuration(list, name, resolved))
+            throw _ED(__e_t::config_format_error, _T("configuration ") + name);
+
+        __options.configuration = name;
+        if (!__options.optimize_given)
+            __options.optimize = resolved.optimize;
+
+        if (__options.debug_mode.empty())
+            __options.debug_mode = resolved.debug;
+
+        std::vector<string_t> defines = resolved.defines;
+        defines.insert(defines.end(), __options.defines.begin(), __options.defines.end());
+        __options.defines = defines;
+        __config_doc = resolved.doc;
+    }
 
     // Compiles.
     bool april_xcompiler_t::compile()
     {
-        // The directory of the output (-o) is made when it is not there.
-        if (!__options.output_path.empty())
+        // The directory of the output (-o, else bin/<configuration>) is made when it is not there.
+        string_t output = __output_path();
+        if (!output.empty())
         {
             std::error_code ec;
-            std::filesystem::create_directories(std::filesystem::path(__options.output_path), ec);
+            std::filesystem::create_directories(std::filesystem::path(output), ec);
         }
 
         if (!__compile_type(__prepare()))
@@ -711,6 +816,7 @@ namespace X_ROOT_NS::modules::april {
         hasher.add((uint64_t)__options.native_no_pie);
         hasher.add((uint64_t)__options.nullable);
         hasher.add(string_convert<char_t, char>(__options.doc_mode));
+        hasher.add(string_convert<char_t, char>(__options.debug_mode));
         for (const string_t & define : __options.defines)
             hasher.add(define.c_str(), define.size() * sizeof(char_t));
         hasher.add(string_convert<char_t, char>(__options.native_clang));
@@ -1986,6 +2092,56 @@ namespace X_ROOT_NS::modules::april {
         return april_lang_run(request, languages, reader);
     }
 
+    // Shows the debug information of an assembly (the resource `<name>.apdb`, or the file next to it): the places of the statements and the locals of the methods.
+    // The text is the one that the compiler wrote; --method keeps the methods that have its text in their ids.
+    static bool __dump_debug_info(rt_context_t & rt_ctx, const lib::path_t & path, std::ostream & out, const std::string & filter)
+    {
+        string_t name = string_convert<char, char_t>(path.stem().string());
+        const byte_t * bytes = nullptr;
+        size_t length = 0;
+        std::string text;
+
+        if (rt_ctx.assemblies.find_resource(name + _T(".apdb"), &bytes, &length))
+            text.assign((const char *)bytes, length);
+        else
+        {
+            lib::path_t file = path;
+            file.replace_extension(".apdb");
+            std::ifstream in(file.string(), std::ios::binary);
+            if (in)
+                text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        }
+
+        if (text.empty())
+        {
+            out << "no debug information (build with --debug embed or --debug file)" << std::endl;
+            return false;
+        }
+
+        if (filter.empty())
+        {
+            out << text;
+            return true;
+        }
+
+        // The head line, and the methods that have the filter in their ids.
+        std::istringstream in(text);
+        std::string line;
+        bool show = true;
+        while (std::getline(in, line))
+        {
+            if (line.compare(0, 7, "method ") == 0)
+                show = line.find(filter) != std::string::npos;
+            else if (line.compare(0, 5, "apdb ") != 0 && !show)
+                continue;
+
+            if (show || line.compare(0, 5, "apdb ") == 0)
+                out << line << "\n";
+        }
+
+        return true;
+    }
+
     // Shows the LLVM IR, the xils, or the metadata.
     bool april_xcompiler_t::dump(const std::string & kind, const std::string & filter)
     {
@@ -2025,7 +2181,7 @@ namespace X_ROOT_NS::modules::april {
         if (kind == "languages")
             return __dump_languages();
 
-        if (kind == "meta" || kind == "xil" || kind == "verify")
+        if (kind == "meta" || kind == "xil" || kind == "verify" || kind == "debug")
         {
             string_t output = __options.output_path;
 
@@ -2069,6 +2225,8 @@ namespace X_ROOT_NS::modules::april {
                     dump_assembly_xils(rt_ctx, main, out, filter, &__xheap);
                 else if (kind == "verify")
                     valid = verify_assembly_bodies(rt_ctx, main, out, filter, &__xheap);
+                else if (kind == "debug")
+                    valid = __dump_debug_info(rt_ctx, build.main, out, filter);
                 else
                     dump_assembly_metadata(rt_ctx, main, out, filter);
             };
@@ -3257,9 +3415,28 @@ namespace X_ROOT_NS::modules::april {
     }
 
     // Adds the resources of the project config to the project.
-    static void __add_resources(project_t * project, project_config_t * config)
+    // The symbols of a project: its own, and the ones that it says for the configuration.
+    static std::vector<string_t> __defines_of(project_config_t * config, const string_t & configuration)
     {
-        project->doc_mode = config->doc_mode;
+        std::vector<string_t> defines = config->defines;
+        for (const configuration_config_t & item : config->configurations)
+            if (item.name == configuration)
+                defines.insert(defines.end(), item.defines.begin(), item.defines.end());
+
+        return defines;
+    }
+
+    static void __add_resources(project_t * project, project_config_t * config, const string_t & configuration, const string_t & default_doc)
+    {
+        // The documents: what the project says for the configuration, what it says, what the configuration says.
+        project->doc_mode = default_doc;
+        if (!config->doc_mode.empty())
+            project->doc_mode = config->doc_mode;
+
+        for (const configuration_config_t & item : config->configurations)
+            if (item.name == configuration && !item.doc.empty())
+                project->doc_mode = item.doc;
+
         for (auto && doc : config->doc_files)
             project->doc_files.push_back(std::make_pair(doc.first, lib::to_str(doc.second)));
 
@@ -3297,9 +3474,10 @@ namespace X_ROOT_NS::modules::april {
             compiler.add_files(items);
 
             compiler.commit_project();
-            __add_resources(project, project_config);
+            __add_resources(project, project_config, __options.configuration, __config_doc);
+            project->debug_mode = __options.debug_mode;
             __enable_nullable(project, project_config->nullable);
-            __define_symbols(project, project_config->defines);
+            __define_symbols(project, __defines_of(project_config, __options.configuration));
             cas.push_back(__record_project(project));
         }
 
@@ -3363,9 +3541,10 @@ namespace X_ROOT_NS::modules::april {
         compiler.add_files(items);
 
         compiler.commit_project();
-        __add_resources(project, project_config);
+        __add_resources(project, project_config, __options.configuration, __config_doc);
+        project->debug_mode = __options.debug_mode;
         __enable_nullable(project, project_config->nullable);
-        __define_symbols(project, project_config->defines);
+        __define_symbols(project, __defines_of(project_config, __options.configuration));
         return __record_project(project);
     }
 
@@ -3392,9 +3571,10 @@ namespace X_ROOT_NS::modules::april {
         if (first.empty())
             return string_t();
 
+        // bin/<configuration>, next to the first file (the solution, the project, the source).
         std::error_code ec;
         return string_convert<char, char_t>(
-            fs::absolute(fs::path(first.string()), ec).parent_path().string()
+            (fs::absolute(fs::path(first.string()), ec).parent_path() / "bin" / string_convert<char_t, char>(__options.configuration)).string()
         );
     }
 
@@ -3426,6 +3606,7 @@ namespace X_ROOT_NS::modules::april {
         }
 
         compiler.commit_project();
+        project->debug_mode = __options.debug_mode;
         __enable_nullable(project, false);
         __define_symbols(project, std::vector<string_t>());
         __project_cassembly_t * ca = __record_project(project);

@@ -911,11 +911,15 @@ def test_build_default_output_is_next_to_the_first_file(tmp_path):
     source = src / "prog.cs"
     _write(source, 1)
 
-    # Without -o: the assembly is named after the first file, and written next to it.
+    # Without -o: the assembly is named after the first file, and written in bin/<configuration> next to it.
     r = _april_run(["build", str(source)], tmp_path / "cache", other)
     assert r.returncode == 0, r.stdout
-    assert (src / "prog.apl").is_file()
-    assert "Built " + str(src / "prog.apl").replace("\\", "/") in r.stdout.replace("\\", "/")
+    assert (src / "bin" / "Debug" / "prog.apl").is_file()
+    assert "Built " + str(src / "bin" / "Debug" / "prog.apl").replace("\\", "/") in r.stdout.replace("\\", "/")
+
+    r = _april_run(["build", str(source), "-c", "Release"], tmp_path / "cache", other)
+    assert r.returncode == 0, r.stdout
+    assert (src / "bin" / "Release" / "prog.apl").is_file()
     assert not list(other.iterdir())
 
 
@@ -923,7 +927,7 @@ def test_run_an_assembly(tmp_path):
     source = tmp_path / "prog.cs"
     _write(source, 7)
 
-    r = _april_run(["build", str(source)], tmp_path / "cache", tmp_path)
+    r = _april_run(["build", str(source), "-o", str(tmp_path)], tmp_path / "cache", tmp_path)
     assert r.returncode == 0, r.stdout
 
     # An assembly (.apl) is run as it is, with the interpreter and native.
@@ -938,7 +942,7 @@ def test_paths_with_unicode_characters(tmp_path):
     _write(source, 9)
 
     # The arguments and the paths are UTF-8 (not the code page of the system).
-    r = _april_run(["build", str(source)], tmp_path / "cache", tmp_path)
+    r = _april_run(["build", str(source), "-o", str(tmp_path)], tmp_path / "cache", tmp_path)
     assert r.returncode == 0, r.stdout
     assert (tmp_path / "\u4f60\u597d.apl").is_file()
 
