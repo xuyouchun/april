@@ -5425,6 +5425,16 @@ namespace X_ROOT_NS::modules::compile {
     // Do analyzer.
     analyzer_result_t __analyzer_t::analyze()
     {
+        // The errors are told at the end (also when the analysis leaves with an exception).
+        struct __flusher_t
+        {
+            __analyzer_t * analyzer;
+            ~__flusher_t()
+            {
+                try { analyzer->__flush_format_errors(); } catch (...) { }
+            }
+        } flusher{ this };
+
         __context.disable_trace = __is_core_lib(__reader->current_code_section());
         __context.on_fork_chosen = [this](analyze_fork_t * fork, size_t lane) { __on_fork_chosen(fork, lane); };
         __state_t last_state = __keep_state();
@@ -6659,8 +6669,67 @@ namespace X_ROOT_NS::modules::compile {
         if (!__reported_format_errors.insert(std::make_tuple((int)code, (const void *)(cu != nullptr? cu->s : nullptr), message)).second)
             return;
 
-        logger.log_error(element, code, message);
-        output_code_description(__ast_context.logger, element, cu);
+        // (They are told when the analysis ends, __flush_format_errors.)
+        __pending_error_t pending;
+        pending.code = code;
+        pending.message = message;
+        pending.element = __ast_context.compile_context.new_obj<analyze_element_t>(element);
+        pending.cu = cu;
+        __pending_errors.push_back(pending);
+    }
+
+    // Tells the errors that wait: the repairs of a line can tell many errors (each of them follows from the first), the first is told and how many more there are.
+    void __analyzer_t::__flush_format_errors()
+    {
+        if (__pending_errors.empty())
+            return;
+
+        std::vector<__pending_error_t> pending;
+        pending.swap(__pending_errors);
+
+        std::map<std::pair<string_t, size_t>, size_t> first, more;
+        std::vector<bool> skipped(pending.size(), false);
+
+        for (size_t i = 0; i < pending.size(); i++)
+        {
+            string_t file;
+            size_t line = 0;
+            const code_unit_t * cu = pending[i].cu != nullptr? pending[i].cu : pending[i].element->code_unit();
+            if (cu == nullptr || !compile_place_of(cu, file, line))
+                continue;
+
+            auto key = std::make_pair(file, line);
+            if (first.find(key) == first.end())
+            {
+                first[key] = i;
+            }
+            else
+            {
+                more[key]++;
+                skipped[i] = true;
+            }
+        }
+
+        xlogger_t logger(__ast_context.logger);
+        for (size_t i = 0; i < pending.size(); i++)
+        {
+            if (skipped[i])
+                continue;
+
+            string_t message = pending[i].message;
+            string_t file;
+            size_t line = 0;
+            const code_unit_t * cu = pending[i].cu != nullptr? pending[i].cu : pending[i].element->code_unit();
+            if (cu != nullptr && compile_place_of(cu, file, line))
+            {
+                auto it = more.find(std::make_pair(file, line));
+                if (it != more.end())
+                    message += _T(" (and ") + std::to_wstring(it->second) + _T(" more on this line)");
+            }
+
+            logger.log_error(*pending[i].element, pending[i].code, message);
+            output_code_description(__ast_context.logger, *pending[i].element, cu);
+        }
     }
 
     ////////// ////////// ////////// ////////// //////////

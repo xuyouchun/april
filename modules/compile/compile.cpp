@@ -519,7 +519,115 @@ namespace X_ROOT_NS::modules::compile {
     // Builds ast nodes.
     ast_node_t * code_t::build_ast(compile_context_t & context)
     {
-        return analyze_ast(context, this);
+        // The code is analyzed, and its diagnostics are kept: when it fails on a word, a language of the ones that the file does not say can be the one that has it.
+        compile_context_t * first = context.new_child();
+        diagnostics_buffer_t first_text;
+        ast_node_t * root = nullptr;
+        {
+            diagnostics_capture_t capture(first_text);
+            root = analyze_ast(*first, this);
+        }
+
+        const compile_log_t * error = first->logs.first_error();
+        string_t word;
+        // (An error of the code of an embedded language is not of the languages of the file.)
+        if (error != nullptr && error->element != nullptr && (error->lang == nullptr || error->lang->get_id() == lang))
+        {
+            const code_unit_t * cu = error->element->get_code_unit();
+            if (cu != nullptr && cu->s != nullptr && cu->length > 0)
+            {
+                word.assign(cu->s, (size_t)cu->length);
+                for (size_t k = 0; k < word.length(); k++)
+                {
+                    char_t c = word[k];
+                    bool letter = (c >= _T('a') && c <= _T('z')) || (c >= _T('A') && c <= _T('Z')) || c == _T('_');
+                    if (!(letter || (k > 0 && c >= _T('0') && c <= _T('9'))))
+                    {
+                        word.clear();
+                        break;
+                    }
+                }
+            }
+        }
+
+        std::vector<std::pair<string_t, lang_id_t>> found;
+        if (!word.empty())
+        {
+            global_context_t & global = context.global_context;
+            std::vector<lang_id_t> members;
+            if (const std::vector<lang_id_t> * existing = global.merged_members_of(lang))
+                members = *existing;
+            else
+                members.push_back(lang);
+
+            // Only the code of cs (the files of the other languages are not merged with others).
+            bool has_cs = std::find(members.begin(), members.end(), global.lang_id_of(_T("cs"))) != members.end();
+
+            // (A file that has a language of a library is not tried either: those are not made to be merged with others.)
+            std::vector<lang_catalog_item_t> catalog = global.lang_factory->get_lang_catalog();
+            for (const lang_catalog_item_t & item : catalog)
+                if (item.from_assembly && std::find(members.begin(), members.end(), item.id) != members.end())
+                    has_cs = false;
+
+            symbol_query_pause(true);
+            for (const lang_catalog_item_t & item : catalog)
+            {
+                // (The languages of the libraries are not tried: a language that is made to be a block of its own is not made to be merged with others.)
+                lang_id_t id = global.lang_factory->get_lang_id(item.name);
+                if (!has_cs || item.from_assembly || id == unknown_lang_id || std::find(members.begin(), members.end(), id) != members.end())
+                    continue;
+
+                try
+                {
+                    // The language goes before the last one (the language of the extension is the last).
+                    std::vector<lang_id_t> with = members;
+                    with.insert(with.size() > 1? with.end() - 1 : with.end(), id);
+                    lang_id_t merged = global.merged_lang_id_of(with, std::vector<lang_params_t>(with.size()));
+                    if (merged == unknown_lang_id)
+                        continue;
+
+                    code_t * trial = memory_t::new_obj<code_t>(context.get_memory(), global, string_t(this->code), merged, this->file);
+                    compile_context_t * child = context.new_child();
+                    diagnostics_buffer_t text;
+                    {
+                        diagnostics_capture_t capture(text);
+                        analyze_ast(*child, trial);
+                    }
+
+                    if (child->error_count() == 0)
+                        found.push_back(std::make_pair(item.name, merged));
+                }
+                catch (...)
+                {
+                }
+            }
+
+            symbol_query_pause(false);
+        }
+
+        if (found.empty())
+        {
+            diagnostics_write(first_text.text.str());
+            context.merge_child(first);
+            return root;
+        }
+
+        // One of the languages reads it: it is told what is missing, and the code is taken as that language reads it.
+        string_t names;
+        for (size_t k = 0; k < found.size(); k++)
+            names += (k > 0? _T(", ") : _T("")) + found[k].first;
+
+        string_t message = _F(_desc(compile_log_code_t::missing_using_language), word, names, found[0].first);
+        {
+            multipy_logger_t logger(context, nullptr);
+            logger.log(error->element, log_level_t::error, _title(compile_log_code_t::missing_using_language),
+                (int)compile_log_code_t::missing_using_language, message);
+            output_code_description(logger, error->element);
+        }
+
+        // The code that was repaired is the one that is analyzed (its names and types are known to the editors); what the repair made of the line is not told, the hint is.
+        first->forward_to(&context);
+        return root;
     }
 
     ////////// ////////// ////////// ////////// //////////
@@ -1571,6 +1679,23 @@ namespace X_ROOT_NS::modules::compile {
         }
     }
 
+    // Writes text to the diagnostics.
+    void diagnostics_write(const std::wstring & text)
+    {
+        if (text.empty())
+            return;
+
+        if (__diagnostics_buffer != nullptr)
+        {
+            __diagnostics_buffer->text << text;
+            return;
+        }
+
+        std::wostream & out = diagnostics_settings().to_stderr? std::wcerr : std::wcout;
+        out << text;
+        out.flush();
+    }
+
     // Opens a capture on this thread.
     diagnostics_capture_t::diagnostics_capture_t(diagnostics_buffer_t & buffer)
         : __previous(__diagnostics_buffer)
@@ -2097,7 +2222,11 @@ namespace X_ROOT_NS::modules::compile {
 
         // The code that has syntax errors is not analyzed: the errors of its meaning would be
         // those of the code that was repaired.
-        if (context.error_count() == context.recovered_error_count())
+        // (The code with syntax errors is analyzed too, with what was repaired: its names and types are known to the editors, and what it says that is wrong on the
+        // lines of the syntax errors is not told.)
+        if (context.error_count() != context.recovered_error_count())
+            context.begin_after_syntax_errors();
+
         {
             phase_scope_t scope("  walk (types, members, bodies)");
 
@@ -2228,6 +2357,9 @@ namespace X_ROOT_NS::modules::compile {
         // The code can be read in more ways that the grammar accepts.
         X_D(ambiguous_reading, _T("the code can be read in more ways: %1%"))
         X_D(ambiguous_language, _T("this code is read as the code of %1%, the code of %2% can read it too: the language that is first in the file is taken"))
+
+        // The code has the keyword of a language that the file does not say.
+        X_D(missing_using_language, _T("\"%1%\" is a keyword of the language %2%: add `using language %3%;`"))
 
         // A multiline comment has no end.
         X_D(unterminated_comment, _T("unterminated comment, \"*/\" is expected"))
@@ -2404,6 +2536,13 @@ namespace X_ROOT_NS::modules::compile {
         return nullptr;
     }
 
+    // Says that a language was given by a library.
+    void simple_lang_factory_t::set_lang_from_assembly(lang_id_t lang_id)
+    {
+        _L(__lock);
+        __from_assembly.insert(lang_id);
+    }
+
     // The languages that are registered (not the ones that a file makes of many), with their names.
     std::vector<lang_catalog_item_t> simple_lang_factory_t::get_lang_catalog()
     {
@@ -2414,6 +2553,7 @@ namespace X_ROOT_NS::modules::compile {
         {
             lang_catalog_item_t item;
             item.id = creator.first;
+            item.from_assembly = __from_assembly.count(item.id) > 0;
             auto name_it = __id_name_map.find(item.id);
             item.name = name_it == __id_name_map.end()? string_t() : name_it->second;
 

@@ -1,9 +1,8 @@
-/* EXPECT_ERROR method "Where" is not defined */
+/* EXPECT_ERROR method "Whereabouts" is not defined */
 
 import System;
 
 using System;
-using language linq;
 
 class Program
 {
@@ -11,7 +10,7 @@ class Program
     public static void Main()
     {
         Int32 arr[3] = { 1, 2, 3 };
-        var rr = from item in arr where item % 2 == 1 select item;
+        var rr = arr.Whereabouts(1);
         foreach (var item in rr)
             Console.WriteLine(item);
     }

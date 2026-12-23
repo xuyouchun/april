@@ -252,6 +252,19 @@ class TestLanguagesOfAFile:
         assert (1, 'language') in words and (4, 'get') in words and (4, 'set') in words and (7, 'where') in words and (7, 'select') in words, words
         assert (3, 'get') not in words and (6, 'value') not in words and (7, 'value') not in words, words
 
+    def test_a_file_with_a_syntax_error_is_analyzed_too(self, tmp_path):
+        # The types of the lines that are right are known (the editors paint them), and the line of the error is told once.
+        file = tmp_path / 'a.cs'
+        file.write_text('using System.Collections;\nclass P {\n    void M() {\n        List<int> items = new List<int>();\n'
+                        '        var r = from it in items where it > 1 select it;\n    }\n}\n', encoding='utf-8')
+        symbols = tmp_path / 'a.symbols'
+        env = dict(os.environ, APRIL_SYMBOLS=str(symbols))
+        r = subprocess.run((common.get_april_path(), 'check', str(file)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           universal_newlines=True, errors='replace', cwd=DIRECTORY, env=env)
+        assert r.stdout.count('* error') == 1 and 'AP0009' in r.stdout, r.stdout
+        uses = [json.loads(l) for l in symbols.read_text(encoding='utf-8').splitlines() if l.startswith('{"file"')]
+        assert [u for u in uses if u['kind'] == 'type' and u['line'] == 4], uses
+
     def test_the_names_that_the_file_gives(self, tmp_path):
         o = self._languages(tmp_path, 'import System; using System; using language qq = System.Compiler.Languages.Linq; class P { }')
         assert o['given'] == [{'name': 'qq', 'language': 'lq'}], o['given']

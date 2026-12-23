@@ -2774,6 +2774,20 @@ namespace X_ROOT_NS::modules::compile {
         // The format errors that were told (the code, the place, the message): a repair that ends where it began tells the same error again.
         std::set<std::tuple<int, const void *, string_t>> __reported_format_errors;
 
+        // The format errors wait until the analysis ends: of the errors of one line the first is told, with how many more the line has.
+        struct __pending_error_t
+        {
+            compile_log_code_t      code;
+            string_t                message;
+            analyze_element_t *     element = nullptr;
+            const code_unit_t *     cu = nullptr;
+        };
+
+        std::vector<__pending_error_t> __pending_errors;
+
+        // Tells the errors that wait.
+        void __flush_format_errors();
+
         //-------- ---------- ---------- ---------- ----------
 
         class __state_keep_guard_t

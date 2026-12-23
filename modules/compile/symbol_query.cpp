@@ -33,6 +33,9 @@ namespace X_ROOT_NS::modules::compile {
 
         std::mutex                          __lock;
         bool                                __enabled = false;
+        thread_local int                    __paused = 0;                // While it is not 0 this thread keeps nothing (the trials of the analysis).
+
+        bool __on() { return __enabled && __paused == 0; }
         std::map<std::pair<string_t, size_t>, size_t> __use_index;
         std::vector<__use_t>                __uses;
         std::map<const void *, __place_t>   __defs;
@@ -121,7 +124,7 @@ namespace X_ROOT_NS::modules::compile {
     // What can follow the end of the code of a file (the grammar tells, where the code is not complete): the farthest place of each file is kept.
     void symbol_query_expected_at(const code_unit_t * end, const string_t & lang, const std::vector<std::pair<string_t, string_t>> & given)
     {
-        if (!__enabled || end == nullptr || end->file == nullptr)
+        if (!__on() || end == nullptr || end->file == nullptr)
             return;
 
         std::vector<std::pair<string_t, string_t>> items = given;
@@ -176,7 +179,7 @@ namespace X_ROOT_NS::modules::compile {
     // the names that it gives (`using language xx = Full.Name;`) and the names that it hides for that.
     void symbol_query_languages(const string_t & file, lang_factory_t * factory, const lang_scope_t & scope)
     {
-        if (!__enabled || factory == nullptr)
+        if (!__on() || factory == nullptr)
             return;
 
         auto list = [](const std::vector<string_t> & names) {
@@ -211,11 +214,24 @@ namespace X_ROOT_NS::modules::compile {
 
     static std::map<string_t, std::set<std::array<size_t, 3>>> __keywords;      // by file: the line, the column and the length of each keyword
 
+    // The place of a code unit as the user wrote it: the file and the line.
+    bool compile_place_of(const code_unit_t * cu, string_t & file, size_t & line)
+    {
+        std::lock_guard<std::mutex> guard(__lock);
+        __place_t place = __place_of(cu);
+        if (!place.valid())
+            return false;
+
+        file = place.file;
+        line = place.line;
+        return true;
+    }
+
     // Keeps a word that the grammar took as a keyword.
     void symbol_query_keyword(const code_unit_t * cu)
     {
         std::lock_guard<std::mutex> guard(__lock);
-        if (!__enabled)
+        if (!__on())
             return;
 
         __place_t place = __place_of(cu);
@@ -228,14 +244,14 @@ namespace X_ROOT_NS::modules::compile {
     bool symbol_query_wants_namespaces(const void * key)
     {
         std::lock_guard<std::mutex> guard(__lock);
-        return __enabled && __namespace_keys.insert(key).second;
+        return __on() && __namespace_keys.insert(key).second;
     }
 
     // The namespaces that a file can name, for `using x.`: all of them, with every part of a name (System, System.Collections ...).
     void symbol_query_namespaces(const code_unit_t * cu, const std::vector<string_t> & names)
     {
         std::lock_guard<std::mutex> guard(__lock);
-        if (!__enabled)
+        if (!__on())
             return;
 
         __place_t place = __place_of(cu);
@@ -258,12 +274,18 @@ namespace X_ROOT_NS::modules::compile {
         __enabled = enabled;
     }
 
-    bool symbol_query_enabled() { return __enabled; }
+    bool symbol_query_enabled() { return __on(); }
+
+    // The analysis that is tried (and thrown away) does not tell what it finds.
+    void symbol_query_pause(bool pause)
+    {
+        __paused += pause? 1 : -1;
+    }
 
     // Keeps where a member, a param or a local variable is declared: the name is looked for in the code of the declaration.
     void symbol_query_define(const void * key, const code_unit_t * cu, name_t name)
     {
-        if (!__enabled || key == nullptr || cu == nullptr || cu->s == nullptr)
+        if (!__on() || key == nullptr || cu == nullptr || cu->s == nullptr)
             return;
 
         string_t text = (string_t)name;
@@ -354,7 +376,7 @@ namespace X_ROOT_NS::modules::compile {
     // Keeps what an expression that was walked means.
     void symbol_query_use(expression_t * exp)
     {
-        if (!__enabled || exp == nullptr)
+        if (!__on() || exp == nullptr)
             return;
 
         std::lock_guard<std::mutex> guard(__lock);
@@ -387,7 +409,7 @@ namespace X_ROOT_NS::modules::compile {
     // Keeps the type that a type name means: the place is the last name of it (System.Text.Encoding: Encoding).
     void symbol_query_type_use(code_element_t * element, name_t last_name, type_t * type)
     {
-        if (!__enabled || element == nullptr || type == nullptr)
+        if (!__on() || element == nullptr || type == nullptr)
             return;
 
         const code_unit_t * cu = element->get_code_unit();
@@ -417,7 +439,7 @@ namespace X_ROOT_NS::modules::compile {
     // super types, the ones that are static when the object is a type.
     void symbol_query_members(const code_unit_t * marker, type_t * type, bool is_static)
     {
-        if (!__enabled || marker == nullptr || type == nullptr)
+        if (!__on() || marker == nullptr || type == nullptr)
             return;
 
         std::vector<type_t *> types;

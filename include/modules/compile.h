@@ -1653,6 +1653,7 @@ namespace X_ROOT_NS::modules::compile {
         string_t                name;           // The name that it was registered with.
         std::vector<string_t>   aliases;        // The other names that are not full names.
         std::vector<string_t>   full_names;     // The full names (the namespace and the name of the class, with and without System.).
+        bool                    from_assembly = false;      // A language that a library gives (written in April).
     };
 
     // Interface for language factory.
@@ -1979,6 +1980,9 @@ namespace X_ROOT_NS::modules::compile {
         // The code is read by the rules of two languages of the file: the one that is first in the file is taken (a warning).
         ambiguous_language          = 8,
 
+        // The code has the keyword of a language that the file does not say: `using language x;` makes it read.
+        missing_using_language      = 9,
+
         // ---- AP0010 - AP0029: lexical.
 
         // A multiline comment has no end.
@@ -2072,6 +2076,16 @@ namespace X_ROOT_NS::modules::compile {
             __logs.push_back(log);
         }
 
+        // The first error that was told (null: none).
+        const compile_log_t * first_error() const
+        {
+            for (const compile_log_t * log : __logs)
+                if (log->level == log_level_t::error)
+                    return log;
+
+            return nullptr;
+        }
+
         // Appends the logs of others.
         void append(const compile_logs_t & other)
         {
@@ -2087,6 +2101,9 @@ namespace X_ROOT_NS::modules::compile {
     ////////// ////////// ////////// ////////// //////////
 
     class assembly_writer_t;
+
+    // The place of a code unit as the user wrote it (the file and the line from 1); false when it has none.
+    bool compile_place_of(const code_unit_t * cu, string_t & file, size_t & line);
 
     // Compile context.
     class compile_context_t : public object_t, public no_copy_ctor_t
@@ -2123,7 +2140,16 @@ namespace X_ROOT_NS::modules::compile {
             logs.append(child->logs);
             __error_count += child->__error_count;
             __recovered_count += child->__recovered_count;
+            __syntax_error_lines.insert(child->__syntax_error_lines.begin(), child->__syntax_error_lines.end());
             child->__merged_to = this;
+        }
+
+        // What this context logs from now on goes to the parent, and what it has logged until now is left out (a context whose analysis is thrown away, but whose
+        // code goes on: the objects that it made log to it).
+        void forward_to(compile_context_t * parent)
+        {
+            _A(parent != nullptr && __merged_to == nullptr);
+            __merged_to = parent;
         }
 
         // The numbers for the names that the compiler makes (__foreach_item3): each file counts its own, the names are of the locals of a method.
@@ -2181,6 +2207,26 @@ namespace X_ROOT_NS::modules::compile {
                 return;
             }
 
+            // The syntax errors are told, then the code is analyzed as it was repaired: what that code says that is wrong, on the lines that had a syntax error, is
+            // the doing of the repair and is not told.
+            if (level == __log_level_t::error && element != nullptr)
+            {
+                string_t file;
+                size_t line = 0;
+                if (compile_place_of(element->get_code_unit(), file, line))
+                {
+                    if (__after_syntax_errors)
+                    {
+                        if (__syntax_error_lines.count(std::make_pair(file, line)) > 0)
+                            return;
+                    }
+                    else
+                    {
+                        __syntax_error_lines.insert(std::make_pair(file, line));
+                    }
+                }
+            }
+
             logs.append(new_obj<compile_log_t>(lang, element, level, name, code, message));
 
             if (level == __log_level_t::error)
@@ -2214,6 +2260,29 @@ namespace X_ROOT_NS::modules::compile {
             return __merged_to != nullptr? __merged_to->recovered_error_count() : __recovered_count;
         }
 
+        // Whether what is told about the element is dropped: the code was analyzed after its syntax errors, and the element is on a line that had one.
+        bool drops_log_of(code_element_t * element)
+        {
+            if (__merged_to != nullptr)
+                return __merged_to->drops_log_of(element);
+
+            if (!__after_syntax_errors || element == nullptr)
+                return false;
+
+            string_t file;
+            size_t line = 0;
+            return compile_place_of(element->get_code_unit(), file, line) && __syntax_error_lines.count(std::make_pair(file, line)) > 0;
+        }
+
+        // The code that has syntax errors is analyzed too (its types and names are known to the editors): from here the errors on the lines of the syntax errors are not told.
+        void begin_after_syntax_errors()
+        {
+            if (__merged_to != nullptr)
+                __merged_to->begin_after_syntax_errors();
+            else
+                __after_syntax_errors = true;
+        }
+
         // Creates output stream of project.
         xostream_t * create_output_stream(ast_project_t * project);
 
@@ -2224,6 +2293,8 @@ namespace X_ROOT_NS::modules::compile {
         al::xheap_t __heap;
         size_t __error_count = 0;
         size_t __recovered_count = 0;
+        bool __after_syntax_errors = false;
+        std::set<std::pair<string_t, size_t>> __syntax_error_lines;     // The lines (of the files) that have an error that was told before the code was analyzed.
         assembly_writer_t * __writer;
         compile_context_t * __merged_to = nullptr;
         int __serials[(size_t)serial_t::__count__] = { 0 };
@@ -2303,6 +2374,9 @@ namespace X_ROOT_NS::modules::compile {
 
     // A word of the code that the grammar of its language took as a keyword (not as a name): the editors paint exactly these.
     void symbol_query_keyword(const code_unit_t * cu);
+
+    // While paused, this thread keeps nothing (an analysis that is only tried).
+    void symbol_query_pause(bool pause);
     // The languages that are written in April can change what is expected at a place (the items are the kind, `token` or `rule`, and the text).
     typedef std::function<void(const string_t & lang, std::vector<std::pair<string_t, string_t>> & items)> symbol_query_adjuster_t;
     void symbol_query_set_adjuster(symbol_query_adjuster_t adjuster);
@@ -2321,6 +2395,9 @@ namespace X_ROOT_NS::modules::compile {
 
         std::wostringstream text;
     };
+
+    // Writes text to the diagnostics: to the buffer that the thread keeps them in, or to the output.
+    void diagnostics_write(const std::wstring & text);
 
     // While it lives, the diagnostics that the thread tells are kept in the buffer, they are not written.
     class diagnostics_capture_t
@@ -2368,9 +2445,21 @@ namespace X_ROOT_NS::modules::compile {
             : __compile_logger(compile_context, lang)
             , __console_logger(lang)
             , loggers_t({ &__compile_logger, &__console_logger })
+            , __compile_context(compile_context)
         { }
 
+        // What is told about the code that was repaired (on the lines of the syntax errors) is not told.
+        virtual void log(code_element_t * element, log_level_t level,
+                                const string_t & name, int code, const string_t & message) override
+        {
+            if (__compile_context.drops_log_of(element))
+                return;
+
+            loggers_t::log(element, level, name, code, message);
+        }
+
     private:
+        compile_context_t & __compile_context;
         compile_logger_t __compile_logger;
         console_logger_t __console_logger;
     };
@@ -2658,6 +2747,9 @@ namespace X_ROOT_NS::modules::compile {
         // Registers a language creator.
         lang_id_t register_lang(const char_t * name, lang_creator_t * creator);
 
+        // Says that a language was given by a library.
+        void set_lang_from_assembly(lang_id_t lang_id);
+
         // Registers a package of languages (`using language name;` is `using language` of each of its members): the members are the full names of languages,
         // or names of packages. A package and a language have not the same name.
         void add_lang_package(const char_t * name, const std::vector<string_t> & members);
@@ -2708,6 +2800,7 @@ namespace X_ROOT_NS::modules::compile {
 
     private:
         std::map<lang_id_t, lang_creator_t *> __creators;
+        std::set<lang_id_t> __from_assembly;
         std::map<lang_id_t, string_t> __id_name_map;
         std::map<string_t, lang_id_t> __name_id_map;
         std::set<string_t> __full_names;
