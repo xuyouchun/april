@@ -19,11 +19,11 @@ public static class Languages
             {
                 __all = new List<LanguageSupport>();
                 __all.Add(new CSharpLanguage());
-                __all.Add(MakeC());
+                __all.Add(new CLanguage());
                 __all.Add(new VisualBasicLanguage());
-                __all.Add(MakeJson());
-                __all.Add(MakeXml());
-                __all.Add(MakePlain());
+                __all.Add(new JsonLanguage());
+                __all.Add(new XmlLanguage());
+                __all.Add(new PlainTextLanguage());
             }
 
             return __all;
@@ -76,56 +76,5 @@ public static class Languages
         }
 
         return PlainText;
-    }
-
-    private static LanguageSupport MakeC()
-    {
-        LanguageSupport d = new LanguageSupport("c");
-        d.Extensions = new string[] { ".c", ".h", ".cpp", ".hpp", ".cc" };
-        d.AddKeywords("auto break case const continue default do else enum extern for goto if inline register restrict return sizeof static struct switch typedef union " +
-                      "volatile while class namespace new delete template this public private protected virtual override nullptr true false try catch throw using");
-        d.AddTypeNames("char double float int long short signed unsigned void bool size_t int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t");
-        d.LineComments = new string[] { "//" };
-        d.BlockCommentOpen = "/*";
-        d.BlockCommentClose = "*/";
-        d.Strings.Add(new StringRule("\"", "\"", '\\', false));
-        d.Strings.Add(new StringRule("'", "'", '\\', false));
-        d.PreprocessorPrefix = '#';
-        d.BlockOpen = "{";
-        d.BlockClose = "}";
-        return d;
-    }
-
-    private static LanguageSupport MakeJson()
-    {
-        LanguageSupport d = new LanguageSupport("json");
-        d.Extensions = new string[] { ".json" };
-        d.AddKeywords("true false null");
-        d.Strings.Add(new StringRule("\"", "\"", '\\', false));
-        d.OperatorChars = "-:";
-        d.PunctuationChars = "{}[],";
-        return d;
-    }
-
-    private static LanguageSupport MakeXml()
-    {
-        LanguageSupport d = new LanguageSupport("xml");
-        d.Extensions = new string[] { ".xml", ".project", ".solution", ".xaml", ".html", ".htm", ".csproj" };
-        d.BlockCommentOpen = "<!--";
-        d.BlockCommentClose = "-->";
-        d.Strings.Add(new StringRule("\"", "\"", '\0', false));
-        d.Strings.Add(new StringRule("'", "'", '\0', false));
-        d.OperatorChars = "=/?";
-        d.PunctuationChars = "<>";
-        return d;
-    }
-
-    private static LanguageSupport MakePlain()
-    {
-        LanguageSupport d = new LanguageSupport("text");
-        d.Extensions = new string[] { ".txt", ".md", ".log" };
-        d.OperatorChars = "";
-        d.PunctuationChars = "";
-        return d;
     }
 }
