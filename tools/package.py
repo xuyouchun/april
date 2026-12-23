@@ -38,7 +38,7 @@ JIT_EXTRA = ['deps/ld.lld.exe']
 JIT_DIRECTORIES = ['native']
 
 # What is in the package whatever its edition.
-CORE_FILES = ['april.exe', 'april_launcher.exe', 'april_launcher_w.exe', 'april_cli.dll', 'april_base.dll', 'april_compiler.dll', 'april_exec.dll', 'april_native.dll', 'april_runtime.dll', 'april_verify.dll']
+CORE_FILES = ['april.exe', 'april_launcher.exe', 'april_launcher_w.exe', 'april_cli.dll', 'april_base.dll', 'april_compiler.dll', 'april_exec.dll', 'april_native.dll', 'april_runtime.dll', 'april_verify.dll', 'april_docs.dll']
 
 # The third-party code that is in the package: the name, where the license texts are (the folders of MSYS2, share/licenses), the license, where it is from,
 # the packages of MSYS2 (for the version), what of the package it is in, and the note.
@@ -135,7 +135,7 @@ def fail(message):
 
 def check_binaries(allow_dev_paths):
     """The binaries are built for a package: there is no path of this machine in them."""
-    for name in ('april.exe', 'april_cli.dll', 'april_native.dll', 'april_compiler.dll', 'april_runtime.dll', 'april_verify.dll'):
+    for name in ('april.exe', 'april_cli.dll', 'april_native.dll', 'april_compiler.dll', 'april_runtime.dll', 'april_verify.dll', 'april_docs.dll'):
         path = os.path.join(BIN, name)
         if not os.path.isfile(path):
             fail('bin/%s is not there: build april first' % name)

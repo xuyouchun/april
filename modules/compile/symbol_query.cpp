@@ -1,5 +1,6 @@
 
 #include <compile.h>
+#include <compile_docs.h>
 #include "__analyze_utils.h"
 #include <fstream>
 #include <sstream>
@@ -571,6 +572,46 @@ namespace X_ROOT_NS::modules::compile {
         __add_use(&part, type, _T("type"), last_name, type, type->to_prototype());
     }
 
+    namespace
+    {
+        // What the documents say of a member: {"summary":..,"params":[[name,text]],"returns":..} (what is empty is not told).
+        string_t __doc_json(const docs::doc_entry_t & doc)
+        {
+            std::wostringstream s;
+            s << _T("{");
+            bool first = true;
+            auto field = [&](const char_t * name, const string_t & value) {
+                if (value.empty())
+                    return;
+
+                s << (first? _T("") : _T(",")) << _T("\"") << name << _T("\":") << __json(value);
+                first = false;
+            };
+            auto list = [&](const char_t * name, const std::vector<std::pair<string_t, string_t>> & items) {
+                if (items.empty())
+                    return;
+
+                s << (first? _T("") : _T(",")) << _T("\"") << name << _T("\":[");
+                for (size_t i = 0; i < items.size(); i++)
+                    s << (i > 0? _T(",") : _T("")) << _T("[") << __json(items[i].first) << _T(",") << __json(items[i].second) << _T("]");
+
+                s << _T("]");
+                first = false;
+            };
+
+            field(_T("summary"), doc.summary);
+            list(_T("params"), doc.params);
+            list(_T("typeparams"), doc.typeparams);
+            field(_T("returns"), doc.returns);
+            field(_T("value"), doc.value);
+            field(_T("remarks"), doc.remarks);
+            list(_T("exceptions"), doc.exceptions);
+            field(_T("example"), doc.example);
+            s << _T("}");
+            return s.str();
+        }
+    }
+
     // Keeps the members that can follow a point (the editor puts the name __april_complete__ there): the members of the type and of its
     // super types, the ones that are static when the object is a type.
     void symbol_query_members(const code_unit_t * marker, type_t * type, bool is_static)
@@ -583,8 +624,7 @@ namespace X_ROOT_NS::modules::compile {
         type->each_super_type([&](type_t * super) { types.push_back(super); return false; });
 
         std::set<string_t> seen;
-        std::wostringstream items;
-        bool first = true;
+        std::vector<std::pair<string_t, member_t *>> entries;       // The text of an item (without its end), and the member that it is of: the documents are told later.
 
         for (type_t * t : types)
         {
@@ -627,25 +667,44 @@ namespace X_ROOT_NS::modules::compile {
                 type_t * mtype = nullptr;
                 try { mtype = mt == member_type_t::method? ((method_t *)m)->get_type() : m->get_type(); } catch (...) { }
 
+                std::wostringstream item;
+                item << _T("{\"name\":") << __json(name) << _T(",\"kind\":") << __json(kind) << _T(",\"type\":") << __json(__type_text(mtype))
+                     << _T(",\"signature\":") << __json(mt == member_type_t::method? m->to_prototype() : string_t())
+                     << _T(",\"static\":") << (member_static? _T("true") : _T("false"));
+                entries.push_back(std::make_pair(item.str(), m));
+            }
+        }
+
+        // The documents of the members come from the comments of all the files: the line is made when the code has been walked.
+        string_t type_text = __type_text(type);
+        symbol_query_defer([marker, type_text, entries]() {
+            std::wostringstream items;
+            bool first = true;
+            for (const auto & entry : entries)
+            {
                 if (!first)
                     items << _T(",");
                 first = false;
 
-                items << _T("{\"name\":") << __json(name) << _T(",\"kind\":") << __json(kind) << _T(",\"type\":") << __json(__type_text(mtype))
-                      << _T(",\"signature\":") << __json(mt == member_type_t::method? m->to_prototype() : string_t())
-                      << _T(",\"static\":") << (member_static? _T("true") : _T("false")) << _T("}");
+                items << entry.first;
+
+                docs::doc_entry_t doc;
+                if (doc_find(entry.second, doc))
+                    items << _T(",\"doc\":") << __doc_json(doc);
+
+                items << _T("}");
             }
-        }
 
-        std::lock_guard<std::mutex> guard(__lock);
-        __place_t p = __place_of(marker);
-        if (!p.valid())
-            return;
+            std::lock_guard<std::mutex> guard(__lock);
+            __place_t p = __place_of(marker);
+            if (!p.valid())
+                return;
 
-        std::wostringstream line;
-        line << _T("{\"kind\":\"members\",\"file\":") << __json(p.file) << _T(",\"line\":") << p.line << _T(",\"column\":") << p.col
-             << _T(",\"type\":") << __json(__type_text(type)) << _T(",\"items\":[") << items.str() << _T("]}");
-        __lists.push_back(line.str());
+            std::wostringstream line;
+            line << _T("{\"kind\":\"members\",\"file\":") << __json(p.file) << _T(",\"line\":") << p.line << _T(",\"column\":") << p.col
+                 << _T(",\"type\":") << __json(type_text) << _T(",\"items\":[") << items.str() << _T("]}");
+            __lists.push_back(line.str());
+        });
     }
 
     namespace

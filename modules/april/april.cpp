@@ -1,5 +1,6 @@
 
 #include <april.h>
+#include <compile_docs.h>
 #include <lib.h>
 #include <phase_times.h>
 #include "lang_new.h"
@@ -1103,6 +1104,20 @@ namespace X_ROOT_NS::modules::april {
         options.native_no_pie    = __exists(parser, "no-pie");
         options.verbose          = __exists(parser, "verbose");
         options.nullable         = __exists(parser, "nullable");
+
+        // The documents: what is written (--doc), and the language that they are read in (--doc-lang).
+        options.doc_mode = __read_string(parser, "doc");
+        options.doc_lang = __read_string(parser, "doc-lang");
+        if (!options.doc_mode.empty() && options.doc_mode != _T("none") && options.doc_mode != _T("embed") && options.doc_mode != _T("xml"))
+        {
+            __report_usage_error(_T("--doc is none, embed or xml"));
+            exit_code = exit_usage;
+            return false;
+        }
+
+        compile::doc_set_mode(options.doc_mode == _T("embed")? compile::doc_mode_t::embed : options.doc_mode == _T("xml")? compile::doc_mode_t::xml : compile::doc_mode_t::none);
+        if (!options.doc_lang.empty())
+            compile::doc_set_language(options.doc_lang);
 
         {
             string_t defined = __read_string(parser, "define") + _T(",");

@@ -1,5 +1,6 @@
 
 #include <core.h>
+#include <docs.h>
 
 namespace X_ROOT_NS::modules::core {
 
@@ -84,6 +85,7 @@ namespace X_ROOT_NS::modules::core {
             {
                 __read_metadata<>(&this->__heap);
                 __build_entities();
+                __load_doc_resources();
             }
             else
             {
@@ -252,6 +254,30 @@ namespace X_ROOT_NS::modules::core {
         template<__tidx_t tidx> mt_t<tidx> & __mt(ref_t ref)
         {
             return __mt_manager<tidx>().get(ref);
+        }
+
+        // The resources that are documents (`System.xmldoc`) are kept by the assembly: the compiler reads from them what the comments of the members say. The other
+        // resources (data, native parts) are not read, they are not for the compiler.
+        void __load_doc_resources()
+        {
+            auto & mgr = __mt_manager<__tidx_t::resource>();
+            for (size_t index = 0, count = mgr.count(); index < count; index++)
+            {
+                mt_resource_t & mt = mgr[ref_t((int)index)];
+                string_t name = (string_t)__to_sid(mt.name);
+                if (!docs::is_doc_resource_name(name))
+                    continue;
+
+                size_t length = 0;
+                const byte_t * bytes = mt.data == res_t::null? nullptr : this->__heap.read_block(mt.data, &length);
+
+                assembly_resource_t resource;
+                resource.name = name;
+                if (bytes != nullptr)
+                    resource.data.assign(bytes, bytes + length);
+
+                this->__assembly.resources.push_back(std::move(resource));
+            }
         }
 
         // Returns whether it's null or empty.

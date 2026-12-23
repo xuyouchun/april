@@ -29,6 +29,8 @@ namespace X_ROOT_NS::modules::april {
             { "jit",            'j', 'f', nullptr,     nullptr,  "run",   "run with the JIT, in this process; no other way when it cannot" },
             { "jit",            'j', 'f', nullptr,     nullptr,  "build", "build a small program with the name of the program that starts the assemblies with the JIT (not april.exe)" },
             { "whole",          0,   'f', nullptr,     nullptr,  "build", "with --jit: the program carries its assemblies in itself (not those of the libraries of april), and takes them out when it is started the first time" },
+            { "doc",            0,   's', "<none|embed|xml>", "none", "build", "the documents (the comments /// <summary>): not made, a resource of the assembly (embed), or a file .xml next to it (xml). Made for System with embed" },
+            { "doc-lang",       0,   's', "<tag>",     "",       nullptr, "the language that the documents are read in (zh-CN: that, zh, then the default language); the default is the environment APRIL_DOC_LANG" },
             { "diagnostics",    0,   's', "<text|json>", "text", nullptr, "how the errors are shown: text, or json (an object a line)" },
             { "all-errors",     0,   'f', nullptr,     nullptr,  nullptr, "tell the errors that another error caused too" },
             { "color",          0,   's', "<when>",    "auto",   nullptr, "colors of the errors: auto, always or never" },
@@ -98,7 +100,7 @@ namespace X_ROOT_NS::modules::april {
             static const std::vector<__command_t> commands = {
                 {
                     "build", "<files ...>", "compile sources, projects and solutions to assemblies; --native: make an executable",
-                    "optimize execute output native jit whole clang libs no-pie quiet verbose " __SOURCES,
+                    "optimize execute output native jit whole clang libs no-pie quiet verbose doc doc-lang " __SOURCES,
                     "Compiles the files (sources, .project, .solution) and writes the assemblies (.apl) to the directory of --output (default: the current one). With --native the\n"
                     "program is built to an executable: --output is the path of that file. The libraries of april that the program uses are found next to System.apl.\n"
                     "With --jit the program is a small executable that has the name of the program (the process is not april.exe), with its assemblies next to it: it starts them with the\n"
@@ -131,7 +133,7 @@ namespace X_ROOT_NS::modules::april {
                 },
                 {
                     "check", "<files ...>", "compile the files and tell the errors, nothing is written",
-                    __SOURCES,
+                    "doc-lang " __SOURCES,
                     "Compiles the files in a temporary directory, tells the errors and keeps nothing. It is the quick way to see whether a program is right, and it is what an editor\n"
                     "or a build step can ask for: with --diagnostics=json every error is an object a line (level, code, message, file, line, column).\n"
                     "\n"

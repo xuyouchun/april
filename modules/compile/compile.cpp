@@ -1,5 +1,6 @@
 
 #include <compile.h>
+#include <compile_docs.h>
 #include <lib.h>
 #include <algorithm.h>
 #include <phase_times.h>
@@ -2373,6 +2374,9 @@ namespace X_ROOT_NS::modules::compile {
         if (context.error_count() != context.recovered_error_count())
             context.begin_after_syntax_errors();
 
+        // The documents of the project are those of its comments (the ones of the project before are not).
+        doc_clear();
+
         {
             phase_scope_t scope("  walk (types, members, bodies)");
 
@@ -2393,6 +2397,9 @@ namespace X_ROOT_NS::modules::compile {
             // The fields that cannot be null of the types that have no constructor.
             if (nullable_directive_seen)
                 analyze_nullable_constructors(assembly, logger);
+
+            // The documents (the comments `///`): a resource of the assembly, or a file next to it, as the mode of the build says.
+            doc_embed(assembly);
 
             // The files that are embedded in the assembly.
             for (const auto & resource : cproject->resources)
@@ -2428,6 +2435,9 @@ namespace X_ROOT_NS::modules::compile {
                 assembly->write(*stream, logger, __get_controller());
                 stream->completed();
             }
+
+            // (The path of the assembly is known when its stream is made.)
+            doc_write_files(assembly, cproject->assembly_path);
         }
 
         bctx.end_compile(assembly);

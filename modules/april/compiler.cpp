@@ -710,6 +710,7 @@ namespace X_ROOT_NS::modules::april {
         hasher.add(string_convert<char_t, char>(__options.execute_assembly));
         hasher.add((uint64_t)__options.native_no_pie);
         hasher.add((uint64_t)__options.nullable);
+        hasher.add(string_convert<char_t, char>(__options.doc_mode));
         for (const string_t & define : __options.defines)
             hasher.add(define.c_str(), define.size() * sizeof(char_t));
         hasher.add(string_convert<char_t, char>(__options.native_clang));

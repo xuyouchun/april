@@ -1,5 +1,6 @@
 
 #include <compile.h>
+#include <compile_docs.h>
 #include <unordered_set>
 
 namespace X_ROOT_NS::modules::compile {
@@ -5421,6 +5422,9 @@ namespace X_ROOT_NS::modules::compile {
     // Walks this node.
     bool type_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
+        if (step == (int)walk_step_t::default_ && doc_collecting())
+            doc_note_type(this, this->get_code_unit());
+
         if (step == (int)walk_step_t::default_ && symbol_query_enabled())
             symbol_query_define(static_cast<type_t *>(this), this->get_code_unit(), this->name);
 
@@ -15609,6 +15613,9 @@ namespace X_ROOT_NS::modules::compile {
     // Walks this node.
     bool field_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
+        if (step == (int)walk_step_t::default_ && doc_collecting())
+            doc_note_member(static_cast<field_t *>(this), this->get_code_unit());
+
         if (step == (int)walk_step_t::default_ && symbol_query_enabled())
             symbol_query_define(static_cast<field_t *>(this), this->get_code_unit(), this->name);
 
@@ -15882,6 +15889,9 @@ namespace X_ROOT_NS::modules::compile {
     // Walks this node.
     bool method_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
+        if (step == (int)walk_step_t::default_ && doc_collecting())
+            doc_note_member(static_cast<method_t *>(this), this->get_code_unit());
+
         if (step == (int)walk_step_t::default_ && symbol_query_enabled())
             symbol_query_define(static_cast<method_t *>(this), this->get_code_unit(), this->name);
 
@@ -17053,6 +17063,9 @@ namespace X_ROOT_NS::modules::compile {
     // Walk this node.
     bool property_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
+        if (step == (int)walk_step_t::default_ && doc_collecting())
+            doc_note_member(static_cast<property_t *>(this), this->get_code_unit());
+
         if (step == (int)walk_step_t::default_ && symbol_query_enabled())
             symbol_query_define(static_cast<property_t *>(this), this->get_code_unit(), this->name);
 
@@ -17334,6 +17347,9 @@ namespace X_ROOT_NS::modules::compile {
     // Walks this node.
     bool event_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
+        if (step == (int)walk_step_t::default_ && doc_collecting())
+            doc_note_member(static_cast<event_t *>(this), this->get_code_unit());
+
         if (step == (int)walk_step_t::default_ && symbol_query_enabled())
             symbol_query_define(static_cast<event_t *>(this), this->get_code_unit(), this->name);
 

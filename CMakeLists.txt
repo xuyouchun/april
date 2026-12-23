@@ -146,6 +146,7 @@ april_add_module(os        "os/${APRIL_OS}")
 april_add_module(lib       "lib")
 
 # Modules (legacy: MODULES, minus the april executable itself)
+april_add_module(docs    "modules/docs")     # the documents of the assemblies (/// comments): the text of them, no more
 april_add_module(mm      "modules/mm")
 april_add_module(compile "modules/compile")
 april_add_module(core    "modules/core")
@@ -283,7 +284,7 @@ endif()
 # --end-group on Linux so cross-archive references never depend on ordering.
 set(APRIL_MODULE_LIBS
     global common algorithm arch os lib
-    mm compile core lang_april lang_cs lang_lq lang_apl lang_dialect lang_records lang_lm lang_c lang_patterns lang_collections lang_ranges lang_literals lang_extensions lang_dynamic lang_async lang_vb verify rtlib exec rt native
+    docs mm compile core lang_april lang_cs lang_lq lang_apl lang_dialect lang_records lang_lm lang_c lang_patterns lang_collections lang_ranges lang_literals lang_extensions lang_dynamic lang_async lang_vb verify rtlib exec rt native
 )
 
 # libffi: the calls of the functions of the dynamic libraries of C (DllImport, modules/rtlib/native_call.cpp).
@@ -296,6 +297,7 @@ include_directories(${APRIL_FFI_INCLUDE_DIR})
 # of symbols of templates, it exports only execute), the native back end (native).
 target_compile_definitions(exec_objects PRIVATE APRIL_EXEC_BUILD)
 target_compile_definitions(verify_objects PRIVATE APRIL_VERIFY_BUILD)
+target_compile_definitions(docs_objects PRIVATE APRIL_DOCS_BUILD)
 
 # Profile guided optimization of the interpreter (the loop of the commands is one big function; docs/xil.md):
 #   -DAPRIL_EXEC_PGO=gen              a library that writes a profile when the process ends (LLVM_PROFILE_FILE=<file>.profraw)
@@ -346,6 +348,7 @@ if(APRIL_SHARED_MODULES)
     # C# is a language like the others, a library of its own (april_lang_cs: its grammar, its builders and its service), and so are the engine of the languages that
     # are written in April (april_lang_apl: lang_apl, lang_dialect), and the languages of code (april_lang_c, april_lang_lq, april_lang_lm ...). They are all packages
     # that the program loads when it starts (modules/april/lang_packages.cpp), cs and apl first, and does not link.
+    april_add_shared(april_docs     docs)
     april_add_shared(april_compiler core compile lang_april)
     april_add_language_package(april_lang_cs  lang_cs)
     april_add_language_package(april_lang_apl lang_apl lang_dialect)
@@ -370,7 +373,8 @@ if(APRIL_SHARED_MODULES)
     endif()
     april_add_shared(april_native   native)
 
-    target_link_libraries(april_compiler PUBLIC april_base)
+    target_link_libraries(april_docs     PUBLIC april_base)
+    target_link_libraries(april_compiler PUBLIC april_base april_docs)
     target_link_libraries(april_lang_cs  PUBLIC april_compiler)
     target_link_libraries(april_lang_apl PUBLIC april_compiler)
     target_link_libraries(april_lang_c PUBLIC april_compiler)
@@ -395,7 +399,7 @@ endif()
 function(april_link_modules TARGET)
     if(APRIL_SHARED_MODULES)
         target_link_libraries(${TARGET} PRIVATE
-            april_exec april_native april_runtime april_verify april_compiler april_base)
+            april_exec april_native april_runtime april_verify april_compiler april_docs april_base)
 
         # The language packages are loaded by the program, not linked: they are built with it.
         add_dependencies(${TARGET} april_lang_cs april_lang_apl april_lang_c april_lang_lq april_lang_lm april_lang_patterns april_lang_records april_lang_collections april_lang_ranges april_lang_literals april_lang_extensions april_lang_dynamic april_lang_async april_lang_vb)

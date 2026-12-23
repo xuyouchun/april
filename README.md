@@ -40,7 +40,7 @@ bin/april check --diagnostics=json x.cs     # 错误写到 stderr；json: 每行
                                             # --color=auto|always|never (auto: stderr 是终端且没有 NO_COLOR)
 bin/april run -Xgc-threshold=64K x.cs       # -X 名字[=值]: 调整编译器/运行时 (gc, gc-threshold, gc-stress, gc-poison, gc-spans,
                                             # xil-opt, no-xil-opt, verify-xil, xil-stats, dump-ir, cache, system)，等价于 APRIL_* 环境变量
-bin/april build core_lib/System/System.project -o .   # 编译 System.apl
+bin/april build core_lib/System/System.project --doc embed -o .   # 编译 System.apl（--doc embed：把 /// 文档写进 apl）
 
 # 传统 Makefile 方式仍然可用
 ./make

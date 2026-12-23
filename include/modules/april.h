@@ -306,6 +306,8 @@ namespace X_ROOT_NS::modules::april {
             // The analysis of the null states of the references is enabled for all the files,
             // as #nullable enable at the beginning of them.
             bool                    nullable = false;
+            string_t                doc_mode;                           // The documents: none, embed or xml (--doc).
+            string_t                doc_lang;                           // The language that they are read in (--doc-lang).
 
             // The symbols that are defined for all the files (-D DEBUG,TRACE): [Conditional("DEBUG")] calls are kept.
             std::vector<string_t>   defines;
