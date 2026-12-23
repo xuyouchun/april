@@ -6542,16 +6542,10 @@ namespace X_ROOT_NS::modules::compile {
     // Get a generic array type.
     static type_t * __get_generic_array_type()
     {
-        static type_t * array_type;
-
-        if (array_type == nullptr)
-        {
-            general_type_t * tarray_type = __XPool.get_tarray_type();
-            type_t * element_type = tarray_type->param_at(0);
-            array_type = __XPool.new_array_type(element_type, 1);
-        }
-
-        return array_type;
+        // (Not kept in a static: the type belongs to the pool of one compilation, and a process that compiles again, like the IDE, has another. The pool caches it.)
+        general_type_t * tarray_type = __XPool.get_tarray_type();
+        type_t * element_type = tarray_type->param_at(0);
+        return __XPool.new_array_type(element_type, 1);
     }
 
     // Returns whether a type is a value that an object holds in a box when it is taken as an Object: a number, a Boolean, a Char, an enum.

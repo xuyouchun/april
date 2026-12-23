@@ -5736,7 +5736,7 @@ namespace X_ROOT_NS::modules::compile {
 
     // Returns how far the analyzing goes after a repair.
     int __analyzer_t::__repair_score(analyze_element_t * inserted, bool delete_unexpected,
-                                     analyze_element_t * unexpected)
+                                     analyze_element_t * unexpected, analyze_element_t * second)
     {
         __state_t state = __keep_state();
         analyze_element_t * saved_element = __element;
@@ -5749,6 +5749,9 @@ namespace X_ROOT_NS::modules::compile {
         {
             if (inserted != nullptr)
                 __push_element(inserted);
+
+            if (second != nullptr)
+                __push_element(second);
 
             if (delete_unexpected)
                 __reader->next();
@@ -5958,6 +5961,55 @@ namespace X_ROOT_NS::modules::compile {
                                     __repair_score(&inserted, true, unexpected) : none;
         int delete_score  = !at_end? __repair_score(nullptr, true, unexpected) : none;
 
+        // A call or an index that is not closed when a statement starts: it is closed, and the statement that it was in ends (`f(` and the next line `int x = 1;`).
+        // The two are missing together: one of them alone does not go far, and the code that follows is read as part of the call.
+        analyze_element_t pair_closer, pair_end;
+        string_t pair_closer_text;
+        int pair_score = none;
+        if (!at_end && insert_cu != nullptr)
+        {
+            // The innermost bracket that is open before the unexpected element.
+            std::vector<string_t> open_brackets;
+            token_t * closer_token = nullptr;
+            token_t * end_token = nullptr;
+            std::map<string_t, token_t *> closer_tokens;
+
+            for (size_t index = 0; index < position; index++)
+            {
+                __reader->set_position(index);
+                analyze_element_t * element = __reader->next();
+                if (element == nullptr || element->type != analyze_element_type_t::token || element->token->value == unknown_token_value)
+                    continue;
+
+                string_t s = (string_t)*element;
+                if (s == _T("(") || s == _T("[") || s == _T("{"))
+                    open_brackets.push_back(s);
+                else if ((s == _T(")") || s == _T("]") || s == _T("}")) && !open_brackets.empty())
+                    open_brackets.pop_back();
+
+                if (s == _T(")") || s == _T("]") || s == _T(";"))
+                    closer_tokens[s] = element->token;
+            }
+
+            __reader->set_position(position);
+
+            if (!open_brackets.empty() && open_brackets.back() != _T("{"))
+            {
+                string_t closer_text = open_brackets.back() == _T("(")? _T(")") : _T("]");
+                auto c = closer_tokens.find(closer_text);
+                auto e = closer_tokens.find(_T(";"));
+                if (c != closer_tokens.end() && e != closer_tokens.end())
+                {
+                    closer_token = __compile_context.new_obj<token_t>(c->second->value, insert_cu);
+                    end_token = __compile_context.new_obj<token_t>(e->second->value, insert_cu);
+                    pair_closer = analyze_element_t(closer_token);
+                    pair_closer_text = closer_text;
+                    pair_end = analyze_element_t(end_token);
+                    pair_score = __repair_score(&pair_closer, false, unexpected, &pair_end);
+                }
+            }
+        }
+
         bool natural = has_inserted && __is_natural_missing(h, inserted);
         bool closing = !at_end && __is_closing_token(h, *unexpected);
 
@@ -5966,7 +6018,7 @@ namespace X_ROOT_NS::modules::compile {
         int replace_bias = natural? (closing? -1 : 2) : 0;
         int delete_bias  = closing? 4 : 1;
 
-        enum { k_none, k_insert, k_replace, k_delete } kind = k_none;
+        enum { k_none, k_insert, k_replace, k_delete, k_pair } kind = k_none;
         int best_score = 0, best_bias = -100;
 
         auto choose = [&](int score, int bias, decltype(kind) k) {
@@ -5984,11 +6036,23 @@ namespace X_ROOT_NS::modules::compile {
         choose(insert_score,  insert_bias,  k_insert);
         choose(replace_score, replace_bias, k_replace);
         choose(delete_score,  delete_bias,  k_delete);
+        choose(pair_score,    2,            k_pair);
 
         // A repair that goes a little is a guess: the other ways are tried.
         const int enough = 6;
         if (kind == k_none || best_score < enough)
             return false;
+
+        bool with_end = false;
+        if (kind == k_pair)
+        {
+            // The closer is the element that is told as missing (the `;` after it is no news).
+            inserted = pair_closer;
+            inserted_title = pair_closer_text;
+            expected = _F(_T("\"%1%\""), inserted_title);
+            kind = k_insert;
+            with_end = true;
+        }
 
         switch (kind)
         {
@@ -6011,6 +6075,8 @@ namespace X_ROOT_NS::modules::compile {
                         _F(_desc(compile_log_code_t::expected_element), expected), place, insert_cu);
                 }
                         __reader->insert(position, inserted);
+                if (with_end)
+                    __reader->insert(position + 1, pair_end);
             }   break;
 
             case k_replace:

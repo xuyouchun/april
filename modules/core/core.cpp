@@ -6016,15 +6016,10 @@ namespace X_ROOT_NS::modules::core {
             return pi.property;
         }
 
-        // Property index name.
+        // Property index name. (Not kept in a static: the name belongs to the pool of one compilation, and a process that compiles again, like the IDE, has another.)
         static name_t __get_property_index_name()
         {
-            static name_t static_name;
-
-            if (static_name == name_t::null)
-                static_name = __XPool.to_name(PropertyIndexName);
-
-            return static_name;
+            return __XPool.to_name(PropertyIndexName);
         }
     };
 

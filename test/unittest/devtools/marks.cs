@@ -1,5 +1,6 @@
 /* EXPECT
 marks 2 at 2 True err AP3200 at 1 False warn W1 at word end False
+line end True False False
 squiggle pixels True
 tip before True
 tip shown [AP3200: y is not defined]
@@ -68,6 +69,15 @@ class Program
 
         Console.WriteLine("marks " + e.MarkCount + " at 2 " + (e.DiagnosticAt(0, 8) != null) + " err " + e.DiagnosticAt(0, 8)!.Code + " at 1 " + (e.DiagnosticAt(0, 1) != null)
             + " warn " + e.DiagnosticAt(1, 2)!.Code + " at word end " + (e.DiagnosticAt(1, 6) != null));
+
+        // a mistake after the last word of a line (something is missing there) is marked on that word
+        CodeEditor tail = new CodeEditor();
+        tail.Language = Languages.ForName("csharp")!;
+        tail.Text = "f(  \nx;";
+        List<Diagnostic> tailList = new List<Diagnostic>();
+        tailList.Add(Make(Severity.Error, "AP0003", "expected )", 1, 5, 0));
+        tail.SetDiagnostics(tailList);
+        Console.WriteLine("line end " + (tail.DiagnosticAt(0, 1) != null) + " " + (tail.DiagnosticAt(0, 0) != null) + " " + (tail.DiagnosticAt(0, 2) != null));
 
         // the wavy line is red under the word y: some pixel of the line of the text under the glyph has the color
         Application.Step(0);

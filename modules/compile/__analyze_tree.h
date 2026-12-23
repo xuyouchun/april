@@ -2683,7 +2683,7 @@ namespace X_ROOT_NS::modules::compile {
         // Returns how far the analyzing goes if the element is inserted before the unexpected
         // element, and the unexpected element is deleted or not. Reaching the end is the best.
         int __repair_score(analyze_element_t * inserted, bool delete_unexpected,
-                           analyze_element_t * unexpected);
+                           analyze_element_t * unexpected, analyze_element_t * second = nullptr);
 
         // Returns the expected elements as a text when they are a few tokens, or empty.
         string_t __expected_text(const __node_keys_t & keys);

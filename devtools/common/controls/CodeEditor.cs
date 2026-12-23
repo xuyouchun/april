@@ -382,9 +382,24 @@ public class CodeEditor : TextBox
     }
 
     // The first column (0 based) after the place of a diagnostic on the text of its line: its Length, or the word that is at the column.
-    private int MarkEnd(Diagnostic d, int line)
+    // Where the mark of a diagnostic starts: its column; a mistake that is at the end of the line (something is missing after the last word) is marked on that word.
+    private int MarkStart(Diagnostic d, int line)
     {
         int start = d.Column - 1;
+        string text = Buffer.GetLine(line);
+        if (d.Length == 0 && start >= text.Length && start >= 0)
+        {
+            int last = text.TrimEnd().Length - 1;
+            if (last >= 0)
+                return last;
+        }
+
+        return start;
+    }
+
+    private int MarkEnd(Diagnostic d, int line)
+    {
+        int start = MarkStart(d, line);
         string text = Buffer.GetLine(line);
         if (start < 0 || start > text.Length)
             return start;
@@ -410,7 +425,7 @@ public class CodeEditor : TextBox
             if (d.Line - 1 != line || line >= Buffer.LineCount)
                 continue;
 
-            int start = d.Column - 1;
+            int start = MarkStart(d, line);
             if (column >= start && column < MarkEnd(d, line) && (found == null || (found.Severity != Severity.Error && d.Severity == Severity.Error)))
                 found = d;
         }
@@ -485,7 +500,7 @@ public class CodeEditor : TextBox
             if (d.Line - 1 != line)
                 continue;
 
-            int c0 = d.Column - 1;
+            int c0 = MarkStart(d, line);
             int c1 = MarkEnd(d, line);
             if (c0 < 0 || c0 >= text.Length + 1 || c1 <= c0)
                 continue;
