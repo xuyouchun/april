@@ -5199,6 +5199,8 @@ namespace X_ROOT_NS::modules::compile {
         };
     }
 
+    static lang_id_t __language_of_second_reading(global_context_t & global_context, lang_id_t lang_id);
+
     // Translates the code of an embedded language that gives text, and appends the tokens of the text in the place of the code. The text
     // is an expression of the language that has the code: it is read with the reader of that language, between brackets; the tokens have
     // the place of the code (what is wrong in the text is told there), and the characters of their own.
@@ -5342,7 +5344,11 @@ namespace X_ROOT_NS::modules::compile {
             marks.push_back({ q + 2, offset });
         }
 
-        token_enumerator_t * enumerator = __reader->read(generated->text.c_str(),
+        // The text is cs: it is read without the members that translate (their own lexers would read it too).
+        lang_id_t text_lang = __language_of_second_reading(global_context, __section->code != nullptr? __section->code->lang : __section->lang);
+        token_reader_t * text_reader = text_lang == unknown_lang_id? __reader : __context.token_reader_of(text_lang);
+
+        token_enumerator_t * enumerator = text_reader->read(generated->text.c_str(),
                                                     generated->text.length(), file);
 
         while (token_t * token = enumerator->next())

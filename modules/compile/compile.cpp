@@ -537,6 +537,24 @@ namespace X_ROOT_NS::modules::compile {
             const code_unit_t * cu = error->element->get_code_unit();
             // The code that fails: a word or a sign (not a number, not a string: the code of a language is not told apart by them, and the brackets are the ones that the
             // code is wrong about).
+            // An element that is missing has no length: the word that is at its place (after the blanks) is the one that fails.
+            code_unit_t at_place;
+            if (cu != nullptr && cu->s != nullptr && cu->length == 0)
+            {
+                const char_t * p = cu->s;
+                while (*p != 0 && (*p == _T(' ') || *p == _T('\t') || *p == _T('\r') || *p == _T('\n')))
+                    p++;
+                const char_t * q = p;
+                while (*q != 0 && (std::iswalnum((wint_t)*q) || *q == _T('_')))
+                    q++;
+                if (q == p && *q != 0)
+                    q++;
+                if (q > p)
+                {
+                    at_place = code_unit_t(p, (int32_t)(q - p), cu->file);
+                    cu = &at_place;
+                }
+            }
             if (cu != nullptr && cu->s != nullptr && cu->length > 0 && cu->length <= 32)
             {
                 word.assign(cu->s, (size_t)cu->length);
@@ -571,14 +589,14 @@ namespace X_ROOT_NS::modules::compile {
             else
                 members.push_back(lang);
 
-            // Only the code of cs (the files of the other languages are not merged with others).
-            bool has_cs = std::find(members.begin(), members.end(), global.lang_id_of(_T("cs"))) != members.end();
-
-            // (A file that has a language of a library is not tried either: those are not made to be merged with others.)
+            // The languages of any file are tried (the built-in ones and the ones of a library).
             std::vector<lang_catalog_item_t> catalog = global.lang_factory->get_lang_catalog();
+
+            // (A file whose own language is one of a library is not tried: its reader is not made to be merged with others.)
+            bool tried = true;
             for (const lang_catalog_item_t & item : catalog)
                 if (item.from_assembly && std::find(members.begin(), members.end(), item.id) != members.end())
-                    has_cs = false;
+                    tried = false;
 
             // A language that translates makes the text of the file its source from now on: what the file was is put back after each try.
             file_t * owner = const_cast<file_t *>(dynamic_cast<const file_t *>(this->file));
@@ -595,9 +613,8 @@ namespace X_ROOT_NS::modules::compile {
             symbol_query_pause(true);
             for (const lang_catalog_item_t & item : catalog)
             {
-                // (A language of a library that has no entries is a block of its own: it is not tried.)
                 lang_id_t id = global.lang_factory->get_lang_id(item.name);
-                if (!has_cs || !item.mergeable || id == unknown_lang_id || std::find(members.begin(), members.end(), id) != members.end())
+                if (!tried || id == unknown_lang_id || std::find(members.begin(), members.end(), id) != members.end())
                     continue;
 
                 try
@@ -640,10 +657,17 @@ namespace X_ROOT_NS::modules::compile {
         // One of the languages reads it: it is told what is missing, and the code is taken as that language reads it.
         // One language: the language and its using; many: any of them.
         string_t names, usings;
+        // How a file says a language: `Imports Language x` in vb, `using language x;` in the others.
+        bool is_vb = false;
+        {
+            const std::vector<lang_id_t> * own = context.global_context.merged_members_of(lang);
+            lang_id_t vb_id = context.global_context.lang_id_of(_T("vb"));
+            is_vb = own != nullptr? std::find(own->begin(), own->end(), vb_id) != own->end() : lang == vb_id;
+        }
         for (size_t k = 0; k < found.size(); k++)
         {
             names += (k > 0? _T(", ") : _T("")) + found[k].first;
-            usings += (k > 0? _T(" or ") : _T("")) + string_t(_T("`using language ")) + found[k].first + _T(";`");
+            usings += (k > 0? _T(" or ") : _T("")) + (is_vb? string_t(_T("`Imports Language ")) + found[k].first + _T("`") : string_t(_T("`using language ")) + found[k].first + _T(";`"));
         }
 
         string_t message = _F(_desc(compile_log_code_t::missing_using_language), word, (found.size() > 1? _T("the languages ") : _T("the language ")) + names, usings);

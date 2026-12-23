@@ -265,6 +265,15 @@ class TestLanguagesOfAFile:
         uses = [json.loads(l) for l in symbols.read_text(encoding='utf-8').splitlines() if l.startswith('{"file"')]
         assert [u for u in uses if u['kind'] == 'type' and u['line'] == 4], uses
 
+    def test_a_vb_file_is_told_the_language_it_needs(self, tmp_path):
+        # Every language of a file is tried with the others: vb is told `Imports Language lq`.
+        file = tmp_path / 'a.vb'
+        file.write_text('Imports System\nModule M\n  Sub Main()\n    Dim xs As Integer() = New Integer() {1, 2}\n'
+                        '    Dim q = From x In xs Where x > 1 Select x\n  End Sub\nEnd Module\n', encoding='utf-8')
+        r = subprocess.run((common.get_april_path(), 'check', str(file)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           universal_newlines=True, errors='replace', cwd=DIRECTORY)
+        assert r.stdout.count('* error') == 1 and 'AP0009' in r.stdout and 'add `Imports Language lq`' in r.stdout, r.stdout
+
     def test_the_names_that_the_file_gives(self, tmp_path):
         o = self._languages(tmp_path, 'import System; using System; using language qq = System.Compiler.Languages.Linq; class P { }')
         assert o['given'] == [{'name': 'qq', 'language': 'lq'}], o['given']
