@@ -784,6 +784,9 @@ namespace X_ROOT_NS::modules::april {
                 for (auto && resource : __resource_files(project_config))
                     hasher.add_file(resource.second.string());
 
+                for (auto && doc : project_config->doc_files)
+                    hasher.add_file(doc.second.string());
+
                 // The sources of a project of another directory than the solution (../common/x.project) change the build too.
                 for (file_config_t * file_config : project_config->files)
                     each_files(file_config->path, [&](const lib::path_t & source) { hasher.add_file(source.string()); }, true);
@@ -3256,6 +3259,10 @@ namespace X_ROOT_NS::modules::april {
     // Adds the resources of the project config to the project.
     static void __add_resources(project_t * project, project_config_t * config)
     {
+        project->doc_mode = config->doc_mode;
+        for (auto && doc : config->doc_files)
+            project->doc_files.push_back(std::make_pair(doc.first, lib::to_str(doc.second)));
+
         for (auto && resource : __resource_files(config))
         {
             project_t::resource_t item;

@@ -28,6 +28,24 @@ public int Twice(int k) { ... }
 
 `april check` 不写文档，但 IDE 的符号查询里总有（当前工程的注释在内存里收集）。
 
+## 工程文件
+
+```xml
+<project>
+    <doc>embed</doc>                       <!-- none | embed | xml；命令行的 --doc 优先 -->
+    <docs>                                 <!-- 别人写的翻译文件 -->
+        <doc><lang>fr</lang><path>docs/fr.xml</path></doc>
+    </docs>
+    ...
+</project>
+```
+
+翻译文件的格式和生成的 xml 一样（`<doc><members><member name="id"><summary>…`），里面没有 `lang` 属性的部分算这个文件的语言。它的内容并进工程的文档；文件里有而代码里已经没有的 id（改名、删除了）报警告 AP4041，读不了的文件报 AP4040。
+
+## 读别人的文档
+
+程序集里的资源 `<名>.xmldoc[.lang]` 和程序集旁边的 `<名>.xml`、`<名>.<lang>.xml`（`--doc xml` 写的，或者别人写的翻译）都会读，同一部分后者盖住前者。
+
 ## 格式
 
 ```xml

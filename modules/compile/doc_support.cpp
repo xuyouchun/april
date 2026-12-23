@@ -3,6 +3,8 @@
 #include <lib.h>
 #include <mutex>
 #include <map>
+#include <filesystem>
+#include <set>
 
 // The documents of the types and of the members (docs/documents.md): the comments `/// <summary>` that are written before the declarations are kept while the
 // code is walked, and become the documents of the project when it is done. The library april_docs does the text; this file knows the declarations and gives each
@@ -17,6 +19,11 @@ namespace X_ROOT_NS::modules::compile {
         doc_mode_t          __mode = doc_mode_t::none;
         string_t            __language;
         bool                __language_set = false;
+        bool                __mode_given = false;       // The command line gave the mode: the project files do not change it.
+
+        std::vector<std::pair<string_t, string_t>>  __translations;     // (language, path) of the project
+        std::vector<std::pair<bool, string_t>>      __problems;
+        std::map<const assembly_t *, string_t>      __paths;            // the files that the assemblies were read from
 
         struct __note_t
         {
@@ -26,7 +33,9 @@ namespace X_ROOT_NS::modules::compile {
         };
 
         std::vector<__note_t>   __notes;
-        docs::doc_set_t         __project;
+        docs::doc_set_t         __project;      // what the comments say
+        docs::doc_set_t         __combined;     // with the translations of the project over it
+        bool                    __dirty = true;
 
         // The documents of the assemblies that were loaded: the resources of them, read once.
         std::map<const assembly_t *, docs::doc_set_t> __loaded;
@@ -86,6 +95,44 @@ namespace X_ROOT_NS::modules::compile {
 
                 set.add_xml(docs::doc_set_t::from_utf8((const char *)resource.data.data(), resource.data.size()), lang);
             }
+
+            // The files next to the assembly: `<name>.xml` and `<name>.<lang>.xml` (they say more than what is inside).
+            auto path = __paths.find(assembly);
+            if (path == __paths.end() || path->second.empty())
+                return;
+
+            namespace fs = std::filesystem;
+            std::error_code ec;
+            fs::path file(path->second);
+            fs::path dir = file.parent_path();
+            if (dir.empty())
+                dir = ".";
+
+            auto stem_native = file.stem().native();
+            string_t stem(stem_native.begin(), stem_native.end());
+            for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec))
+            {
+                auto name_native = it->path().filename().native();
+                string_t name(name_native.begin(), name_native.end());
+                if (name.size() < stem.size() + 4 || name.compare(0, stem.size(), stem) != 0 || name.compare(name.size() - 4, 4, _T(".xml")) != 0)
+                    continue;
+
+                // `.xml` (the default language), or `.<lang>.xml`.
+                string_t middle = name.substr(stem.size(), name.size() - stem.size() - 4);
+                if (!middle.empty() && middle[0] != _T('.'))
+                    continue;
+
+                string_t lang = middle.empty()? string_t() : middle.substr(1);
+                if (lang.find(_T('.')) != string_t::npos)
+                    continue;
+
+                try
+                {
+                    auto bytes = lib::read_all_bytes(lib::path_t(it->path().string()));
+                    set.add_xml(docs::doc_set_t::from_utf8((const char *)bytes.data(), bytes.size()), lang);
+                }
+                catch (...) { }
+            }
         }
 
         // The documents of the assembly that has the type; null when it has none.
@@ -115,12 +162,51 @@ namespace X_ROOT_NS::modules::compile {
 
             __notes.clear();
         }
+
+        // The documents that are asked for: the comments, and over them the translations of the project (they are read again when comments were added).
+        void __rebuild()
+        {
+            if (!__dirty)
+                return;
+
+            __flush_notes();
+            __dirty = false;
+            __combined = __project;
+            __problems.clear();
+
+            std::set<string_t> own;
+            for (const string_t & id : __project.ids())
+                own.insert(id);
+
+            for (const auto & item : __translations)
+            {
+                docs::doc_set_t translated;
+                try
+                {
+                    auto bytes = lib::read_all_bytes(lib::path_t(item.second));
+                    if (!translated.add_xml(docs::doc_set_t::from_utf8((const char *)bytes.data(), bytes.size()), item.first))
+                        throw 0;
+                }
+                catch (...)
+                {
+                    __problems.push_back(std::make_pair(false, item.second));
+                    continue;
+                }
+
+                for (const string_t & id : translated.ids())
+                    if (own.find(id) == own.end())
+                        __problems.push_back(std::make_pair(true, id));
+
+                __combined.merge(translated);
+            }
+        }
     }
 
     void doc_set_mode(doc_mode_t mode)
     {
         std::lock_guard<std::mutex> guard(__lock);
         __mode = mode;
+        __mode_given = true;
     }
 
     doc_mode_t doc_mode()
@@ -168,6 +254,7 @@ namespace X_ROOT_NS::modules::compile {
         note.type = type;
         note.comment = std::move(comment);
         __notes.push_back(std::move(note));
+        __dirty = true;
     }
 
     void doc_note_member(member_t * member, const code_unit_t * cu)
@@ -184,6 +271,7 @@ namespace X_ROOT_NS::modules::compile {
         note.member = member;
         note.comment = std::move(comment);
         __notes.push_back(std::move(note));
+        __dirty = true;
     }
 
     string_t doc_id_of_type(type_t * type)
@@ -236,8 +324,8 @@ namespace X_ROOT_NS::modules::compile {
     const docs::doc_set_t & doc_project_set()
     {
         std::lock_guard<std::mutex> guard(__lock);
-        __flush_notes();
-        return __project;
+        __rebuild();
+        return __combined;
     }
 
     bool doc_find(type_t * type, docs::doc_entry_t & entry)
@@ -316,11 +404,40 @@ namespace X_ROOT_NS::modules::compile {
         }
     }
 
+    void doc_begin_project(const string_t & mode, const std::vector<std::pair<string_t, string_t>> & files)
+    {
+        std::lock_guard<std::mutex> guard(__lock);
+        if (!__mode_given)
+            __mode = mode == _T("embed")? doc_mode_t::embed : mode == _T("xml")? doc_mode_t::xml : doc_mode_t::none;
+
+        __translations = files;
+        __dirty = true;
+    }
+
+    void doc_set_assembly_path(const assembly_t * assembly, const string_t & path)
+    {
+        std::lock_guard<std::mutex> guard(__lock);
+        __paths[assembly] = path;
+        __loaded.erase(assembly);
+    }
+
+    std::vector<std::pair<bool, string_t>> doc_take_problems()
+    {
+        std::lock_guard<std::mutex> guard(__lock);
+        __rebuild();
+        std::vector<std::pair<bool, string_t>> problems = __problems;
+        return problems;
+    }
+
     void doc_clear()
     {
         std::lock_guard<std::mutex> guard(__lock);
         __notes.clear();
+        __problems.clear();
+        __translations.clear();
         __project = docs::doc_set_t();
+        __combined = docs::doc_set_t();
+        __dirty = true;
         __loaded.clear();
     }
 

@@ -591,6 +591,11 @@ namespace X_ROOT_NS::modules::compile {
         // The resources: the files are read when the assembly is written.
         std::vector<resource_t> resources;
 
+        // The documents: what is written (none, embed, xml; empty is the default none, the option --doc of the command line replaces it), and the files of the
+        // translations (the language, the path).
+        string_t doc_mode;
+        std::vector<std::pair<string_t, string_t>> doc_files;
+
         X_TO_STRING_IMPL(_T("project_t"))
 
     private:
@@ -615,6 +620,9 @@ namespace X_ROOT_NS::modules::compile {
         { }
 
         const string_t package;
+
+        // The file that the assembly is read from (empty when it is not a file).
+        virtual string_t file_path() const { return string_t(); }
 
         // virtual size_t read(byte_t * buffer, size_t size) override;
 
@@ -673,6 +681,8 @@ namespace X_ROOT_NS::modules::compile {
 
         // Completed notify.
         virtual void completed() override;
+
+        virtual string_t file_path() const override { return lib::to_str(__path); }
 
         X_TO_STRING_IMPL(_T("file_ref_assembly_t"))
 
@@ -2036,6 +2046,12 @@ namespace X_ROOT_NS::modules::compile {
 
         // A file of the resources cannot be read.
         resource_file_unreadable    = 903,
+
+        // A file of the translated documents cannot be read (a warning).
+        doc_file_unreadable         = 4040,
+
+        // A translated document is for a declaration that the code does not have: the id was changed or removed (a warning).
+        doc_translation_unused      = 4041,
 
     X_ENUM_END
 

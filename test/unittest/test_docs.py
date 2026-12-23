@@ -178,6 +178,79 @@ def test_library_xml_file(tmp_path):
     assert '把数加倍。' in zh and 'Doubles' not in zh
 
 
+def test_library_xml_file_is_read(tmp_path):
+    """A program that uses a library gets the documents from the files next to the assembly (<name>.xml, <name>.<lang>.xml), as it does from the resource."""
+    lib = tmp_path / 'lib'
+    lib.mkdir()
+    (lib / 'Box.cs').write_text(LIBRARY, encoding='utf8')
+    out = tmp_path / 'out'
+    out.mkdir()
+    assert _april(['build', 'Box.cs', '--doc', 'xml', '-o', str(out)], lib).returncode == 0
+
+    user = tmp_path / 'user.cs'
+    user.write_text(USER, encoding='utf8')
+    members = _members(_symbols([user, out / 'Box.apl'], tmp_path), 'Box')
+    assert members['Twice']['doc']['summary'] == 'Doubles a number.'
+    assert members['Twice']['doc']['params'] == [['k', 'The number to double.']]
+
+    members = _members(_symbols([user, out / 'Box.apl'], tmp_path, {'APRIL_DOC_LANG': 'zh-CN'}), 'Box')
+    assert members['Twice']['doc']['summary'] == '把数加倍。'
+
+    # A translation that someone else wrote is a file next to it too.
+    (out / 'Box.fr.xml').write_text('<doc><members><member name="M:Box.Box.Twice(System.Int32)"><summary>Double un nombre.</summary></member></members></doc>', encoding='utf8')
+    members = _members(_symbols([user, out / 'Box.apl'], tmp_path, {'APRIL_DOC_LANG': 'fr'}), 'Box')
+    assert members['Twice']['doc']['summary'] == 'Double un nombre.'
+    assert members['Twice']['doc']['params'] == [['k', 'The number to double.']]
+
+
+PROJECT = """<?xml version="1.0" encoding="utf-8" ?>
+<project>
+    <name>Box</name>
+    <type>library</type>
+    <doc>embed</doc>
+    <docs>
+        <doc><lang>fr</lang><path>fr.xml</path></doc>
+    </docs>
+    <files><file><path>Box.cs</path></file></files>
+</project>
+"""
+
+FRENCH = """<doc><members>
+<member name="M:Box.Box.Twice(System.Int32)"><summary>Double un nombre.</summary></member>
+<member name="M:Box.Box.Gone()"><summary>Nothing has it.</summary></member>
+</members></doc>
+"""
+
+
+def test_project_file_doc_and_translations(tmp_path):
+    """<doc> in the project file chooses the mode; <docs> adds the files of the translations; a translation of a declaration that is not there is a warning."""
+    lib = tmp_path / 'Box'    # (the assembly of a project is named after its directory, and the ids have the name)
+    lib.mkdir()
+    (lib / 'Box.cs').write_text(LIBRARY, encoding='utf8')
+    (lib / 'Box.project').write_text(PROJECT, encoding='utf8')
+    (lib / 'fr.xml').write_text(FRENCH, encoding='utf8')
+    out = tmp_path / 'out'
+    out.mkdir()
+
+    r = _april(['build', 'Box.project', '-o', str(out)], lib)
+    assert r.returncode == 0, r.stdout
+    assert 'AP4041' in r.stdout and 'M:Box.Box.Gone()' in r.stdout and 'Twice' not in r.stdout
+
+    data = (out / 'Box.apl').read_bytes()
+    assert b'Box.xmldoc' in data and b'Box.xmldoc.fr' in data
+
+    user = tmp_path / 'user.cs'
+    user.write_text(USER, encoding='utf8')
+    members = _members(_symbols([user, out / 'Box.apl'], tmp_path, {'APRIL_DOC_LANG': 'fr'}), 'Box')
+    assert members['Twice']['doc']['summary'] == 'Double un nombre.'
+
+    # The command line wins over the file.
+    out2 = tmp_path / 'out2'
+    out2.mkdir()
+    assert _april(['build', 'Box.project', '--doc', 'none', '-o', str(out2)], lib).returncode == 0
+    assert b'xmldoc' not in (out2 / 'Box.apl').read_bytes()
+
+
 def test_doc_option_is_checked(tmp_path):
     src = tmp_path / 'a.cs'
     src.write_text(LIBRARY, encoding='utf8')

@@ -117,6 +117,11 @@ namespace X_ROOT_NS::modules::april {
         // <resources><resource><path>data/*.bin</path><name>MyApp.data</name></resource></resources>
         std::vector<resource_config_t> resources;
 
+        // <doc>embed</doc>: what is written of the documents (none, embed, xml; the option --doc of the command line replaces it). <docs><doc><lang>zh</lang>
+        // <path>docs/zh.xml</path></doc></docs>: the files of the translations of the documents of the project.
+        string_t doc_mode;
+        std::vector<std::pair<string_t, lib::path_t>> doc_files;
+
         // <languages><language>c</language></languages>: the languages that all the files of the project have, besides cs (`using language`
         // of the project); a file adds its own with `using language x;` at its head.
         std::vector<string_t> languages;

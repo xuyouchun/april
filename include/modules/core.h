@@ -7571,6 +7571,10 @@ namespace X_ROOT_NS::modules::core {
         // The files that are embedded in the assembly: name and path.
         std::vector<std::pair<string_t, string_t>> resources;
 
+        // The documents: the mode (none, embed, xml, or empty) and the files of the translations (the language, the path).
+        string_t doc_mode;
+        std::vector<std::pair<string_t, string_t>> doc_files;
+
         X_TO_STRING_IMPL(_T("ast_project_t"))
 
     private:

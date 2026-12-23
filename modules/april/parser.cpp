@@ -221,6 +221,26 @@ namespace X_ROOT_NS::modules::april {
                 throw _ED(__e_t::config_format_error, relative_path);
         }
 
+        // <doc>none|embed|xml</doc>
+        if (auto node = root.get_child_optional(_T("doc")))
+        {
+            string_t value = node->get_value<string_t>();
+            if (value != _T("none") && value != _T("embed") && value != _T("xml"))
+                throw _ED(__e_t::config_format_error, relative_path);
+
+            this->doc_mode = value;
+        }
+
+        // <docs><doc><lang>zh</lang><path>docs/zh.xml</path></doc></docs>
+        if (auto nodes = root.get_child_optional(_T("docs")))
+        {
+            for (auto && it : *nodes)
+            {
+                __ptree_t & node = it.second;
+                this->doc_files.push_back(std::make_pair(__read_string(node, _T("lang")), lib::absolute(__read_string(node, _T("path")), relative_path)));
+            }
+        }
+
         // <resources><resource><path>..</path><name>..</name></resource></resources>
         if (auto nodes = root.get_child_optional(_T("resources")))
         {

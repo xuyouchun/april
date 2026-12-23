@@ -33,6 +33,7 @@ public class CodeEditor : TextBox
 
     private ListBox __list;
     private Popup __popup;
+    private DetailPopup __detail;          // beside the list: what the documents say of the chosen member
     private CompletionResult? __completion;
     private QuickFix? __quickFix;          // the list that is open is the ways to fix a mistake (Ctrl+.), not words
     private MemberList? __members;
@@ -102,6 +103,9 @@ public class CodeEditor : TextBox
         __list.HotTrack = true;
         __list.Focusable = false;
         __list.ItemActivated += AcceptCompletion;
+        __list.SelectionChanged += ShowDetail;
+
+        __detail = new DetailPopup();
 
         __popup = new Popup();
         __popup.Controls.Add(__list);
@@ -1078,19 +1082,7 @@ public class CodeEditor : TextBox
             return r;
 
         string prefix = Buffer.GetText(start, caret - start).ToLower();
-        HashSet<string> seen = new HashSet<string>();
-        List<string> names = new List<string>();
-        for (int i = 0; i < __members.Items.Count; i++)
-        {
-            string name = __members.Items[i].Name;
-            if (name.ToLower().StartsWith(prefix) && seen.Add(name))
-                names.Add(name);
-        }
-
-        names.Sort();
-        for (int i = 0; i < names.Count && i < CompletionProvider.MaxItems; i++)
-            r.Items.Add(new CompletionItem(names[i], CompletionKind.Member));
-
+        MemberDetail.AddItems(__members, prefix, CompletionProvider.MaxItems, r.Items);
         return r;
     }
 
@@ -1318,6 +1310,35 @@ public class CodeEditor : TextBox
         __popup.Show(Window, a.X + p.X, a.Y + p.Y + f.Height, w, h);
         __list.SetBounds(t.BorderWidth, t.BorderWidth, __popup.Width - 2 * t.BorderWidth, __popup.Height - 2 * t.BorderWidth);
         __list.SelectedIndex = 0;
+        ShowDetail();
+    }
+
+    // What is shown beside the list now (null: nothing).
+    public MemberDetail? CurrentDetail => __detail.IsOpen ? __shownDetail : null;
+    private MemberDetail? __shownDetail;
+
+    // The detail of the chosen item beside the list (on its right, on its left when the window has no room).
+    private void ShowDetail()
+    {
+        CompletionResult? r = __completion;
+        int index = __list.SelectedIndex;
+        MemberDetail? d = r != null && __quickFix == null && index >= 0 && index < r.Items.Count ? r.Items[index].Detail as MemberDetail : null;
+        if (d == null || Window == null || !__popup.IsOpen)
+        {
+            if (__detail.IsOpen)
+                __detail.Close();
+
+            return;
+        }
+
+        __shownDetail = d;
+        Theme t = Theme;
+        Size size = __detail.Prepare(d, TextFont, Math.Min(t.Px(420), Math.Max(t.Px(200), Window.Width / 3)));
+        int x = __popup.X + __popup.Width + t.Px(2);
+        if (x + size.Width > Window.Width)
+            x = Math.Max(0, __popup.X - size.Width - t.Px(2));
+
+        __detail.Show(Window, x, __popup.Y, size.Width, size.Height);
     }
 
     private void FillList(CompletionResult r)
@@ -1364,6 +1385,9 @@ public class CodeEditor : TextBox
     {
         if (__popup.IsOpen)
             __popup.Close();
+
+        if (__detail.IsOpen)
+            __detail.Close();
 
         __completion = null;
         __quickFix = null;

@@ -25,6 +25,7 @@ public class CompletionItem
     public int CaretOffset = -1;            // where the caret goes in what is written (-1: after it)
     public bool Continues;                  // the list opens again after it is taken (a part of a name that goes on)
     public string? UsingNamespace;          // a type of a namespace that the file does not use: it is written with its using when the type is taken
+    public object? Detail;                  // what is shown beside the list while the item is chosen (the editor knows its kind: MemberDetail)
 
     public CompletionItem(string text, CompletionKind kind)
     {

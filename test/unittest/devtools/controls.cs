@@ -47,6 +47,9 @@ using given True
 using dot True Compiler
 using dot text [using language System.Compiler.] True Languages
 using dot text [using language System.Compiler.Languages.] True Linq,Loom,Records
+detail True int Twice(int k)|Doubles a number.|+1
+detail down True int Zero()||+0
+detail closed False False
 using words True language,static,System,Zed
 using S True static,System
 using System. True Collections,Linq,Text
@@ -375,6 +378,22 @@ class Program
         Key(Key.Enter, Modifiers.None);
         Console.WriteLine("using dot text [" + editor.Text + "] " + editor.IsCompletionOpen + " " + Words(editor));
         editor.CloseCompletion();
+
+        // the detail of a member beside the list: the prototype and the documents of the first overload, and how many more there are
+        editor.MemberRequest = (CodeEditor e, int s) => { };
+        editor.Text = "b.";
+        editor.CaretPosition = 2;
+        editor.ProvideMembers(SemanticMap.Parse("{\"kind\":\"members\",\"file\":\"C:/a.cs\",\"line\":1,\"column\":1,\"type\":\"Box\",\"items\":["
+            + "{\"name\":\"Twice\",\"kind\":\"method\",\"type\":\"Int32\",\"signature\":\"int Twice(int k)\",\"doc\":{\"summary\":\"Doubles a number.\"}},"
+            + "{\"name\":\"Twice\",\"kind\":\"method\",\"type\":\"Int64\",\"signature\":\"long Twice(long k)\"},"
+            + "{\"name\":\"Zero\",\"kind\":\"method\",\"type\":\"Int32\",\"signature\":\"int Zero()\"}]}").MembersAt("C:/a.cs", 1), 2);
+        MemberDetail? first = editor.CurrentDetail;
+        Console.WriteLine("detail " + editor.IsCompletionOpen + " " + first!.Prototype + "|" + first.Summary + "|+" + first.MoreOverloads);
+        Key(Key.Down, Modifiers.None);
+        MemberDetail? second = editor.CurrentDetail;
+        Console.WriteLine("detail down " + editor.IsCompletionOpen + " " + second!.Prototype + "|" + second.Summary + "|+" + second.MoreOverloads);
+        editor.CloseCompletion();
+        Console.WriteLine("detail closed " + editor.IsCompletionOpen + " " + (editor.CurrentDetail != null));
 
         // `using x`: the words of the statement and the namespaces that the compiler told; after a point, the parts that follow
         editor.Semantic = SemanticMap.Parse(languagesLine + "\n{\"kind\":\"namespaces\",\"file\":\"C:/t/a.cs\",\"items\":[\"System\",\"System.Collections\",\"System.Linq\",\"System.Text\",\"System.Text.Json\",\"Zed\"]}");

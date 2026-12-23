@@ -1115,7 +1115,9 @@ namespace X_ROOT_NS::modules::april {
             return false;
         }
 
-        compile::doc_set_mode(options.doc_mode == _T("embed")? compile::doc_mode_t::embed : options.doc_mode == _T("xml")? compile::doc_mode_t::xml : compile::doc_mode_t::none);
+        // (Without the option the file of the project says, and then none.)
+        if (!options.doc_mode.empty())
+            compile::doc_set_mode(options.doc_mode == _T("embed")? compile::doc_mode_t::embed : options.doc_mode == _T("xml")? compile::doc_mode_t::xml : compile::doc_mode_t::none);
         if (!options.doc_lang.empty())
             compile::doc_set_language(options.doc_lang);
 

@@ -243,6 +243,8 @@ the others are errors.
 | AP4014 | warning | `generic_condition_empty` | "%1%" has no where clause: there is no condition |
 | AP4015 | warning | `unreachable_code` | unreachable code detected |
 | AP4030 | warning | `embedded_translate_warning` | %1% |
+| AP4040 | warning | `doc_file_unreadable` | the document file "%1%" cannot be read |
+| AP4041 | warning | `doc_translation_unused` | the translated document "%1%" is for a declaration that does not exist |
 | AP5100 | error | `method_no_return` | method "%1%": not all code paths return a value |
 | AP5101 | error | `method_unexpected_return_value` | method "%1%": "return" cannot be followed by an expression in a void method |
 | AP5102 | error | `method_return_value_missing` | method "%1%": "return" must be followed by an expression in a non-void method |

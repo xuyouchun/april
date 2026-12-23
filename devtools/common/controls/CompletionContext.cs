@@ -41,19 +41,7 @@ public static class ContextCompletion
         // After a point only the members can follow.
         if (context.Members != null)
         {
-            HashSet<string> seenMembers = new HashSet<string>();
-            List<string> names = new List<string>();
-            for (int i = 0; i < context.Members.Items.Count; i++)
-            {
-                string name = context.Members.Items[i].Name;
-                if (name.ToLower().StartsWith(lower) && seenMembers.Add(name))
-                    names.Add(name);
-            }
-
-            names.Sort();
-            for (int i = 0; i < names.Count && i < CompletionProvider.MaxItems; i++)
-                result.Items.Add(new CompletionItem(names[i], CompletionKind.Member));
-
+            MemberDetail.AddItems(context.Members, lower, CompletionProvider.MaxItems, result.Items);
             return result;
         }
 

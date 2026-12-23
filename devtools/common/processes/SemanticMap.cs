@@ -41,6 +41,19 @@ public class SemanticUse
     }
 }
 
+// What the documents (`/// <summary>`) say of a member, in the language that the compiler was asked for.
+public class MemberDoc
+{
+    public string Summary = "";
+    public string Returns = "";
+    public string Value = "";
+    public string Remarks = "";
+    public string Example = "";
+    public List<string[]> Params = new List<string[]>();            // {name, text}
+    public List<string[]> TypeParams = new List<string[]>();        // {name, text}
+    public List<string[]> Exceptions = new List<string[]>();        // {type, text}
+}
+
 public class MemberItem
 {
     public string Name = "";
@@ -48,6 +61,7 @@ public class MemberItem
     public string Type = "";
     public string Signature = "";
     public bool IsStatic;
+    public MemberDoc? Doc;
 }
 
 public class MemberList
@@ -368,6 +382,7 @@ public class SemanticMap
                         item.Type = Str(m, "type");
                         item.Signature = Str(m, "signature");
                         item.IsStatic = Str(m, "static") == "true";
+                        item.Doc = ReadDoc(m["doc"] as JsonObject);
                         list.Items.Add(item);
                     }
                 }
@@ -575,6 +590,33 @@ public class SemanticMap
     {
         JsonNode? n = o[name];
         return n == null ? "" : n.ToString();
+    }
+
+    private static MemberDoc? ReadDoc(JsonObject? d)
+    {
+        if (d == null)
+            return null;
+
+        MemberDoc doc = new MemberDoc();
+        doc.Summary = Str(d, "summary");
+        doc.Returns = Str(d, "returns");
+        doc.Value = Str(d, "value");
+        doc.Remarks = Str(d, "remarks");
+        doc.Example = Str(d, "example");
+        ReadPairs(d["params"] as JsonArray, doc.Params);
+        ReadPairs(d["typeparams"] as JsonArray, doc.TypeParams);
+        ReadPairs(d["exceptions"] as JsonArray, doc.Exceptions);
+        return doc;
+    }
+
+    private static void ReadPairs(JsonArray? rows, List<string[]> into)
+    {
+        for (int i = 0; rows != null && i < rows.Count; i++)
+        {
+            JsonArray? row = rows[i] as JsonArray;
+            if (row != null && row.Count >= 2)
+                into.Add(new string[] { row[0]!.ToString(), row[1]!.ToString() });
+        }
     }
 
     private static string[] Strings(JsonObject o, string name)

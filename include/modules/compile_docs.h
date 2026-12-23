@@ -43,6 +43,18 @@ namespace X_ROOT_NS::modules::compile {
     // Writes the documents of the project in files next to the assembly (the mode xml), when the assembly is written to `assembly_path`.
     void doc_write_files(core::assembly_t * assembly, const string_t & assembly_path);
 
+    // The mode and the translations of the project that is compiled (its file says them): the mode of the command line wins when it was given. Call it after
+    // doc_clear.
+    void doc_begin_project(const string_t & mode, const std::vector<std::pair<string_t, string_t>> & files);
+
+    // The path of the file that a loaded assembly was read from: the documents next to it (`<name>.xml`, `<name>.<lang>.xml`) are read too, with the ones that it
+    // has inside (a resource).
+    void doc_set_assembly_path(const core::assembly_t * assembly, const string_t & path);
+
+    // What went wrong with the translations of the project (true: a translated document for a declaration that does not exist, false: a file that cannot
+    // be read), with the id or the path. Taken once.
+    std::vector<std::pair<bool, string_t>> doc_take_problems();
+
     // Forgets all (a new compilation).
     void doc_clear();
 

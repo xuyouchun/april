@@ -1733,6 +1733,7 @@ namespace X_ROOT_NS::modules::compile {
             {
                 assembly = __context.new_obj<__assembly_t>(assembly_name);
                 assembly->load(*ref_assembly, this);
+                doc_set_assembly_path(assembly, ref_assembly->file_path());
             }
             catch (error_t & e)
             {
@@ -2260,6 +2261,9 @@ namespace X_ROOT_NS::modules::compile {
         for (const project_t::resource_t & resource : project->resources)
             cproject->resources.push_back(std::make_pair(resource.name, resource.path));
 
+        cproject->doc_mode = project->doc_mode;
+        cproject->doc_files = project->doc_files;
+
         return cproject;
     }
 
@@ -2376,6 +2380,7 @@ namespace X_ROOT_NS::modules::compile {
 
         // The documents of the project are those of its comments (the ones of the project before are not).
         doc_clear();
+        doc_begin_project(cproject->doc_mode, cproject->doc_files);
 
         {
             phase_scope_t scope("  walk (types, members, bodies)");
@@ -2400,6 +2405,8 @@ namespace X_ROOT_NS::modules::compile {
 
             // The documents (the comments `///`): a resource of the assembly, or a file next to it, as the mode of the build says.
             doc_embed(assembly);
+            for (const auto & problem : doc_take_problems())
+                { if (problem.first) xlogger_t(logger).logf(nullptr, __c_t::doc_translation_unused, problem.second); else xlogger_t(logger).logf(nullptr, __c_t::doc_file_unreadable, problem.second); }
 
             // The files that are embedded in the assembly.
             for (const auto & resource : cproject->resources)
@@ -2562,6 +2569,12 @@ namespace X_ROOT_NS::modules::compile {
 
         // A file of the resources cannot be read.
         X_D(resource_file_unreadable, _T("the resource file \"%1%\" cannot be read"))
+
+        // A file of the translated documents cannot be read.
+        X_D(doc_file_unreadable, _T("the document file \"%1%\" cannot be read"))
+
+        // A translated document is for a declaration that the code does not have.
+        X_D(doc_translation_unused, _T("the translated document \"%1%\" is for a declaration that does not exist"))
 
     X_ENUM_INFO_END
 
