@@ -83,6 +83,21 @@ namespace X_ROOT_NS::modules::compile {
 
             std::stable_sort(items.begin(), items.end(), [](const item_t & a, const item_t & b) { return a.index < b.index; });
 
+            // The name that the interpreter has for the method.
+            // (The host type, the name, and the count of the xils: what the interpreter can tell of a method.)
+            string_t host = method->host_type == nullptr? string_t() : method->host_type->to_full_name();
+            if (is_general(method->host_type))
+            {
+                // (The full name begins with the name of the assembly; the interpreter does not tell it.)
+                assembly_t * owner = ((general_type_t *)method->host_type)->assembly;
+                string_t prefix = owner == nullptr || owner->name == nullptr? string_t() : (string_t)*owner->name + _T(".");
+                if (!prefix.empty() && host.compare(0, prefix.size(), prefix) == 0)
+                    host.erase(0, prefix.size());
+            }
+
+            ss << _T("name ") << host << _T(".")
+               << (string_t)method->get_name() << _T("#") << pool.size() << _T("\n");
+
             if (source_file != nullptr)
                 ss << _T("source ") << source_file->get_file_path() << _T("\n");
 
@@ -168,8 +183,8 @@ namespace X_ROOT_NS::modules::compile {
             return;
 
         string_t base = assembly_path;
-        size_t dot = base.find_last_of(_T('.'));
-        size_t slash = base.find_last_of(_T("/\\"));
+        string_t::size_type dot = base.find_last_of(_T('.'));
+        string_t::size_type slash = base.find_last_of(_T("/\\"));
         if (dot != string_t::npos && (slash == string_t::npos || dot > slash))
             base = base.substr(0, dot);
 

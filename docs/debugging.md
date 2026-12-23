@@ -96,3 +96,21 @@ local <槽位> var|temp <名字> : <类型>
 没做（留到 P1 及以后）：局部变量的作用域范围、`return;` 等没有表达式的语句、`Exception.StackTrace`（要运行时按 xil 序号反查 apdb）、一条语句里多个子表达式的精确起点（现在是表达式自己的位置，行号是对的）。
 
 已知的旧问题：一个 solution 用 `-O 2` 编译带常量局部变量的程序会断言 `cvalue != cvalue_t::nan`（expression.cpp:4477），单独编译 project 或单文件没有这个问题；与调试信息无关。
+
+## P1 实现状态（解释器调试引擎）
+
+`april run --interpret --debug-port N prog.cs`（或 `april debug prog.cs --debug-port N`）：解释器在本机 `127.0.0.1:N` 上监听，等客户端连上并发 `run` 才开始执行程序。传输用 TCP 回环（不是命名管道：`os_socket.h` 已经跨平台），消息是每行一个 JSON：
+
+| 请求 | 说明 |
+|---|---|
+| `{"cmd":"setBreakpoints","source":"路径","lines":[8,15]}` | 替换该文件的断点；路径不分大小写和 `/`、`\` |
+| `{"cmd":"run","stopOnEntry":true}` | 开始执行；`stopOnEntry` 在第一条有调试信息的语句停住 |
+| `continue` / `next` / `stepIn` / `stepOut` | 只在停住时有效 |
+| `stackTrace` | `frames: [{id,name,source,line,column,endLine,endColumn}]` |
+| `disconnect` | 清断点，程序自己跑完 |
+
+事件：`{"event":"stopped","reason":"breakpoint|step|entry"}`、`{"event":"terminated","exitCode":0,"unhandled":false}`。每个请求可带 `id`，回复里原样带回（`ok`、`error`）。
+
+实现：`modules/exec/debug.cpp/.h`。调试开着时（环境变量 `APRIL_DEBUG_PORT`）解析器不内联、不融合、不分层，命令和 xil 一一对应，每个有调试点的 xil 前面放一条 `__debug_command_t`（`commands.cpp`），先调 `debug_hit` 再执行原命令；断点是调试点里的原子标志。apdb 的 `name <类型>.<方法>#<xil 数>` 是解释器能认出方法的键（编译器的 doc id 解释器拿不到）。断点只在“行首”的调试点生效（同一行的后续点不停）。
+
+没做：变量（`scopes/variables`）、`evaluate`、异常中断、多线程全停（现在命中的线程停住，别的线程若在跑不会被拦；单线程程序没有问题）、`--debug file`（只读嵌入资源 `.apdb`）、`Exception.StackTrace`、`pause`。

@@ -3,6 +3,7 @@
 #include "utils.h"
 #include "exec_profile.h"
 #include "fusion.h"
+#include "debug.h"
 #include "verifier.h"
 #include <mutex>
 #include <set>
@@ -1082,9 +1083,12 @@ namespace X_ROOT_NS::modules::exec {
         // The profile of the commands (APRIL_EXEC_PROFILE) wants a command for each xil: no superinstructions then.
         const bool profile = exec_profile_enabled();
 
+        // The same for the debugger (debug.h): the commands are those of the xils, one for each.
+        const bool plain = profile || debug_active();
+
         // The generic code of a number: the params are loaded as numbers (the operators of the number are inlined then).
         std::deque<std::vector<byte_t>> specialized_storage;
-        if (!profile && __exec_method != nullptr)
+        if (!plain && __exec_method != nullptr)
             __specialize_generics(xils, block_array, specialized_storage);
 
         // The xils of the method (the index of a xil in the method is the one that the profile of a call has).
@@ -1111,7 +1115,7 @@ namespace X_ROOT_NS::modules::exec {
 
         // The calls of small methods are put in the xils (the callees are read with their own contexts: the library is the same).
         inline_state_t inline_state;
-        if (!profile && __exec_method != nullptr && __inline_enabled())
+        if (!plain && __exec_method != nullptr && __inline_enabled())
             __expand_calls(xils, block_array, inline_state, osr_in);
 
         const bool inlined = !inline_state.sites.empty();
@@ -1164,7 +1168,7 @@ namespace X_ROOT_NS::modules::exec {
         // The superinstructions: a plan that tells the xils that are one command. A method that has a loop gets them at once (a call
         // of it can run for long), a method that has none after it was called many times (the first command counts the calls), when it
         // has no protected block (the blocks and the commands that were run are not those of the new commands).
-        const fusion_mode_t mode = profile? fusion_mode_t::off : fusion_mode();
+        const fusion_mode_t mode = plain? fusion_mode_t::off : fusion_mode();
         const fusion_plan_t * plan = nullptr;
         bool fused = false, tiered = false;
 
@@ -1374,6 +1378,10 @@ namespace X_ROOT_NS::modules::exec {
             for (size_t k = 0; k < commands.size(); k++)
                 command_arr[k] = new_profile_command(command_arr[k], counters + k);
         }
+
+        // The debugger: the commands in front of the statements.
+        if (debug_active() && __exec_method != nullptr && !fast && osr_in == nullptr && !tiered && !fused)
+            debug_instrument(*__creating_ctx, __exec_method, command_arr, commands.size());
 
         // The array that is given is that of the commands, the command that counts the calls is before it.
         return tiered? command_arr - 1 : command_arr;

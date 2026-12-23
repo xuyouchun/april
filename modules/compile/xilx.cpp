@@ -382,6 +382,33 @@ namespace X_ROOT_NS::modules::compile {
 
     // Tells the debug information (when it is asked for) where the xils that a xilx writes come from: the first of them, and the code of its expression.
     namespace {
+        // Where an expression is written: the one that the compiler made (a call that has no place of its own) has the place of its parts.
+        const code_unit_t * __unit_of(expression_t * expression, int depth = 0)
+        {
+            const code_unit_t * unit = expression->get_code_unit();
+            if (unit != nullptr && unit->file != nullptr)
+                return unit;
+
+            if (depth > 4)
+                return nullptr;
+
+            if (expression->this_family() == expression_family_t::function)
+            {
+                expression_t * name = ((function_expression_t *)expression)->namex;
+                if (name != nullptr && (unit = __unit_of(name, depth + 1)) != nullptr)
+                    return unit;
+            }
+
+            for (size_t k = 0, count = expression->expression_count(); k < count; k++)
+            {
+                expression_t * child = expression->expression_at(k);
+                if (child != nullptr && (unit = __unit_of(child, depth + 1)) != nullptr)
+                    return unit;
+            }
+
+            return nullptr;
+        }
+
         struct __debug_place_t
         {
             __debug_place_t(__xw_context_t & ctx, xil_pool_t & pool, expression_t * expression)
@@ -393,7 +420,7 @@ namespace X_ROOT_NS::modules::compile {
                 if (__ctx.debug_points == nullptr || __expression == nullptr || __pool.size() <= __count)
                     return;
 
-                const code_unit_t * unit = __expression->get_code_unit();
+                const code_unit_t * unit = __unit_of(__expression);
                 if (unit != nullptr && unit->file != nullptr)
                     __ctx.debug_points->push_back({ __pool[__count], unit });
             }

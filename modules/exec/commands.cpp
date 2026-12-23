@@ -5,6 +5,7 @@
 #include "utils.h"
 #include "parser.h"
 #include "fusion.h"
+#include "debug.h"
 #include <lib.h>
 
 namespace X_ROOT_NS::modules::exec {
@@ -8076,6 +8077,7 @@ namespace X_ROOT_NS::modules::exec {
     constexpr command_value_t __ProfileCmd       = __SuperBase + 1302;
     constexpr command_value_t __InlineEnterCmd   = __SuperBase + 1303;
     constexpr command_value_t __OsrGuardCmd      = __SuperBase + 1304;
+    constexpr command_value_t __DebugCmd         = __SuperBase + 1305;
 
     // Runs one command (the commands of a sequence, and the one that a profile command counts).
     static void __execute_one(command_execute_context_t & ctx, command_t * command);
@@ -10389,11 +10391,41 @@ namespace X_ROOT_NS::modules::exec {
         return __new_command<__profile_command_t>(&__command_heap, target, counter);
     }
 
+    // A command that tells the debugger that a statement is reached (debug.h).
+    class __debug_command_t : public __command_base_t<__DebugCmd>
+    {
+        typedef __debug_command_t __self_t;
+
+    public:
+        __debug_command_t(command_t * target, dbg_point_t * point) : __target(target), __point(point) { }
+
+        __BeginExecute(ctx)
+
+            debug_hit(ctx, __This->__point);
+            __execute_one(ctx, __This->__target);
+
+        __EndExecute()
+
+    private:
+        command_t *     __target;
+        dbg_point_t *   __point;
+    };
+
+    command_t * new_debug_command(command_t * target, dbg_point_t * point)
+    {
+        return __new_command<__debug_command_t>(&__command_heap, target, point);
+    }
+
     #else
 
     command_t * new_profile_command(command_t * target, uint64_t * counter)
     {
         return target;      // The profile is made for the virtual model of the commands.
+    }
+
+    command_t * new_debug_command(command_t * target, dbg_point_t * point)
+    {
+        return target;      // The debugger is made for the virtual model of the commands.
     }
 
     #endif  // EXEC_EXECUTE_MODEL == EXEC_EXECUTE_MODEL_VIRTUAL

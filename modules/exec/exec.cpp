@@ -3,6 +3,7 @@
 #include "commands.h"
 #include "utils.h"
 #include "fusion.h"
+#include "debug.h"
 #include <rtlib.h>
 
 namespace X_ROOT_NS::modules::exec {
@@ -674,11 +675,16 @@ namespace X_ROOT_NS::modules::exec {
         threads.set_host(&thread_host);
 
         command_execute_context_t exec_ctx(__ctx.heap, env);
+
+        // The debugger (APRIL_DEBUG_PORT) waits for its client before the program runs.
+        debug_start();
         execute_commands(exec_ctx, commands.data());
 
         // The program ends when the threads that are not in the background end.
         if (!exec_ctx.unhandled)
             threads.wait_for_foreground();
+
+        debug_finish(rtlib::program_exit_code(), exec_ctx.unhandled);
 
         threads.set_host(nullptr);
         __ctx.heap->remove_root_source(&env);

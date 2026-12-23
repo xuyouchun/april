@@ -505,6 +505,21 @@ namespace X_ROOT_NS::modules::april {
             }
         }
 
+        // april debug file.cs --debug-port N: the same as april run --interpret file.cs --debug-port N.
+        if (argc >= 2 && std::strcmp(argv[1], "debug") == 0)
+        {
+            std::vector<std::string> words = { std::string(argv[0]), "run", "--interpret" };
+            for (int k = 2; k < argc; k++)
+                words.push_back(argv[k]);
+
+            std::vector<char *> pointers;
+            for (std::string & word : words)
+                pointers.push_back(&word[0]);
+
+            pointers.push_back(nullptr);
+            return parse((int)words.size(), pointers.data());
+        }
+
         // april file.cs: the same as april run file.cs.
         if (argc >= 2 && __to_april_command(argv[1]) == april_command_t::__unknown__ && __is_source_path(argv[1]))
         {
@@ -727,7 +742,21 @@ namespace X_ROOT_NS::modules::april {
             return false;
         }
 
-        if (__exists(parser, "interpret"))
+        // The debugger: the interpreter runs the program, and waits for a client at the port (modules/exec/debug.h).
+        int debug_port = __get_int(parser, "debug-port", 0);
+        if (debug_port > 0)
+        {
+            if (__exists(parser, "jit") || __exists(parser, "native"))
+            {
+                __report_usage_error(_T("--debug-port needs the interpreter: it cannot be used with --jit or --native"));
+                exit_code = exit_usage;
+                return false;
+            }
+
+            os::set_env("APRIL_DEBUG_PORT", std::to_string(debug_port).c_str());
+        }
+
+        if (__exists(parser, "interpret") || debug_port > 0)
             options.mode = run_mode_t::interpret;
         else if (__exists(parser, "jit"))
             options.mode = run_mode_t::jit;

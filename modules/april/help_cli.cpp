@@ -43,6 +43,7 @@ namespace X_ROOT_NS::modules::april {
             { "define",         'D', 's', "<symbols>", "",       nullptr, "the symbols that the files define, separated by , or ; (the calls of [Conditional(\"DEBUG\")] methods are kept)" },
             { "quiet",          'q', 'f', nullptr,     nullptr,  "build", "do not tell the steps of a long build (--native, --jit)" },
             { "quiet",          'q', 'f', nullptr,     nullptr,  "precompile", "do not tell the steps" },
+            { "debug-port",     0,   'i', "<port>",    "0",      "run",   "run with the interpreter and the debugger, that listens on this port of the local machine until a client (the IDE) comes (see docs/debugging.md)" },
             { "verbose",        'v', 'f', nullptr,     nullptr,  nullptr, "tell why a program is not run native, show the commands of the build" },
 
             // dump.
@@ -121,7 +122,7 @@ namespace X_ROOT_NS::modules::april {
                 },
                 {
                     "run", "<files ...> [-- arguments of the program]", "build the program (cached) and run it; --jit, --native, --interpret",
-                    "optimize execute interpret jit native clang libs no-pie verbose " __SOURCES,
+                    "optimize execute interpret jit native clang libs no-pie verbose debug-port " __SOURCES,
                     "Builds the files (the build is kept in the cache: april env tells where; it is made again only when something changed) and runs the program. What follows -- is\n"
                     "for the program (Main(String[] args)). The program is run by the best way that there is; --interpret, --jit and --native choose one (the last two do not fall back).\n"
                     "\n"
