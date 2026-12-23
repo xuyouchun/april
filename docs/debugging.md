@@ -111,6 +111,18 @@ local <槽位> var|temp <名字> : <类型>
 
 事件：`{"event":"stopped","reason":"breakpoint|step|entry"}`、`{"event":"terminated","exitCode":0,"unhandled":false}`。每个请求可带 `id`，回复里原样带回（`ok`、`error`）。
 
-实现：`modules/exec/debug.cpp/.h`。调试开着时（环境变量 `APRIL_DEBUG_PORT`）解析器不内联、不融合、不分层，命令和 xil 一一对应，每个有调试点的 xil 前面放一条 `__debug_command_t`（`commands.cpp`），先调 `debug_hit` 再执行原命令；断点是调试点里的原子标志。apdb 的 `name <类型>.<方法>#<xil 数>` 是解释器能认出方法的键（编译器的 doc id 解释器拿不到）。断点只在“行首”的调试点生效（同一行的后续点不停）。
+实现：调试器是独立的库 `april_debug.dll`（`modules/debug/debug.cpp`，接口 `include/modules/debug.h`）：协议、断点、单步、变量的引用表都在里面，不依赖解释器。解释器这一侧在 `modules/exec/debug_target.cpp`（实现 `debug::target_t`：栈帧、局部变量、参数、对象字段，按运行时类型格式化），并通过 `debug::engine_t` 告诉调试器“方法做好了”“语句到了”。调试开着时（环境变量 `APRIL_DEBUG_PORT`）解析器不内联、不融合、不分层，命令和 xil 一一对应，每个有调试点的 xil 前面放一条 `__debug_command_t`（`commands.cpp`），先调 `debug_hit` 再执行原命令；断点是调试点里的原子标志。apdb 的 `name <类型>.<方法>#<xil 数>` 是解释器能认出方法的键（编译器的 doc id 解释器拿不到）。断点只在“行首”的调试点生效（同一行的后续点不停）。
 
-没做：变量（`scopes/variables`）、`evaluate`、异常中断、多线程全停（现在命中的线程停住，别的线程若在跑不会被拦；单线程程序没有问题）、`--debug file`（只读嵌入资源 `.apdb`）、`Exception.StackTrace`、`pause`。
+还有两个请求：`{"cmd":"scopes","frame":0}` 回 `Locals`、`Arguments` 两个 `reference`；`{"cmd":"variables","reference":R}` 回 `[{name,type,value,reference}]`（`reference` 非 0 表示有子项：对象的字段、结构体的字段，用同一个请求展开）。apdb 里多了 `param <序号> <名字> : <类型>`（实例方法的 this 是 0）。
+
+没做：数组项、`evaluate`、异常中断、多线程全停（现在命中的线程停住，别的线程若在跑不会被拦；单线程程序没有问题）、`--debug file`（只读嵌入资源 `.apdb`）、`Exception.StackTrace`、`pause`。
+
+## 异常（P1 续）
+
+- `Exception.StackTrace`：抛出时（`throw` 命令与运行时抛出）由解释器写入 `Exception.__trace`（第三个字段），每帧一行 `   at 类型.方法`；调试运行且有 `.apdb` 时附 ` in 文件:line N`。
+- 请求 `setExceptionBreakpoints{thrown:true}`：抛出时停下，事件 `stopped{reason:"exception", text:"类型: 消息"}`，调用栈为抛出处。未捕获异常的现场栈已展开，不做实时停止。
+
+## 数组与 evaluate（P1 续）
+
+- 数组变量的值为 `{length=N}`，展开后子项名为 `[0]`、`[1]`…（多维数组按一维展开，最多 1000 项）。
+- 请求 `evaluate{expression, frame?}`：支持变量名（局部、参数、`this` 的字段）后接任意个 `.成员` 与 `[下标]`；不支持运算与方法调用。返回 `result{name,type,value,reference}`，失败返回 `ok:false` 与原因。

@@ -2,6 +2,7 @@
 #define __EXEC_COMMANDS_H__
 
 #include <exec.h>
+#include <debug.h>
 #include "utils.h"
 #include <deque>
 
@@ -77,8 +78,7 @@ namespace X_ROOT_NS::modules::exec {
     command_t * new_profile_command(command_t * target, uint64_t * counter);
 
     // Returns a command that tells the debugger (debug.h) that a statement is reached, and then runs the command of the statement.
-    struct dbg_point_t;
-    command_t * new_debug_command(command_t * target, dbg_point_t * point);
+    command_t * new_debug_command(command_t * target, debug::point_t * point);
 
     // Creates the command of a group of xils (a superinstruction).
     command_t * new_super_command(command_creating_context_t & ctx, const fusion_plan_t & plan,

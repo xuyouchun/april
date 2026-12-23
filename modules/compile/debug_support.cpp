@@ -105,6 +105,17 @@ namespace X_ROOT_NS::modules::compile {
                 ss << _T("point ") << item.index << _T(" ") << item.line << _T(":") << item.column << _T("-")
                    << item.end_line << _T(":") << item.end_column << _T("\n");
 
+            // The arguments, as the interpreter numbers them: this of an instance method first.
+            int argument = 0;
+            if (!method->is_static())
+                ss << _T("param ") << argument++ << _T(" this : ") << (method->host_type == nullptr? string_t(_T("?")) : method->host_type->to_string()) << _T("\n");
+
+            if (method->params != nullptr)
+            {
+                for (param_t * param : *method->params)
+                    ss << _T("param ") << argument++ << _T(" ") << (string_t)param->name << _T(" : ") << param->type_name->to_string() << _T("\n");
+            }
+
             std::vector<debug_local_t> sorted(locals);
             std::stable_sort(sorted.begin(), sorted.end(), [](const debug_local_t & a, const debug_local_t & b) {
                 return a.index < b.index;

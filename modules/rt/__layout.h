@@ -313,6 +313,9 @@ namespace X_ROOT_NS::modules::rt {
         // Commits it.
         void commit();
 
+        // Returns the count of the variables.
+        int count() const { return (int)__items.size(); }
+
         // Returns offset of local variable identity.
         msize_t offset_of(int identity);
 

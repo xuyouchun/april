@@ -32,15 +32,19 @@ public class Exception
     // Inner exception that caused this exception.
     public Exception? InnerException => __innerException;
 
-    // The frames of the calls where the exception was thrown. The runtime does not keep them yet: it is empty (it is never null,
-    // a program that prints it, or that looks at its length, works).
-    public String? StackTrace => "";
+    // The frames of the calls where the exception was thrown, one for each line: "   at Type.Method" (with " in file:line N" when the program was built
+    // with debug information and runs with the debugger). The runtime keeps them when the exception is thrown (the field __trace, the third: the interpreter
+    // writes it by its offset). It is empty for an exception that was not thrown.
+    public String? StackTrace => __trace ?? "";
 
     // Exception message.
     private String? __message;
 
     // Inner exception that caused this exception.
     private Exception? __innerException;
+
+    // The frames where it was thrown (StackTrace); written by the runtime.
+    private String? __trace;
 }
 
 ////////// ////////// ////////// ////////// //////////

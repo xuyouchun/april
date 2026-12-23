@@ -5,7 +5,7 @@
 #include "utils.h"
 #include "parser.h"
 #include "fusion.h"
-#include "debug.h"
+#include "exec_debug.h"
 #include <lib.h>
 
 namespace X_ROOT_NS::modules::exec {
@@ -3924,6 +3924,66 @@ namespace X_ROOT_NS::modules::exec {
         ctx.stack.push<rt_ref_t>(ctx.heap->new_obj(type));
     }
 
+    // The exception is thrown now: keeps where (Exception.StackTrace), and tells the debugger.
+    static void __note_throw(command_execute_context_t & ctx, rt_ref_t exception)
+    {
+        static int trace_offset = -1;
+        if (trace_offset < 0)
+        {
+            rt_type_t * type = ctx.env.get_core_type(_T(""), _T("Exception"), 0);
+            trace_offset = 0;
+            if (type != nullptr)
+            {
+                // The third field (__trace).
+                int index = 0;
+                type->each_field(ctx.env, [&](ref_t ref, rt_field_base_t * field) {
+                    if (index++ == 2)
+                        trace_offset = (int)type->get_field_offset(ctx.env, ref);
+
+                    return true;
+                });
+            }
+        }
+
+        void ** slot = (void **)((byte_t *)(void *)exception + trace_offset);
+        if (trace_offset > 0 && *slot == nullptr)
+        {
+            // The frames, the innermost first.
+            string_t text;
+            rt_stack_unit_t * lp = ctx.stack.lp();
+            command_t ** at = ctx.current;
+
+            for (int count = 0; count < 64; count++)
+            {
+                __calling_stub_t * stub = (__calling_stub_t *)lp - 1;
+                if (stub->method != nullptr)
+                {
+                    if (!text.empty())
+                        text += _T("\n");
+
+                    text += _T("   at ") + string_t(stub->method->method->get_host_type()->get_name(ctx.env)) + _T(".")
+                          + string_t(stub->method->method->get_name());
+
+                    string_t source;
+                    int line = 0;
+                    if (debug_locate(stub->method, at, source, line))
+                        text += _T(" in ") + source + _T(":line ") + string_t(std::to_wstring(line).c_str());
+                }
+
+                if (stub->current == nullptr)
+                    break;
+
+                at = stub->current;
+                lp = stub->lp;
+            }
+
+            if (!text.empty())
+                *slot = rt_string_object_of(rtlib::new_rt_string(text.c_str()));
+        }
+
+        debug_exception(ctx, exception);
+    }
+
     // Raise exception with specified type.
     static void __raise_exception(command_execute_context_t & ctx,
                                 rt_type_t * exception_type, const char_t * message)
@@ -3936,6 +3996,7 @@ namespace X_ROOT_NS::modules::exec {
             *(void **)(void *)exception = rt_string_object_of(rtlib::new_rt_string(message));
 
         ctx.restore_stack();
+        __note_throw(ctx, exception);
         ctx.push_exception(exception);
 
         __process_exception(ctx);
@@ -6743,6 +6804,7 @@ namespace X_ROOT_NS::modules::exec {
 
             ctx.restore_stack();
 
+            __note_throw(ctx, exception);
             ctx.push_exception(exception);
             __process_exception(ctx);
 
@@ -10397,7 +10459,7 @@ namespace X_ROOT_NS::modules::exec {
         typedef __debug_command_t __self_t;
 
     public:
-        __debug_command_t(command_t * target, dbg_point_t * point) : __target(target), __point(point) { }
+        __debug_command_t(command_t * target, debug::point_t * point) : __target(target), __point(point) { }
 
         __BeginExecute(ctx)
 
@@ -10408,10 +10470,10 @@ namespace X_ROOT_NS::modules::exec {
 
     private:
         command_t *     __target;
-        dbg_point_t *   __point;
+        debug::point_t *   __point;
     };
 
-    command_t * new_debug_command(command_t * target, dbg_point_t * point)
+    command_t * new_debug_command(command_t * target, debug::point_t * point)
     {
         return __new_command<__debug_command_t>(&__command_heap, target, point);
     }
@@ -10423,7 +10485,7 @@ namespace X_ROOT_NS::modules::exec {
         return target;      // The profile is made for the virtual model of the commands.
     }
 
-    command_t * new_debug_command(command_t * target, dbg_point_t * point)
+    command_t * new_debug_command(command_t * target, debug::point_t * point)
     {
         return target;      // The debugger is made for the virtual model of the commands.
     }

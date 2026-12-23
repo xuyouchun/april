@@ -3,7 +3,7 @@
 #include "commands.h"
 #include "utils.h"
 #include "fusion.h"
-#include "debug.h"
+#include "exec_debug.h"
 #include <rtlib.h>
 
 namespace X_ROOT_NS::modules::exec {

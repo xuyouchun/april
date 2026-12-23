@@ -139,7 +139,7 @@ def test_breakpoint_stops_at_the_line_and_the_stack_is_told(program):
     frames = s.request('stackTrace')['frames']
     assert [f['line'] for f in frames[:2]] == [8, 16]
     assert frames[0]['name'].endswith('Twice') or 'Twice' in frames[0]['name']
-    assert frames[0]['source'].lower() == source.lower()
+    assert frames[0]['source'].lower().replace('\\', '/') == source.lower().replace('\\', '/')
 
     s.request('continue')
     assert _run_to_end(s)['exitCode'] == 0
@@ -197,3 +197,190 @@ def test_disconnect_lets_the_program_run(program):
     s.request('disconnect')
     output = s.close()
     assert 'done' in output
+
+
+VARIABLES_PROGRAM = """import System;
+using System;
+
+public class Box
+{
+    public Int32 Size;
+    public String Label;
+}
+
+public struct Point
+{
+    public Int32 X;
+    public Int32 Y;
+}
+
+public class P
+{
+    static Int32 Add(Int32 a, Int32 b)
+    {
+        Int32 sum = a + b;
+        return sum;
+    }
+
+    [EntryPoint]
+    public static void Main()
+    {
+        Int32 n = 42;
+        Boolean flag = true;
+        Double d = 2.5;
+        String text = "hello";
+        Box box = new Box();
+        box.Size = 7;
+        box.Label = "tag";
+        Point pt;
+        pt.X = 3;
+        pt.Y = 4;
+        Int32 total = Add(n, 8);
+        Console.WriteLine(total);
+    }
+}
+"""
+
+
+def _variables(s, frame=0):
+    scopes = {x['name']: x['reference'] for x in s.request('scopes', frame=frame)['scopes']}
+    return {name: {v['name']: v for v in s.request('variables', reference=ref)['variables']} for name, ref in scopes.items()}
+
+
+def test_locals_arguments_and_fields_are_shown(program):
+    (program / 'a.cs').write_text(VARIABLES_PROGRAM)
+    s = Session(program)
+    s.request('setBreakpoints', source=str(program / 'a.cs'), lines=[37, 20])
+    s.request('run')
+    assert s.event()['reason'] == 'breakpoint'
+    assert s.request('stackTrace')['frames'][0]['line'] == 37
+
+    local = _variables(s)['Locals']
+    assert local['n']['value'] == '42' and local['n']['type'].endswith('Int32')
+    assert local['flag']['value'] == 'true'
+    assert local['d']['value'] == '2.5'
+    assert local['text']['value'] == '"hello"'
+    assert local['box']['value'].startswith('{') and 'Box' in local['box']['value']
+
+    fields = {v['name']: v['value'] for v in s.request('variables', reference=local['box']['reference'])['variables']}
+    assert fields['Size'] == '7' and fields['Label'] == '"tag"'
+
+    point = {v['name']: v['value'] for v in s.request('variables', reference=local['pt']['reference'])['variables']}
+    assert point == {'X': '3', 'Y': '4'}
+
+    # The arguments of the method that is called.
+    s.request('continue')
+    assert s.event()['reason'] == 'breakpoint'
+    frames = s.request('stackTrace')['frames']
+    assert 'Add' in frames[0]['name'] and len(frames) == 2
+
+    variables = _variables(s)
+    assert variables['Arguments']['a']['value'] == '42' and variables['Arguments']['b']['value'] == '8'
+    assert 'sum' in variables['Locals']
+
+    # The variables of the caller.
+    assert _variables(s, 1)['Locals']['n']['value'] == '42'
+
+    s.request('continue')
+    assert _run_to_end(s)['exitCode'] == 0
+    s.close()
+
+
+THROW_PROGRAM = """import System;
+using System;
+
+class P
+{
+    static void Fail()
+    {
+        throw new Exception("boom");
+    }
+
+    [EntryPoint]
+    public static void Main()
+    {
+        try
+        {
+            Fail();
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine(e.StackTrace);
+        }
+    }
+}
+"""
+
+
+def test_exception_stack_trace_has_the_frames(tmp_path):
+    (tmp_path / 'a.cs').write_text(THROW_PROGRAM)
+    out = subprocess.run([common.get_april_path(), 'run', 'a.cs', '--interpret'], cwd=str(tmp_path), capture_output=True, text=True, errors='replace').stdout
+    assert 'at P.Fail' in out and 'at P.Main' in out
+
+
+def test_break_when_an_exception_is_thrown(tmp_path):
+    (tmp_path / 'a.cs').write_text(THROW_PROGRAM)
+    s = Session(tmp_path)
+    assert s.request('setExceptionBreakpoints', thrown=True).get('ok', True)
+    s.request('run')
+    event = s.event()
+    assert event['reason'] == 'exception' and 'boom' in event['text']
+    frames = s.request('stackTrace')['frames']
+    assert 'Fail' in frames[0]['name'] and frames[0]['line'] == 8
+    s.request('continue')
+    assert _run_to_end(s)['exitCode'] == 0
+    output = s.close()
+    assert 'at P.Fail' in output
+
+
+ARRAY_PROGRAM = """import System;
+using System;
+
+public class Box
+{
+    public Int32 Size;
+    public String Label;
+}
+
+public class P
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        Int32[] nums = new Int32[3];
+        nums[0] = 5;
+        nums[1] = 6;
+        nums[2] = 7;
+        Box[] boxes = new Box[2];
+        boxes[1] = new Box();
+        boxes[1].Size = 9;
+        boxes[1].Label = "nine";
+        Console.WriteLine(nums[0]);
+    }
+}
+"""
+
+
+def test_arrays_are_expanded_and_expressions_evaluated(tmp_path):
+    (tmp_path / 'a.cs').write_text(ARRAY_PROGRAM)
+    s = Session(tmp_path)
+    s.request('setBreakpoints', source=str(tmp_path / 'a.cs'), lines=[23])
+    s.request('run')
+    assert s.event()['reason'] == 'breakpoint'
+
+    local = _variables(s)['Locals']
+    assert 'length=3' in local['nums']['value']
+    items = [v['value'] for v in s.request('variables', reference=local['nums']['reference'])['variables']]
+    assert items == ['5', '6', '7']
+
+    boxes = s.request('variables', reference=local['boxes']['reference'])['variables']
+    assert [v['name'] for v in boxes] == ['[0]', '[1]'] and boxes[0]['value'] == 'null'
+
+    assert s.request('evaluate', expression='nums[1]')['result']['value'] == '6'
+    assert s.request('evaluate', expression='boxes[1].Size')['result']['value'] == '9'
+    assert s.request('evaluate', expression='boxes[1].Label')['result']['value'] == '"nine"'
+    assert s.request('evaluate', expression='nope').get('ok') is False or 'error' in s.request('evaluate', expression='nope')
+
+    s.request('continue')
+    assert _run_to_end(s)['exitCode'] == 0
+    s.close()

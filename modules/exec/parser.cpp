@@ -3,7 +3,7 @@
 #include "utils.h"
 #include "exec_profile.h"
 #include "fusion.h"
-#include "debug.h"
+#include "exec_debug.h"
 #include "verifier.h"
 #include <mutex>
 #include <set>
