@@ -218,6 +218,19 @@ namespace X_ROOT_NS::modules::compile {
     }
 
     static std::map<string_t, std::set<std::array<size_t, 3>>> __keywords;      // by file: the line, the column and the length of each keyword
+    static std::map<string_t, std::set<std::array<size_t, 3>>> __pending_keywords;  // The words that are keywords of a language that the file does not say (it is told it needs it).
+    static thread_local bool __pending_mode = false;
+
+    // What an editor can do about a mistake of a place: a few ways to write the code (the text is put before the line `insert_line`).
+    struct __fix_t
+    {
+        size_t line, column, length;
+        std::vector<std::pair<string_t, string_t>> options;     // The title and the text.
+        size_t insert_line;
+    };
+
+    static std::map<string_t, std::vector<__fix_t>> __fixes;
+    static std::map<std::pair<string_t, size_t>, size_t> __fix_starts;   // The first column of a fix of each line: what follows it is read as the language that is missing reads it.
 
     // The place of a code unit as the user wrote it: the file and the line.
     bool compile_place_of(const code_unit_t * cu, string_t & file, size_t & line)
@@ -240,8 +253,52 @@ namespace X_ROOT_NS::modules::compile {
             return;
 
         __place_t place = __place_of(cu);
-        if (place.valid())
-            __keywords[place.file].insert({ place.line, place.col, place.length });
+        if (!place.valid())
+            return;
+
+        // The words that the languages of the file did not read as keywords: they are the ones of the language that is missing.
+        if (__pending_mode)
+        {
+            // The words of a line that is fixed, from the place of the fix: the languages of the file read them as they could (the names), the language that is missing reads them as keywords.
+            auto start = __fix_starts.find(std::make_pair(place.file, place.line));
+            bool after_fix = start != __fix_starts.end() && place.col >= start->second;
+            auto known = __keywords.find(place.file);
+            if (known != __keywords.end() && known->second.count({ place.line, place.col, place.length }) != 0)
+            {
+                if (!after_fix)
+                    return;
+
+                known->second.erase({ place.line, place.col, place.length });
+            }
+
+            __pending_keywords[place.file].insert({ place.line, place.col, place.length });
+            return;
+        }
+
+        __keywords[place.file].insert({ place.line, place.col, place.length });
+    }
+
+    // From here the keywords that are told are the ones that the languages of the file did not tell (until it is false again).
+    void symbol_query_pending_keywords(bool on)
+    {
+        __pending_mode = on;
+    }
+
+    // A place where the code can be fixed: the options are the title and the text that is put before the line.
+    void symbol_query_fix(const code_unit_t * cu, const std::vector<std::pair<string_t, string_t>> & options, size_t insert_line)
+    {
+        std::lock_guard<std::mutex> guard(__lock);
+        if (!__on())
+            return;
+
+        __place_t place = __place_of(cu);
+        if (!place.valid())
+            return;
+
+        __fixes[place.file].push_back(__fix_t { place.line, place.col, place.length, options, insert_line });
+
+        auto & start = __fix_starts[std::make_pair(place.file, place.line)];
+        start = start == 0? place.col : std::min(start, place.col);
     }
 
     static std::set<const void *> __namespace_keys;
@@ -607,7 +664,11 @@ namespace X_ROOT_NS::modules::compile {
             out << _T("}\n");
         }
 
-        // The keywords of each file, one line a file: {"kind":"keywords","file":..,"items":[[line,column,length],...]}
+        // The files that have words that are told (the pending ones are in the same line as the keywords).
+        for (const auto & entry : __pending_keywords)
+            __keywords[entry.first];
+
+        // The keywords of each file, one line a file: {"kind":"keywords","file":..,"items":[[line,column,length],...],"pending":[[line,column,length],...]}
         for (const auto & entry : __keywords)
         {
             if (!__only.empty() && __only.count(__canonical(entry.first)) == 0)
@@ -619,6 +680,44 @@ namespace X_ROOT_NS::modules::compile {
             {
                 out << (first? _T("") : _T(",")) << _T("[") << k[0] << _T(",") << k[1] << _T(",") << k[2] << _T("]");
                 first = false;
+            }
+
+            out << _T("],\"pending\":[");
+            first = true;
+            auto pending = __pending_keywords.find(entry.first);
+            if (pending != __pending_keywords.end())
+            {
+                for (const auto & k : pending->second)
+                {
+                    out << (first? _T("") : _T(",")) << _T("[") << k[0] << _T(",") << k[1] << _T(",") << k[2] << _T("]");
+                    first = false;
+                }
+            }
+
+            out << _T("]}\n");
+        }
+
+        // The places that can be fixed, one line a file: {"kind":"fixes","file":..,"items":[{"line":..,"column":..,"length":..,"insertLine":..,"options":[{"title":..,"text":..}]}]}
+        for (const auto & entry : __fixes)
+        {
+            if (!__only.empty() && __only.count(__canonical(entry.first)) == 0)
+                continue;
+
+            out << _T("{\"kind\":\"fixes\",\"file\":") << __json(entry.first) << _T(",\"items\":[");
+            bool first_item = true;
+            for (const __fix_t & fix : entry.second)
+            {
+                out << (first_item? _T("") : _T(",")) << _T("{\"line\":") << fix.line << _T(",\"column\":") << fix.column << _T(",\"length\":") << fix.length
+                    << _T(",\"insertLine\":") << fix.insert_line << _T(",\"options\":[");
+                bool first_option = true;
+                for (const auto & option : fix.options)
+                {
+                    out << (first_option? _T("") : _T(",")) << _T("{\"title\":") << __json(option.first) << _T(",\"text\":") << __json(option.second) << _T("}");
+                    first_option = false;
+                }
+
+                out << _T("]}");
+                first_item = false;
             }
 
             out << _T("]}\n");
@@ -661,5 +760,8 @@ namespace X_ROOT_NS::modules::compile {
         __expected_best.clear();
         __namespace_keys.clear();
         __keywords.clear();
+        __pending_keywords.clear();
+        __fixes.clear();
+        __fix_starts.clear();
     }
 }

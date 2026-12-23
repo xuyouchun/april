@@ -73,6 +73,24 @@ public class FileKeywords
 {
     public string Path = "";
     public List<int[]> Items = new List<int[]>();
+    public List<int[]> Pending = new List<int[]>();     // the words that are keywords of a language that the file does not say yet (it needs it): {line, column, length}
+}
+
+// A way to fix a mistake at a place: the code that the compiler says the file needs (`using language lq;`), put before the line InsertLine.
+public class QuickFix
+{
+    public int Line;                    // the place of the mistake, from 1
+    public int Column;
+    public int Length;
+    public int InsertLine;              // the line before which the text is written
+    public List<string> Titles = new List<string>();
+    public List<string> Texts = new List<string>();
+}
+
+public class FileFixes
+{
+    public string Path = "";
+    public List<QuickFix> Items = new List<QuickFix>();
 }
 
 public class ExpectedSet
@@ -267,6 +285,7 @@ public class SemanticMap
     public List<ExpectedSet> Expected = new List<ExpectedSet>();
     public List<FileLanguages> Languages = new List<FileLanguages>();
     public List<FileKeywords> Keywords = new List<FileKeywords>();   // the words that the grammars took as keywords, by file
+    public List<FileFixes> Fixes = new List<FileFixes>();           // what can be done about the mistakes of the compiler, by file
     public List<string[]> Namespaces = new List<string[]>();       // {path, name, name ...}: the namespaces that a file can name (`using x`)
 
     // Reads the file that the compiler wrote; an empty map when there is no file.
@@ -356,7 +375,54 @@ public class SemanticMap
                         fk.Items.Add(new int[] { ln, col, len });
                 }
 
+                JsonArray? pendingRows = o["pending"] as JsonArray;
+                for (int k = 0; pendingRows != null && k < pendingRows.Count; k++)
+                {
+                    JsonArray? row = pendingRows[k] as JsonArray;
+                    if (row == null || row.Count < 3)
+                        continue;
+
+                    int ln = 0, col = 0, len = 0;
+                    if (int.TryParse(row[0]!.ToString(), out ln) && int.TryParse(row[1]!.ToString(), out col) && int.TryParse(row[2]!.ToString(), out len))
+                        fk.Pending.Add(new int[] { ln, col, len });
+                }
+
                 map.Keywords.Add(fk);
+                continue;
+            }
+
+            if (Str(o, "kind") == "fixes")
+            {
+                FileFixes ff = new FileFixes();
+                ff.Path = Str(o, "file");
+                JsonArray? fixes = o["items"] as JsonArray;
+                for (int k = 0; fixes != null && k < fixes.Count; k++)
+                {
+                    JsonObject? f = fixes[k] as JsonObject;
+                    if (f == null)
+                        continue;
+
+                    QuickFix fix = new QuickFix();
+                    fix.Line = Int(f, "line");
+                    fix.Column = Int(f, "column");
+                    fix.Length = Int(f, "length");
+                    fix.InsertLine = Int(f, "insertLine");
+                    JsonArray? options = f["options"] as JsonArray;
+                    for (int m = 0; options != null && m < options.Count; m++)
+                    {
+                        JsonObject? option = options[m] as JsonObject;
+                        if (option == null)
+                            continue;
+
+                        fix.Titles.Add(Str(option, "title"));
+                        fix.Texts.Add(Str(option, "text"));
+                    }
+
+                    if (fix.Titles.Count > 0)
+                        ff.Items.Add(fix);
+                }
+
+                map.Fixes.Add(ff);
                 continue;
             }
 
@@ -583,6 +649,16 @@ public class SemanticMap
         for (int i = 0; i < Keywords.Count; i++)
             if (Same(Keywords[i].Path, path))
                 return Keywords[i];
+
+        return null;
+    }
+
+    // What can be done about the mistakes of a file (null: nothing).
+    public FileFixes? FixesOf(string path)
+    {
+        for (int i = 0; i < Fixes.Count; i++)
+            if (Same(Fixes[i].Path, path))
+                return Fixes[i];
 
         return null;
     }

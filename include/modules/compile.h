@@ -2379,6 +2379,12 @@ namespace X_ROOT_NS::modules::compile {
     // A word of the code that the grammar of its language took as a keyword (not as a name): the editors paint exactly these.
     void symbol_query_keyword(const code_unit_t * cu);
 
+    // From here the keywords that are told are the ones that the languages of the file did not tell: they are the ones of a language that the file needs.
+    void symbol_query_pending_keywords(bool on);
+
+    // A place that the editors can fix: the options (the title, the text) are put before the line insert_line.
+    void symbol_query_fix(const code_unit_t * cu, const std::vector<std::pair<string_t, string_t>> & options, size_t insert_line);
+
     // While paused, this thread keeps nothing (an analysis that is only tried).
     void symbol_query_pause(bool pause);
     // The languages that are written in April can change what is expected at a place (the items are the kind, `token` or `rule`, and the text).

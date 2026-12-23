@@ -59,6 +59,9 @@ language word Keyword Identifier
 type uses 1 True
 keywords told TrueFalseTrueTrueTrue TrueFalse
 typed TrueFalse
+pending painted True False
+quick fix True open True [Add using language lq;] 1
+quick fix text [using System;\nusing language lq;\nvar x = from a in b select a;] pending moved True
 block in a string False
 bar True height True
 incremental 0+3 1 of 3
@@ -419,6 +422,19 @@ class Program
         Type("while foo ");
         Console.WriteLine("typed " + editor.IsKeywordAt(0) + editor.IsKeywordAt(6));
         editor.Semantic = SemanticMap.Parse(languagesLine);
+
+        // a word that a language that the file does not say reads as a keyword: painted dimmer than a keyword; Ctrl+. offers to say the language
+        editor.Text = "using System;\nvar x = from a in b select a;\n";
+        editor.SemanticPath = "C:/t/a.cs";
+        editor.Semantic = SemanticMap.Parse("{\"kind\":\"keywords\",\"file\":\"C:/t/a.cs\",\"items\":[[1,1,5],[2,1,3]],\"pending\":[[2,9,4],[2,18,2],[2,23,6]]}\n"
+            + "{\"kind\":\"fixes\",\"file\":\"C:/t/a.cs\",\"items\":[{\"line\":2,\"column\":9,\"length\":4,\"insertLine\":2,\"options\":[{\"title\":\"using language lq;\",\"text\":\"using language lq;\"}]}]}");
+        int pendingOffset = editor.Buffer.LineStart(1) + 8;
+        Console.WriteLine("pending painted " + editor.IsPendingAt(pendingOffset) + " " + editor.IsKeywordAt(pendingOffset));
+        editor.CaretPosition = pendingOffset + 2;
+        Key(Key.Period, Modifiers.Control);
+        Console.WriteLine("quick fix " + editor.HasQuickFix + " open " + editor.IsCompletionOpen + " [" + Words(editor) + "] " + editor.CompletionWords.Length);
+        Key(Key.Enter, Modifiers.None);
+        Console.WriteLine("quick fix text [" + editor.Text.Substring(0, editor.Text.Length - 1).Replace("\n", "\\n") + "] pending moved " + editor.IsPendingAt(editor.Buffer.LineStart(2) + 8));
 
         editor.Text = "x = \"<%";
         editor.CaretPosition = editor.Buffer.Length;

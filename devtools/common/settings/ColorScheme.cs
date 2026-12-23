@@ -28,6 +28,9 @@ public class ColorScheme
         return i >= 0 && i < Tokens.Length ? Tokens[i] : Foreground;
     }
 
+    // A word that is a keyword of a language that the file does not say yet: the color of the keywords, dimmer (toward the background).
+    public Color PendingKeyword => ForToken(TokenKind.Keyword).Lerp(Background, 0.5f);
+
     public static ColorScheme Light()
     {
         ColorScheme s = new ColorScheme();

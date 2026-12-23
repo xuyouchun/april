@@ -285,6 +285,24 @@ class TestLanguagesOfAFile:
         assert r.stdout.count('* error') == 2 and r.stdout.count('AP0009') == 2, r.stdout
         assert 'a.cs:5:' in r.stdout and 'a.cs:7:' in r.stdout, r.stdout
 
+    def test_the_words_of_the_language_that_is_missing_are_pending(self, tmp_path):
+        # The words that only the missing language reads as keywords are told apart (the editors paint them dimmer), and the fix says where the language is written.
+        file = tmp_path / 'a.cs'
+        file.write_text('using System.Collections;\nclass P {\n    void M() {\n        List<int> items = new List<int>();\n'
+                        '        var a = from it in items where it > 1 select it;\n    }\n}\n', encoding='utf-8')
+        symbols = tmp_path / 'a.symbols'
+        env = dict(os.environ, APRIL_SYMBOLS=str(symbols))
+        subprocess.run((common.get_april_path(), 'check', str(file)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                       universal_newlines=True, errors='replace', cwd=DIRECTORY, env=env)
+        lines = [json.loads(l) for l in symbols.read_text(encoding='utf-8').splitlines() if l.startswith('{"kind"')]
+        keywords = [l for l in lines if l['kind'] == 'keywords'][0]
+        assert [e[2] for e in keywords['pending'] if e[0] == 5] == [4, 2, 5, 6], keywords
+        assert [e for e in keywords['items'] if e[0] == 5 and e[1] >= 18] == [], keywords
+        assert [e[1] for e in keywords['items'] if e[0] == 5] == [9], keywords      # `var` is a keyword of the file
+        fixes = [l for l in lines if l['kind'] == 'fixes'][0]['items']
+        assert len(fixes) == 1 and fixes[0]['line'] == 5 and fixes[0]['insertLine'] == 2, fixes
+        assert fixes[0]['options'] == [{'title': 'using language lq;', 'text': 'using language lq;'}], fixes
+
     def test_the_names_that_the_file_gives(self, tmp_path):
         o = self._languages(tmp_path, 'import System; using System; using language qq = System.Compiler.Languages.Linq; class P { }')
         assert o['given'] == [{'name': 'qq', 'language': 'lq'}], o['given']

@@ -34,6 +34,7 @@ public class CodeEditor : TextBox
     private ListBox __list;
     private Popup __popup;
     private CompletionResult? __completion;
+    private QuickFix? __quickFix;          // the list that is open is the ways to fix a mistake (Ctrl+.), not words
     private MemberList? __members;
     private int __membersDot = -1;
     private int __hoverLogged;
@@ -67,6 +68,7 @@ public class CodeEditor : TextBox
     public Action<CodeEditor, int> ContextRequest;
     private CompletionContext? __context;
     private int __contextPending = -1;
+    private Dictionary<int, string> __pending = new Dictionary<int, string>();     // by offset: the words that are keywords of a language that the file needs
     private Dictionary<int, KeywordVerdict> __verdicts = new Dictionary<int, KeywordVerdict>();   // by offset: what the compiler said of a contextual word there
     private int __contextTimer;
 
@@ -204,10 +206,22 @@ public class CodeEditor : TextBox
             }
 
         __verdicts = new Dictionary<int, KeywordVerdict>();
+        __pending = new Dictionary<int, string>();
         FileKeywords? keywords = Semantic != null ? Semantic.KeywordsOf(SemanticPath) : null;
         __keywordsKnown = keywords != null;
         if (keywords == null)
             return;
+
+        for (int i = 0; i < keywords.Pending.Count; i++)
+        {
+            int line = keywords.Pending[i][0] - 1, column = keywords.Pending[i][1] - 1, length = keywords.Pending[i][2];
+            if (line < 0 || line >= Buffer.LineCount)
+                continue;
+
+            int offset = Buffer.LineStart(line) + column;
+            if (column >= 0 && offset + length <= Buffer.Length)
+                __pending[offset] = Buffer.GetText(offset, length);
+        }
 
         for (int i = 0; i < keywords.Items.Count; i++)
         {
@@ -268,6 +282,21 @@ public class CodeEditor : TextBox
     // The edits move what the compiler said; what the edit touches is dropped (the next check tells it).
     private void ShiftVerdicts(int position, int removed, int inserted)
     {
+        if (__pending.Count > 0)
+        {
+            Dictionary<int, string> movedPending = new Dictionary<int, string>();
+            foreach (KeyValuePair<int, string> p in __pending)
+            {
+                int end = p.Key + p.Value.Length;
+                if (end <= position)
+                    movedPending[p.Key] = p.Value;
+                else if (p.Key >= position + removed)
+                    movedPending[p.Key + inserted - removed] = p.Value;
+            }
+
+            __pending = movedPending;
+        }
+
         if (__verdicts.Count == 0)
             return;
 
@@ -282,6 +311,13 @@ public class CodeEditor : TextBox
         }
 
         __verdicts = moved;
+    }
+
+    // Whether the compiler said that the word that is at the offset is a keyword of a language that the file does not say yet.
+    public bool IsPendingAt(int offset)
+    {
+        string? word;
+        return __pending.TryGetValue(offset, out word) && offset + word.Length <= Buffer.Length && Buffer.GetText(offset, word.Length) == word;
     }
 
     // Whether the compiler said that the word that is at the offset is a keyword.
@@ -721,8 +757,15 @@ public class CodeEditor : TextBox
                 kind = IsKeywordHere(text, t.Start, len, Buffer.LineStart(line) + t.Start) ? TokenKind.Keyword
                        : (t.Kind == TokenKind.TypeName || IsTypeHere(text, t.Start, len, Buffer.LineStart(line) + t.Start)) ? TokenKind.TypeName : TokenKind.Identifier;
 
+            // A word that the compiler says a language that the file does not say yet reads as a keyword: the color of a keyword, dimmer.
+            Color wordColor = Enabled ? __scheme.ForToken(kind) : color;
+            string? pendingWord;
+            if (Enabled && __pending.Count > 0 && len > 0 && kind != TokenKind.Keyword && __pending.TryGetValue(Buffer.LineStart(line) + t.Start, out pendingWord)
+                && pendingWord.Length == len && pendingWord == text.Substring(t.Start, len))
+                wordColor = __scheme.PendingKeyword;
+
             if (t.Kind != TokenKind.Text || !IsBlank(text, t.Start, len))
-                DrawRun(g, text, t.Start, len, Enabled ? __scheme.ForToken(kind) : color, x, y);
+                DrawRun(g, text, t.Start, len, wordColor, x, y);
 
             covered = t.Start + len;
         }
@@ -773,6 +816,13 @@ public class CodeEditor : TextBox
             g.DrawString(s, f, line == current ? __scheme.Foreground : __scheme.LineNumber, left + w - Theme.Px(6) - f.MeasureWidth(s), top + line * lineHeight);
         }
 
+        // The bulb: there is a fix for the mistake at the caret.
+        if (!ReadOnly && Semantic != null && current >= 0 && QuickFixAt(CaretPosition) != null)
+        {
+            int size = Math.Max(Theme.Px(8), lineHeight - Theme.Px(8));
+            g.FillEllipse(Color.FromArgb(255, 200, 0), left + Theme.Px(2), top + current * lineHeight + (lineHeight - size) / 2, size, size);
+        }
+
         g.Restore();
     }
 
@@ -813,6 +863,14 @@ public class CodeEditor : TextBox
             }
         }
 
+        // Ctrl+. and Alt+Enter (Visual Studio's quick actions): the ways to fix the mistake that is at the caret.
+        if (((e.Key == Key.Period && e.Control) || (e.Key == Key.Enter && (e.Modifiers & Modifiers.Alt) != 0 && !e.Control)) && !ReadOnly)
+        {
+            ShowQuickFixes();
+            e.Handled = true;
+            return;
+        }
+
         // Ctrl+Space, and Alt+Right (Visual Studio's "complete word") for the machines where an input method keeps Ctrl+Space for itself.
         if (((e.Key == Key.Space && e.Control) || (e.Key == Key.Right && (e.Modifiers & Modifiers.Alt) != 0 && !e.Control)) && !ReadOnly)
         {
@@ -850,6 +908,10 @@ public class CodeEditor : TextBox
 
     public override void OnTextInput(string text)
     {
+        // The list of the fixes is not a list of words: what is typed closes it.
+        if (__quickFix != null)
+            CloseCompletion();
+
         base.OnTextInput(text);
 
         if (ReadOnly)
@@ -1315,6 +1377,13 @@ public class CodeEditor : TextBox
     // The word changed while the list is open: the list of the new word, or it closes.
     private void RefreshCompletion()
     {
+        // (The list of the fixes is not of words: it stays as it is, or it closes.)
+        if (__quickFix != null)
+        {
+            CloseCompletion();
+            return;
+        }
+
         CompletionResult r = CompleteNow(false);
         if (r.Items.Count == 0 || (r.Length == 0 && !__lastMembers))
         {
@@ -1332,16 +1401,24 @@ public class CodeEditor : TextBox
             __popup.Close();
 
         __completion = null;
+        __quickFix = null;
     }
 
     // The chosen item takes the place of the word that is typed.
     public void AcceptCompletion()
     {
         CompletionResult? r = __completion;
+        QuickFix? fix = __quickFix;
         int index = __list.SelectedIndex;
         CloseCompletion();
         if (r == null || index < 0 || index >= r.Items.Count)
             return;
+
+        if (fix != null)
+        {
+            ApplyQuickFix(fix, index);
+            return;
+        }
 
         CompletionItem chosen = r.Items[index];
         string text = chosen.Insert != null ? chosen.Insert : chosen.Text;
@@ -1350,6 +1427,93 @@ public class CodeEditor : TextBox
 
         if (chosen.Continues)
             OpenCompletion(false);
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // Quick fixes: what the compiler says the code needs (`using language lq;`), as Visual Studio's quick actions
+
+    // The fix of the mistake at the offset: the one that has the offset in its word, or else one on its line (null: none).
+    public QuickFix? QuickFixAt(int offset)
+    {
+        FileFixes? fixes = Semantic != null ? Semantic.FixesOf(SemanticPath) : null;
+        if (fixes == null)
+            return null;
+
+        int line = Buffer.LineOfOffset(offset);
+        QuickFix? onLine = null;
+        for (int i = 0; i < fixes.Items.Count; i++)
+        {
+            QuickFix f = fixes.Items[i];
+            if (f.Line - 1 != line)
+                continue;
+
+            int start = Buffer.LineStart(line) + f.Column - 1;
+            if (offset >= start && offset <= start + f.Length)
+                return f;
+
+            if (onLine == null)
+                onLine = f;
+        }
+
+        return onLine;
+    }
+
+    // Whether there is a fix where the caret is (the bulb is painted).
+    public bool HasQuickFix => !ReadOnly && QuickFixAt(CaretPosition) != null;
+
+    // The ways to fix the mistake at the caret are listed under it.
+    public void ShowQuickFixes()
+    {
+        QuickFix? fix = QuickFixAt(CaretPosition);
+        if (fix == null || Window == null)
+            return;
+
+        CompletionResult r = new CompletionResult();
+        r.Start = CaretPosition;
+        r.Length = 0;
+        for (int i = 0; i < fix.Titles.Count; i++)
+            r.Items.Add(new CompletionItem("Add " + fix.Titles[i], CompletionKind.Keyword));
+
+        ShowPopup(r);
+        __quickFix = fix;
+    }
+
+    // The code is written before the line that the compiler said (after the imports and the usings that the file has).
+    public void ApplyQuickFix(QuickFix fix, int option)
+    {
+        if (option < 0 || option >= fix.Texts.Count)
+            return;
+
+        int line = Math.Max(0, Math.Min(fix.InsertLine - 1, Buffer.LineCount));
+        string text = fix.Texts[option];
+        if (line >= Buffer.LineCount)
+        {
+            int end = Buffer.Length;
+            Buffer.Replace(end, 0, (end > 0 && Buffer.GetText(end - 1, 1) != "\n" ? "\n" : "") + text + "\n");
+        }
+        else
+        {
+            Buffer.Replace(Buffer.LineStart(line), 0, text + "\n");
+        }
+    }
+
+    // The bulb in the margin: a click on it shows the fixes of the line.
+    public override void OnMouseDown(MouseEvent e)
+    {
+        if (e.Button == MouseButton.Left && e.X < TextArea.X && !ReadOnly)
+        {
+            int offset = OffsetAt(e.X, e.Y);
+            int line = Buffer.LineOfOffset(offset);
+            if (QuickFixAt(Buffer.LineStart(line)) != null)
+            {
+                CaretPosition = Buffer.LineStart(line) + Math.Max(0, QuickFixAt(Buffer.LineStart(line))!.Column - 1);
+                ShowQuickFixes();
+                e.Handled = true;
+                return;
+            }
+        }
+
+        base.OnMouseDown(e);
     }
 
     // The words that the completion would offer now (the tests and the IDE ask for them).

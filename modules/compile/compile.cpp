@@ -210,7 +210,7 @@ namespace X_ROOT_NS::modules::compile {
         string_t        alias;      // `using language xx = Full.Name;`: the name that the file gives to the language (the name is the full name).
     };
 
-    static std::vector<__using_language_t> __take_using_languages(const string_t & code, bool vb = false)
+    static std::vector<__using_language_t> __take_using_languages(const string_t & code, bool vb = false, size_t * head_end = nullptr)
     {
         std::vector<__using_language_t> names;
         size_t p = 0, n = code.length();
@@ -328,6 +328,8 @@ namespace X_ROOT_NS::modules::compile {
             }
 
             in_line = false;
+            if (head_end != nullptr)
+                *head_end = end;
             p = end + 1;
         }
 
@@ -530,7 +532,7 @@ namespace X_ROOT_NS::modules::compile {
 
         const compile_log_t * error = first->logs.first_error();
         // The word of the code that fails: a syntax error that is of the languages of the file.
-        auto word_of = [this](const compile_log_t * e) -> string_t {
+        auto word_of = [this](const compile_log_t * e, code_unit_t * place = nullptr) -> string_t {
             string_t word;
             if (e != nullptr && e->element != nullptr && (e->lang == nullptr || e->lang->get_id() == lang)
                 && (e->code == (int)compile_log_code_t::unexpected_token || e->code == (int)compile_log_code_t::expected_element || e->code == (int)compile_log_code_t::unexpected_token_expected))
@@ -559,6 +561,8 @@ namespace X_ROOT_NS::modules::compile {
                 if (cu != nullptr && cu->s != nullptr && cu->length > 0 && cu->length <= 32)
                 {
                     word.assign(cu->s, (size_t)cu->length);
+                    if (place != nullptr)
+                        *place = *cu;
                     char_t first = word[0];
                     bool letter = (first >= _T('a') && first <= _T('z')) || (first >= _T('A') && first <= _T('Z')) || first == _T('_');
                     bool sign = !letter && !(first >= _T('0') && first <= _T('9')) && first != _T('"') && first != _T('\'') && first != _T('(') && first != _T(')')
@@ -582,7 +586,8 @@ namespace X_ROOT_NS::modules::compile {
             return word;
         };
 
-        string_t word = word_of(error);
+        code_unit_t word_place;
+        string_t word = word_of(error, &word_place);
 
         std::vector<std::pair<string_t, lang_id_t>> found;
         if (!word.empty())
@@ -676,6 +681,24 @@ namespace X_ROOT_NS::modules::compile {
         }
 
         string_t message = _F(_desc(compile_log_code_t::missing_using_language), word, (found.size() > 1? _T("the languages ") : _T("the language ")) + names, usings);
+
+        // What the editors can do about it: write the language at the head of the file (after the imports and the usings that are there).
+        std::vector<std::pair<string_t, string_t>> fix_options;
+        size_t fix_line = 1;
+        {
+            size_t head_end = (size_t)-1;
+            __take_using_languages(this->code, is_vb, &head_end);
+            if (head_end != (size_t)-1)
+                fix_line = (size_t)std::count(this->code.begin(), this->code.begin() + std::min<size_t>(head_end, this->code.length()), _T('\n')) + 2;
+
+            for (const auto & item : found)
+            {
+                string_t text = (is_vb? string_t(_T("Imports Language ")) + item.first : string_t(_T("using language ")) + item.first + _T(";"));
+                fix_options.push_back(std::make_pair(text, text));
+            }
+        }
+
+        symbol_query_fix(&word_place, fix_options, fix_line);
         {
             multipy_logger_t logger(context, nullptr);
             logger.log(error->element, log_level_t::error, _title(compile_log_code_t::missing_using_language),
@@ -690,9 +713,12 @@ namespace X_ROOT_NS::modules::compile {
             if (other == error || other->level != log_level_t::error)
                 continue;
 
-            string_t other_word = word_of(other);
+            code_unit_t other_place;
+            string_t other_word = word_of(other, &other_place);
             if (other_word.empty())
                 continue;
+
+            symbol_query_fix(&other_place, fix_options, fix_line);
 
             string_t other_message = _F(_desc(compile_log_code_t::missing_using_language), other_word, (found.size() > 1? _T("the languages ") : _T("the language ")) + names, usings);
             multipy_logger_t other_logger(context, nullptr);
@@ -715,10 +741,16 @@ namespace X_ROOT_NS::modules::compile {
             try
             {
                 diagnostics_capture_t capture(second_text);
+                // (The places of what is told are in the text that is read: the file has it from here.)
+                if (second_owner != nullptr)
+                    second_owner->code = second_code;
+                symbol_query_pending_keywords(true);
                 second_root = analyze_ast(*second, second_code);
+                symbol_query_pending_keywords(false);
             }
             catch (...)
             {
+                symbol_query_pending_keywords(false);
                 second_root = nullptr;
             }
 
