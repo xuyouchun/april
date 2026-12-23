@@ -43,7 +43,7 @@ the others are errors.
 | AP0006 | error | `unexpected_token_expected` | unexpected token "%1%", expected %2% |
 | AP0007 | error | `ambiguous_reading` | the code can be read in more ways: %1% |
 | AP0008 | error | `ambiguous_language` | this code is read as the code of %1%, the code of %2% can read it too: the language that is first in the file is taken |
-| AP0009 | error | `missing_using_language` | "%1%" is a keyword of the language %2%: add `using language %3%;` |
+| AP0009 | error | `missing_using_language` | "%1%" is read by %2%: add %3% |
 | AP0010 | error | `unterminated_comment` | unterminated comment, "*/" is expected |
 | AP0011 | error | `string_literal_error` | %1% |
 | AP0012 | error | `char_literal_error` | %1% |

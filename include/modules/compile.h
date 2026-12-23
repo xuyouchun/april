@@ -1654,6 +1654,7 @@ namespace X_ROOT_NS::modules::compile {
         std::vector<string_t>   aliases;        // The other names that are not full names.
         std::vector<string_t>   full_names;     // The full names (the namespace and the name of the class, with and without System.).
         bool                    from_assembly = false;      // A language that a library gives (written in April).
+        bool                    mergeable = true;           // It can be a member of the languages of a file (a library language that has no entries is a block of its own only).
     };
 
     // Interface for language factory.
@@ -2050,7 +2051,7 @@ namespace X_ROOT_NS::modules::compile {
         // Constructor.
         compile_log_t(lang_t * lang, code_element_t * element, __level_t level,
                             const string_t & name, int code, const string_t & message)
-            : lang(lang), level(level), name(name), message(message), element(element)
+            : lang(lang), level(level), name(name), code(code), message(message), element(element)
         { }
 
         lang_t *        lang;           // Language.
@@ -2748,7 +2749,7 @@ namespace X_ROOT_NS::modules::compile {
         lang_id_t register_lang(const char_t * name, lang_creator_t * creator);
 
         // Says that a language was given by a library.
-        void set_lang_from_assembly(lang_id_t lang_id);
+        void set_lang_from_assembly(lang_id_t lang_id, bool has_entries);
 
         // Registers a package of languages (`using language name;` is `using language` of each of its members): the members are the full names of languages,
         // or names of packages. A package and a language have not the same name.
@@ -2800,7 +2801,7 @@ namespace X_ROOT_NS::modules::compile {
 
     private:
         std::map<lang_id_t, lang_creator_t *> __creators;
-        std::set<lang_id_t> __from_assembly;
+        std::map<lang_id_t, bool> __from_assembly;      // The languages of the libraries, and whether they have entries.
         std::map<lang_id_t, string_t> __id_name_map;
         std::map<string_t, lang_id_t> __name_id_map;
         std::set<string_t> __full_names;

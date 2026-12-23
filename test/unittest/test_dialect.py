@@ -84,6 +84,15 @@ class TestDialectEntries:
         assert code == 0, output
         assert output.split() == ['-4', '40', 'say', '4', '7', '5'], output
 
+    def test_a_language_of_a_library_is_told_when_the_file_needs_it(self, tmp_path):
+        # The code of a language that the file does not say: the error tells which `using language` the file needs (the languages of the libraries are tried too).
+        library = self._build(tmp_path, 'entries')
+        source = tmp_path / 'needs.cs'
+        source.write_text('import System;\nusing System;\nclass P {\n    public static void Main() {\n        Int32 a = 4;\n        Int32 b = ^a;\n    }\n}\n', encoding='utf-8')
+        code, output = _april('check', str(source), library)
+        assert code != 0 and 'AP0009' in output and '`using language entries;`' in output, output
+        assert output.count('* error') == 1, output
+
     def test_the_language_is_still_in_a_block(self, tmp_path):
         library = self._build(tmp_path, 'entries')
         code, output = _april('run', '--interpret', 'entries_block.cs', library)

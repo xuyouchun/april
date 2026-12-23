@@ -1,4 +1,4 @@
-/* EXPECT_ERROR "from" is a keyword of the language lq: add `using language lq;` */
+/* EXPECT_ERROR "from" is read by the language lq: add `using language lq;` */
 /* EXPECT_CODE AP0009 */
 /* EXPECT_AT 19:20 */
 /* EXPECT_NOT (is not defined|expected "[(,)]"|more on this line) */

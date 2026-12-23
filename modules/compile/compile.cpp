@@ -531,20 +531,31 @@ namespace X_ROOT_NS::modules::compile {
         const compile_log_t * error = first->logs.first_error();
         string_t word;
         // (An error of the code of an embedded language is not of the languages of the file.)
-        if (error != nullptr && error->element != nullptr && (error->lang == nullptr || error->lang->get_id() == lang))
+        if (error != nullptr && error->element != nullptr && (error->lang == nullptr || error->lang->get_id() == lang)
+            && (error->code == (int)compile_log_code_t::unexpected_token || error->code == (int)compile_log_code_t::expected_element || error->code == (int)compile_log_code_t::unexpected_token_expected))
         {
             const code_unit_t * cu = error->element->get_code_unit();
-            if (cu != nullptr && cu->s != nullptr && cu->length > 0)
+            // The code that fails: a word or a sign (not a number, not a string: the code of a language is not told apart by them, and the brackets are the ones that the
+            // code is wrong about).
+            if (cu != nullptr && cu->s != nullptr && cu->length > 0 && cu->length <= 32)
             {
                 word.assign(cu->s, (size_t)cu->length);
-                for (size_t k = 0; k < word.length(); k++)
+                char_t first = word[0];
+                bool letter = (first >= _T('a') && first <= _T('z')) || (first >= _T('A') && first <= _T('Z')) || first == _T('_');
+                bool sign = !letter && !(first >= _T('0') && first <= _T('9')) && first != _T('"') && first != _T('\'') && first != _T('(') && first != _T(')')
+                         && first != _T('[') && first != _T(']') && first != _T('{') && first != _T('}') && first != _T(';') && first != _T(',') && first > 32;
+                if (!letter && !sign)
+                    word.clear();
+                else if (letter)
                 {
-                    char_t c = word[k];
-                    bool letter = (c >= _T('a') && c <= _T('z')) || (c >= _T('A') && c <= _T('Z')) || c == _T('_');
-                    if (!(letter || (k > 0 && c >= _T('0') && c <= _T('9'))))
+                    for (size_t k = 1; k < word.length(); k++)
                     {
-                        word.clear();
-                        break;
+                        char_t c = word[k];
+                        if (!((c >= _T('a') && c <= _T('z')) || (c >= _T('A') && c <= _T('Z')) || c == _T('_') || (c >= _T('0') && c <= _T('9'))))
+                        {
+                            word.clear();
+                            break;
+                        }
                     }
                 }
             }
@@ -569,12 +580,24 @@ namespace X_ROOT_NS::modules::compile {
                 if (item.from_assembly && std::find(members.begin(), members.end(), item.id) != members.end())
                     has_cs = false;
 
+            // A language that translates makes the text of the file its source from now on: what the file was is put back after each try.
+            file_t * owner = const_cast<file_t *>(dynamic_cast<const file_t *>(this->file));
+            code_t * saved_code = owner != nullptr? owner->code : nullptr;
+            auto * saved_origin = owner != nullptr? owner->origin : nullptr;
+            auto restore = [&]() {
+                if (owner != nullptr)
+                {
+                    owner->code = saved_code;
+                    owner->origin = saved_origin;
+                }
+            };
+
             symbol_query_pause(true);
             for (const lang_catalog_item_t & item : catalog)
             {
-                // (The languages of the libraries are not tried: a language that is made to be a block of its own is not made to be merged with others.)
+                // (A language of a library that has no entries is a block of its own: it is not tried.)
                 lang_id_t id = global.lang_factory->get_lang_id(item.name);
-                if (!has_cs || item.from_assembly || id == unknown_lang_id || std::find(members.begin(), members.end(), id) != members.end())
+                if (!has_cs || !item.mergeable || id == unknown_lang_id || std::find(members.begin(), members.end(), id) != members.end())
                     continue;
 
                 try
@@ -594,11 +617,13 @@ namespace X_ROOT_NS::modules::compile {
                         analyze_ast(*child, trial);
                     }
 
+                    restore();
                     if (child->error_count() == 0)
                         found.push_back(std::make_pair(item.name, merged));
                 }
                 catch (...)
                 {
+                    restore();
                 }
             }
 
@@ -613,11 +638,15 @@ namespace X_ROOT_NS::modules::compile {
         }
 
         // One of the languages reads it: it is told what is missing, and the code is taken as that language reads it.
-        string_t names;
+        // One language: the language and its using; many: any of them.
+        string_t names, usings;
         for (size_t k = 0; k < found.size(); k++)
+        {
             names += (k > 0? _T(", ") : _T("")) + found[k].first;
+            usings += (k > 0? _T(" or ") : _T("")) + string_t(_T("`using language ")) + found[k].first + _T(";`");
+        }
 
-        string_t message = _F(_desc(compile_log_code_t::missing_using_language), word, names, found[0].first);
+        string_t message = _F(_desc(compile_log_code_t::missing_using_language), word, (found.size() > 1? _T("the languages ") : _T("the language ")) + names, usings);
         {
             multipy_logger_t logger(context, nullptr);
             logger.log(error->element, log_level_t::error, _title(compile_log_code_t::missing_using_language),
@@ -2359,7 +2388,7 @@ namespace X_ROOT_NS::modules::compile {
         X_D(ambiguous_language, _T("this code is read as the code of %1%, the code of %2% can read it too: the language that is first in the file is taken"))
 
         // The code has the keyword of a language that the file does not say.
-        X_D(missing_using_language, _T("\"%1%\" is a keyword of the language %2%: add `using language %3%;`"))
+        X_D(missing_using_language, _T("\"%1%\" is read by %2%: add %3%"))
 
         // A multiline comment has no end.
         X_D(unterminated_comment, _T("unterminated comment, \"*/\" is expected"))
@@ -2537,10 +2566,10 @@ namespace X_ROOT_NS::modules::compile {
     }
 
     // Says that a language was given by a library.
-    void simple_lang_factory_t::set_lang_from_assembly(lang_id_t lang_id)
+    void simple_lang_factory_t::set_lang_from_assembly(lang_id_t lang_id, bool has_entries)
     {
         _L(__lock);
-        __from_assembly.insert(lang_id);
+        __from_assembly[lang_id] = has_entries;
     }
 
     // The languages that are registered (not the ones that a file makes of many), with their names.
@@ -2553,7 +2582,9 @@ namespace X_ROOT_NS::modules::compile {
         {
             lang_catalog_item_t item;
             item.id = creator.first;
-            item.from_assembly = __from_assembly.count(item.id) > 0;
+            auto from = __from_assembly.find(item.id);
+            item.from_assembly = from != __from_assembly.end();
+            item.mergeable = !item.from_assembly || from->second;
             auto name_it = __id_name_map.find(item.id);
             item.name = name_it == __id_name_map.end()? string_t() : name_it->second;
 

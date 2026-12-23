@@ -1,4 +1,4 @@
-/* EXPECT_ERROR "u8" is a keyword of the language lit: add `using language lit;` */
+/* EXPECT_ERROR "u8" is read by the language lit: add `using language lit;` */
 
 import System;
 
