@@ -48,7 +48,7 @@ class Program
         List<ExpectedSet> sets = map.ExpectedAt("c:\\a.cs", 1);
         Console.WriteLine("parsed " + map.Expected.Count + " sets " + sets[0].Lang + " " + sets[0].Items.Count + " " + sets[1].Lang + " " + sets[1].Items.Count + " members " + map.MembersAt("C:/a.cs", 2).Items.Count);
 
-        LanguageDefinition cs = Languages.ForName("csharp");
+        LanguageSupport cs = Languages.ForName("csharp");
         string text = "class A w";
         CompletionContext context = new CompletionContext();
         context.Start = 8;
@@ -83,7 +83,7 @@ class Program
         Console.WriteLine("compiler types " + Words(withTypes) + usings);
         CompletionResult generic = ContextCompletion.Build(cs, "x Li", 4, typeContext);
         Console.WriteLine("generic " + Words(generic) + " " + generic.Items[0].Insert);
-        LanguageDefinition vb = Languages.ForName("visualbasic");
+        LanguageSupport vb = Languages.ForName("visualbasic");
         Console.WriteLine("vb " + ContextCompletion.GenericMark(vb, 1) + " Dictionary" + ContextCompletion.GenericMark(vb, 2));
 
         CompletionContext point = new CompletionContext();

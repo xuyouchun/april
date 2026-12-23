@@ -18,7 +18,7 @@ public class Document
     private bool __loading;
     private string __eol = "\n";
     private DateTime __lastWrite;
-    private LanguageDefinition __language = Languages.PlainText;
+    private LanguageSupport __language = Languages.PlainText;
 
     public TextBuffer Buffer = new TextBuffer();
 
@@ -57,7 +57,7 @@ public class Document
 
     public bool Modified => __modified;
 
-    public LanguageDefinition Language
+    public LanguageSupport Language
     {
         get => __language;
         set { __language = value; RaiseChanged(); }

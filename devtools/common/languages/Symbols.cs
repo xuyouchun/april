@@ -44,7 +44,7 @@ public static class SymbolScanner
         public int Column;
     }
 
-    private static List<Tok> Flatten(LanguageDefinition language, string text)
+    private static List<Tok> Flatten(LanguageSupport language, string text)
     {
         List<Tok> toks = new List<Tok>();
         List<Token> line = new List<Token>();
@@ -128,7 +128,7 @@ public static class SymbolScanner
         list.Add(s);
     }
 
-    public static List<Symbol> Scan(LanguageDefinition language, string text)
+    public static List<Symbol> Scan(LanguageSupport language, string text)
     {
         List<Symbol> result = new List<Symbol>();
         List<Tok> toks = Flatten(language, text);

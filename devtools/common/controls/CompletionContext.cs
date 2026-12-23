@@ -28,7 +28,7 @@ public class CompletionContext
 public static class ContextCompletion
 {
     // The list for the word before the caret: the word starts at context.Start.
-    public static CompletionResult Build(LanguageDefinition language, string text, int caret, CompletionContext context)
+    public static CompletionResult Build(LanguageSupport language, string text, int caret, CompletionContext context)
     {
         CompletionResult lexical = CompletionProvider.Complete(language, text, caret);
         CompletionResult result = new CompletionResult();
@@ -163,18 +163,13 @@ public static class ContextCompletion
         return result;
     }
 
-    // The open params of a generic type as the language writes them: `<,>` (two params), `(Of ,)` in Visual Basic.
-    public static string GenericMark(LanguageDefinition language, int count)
+    // The open params of a generic type as the language writes them (`<,>`, `(Of ,)`): the language tells, "" when it has no generics.
+    public static string GenericMark(LanguageSupport language, int count)
     {
         if (count <= 0)
             return "";
 
-        string commas = "".PadLeft(count - 1, ',');
-        string lower = language.Name.ToLower();
-        if (lower.Contains("basic") || lower == "vb")
-            return "(Of " + commas + ")";
-
-        return "<" + commas + ">";
+        return language.Describe(LanguageFact.GenericMark, count.ToString());
     }
 
     // The modifiers that only a member of a type has: the grammar of a local declaration shares them, but they are no help in the body of a method.

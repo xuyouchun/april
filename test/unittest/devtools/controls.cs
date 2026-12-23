@@ -89,6 +89,13 @@ down 2
 text lines 7
 colored 1 * error AP9: colored
 cleared 0 -1
+add using [// head\nusing System;\nusing System.IO;\nusing static X.Y;\n\nclass A {}] caret True
+add imports [' head\nImports System\nImports System.IO\n\nClass A\nEnd Class]
+add imports first [Imports System.IO\nClass A\nEnd Class]
+enter   if (x) {\n      | |   a {\n      |\n  } | a\n|;
+close     if (x) {\n        a;\n    }| | {\n  "}"\n} | a }
+vb enter Class A\n    | |     Sub F()\n        | |     If x Then y\n    | |     If x Then\n        | | End Sub\n| | Else\n    | |     MustOverride Sub F()\n    |
+site 334150
 */
 
 import System;
@@ -544,7 +551,59 @@ class Program
         output.Clear();
         Console.WriteLine("cleared " + output.Count + " " + output.SelectedIndex);
 
+        // AddUsing: the language says where and what (using in C#, Imports in Visual Basic); the editor does it, and the caret stays in its text
+        CodeEditor imp = new CodeEditor();
+        imp.Language = Languages.ForName("csharp")!;
+        imp.Text = "// head\nusing System;\nusing static X.Y;\n\nclass A {}";
+        imp.CaretPosition = imp.Text.Length;
+        imp.AddUsing("System.IO");
+        imp.AddUsing("System.IO");
+        Console.WriteLine("add using [" + imp.Text.Replace("\n", "\\n") + "] caret " + (imp.CaretPosition == imp.Text.Length));
+        imp.Language = Languages.ForName("visualbasic")!;
+        imp.Text = "' head\nImports System\n\nClass A\nEnd Class";
+        imp.AddUsing("System.IO");
+        imp.AddUsing("system.io");
+        Console.WriteLine("add imports [" + imp.Text.Replace("\n", "\\n") + "]");
+        imp.Text = "Class A\nEnd Class";
+        imp.AddUsing("System.IO");
+        Console.WriteLine("add imports first [" + imp.Text.Replace("\n", "\\n") + "]");
+
+        // Enter and the signs that close: the language says the indent (C#: after "{", a "}" goes to the indent of its "{"; Visual Basic: the words of the statements)
+        LanguageSupport csl = Languages.ForName("csharp")!;
+        LanguageSupport vbl = Languages.ForName("visualbasic")!;
+        Console.WriteLine("enter " + Enter(csl, "  if (x) {", 10, 0) + " | " + Enter(csl, "  a {}", 5, 0) + " | " + Enter(csl, "a;", 1, 0));
+        Console.WriteLine("close " + Typed(csl, "    if (x) {\n        a;\n        }", 33, "}") + " | " + Typed(csl, "{\n  \"}\"\n}", 9, "}") + " | " + Typed(csl, "a }", 3, "}"));
+        Console.WriteLine("vb enter " + Enter(vbl, "Class A", 7, 0) + " | " + Enter(vbl, "    Sub F()", 11, 0) + " | " + Enter(vbl, "    If x Then y", 15, 0) + " | " + Enter(vbl, "    If x Then", 13, 0)
+            + " | " + Enter(vbl, "    End Sub", 11, 0) + " | " + Enter(vbl, "    Else", 8, 0) + " | " + Enter(vbl, "    MustOverride Sub F()", 24, 0));
+        int siteStart;
+        Console.WriteLine("site " + (int)csl.FindSite(new EditRequest("using language ", 15), out siteStart) + (int)vbl.FindSite(new EditRequest("Imports Language ", 17), out siteStart)
+            + (int)csl.FindSite(new EditRequest("using ", 6), out siteStart) + (int)vbl.FindSite(new EditRequest("x <%lq", 6), out siteStart) + (int)csl.FindSite(new EditRequest("using static S", 14), out siteStart) + (int)vbl.FindSite(new EditRequest("using ", 6), out siteStart));
+
         W.Close();
+    }
+    // The text after Enter at the caret (the caret is shown as |).
+    static string Enter(LanguageSupport language, string source, int position, int selection)
+    {
+        EditRequest request = new EditRequest(source, position);
+        request.SelectionLength = selection;
+        EditResult result = language.Edit(EditKind.NewLine, request);
+        return Apply(source, result).Replace("\n", "\\n");
+    }
+
+    static string Typed(LanguageSupport language, string source, int position, string text)
+    {
+        EditRequest request = new EditRequest(source, position);
+        request.Argument = text;
+        EditResult result = language.Edit(EditKind.CharTyped, request);
+        return Apply(source, result).Replace("\n", "\\n");
+    }
+
+    static string Apply(string source, EditResult result)
+    {
+        for (int i = result.Edits.Count - 1; i >= 0; i--)
+            source = source.Substring(0, result.Edits[i].Offset) + result.Edits[i].Text + source.Substring(result.Edits[i].Offset + result.Edits[i].Length);
+
+        return result.Caret >= 0 ? source.Substring(0, result.Caret) + "|" + source.Substring(result.Caret) : source;
     }
 
     static Key Control_Enter() => Key.Enter;

@@ -54,7 +54,7 @@ class Program
     }
 
     // The tokens of a line as kind:text, the spaces left out.
-    static string Show(LanguageDefinition d, string line, ref int state)
+    static string Show(LanguageSupport d, string line, ref int state)
     {
         List<Token> tokens = new List<Token>();
         state = Lexer.TokenizeLine(d, line, state, tokens);
@@ -90,7 +90,7 @@ class Program
     [EntryPoint]
     public static void Main()
     {
-        LanguageDefinition cs = Languages.ForPath("src/Program.cs");
+        LanguageSupport cs = Languages.ForPath("src/Program.cs");
         Console.WriteLine("language " + cs.Name + " " + Languages.ForPath("a/b.VB").Name + " " + Languages.ForPath("x.json").Name + " " + Languages.ForPath("noext").Name + " " + Languages.ForPath("a.b/c").Name);
 
         int st = 0;
@@ -107,16 +107,16 @@ class Program
         Console.WriteLine(Show(cs, "a.b(1..5)", ref st));
         Console.WriteLine(Show(cs, "\"unterminated", ref st));
 
-        LanguageDefinition vb = Languages.ForName("VisualBasic")!;
+        LanguageSupport vb = Languages.ForName("VisualBasic")!;
         st = 0;
         Console.WriteLine(Show(vb, "Dim X As Integer = 5 ' note", ref st));
         Console.WriteLine(Show(vb, "REM whole line", ref st));
         Console.WriteLine(Show(vb, "Remember = \"a\"\"b\"", ref st));
 
-        LanguageDefinition json = Languages.ForName("json")!;
+        LanguageSupport json = Languages.ForName("json")!;
         st = 0;
         Console.WriteLine(Show(json, "{ \"k\": [1, -2.5, true, null] }", ref st));
-        LanguageDefinition xml = Languages.ForExtension(".project")!;
+        LanguageSupport xml = Languages.ForExtension(".project")!;
         st = 0;
         Console.WriteLine(Show(xml, "<a b=\"1\"> <!-- c", ref st));
         Console.WriteLine(Show(xml, "--> </a>", ref st));

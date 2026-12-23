@@ -46,7 +46,7 @@ public static class CompletionProvider
     public const int MaxItems = 200;
 
     // The start of the word that ends at `caret`.
-    public static int WordStart(LanguageDefinition language, string text, int caret)
+    public static int WordStart(LanguageSupport language, string text, int caret)
     {
         int start = caret;
         while (start > 0 && language.IsIdentifierPart(text[start - 1]))
@@ -61,7 +61,7 @@ public static class CompletionProvider
 
     // The completions for the word before `caret` in `text` (an empty prefix gives everything), ordered: the ones that start with the prefix in the same case first, then
     // keywords, types, words, and by name.
-    public static CompletionResult Complete(LanguageDefinition language, string text, int caret)
+    public static CompletionResult Complete(LanguageSupport language, string text, int caret)
     {
         CompletionResult result = new CompletionResult();
         int start = WordStart(language, text, Math.Max(0, Math.Min(caret, text.Length)));

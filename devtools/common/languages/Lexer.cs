@@ -26,7 +26,7 @@ public static class Lexer
         return p >= 5 && p < start && line.Substring(p - 5, 5) == "using" && (p == 5 || !char.IsLetterOrDigit(line[p - 6]) && line[p - 6] != '_');
     }
 
-    public static int TokenizeLine(LanguageDefinition language, string line, int state, List<Token> tokens)
+    public static int TokenizeLine(LanguageSupport language, string line, int state, List<Token> tokens)
     {
         int pos = 0;
         int n = line.Length;
@@ -189,7 +189,7 @@ public static class Lexer
         return start + 1 < line.Length && line[start] == '0' && (line[start + 1] == 'x' || line[start + 1] == 'X');
     }
 
-    private static bool StartsWith(LanguageDefinition language, string line, int pos, string text)
+    private static bool StartsWith(LanguageSupport language, string line, int pos, string text)
     {
         if (text.Length == 0 || pos + text.Length > line.Length)
             return false;
@@ -204,7 +204,7 @@ public static class Lexer
         return true;
     }
 
-    private static int IndexOf(LanguageDefinition language, string line, string text, int begin)
+    private static int IndexOf(LanguageSupport language, string line, string text, int begin)
     {
         if (text.Length == 0)
             return -1;
@@ -218,7 +218,7 @@ public static class Lexer
         return -1;
     }
 
-    private static bool IsLineComment(LanguageDefinition language, string line, int pos)
+    private static bool IsLineComment(LanguageSupport language, string line, int pos)
     {
         for (int i = 0; i < language.LineComments.Length; i++)
         {
@@ -242,7 +242,7 @@ public static class Lexer
     }
 
     // The index of the rule of a string that starts at pos, -1 if there is none (the longest opening wins).
-    private static int MatchString(LanguageDefinition language, string line, int pos)
+    private static int MatchString(LanguageSupport language, string line, int pos)
     {
         int best = -1, bestLength = 0;
         for (int i = 0; i < language.Strings.Count; i++)
@@ -259,7 +259,7 @@ public static class Lexer
     }
 
     // The index after the end of the string that goes on from `pos`; -1 if the line ends first.
-    private static int ScanStringEnd(LanguageDefinition language, string line, int pos, StringRule rule)
+    private static int ScanStringEnd(LanguageSupport language, string line, int pos, StringRule rule)
     {
         int i = pos;
         while (i < line.Length)

@@ -9,18 +9,18 @@ using System.Collections;
 
 public static class Languages
 {
-    private static List<LanguageDefinition>? __all;
+    private static List<LanguageSupport>? __all;
 
-    public static List<LanguageDefinition> All
+    public static List<LanguageSupport> All
     {
         get
         {
             if (__all == null)
             {
-                __all = new List<LanguageDefinition>();
-                __all.Add(MakeCSharp());
+                __all = new List<LanguageSupport>();
+                __all.Add(new CSharpLanguage());
                 __all.Add(MakeC());
-                __all.Add(MakeVisualBasic());
+                __all.Add(new VisualBasicLanguage());
                 __all.Add(MakeJson());
                 __all.Add(MakeXml());
                 __all.Add(MakePlain());
@@ -30,13 +30,13 @@ public static class Languages
         }
     }
 
-    public static LanguageDefinition PlainText => ForName("text")!;
+    public static LanguageSupport PlainText => ForName("text")!;
 
     // By name ("csharp"), without regard to case; null if there is none.
-    public static LanguageDefinition? ForName(string name)
+    public static LanguageSupport? ForName(string name)
     {
         string lower = name.ToLower();
-        List<LanguageDefinition> all = All;
+        List<LanguageSupport> all = All;
         for (int i = 0; i < all.Count; i++)
         {
             if (all[i].Name.ToLower() == lower)
@@ -47,10 +47,10 @@ public static class Languages
     }
 
     // By the extension of a file (".cs"); null if there is none.
-    public static LanguageDefinition? ForExtension(string extension)
+    public static LanguageSupport? ForExtension(string extension)
     {
         string lower = extension.ToLower();
-        List<LanguageDefinition> all = All;
+        List<LanguageSupport> all = All;
         for (int i = 0; i < all.Count; i++)
         {
             for (int k = 0; k < all[i].Extensions.Length; k++)
@@ -64,13 +64,13 @@ public static class Languages
     }
 
     // By the path of a file: its language, or plain text.
-    public static LanguageDefinition ForPath(string path)
+    public static LanguageSupport ForPath(string path)
     {
         int dot = path.LastIndexOf('.');
         int slash = Math.Max(path.LastIndexOf('/'), path.LastIndexOf('\\'));
         if (dot > slash)
         {
-            LanguageDefinition? found = ForExtension(path.Substring(dot));
+            LanguageSupport? found = ForExtension(path.Substring(dot));
             if (found != null)
                 return found;
         }
@@ -78,33 +78,9 @@ public static class Languages
         return PlainText;
     }
 
-    private static LanguageDefinition MakeCSharp()
+    private static LanguageSupport MakeC()
     {
-        LanguageDefinition d = new LanguageDefinition("csharp");
-        d.Extensions = new string[] { ".cs", ".csx" };
-        d.AddKeywords("abstract as base break case catch checked class const continue default delegate do else enum event explicit extern false finally fixed for foreach goto if " +
-                      "implicit in interface internal is lock namespace new null operator out override params private protected public readonly ref return sealed sizeof " +
-                      "stackalloc static struct switch this throw true try typeof unchecked unsafe using virtual volatile while " +
-                      "add alias and ascending async await by descending dynamic equals from get global group init into join let nameof not notnull on or orderby partial " +
-                      "record remove required scoped select set unmanaged value var when where with yield " +
-                      "import typedef extends");
-        d.AddTypeNames("bool byte char decimal double float int long object sbyte short string uint ulong ushort void nint nuint " +
-                       "Boolean Byte Char Decimal Double Int16 Int32 Int64 Object SByte Single String UInt16 UInt32 UInt64 Void Ptr");
-        d.LineComments = new string[] { "//" };
-        d.BlockCommentOpen = "/*";
-        d.BlockCommentClose = "*/";
-        d.Strings.Add(new StringRule("\"\"\"", "\"\"\"", '\0', true));
-        d.Strings.Add(new StringRule("@\"", "\"", '\0', true));
-        d.Strings.Add(new StringRule("$\"", "\"", '\\', false));
-        d.Strings.Add(new StringRule("\"", "\"", '\\', false));
-        d.Strings.Add(new StringRule("'", "'", '\\', false));
-        d.PreprocessorPrefix = '#';
-        return d;
-    }
-
-    private static LanguageDefinition MakeC()
-    {
-        LanguageDefinition d = new LanguageDefinition("c");
+        LanguageSupport d = new LanguageSupport("c");
         d.Extensions = new string[] { ".c", ".h", ".cpp", ".hpp", ".cc" };
         d.AddKeywords("auto break case const continue default do else enum extern for goto if inline register restrict return sizeof static struct switch typedef union " +
                       "volatile while class namespace new delete template this public private protected virtual override nullptr true false try catch throw using");
@@ -115,30 +91,14 @@ public static class Languages
         d.Strings.Add(new StringRule("\"", "\"", '\\', false));
         d.Strings.Add(new StringRule("'", "'", '\\', false));
         d.PreprocessorPrefix = '#';
+        d.BlockOpen = "{";
+        d.BlockClose = "}";
         return d;
     }
 
-    private static LanguageDefinition MakeVisualBasic()
+    private static LanguageSupport MakeJson()
     {
-        LanguageDefinition d = new LanguageDefinition("visualbasic");
-        d.CaseInsensitive = true;
-        d.Extensions = new string[] { ".vb" };
-        d.AddKeywords("addhandler and andalso as byref byval call case catch class const continue declare default delegate dim do each else elseif end enum event exit " +
-                      "false finally for friend function get handles if implements imports in inherits interface is let like loop me mod module mustinherit mustoverride " +
-                      "mybase myclass namespace narrowing new next not nothing notinheritable notoverridable of on operator option optional or orelse overloads overridable " +
-                      "overrides paramarray partial private property protected public raiseevent readonly redim rem removehandler resume return select set shadows shared " +
-                      "step stop structure sub synclock then throw to true try typeof using when while with withevents writeonly xor");
-        d.AddTypeNames("boolean byte char date decimal double integer long object sbyte short single string uinteger ulong ushort");
-        d.LineComments = new string[] { "'", "rem" };
-        d.Strings.Add(new StringRule("\"", "\"", '\0', true));
-        d.PreprocessorPrefix = '#';
-        d.PunctuationChars = "(){}[],";
-        return d;
-    }
-
-    private static LanguageDefinition MakeJson()
-    {
-        LanguageDefinition d = new LanguageDefinition("json");
+        LanguageSupport d = new LanguageSupport("json");
         d.Extensions = new string[] { ".json" };
         d.AddKeywords("true false null");
         d.Strings.Add(new StringRule("\"", "\"", '\\', false));
@@ -147,9 +107,9 @@ public static class Languages
         return d;
     }
 
-    private static LanguageDefinition MakeXml()
+    private static LanguageSupport MakeXml()
     {
-        LanguageDefinition d = new LanguageDefinition("xml");
+        LanguageSupport d = new LanguageSupport("xml");
         d.Extensions = new string[] { ".xml", ".project", ".solution", ".xaml", ".html", ".htm", ".csproj" };
         d.BlockCommentOpen = "<!--";
         d.BlockCommentClose = "-->";
@@ -160,9 +120,9 @@ public static class Languages
         return d;
     }
 
-    private static LanguageDefinition MakePlain()
+    private static LanguageSupport MakePlain()
     {
-        LanguageDefinition d = new LanguageDefinition("text");
+        LanguageSupport d = new LanguageSupport("text");
         d.Extensions = new string[] { ".txt", ".md", ".log" };
         d.OperatorChars = "";
         d.PunctuationChars = "";

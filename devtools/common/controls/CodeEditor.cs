@@ -17,7 +17,7 @@ using April.DevTools.Settings;
 
 public class CodeEditor : TextBox
 {
-    private LanguageDefinition __language = Languages.PlainText;
+    private LanguageSupport __language = Languages.PlainText;
     private ColorScheme __scheme = ColorScheme.Light();
     private List<int> __states = new List<int>();               // the state of the lexer at the start of each line (the first __valid are right)
     private int __valid;
@@ -107,7 +107,7 @@ public class CodeEditor : TextBox
         __popup.Controls.Add(__list);
     }
 
-    public LanguageDefinition Language
+    public LanguageSupport Language
     {
         get => __language;
         set
@@ -917,6 +917,14 @@ public class CodeEditor : TextBox
         if (ReadOnly)
             return;
 
+        // The language may have something to do with what was typed (a "}" goes to the indent of its "{").
+        if (text.Length == 1 && !IsInStringOrComment(CaretPosition - 1))
+        {
+            EditRequest typed = MakeRequest(CaretPosition);
+            typed.Argument = text;
+            ApplyEdits(__language.Edit(EditKind.CharTyped, typed));
+        }
+
         // A sign after a word: the word is done, and the list that was offered for it says what it is.
         if (text.Length == 1 && !IsWordChar(text[0]) && CaretPosition >= 2 && !IsInStringOrComment(CaretPosition - 1))
             NoteWordBefore(CaretPosition - 1);
@@ -1005,38 +1013,10 @@ public class CodeEditor : TextBox
         CloseCompletion();
     }
 
-    // Enter: the new line has the indent of this one, one more after "{" (and the "}" that follows goes to its own line).
+    // Enter: the language says what the new line is (its indent, where a block opens or closes).
     private void InsertNewLine()
     {
-        int line = Buffer.LineOfOffset(SelectionStart);
-        string text = Buffer.GetLine(line);
-        int lineStart = Buffer.LineStart(line);
-        int column = SelectionStart - lineStart;
-
-        int n = 0;
-        while (n < text.Length && n < column && (text[n] == ' ' || text[n] == '\t'))
-            n++;
-
-        string indent = text.Substring(0, n);
-        string before = text.Substring(0, column).TrimEnd();
-        string unit = __useSpaces ? "".PadLeft(__indentSize) : "\t";
-
-        int endOfSelection = SelectionStart + SelectionLength;
-        bool closing = before.EndsWith("{") && endOfSelection < Buffer.Length && Buffer[endOfSelection] == '}';
-
-        if (before.EndsWith("{"))
-        {
-            if (closing)
-            {
-                int caret = SelectionStart + 1 + indent.Length + unit.Length;
-                InsertText("\n" + indent + unit + "\n" + indent);
-                CaretPosition = caret;
-            }
-            else
-                InsertText("\n" + indent + unit);
-        }
-        else
-            InsertText("\n" + indent);
+        ApplyEdits(__language.Edit(EditKind.NewLine, MakeRequest(SelectionStart)));
     }
 
     ////////// ////////// ////////// ////////// //////////
@@ -1118,52 +1098,16 @@ public class CodeEditor : TextBox
     }
 
     // The places where a language is named: "<%x" (a block, that ends with "%>"), "``x" (an expression of a language) and `using language x` (the languages of the file).
-    private const int SiteBlock = 1;
-    private const int SiteFlag = 2;
-    private const int SiteUsing = 3;
-    private const int SiteNamespace = 4;        // `using x`: language, static and the namespaces
-    private const int SiteNamespaceOnly = 5;    // `using static x`, `using a = x`: the namespaces
-
-    // The word is of letters, digits, "_" and "." (a full name).
-    private static bool IsLanguageNameChar(char c)
-    {
-        return char.IsLetterOrDigit(c) || c == '_' || c == '.';
-    }
+    private const int SiteBlock = (int)LanguageSite.Block;
+    private const int SiteFlag = (int)LanguageSite.Flag;
+    private const int SiteUsing = (int)LanguageSite.Using;
+    private const int SiteNamespace = (int)LanguageSite.Namespace;        // `using x`: language, static and the namespaces
+    private const int SiteNamespaceOnly = (int)LanguageSite.NamespaceOnly;    // `using static x`, `using a = x`: the namespaces
 
     // Where the language is named at the caret: the site, and where the name starts (the name is the text up to the caret). 0: it is not a place of a language.
     private int LanguageSiteAt(int caret, out int start)
     {
-        start = caret;
-        string t = Text;
-        while (start > 0 && IsLanguageNameChar(t[start - 1]))
-            start--;
-
-        if (start >= 2 && t[start - 1] == '%' && t[start - 2] == '<' && IsCodeAt(start - 2))
-            return SiteBlock;
-
-        if (start >= 2 && t[start - 1] == '`' && t[start - 2] == '`' && (start < 3 || t[start - 3] != '`') && IsCodeAt(start - 2))
-            return SiteFlag;
-
-        // using language x / using language xx = x: the line up to the name.
-        int line = Buffer.LineOfOffset(caret);
-        string head = t.Substring(Buffer.LineStart(line), start - Buffer.LineStart(line)).TrimStart();
-        if (head.StartsWith("using language "))
-        {
-            string rest = head.Substring("using language ".Length).Trim();
-            if (rest.Length == 0 || (rest.EndsWith("=") && rest.IndexOf(' ') > 0 && rest.IndexOf('(') < 0 && rest.IndexOf(';') < 0))
-                return SiteUsing;
-        }
-        else if (head.StartsWith("using "))
-        {
-            string rest = head.Substring("using ".Length).Trim();
-            if (rest.Length == 0)
-                return SiteNamespace;
-
-            if (rest == "static" || (rest.EndsWith("=") && rest.IndexOf('(') < 0 && rest.IndexOf(';') < 0 && !rest.StartsWith("language")))
-                return SiteNamespaceOnly;
-        }
-
-        return 0;
+        return (int)__language.FindSite(MakeRequest(caret), out start);
     }
 
     private bool IsAtLanguageSite()
@@ -1529,49 +1473,40 @@ public class CodeEditor : TextBox
     // Writes the using of a namespace after the imports and the usings at the head of the file (nothing when the file has it); the caret stays where it was in the text.
     public void AddUsing(string ns)
     {
-        bool vb = __language.Name == "vb";
-        string statement = vb ? "Imports " + ns : "using " + ns + ";";
-        string[] lines = Text.Split('\n');
-        int insertAt = 0;
-        bool inComment = false;
-        for (int i = 0; i < lines.Length; i++)
+        // The language says what to write and where (its words for an import, its comments); the editor does it and keeps the caret in the text.
+        EditRequest request = MakeRequest(CaretPosition);
+        request.Argument = ns;
+        EditResult result = __language.Edit(EditKind.AddImport, request);
+        int caret = CaretPosition;
+        for (int i = result.Edits.Count - 1; i >= 0; i--)
         {
-            string line = lines[i].Trim();
-            if (inComment)
-            {
-                inComment = !line.Contains("*/");
-                continue;
-            }
-
-            if (line.Length == 0 || line.StartsWith("//") || line.StartsWith("#") || (vb && line.StartsWith("'")))
-                continue;
-
-            if (line.StartsWith("/*"))
-            {
-                inComment = !line.Contains("*/");
-                continue;
-            }
-
-            string word = vb ? line.ToLower() : line;
-            if (word.StartsWith("using ") || word.StartsWith("import ") || word.StartsWith("imports "))
-            {
-                if (line.Replace(" ", "").Replace("\t", "") == statement.Replace(" ", ""))
-                    return;
-
-                if (!word.StartsWith("using static ") && !word.StartsWith("using language "))
-                    insertAt = i + 1;
-
-                continue;
-            }
-
-            break;
+            SourceEdit edit = result.Edits[i];
+            Buffer.Replace(edit.Offset, edit.Length, edit.Text);
+            if (edit.Offset <= caret)
+                caret += edit.Text.Length - edit.Length;
         }
 
-        int caret = CaretPosition;
-        int at = insertAt >= Buffer.LineCount ? Buffer.Length : Buffer.LineStart(insertAt);
-        string written = (insertAt >= Buffer.LineCount && Buffer.Length > 0 && Buffer.GetText(Buffer.Length - 1, 1) != "\n" ? "\n" : "") + statement + "\n";
-        Buffer.Replace(at, 0, written);
-        CaretPosition = at <= caret ? caret + written.Length : caret;
+        CaretPosition = caret;
+    }
+
+    // What the language is asked for an edit at the caret: the text, the selection, the indent, and which offsets are code.
+    private EditRequest MakeRequest(int position)
+    {
+        EditRequest request = new EditRequest(Text, position);
+        request.SelectionLength = SelectionLength;
+        request.IndentUnit = __useSpaces ? "".PadLeft(__indentSize) : "\t";
+        request.IsCode = (int offset) => IsCodeAt(offset);
+        return request;
+    }
+
+    // Does what the language says: the changes are made (from the last), the caret goes where it says.
+    private void ApplyEdits(EditResult result)
+    {
+        for (int i = result.Edits.Count - 1; i >= 0; i--)
+            Buffer.Replace(result.Edits[i].Offset, result.Edits[i].Length, result.Edits[i].Text);
+
+        if (result.Caret >= 0)
+            CaretPosition = result.Caret;
     }
 
     // The words that the completion would offer now (the tests and the IDE ask for them).
