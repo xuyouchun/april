@@ -274,6 +274,17 @@ class TestLanguagesOfAFile:
                            universal_newlines=True, errors='replace', cwd=DIRECTORY)
         assert r.stdout.count('* error') == 1 and 'AP0009' in r.stdout and 'add `Imports Language lq`' in r.stdout, r.stdout
 
+    def test_the_hint_is_told_where_the_word_is_said_again(self, tmp_path):
+        # Two linq lines: the hint is in both (the word in a string or after a dot is not one of them).
+        file = tmp_path / 'a.cs'
+        file.write_text('using System.Collections;\nclass P {\n    void M() {\n        List<int> items = new List<int>();\n'
+                        '        var a = from it in items where it > 1 select it;\n        string s = "from";\n'
+                        '        var b = from it in items where it > 2 select it;\n    }\n}\n', encoding='utf-8')
+        r = subprocess.run((common.get_april_path(), 'check', str(file)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           universal_newlines=True, errors='replace', cwd=DIRECTORY)
+        assert r.stdout.count('* error') == 2 and r.stdout.count('AP0009') == 2, r.stdout
+        assert 'a.cs:5:' in r.stdout and 'a.cs:7:' in r.stdout, r.stdout
+
     def test_the_names_that_the_file_gives(self, tmp_path):
         o = self._languages(tmp_path, 'import System; using System; using language qq = System.Compiler.Languages.Linq; class P { }')
         assert o['given'] == [{'name': 'qq', 'language': 'lq'}], o['given']

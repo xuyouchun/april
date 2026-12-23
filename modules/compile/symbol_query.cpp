@@ -42,6 +42,7 @@ namespace X_ROOT_NS::modules::compile {
         std::vector<string_t>               __lists;                // The completion lines.
         std::map<string_t, std::pair<const char_t *, bool>> __expected_best;   // The place of the line of each file in __lists, and whether it tells something.
         std::map<const code_file_t *, std::shared_ptr<codepos_helper_t>> __helpers;
+        std::map<const code_file_t *, const char_t *> __helper_sources;   // The text that each helper was made for (the text of a file can be read again).
 
         // The place of a code unit as the user wrote it.
         __place_t __place_of(const code_unit_t * cu, size_t offset = 0, size_t length = (size_t)-1)
@@ -56,8 +57,12 @@ namespace X_ROOT_NS::modules::compile {
                 return r;
 
             auto & helper = __helpers[file];
-            if (helper == nullptr)
+            auto & helper_source = __helper_sources[file];
+            if (helper == nullptr || helper_source != file->get_source_code())
+            {
                 helper = std::make_shared<codepos_helper_t>(file->get_source_code());
+                helper_source = file->get_source_code();
+            }
 
             codepos_t pos = helper->pos_of(unit.s + offset);
             r.file = file->get_file_path();
@@ -652,6 +657,7 @@ namespace X_ROOT_NS::modules::compile {
         __defs.clear();
         __lists.clear();
         __helpers.clear();
+        __helper_sources.clear();
         __expected_best.clear();
         __namespace_keys.clear();
         __keywords.clear();

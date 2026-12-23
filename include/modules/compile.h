@@ -2087,6 +2087,9 @@ namespace X_ROOT_NS::modules::compile {
             return nullptr;
         }
 
+        // The logs.
+        const std::vector<const compile_log_t *> & all() const { return __logs; }
+
         // Appends the logs of others.
         void append(const compile_logs_t & other)
         {

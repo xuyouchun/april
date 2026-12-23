@@ -447,6 +447,7 @@ public class IdeShell
 
         d.Changed += UpdateAll;
         d.Changed += ScheduleCheck;
+        d.TextEdited += ScheduleCheck;
         UpdateAll();
         ScheduleCheck();
     }

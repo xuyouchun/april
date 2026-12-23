@@ -529,55 +529,60 @@ namespace X_ROOT_NS::modules::compile {
         }
 
         const compile_log_t * error = first->logs.first_error();
-        string_t word;
-        // (An error of the code of an embedded language is not of the languages of the file.)
-        if (error != nullptr && error->element != nullptr && (error->lang == nullptr || error->lang->get_id() == lang)
-            && (error->code == (int)compile_log_code_t::unexpected_token || error->code == (int)compile_log_code_t::expected_element || error->code == (int)compile_log_code_t::unexpected_token_expected))
-        {
-            const code_unit_t * cu = error->element->get_code_unit();
-            // The code that fails: a word or a sign (not a number, not a string: the code of a language is not told apart by them, and the brackets are the ones that the
-            // code is wrong about).
-            // An element that is missing has no length: the word that is at its place (after the blanks) is the one that fails.
-            code_unit_t at_place;
-            if (cu != nullptr && cu->s != nullptr && cu->length == 0)
+        // The word of the code that fails: a syntax error that is of the languages of the file.
+        auto word_of = [this](const compile_log_t * e) -> string_t {
+            string_t word;
+            if (e != nullptr && e->element != nullptr && (e->lang == nullptr || e->lang->get_id() == lang)
+                && (e->code == (int)compile_log_code_t::unexpected_token || e->code == (int)compile_log_code_t::expected_element || e->code == (int)compile_log_code_t::unexpected_token_expected))
             {
-                const char_t * p = cu->s;
-                while (*p != 0 && (*p == _T(' ') || *p == _T('\t') || *p == _T('\r') || *p == _T('\n')))
-                    p++;
-                const char_t * q = p;
-                while (*q != 0 && (std::iswalnum((wint_t)*q) || *q == _T('_')))
-                    q++;
-                if (q == p && *q != 0)
-                    q++;
-                if (q > p)
+                const code_unit_t * cu = e->element->get_code_unit();
+                // The code that fails: a word or a sign (not a number, not a string: the code of a language is not told apart by them, and the brackets are the ones that the
+                // code is wrong about).
+                // An element that is missing has no length: the word that is at its place (after the blanks) is the one that fails.
+                code_unit_t at_place;
+                if (cu != nullptr && cu->s != nullptr && cu->length == 0)
                 {
-                    at_place = code_unit_t(p, (int32_t)(q - p), cu->file);
-                    cu = &at_place;
-                }
-            }
-            if (cu != nullptr && cu->s != nullptr && cu->length > 0 && cu->length <= 32)
-            {
-                word.assign(cu->s, (size_t)cu->length);
-                char_t first = word[0];
-                bool letter = (first >= _T('a') && first <= _T('z')) || (first >= _T('A') && first <= _T('Z')) || first == _T('_');
-                bool sign = !letter && !(first >= _T('0') && first <= _T('9')) && first != _T('"') && first != _T('\'') && first != _T('(') && first != _T(')')
-                         && first != _T('[') && first != _T(']') && first != _T('{') && first != _T('}') && first != _T(';') && first != _T(',') && first > 32;
-                if (!letter && !sign)
-                    word.clear();
-                else if (letter)
-                {
-                    for (size_t k = 1; k < word.length(); k++)
+                    const char_t * p = cu->s;
+                    while (*p != 0 && (*p == _T(' ') || *p == _T('\t') || *p == _T('\r') || *p == _T('\n')))
+                        p++;
+                    const char_t * q = p;
+                    while (*q != 0 && (std::iswalnum((wint_t)*q) || *q == _T('_')))
+                        q++;
+                    if (q == p && *q != 0)
+                        q++;
+                    if (q > p)
                     {
-                        char_t c = word[k];
-                        if (!((c >= _T('a') && c <= _T('z')) || (c >= _T('A') && c <= _T('Z')) || c == _T('_') || (c >= _T('0') && c <= _T('9'))))
+                        at_place = code_unit_t(p, (int32_t)(q - p), cu->file);
+                        cu = &at_place;
+                    }
+                }
+                if (cu != nullptr && cu->s != nullptr && cu->length > 0 && cu->length <= 32)
+                {
+                    word.assign(cu->s, (size_t)cu->length);
+                    char_t first = word[0];
+                    bool letter = (first >= _T('a') && first <= _T('z')) || (first >= _T('A') && first <= _T('Z')) || first == _T('_');
+                    bool sign = !letter && !(first >= _T('0') && first <= _T('9')) && first != _T('"') && first != _T('\'') && first != _T('(') && first != _T(')')
+                             && first != _T('[') && first != _T(']') && first != _T('{') && first != _T('}') && first != _T(';') && first != _T(',') && first > 32;
+                    if (!letter && !sign)
+                        word.clear();
+                    else if (letter)
+                    {
+                        for (size_t k = 1; k < word.length(); k++)
                         {
-                            word.clear();
-                            break;
+                            char_t c = word[k];
+                            if (!((c >= _T('a') && c <= _T('z')) || (c >= _T('A') && c <= _T('Z')) || c == _T('_') || (c >= _T('0') && c <= _T('9'))))
+                            {
+                                word.clear();
+                                break;
+                            }
                         }
                     }
                 }
             }
-        }
+            return word;
+        };
+
+        string_t word = word_of(error);
 
         std::vector<std::pair<string_t, lang_id_t>> found;
         if (!word.empty())
@@ -678,7 +683,63 @@ namespace X_ROOT_NS::modules::compile {
             output_code_description(logger, error->element);
         }
 
-        // The code that was repaired is the one that is analyzed (its names and types are known to the editors); what the repair made of the line is not told, the hint is.
+        // The other syntax errors of the code (the analysis told the first one of each line): the language that reads the file explains them too, each one with its
+        // word.
+        for (const compile_log_t * other : first->logs.all())
+        {
+            if (other == error || other->level != log_level_t::error)
+                continue;
+
+            string_t other_word = word_of(other);
+            if (other_word.empty())
+                continue;
+
+            string_t other_message = _F(_desc(compile_log_code_t::missing_using_language), other_word, (found.size() > 1? _T("the languages ") : _T("the language ")) + names, usings);
+            multipy_logger_t other_logger(context, nullptr);
+            other_logger.log(other->element, log_level_t::error, _title(compile_log_code_t::missing_using_language),
+                (int)compile_log_code_t::missing_using_language, other_message);
+            output_code_description(other_logger, other->element);
+        }
+
+        // The code is taken as the language that reads it reads it (the hint is the only error: what the other lines say of the languages that are missing is the same thing,
+        // and the names and the types of the whole file are known to the editors).
+        if (found.size() == 1)
+        {
+            file_t * second_owner = const_cast<file_t *>(dynamic_cast<const file_t *>(this->file));
+            code_t * second_saved_code = second_owner != nullptr? second_owner->code : nullptr;
+            auto * second_saved_origin = second_owner != nullptr? second_owner->origin : nullptr;
+            code_t * second_code = memory_t::new_obj<code_t>(context.get_memory(), context.global_context, string_t(this->code), found[0].second, this->file);
+            compile_context_t * second = context.new_child();
+            diagnostics_buffer_t second_text;
+            ast_node_t * second_root = nullptr;
+            try
+            {
+                diagnostics_capture_t capture(second_text);
+                second_root = analyze_ast(*second, second_code);
+            }
+            catch (...)
+            {
+                second_root = nullptr;
+            }
+
+            if (second_root != nullptr && second->error_count() == 0)
+            {
+                // The text of the file is the one that was read (the places of the elements are in it).
+                if (second_owner != nullptr)
+                    second_owner->code = second_code;
+
+                context.merge_child(second);
+                return second_root;
+            }
+
+            // (The file is as before when it does not: the code that was repaired is the one that is analyzed.)
+            if (second_owner != nullptr)
+            {
+                second_owner->code = second_saved_code;
+                second_owner->origin = second_saved_origin;
+            }
+        }
+
         first->forward_to(&context);
         return root;
     }

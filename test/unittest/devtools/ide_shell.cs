@@ -49,6 +49,7 @@ symbol F 4:16
 symbol none [No declaration of zzzq]
 auto before 0
 auto after 1 checking False
+auto again 0
 explorer menu True selected True
 prompt True [New file in proj:]
 new file True fresh.cs prompt False
@@ -356,6 +357,13 @@ class Program
         Application.Step(300);
         Application.Step(0);
         Console.WriteLine("auto after " + ed.MarkCount + " checking " + shell.Checking);
+        // the document is changed already: the next edit is checked too (not only the first one, and the save)
+        ad.Buffer.Replace(ad.Buffer.LineStart(3), ad.Buffer.LineLength(3), "    public int F() { return 1; }");
+        Application.Step(0);
+        Application.Step(300);
+        Application.Step(0);
+        Console.WriteLine("auto again " + ed.MarkCount);
+        ad.Buffer.Undo();
         ad.Buffer.Undo();
         options.AutoCheck = false;
 

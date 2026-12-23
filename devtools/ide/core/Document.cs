@@ -25,6 +25,9 @@ public class Document
     // The name, the path, the language or the modified flag changed.
     public event Action Changed;
 
+    // Every edit of the text (Changed is told when the state changes: the first edit, the save, the language).  
+    public event Action TextEdited;
+
     public Document()
     {
         Buffer.Changed += OnBufferChanged;
@@ -71,6 +74,9 @@ public class Document
 
     private void OnBufferChanged(int position, int removed, int inserted)
     {
+        if (!__loading && TextEdited != null)
+            TextEdited();
+
         if (!__loading && !__modified)
         {
             __modified = true;
