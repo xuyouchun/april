@@ -275,6 +275,12 @@ public static class AprilTool
         return ToolRunner.Run(Path, BuildArguments(source, output, native) + Libraries(), "", onLine);
     }
 
+    // The arguments of april to run a source in the interpreter with the debugger that listens on a port (DebugSession).
+    public static string DebugArguments(string source, int port, string arguments)
+    {
+        return "run --color never " + Quote(source) + " --interpret --debug-port " + port + Libraries() + (arguments.Length > 0 ? " -- " + arguments : "");
+    }
+
     public static ToolResult Run(string source, string arguments, Action<string> onLine)
     {
         return ToolRunner.Run(Path, RunArguments(source, "") + Libraries() + (arguments.Length > 0 ? " -- " + arguments : ""), "", onLine);

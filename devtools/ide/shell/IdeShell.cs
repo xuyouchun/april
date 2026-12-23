@@ -41,6 +41,9 @@ public class IdeShell
     private EditorTabs __tabs;
     private ExplorerPanel __explorer;
     private OutputPanel __output;
+    private Breakpoints __breakpoints = new Breakpoints();
+    private DebugService __debug;
+    private DebugPanel __debugPanel;
     private StatusBar __status;
     private GoToBar __goTo;
     private PromptBar __prompt;
@@ -93,6 +96,13 @@ public class IdeShell
         __output = new OutputPanel();
         __output.LocationActivated += OpenLocation;
 
+        __debug = new DebugService(__breakpoints, PostToWindow);
+        __debug.Changed += OnDebugChanged;
+        __debug.Output += OnDebugOutput;
+        __breakpoints.Changed += OnBreakpointsChanged;
+        __debugPanel = new DebugPanel(__debug);
+        __debugPanel.FrameActivated += OnFrameActivated;
+
         // The tool windows: the explorer, and the output, the problems and the search; the documents are in the middle.
         __dock = new DockHost(__tabs);
         __tabs.Attach(__dock);
@@ -101,6 +111,7 @@ public class IdeShell
         __explorerDock.Icon = IconKind.Folder;
         __dock.Register(__explorerDock);
         __output.Attach(__dock);
+        __debugPanel.Attach(__dock);
 
         __window.Controls.Add(__status);
         __window.Controls.Add(__goTo);
@@ -192,6 +203,17 @@ public class IdeShell
         c.Register("build.check", "Check", "F6", CheckCommand);
         c.Register("build.build", "Build", "F7", BuildTarget, CanBuild);
         c.Register("build.run", "Run", "F5", RunTarget, CanBuild);
+
+        c.Register("debug.start", "Start Debugging", "Alt+F5", StartDebugging, CanStartDebugging);
+        c.Register("debug.stop", "Stop Debugging", "Shift+F5", StopDebugging, IsDebugging);
+        c.Register("debug.continue", "Continue", "", ContinueDebugging, IsPaused);
+        c.Register("debug.stepOver", "Step Over", "F10", StepOver, IsPaused);
+        c.Register("debug.stepIn", "Step Into", "F11", StepIn, IsPaused);
+        c.Register("debug.stepOut", "Step Out", "Shift+F11", StepOut, IsPaused);
+        c.Register("debug.toggleBreakpoint", "Toggle Breakpoint", "F9", ToggleBreakpoint, HasDocument);
+        c.Register("debug.breakOnThrown", "Break When an Exception Is Thrown", "", ToggleBreakOnThrown);
+        c.Register("view.callStack", "Call Stack", "", ToggleCallStack);
+        c.Register("view.variables", "Variables", "", ToggleVariables);
     }
 
     private bool HasDocument() => __documents.Active != null;
@@ -283,6 +305,21 @@ public class IdeShell
         AddMenuItem(build, "build.check");
         AddMenuItem(build, "build.build");
         AddMenuItem(build, "build.run");
+
+        MenuItem debug = __menu.Add("Debug");
+        AddMenuItem(debug, "debug.start");
+        AddMenuItem(debug, "debug.stop");
+        AddMenuItem(debug, "debug.continue");
+        debug.AddSeparator();
+        AddMenuItem(debug, "debug.stepOver");
+        AddMenuItem(debug, "debug.stepIn");
+        AddMenuItem(debug, "debug.stepOut");
+        debug.AddSeparator();
+        AddMenuItem(debug, "debug.toggleBreakpoint");
+        AddMenuItem(debug, "debug.breakOnThrown");
+        debug.AddSeparator();
+        AddMenuItem(debug, "view.callStack");
+        AddMenuItem(debug, "view.variables");
     }
 
     private void AddTool(string id, IconKind icon)
@@ -314,6 +351,9 @@ public class IdeShell
         AddTool("build.check", IconKind.Check);
         AddTool("build.build", IconKind.Build);
         AddTool("build.run", IconKind.Run);
+        __toolBar.AddSeparator();
+        AddTool("debug.start", IconKind.Run);
+        AddTool("debug.stop", IconKind.Stop);
     }
 
     // The keys of the user over the default ones; the shortcuts of the menu items follow.
@@ -353,6 +393,9 @@ public class IdeShell
         SetChecked("view.output", __dock.IsShown(__output.OutputDock));
         SetChecked("view.problems", __dock.IsShown(__output.ProblemsDock));
         SetChecked("view.search", __dock.IsShown(__output.SearchDock));
+        SetChecked("view.callStack", __dock.IsShown(__debugPanel.CallStackDock));
+        SetChecked("view.variables", __dock.IsShown(__debugPanel.VariablesDock));
+        SetChecked("debug.breakOnThrown", __breakOnThrown);
     }
 
     private void SetChecked(string id, bool value)
@@ -437,6 +480,9 @@ public class IdeShell
         if (v != null)
         {
             v.Editor.CaretMoved += UpdateStatus;
+            Document opened = d;
+            v.Editor.BreakpointToggled += (int line) => { if (!opened.IsUntitled) __breakpoints.Toggle(opened.Path, line + 1); };
+            ShowDebugMarks(d);
             v.Editor.MemberQuery = QueryMembers;
             if (RunToolsInBackground)
             {
@@ -753,6 +799,8 @@ public class IdeShell
         l.Dock(__output.OutputDock, l.Documents, DockPosition.Bottom, 0.3f);
         l.Dock(__output.ProblemsDock, l.GroupOf(__output.OutputDock)!, DockPosition.Center, 0.5f);
         l.Dock(__output.SearchDock, l.GroupOf(__output.OutputDock)!, DockPosition.Center, 0.5f);
+        l.Dock(__debugPanel.CallStackDock, l.GroupOf(__output.OutputDock)!, DockPosition.Center, 0.5f);
+        l.Dock(__debugPanel.VariablesDock, l.GroupOf(__output.OutputDock)!, DockPosition.Center, 0.5f);
         l.GroupOf(__output.OutputDock)!.Active = 0;
         __dock.Activate(__output.OutputDock);
     }
@@ -1262,6 +1310,226 @@ public class IdeShell
     ////////// ////////// ////////// ////////// //////////
     // Build and run
 
+    ////////// ////////// ////////// ////////// //////////
+    // Debugging
+
+    private bool __breakOnThrown;
+
+    private void PostToWindow(Action a)
+    {
+        if (RunToolsInBackground)
+            Application.Invoke(a);
+        else
+            a();
+    }
+
+    public DebugService Debug => __debug;
+    public Breakpoints Breakpoints => __breakpoints;
+    public DebugPanel DebugPanel => __debugPanel;
+
+    private bool IsDebugging() => __debug.IsActive;
+
+    private bool IsPaused() => __debug.State == DebugState.Paused;
+
+    private bool CanStartDebugging() => !__debug.IsActive && !__build.Running && CanBuild();
+
+    // The marks of the breakpoints and of the line that the program is at, in the editor of a document.
+    private void ShowDebugMarks(Document d)
+    {
+        DocumentView? v = __tabs.ViewOf(d);
+        if (v == null)
+            return;
+
+        List<int> lines = new List<int>();
+        if (!d.IsUntitled)
+        {
+            List<int> all = __breakpoints.Lines(d.Path);
+            for (int i = 0; i < all.Count; i++)
+                lines.Add(all[i] - 1);
+        }
+
+        v.Editor.SetBreakpointLines(lines);
+
+        DebugFrame? f = __debug.Frame;
+        bool here = __debug.State == DebugState.Paused && f != null && f.Line > 0 && !d.IsUntitled
+                    && Breakpoints.Key(PathUtil.Normalize(f.Source)) == Breakpoints.Key(PathUtil.Normalize(d.Path));
+        v.Editor.ExecutionLine = here ? f!.Line - 1 : -1;
+    }
+
+    private void ShowAllDebugMarks()
+    {
+        for (int i = 0; i < __documents.Count; i++)
+            ShowDebugMarks(__documents[i]);
+    }
+
+    private void OnBreakpointsChanged(string path)
+    {
+        ShowAllDebugMarks();
+    }
+
+    private void OnDebugOutput(string line)
+    {
+        __output.AddLine(line);
+    }
+
+    private void OnDebugChanged()
+    {
+        ShowAllDebugMarks();
+        UpdateCommandStates();
+
+        if (__debug.State == DebugState.Paused)
+        {
+            DebugFrame? f = __debug.Frame;
+            Message = "Stopped (" + __debug.StopReason + (__debug.StopText.Length > 0 ? ": " + __debug.StopText : "") + ")";
+            if (f != null && f.Line > 0 && __debugShown != __debug.SelectedFrame + 1000 * __stopCount)
+            {
+                __debugShown = __debug.SelectedFrame + 1000 * __stopCount;
+                ShowFrame(f);
+            }
+        }
+        else if (__debug.State == DebugState.Running)
+            Message = "Running...";
+        else if (__debugWas)
+            Message = "The program ended with code " + __debug.ExitCode;
+
+        __debugWas = __debug.IsActive;
+    }
+
+    private bool __debugWas;
+    private int __debugShown = -1;
+    private int __stopCount;
+
+    private void ShowFrame(DebugFrame f)
+    {
+        Diagnostic d = new Diagnostic();
+        d.Path = f.Source;
+        d.Line = f.Line;
+        d.Column = 1;
+        OpenLocation(d);
+        ShowAllDebugMarks();
+    }
+
+    private void OnFrameActivated(DebugFrame f)
+    {
+        if (f.Line > 0)
+            ShowFrame(f);
+    }
+
+    private void StartDebugging()
+    {
+        if (__debug.IsActive || __build.Running)
+            return;
+
+        try
+        {
+            __documents.SaveAll();
+        }
+        catch (Exception e)
+        {
+            __dialogs.ShowMessage(__window, "Cannot save: " + e.Message);
+            return;
+        }
+
+        string target = BuildService.ChooseTarget(__workspace, __documents.Active);
+        if (target.Length == 0)
+        {
+            Message = "Nothing to debug";
+            return;
+        }
+
+        __output.Clear();
+        __output.ShowOutput();
+        __output.AddLine("> april debug " + target);
+        Message = "Starting the debugger...";
+        __stopCount++;
+        __debugShown = -1;
+        __dock.Show(__debugPanel.CallStackDock);
+        __dock.Show(__debugPanel.VariablesDock);
+        __dock.Activate(__debugPanel.VariablesDock);
+
+        if (!RunToolsInBackground)
+        {
+            DebugFinishedStart(__debug.Start(target, "", "", false));
+            return;
+        }
+
+        Thread t = new Thread(() =>
+        {
+            bool ok = __debug.Start(target, "", "", false);
+            Application.Invoke(() => { DebugFinishedStart(ok); });
+        });
+        t.Start();
+    }
+
+    private void DebugFinishedStart(bool ok)
+    {
+        if (!ok)
+        {
+            __output.AddLine(__debug.Error);
+            Message = __debug.Error;
+        }
+
+        UpdateCommandStates();
+    }
+
+    private void StopDebugging()
+    {
+        __debug.Stop();
+    }
+
+    private void ContinueDebugging()
+    {
+        __stopCount++;
+        __debug.Continue();
+    }
+
+    private void StepOver()
+    {
+        __stopCount++;
+        __debug.StepOver();
+    }
+
+    private void StepIn()
+    {
+        __stopCount++;
+        __debug.StepIn();
+    }
+
+    private void StepOut()
+    {
+        __stopCount++;
+        __debug.StepOut();
+    }
+
+    private void ToggleBreakpoint()
+    {
+        DocumentView? v = __tabs.ActiveView;
+        Document? d = __documents.Active;
+        if (v == null || d == null || d.IsUntitled)
+            return;
+
+        __breakpoints.Toggle(d.Path, v.Editor.CurrentLine);
+    }
+
+    private void ToggleBreakOnThrown()
+    {
+        __breakOnThrown = !__breakOnThrown;
+        __debug.BreakOnThrown(__breakOnThrown);
+        UpdateCommandStates();
+    }
+
+    private void ToggleCallStack()
+    {
+        __dock.Toggle(__debugPanel.CallStackDock);
+        UpdateCommandStates();
+    }
+
+    private void ToggleVariables()
+    {
+        __dock.Toggle(__debugPanel.VariablesDock);
+        UpdateCommandStates();
+    }
+
     private void BuildTarget()
     {
         StartTool(false);
@@ -1269,6 +1537,13 @@ public class IdeShell
 
     private void RunTarget()
     {
+        // F5 goes on when the program of the debugger is stopped.
+        if (__debug.State == DebugState.Paused)
+        {
+            ContinueDebugging();
+            return;
+        }
+
         StartTool(true);
     }
 

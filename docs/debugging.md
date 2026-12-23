@@ -126,3 +126,13 @@ local <槽位> var|temp <名字> : <类型>
 
 - 数组变量的值为 `{length=N}`，展开后子项名为 `[0]`、`[1]`…（多维数组按一维展开，最多 1000 项）。
 - 请求 `evaluate{expression, frame?}`：支持变量名（局部、参数、`this` 的字段）后接任意个 `.成员` 与 `[下标]`；不支持运算与方法调用。返回 `result{name,type,value,reference}`，失败返回 `ok:false` 与原因。
+
+## P2 实现状态（IDE）
+
+- `devtools/common/processes/DebugSession.cs`：起 `april run --interpret --debug-port N`、连接 TCP、读写 JSON 行；输出行、事件、结束都走回调（非窗口线程）。
+- `devtools/ide/core/Breakpoints.cs`（按文件的断点行，路径不分大小写和斜杠）、`DebugService.cs`（状态 Idle/Running/Paused、调用栈、局部变量/参数、`Expand`、`Evaluate`、继续/单步/停止、抛出时中断；事件经 `post` 回到窗口线程）。
+- `devtools/ide/output/DebugPanel.cs`：Call Stack（双击切换栈帧并跳转）和 Variables（树，对象和数组按需展开）两个停靠面板，默认与 Output 同组成标签页。
+- `CodeEditor`：行号区左侧 16px 的断点边距（点击切换，红点），当前执行行有黄色底和箭头。
+- `IdeShell`：Debug 菜单和命令：`Alt+F5` 开始调试，`Shift+F5` 停止，`F9` 断点，`F10/F11/Shift+F11` 单步，暂停时 `F5` 继续，`debug.breakOnThrown`；停住时自动打开并定位到栈顶位置。
+- 测试：`test/unittest/devtools/debug_session.cs`（会话层）、`ide_debug.cs`（主窗口：F9、Alt+F5、停住、F10、F5）；`ide_shell.cs` 的菜单行加了 Debug(13)。
+- 未做：监视窗口（`DebugService.Evaluate` 已有）、悬停显示值、断点列表面板、配置下拉框、断点持久化到工作区设置、编辑后断点行随文本移动。

@@ -808,7 +808,7 @@ def test_build_jit_whole_is_one_file_that_takes_its_assemblies_out(tmp_path):
 
 
 @pytest.mark.skipif(not _jit_available(), reason="no JIT (april_jit)")
-def test_build_jit_replaces_an_assembly_of_the_same_name_with_a_warning(tmp_path):
+def test_build_jit_replaces_an_assembly_of_the_same_name_silently(tmp_path):
     cache = tmp_path / "cache"
     (tmp_path / "a").mkdir()
     (tmp_path / "b").mkdir()
@@ -823,11 +823,11 @@ def test_build_jit_replaces_an_assembly_of_the_same_name_with_a_warning(tmp_path
     r = _april_run(["build", "--jit", "-q", "-o", str(exe), str(first)], cache, tmp_path)
     assert r.returncode == 0 and "Warning" not in r.stdout, r.stdout
 
-    # The same assembly again: nothing is told. Another one of the same name: it is replaced, and told.
+    # The same assembly again: nothing is told. Another one of the same name: it is replaced, nothing is told.
     r = _april_run(["build", "--jit", "-q", "-o", str(exe), str(first)], cache, tmp_path)
     assert r.returncode == 0 and "Warning" not in r.stdout, r.stdout
     r = _april_run(["build", "--jit", "-q", "-o", str(exe), str(second)], cache, tmp_path)
-    assert r.returncode == 0 and "was another assembly" in r.stdout, r.stdout
+    assert r.returncode == 0 and "Warning" not in r.stdout, r.stdout
 
 
 def test_whole_needs_jit(tmp_path):

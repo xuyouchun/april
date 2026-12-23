@@ -1,5 +1,5 @@
 /* EXPECT
-menus File(10) Edit(9) View(10) Build(3)
+menus File(10) Edit(9) View(10) Build(3) Debug(13)
 shortcuts Ctrl+S F5 Ctrl+E []
 enabled True False False True
 title [April IDE] status []

@@ -140,6 +140,29 @@ public class CodeEditor : TextBox
         set { __scheme = value; Invalidate(); }
     }
 
+    // The lines (from 0) that have a breakpoint: a red dot in the margin.
+    private List<int> __breakpointLines = new List<int>();
+    private int __executionLine = -1;
+
+    // The width of the margin of the breakpoints, at the left of the line numbers.
+    private int DebugMarginWidth => Theme.Px(16);
+
+    // A click in the margin of the breakpoints (the line, from 0).
+    public event Action<int> BreakpointToggled;
+
+    public void SetBreakpointLines(List<int> lines)
+    {
+        __breakpointLines = lines;
+        Invalidate();
+    }
+
+    // The line (from 0) that the debugger stopped at: it has an arrow and a color; -1 when there is none.
+    public int ExecutionLine
+    {
+        get => __executionLine;
+        set { __executionLine = value; Invalidate(); }
+    }
+
     public bool ShowLineNumbers
     {
         get => __lineNumbers;
@@ -720,7 +743,7 @@ public class CodeEditor : TextBox
                 return 0;
 
             int digits = Math.Max(3, Buffer.LineCount.ToString().Length);
-            return digits * TextFont.SpaceWidth + 2 * Theme.Px(6);
+            return digits * TextFont.SpaceWidth + 2 * Theme.Px(6) + DebugMarginWidth;
         }
     }
 
@@ -735,6 +758,12 @@ public class CodeEditor : TextBox
 
     protected override void DrawLineBackground(Graphics g, int line, int x, int y, int lineHeight)
     {
+        if (line == __executionLine)
+        {
+            Rectangle area = TextArea;
+            g.FillRectangle(Color.FromArgb(90, 255, 220, 0), area.X, y, area.Width, lineHeight);
+        }
+
         if (__highlightLine && line == Buffer.LineOfOffset(CaretPosition) && !HasSelection)
         {
             Rectangle a = TextArea;
@@ -846,11 +875,27 @@ public class CodeEditor : TextBox
             g.DrawString(s, f, line == current ? __scheme.Foreground : __scheme.LineNumber, left + w - Theme.Px(6) - f.MeasureWidth(s), top + line * lineHeight);
         }
 
+        // The breakpoints, and the line that the debugger is at.
+        int dot = Math.Max(Theme.Px(8), lineHeight - Theme.Px(8));
+        for (int i = 0; i < __breakpointLines.Count; i++)
+        {
+            int line = __breakpointLines[i];
+            if (line >= first && line <= last)
+                g.FillEllipse(Color.FromArgb(205, 49, 49), left + Theme.Px(3), top + line * lineHeight + (lineHeight - dot) / 2, dot, dot);
+        }
+
+        if (__executionLine >= first && __executionLine <= last)
+        {
+            int y = top + __executionLine * lineHeight;
+            g.FillRectangle(Color.FromArgb(255, 200, 0), left + Theme.Px(3), y + lineHeight / 2 - Theme.Px(2), Theme.Px(7), Theme.Px(4));
+            g.FillRectangle(Color.FromArgb(255, 200, 0), left + Theme.Px(8), y + lineHeight / 2 - Theme.Px(5), Theme.Px(4), Theme.Px(10));
+        }
+
         // The bulb: there is a fix for the mistake at the caret.
         if (!ReadOnly && Semantic != null && current >= 0 && QuickFixAt(CaretPosition) != null)
         {
             int size = Math.Max(Theme.Px(8), lineHeight - Theme.Px(8));
-            g.FillEllipse(Color.FromArgb(255, 200, 0), left + Theme.Px(2), top + current * lineHeight + (lineHeight - size) / 2, size, size);
+            g.FillEllipse(Color.FromArgb(255, 200, 0), left + DebugMarginWidth + Theme.Px(2), top + current * lineHeight + (lineHeight - size) / 2, size, size);
         }
 
         g.Restore();
@@ -1655,6 +1700,17 @@ public class CodeEditor : TextBox
     // The bulb in the margin: a click on it shows the fixes of the line.
     public override void OnMouseDown(MouseEvent e)
     {
+        // The margin of the breakpoints.
+        if (e.Button == MouseButton.Left && GutterWidth > 0 && e.X >= TextArea.X - GutterWidth && e.X < TextArea.X - GutterWidth + DebugMarginWidth)
+        {
+            int clicked = Buffer.LineOfOffset(OffsetAt(TextArea.X, e.Y));
+            if (BreakpointToggled != null)
+                BreakpointToggled(clicked);
+
+            e.Handled = true;
+            return;
+        }
+
         if (e.Button == MouseButton.Left && e.X < TextArea.X && !ReadOnly)
         {
             int offset = OffsetAt(e.X, e.Y);

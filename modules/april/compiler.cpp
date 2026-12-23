@@ -2529,10 +2529,8 @@ namespace X_ROOT_NS::modules::april {
             {
                 fs::path copy = directory / source.filename();
 
-                // An assembly of the same name that is there and is the same is left (and its time); another one is replaced, and it is told.
-                if (fs::exists(copy, e) && !same_content(source, copy))
-                    std::cerr << "Warning: '" << copy.string() << "' was another assembly, it is replaced" << std::endl;
-
+                // An assembly of the same name that is there and is the same is left (and its time); another one (an older build, or a program of
+                // the same name) is replaced without a word.
                 if (!fs::exists(copy, e) || !same_content(source, copy))
                 {
                     fs::copy_file(source, copy, fs::copy_options::overwrite_existing, e);
