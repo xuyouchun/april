@@ -943,8 +943,14 @@ public class CodeEditor : TextBox
         else if (__autoComplete && text.Length == 1 && __language.IsIdentifierPart(text[0]))
         {
             CompletionResult r = CompletionProvider.Complete(__language, Text, CaretPosition);
-            if (r.Length >= 2)
+            // The first letter of a word already offers (the compiler is asked then, and its list replaces this one when it comes).
+            if (r.Length >= 1)
+            {
+                if (r.Length == 1 && ContextRequest != null)
+                    RequestContext();
+
                 OpenCompletion(false);
+            }
         }
     }
 
@@ -1425,6 +1431,10 @@ public class CodeEditor : TextBox
         Buffer.Replace(r.Start, r.Length, text);
         CaretPosition = r.Start + (chosen.CaretOffset >= 0 ? chosen.CaretOffset : text.Length);
 
+        // A type of a namespace that the file does not use: its using is written with it (Visual Studio does the same).
+        if (chosen.UsingNamespace != null && chosen.UsingNamespace.Length > 0)
+            AddUsing(chosen.UsingNamespace);
+
         if (chosen.Continues)
             OpenCompletion(false);
     }
@@ -1514,6 +1524,54 @@ public class CodeEditor : TextBox
         }
 
         base.OnMouseDown(e);
+    }
+
+    // Writes the using of a namespace after the imports and the usings at the head of the file (nothing when the file has it); the caret stays where it was in the text.
+    public void AddUsing(string ns)
+    {
+        bool vb = __language.Name == "vb";
+        string statement = vb ? "Imports " + ns : "using " + ns + ";";
+        string[] lines = Text.Split('\n');
+        int insertAt = 0;
+        bool inComment = false;
+        for (int i = 0; i < lines.Length; i++)
+        {
+            string line = lines[i].Trim();
+            if (inComment)
+            {
+                inComment = !line.Contains("*/");
+                continue;
+            }
+
+            if (line.Length == 0 || line.StartsWith("//") || line.StartsWith("#") || (vb && line.StartsWith("'")))
+                continue;
+
+            if (line.StartsWith("/*"))
+            {
+                inComment = !line.Contains("*/");
+                continue;
+            }
+
+            string word = vb ? line.ToLower() : line;
+            if (word.StartsWith("using ") || word.StartsWith("import ") || word.StartsWith("imports "))
+            {
+                if (line.Replace(" ", "").Replace("\t", "") == statement.Replace(" ", ""))
+                    return;
+
+                if (!word.StartsWith("using static ") && !word.StartsWith("using language "))
+                    insertAt = i + 1;
+
+                continue;
+            }
+
+            break;
+        }
+
+        int caret = CaretPosition;
+        int at = insertAt >= Buffer.LineCount ? Buffer.Length : Buffer.LineStart(insertAt);
+        string written = (insertAt >= Buffer.LineCount && Buffer.Length > 0 && Buffer.GetText(Buffer.Length - 1, 1) != "\n" ? "\n" : "") + statement + "\n";
+        Buffer.Replace(at, 0, written);
+        CaretPosition = at <= caret ? caret + written.Length : caret;
     }
 
     // The words that the completion would offer now (the tests and the IDE ask for them).

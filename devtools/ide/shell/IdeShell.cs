@@ -1007,6 +1007,7 @@ public class IdeShell
                 {
                     context.Members = r.Semantic.MembersAt(path, line + 1);
                     context.Expected = r.Semantic.ExpectedAt(path, line + 1);
+                    context.Types = r.Semantic.TypesOf(path);
                 }
             }
             catch (Exception e)

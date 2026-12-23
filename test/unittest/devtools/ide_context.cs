@@ -4,6 +4,9 @@ keywords where, rule type: no
 restricted True int False
 april sqrt True
 types True
+compiler types Console,ConsoleKey,Container Container->App.Ui
+generic List<> List
+vb (Of ) Dictionary(Of ,)
 members Size Twice
 no grammar: Keyword True
 body if,int | member abstract,if,int
@@ -69,6 +72,19 @@ class Program
         typeContext.Expected.Add(typeSet);
         CompletionResult types = ContextCompletion.Build(cs, "x i", 3, typeContext);
         Console.WriteLine("types " + (Words(types).IndexOf("int") >= 0));
+
+        // The types that the compiler says the code can name: the ones of the namespaces that the file uses first, the others carry their using
+        SemanticMap typeMap = SemanticMap.Parse("{\"kind\":\"types\",\"file\":\"C:/a.cs\",\"items\":[[\"Console\",\"System\",\"c\",0],[\"ConsoleKey\",\"System\",\"e\",0],[\"Container\",\"App.Ui\",\"c\",0],[\"List\",\"System.Collections.Generic\",\"c\",1]],\"used\":[\"System\"]}");
+        typeContext.Types = typeMap.TypesOf("C:/a.cs");
+        CompletionResult withTypes = ContextCompletion.Build(cs, "x Con", 5, typeContext);
+        string usings = "";
+        for (int i = 0; i < withTypes.Items.Count; i++)
+            usings += (withTypes.Items[i].UsingNamespace == null ? "" : " " + withTypes.Items[i].Text + "->" + withTypes.Items[i].UsingNamespace);
+        Console.WriteLine("compiler types " + Words(withTypes) + usings);
+        CompletionResult generic = ContextCompletion.Build(cs, "x Li", 4, typeContext);
+        Console.WriteLine("generic " + Words(generic) + " " + generic.Items[0].Insert);
+        LanguageDefinition vb = Languages.ForName("visualbasic");
+        Console.WriteLine("vb " + ContextCompletion.GenericMark(vb, 1) + " Dictionary" + ContextCompletion.GenericMark(vb, 2));
 
         CompletionContext point = new CompletionContext();
         point.Members = map.MembersAt("C:/a.cs", 2);

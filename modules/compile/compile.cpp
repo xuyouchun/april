@@ -2383,6 +2383,7 @@ namespace X_ROOT_NS::modules::compile {
             mark_default_entry_point(nodes);
 
             ast_walk<__module_ast_node_t>(walk_context, nodes);
+            symbol_query_run_deferred();
         }
 
         if (context.error_count() == 0)

@@ -24,6 +24,7 @@ public class CompletionItem
     public string? Insert;                  // what is written in place of the word when it is taken (null: Text)
     public int CaretOffset = -1;            // where the caret goes in what is written (-1: after it)
     public bool Continues;                  // the list opens again after it is taken (a part of a name that goes on)
+    public string? UsingNamespace;          // a type of a namespace that the file does not use: it is written with its using when the type is taken
 
     public CompletionItem(string text, CompletionKind kind)
     {
@@ -115,6 +116,10 @@ public static class CompletionProvider
             offset = end + 1;
         }
 
+        // The word that is typed is kept in the list, unless it is all that there is.
+        if (items.Count == 1 && items[0].Text == prefix)
+            items.Clear();
+
         items.Sort((a, b) => Compare(a, b, prefix));
 
         for (int i = 0; i < items.Count && i < MaxItems; i++)
@@ -125,9 +130,6 @@ public static class CompletionProvider
 
     private static void Add(List<CompletionItem> items, HashSet<string> seen, string word, CompletionKind kind, string prefix, string lowerPrefix)
     {
-        if (word.Length == prefix.Length && word == prefix)
-            return;
-
         if (word.Length < prefix.Length || word.Substring(0, prefix.Length).ToLower() != lowerPrefix)
             return;
 

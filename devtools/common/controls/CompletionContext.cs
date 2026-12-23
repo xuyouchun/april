@@ -19,6 +19,7 @@ public class CompletionContext
     public int Start;                                           // where the word that is completed starts
     public MemberList? Members;                                 // after a point: the members of the type
     public List<ExpectedSet> Expected = new List<ExpectedSet>();    // what the grammar of each language that has the place takes
+    public FileTypes? Types;                                    // the types that the code of the file can name
 
     // Whether the compiler said something of the place.
     public bool Known => Members != null || Expected.Count > 0;
@@ -102,6 +103,29 @@ public static class ContextCompletion
         HashSet<string> seen = new HashSet<string>();
         List<CompletionItem> items = new List<CompletionItem>();
 
+        // The types that the compiler says the code can name (the ones of the namespaces that the file uses first): the name is written, the generic params follow it.
+        if (types && context.Types != null)
+        {
+            for (int pass = 0; pass < 2; pass++)
+            {
+                for (int i = 0; i < context.Types.Items.Count; i++)
+                {
+                    TypeEntry entry = context.Types.Items[i];
+                    bool used = entry.Namespace.Length == 0 || context.Types.Used.Contains(entry.Namespace);
+                    if (used != (pass == 0) || !entry.Name.ToLower().StartsWith(lower) || !seen.Add(entry.Name + "`" + entry.Generics))
+                        continue;
+
+                    // A generic type is shown with its params open (`List<>`, `List(Of )` in Visual Basic); only the name is written when it is taken.
+                    CompletionItem item = new CompletionItem(entry.Name + GenericMark(language, entry.Generics), CompletionKind.TypeName);
+                    item.Insert = entry.Name;
+                    if (!used)
+                        item.UsingNamespace = entry.Namespace;
+
+                    items.Add(item);
+                }
+            }
+        }
+
         // The keywords: all the lexical ones when nothing is said, else the ones that the grammar takes. A token that the lexical list does not have is added (a word of
         // a language of April).
         for (int i = 0; i < lexical.Items.Count; i++)
@@ -124,15 +148,33 @@ public static class ContextCompletion
 
         foreach (string token in tokens)
         {
-            if (token.ToLower().StartsWith(lower) && token != prefix && !(inBody && MemberOnly.Contains(token)) && seen.Add(token))
+            if (token.ToLower().StartsWith(lower) && !(inBody && MemberOnly.Contains(token)) && seen.Add(token))
                 items.Add(new CompletionItem(token, CompletionKind.Keyword));
         }
+
+        // The word that is typed is kept in the list (`int` is still offered after it is typed, next to `internal`), unless it is all that there is.
+        if (items.Count == 1 && items[0].Text == prefix)
+            items.Clear();
 
         items.Sort((a, b) => Compare(a, b, prefix));
         for (int i = 0; i < items.Count && i < CompletionProvider.MaxItems; i++)
             result.Items.Add(items[i]);
 
         return result;
+    }
+
+    // The open params of a generic type as the language writes them: `<,>` (two params), `(Of ,)` in Visual Basic.
+    public static string GenericMark(LanguageDefinition language, int count)
+    {
+        if (count <= 0)
+            return "";
+
+        string commas = "".PadLeft(count - 1, ',');
+        string lower = language.Name.ToLower();
+        if (lower.Contains("basic") || lower == "vb")
+            return "(Of " + commas + ")";
+
+        return "<" + commas + ">";
     }
 
     // The modifiers that only a member of a type has: the grammar of a local declaration shares them, but they are no help in the body of a method.

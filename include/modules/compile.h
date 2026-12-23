@@ -2385,6 +2385,14 @@ namespace X_ROOT_NS::modules::compile {
     // A place that the editors can fix: the options (the title, the text) are put before the line insert_line.
     void symbol_query_fix(const code_unit_t * cu, const std::vector<std::pair<string_t, string_t>> & options, size_t insert_line);
 
+    // The types that the code of a file can name are told for the files that have a place that is completed: asked once for a file, then given.
+    bool symbol_query_wants_types(const code_unit_t * cu);
+
+    // What needs the whole project is told after it is walked.
+    void symbol_query_defer(std::function<void ()> action);
+    void symbol_query_run_deferred();
+    void symbol_query_types(const code_unit_t * cu, const std::vector<std::tuple<string_t, string_t, char_t, int>> & types, const std::vector<string_t> & used);
+
     // While paused, this thread keeps nothing (an analysis that is only tried).
     void symbol_query_pause(bool pause);
     // The languages that are written in April can change what is expected at a place (the items are the kind, `token` or `rule`, and the text).

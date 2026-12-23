@@ -23,8 +23,7 @@ namespace X_ROOT_NS::modules::compile {
         // The editors complete `using x.`: the namespaces that the file can name (the ones of the assemblies that it imports, System is one) are told once for the file.
         virtual void on_document_ready(ast_walk_context_t & walk_context, document_t * document) override
         {
-            if (!symbol_query_wants_namespaces(document))
-                return;
+            bool wants_namespaces = symbol_query_wants_namespaces(document);
 
             const code_unit_t * cu = nullptr;
             for (size_t index = 0, count = this->child_count(); cu == nullptr && index < count; index++)
@@ -33,7 +32,9 @@ namespace X_ROOT_NS::modules::compile {
                 cu = child == nullptr? nullptr : child->get_code_unit();
             }
 
-            if (cu == nullptr)
+            // (The types that the code can name are told for a file that has a place that is completed, the namespaces for the files that have none told.)
+            bool wants_types = cu != nullptr && symbol_query_wants_types(cu);
+            if (cu == nullptr || (!wants_namespaces && !wants_types))
                 return;
 
             std::set<string_t> names;
@@ -58,6 +59,9 @@ namespace X_ROOT_NS::modules::compile {
 
             for (assembly_t * assembly : assemblies)
             {
+                if (!wants_namespaces)
+                    break;
+
                 bool compiling = assembly == &walk_context.assembly;
                 string_t assembly_name = assembly->name == nullptr? string_t() : (string_t)*assembly->name;
                 if (!compiling && !assembly_name.empty())
@@ -74,7 +78,52 @@ namespace X_ROOT_NS::modules::compile {
                 });
             }
 
-            symbol_query_namespaces(cu, std::vector<string_t>(names.begin(), names.end()));
+            if (wants_namespaces)
+                symbol_query_namespaces(cu, std::vector<string_t>(names.begin(), names.end()));
+
+            if (wants_types)
+            {
+                // It is told when the project is walked (the usings of the document and the types of the project are known then).
+                assembly_t * compiling_assembly = &walk_context.assembly;
+                symbol_query_defer([cu, document, assemblies, compiling_assembly]() {
+                // The namespaces that the file uses (and the global one): the types of the assemblies that it imports are the ones that these have; the types of the project
+                // are all told (a type of another namespace is written with its using).
+                std::set<string_t> used;
+                used.insert(string_t());
+                document->all_using_namespaces([&](using_namespace_t * u) {
+                    if (u != nullptr && u->ns != nullptr && !u->is_static && u->alias == name_t::null)
+                        used.insert((string_t)*u->ns);
+                });
+
+                std::vector<std::tuple<string_t, string_t, char_t, int>> types;
+                std::set<std::tuple<string_t, string_t, int>> seen;
+                for (assembly_t * assembly : assemblies)
+                {
+                    bool compiling = assembly == compiling_assembly;
+                    string_t assembly_name = assembly->name == nullptr? string_t() : (string_t)*assembly->name;
+
+                    assembly->types.each_general_types([&](general_type_t * t) {
+                        string_t name = (string_t)t->name;
+                        if (name.empty() || name.compare(0, 2, _T("__")) == 0 || name.find(_T('<')) != string_t::npos || name.find(_T('`')) != string_t::npos)
+                            return;
+
+                        string_t ns = t->namespace_ == nullptr || t->namespace_->full_name == nullptr? string_t() : (string_t)*t->namespace_->full_name;
+                        string_t full = compiling || assembly_name.empty()? ns : (ns.empty()? assembly_name : assembly_name + _T(".") + ns);
+                        if (!compiling && used.count(full) == 0)
+                            return;
+
+                        int generics = t->params == nullptr? 0 : (int)t->params->size();
+                        if (!seen.insert(std::make_tuple(full, name, generics)).second)
+                            return;
+
+                        char_t kind = t->ttype == ttype_t::struct_? _T('s') : t->ttype == ttype_t::interface_? _T('i') : t->ttype == ttype_t::enum_? _T('e') : _T('c');
+                        types.push_back(std::make_tuple(name, full, kind, generics));
+                    });
+                }
+
+                symbol_query_types(cu, types, std::vector<string_t>(used.begin(), used.end()));
+                });
+            }
         }
 
     private:

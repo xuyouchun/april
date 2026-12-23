@@ -230,6 +230,7 @@ namespace X_ROOT_NS::modules::compile {
     };
 
     static std::map<string_t, std::vector<__fix_t>> __fixes;
+    static std::map<string_t, string_t> __types;      // by file: the line of the types that its code can name (told for the files that are completed)
     static std::map<std::pair<string_t, size_t>, size_t> __fix_starts;   // The first column of a fix of each line: what follows it is read as the language that is missing reads it.
 
     // The place of a code unit as the user wrote it: the file and the line.
@@ -276,6 +277,79 @@ namespace X_ROOT_NS::modules::compile {
         }
 
         __keywords[place.file].insert({ place.line, place.col, place.length });
+    }
+
+    static std::vector<std::function<void ()>> __deferred;
+
+    // Something that is told when the project has been walked (what it needs is known then).
+    void symbol_query_defer(std::function<void ()> action)
+    {
+        std::lock_guard<std::mutex> guard(__lock);
+        if (__on())
+            __deferred.push_back(std::move(action));
+    }
+
+    // Tells what was deferred.
+    void symbol_query_run_deferred()
+    {
+        std::vector<std::function<void ()>> actions;
+        {
+            std::lock_guard<std::mutex> guard(__lock);
+            actions.swap(__deferred);
+        }
+
+        for (auto & action : actions)
+        {
+            try { action(); } catch (...) { }
+        }
+    }
+
+    // Whether the types that the code of the file can name are wanted: the file has a place that is completed.
+    bool symbol_query_wants_types(const code_unit_t * cu)
+    {
+        std::lock_guard<std::mutex> guard(__lock);
+        if (!__on())
+            return false;
+
+        __place_t place = __place_of(cu, 0, 0);
+        if (!place.valid() || __types.count(place.file) != 0)
+            return false;
+
+        string_t suffix = string_t(_T("|")) + place.file;
+        for (const auto & entry : __expected_best)
+        {
+            if (entry.first.size() >= suffix.size() && entry.first.compare(entry.first.size() - suffix.size(), suffix.size(), suffix) == 0)
+                return true;
+        }
+
+        return false;
+    }
+
+    // The types that the code of the file can name: the name, the namespace, the kind (c class, s struct, i interface, e enum) and the count of the generic params.
+    void symbol_query_types(const code_unit_t * cu, const std::vector<std::tuple<string_t, string_t, char_t, int>> & types, const std::vector<string_t> & used)
+    {
+        std::lock_guard<std::mutex> guard(__lock);
+        if (!__on())
+            return;
+
+        __place_t place = __place_of(cu, 0, 0);
+        if (!place.valid())
+            return;
+
+        std::wostringstream line;
+        line << _T("{\"kind\":\"types\",\"file\":") << __json(place.file) << _T(",\"items\":[");
+        for (size_t k = 0; k < types.size(); k++)
+        {
+            line << (k > 0? _T(",") : _T("")) << _T("[") << __json(std::get<0>(types[k])) << _T(",") << __json(std::get<1>(types[k])) << _T(",")
+                 << __json(string_t(1, std::get<2>(types[k]))) << _T(",") << std::get<3>(types[k]) << _T("]");
+        }
+
+        line << _T("],\"used\":[");
+        for (size_t k = 0; k < used.size(); k++)
+            line << (k > 0? _T(",") : _T("")) << __json(used[k]);
+
+        line << _T("]}");
+        __types[place.file] = line.str();
     }
 
     // From here the keywords that are told are the ones that the languages of the file did not tell (until it is false again).
@@ -697,6 +771,15 @@ namespace X_ROOT_NS::modules::compile {
             out << _T("]}\n");
         }
 
+        // The types that the files that are completed can name, one line a file.
+        for (const auto & entry : __types)
+        {
+            if (!__only.empty() && __only.count(__canonical(entry.first)) == 0)
+                continue;
+
+            out << entry.second << _T("\n");
+        }
+
         // The places that can be fixed, one line a file: {"kind":"fixes","file":..,"items":[{"line":..,"column":..,"length":..,"insertLine":..,"options":[{"title":..,"text":..}]}]}
         for (const auto & entry : __fixes)
         {
@@ -762,6 +845,8 @@ namespace X_ROOT_NS::modules::compile {
         __keywords.clear();
         __pending_keywords.clear();
         __fixes.clear();
+        __types.clear();
+        __deferred.clear();
         __fix_starts.clear();
     }
 }

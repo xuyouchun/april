@@ -69,6 +69,22 @@ public class ExpectedItem
     public string As = "";              // the kinds of things that the mark [complete: ...] of the rule says (type, name, member, none), separated by commas
 }
 
+// A type that the code of a file can name (the compiler tells them for the files that are completed).
+public class TypeEntry
+{
+    public string Name = "";
+    public string Namespace = "";
+    public char Kind = 'c';             // c class, s struct, i interface, e enum
+    public int Generics;                // the count of the generic params
+}
+
+public class FileTypes
+{
+    public string Path = "";
+    public List<TypeEntry> Items = new List<TypeEntry>();
+    public List<string> Used = new List<string>();      // the namespaces that the file uses (the others are written with their using)
+}
+
 public class FileKeywords
 {
     public string Path = "";
@@ -285,6 +301,7 @@ public class SemanticMap
     public List<ExpectedSet> Expected = new List<ExpectedSet>();
     public List<FileLanguages> Languages = new List<FileLanguages>();
     public List<FileKeywords> Keywords = new List<FileKeywords>();   // the words that the grammars took as keywords, by file
+    public List<FileTypes> Types = new List<FileTypes>();           // the types that the code of a file can name, by file
     public List<FileFixes> Fixes = new List<FileFixes>();           // what can be done about the mistakes of the compiler, by file
     public List<string[]> Namespaces = new List<string[]>();       // {path, name, name ...}: the namespaces that a file can name (`using x`)
 
@@ -388,6 +405,33 @@ public class SemanticMap
                 }
 
                 map.Keywords.Add(fk);
+                continue;
+            }
+
+            if (Str(o, "kind") == "types")
+            {
+                FileTypes ft = new FileTypes();
+                ft.Path = Str(o, "file");
+                JsonArray? rows = o["items"] as JsonArray;
+                for (int k = 0; rows != null && k < rows.Count; k++)
+                {
+                    JsonArray? row = rows[k] as JsonArray;
+                    if (row == null || row.Count < 4)
+                        continue;
+
+                    TypeEntry entry = new TypeEntry();
+                    entry.Name = row[0]!.ToString();
+                    entry.Namespace = row[1]!.ToString();
+                    string kind = row[2]!.ToString();
+                    entry.Kind = kind.Length > 0 ? kind[0] : 'c';
+                    int generics = 0;
+                    int.TryParse(row[3]!.ToString(), out generics);
+                    entry.Generics = generics;
+                    ft.Items.Add(entry);
+                }
+
+                ft.Used.AddRange(Strings(o, "used"));
+                map.Types.Add(ft);
                 continue;
             }
 
@@ -649,6 +693,16 @@ public class SemanticMap
         for (int i = 0; i < Keywords.Count; i++)
             if (Same(Keywords[i].Path, path))
                 return Keywords[i];
+
+        return null;
+    }
+
+    // The types that the code of a file can name (null: the compiler has not told them).
+    public FileTypes? TypesOf(string path)
+    {
+        for (int i = 0; i < Types.Count; i++)
+            if (Same(Types[i].Path, path))
+                return Types[i];
 
         return null;
     }
