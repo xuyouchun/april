@@ -135,6 +135,7 @@ namespace X_ROOT_NS::modules::lang_april {
                     if (word == _T("language"))
                     {
                         this->__node->is_language = true;
+                        symbol_query_keyword(&__first->code_unit);
                         return;
                     }
                 }
@@ -158,6 +159,8 @@ namespace X_ROOT_NS::modules::lang_april {
 
                     // The file chose the languages at its head (the loader read them before the grammar): there is nothing to do with it.
                     this->__node->is_language = true;
+                    if (__first != nullptr)
+                        symbol_query_keyword(&__first->code_unit);
                 }
             }
 

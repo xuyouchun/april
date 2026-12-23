@@ -2635,6 +2635,9 @@ namespace X_ROOT_NS::modules::compile {
 
         analyzer_result_t analyze();
 
+        // Tells the editors which words of the code the grammar took as keywords (the value that a token got is a word that is written as it is).
+        void __report_keywords();
+
         // Returns the count of the elements at the start of the code, that are a complete code:
         // the code of an embedded language is followed by the code of the language that has it.
         // When no prefix is complete, it is the elements that can go on until one cannot.

@@ -147,6 +147,14 @@ namespace X_ROOT_NS::modules::core {
         }
     };
 
+    // The version of the API of System, the assembly that every program is made over: it is written in System.apl when it is built, and each assembly that is built over it
+    // records the version that it saw (its information is `system=<version>`). A program runs with a System of the same version or a newer one; with an older one it tells
+    // that a newer april is needed. Raise it when something that the programs use is added to System, or changed.
+    inline const version_t system_assembly_version(1, 0, 0, 0);
+
+    // Parses "1.2.3.4" (the parts that are missing are 0). False: it is not a version.
+    bool parse_version(const string_t & text, version_t & version);
+
     ////////// ////////// ////////// ////////// //////////
     // instance_t
 

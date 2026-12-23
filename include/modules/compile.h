@@ -2300,6 +2300,9 @@ namespace X_ROOT_NS::modules::compile {
     // The namespaces that a file can name (`using x`): asked once for a key (the document), then given with the place of the file.
     bool symbol_query_wants_namespaces(const void * key);
     void symbol_query_namespaces(const code_unit_t * cu, const std::vector<string_t> & names);
+
+    // A word of the code that the grammar of its language took as a keyword (not as a name): the editors paint exactly these.
+    void symbol_query_keyword(const code_unit_t * cu);
     // The languages that are written in April can change what is expected at a place (the items are the kind, `token` or `rule`, and the text).
     typedef std::function<void(const string_t & lang, std::vector<std::pair<string_t, string_t>> & items)> symbol_query_adjuster_t;
     void symbol_query_set_adjuster(symbol_query_adjuster_t adjuster);

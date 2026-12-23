@@ -57,6 +57,8 @@ using language word [using language ] True linq,lm,loom,lq,modern,rec,records,Sy
 using static True System,Zed
 language word Keyword Identifier
 type uses 1 True
+keywords told TrueFalseTrueTrueTrue TrueFalse
+typed TrueFalse
 block in a string False
 bar True height True
 incremental 0+3 1 of 3
@@ -402,6 +404,20 @@ class Program
         editor.SemanticPath = "C:/t/a.cs";
         List<SemanticUse>? typeUses = editor.Semantic.TypeUsesOfLine("C:/t/a.cs", 2);
         Console.WriteLine("type uses " + (typeUses == null ? -1 : typeUses.Count) + " " + (editor.Semantic.TypeUsesOfLine("C:/t/a.cs", 1) == null));
+        // the keywords are the words that the compiler told: where is a name on the first line, a keyword on the second; an edit moves them
+        editor.Text = "int where = 1;\nfrom a in b where a > 1 select a;";
+        editor.SemanticPath = "C:/t/a.cs";
+        editor.Semantic = SemanticMap.Parse("{\"kind\":\"keywords\",\"file\":\"C:/t/a.cs\",\"items\":[[1,1,3],[2,1,4],[2,13,5],[2,25,6]]}");
+        int kwLine2 = editor.Buffer.LineStart(1);
+        string kwBefore = "" + editor.IsKeywordAt(0) + editor.IsKeywordAt(4) + editor.IsKeywordAt(kwLine2) + editor.IsKeywordAt(kwLine2 + 12) + editor.IsKeywordAt(kwLine2 + 24);
+        editor.Buffer.Insert(0, "// x\n");
+        int kwShift = editor.Buffer.LineStart(2);
+        Console.WriteLine("keywords told " + kwBefore + " " + editor.IsKeywordAt(kwShift + 12) + editor.IsKeywordAt(kwShift + 13));
+        // a word that was just typed is painted at once, by what the list of the words says of it
+        editor.Text = "";
+        editor.CaretPosition = 0;
+        Type("while foo ");
+        Console.WriteLine("typed " + editor.IsKeywordAt(0) + editor.IsKeywordAt(6));
         editor.Semantic = SemanticMap.Parse(languagesLine);
 
         editor.Text = "x = \"<%";

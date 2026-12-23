@@ -921,6 +921,38 @@ namespace X_ROOT_NS::modules::core {
 
                 __assembly_refs.push_back(assembly);
             }
+
+            __check_system_version();
+        }
+
+        // The assembly was built over a version of System (its information is `system=<version>`): the System that is loaded is that one, or a newer one.
+        void __check_system_version()
+        {
+            mt_assembly_t & mt_assembly = __mt_assembly();
+            string_t text = __is_null_or_empty(__to_sid(mt_assembly.info)) ? string_t() : (string_t)__to_sid(mt_assembly.info);
+            if (text.compare(0, 7, _T("system=")) != 0)
+                return;
+
+            version_t needed;
+            if (!parse_version(text.substr(7), needed))
+                return;
+
+            for (assembly_t * assembly : __assembly_refs)
+            {
+                if (assembly == nullptr || assembly->name == nullptr || (string_t)*assembly->name != CoreAssembly)
+                    continue;
+
+                const version_t & have = assembly->version;
+                bool older = std::make_tuple(have.major, have.minor, have.build, have.revision)
+                                < std::make_tuple(needed.major, needed.minor, needed.build, needed.revision);
+
+                if (older)
+                {
+                    const mname_t * own = __to_mname(mt_assembly.name);
+                    throw _ED(__e_t::system_version_too_old, own == nullptr ? string_t() : (string_t)*own,
+                                                            (string_t)needed, (string_t)assembly->version);
+                }
+            }
         }
 
         // Import type refs.

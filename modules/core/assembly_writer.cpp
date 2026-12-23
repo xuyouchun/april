@@ -112,8 +112,27 @@ namespace X_ROOT_NS::modules::core {
         {
             mt->name        = __S(assembly->name);
             mt->version     = assembly->version;
+            sid_t information = assembly->information;
+
+            // System has the version of its API; the others record the version of System that they were built over.
+            if (assembly->name != nullptr && (string_t)*assembly->name == CoreAssembly)
+            {
+                mt->version = system_assembly_version;
+            }
+            else
+            {
+                for (assembly_t * referenced : assembly->references.assemblies())
+                {
+                    if (referenced->name != nullptr && (string_t)*referenced->name == CoreAssembly)
+                    {
+                        information = to_mname_operate_context().spool.to_sid(_T("system=") + (string_t)referenced->version);
+                        break;
+                    }
+                }
+            }
+
             mt->entry_point = __W->__commit_method(assembly->entry_point);
-            mt->info        = __S(assembly->information);
+            mt->info        = __S(information);
             mt->attributes  = __W->__commit_attributes(assembly->attributes);
         }
 

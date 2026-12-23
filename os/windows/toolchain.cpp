@@ -2,6 +2,9 @@
 #include <os_process.h>
 
 #include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <stdio.h>
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -82,8 +85,116 @@ namespace X_ROOT_NS::os {
         return path;
     }
 
-    // The launcher is a copy of the template that is next to april.exe (os/windows/program_launcher.cpp); it reads launch.txt.
-    bool make_launcher(const std::string & path, bool windowed, const std::vector<std::string> & run_arguments, std::string & error)
+    namespace
+    {
+        typedef BOOL (WINAPI * __create_compressor_t)(DWORD, void *, void **);
+        typedef BOOL (WINAPI * __compress_t)(void *, const void *, SIZE_T, void *, SIZE_T, SIZE_T *);
+        typedef BOOL (WINAPI * __close_compressor_t)(void *);
+
+        // The compression of Windows (cabinet.dll): XPRESS with Huffman coding. False: it is not there, the data are kept as they are.
+        bool __compress(const std::string & raw, std::string & packed)
+        {
+            static HMODULE cabinet = LoadLibraryW(L"cabinet.dll");
+            if (cabinet == nullptr || raw.empty())
+                return false;
+
+            auto create = (__create_compressor_t)(void *)GetProcAddress(cabinet, "CreateCompressor");
+            auto compress = (__compress_t)(void *)GetProcAddress(cabinet, "Compress");
+            auto close = (__close_compressor_t)(void *)GetProcAddress(cabinet, "CloseCompressor");
+            if (create == nullptr || compress == nullptr || close == nullptr)
+                return false;
+
+            void * handle = nullptr;
+            if (!create(4 /* COMPRESS_ALGORITHM_XPRESS_HUFF */, nullptr, &handle))
+                return false;
+
+            SIZE_T size = 0;
+            compress(handle, raw.data(), raw.size(), nullptr, 0, &size);
+            bool ok = false;
+            if (size > 0)
+            {
+                packed.resize(size);
+                SIZE_T used = 0;
+                ok = compress(handle, raw.data(), raw.size(), &packed[0], size, &used) != FALSE;
+                if (ok)
+                    packed.resize(used);
+            }
+
+            close(handle);
+            return ok && packed.size() < raw.size();
+        }
+
+        void __put32(std::string & out, uint32_t value)
+        {
+            for (int k = 0; k < 4; k++)
+                out.push_back((char)((value >> (8 * k)) & 0xFF));
+        }
+
+        void __put64(std::string & out, uint64_t value)
+        {
+            for (int k = 0; k < 8; k++)
+                out.push_back((char)((value >> (8 * k)) & 0xFF));
+        }
+
+        uint64_t __fnv(uint64_t hash, const void * data, size_t size)
+        {
+            const unsigned char * bytes = (const unsigned char *)data;
+            for (size_t k = 0; k < size; k++)
+                hash = (hash ^ bytes[k]) * 1099511628211ull;
+
+            return hash;
+        }
+
+        // The files that a program carries: the magic, the count, then for each file its name, its time, its size and the size it has packed, and the data.
+        bool __pack_files(const std::vector<launcher_file_t> & files, std::string & pack, std::string & hash, std::string & error)
+        {
+            pack = "APLW";
+            __put32(pack, (uint32_t)files.size());
+
+            uint64_t digest = 14695981039346656037ull;
+            for (const launcher_file_t & file : files)
+            {
+                std::ifstream in(file.path, std::ios::binary);
+                if (!in)
+                {
+                    error = "cannot read '" + file.path + "'";
+                    return false;
+                }
+
+                std::string raw((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+
+                WIN32_FILE_ATTRIBUTE_DATA info = { };
+                uint64_t time = 0;
+                if (GetFileAttributesExA(file.path.c_str(), GetFileExInfoStandard, &info))
+                    time = ((uint64_t)info.ftLastWriteTime.dwHighDateTime << 32) | info.ftLastWriteTime.dwLowDateTime;
+
+                std::string packed;
+                bool compressed = __compress(raw, packed);
+                const std::string & data = compressed ? packed : raw;
+
+                __put32(pack, (uint32_t)file.name.size());
+                pack += file.name;
+                __put64(pack, time);
+                __put32(pack, (uint32_t)raw.size());
+                __put32(pack, (uint32_t)data.size());
+                pack += data;
+
+                digest = __fnv(digest, file.name.data(), file.name.size());
+                digest = __fnv(digest, &time, sizeof(time));
+                digest = __fnv(digest, raw.data(), raw.size());
+            }
+
+            char text[32];
+            snprintf(text, sizeof(text), "%016llx", (unsigned long long)digest);
+            hash = text;
+            return true;
+        }
+    }
+
+    // The launcher is a copy of the template that is next to april.exe (os/windows/tools/program_launcher.cpp). What it runs is in its resources: LAUNCH (the text of what to
+    // start) and PACK (the files that it carries, taken out at the first start).
+    bool make_launcher(const std::string & path, bool windowed, const std::string & launch_text, const std::vector<launcher_file_t> & files,
+                       const std::vector<std::string> & run_arguments, std::string & error)
     {
         (void)run_arguments;
 
@@ -91,9 +202,38 @@ namespace X_ROOT_NS::os {
         size_t slash = april.find_last_of("\\/");
         std::string source = (slash == std::string::npos? std::string() : april.substr(0, slash + 1)) + (windowed? "april_launcher_w.exe" : "april_launcher.exe");
 
+        std::string text = launch_text, pack, hash;
+        if (!files.empty())
+        {
+            if (!__pack_files(files, pack, hash, error))
+                return false;
+
+            text += "pack=" + hash + "\n";
+        }
+
         if (!CopyFileA(source.c_str(), path.c_str(), FALSE))
         {
             error = "cannot copy '" + source + "' to '" + path + "' (error " + std::to_string((unsigned long)GetLastError()) + ")";
+            return false;
+        }
+
+        // (The copy keeps the attributes of the template: it can be read only.)
+        SetFileAttributesA(path.c_str(), FILE_ATTRIBUTE_NORMAL);
+
+        HANDLE update = BeginUpdateResourceA(path.c_str(), FALSE);
+        if (update == nullptr)
+        {
+            error = "cannot write the resources of '" + path + "' (error " + std::to_string((unsigned long)GetLastError()) + ")";
+            return false;
+        }
+
+        bool ok = UpdateResourceW(update, MAKEINTRESOURCEW(10), L"LAUNCH", MAKELANGID(LANG_NEUTRAL, SUBLANG_NEUTRAL), (LPVOID)text.data(), (DWORD)text.size()) != FALSE;
+        if (ok && !pack.empty())
+            ok = UpdateResourceW(update, MAKEINTRESOURCEW(10), L"PACK", MAKELANGID(LANG_NEUTRAL, SUBLANG_NEUTRAL), (LPVOID)pack.data(), (DWORD)pack.size()) != FALSE;
+
+        if (!EndUpdateResourceA(update, !ok) || !ok)
+        {
+            error = "cannot write the resources of '" + path + "' (error " + std::to_string((unsigned long)GetLastError()) + ")";
             return false;
         }
 

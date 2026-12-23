@@ -372,7 +372,7 @@ class Program
         assert r.stdout.count("jmp 1  ->") == jumps, (flags, r.stdout)
 
     r = _april_run(["build", "-O1", "-o", str(tmp_path), str(source)], tmp_path / "cache", tmp_path)
-    assert r.returncode == 0 and "built" in r.stdout, r.stdout
+    assert r.returncode == 0 and "Built" in r.stdout, r.stdout
 
 
 def test_dump_meta(tmp_path):
@@ -699,9 +699,9 @@ def test_build_jit_makes_a_launcher_with_the_name_of_the_program(tmp_path):
     assert r.returncode == 0, r.stdout
     assert exe.is_file() and exe.stat().st_size < 200 * 1024
 
-    # The assemblies are next to it, and it is started with the JIT whatever the directory is: the cache of this build is the one that the program uses.
-    directory = tmp_path / "prog.april"
-    assert (directory / "launch.txt").is_file() and list(directory.glob("*.apl"))
+    # The assemblies are next to it (no directory of their own), what it starts is in the program, and it is started with the JIT whatever the directory is: the cache of
+    # this build is the one that the program uses.
+    assert (tmp_path / "main.apl").is_file() and not (tmp_path / "prog.april").exists()
 
     out = subprocess.run([str(exe)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True,
                          env=dict(os.environ, APRIL_CACHE=str(cache)), cwd=str(tmp_path / ".."))
@@ -710,6 +710,40 @@ def test_build_jit_makes_a_launcher_with_the_name_of_the_program(tmp_path):
     # The arguments are those of the program; --native and --jit are not together.
     r = _april_run(["build", "--jit", "--native", "-o", str(exe), str(source)], cache, tmp_path)
     assert r.returncode == 2, r.stdout
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the launcher of a program of april: windows")
+@pytest.mark.skipif(not _jit_available(), reason="no JIT (april_jit)")
+def test_build_jit_makes_a_program_for_each_executable_project(tmp_path):
+    # A solution with two projects that are programs: each has its own program, with the name of the project; a library has none.
+    cache = tmp_path / "cache"
+    src = tmp_path / "src"
+    src.mkdir()
+    for name, value, kind in (("Alpha.Tool", 3, "console"), ("Beta.Tool", 4, "console"), ("Gamma.Lib", 5, "library")):
+        folder = src / name
+        folder.mkdir()
+        if kind == "library":
+            (folder / "a.cs").write_text("class Lib { public static int V() { return 5; } }")
+        else:
+            _write(folder / "main.cs", value)
+        (folder / (name + ".project")).write_text("<project><name>%s</name><type>%s</type><files><file><path>*.cs</path></file></files></project>" % (name, kind))
+    (src / "All.solution").write_text("<solution><name>All</name><projects>" + "".join(
+        "<project><path>%s/%s.project</path></project>" % (n, n) for n in ("Gamma.Lib", "Alpha.Tool", "Beta.Tool")) + "</projects></solution>")
+
+    out = tmp_path / "out"
+    out.mkdir()
+    r = _april_run(["build", "--jit", "-o", str(out), str(src / "All.solution")], cache, tmp_path)
+    assert r.returncode == 0, r.stdout
+    assert sorted(p.name for p in out.glob("*.exe")) == ["Alpha.Tool.exe", "Beta.Tool.exe"], r.stdout
+
+    for name, value in (("Alpha.Tool", "3"), ("Beta.Tool", "4")):
+        run = subprocess.run([str(out / (name + ".exe"))], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True,
+                             env=dict(os.environ, APRIL_CACHE=str(cache)), cwd=str(tmp_path))
+        assert run.returncode == 0 and run.stdout.strip() == value, (name, run.stdout)
+
+    # With more than one program `-o` is a directory.
+    r = _april_run(["build", "--jit", "-o", str(tmp_path / "one.exe"), str(src / "All.solution")], cache, tmp_path)
+    assert r.returncode != 0 and "directory" in r.stdout, r.stdout
 
 
 @pytest.mark.skipif(not _jit_available(), reason="no JIT (april_jit)")
@@ -727,6 +761,99 @@ def test_build_jit_output_is_readable(tmp_path):
     assert all(l[0].isupper() or l[0] == " " for l in lines), r.stdout
     assert lines[-1].startswith("Built ") and " in " in lines[-1], r.stdout
     assert len(lines) < 40, r.stdout
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="--whole: windows only for now")
+@pytest.mark.skipif(not _jit_available(), reason="no JIT (april_jit)")
+def test_build_jit_whole_is_one_file_that_takes_its_assemblies_out(tmp_path):
+    source = tmp_path / "main.cs"
+    cache = tmp_path / "cache"
+    _write(source, 7)
+
+    out = tmp_path / "out"
+    out.mkdir()
+    exe = out / "prog.exe"
+    r = _april_run(["build", "--jit", "--whole", "-o", str(exe), str(source)], cache, tmp_path)
+    assert r.returncode == 0, r.stdout
+    assert [p.name for p in out.iterdir()] == ["prog.exe"], list(out.iterdir())
+
+    # It is moved to a place that has nothing of the build, and started: the assemblies are taken out once (to the place that LOCALAPPDATA says).
+    moved = tmp_path / "moved"
+    moved.mkdir()
+    program = moved / "prog.exe"
+    shutil.copy(exe, program)
+    local = tmp_path / "local"
+    local.mkdir()
+    env = dict(os.environ, APRIL_CACHE=str(cache), LOCALAPPDATA=str(local))
+
+    for _ in range(2):
+        run = subprocess.run([str(program)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, env=env, cwd=str(moved))
+        assert run.returncode == 0 and run.stdout.strip() == "7", run.stdout
+
+    taken = list((local / "april" / "whole").glob("prog-*"))
+    assert len(taken) == 1 and (taken[0] / "main.apl").is_file() and (taken[0] / ".ready").is_file(), taken
+    assert [p.name for p in moved.iterdir()] == ["prog.exe"]
+
+    # Two that are started together at the first time: both run.
+    shutil.rmtree(local / "april")
+    runs = [subprocess.Popen([str(program)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, env=env, cwd=str(moved)) for _ in range(2)]
+    for run in runs:
+        text = run.communicate()[0]
+        assert run.returncode == 0 and text.strip() == "7", text
+
+    # The april that runs it is not found: it tells.
+    lost = subprocess.run([str(program)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, cwd=str(moved),
+                          env=dict(env, APRIL_LAUNCHER=str(tmp_path / "nowhere")))
+    assert lost.returncode != 0 and "april" in lost.stdout.lower(), lost.stdout
+
+
+@pytest.mark.skipif(not _jit_available(), reason="no JIT (april_jit)")
+def test_build_jit_replaces_an_assembly_of_the_same_name_with_a_warning(tmp_path):
+    cache = tmp_path / "cache"
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    first = tmp_path / "a" / "main.cs"
+    second = tmp_path / "b" / "main.cs"
+    _write(first, 1)
+    _write(second, 2)
+
+    out = tmp_path / "out"
+    out.mkdir()
+    exe = out / "prog.exe"
+    r = _april_run(["build", "--jit", "-q", "-o", str(exe), str(first)], cache, tmp_path)
+    assert r.returncode == 0 and "Warning" not in r.stdout, r.stdout
+
+    # The same assembly again: nothing is told. Another one of the same name: it is replaced, and told.
+    r = _april_run(["build", "--jit", "-q", "-o", str(exe), str(first)], cache, tmp_path)
+    assert r.returncode == 0 and "Warning" not in r.stdout, r.stdout
+    r = _april_run(["build", "--jit", "-q", "-o", str(exe), str(second)], cache, tmp_path)
+    assert r.returncode == 0 and "was another assembly" in r.stdout, r.stdout
+
+
+def test_whole_needs_jit(tmp_path):
+    source = tmp_path / "main.cs"
+    _write(source, 7)
+    r = _april_run(["build", "--whole", "-o", str(tmp_path / "x"), str(source)], tmp_path / "cache", tmp_path)
+    assert r.returncode == 2 and "--whole" in r.stdout, r.stdout
+    r = _april_run(["build", "--native", "--whole", "-o", str(tmp_path / "x.exe"), str(source)], tmp_path / "cache", tmp_path)
+    assert r.returncode == 2 and "--whole" in r.stdout, r.stdout
+
+
+def test_an_assembly_that_was_built_over_a_newer_system_is_not_run(tmp_path):
+    source = tmp_path / "main.cs"
+    cache = tmp_path / "cache"
+    _write(source, 7)
+    r = _april_run(["build", "-o", str(tmp_path), str(source)], cache, tmp_path)
+    assert r.returncode == 0, r.stdout
+
+    # Each assembly says the version of System that it was built over; one over a newer one needs a newer april.
+    apl = tmp_path / "main.apl"
+    data = apl.read_bytes()
+    assert b"system=1.0.0.0" in data
+    apl.write_bytes(data.replace(b"system=1.0.0.0", b"system=9.0.0.0"))
+    for mode in ("--interpret", "--jit"):
+        r = _april_run(["run", mode, str(apl)], cache, tmp_path)
+        assert r.returncode != 0 and "a newer april is needed" in r.stdout, (mode, r.stdout)
 
 
 @pytest.mark.skipif(not _jit_available(), reason="no JIT (april_jit)")

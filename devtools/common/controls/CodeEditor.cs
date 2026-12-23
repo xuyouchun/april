@@ -41,8 +41,18 @@ public class CodeEditor : TextBox
     private bool __lastMembers;
 
     // What the compiler said about the names of the text (it can be older than the text: a tip is shown only where the text is still the name).
-    public SemanticMap? Semantic;
-    public string SemanticPath = "";
+    private SemanticMap? __semantic;
+    public SemanticMap? Semantic
+    {
+        get { return __semantic; }
+        set { __semantic = value; LoadKeywords(); }
+    }
+    private string __semanticPath = "";
+    public string SemanticPath
+    {
+        get { return __semanticPath; }
+        set { __semanticPath = value; LoadKeywords(); }
+    }
 
     // Asks for the members that can follow the point at the offset: {the editor, the start of the word after the point}. The IDE runs the compiler.
     public Func<MemberList?, CodeEditor, int> MemberQuery;
@@ -57,6 +67,7 @@ public class CodeEditor : TextBox
     public Action<CodeEditor, int> ContextRequest;
     private CompletionContext? __context;
     private int __contextPending = -1;
+    private Dictionary<int, KeywordVerdict> __verdicts = new Dictionary<int, KeywordVerdict>();   // by offset: what the compiler said of a contextual word there
     private int __contextTimer;
 
     // The characters after which the list is asked for without being asked: a space, an opening, a separator or an operator that goes before a thing.
@@ -164,6 +175,133 @@ public class CodeEditor : TextBox
     {
         int line = Buffer.LineOfOffset(Math.Min(position, Buffer.Length));
         __valid = Math.Min(__valid, line + 1);
+        ShiftVerdicts(position, removed, inserted);
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // Contextual keywords: a word like where or get is a keyword only where the grammar takes it
+
+    private class KeywordVerdict
+    {
+        public string Word = "";
+        public bool IsType;                 // a type name (of the list of the words), not a keyword
+        public int Instant;                 // told by the list of the words while typing: it stays for this many answers of the compiler, which then say it
+    }
+
+    private bool __keywordsKnown;       // the compiler has told the keywords of the file: only they are painted as keywords
+
+    // The words that the compiler says are keywords (the grammars of the languages of the file took them so): kept by offset, they move with the edits; the text of
+    // the word is kept to see that it is still the same.
+    private void LoadKeywords()
+    {
+        // What the list of the words said while typing stays until the compiler has answered twice (the first answer can be of a text before the word was typed).
+        Dictionary<int, KeywordVerdict> instant = new Dictionary<int, KeywordVerdict>();
+        foreach (KeyValuePair<int, KeywordVerdict> p in __verdicts)
+            if (p.Value.Instant > 1)
+            {
+                p.Value.Instant--;
+                instant[p.Key] = p.Value;
+            }
+
+        __verdicts = new Dictionary<int, KeywordVerdict>();
+        FileKeywords? keywords = Semantic != null ? Semantic.KeywordsOf(SemanticPath) : null;
+        __keywordsKnown = keywords != null;
+        if (keywords == null)
+            return;
+
+        for (int i = 0; i < keywords.Items.Count; i++)
+        {
+            int line = keywords.Items[i][0] - 1, column = keywords.Items[i][1] - 1, length = keywords.Items[i][2];
+            if (line < 0 || line >= Buffer.LineCount)
+                continue;
+
+            int offset = Buffer.LineStart(line) + column;
+            if (column < 0 || offset + length > Buffer.Length)
+                continue;
+
+            KeywordVerdict v = new KeywordVerdict();
+            v.Word = Buffer.GetText(offset, length);
+            __verdicts[offset] = v;
+        }
+
+        foreach (KeyValuePair<int, KeywordVerdict> p in instant)
+            if (!__verdicts.ContainsKey(p.Key))
+                __verdicts[p.Key] = p.Value;
+    }
+
+    // The word that was just typed (a sign follows it now): the list of the words that was offered for it tells at once what it is: a keyword, a type name, or a name. The
+    // compiler's answer comes later and says it for the whole file.
+    private void NoteWordBefore(int end)
+    {
+        int start = end;
+        while (start > 0 && IsWordChar(Buffer[start - 1]))
+            start--;
+
+        if (end <= start || (start > 0 && Buffer[start - 1] == '.') || !__language.IsIdentifierStart(Buffer[start]))
+            return;
+
+        // (The list of a word does not have the word itself: it is the list of the word without its last letter, the one that was shown a moment ago.)
+        string word = Buffer.GetText(start, end - start);
+        int kind = -1;
+        bool listed = __context != null && __context.Start == start;
+        if (!listed || __context!.Known)
+        {
+            CompletionResult r = listed ? ContextCompletion.Build(__language, Text, end - 1, __context!) : CompletionProvider.Complete(__language, Text, end - 1);
+            for (int i = 0; i < r.Items.Count && kind < 0; i++)
+                if (r.Items[i].Text == word && (r.Items[i].Kind == CompletionKind.Keyword || r.Items[i].Kind == CompletionKind.TypeName))
+                    kind = (int)r.Items[i].Kind;
+        }
+
+        if (kind < 0)
+        {
+            __verdicts.Remove(start);
+            return;
+        }
+
+        KeywordVerdict v = new KeywordVerdict();
+        v.Word = word;
+        v.IsType = kind == (int)CompletionKind.TypeName;
+        v.Instant = 2;
+        __verdicts[start] = v;
+    }
+
+    // The edits move what the compiler said; what the edit touches is dropped (the next check tells it).
+    private void ShiftVerdicts(int position, int removed, int inserted)
+    {
+        if (__verdicts.Count == 0)
+            return;
+
+        Dictionary<int, KeywordVerdict> moved = new Dictionary<int, KeywordVerdict>();
+        foreach (KeyValuePair<int, KeywordVerdict> p in __verdicts)
+        {
+            int end = p.Key + p.Value.Word.Length;
+            if (end <= position)
+                moved[p.Key] = p.Value;
+            else if (p.Key >= position + removed)
+                moved[p.Key + inserted - removed] = p.Value;
+        }
+
+        __verdicts = moved;
+    }
+
+    // Whether the compiler said that the word that is at the offset is a keyword.
+    public bool IsKeywordAt(int offset)
+    {
+        KeywordVerdict? v;
+        return __verdicts.TryGetValue(offset, out v) && !v.IsType && offset + v.Word.Length <= Buffer.Length && Buffer.GetText(offset, v.Word.Length) == v.Word;
+    }
+
+    // Whether the word at `offset` is painted as a keyword: the compiler said so.
+    private bool IsKeywordHere(string text, int start, int length, int offset)
+    {
+        KeywordVerdict? v;
+        return __verdicts.TryGetValue(offset, out v) && !v.IsType && v.Word.Length == length && v.Word == text.Substring(start, length);
+    }
+
+    private bool IsTypeHere(string text, int start, int length, int offset)
+    {
+        KeywordVerdict? v;
+        return __verdicts.TryGetValue(offset, out v) && v.IsType && v.Word.Length == length && v.Word == text.Substring(start, length);
     }
 
     // The word at the caret (letters, digits and _), or "" when the caret is not in or at the end of one.
@@ -578,6 +716,11 @@ public class CodeEditor : TextBox
             if (kind == TokenKind.Identifier && types != null && IsTypeUse(types, text, t.Start, len))
                 kind = TokenKind.TypeName;
 
+            // Where the compiler has told the keywords of the file, they and only they are keywords (a word like where or get is a name where the grammar takes it so).
+            if (__keywordsKnown && (kind == TokenKind.Keyword || kind == TokenKind.Identifier) && len > 0 && char.IsLetter(text[t.Start]))
+                kind = IsKeywordHere(text, t.Start, len, Buffer.LineStart(line) + t.Start) ? TokenKind.Keyword
+                       : (t.Kind == TokenKind.TypeName || IsTypeHere(text, t.Start, len, Buffer.LineStart(line) + t.Start)) ? TokenKind.TypeName : TokenKind.Identifier;
+
             if (t.Kind != TokenKind.Text || !IsBlank(text, t.Start, len))
                 DrawRun(g, text, t.Start, len, Enabled ? __scheme.ForToken(kind) : color, x, y);
 
@@ -711,6 +854,10 @@ public class CodeEditor : TextBox
 
         if (ReadOnly)
             return;
+
+        // A sign after a word: the word is done, and the list that was offered for it says what it is.
+        if (text.Length == 1 && !IsWordChar(text[0]) && CaretPosition >= 2 && !IsInStringOrComment(CaretPosition - 1))
+            NoteWordBefore(CaretPosition - 1);
 
         // Nothing is offered in a string or a comment (a list that is open when the string starts closes).
         if (IsInStringOrComment(CaretPosition))

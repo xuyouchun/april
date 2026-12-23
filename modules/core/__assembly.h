@@ -68,6 +68,16 @@ namespace X_ROOT_NS::modules::core {
         // Get a reference of a assembly.
         assembly_reference_t * get_reference(assembly_t * assembly);
 
+        // The assemblies that are referenced.
+        std::vector<assembly_t *> assemblies() const
+        {
+            std::vector<assembly_t *> result;
+            for (auto & it : __assembly_reference_relation)
+                result.push_back(it.first);
+
+            return result;
+        }
+
         X_TO_STRING_IMPL(_T("assembly_references_t"))
         
     private:

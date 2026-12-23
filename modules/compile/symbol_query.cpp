@@ -5,6 +5,7 @@
 #include <sstream>
 #include <map>
 #include <set>
+#include <array>
 #include <mutex>
 
 // The symbol query: while the code is walked, what each name, member and call of the files means is kept (kind, type, where it is
@@ -206,6 +207,20 @@ namespace X_ROOT_NS::modules::compile {
 
         std::lock_guard<std::mutex> guard(__lock);
         __lists.push_back(line.str());
+    }
+
+    static std::map<string_t, std::set<std::array<size_t, 3>>> __keywords;      // by file: the line, the column and the length of each keyword
+
+    // Keeps a word that the grammar took as a keyword.
+    void symbol_query_keyword(const code_unit_t * cu)
+    {
+        std::lock_guard<std::mutex> guard(__lock);
+        if (!__enabled)
+            return;
+
+        __place_t place = __place_of(cu);
+        if (place.valid())
+            __keywords[place.file].insert({ place.line, place.col, place.length });
     }
 
     static std::set<const void *> __namespace_keys;
@@ -565,6 +580,23 @@ namespace X_ROOT_NS::modules::compile {
             out << _T("}\n");
         }
 
+        // The keywords of each file, one line a file: {"kind":"keywords","file":..,"items":[[line,column,length],...]}
+        for (const auto & entry : __keywords)
+        {
+            if (!__only.empty() && __only.count(__canonical(entry.first)) == 0)
+                continue;
+
+            out << _T("{\"kind\":\"keywords\",\"file\":") << __json(entry.first) << _T(",\"items\":[");
+            bool first = true;
+            for (const auto & k : entry.second)
+            {
+                out << (first? _T("") : _T(",")) << _T("[") << k[0] << _T(",") << k[1] << _T(",") << k[2] << _T("]");
+                first = false;
+            }
+
+            out << _T("]}\n");
+        }
+
         __only.clear();
 
         for (const string_t & line : __lists)
@@ -600,5 +632,6 @@ namespace X_ROOT_NS::modules::compile {
         __helpers.clear();
         __expected_best.clear();
         __namespace_keys.clear();
+        __keywords.clear();
     }
 }

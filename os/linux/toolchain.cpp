@@ -18,9 +18,17 @@ namespace X_ROOT_NS::os {
 
     // The path of the running executable.
     // The launcher is a script that runs april (the platform has no windows apart from the console: `windowed` changes nothing).
-    bool make_launcher(const std::string & path, bool windowed, const std::vector<std::string> & run_arguments, std::string & error)
+    bool make_launcher(const std::string & path, bool windowed, const std::string & launch_text, const std::vector<launcher_file_t> & files,
+                       const std::vector<std::string> & run_arguments, std::string & error)
     {
         (void)windowed;
+        (void)launch_text;
+
+        if (!files.empty())
+        {
+            error = "--whole is not supported on this system yet";
+            return false;
+        }
 
         auto quote = [](const std::string & text) {
             std::string result = "'";

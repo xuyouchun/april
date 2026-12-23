@@ -236,6 +236,22 @@ class TestLanguagesOfAFile:
         items = lines[0]['items']
         assert 'System' in items and 'System.Collections' in items and 'System.Linq' in items, items
 
+    def test_the_words_that_the_grammars_took_as_keywords(self, tmp_path):
+        # The editors paint exactly the words that the grammars took as keywords: `get`, `value` and `where` are names where the grammar takes names.
+        file = tmp_path / 'a.cs'
+        file.write_text('using language linq;\nclass P {\n    int get = 1;\n    int Q { get; set; }\n    void M(List<int> items) {\n'
+                        '        var value = 2;\n        var r = from it in items where it > value select it;\n    }\n}\n', encoding='utf-8')
+        symbols = tmp_path / 'a.symbols'
+        env = dict(os.environ, APRIL_SYMBOLS=str(symbols))
+        subprocess.run((common.get_april_path(), 'check', str(file)), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                       universal_newlines=True, errors='replace', cwd=DIRECTORY, env=env)
+        lines = [json.loads(l) for l in symbols.read_text(encoding='utf-8').splitlines() if '"kind":"keywords"' in l]
+        assert len(lines) == 1, lines
+        text = file.read_text(encoding='utf-8').split('\n')
+        words = sorted((line, text[line - 1][col - 1:col - 1 + length]) for line, col, length in lines[0]['items'])
+        assert (1, 'language') in words and (4, 'get') in words and (4, 'set') in words and (7, 'where') in words and (7, 'select') in words, words
+        assert (3, 'get') not in words and (6, 'value') not in words and (7, 'value') not in words, words
+
     def test_the_names_that_the_file_gives(self, tmp_path):
         o = self._languages(tmp_path, 'import System; using System; using language qq = System.Compiler.Languages.Linq; class P { }')
         assert o['given'] == [{'name': 'qq', 'language': 'lq'}], o['given']

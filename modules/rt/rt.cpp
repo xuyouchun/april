@@ -2386,6 +2386,45 @@ namespace X_ROOT_NS::modules::rt {
         return generic_type->is_tuple();
     }
 
+    // An assembly says the version of System that it was built over (its information is `system=<version>`): the System that is loaded is that one or a newer one.
+    static void check_system_version(analyzer_env_t & env)
+    {
+        rt_assembly_t * system = nullptr;
+        for (int k = 0; k < env.assemblies.count() && system == nullptr; k++)
+        {
+            rt_assembly_t * assembly = env.assemblies.at(k);
+            if (assembly != nullptr && (string_t)assembly->get_name() == CoreAssembly)
+                system = assembly;
+        }
+
+        if (system == nullptr || system->mt == nullptr)
+            return;
+
+        const version_t & have = system->mt->version;
+        for (int k = 0; k < env.assemblies.count(); k++)
+        {
+            rt_assembly_t * assembly = env.assemblies.at(k);
+            if (assembly == nullptr || assembly == system || assembly->mt == nullptr)
+                continue;
+
+            rt_sid_t information = assembly->to_sid(assembly->mt->info);
+            if (information.value == nullptr)
+                continue;
+
+            string_t text = (string_t)information;
+            version_t needed;
+            if (text.compare(0, 7, _T("system=")) != 0 || !parse_version(text.substr(7), needed))
+                continue;
+
+            if (std::make_tuple(have.major, have.minor, have.build, have.revision)
+                    < std::make_tuple(needed.major, needed.minor, needed.build, needed.revision))
+            {
+                throw _ED(__e_t::assembly_error, _F(_T("'%1%' was built with System %2%, the System of this april is %3%: a newer april is needed"),
+                    (string_t)assembly->get_name(), (string_t)needed, (string_t)have));
+            }
+        }
+    }
+
     // Loads the assemblies that the loaded ones refer to.
     void load_referenced_assemblies(analyzer_env_t & env)
     {
@@ -2400,6 +2439,8 @@ namespace X_ROOT_NS::modules::rt {
                 analyzer.get_assembly(ref_t((uint32_t)index, 1, 0));
             }
         }
+
+        check_system_version(env);
     }
 
     // Returns whether it's a runnable type, general type (except template) or generic type.

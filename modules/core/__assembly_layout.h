@@ -27,6 +27,9 @@ namespace X_ROOT_NS::modules::core {
         // Assembly load error.
         assembly_load_error,
 
+        // The System that is installed is older than the one that the assembly was built with.
+        system_version_too_old,
+
         // Assembly load error in specified package.
         assembly_load_error_in_package,
 

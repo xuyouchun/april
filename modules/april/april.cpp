@@ -1131,6 +1131,14 @@ namespace X_ROOT_NS::modules::april {
             options.output_path = __read_string(parser, "output");
             options.native      = __exists(parser, "native");
             options.jit         = __exists(parser, "jit");
+            options.whole       = __exists(parser, "whole");
+
+            if (options.whole && !options.jit)
+            {
+                __report_usage_error(options.native? _T("--native makes one file already: --whole is for --jit") : _T("--whole needs --jit"));
+                exit_code = exit_usage;
+                return false;
+            }
 
             if (options.native && options.jit)
             {

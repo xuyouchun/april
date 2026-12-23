@@ -29,6 +29,45 @@ namespace X_ROOT_NS::modules::core {
         return ref;
     }
 
+    // Parses "1.2.3.4".
+    bool parse_version(const string_t & text, version_t & version)
+    {
+        int parts[4] = { 0, 0, 0, 0 };
+        size_t count = 0, k = 0;
+
+        while (k < text.size() && count < 4)
+        {
+            size_t begin = k;
+            long value = 0;
+            while (k < text.size() && text[k] >= _T('0') && text[k] <= _T('9'))
+            {
+                value = value * 10 + (text[k] - _T('0'));
+                if (value > 32767)
+                    return false;
+
+                k++;
+            }
+
+            if (k == begin)
+                return false;
+
+            parts[count++] = (int)value;
+            if (k < text.size())
+            {
+                if (text[k] != _T('.'))
+                    return false;
+
+                k++;
+            }
+        }
+
+        if (k < text.size() || count == 0)
+            return false;
+
+        version = version_t((int8_t)parts[0], (int8_t)parts[1], (int16_t)parts[2], (int16_t)parts[3]);
+        return true;
+    }
+
     // Get assembly reference for a assembly.
     assembly_reference_t * assembly_references_t::get_reference(assembly_t * assembly)
     {

@@ -69,6 +69,12 @@ public class ExpectedItem
     public string As = "";              // the kinds of things that the mark [complete: ...] of the rule says (type, name, member, none), separated by commas
 }
 
+public class FileKeywords
+{
+    public string Path = "";
+    public List<int[]> Items = new List<int[]>();
+}
+
 public class ExpectedSet
 {
     public string Lang = "";            // the language that has the place
@@ -260,6 +266,7 @@ public class SemanticMap
     public List<MemberList> Lists = new List<MemberList>();
     public List<ExpectedSet> Expected = new List<ExpectedSet>();
     public List<FileLanguages> Languages = new List<FileLanguages>();
+    public List<FileKeywords> Keywords = new List<FileKeywords>();   // the words that the grammars took as keywords, by file
     public List<string[]> Namespaces = new List<string[]>();       // {path, name, name ...}: the namespaces that a file can name (`using x`)
 
     // Reads the file that the compiler wrote; an empty map when there is no file.
@@ -330,6 +337,26 @@ public class SemanticMap
                 }
 
                 map.Lists.Add(list);
+                continue;
+            }
+
+            if (Str(o, "kind") == "keywords")
+            {
+                FileKeywords fk = new FileKeywords();
+                fk.Path = Str(o, "file");
+                JsonArray? rows = o["items"] as JsonArray;
+                for (int k = 0; rows != null && k < rows.Count; k++)
+                {
+                    JsonArray? row = rows[k] as JsonArray;
+                    if (row == null || row.Count < 3)
+                        continue;
+
+                    int ln = 0, col = 0, len = 0;
+                    if (int.TryParse(row[0]!.ToString(), out ln) && int.TryParse(row[1]!.ToString(), out col) && int.TryParse(row[2]!.ToString(), out len))
+                        fk.Items.Add(new int[] { ln, col, len });
+                }
+
+                map.Keywords.Add(fk);
                 continue;
             }
 
@@ -548,6 +575,16 @@ public class SemanticMap
                 result.Add(found[i]);
 
         return result.Count == 0 ? null : result;
+    }
+
+    // The words of the file that the grammars took as keywords (null: the compiler has not told them): {line, column, length}, from 1.
+    public FileKeywords? KeywordsOf(string path)
+    {
+        for (int i = 0; i < Keywords.Count; i++)
+            if (Same(Keywords[i].Path, path))
+                return Keywords[i];
+
+        return null;
     }
 
     // The namespaces of a file that the last check could not tell (the code was broken before its usings: `using |`) are the ones that were known before.

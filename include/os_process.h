@@ -122,10 +122,20 @@ namespace X_ROOT_NS::os {
     // else for the linker. Platforms that have no such thing give none.
     std::vector<std::string> windowed_link_arguments(bool through_compiler);
 
-    // The program that starts a program of april that was built with `april build --jit`: `path` is made (it has the name of the program, so does the process), and the
-    // directory `<path without the extension>.april` next to it has launch.txt, that the program reads. `windowed`: the program has windows and no console.
-    // `run_arguments` are the words that follow `april run` (the platforms whose launcher is a script have them in it). Returns false, and tells why in `error`.
-    bool make_launcher(const std::string & path, bool windowed, const std::vector<std::string> & run_arguments, std::string & error);
+    // A file that a launcher carries: the name that it has when it is taken out, and where it is now.
+    struct launcher_file_t
+    {
+        std::string name;
+        std::string path;
+    };
+
+    // The program that starts a program of april that was built with `april build --jit`: `path` is made (it has the name of the program, so does the process). What it
+    // runs is in the program itself: `launch_text` (the lines april=<the directory of april>, arg=<an argument of run>, file=<an assembly: @name is next to the program, or
+    // in the directory where the `files` are taken out; else a path>). `files` are carried by the program (--whole), compressed, and taken out when it is started for the first
+    // time. `windowed`: the program has windows and no console. `run_arguments` are the words that follow `april run` (the platforms whose launcher is a script have them in it).
+    // Returns false, and tells why in `error`.
+    bool make_launcher(const std::string & path, bool windowed, const std::string & launch_text, const std::vector<launcher_file_t> & files,
+                       const std::vector<std::string> & run_arguments, std::string & error);
 
 }   // namespace X_ROOT_NS::os
 

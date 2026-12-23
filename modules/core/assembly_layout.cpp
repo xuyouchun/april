@@ -25,6 +25,9 @@ namespace X_ROOT_NS::modules::core {
         // Assembly load error.
         X_D(assembly_load_error,            _T("cannot load '%1%'"))
 
+        // The System that is installed is older than the one that the assembly was built with.
+        X_D(system_version_too_old,         _T("'%1%' was built with System %2%, the System of this april is %3%: a newer april is needed"))
+
         // Assembly load error in specified package.
         X_D(assembly_load_error_in_package, _T("cannot load '%1%' in package '%1%'"))
 

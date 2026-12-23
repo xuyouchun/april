@@ -5577,7 +5577,45 @@ namespace X_ROOT_NS::modules::compile {
             #undef __BeginAction
         }
 
+        __report_keywords();
         return analyzer_result_t { std::move(__context.__matched_items) };
+    }
+
+    // The words that got the value of a keyword: each language says what its tokens are (a name and a constant are kinds of words, a keyword is the word itself).
+    void __analyzer_t::__report_keywords()
+    {
+        if (!symbol_query_enabled())
+            return;
+
+        lang_service_helper_t h(__lang);
+        size_t position = __reader->position();
+        size_t count = __reader->size();
+
+        for (size_t index = 0; index < count; index++)
+        {
+            __reader->set_position(index);
+            analyze_element_t * element = __reader->next();
+            if (element == nullptr || element->type != analyze_element_type_t::token || element->token == nullptr)
+                continue;
+
+            token_t * token = element->token;
+            const code_unit_t & cu = token->code_unit;
+            if (token->value == unknown_token_value || cu.s == nullptr || cu.length <= 0 || h.is_token_kind(token->value))
+                continue;
+
+            // A word, not a sign.
+            char_t c = cu.s[0];
+            if (!((c >= _T('a') && c <= _T('z')) || (c >= _T('A') && c <= _T('Z')) || c == _T('_')))
+                continue;
+
+            string_t text = h.get_token_string(token->value);
+            if (text.empty() || text.compare(0, 2, _T("__")) == 0)
+                continue;
+
+            symbol_query_keyword(&cu);
+        }
+
+        __reader->set_position(position);
     }
 
     // Returns the count of the elements at the start of the code, that are a complete code. The

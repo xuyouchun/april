@@ -28,6 +28,7 @@ namespace X_ROOT_NS::modules::april {
             { "interpret",      'i', 'f', nullptr,     nullptr,  nullptr, "run with the interpreter" },
             { "jit",            'j', 'f', nullptr,     nullptr,  "run",   "run with the JIT, in this process; no other way when it cannot" },
             { "jit",            'j', 'f', nullptr,     nullptr,  "build", "build a small program with the name of the program that starts the assemblies with the JIT (not april.exe)" },
+            { "whole",          0,   'f', nullptr,     nullptr,  "build", "with --jit: the program carries its assemblies in itself (not those of the libraries of april), and takes them out when it is started the first time" },
             { "diagnostics",    0,   's', "<text|json>", "text", nullptr, "how the errors are shown: text, or json (an object a line)" },
             { "all-errors",     0,   'f', nullptr,     nullptr,  nullptr, "tell the errors that another error caused too" },
             { "color",          0,   's', "<when>",    "auto",   nullptr, "colors of the errors: auto, always or never" },
@@ -97,17 +98,20 @@ namespace X_ROOT_NS::modules::april {
             static const std::vector<__command_t> commands = {
                 {
                     "build", "<files ...>", "compile sources, projects and solutions to assemblies; --native: make an executable",
-                    "optimize execute output native jit clang libs no-pie quiet verbose " __SOURCES,
+                    "optimize execute output native jit whole clang libs no-pie quiet verbose " __SOURCES,
                     "Compiles the files (sources, .project, .solution) and writes the assemblies (.apl) to the directory of --output (default: the current one). With --native the\n"
                     "program is built to an executable: --output is the path of that file. The libraries of april that the program uses are found next to System.apl.\n"
-                    "With --jit the program is a small executable that has the name of the program (the process is not april.exe), with its assemblies in the directory <name>.april\n"
-                    "next to it: it starts them with the JIT of april, that must be where it was built (APRIL_LAUNCHER=<directory of april> says another one).\n"
+                    "With --jit the program is a small executable that has the name of the program (the process is not april.exe), with its assemblies next to it: it starts them with the\n"
+                    "JIT of april (the one that built it, else the one in PATH; APRIL_LAUNCHER=<directory of april> says another one). A machine whose System is older than the one that\n"
+                    "the assemblies were built over tells it. With --whole the assemblies (not those of the libraries of april) are in the executable, and are taken out to\n"
+                    "%LOCALAPPDATA%\\april\\whole when it is started the first time: it is one file.\n"
                     "\n"
                     "Exit code: 0 done, 1 the program has errors, 2 the command line is wrong.",
                     "april build main.cs -o out\n"
                     "april build app.solution -o bin\n"
                     "april build main.cs --native -o main.exe\n"
                     "april build app.solution --jit -o bin/app.exe\n"
+                    "april build app.solution --jit --whole -o app.exe\n"
                     "april build main.cs -D DEBUG --diagnostics=json",
                     {}
                 },

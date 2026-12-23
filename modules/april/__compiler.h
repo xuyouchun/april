@@ -228,6 +228,7 @@ namespace X_ROOT_NS::modules::april {
             lib::path_t     dir;                // The directory of the build.
             lib::path_t     main;               // The assembly that is run.
             std::vector<std::pair<string_t, lib::path_t>> assemblies;   // All the assemblies.
+            std::vector<string_t> executables;  // The names of the projects that are programs: each has its own program that starts it.
         };
 
         // Returns the key of the build: it is the same when the sources are.
@@ -236,8 +237,10 @@ namespace X_ROOT_NS::modules::april {
         // Compiles into the directory of the builds, if it was not, returns false if it fails.
         bool __prepare_build(__build_t & build);
 
+        bool __every_program = false;       // The build makes a program for each project that is one (the main one is the first).
+
         // Returns the path that `build -o` names: the file, or the directory (then it has the name of the first file); `extension` is that of the program.
-        std::filesystem::path __output_target(const string_t & output, const __build_t & build, const std::string & extension);
+        std::filesystem::path __output_target(const string_t & output, const __build_t & build, const std::string & extension, const std::string & name = std::string());
 
         // Returns the path of the executable of the build, it is built if it was not.
         std::string __native_executable(const __build_t & build);
