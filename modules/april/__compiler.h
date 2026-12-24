@@ -262,15 +262,22 @@ namespace X_ROOT_NS::modules::april {
 
         // The key of a unit of this machine: the compiler, the JIT, its assemblies and the level of optimization. Empty when
         // there is no JIT.
-        std::string __unit_key(const std::vector<std::pair<std::string, std::filesystem::path>> & set);
 
-        // The directory of the unit that the build uses (empty when there is none made, or APRIL_NATIVE_UNIT=off).
-        std::filesystem::path __unit_directory(const __build_t & build);
+        // The key of each unit of the chain `set` (the unit of an assembly is made over the ones before it, so its key has all their files).
+        std::vector<std::string> __unit_keys(const std::vector<std::pair<std::string, std::filesystem::path>> & set);
+
+        // The directories of the units that the build uses, in the order of the chain (as many as are made, from the first; empty when there is none, or
+        // APRIL_NATIVE_UNIT=off).
+        std::vector<std::filesystem::path> __unit_directories(const __build_t & build);
+
+        // Makes the unit `index` of the chain of the build (the ones before it are made).
+        bool __make_one_unit(const __build_t & whole, size_t index, bool force);
 
         // A big program was compiled without the unit of its libraries: makes the unit in the background (once), for the next builds.
         void __precompile_in_background(const __build_t & build);
 
         bool        __making_unit = false;      // The build is the one that makes the unit.
+        size_t      __making_index = 0;         // ... the place of the unit in the chain.
 
         // Runs the main assembly of the build with the interpreter.
         bool __run_interpreter(const __build_t & build, const std::vector<std::string> & args);

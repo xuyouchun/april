@@ -911,7 +911,7 @@ class P
 """
 
 
-def test_precompile_makes_a_unit_of_the_libraries_that_a_program_is_given(tmp_path):
+def test_precompile_makes_a_unit_for_each_library_that_a_program_is_given(tmp_path):
     drawing = os.path.join(common.get_root_path(), "bin", "lib", "System.Drawing.apl")
     source = tmp_path / "draw.cs"
     source.write_text(_DRAWING)
@@ -920,14 +920,14 @@ def test_precompile_makes_a_unit_of_the_libraries_that_a_program_is_given(tmp_pa
     r = _april_run(["precompile", "-q", drawing], cache, tmp_path)
     assert r.returncode == 0, r.stdout
 
+    # A unit for System and one for the library, made over it.
     units = [p for p in (cache / "units").iterdir() if p.is_dir()]
-    assert len(units) == 1 and (units[0] / "assemblies.txt").read_text().strip() == "System, System.Drawing"
+    assert sorted((p / "assemblies.txt").read_text().strip() for p in units) == ["System", "System.Drawing"]
 
-    # The program that is given the library has the unit: it does the same, and the unit is not made again.
+    # The program that is given the library has both units: it does the same, and the units are not made again.
     r = _april_run(["run", "--jit", str(source), drawing], cache, tmp_path)
     assert r.returncode == 0 and r.stdout.strip() == "6", r.stdout
 
-    # System alone is another unit (its own set of libraries).
     r = _april_run(["precompile", "-q"], cache, tmp_path)
     assert r.returncode == 0, r.stdout
     assert len([p for p in (cache / "units").iterdir() if p.is_dir()]) == 2

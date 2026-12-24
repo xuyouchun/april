@@ -6878,7 +6878,7 @@ namespace X_ROOT_NS::modules::native {
             // the program calls (april.unit.init) before its own.
             if (__unit != nullptr && __unit->make)
             {
-                llb::function_t & unit_init = __module.define("april.unit.init", "void", { });
+                llb::function_t & unit_init = __module.define("april.unit.init." + (__unit->assemblies.empty()? std::string("System") : __unit->assemblies[0]), "void", { });
 
                 for (const std::string & name : __used_libfuncs)
                 {
@@ -6893,6 +6893,10 @@ namespace X_ROOT_NS::modules::native {
 
                 for (auto & it : __static_data_map)
                 {
+                    // (the data of the units before it are made by them)
+                    if (__module.is_external(it.second.global))
+                        continue;
+
                     llb::value_t slot { llb::types::ptr, "@" + it.second.global };
                     llb::value_t obj = unit_init.call("ptr", APRIL_NATIVE_SYM_NEW_OBJECT, {
                         llb::const_int("i64", it.second.size),
@@ -6904,7 +6908,10 @@ namespace X_ROOT_NS::modules::native {
                 }
 
                 for (__fn_t * ctor : __static_constructors)
-                    unit_init.call("void", ctor->name, { });
+                {
+                    if (!__module.is_external(ctor->name))
+                        unit_init.call("void", ctor->name, { });
+                }
 
                 unit_init.ret();
                 return;
@@ -6968,10 +6975,13 @@ namespace X_ROOT_NS::modules::native {
             }
 
             // The unit that the program has: its static data and constructors are made by it.
-            if (__module.is_external("april.unit.init"))
+            if (__unit != nullptr && !__unit->make)
             {
-                __module.declare("april.unit.init", "void", { });
-                main_f.call("void", "april.unit.init", { });
+                for (const std::string & init : __unit->inits)
+                {
+                    __module.declare(init, "void", { });
+                    main_f.call("void", init, { });
+                }
             }
 
             for (auto & it : __static_data_map)
@@ -7041,8 +7051,12 @@ namespace X_ROOT_NS::modules::native {
             }
             else if (making_unit)
             {
-                // What the programs define, and the unit uses: declared in the unit.
-                __module.set_external({ "main", "april.init_libfuncs", "april.exc_slot", "april.exception", "april.yield" });
+                // What the programs define, and the unit uses: declared in the unit; and what the units before it define (a unit is made over them).
+                std::unordered_set<std::string> names(__unit->defined.begin(), __unit->defined.end());
+                for (const char * name : { "main", "april.init_libfuncs", "april.exc_slot", "april.exception", "april.yield" })
+                    names.insert(name);
+
+                __module.set_external(std::move(names));
             }
 
             if (!making_unit)

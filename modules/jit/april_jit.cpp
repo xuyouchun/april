@@ -511,9 +511,15 @@ extern "C" {
         UnitSymbols * table = new UnitSymbols();
         {
             std::ifstream in(path + ".map", std::ios::binary);
-            char head[16];
-            if (!in || !in.read(head, 16) || std::memcmp(head, "APRUNIT1", 8) != 0)
+            char head[24];
+            if (!in || !in.read(head, 24) || std::memcmp(head, "APRUNIT2", 8) != 0)
                 return "cannot read '" + path + ".map'";
+
+            // The units that follow have the symbols of this one as absolute addresses: it has to be where it was linked to be.
+            uint64_t wanted_base;
+            std::memcpy(&wanted_base, head + 16, 8);
+            if (wanted_base != 0 && wanted_base != (uint64_t)base)
+                return "'" + path + "' is loaded at another address than the one it was made for";
 
             uint32_t count;
             std::memcpy(&count, head + 8, 4);

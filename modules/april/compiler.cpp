@@ -25,6 +25,7 @@
 #include <map>
 #include <mutex>
 #include <set>
+#include <unordered_map>
 #include <iostream>
 
 namespace X_ROOT_NS::modules::april {
@@ -904,11 +905,12 @@ namespace X_ROOT_NS::modules::april {
         return hasher.hex();
     }
 
-    // The assemblies of the unit that a build has: System, and the other libraries of april that are in the directory of System.apl
-    // (System.Drawing, System.Forms ...), sorted by name with System first. The others (the ones of the program) are made with it.
+    // The chain of units of a build: System, then the other libraries of april that are in the directory of System.apl (System.Drawing, System.Forms ...)
+    // by name, as far as the last one that the build has (name and path). Every library of the chain has its unit, made over the ones before it, so a
+    // library that is added to the directory at the end of the order has only a new unit. The libraries of the program are made with it.
     std::vector<std::pair<std::string, fs::path>> april_xcompiler_t::__unit_assemblies(const __build_t & build)
     {
-        std::vector<std::pair<std::string, fs::path>> set;
+        std::vector<std::pair<std::string, fs::path>> chain;
         fs::path system;
 
         for (auto & assembly : build.assemblies)
@@ -927,106 +929,123 @@ namespace X_ROOT_NS::modules::april {
         }
 
         if (system.empty())
-            return set;
+            return chain;
 
-        set.push_back({ "System", system });
-
+        // The libraries that the build has, in the directory of System.apl.
         std::error_code ec;
+        std::set<std::string> wanted;
         for (auto & assembly : build.assemblies)
         {
             fs::path path(assembly.second.string());
-            std::string name = string_convert<char_t, char>(assembly.first);
-
-            if (name == "System" || path.extension() != ".apl" || !fs::is_regular_file(path, ec))
-                continue;
-
-            if (!fs::equivalent(path.parent_path(), system.parent_path(), ec) || ec)
-                continue;
-
-            bool known = false;
-            for (auto & item : set)
-                known = known || item.first == name;
-
-            if (!known)
-                set.push_back({ name, path });
+            if (path.extension() == ".apl" && fs::is_regular_file(path, ec) && fs::equivalent(path.parent_path(), system.parent_path(), ec) && !ec)
+                wanted.insert(string_convert<char_t, char>(assembly.first));
         }
 
-        std::sort(set.begin() + 1, set.end(), [](const auto & a, const auto & b) { return a.first < b.first; });
-        return set;
+        // All the libraries of the directory, by name (System first): the chain goes to the last one that the build has.
+        std::vector<std::pair<std::string, fs::path>> all;
+        for (fs::directory_iterator it(system.parent_path(), ec), end; !ec && it != end; it.increment(ec))
+        {
+            fs::path path = it->path();
+            if (path.extension() == ".apl" && path.filename() != "System.apl" && it->is_regular_file(ec))
+                all.push_back({ path.stem().string(), path });
+        }
+
+        std::sort(all.begin(), all.end(), [](const auto & a, const auto & b) { return a.first < b.first; });
+        all.insert(all.begin(), { "System", system });
+
+        size_t last = 0;
+        for (size_t k = 0; k < all.size(); k++)
+        {
+            if (wanted.count(all[k].first))
+                last = k;
+        }
+
+        chain.assign(all.begin(), all.begin() + last + 1);
+        return chain;
     }
 
-    // The key of a unit: it is the same while the compiler, the JIT, the assemblies of the unit and the level of optimization are (the object files are
-    // those of the processor of this machine: the cache is not shared between machines).
-    std::string april_xcompiler_t::__unit_key(const std::vector<std::pair<std::string, fs::path>> & set)
+    // The keys of the units of a chain: the same while the compiler, the JIT, the files of the libraries up to it, and the level of optimization are (the
+    // object files are those of the processor of this machine: the cache is not shared between machines). Empty when there is no JIT.
+    std::vector<std::string> april_xcompiler_t::__unit_keys(const std::vector<std::pair<std::string, fs::path>> & set)
     {
-        if (set.empty())
-            return std::string();
-
+        std::vector<std::string> keys;
         std::string jit = native::jit_library_path();
         if (jit.empty())
-            return std::string();
+            return keys;
 
-        hasher_t hasher;
-        hasher.add(std::string("april-unit-2"));
-        __add_compiler_stamps(hasher);
-        __add_stamp(hasher, jit);
-        hasher.add((uint64_t)__options.native_optimize);
-
-        for (auto & item : set)
+        for (size_t last = 0; last < set.size(); last++)
         {
-            hasher.add(item.first);
-            hasher.add_file(item.second.string());
+            hasher_t hasher;
+            hasher.add(std::string("april-unit-3"));
+            __add_compiler_stamps(hasher);
+            __add_stamp(hasher, jit);
+            hasher.add((uint64_t)__options.native_optimize);
+
+            for (size_t k = 0; k <= last; k++)
+            {
+                hasher.add(set[k].first);
+                hasher.add_file(set[k].second.string());
+            }
+
+            keys.push_back(hasher.hex());
         }
 
-        return hasher.hex();
+        return keys;
     }
 
-    // The directory of the unit that the builds use: it has the names that it defines (symbols.txt) and its object files (program.objects).
-    // APRIL_NATIVE_UNIT=<directory> takes another one (an experiment), APRIL_NATIVE_UNIT=off takes none.
-    std::filesystem::path april_xcompiler_t::__unit_directory(const __build_t & build)
+    // The directories of the units that the build uses: they have the names that each defines (symbols.txt) and its object files (program.objects). The
+    // chain is used as far as the units are made. APRIL_NATIVE_UNIT=<directory> takes another one (an experiment), APRIL_NATIVE_UNIT=off takes none.
+    std::vector<fs::path> april_xcompiler_t::__unit_directories(const __build_t & build)
     {
+        std::vector<fs::path> dirs;
         if (__making_unit)
-            return fs::path();
+            return dirs;
 
-        fs::path dir;
+        std::vector<fs::path> candidates;
 
         if (const char * env = std::getenv("APRIL_NATIVE_UNIT"))
         {
             if (*env == 0 || std::string(env) == "off")
-                return fs::path();
+                return dirs;
 
-            dir = env;
+            candidates.push_back(env);
         }
         else
         {
-            std::string key = __unit_key(__unit_assemblies(build));
-            if (key.empty())
-                return fs::path();
-
-            dir = cache_root() / "units" / key;
+            for (const std::string & key : __unit_keys(__unit_assemblies(build)))
+                candidates.push_back(cache_root() / "units" / key);
         }
 
         std::error_code ec;
-        if (!fs::is_regular_file(dir / "symbols.txt", ec))
-            return fs::path();
-
-        // The objects must be there: a unit that lost one is none.
-        std::ifstream in((dir / "program.objects").string(), std::ios::binary);
-        std::string line;
-        size_t count = 0;
-
-        while (std::getline(in, line))
+        for (const fs::path & dir : candidates)
         {
-            if (line.empty())
-                continue;
+            if (!fs::is_regular_file(dir / "symbols.txt", ec))
+                break;
 
-            if (!fs::is_regular_file(line, ec))
-                return fs::path();
+            // The objects must be there: a unit that lost one is none.
+            std::ifstream in((dir / "program.objects").string(), std::ios::binary);
+            std::string line;
+            size_t count = 0;
+            bool complete = true;
 
-            count++;
+            while (std::getline(in, line))
+            {
+                if (line.empty())
+                    continue;
+
+                if (!fs::is_regular_file(line, ec))
+                    complete = false;
+
+                count++;
+            }
+
+            if (!complete || count == 0)
+                break;
+
+            dirs.push_back(dir);
         }
 
-        return count == 0? fs::path() : dir;
+        return dirs;
     }
 
     // The lock of the background precompile of a unit: a directory of the units (it is made by one process only). It stays while the unit is made
@@ -1046,11 +1065,14 @@ namespace X_ROOT_NS::modules::april {
             return;
 
         auto set = __unit_assemblies(build);
-        std::string key = __unit_key(set);
+        std::vector<std::string> keys = __unit_keys(set);
         std::string exe = native::executable_path();
 
-        if (key.empty() || exe.empty())
+        if (keys.empty() || exe.empty())
             return;
+
+        // The lock is the one of the last unit of the chain (the one that the program needs).
+        std::string key = keys.back();
 
         std::error_code ec;
         fs::path lock = __unit_lock(key);
@@ -1259,14 +1281,13 @@ namespace X_ROOT_NS::modules::april {
         // The unit of System (see make_unit): the program does not define what it does (the names are in symbols.txt of the unit), and has the
         // objects of the unit besides its own. APRIL_NATIVE_MAKE_UNIT=<assemblies> makes a unit of other assemblies (an experiment).
         native::unit_options_t unit;
-        fs::path unit_dir = __unit_directory(build);
+        std::vector<fs::path> unit_dirs = __unit_directories(build);
         auto unit_set = __unit_assemblies(build);
 
         if (__making_unit)
         {
             unit.make = true;
-            for (auto & item : unit_set)
-                unit.assemblies.push_back(item.first);
+            unit.assemblies.push_back(unit_set.at(__making_index).first);
         }
         else if (const char * env = std::getenv("APRIL_NATIVE_MAKE_UNIT"))
         {
@@ -1289,14 +1310,32 @@ namespace X_ROOT_NS::modules::april {
             }
         }
 
-        if (unit.make)
-            unit_dir.clear();
+        if (unit.make && !__making_unit)
+            unit_dirs.clear();
 
-        // The name of the unit of the program, in its list of objects.
-        const std::string unit_tag = unit.make || unit_dir.empty()? std::string() : unit_dir.filename().string();
+        // A unit that is made is over the units before it (their names are not defined again): the ones of the chain before it.
+        if (__making_unit)
+        {
+            unit_dirs.clear();
+            for (const std::string & key : __unit_keys(unit_set))
+            {
+                if (unit_dirs.size() == __making_index)
+                    break;
+
+                unit_dirs.push_back(cache_root() / "units" / key);
+            }
+        }
+
+        // The names of the units of the program, in its list of objects.
+        std::string unit_tag;
+        for (const fs::path & dir : unit_dirs)
+            unit_tag += (unit_tag.empty()? "" : ",") + dir.filename().string();
+
+        if (unit.make && !__making_unit)
+            unit_tag.clear();
 
         auto with_unit = [&](std::vector<std::string> objects) {
-            if (!unit_dir.empty())
+            for (const fs::path & unit_dir : (__making_unit? std::vector<fs::path>() : unit_dirs))
             {
                 std::ifstream in((unit_dir / "program.objects").string(), std::ios::binary);
                 std::string line;
@@ -1355,9 +1394,9 @@ namespace X_ROOT_NS::modules::april {
         if (__options.progress)
             std::cerr << "Generating native code..." << std::endl;
 
-        if (!unit_dir.empty())
+        for (size_t k = 0; k < unit_dirs.size(); k++)
         {
-            std::ifstream in((unit_dir / "symbols.txt").string(), std::ios::binary);
+            std::ifstream in((unit_dirs[k] / "symbols.txt").string(), std::ios::binary);
             std::string line;
 
             while (std::getline(in, line))
@@ -1365,6 +1404,10 @@ namespace X_ROOT_NS::modules::april {
                 if (!line.empty())
                     unit.defined.push_back(line);
             }
+
+            // (a program starts the units: the function of each one)
+            if (!__making_unit && k < unit_set.size())
+                unit.inits.push_back("april.unit.init." + unit_set[k].first);
         }
 
         // A small program is one module. A bigger one is in a fixed number of modules (what is in a module is told by the
@@ -1396,17 +1439,17 @@ namespace X_ROOT_NS::modules::april {
             // before it is made) System is trimmed as before.
             native::trim_options_t trim;
             trim.all_roots = !__options.trim && !unit.make;
-            if (unit_dir.empty())
+            if (unit_dirs.empty())
             {
                 trim.except.push_back("System");
             }
             else
             {
-                for (auto & item : unit_set)
-                    trim.except.push_back(item.first);
+                for (size_t k = 0; k < unit_dirs.size() && k < unit_set.size(); k++)
+                    trim.except.push_back(unit_set[k].first);
             }
 
-            irs = native::generate_ir_parts(rt_ctx, split, buckets, unit.make || !unit_dir.empty()? &unit : nullptr, &trim);
+            irs = native::generate_ir_parts(rt_ctx, split, buckets, unit.make || !unit_dirs.empty()? &unit : nullptr, &trim);
             __tell_trim(trim);
         }
 
@@ -1495,7 +1538,7 @@ namespace X_ROOT_NS::modules::april {
         objects = made;
 
         // A program that is big because it has the code of System in it: the unit makes it small.
-        if (!unit.make && unit_dir.empty() && ir_size > (size_t)(12 << 20))
+        if (!unit.make && unit_dirs.size() < unit_set.size() && ir_size > (size_t)(12 << 20))
             __precompile_in_background(build);
 
         {
@@ -2427,8 +2470,61 @@ namespace X_ROOT_NS::modules::april {
             return h;
         }
 
+        // The address that unit `index` of the chain is loaded at: below 4 GB (the units after it have its symbols as absolute addresses of 32 bits), and far
+        // enough from the next one for the library that it is.
+        const uint64_t __unit_base_start = 0x20000000, __unit_base_step = 0x08000000;
+
+        uint64_t __unit_image_base(size_t index)
+        {
+            return __unit_base_start + index * __unit_base_step;
+        }
+
+        // The symbols of a unit that is made (the names of its symbols.txt) at the addresses where its library is loaded (`base` and the offset of the
+        // symbol in its .map): added to `symbols`. False when the unit is not a library.
+        bool __read_unit_symbols(const fs::path & dir, const std::string & extension, uint64_t base, std::unordered_map<std::string, uint32_t> & symbols)
+        {
+            std::ifstream map((dir / ("unit" + extension + ".map")).string(), std::ios::binary);
+            char head[24];
+            if (!map || !map.read(head, 24) || std::memcmp(head, "APRUNIT2", 8) != 0)
+                return false;
+
+            uint32_t count;
+            std::memcpy(&count, head + 8, 4);
+
+            std::unordered_map<uint64_t, uint32_t> rows;
+            rows.reserve(count);
+            for (uint32_t k = 0; k < count; k++)
+            {
+                char row[16];
+                if (!map.read(row, 16))
+                    return false;
+
+                uint64_t hash;
+                uint32_t offset;
+                std::memcpy(&hash, row, 8);
+                std::memcpy(&offset, row + 8, 4);
+                rows[hash] = offset;
+            }
+
+            std::ifstream names((dir / "symbols.txt").string(), std::ios::binary);
+            std::string line;
+            while (std::getline(names, line))
+            {
+                if (!line.empty() && line.back() == '\r')
+                    line.pop_back();
+
+                auto it = rows.find(__unit_hash(line));
+                if (!line.empty() && it != rows.end())
+                    symbols[line] = (uint32_t)(base + it->second);
+            }
+
+            return true;
+        }
+
+        // `index`: the place of the unit in the chain; `earlier`: the symbols of the units before it (their addresses): the unit is linked against them.
         bool __link_unit_library(native::jit_backend_t * jit, const std::vector<std::string> & objects, std::vector<std::string> & symbol_names,
-                                 const fs::path & directory, const fs::path & library, bool verbose)
+                                 const fs::path & directory, const fs::path & library, bool verbose,
+                                 size_t index, const std::unordered_map<std::string, uint32_t> & earlier)
         {
             auto fail = [&](const std::string & why) {
                 if (verbose)
@@ -2454,17 +2550,42 @@ namespace X_ROOT_NS::modules::april {
             }
 
             // The calls to the runtime go through a table; the data that the programs define are in the library (the programs only declare them).
+            // (the first unit has them: the data that the programs define; the others find them in it)
             std::vector<std::string> calls;
-            std::vector<std::string> data = { "april.exception", "april.yield" };
+            std::vector<std::string> data;
+            if (index == 0)
+                data = { "april.exception", "april.yield" };
+
+            std::vector<std::string> absolute_names;
+            std::vector<uint32_t> absolute_addresses;
+
             for (const std::string & name : undefined)
             {
-                if (defined.count(name) != 0 || name == "april.exc_slot" || name == "april.exception" || name == "april.yield")
+                if (defined.count(name) != 0 || (index == 0 && (name == "april.exc_slot" || name == "april.exception" || name == "april.yield")))
                     continue;
+
+                auto found = earlier.find(name);
+                if (found != earlier.end())
+                {
+                    absolute_names.push_back(name);
+                    absolute_addresses.push_back(found->second);
+                    continue;
+                }
 
                 if (name.compare(0, 13, "april_native_") != 0)
                     return fail("'" + name + "' is not defined");
 
                 calls.push_back(name);
+            }
+
+            std::vector<std::string> link_objects = objects;
+            fs::path absolute = directory / "earlier.o";
+            if (!absolute_names.empty())
+            {
+                if (!os::unit_absolute_object(absolute.string(), absolute_names, absolute_addresses))
+                    return fail("cannot write the symbols of the units before it");
+
+                link_objects.push_back(absolute.string());
             }
 
             std::string stub_ir = os::unit_stub_ir(calls, data);
@@ -2477,19 +2598,23 @@ namespace X_ROOT_NS::modules::april {
             if (!jit->compile({ stub_ir }, 0, stub.string(), std::string(), stub_objects, error, nullptr))
                 return fail("the stub: " + error);
 
-            std::vector<std::string> argv = os::unit_link_command(linker, sysroot, objects, stub.string(), library.string());
+            std::vector<std::string> argv = os::unit_link_command(linker, sysroot, link_objects, stub.string(), library.string(), __unit_image_base(index));
             std::string output;
             int code = native::run_process_capture(argv, output);
             std::error_code ec;
             fs::remove(stub, ec);
+            fs::remove(absolute, ec);
             if (code != 0 || !fs::is_regular_file(library, ec))
                 return fail("the linker: " + output.substr(0, 2000));
 
-            // The names of the unit: the ones that its objects define, and the data that were moved in.
-            for (const char * name : { "april.exc_slot", "april.exception", "april.yield" })
+            // The names of the unit: the ones that its objects define, and the data that were moved in (the first unit).
+            if (index == 0)
             {
-                if (std::find(symbol_names.begin(), symbol_names.end(), name) == symbol_names.end())
-                    symbol_names.push_back(name);
+                for (const char * name : { "april.exc_slot", "april.exception", "april.yield" })
+                {
+                    if (std::find(symbol_names.begin(), symbol_names.end(), name) == symbol_names.end())
+                        symbol_names.push_back(name);
+                }
             }
 
             std::vector<unsigned int> offsets;
@@ -2508,10 +2633,13 @@ namespace X_ROOT_NS::modules::april {
             }
 
             std::ofstream out(library.string() + ".map", std::ios::binary | std::ios::trunc);
+            // The head: the name, the number of rows, and the address that the library asks to be loaded at (the JIT does not use the unit when it is somewhere else).
             uint32_t count = (uint32_t)rows.size(), zero = 0;
-            out.write("APRUNIT1", 8);
+            uint64_t base = __unit_image_base(index);
+            out.write("APRUNIT2", 8);
             out.write((const char *)&count, 4);
             out.write((const char *)&zero, 4);
+            out.write((const char *)&base, 8);
             for (const auto & row : rows)
             {
                 out.write((const char *)&row.first, 8);
@@ -2523,10 +2651,37 @@ namespace X_ROOT_NS::modules::april {
         }
     }
 
-    // Makes the unit of System: the build of a program that has nothing, whose module has all that System defines, in the object files of the
-    // cache. The directory units/<key> of the cache has the names that it defines and the list of its objects; it is made apart and renamed when
-    // it is complete, so a build that looks for it finds it complete or not at all.
+    // Makes the units of the libraries that were given (System, and the libraries of april up to the last one): the chain of units, each made over the
+    // ones before it.
     bool april_xcompiler_t::make_unit(bool force)
+    {
+        __making_unit = true;
+        __making_index = 0;
+
+        __build_t build;
+        if (!__prepare_build(build))
+            return false;
+
+        size_t count = __unit_assemblies(build).size();
+        if (count == 0)
+        {
+            std::cerr << "System.apl is not found" << std::endl;
+            return false;
+        }
+
+        for (size_t index = 0; index < count; index++)
+        {
+            if (!__make_one_unit(build, index, force))
+                return false;
+        }
+
+        return true;
+    }
+
+    // Makes the unit of an assembly of the chain: the build of a program that has nothing, whose module has all that the assembly defines (and not what the
+    // units before it have), in the object files of the cache. The directory units/<key> of the cache has the names that it defines and the list of its
+    // objects; it is made apart and renamed when it is complete, so a build that looks for it finds it complete or not at all.
+    bool april_xcompiler_t::__make_one_unit(const __build_t & whole, size_t index, bool force)
     {
         std::string reason;
         native::jit_backend_t * jit = native::jit_backend_t::load(reason);
@@ -2538,22 +2693,27 @@ namespace X_ROOT_NS::modules::april {
         }
 
         __making_unit = true;
+        __making_index = index;
 
-        __build_t build;
-        if (!__prepare_build(build))
-            return false;
+        // Each unit has its own directory in the build (its names, its list of objects).
+        __build_t build = whole;
+        {
+            fs::path own = fs::path(whole.dir.string()) / ("unit-" + std::to_string(index));
+            std::error_code made;
+            fs::create_directories(own, made);
+            build.dir = lib::path_t(own.string());
+        }
 
         auto unit_set = __unit_assemblies(build);
-        std::string key = __unit_key(unit_set);
-        if (key.empty())
+        std::vector<std::string> keys = __unit_keys(unit_set);
+        if (keys.size() != unit_set.size() || index >= keys.size())
         {
             std::cerr << "System.apl is not found" << std::endl;
             return false;
         }
 
-        std::string unit_names;
-        for (auto & item : unit_set)
-            unit_names += (unit_names.empty()? "" : ", ") + item.first;
+        std::string key = keys[index];
+        std::string unit_names = unit_set[index].first;
 
         fs::path root = cache_root();
         fs::path dir = root / "units" / key;
@@ -2632,7 +2792,34 @@ namespace X_ROOT_NS::modules::april {
             const char * as_objects = std::getenv("APRIL_UNIT_OBJECTS");
             std::string extension = os::shared_library_extension();
             fs::path library = part / ("unit" + extension);
-            if ((as_objects == nullptr || *as_objects == 0) && __link_unit_library(jit, objects, names, part, library, __options.progress))
+
+            // The symbols of the units before it, at the addresses where they are loaded: this unit is linked against them.
+            std::unordered_map<std::string, uint32_t> earlier;
+            for (size_t k = 0; k < index; k++)
+            {
+                if (!__read_unit_symbols(root / "units" / keys[k], extension, __unit_image_base(k), earlier))
+                {
+                    std::cerr << "Error: the unit of " << unit_set[k].first << " is not a library" << std::endl;
+                    return false;
+                }
+            }
+
+            bool linked = (as_objects == nullptr || *as_objects == 0)
+                          && __link_unit_library(jit, objects, names, part, library, __options.progress, index, earlier);
+
+            if (!linked && index > 0)
+            {
+                std::cerr << "Error: the unit of " << unit_names << " cannot be made as a library" << std::endl;
+                return false;
+            }
+
+            if (linked && fs::file_size(library, ec) >= __unit_base_step)
+            {
+                std::cerr << "Error: the library of the unit of " << unit_names << " is too big" << std::endl;
+                return false;
+            }
+
+            if (linked)
             {
                 // The names that the unit defines now include the data that were moved into it.
                 std::ofstream out((part / "symbols.txt").string(), std::ios::binary | std::ios::trunc);
@@ -2684,7 +2871,7 @@ namespace X_ROOT_NS::modules::april {
             }
 
             std::sort(others.begin(), others.end(), [](const auto & a, const auto & b) { return a.first > b.first; });
-            for (size_t k = 5; k < others.size(); k++)
+            for (size_t k = 24; k < others.size(); k++)
                 fs::remove_all(others[k].second, ec);
         }
 

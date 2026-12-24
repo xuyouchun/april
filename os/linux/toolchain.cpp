@@ -125,7 +125,9 @@ namespace X_ROOT_NS::os {
 
     std::string unit_stub_ir(const std::vector<std::string> &, const std::vector<std::string> &) { return std::string(); }
 
-    std::vector<std::string> unit_link_command(const std::string &, const std::string &, const std::vector<std::string> &, const std::string &, const std::string &)
+    bool unit_absolute_object(const std::string &, const std::vector<std::string> &, const std::vector<uint32_t> &) { return false; }
+
+    std::vector<std::string> unit_link_command(const std::string &, const std::string &, const std::vector<std::string> &, const std::string &, const std::string &, uint64_t)
     {
         return std::vector<std::string>();
     }

@@ -237,9 +237,9 @@ namespace X_ROOT_NS::modules::april {
                     "It is made again for a new version of april, of System.apl, or another level of optimization; the programs that are built before it work as they did, and are\n"
                     "built again after it. Nothing needs it: without it a program compiles what it uses of the library itself.\n"
                     "\n"
-                    "The libraries of april that a program is given (System.Drawing.apl, System.Forms.apl: the ones that are next to System.apl) are in the unit of the program that\n"
-                    "has them, so a program that uses them has only its own code to compile: give the same files to precompile to make that unit (april precompile\n"
-                    "System.Drawing.apl System.Forms.apl). There is a unit for each set of libraries. A program is not given a unit when its libraries are not made into one.\n"
+                    "The libraries of april that a program is given (System.Drawing.apl, System.Forms.apl: the ones that are next to System.apl) have a unit too: a chain of\n"
+                    "libraries, System first and the others by name, each one made over the ones before it (a program uses the chain as far as its last library). Give the same\n"
+                    "files to precompile to make them (april precompile System.Drawing.apl System.Forms.apl). The programs and the libraries of other places are made with the program.\n"
                     "\n"
                     "Exit code: 0 done, 1 the unit could not be made (there is no JIT, or the build failed).",
                     "april precompile\n"

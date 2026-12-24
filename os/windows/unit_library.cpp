@@ -4,6 +4,7 @@
 #include <os_process.h>
 
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <iterator>
@@ -165,11 +166,70 @@ namespace X_ROOT_NS::os {
         return "module asm \"" + __ir_string(a) + "\"\n";
     }
 
+    bool unit_absolute_object(const std::string & object_path, const std::vector<std::string> & names, const std::vector<uint32_t> & addresses)
+    {
+        if (names.size() != addresses.size())
+            return false;
+
+        // A COFF file that has only symbols: each one is in no section (absolute), with its address.
+        std::string symbols, strings(4, '\0');
+        auto put32 = [](std::string & out, uint32_t v) { out.append((const char *)&v, 4); };
+
+        for (size_t k = 0; k < names.size(); k++)
+        {
+            char name[8] = { 0 };
+            if (names[k].size() <= 8)
+            {
+                std::memcpy(name, names[k].data(), names[k].size());
+                symbols.append(name, 8);
+            }
+            else
+            {
+                put32(symbols, 0);
+                put32(symbols, (uint32_t)strings.size());
+                strings += names[k];
+                strings += '\0';
+            }
+
+            put32(symbols, addresses[k]);
+            const uint16_t section = 0xFFFF, type = 0;
+            symbols.append((const char *)&section, 2);
+            symbols.append((const char *)&type, 2);
+            symbols += (char)2;     // external
+            symbols += (char)0;
+        }
+
+        uint32_t string_size = (uint32_t)strings.size();
+        std::memcpy(&strings[0], &string_size, 4);
+
+        std::string file;
+        const uint16_t machine = 0x8664, sections = 0, optional = 0, flags = 0;
+        const uint32_t stamp = 0;
+        file.append((const char *)&machine, 2);
+        file.append((const char *)&sections, 2);
+        put32(file, stamp);
+        put32(file, 20);                            // the table of symbols follows the header
+        put32(file, (uint32_t)names.size());
+        file.append((const char *)&optional, 2);
+        file.append((const char *)&flags, 2);
+        file += symbols;
+        file += strings;
+
+        std::ofstream out(object_path, std::ios::binary | std::ios::trunc);
+        out.write(file.data(), (std::streamsize)file.size());
+        return (bool)out;
+    }
+
     std::vector<std::string> unit_link_command(const std::string & linker, const std::string & sysroot, const std::vector<std::string> & object_paths,
-                const std::string & stub_path, const std::string & output_path)
+                const std::string & stub_path, const std::string & output_path, uint64_t image_base)
     {
         (void)sysroot;
-        std::vector<std::string> argv = { linker, "-m", "i386pep", "-shared", "--exclude-all-symbols", "-o", output_path };
+        char base[32];
+        std::snprintf(base, sizeof(base), "0x%llx", (unsigned long long)image_base);
+
+        // The library is loaded where it asks for (the units after it have its symbols as absolute addresses); the table of relocations stays, so that
+        // the system can still load it somewhere else when it must (the JIT sees that, and does not use the unit).
+        std::vector<std::string> argv = { linker, "-m", "i386pep", "-shared", "--exclude-all-symbols", std::string("--image-base=") + base, "--no-dynamicbase", "-o", output_path };
         argv.insert(argv.end(), object_paths.begin(), object_paths.end());
         argv.push_back(stub_path);
         return argv;

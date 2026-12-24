@@ -74,7 +74,9 @@ namespace X_ROOT_NS::modules::native {
     {
         bool                            make = false;
         std::vector<std::string>        assemblies;     // make: the names of the assemblies of the unit
-        std::vector<std::string>        defined;        // make: the output; use: the names that the unit defines
+        std::vector<std::string>        defined;        // make: the names that the units before it define (input), then the names that it defines (output);
+                                                        // use: the names that the units define
+        std::vector<std::string>        inits;          // use: the functions that start the units (april.unit.init.<assembly>), in the order of the units
     };
 
     // Trimming: the code that a program does not reach is not made. Without trimming (`all_roots`) every function and class (not generic) of every assembly

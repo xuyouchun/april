@@ -129,9 +129,13 @@ namespace X_ROOT_NS::os {
     // would define for the unit (`april.exc_slot` returns the address of the first of the data; each datum is a pointer that is null at first).
     std::string unit_stub_ir(const std::vector<std::string> & calls, const std::vector<std::string> & data);
 
-    // The command line of linking the objects and the stub to the shared library `output_path` (no symbol is exported but the two tables).
+    // The command line of linking the objects and the stub to the shared library `output_path` (no symbol is exported but the two tables). The library
+    // is made to be loaded at `image_base` (below 4 GB, so that the units that follow can refer to its symbols as absolute ones: see `unit_absolute_object`).
     std::vector<std::string> unit_link_command(const std::string & linker, const std::string & sysroot, const std::vector<std::string> & object_paths,
-                const std::string & stub_path, const std::string & output_path);
+                const std::string & stub_path, const std::string & output_path, uint64_t image_base);
+
+    // An object file that defines symbols at fixed addresses (below 4 GB): the symbols of the units before a unit, which it links against.
+    bool unit_absolute_object(const std::string & object_path, const std::vector<std::string> & names, const std::vector<uint32_t> & addresses);
 
     // The offsets (from where the library is loaded) of the symbols of `names` in the linked library; false when one is not found.
     bool unit_library_offsets(const std::string & library_path, const std::vector<std::string> & names, std::vector<unsigned int> & offsets);
