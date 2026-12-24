@@ -1,0 +1,622 @@
+/*
+ *  April.Ide.Shell.dll
+ *
+ *  IdeShell, the part of the solution: open and close a solution, the recent lists of the File menu, and the commands of the menu of the right button of the explorer (build,
+ *  rebuild, add and remove projects, folders, items and references, the startup project). The files of the solution and of the projects are changed in place (ProjectEditor).
+ */
+
+using System;
+using System.Collections;
+using System.Diagnostics;
+using System.Forms;
+using System.Forms.Platform;
+using System.IO;
+using April.DevTools.Processes;
+using April.DevTools.Workspace;
+using April.Ide.Core;
+
+public partial class IdeShell
+{
+    private MenuItem __recentFilesMenu;
+    private MenuItem __recentProjectsMenu;
+
+    ////////// ////////// ////////// ////////// //////////
+    // Open and close
+
+    private void OpenSolutionDialog()
+    {
+        string? p = __dialogs.ChooseProjectFile(__window, Directory_());
+        if (p != null)
+            OpenSolution(p);
+    }
+
+    // A solution or project file: its folder is the workspace, and the file is the target of build and run.
+    public void OpenSolution(string path)
+    {
+        string full = PathUtil.Normalize(Path.GetFullPath(path));
+        if (!File.Exists(full))
+        {
+            __dialogs.ShowMessage(__window, "The file does not exist: " + full);
+            return;
+        }
+
+        OpenFolder(PathUtil.Normalize(Path.GetDirectoryName(full)!), full);
+    }
+
+    // The folder and the solution are closed (the documents stay).
+    public void CloseSolution()
+    {
+        if (__workspace == null)
+            return;
+
+        __workspace = null;
+        __symbolsDirty = true;
+        __explorer.Clear();
+        AprilTool.StartupAssembly = "";
+        UpdateAll();
+        Message = "Closed";
+    }
+
+    // The startup project of the solution: the one that was chosen (when it is still in it).
+    private void ApplyStartup()
+    {
+        if (__workspace == null || __workspace.SolutionPath.Length == 0)
+            return;
+
+        string chosen = __options.GetStartup(__workspace.SolutionPath);
+        __workspace.StartupPath = "";
+        for (int i = 0; i < __workspace.ProjectPaths.Count; i++)
+            if (chosen.Length > 0 && string.Equals(__workspace.ProjectPaths[i], chosen, StringComparison.OrdinalIgnoreCase))
+                __workspace.StartupPath = __workspace.ProjectPaths[i];
+    }
+
+    // Run and debug start the project that was chosen when they are about to run the solution.
+    private void UpdateStartupAssembly(string target)
+    {
+        AprilTool.StartupAssembly = "";
+        if (__workspace != null && __workspace.StartupPath.Length > 0 && target.Length > 0 && target == __workspace.SolutionPath)
+            AprilTool.StartupAssembly = BuildService.ProjectName(__workspace.StartupPath);
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // The recent lists
+
+    // The items of the two menus are made again (after a file or a folder was opened).
+    private void RebuildRecentMenus()
+    {
+        if (__recentFilesMenu == null || __recentProjectsMenu == null)
+            return;
+
+        __recentFilesMenu.Clear();
+        for (int i = 0; i < __options.RecentFiles.Count; i++)
+        {
+            string path = __options.RecentFiles[i];
+            MenuItem item = new MenuItem(path, () => { OpenFile(path); });
+            item.Icon = Icons.ForPath(path, false);
+            __recentFilesMenu.Add(item);
+        }
+
+        if (__options.RecentFiles.Count == 0)
+            __recentFilesMenu.Add(DisabledItem("(none)"));
+
+        __recentProjectsMenu.Clear();
+        for (int i = 0; i < __options.RecentFolders.Count; i++)
+        {
+            string path = __options.RecentFolders[i];
+            MenuItem item = new MenuItem(path, () => { OpenPath(path); });
+            item.Icon = Icons.ForPath(path, true);
+            __recentProjectsMenu.Add(item);
+        }
+
+        if (__options.RecentFolders.Count == 0)
+            __recentProjectsMenu.Add(DisabledItem("(none)"));
+    }
+
+    private static MenuItem DisabledItem(string text)
+    {
+        MenuItem item = new MenuItem(text);
+        item.Enabled = false;
+        return item;
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // The commands of the File menu: they work on the solution, and on the project that is selected in the explorer (else the startup one, else the first one)
+
+    private string CurrentProject()
+    {
+        if (__workspace == null)
+            return "";
+
+        FileNode? n = __explorer.Tree.SelectedFileNode;
+        if (n != null && (n.Kind == NodeKind.Project || (n.Kind == NodeKind.Plain && n.Path.EndsWith(".project"))))
+            return n.Path;
+
+        string? selected = __explorer.Tree.SelectedPath;
+        if (selected != null)
+            for (int i = 0; i < __workspace.ProjectPaths.Count; i++)
+            {
+                string dir = PathUtil.Normalize(Path.GetDirectoryName(__workspace.ProjectPaths[i])!);
+                if (selected.StartsWith(dir + "/", StringComparison.OrdinalIgnoreCase))
+                    return __workspace.ProjectPaths[i];
+            }
+
+        if (__workspace.StartupPath.Length > 0)
+            return __workspace.StartupPath;
+
+        return __workspace.ProjectPaths.Count > 0 ? __workspace.ProjectPaths[0] : "";
+    }
+
+    // The folder of the view of the solution that is selected ("" at the top).
+    private string CurrentSolutionFolder()
+    {
+        FileNode? n = __explorer.Tree.SelectedFileNode;
+        return n != null && n.Kind == NodeKind.SolutionFolder ? FolderPathOf(n) : "";
+    }
+
+    private static string FolderPathOf(FileNode folder)
+    {
+        int h = folder.Path.IndexOf("#folder/");
+        return h < 0 ? folder.Name : folder.Path.Substring(h + 8);
+    }
+
+    private void AddNewProjectCommand()
+    {
+        NewProjectIn(CurrentSolutionFolder(), true);
+    }
+
+    private void AddExistingProjectCommand()
+    {
+        AddExistingProject(CurrentSolutionFolder());
+    }
+
+    private void AddNewItemCommand()
+    {
+        string project = CurrentProject();
+        if (project.Length > 0)
+            NewFileIn(PathUtil.Normalize(Path.GetDirectoryName(project)!));
+    }
+
+    private void AddExistingItemCommand()
+    {
+        string project = CurrentProject();
+        if (project.Length > 0)
+            AddExistingItem(PathUtil.Normalize(Path.GetDirectoryName(project)!));
+    }
+
+    private void AddSolutionFolderCommand()
+    {
+        AddSolutionFolder(CurrentSolutionFolder());
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // The menu of the right button
+
+    private void OnExplorerCommand(string action, FileNode node)
+    {
+        string solutionFile = __workspace == null ? "" : __workspace.SolutionPath;
+        switch (action)
+        {
+            case "build":
+                BuildTargetOf(node.Path, false);
+                break;
+
+            case "rebuild":
+                BuildTargetOf(node.Path, true);
+                break;
+
+            case "addNewProject":
+                NewProjectIn(node.Kind == NodeKind.SolutionFolder ? FolderPathOf(node) : "", true);
+                break;
+
+            case "addExistingProject":
+                AddExistingProject(node.Kind == NodeKind.SolutionFolder ? FolderPathOf(node) : "");
+                break;
+
+            case "addSolutionFolder":
+                AddSolutionFolder(node.Kind == NodeKind.SolutionFolder ? FolderPathOf(node) : "");
+                break;
+
+            case "addNewItem":
+                NewFileIn(PathUtil.Normalize(Path.GetDirectoryName(node.Path)!));
+                break;
+
+            case "addExistingItem":
+                AddExistingItem(PathUtil.Normalize(Path.GetDirectoryName(node.Path)!));
+                break;
+
+            case "addNewDirectory":
+                NewFolderIn(PathUtil.Normalize(Path.GetDirectoryName(node.Path)!));
+                break;
+
+            case "addReference":
+                AddReference(ProjectOfNode(node));
+                break;
+
+            case "removeReference":
+                RemoveReference(node);
+                break;
+
+            case "setStartup":
+                SetStartup(node.Path);
+                break;
+
+            case "openFolder":
+                OpenInFileExplorer(node);
+                break;
+
+            case "copyPath":
+                Host.SetClipboardText(node.Path.IndexOf('#') >= 0 ? node.Path.Substring(0, node.Path.IndexOf('#')) : node.Path);
+                Message = "Copied the path";
+                break;
+
+            case "remove":
+                if (node.Kind == NodeKind.SolutionFolder)
+                    RemoveSolutionFolder(node);
+                else if (node.Kind == NodeKind.Project)
+                    RemoveProjectFromSolution(node);
+
+                break;
+
+            case "rename":
+                RenameNode(node);
+                break;
+        }
+    }
+
+    // The project file of a node: the node of the project, or the one of its dependencies.
+    private static string ProjectOfNode(FileNode node)
+    {
+        int h = node.Path.IndexOf('#');
+        return h < 0 ? node.Path : node.Path.Substring(0, h);
+    }
+
+    // The solution file was changed: the explorer and the symbols are made again.
+    private void SolutionChanged(string? reveal)
+    {
+        RefreshExplorer();
+        if (reveal != null)
+            __explorer.Reveal(reveal);
+    }
+
+    // The text of the file is changed with the edit; the message is shown when the place was not there.
+    private bool EditFile(string path, Func<string, string?> edit)
+    {
+        try
+        {
+            if (ProjectEditor.Apply(path, edit))
+                return true;
+
+            __dialogs.ShowMessage(__window, "Cannot change " + path + ": the file has not the usual shape.");
+        }
+        catch (Exception e)
+        {
+            __dialogs.ShowMessage(__window, "Cannot change " + path + ": " + e.Message);
+        }
+
+        return false;
+    }
+
+    // The path of the project as it is written in the solution.
+    private string? WrittenPath(string solutionFile, string projectFile)
+    {
+        SolutionInfo info = SolutionInfo.Load(solutionFile);
+        for (int i = 0; i < info.Projects.Count; i++)
+            if (string.Equals(info.ProjectPath(i), projectFile, StringComparison.OrdinalIgnoreCase))
+                return info.Projects[i];
+
+        return null;
+    }
+
+    private void AddExistingProject(string folder)
+    {
+        if (__workspace == null || __workspace.SolutionPath.Length == 0)
+            return;
+
+        string solutionFile = __workspace.SolutionPath;
+        string? p = __dialogs.ChooseProjectFile(__window, PathUtil.Normalize(Path.GetDirectoryName(solutionFile)!));
+        if (p == null)
+            return;
+
+        string project = PathUtil.Normalize(Path.GetFullPath(p));
+        if (!project.ToLower().EndsWith(".project"))
+        {
+            __dialogs.ShowMessage(__window, "Choose a project file (.project).");
+            return;
+        }
+
+        if (WrittenPath(solutionFile, project) != null)
+        {
+            __dialogs.ShowMessage(__window, "The solution has the project already.");
+            return;
+        }
+
+        string rel = ProjectCreator.Relative(Path.GetDirectoryName(solutionFile)!, project);
+        if (EditFile(solutionFile, (string text) => ProjectEditor.AddProject(text, rel, folder)))
+        {
+            SolutionChanged(project);
+            Message = "Added " + project;
+        }
+    }
+
+    private void AddSolutionFolder(string parent)
+    {
+        if (__workspace == null || __workspace.SolutionPath.Length == 0)
+            return;
+
+        string solutionFile = __workspace.SolutionPath;
+        FocusAfterPrompt();
+        __prompt.Ask("New solution folder:", "", (string name) =>
+        {
+            string? problem = FileOps.CheckName(name);
+            if (problem != null)
+            {
+                __dialogs.ShowMessage(__window, problem);
+                return;
+            }
+
+            string text = File.ReadAllText(solutionFile);
+            if (ProjectEditor.HasFolder(text, parent, name))
+            {
+                __dialogs.ShowMessage(__window, "The folder exists already.");
+                return;
+            }
+
+            if (EditFile(solutionFile, (string t) => ProjectEditor.AddFolder(t, parent, name)))
+                SolutionChanged(null);
+        });
+    }
+
+    // The file is copied into the folder of the project (the patterns of the project take it).
+    private void AddExistingItem(string directory)
+    {
+        string? p = __dialogs.ChooseOpenFile(__window, directory);
+        if (p == null)
+            return;
+
+        string source = PathUtil.Normalize(Path.GetFullPath(p));
+        string target = directory + "/" + Path.GetFileName(source);
+        try
+        {
+            if (!string.Equals(source, target, StringComparison.OrdinalIgnoreCase))
+            {
+                if (File.Exists(target))
+                {
+                    __dialogs.ShowMessage(__window, "The project folder has a file with this name already.");
+                    return;
+                }
+
+                File.Copy(source, target);
+            }
+        }
+        catch (Exception e)
+        {
+            __dialogs.ShowMessage(__window, "Cannot copy the file: " + e.Message);
+            return;
+        }
+
+        SolutionChanged(target);
+        OpenFile(target);
+    }
+
+    // The names that a project can reference: the other projects of the solution and the libraries of april.
+    private List<string> ReferenceCandidates(string projectFile)
+    {
+        List<string> names = new List<string>();
+        if (__workspace != null)
+            for (int i = 0; i < __workspace.ProjectPaths.Count; i++)
+                if (!string.Equals(__workspace.ProjectPaths[i], projectFile, StringComparison.OrdinalIgnoreCase))
+                {
+                    string n = BuildService.ProjectName(__workspace.ProjectPaths[i]);
+                    if (!names.Contains(n))
+                        names.Add(n);
+                }
+
+        string[] libs = AprilTool.LibraryFiles();
+        for (int i = 0; i < libs.Length; i++)
+        {
+            string n = Path.GetFileNameWithoutExtension(libs[i]);
+            if (!names.Contains(n))
+                names.Add(n);
+        }
+
+        return names;
+    }
+
+    private void AddReference(string projectFile)
+    {
+        if (projectFile.Length == 0 || !projectFile.ToLower().EndsWith(".project"))
+            return;
+
+        List<string> candidates = ReferenceCandidates(projectFile);
+        string own = BuildService.ProjectName(projectFile);
+        FocusAfterPrompt();
+        __prompt.Ask("Add reference (" + string.Join(", ", candidates.ToArray()) + "):", "", (string name) =>
+        {
+            string n = name.Trim();
+            if (n.Length == 0)
+                return;
+
+            if (!candidates.Contains(n))
+            {
+                __dialogs.ShowMessage(__window, "There is no project or library with this name.");
+                return;
+            }
+
+            if (n == own)
+            {
+                __dialogs.ShowMessage(__window, "A project cannot reference itself.");
+                return;
+            }
+
+            if (EditFile(projectFile, (string text) => ProjectEditor.AddImport(text, n)))
+            {
+                SolutionChanged(null);
+                Message = "Added the reference " + n;
+            }
+        });
+    }
+
+    private void RemoveReference(FileNode node)
+    {
+        int h = node.Path.IndexOf("#ref/");
+        if (h < 0)
+            return;
+
+        string projectFile = node.Path.Substring(0, h);
+        string name = node.Path.Substring(h + 5);
+        if (EditFile(projectFile, (string text) => ProjectEditor.RemoveImport(text, name)))
+            SolutionChanged(null);
+    }
+
+    private void SetStartup(string projectFile)
+    {
+        if (__workspace == null || __workspace.SolutionPath.Length == 0)
+            return;
+
+        __options.SetStartup(__workspace.SolutionPath, projectFile);
+        ApplyStartup();
+        SolutionChanged(projectFile);
+        Message = BuildService.ProjectName(projectFile) + " is the startup project";
+    }
+
+    private void OpenInFileExplorer(FileNode node)
+    {
+        string path = ProjectOfNode(node);
+        string dir = Directory.Exists(path) ? path : (Path.GetDirectoryName(path) ?? path);
+        try
+        {
+            string shown = dir.Replace('/', Path.DirectorySeparatorChar);
+            if (Path.DirectorySeparatorChar == '\\')
+                Process.Start(new ProcessStartInfo("explorer.exe", "\"" + shown + "\""));
+            else
+                Process.Start(new ProcessStartInfo("xdg-open", "\"" + shown + "\""));
+        }
+        catch (Exception e)
+        {
+            __dialogs.ShowMessage(__window, "Cannot open the folder: " + e.Message);
+        }
+    }
+
+    private void RemoveSolutionFolder(FileNode node)
+    {
+        if (__workspace == null || __workspace.SolutionPath.Length == 0)
+            return;
+
+        string folder = FolderPathOf(node);
+        if (!__dialogs.Confirm(__window, "Remove the solution folder " + node.Name + "? Its projects stay in the solution."))
+            return;
+
+        if (EditFile(__workspace.SolutionPath, (string text) => ProjectEditor.RemoveFolder(text, folder)))
+            SolutionChanged(null);
+    }
+
+    private void RemoveProjectFromSolution(FileNode node)
+    {
+        if (__workspace == null || __workspace.SolutionPath.Length == 0)
+            return;
+
+        string solutionFile = __workspace.SolutionPath;
+        string? written = WrittenPath(solutionFile, node.Path);
+        if (written == null)
+            return;
+
+        if (!__dialogs.Confirm(__window, "Remove the project " + node.Name + " from the solution? Its files stay on the disk."))
+            return;
+
+        if (EditFile(solutionFile, (string text) => ProjectEditor.RemoveProject(text, written)))
+        {
+            if (string.Equals(__workspace.StartupPath, node.Path, StringComparison.OrdinalIgnoreCase))
+                __options.SetStartup(solutionFile, "");
+
+            SolutionChanged(null);
+            ApplyStartup();
+        }
+    }
+
+    private void RenameNode(FileNode node)
+    {
+        if (__workspace == null || __workspace.SolutionPath.Length == 0)
+            return;
+
+        string solutionFile = __workspace.SolutionPath;
+        string current = node.Kind == NodeKind.SolutionFolder ? node.Name : node.Kind == NodeKind.Project ? BuildService.ProjectName(node.Path) : node.Name;
+        if (node.Kind == NodeKind.Solution)
+        {
+            try
+            {
+                current = SolutionInfo.Load(solutionFile).Name;
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        FocusAfterPrompt();
+        __prompt.Ask("Rename to:", current, (string name) =>
+        {
+            string n = name.Trim();
+            string? problem = FileOps.CheckName(n);
+            if (problem != null)
+            {
+                __dialogs.ShowMessage(__window, problem);
+                return;
+            }
+
+            if (n == current)
+                return;
+
+            if (node.Kind == NodeKind.Solution)
+            {
+                if (EditFile(solutionFile, (string text) => ProjectEditor.RenameSolution(text, n)))
+                    SolutionChanged(null);
+            }
+            else if (node.Kind == NodeKind.SolutionFolder)
+            {
+                string folder = FolderPathOf(node);
+                int cut = folder.LastIndexOf('/');
+                string parent = cut < 0 ? "" : folder.Substring(0, cut);
+                if (ProjectEditor.HasFolder(File.ReadAllText(solutionFile), parent, n))
+                {
+                    __dialogs.ShowMessage(__window, "The folder exists already.");
+                    return;
+                }
+
+                if (EditFile(solutionFile, (string text) => ProjectEditor.RenameFolder(text, folder, n)))
+                    SolutionChanged(null);
+            }
+            else if (node.Kind == NodeKind.Project)
+            {
+                RenameProject(node.Path, current, n);
+            }
+        });
+    }
+
+    // The name of the project is the name of its assembly: the projects that import it get the new name.
+    private void RenameProject(string projectFile, string oldName, string newName)
+    {
+        if (__workspace == null)
+            return;
+
+        List<string> others = new List<string>();
+        for (int i = 0; i < __workspace.ProjectPaths.Count; i++)
+        {
+            string name = BuildService.ProjectName(__workspace.ProjectPaths[i]);
+            if (name == newName)
+            {
+                __dialogs.ShowMessage(__window, "The solution has a project with this name.");
+                return;
+            }
+
+            if (!string.Equals(__workspace.ProjectPaths[i], projectFile, StringComparison.OrdinalIgnoreCase))
+                others.Add(__workspace.ProjectPaths[i]);
+        }
+
+        if (!EditFile(projectFile, (string text) => ProjectEditor.RenameProject(text, newName)))
+            return;
+
+        for (int i = 0; i < others.Count; i++)
+            EditFile(others[i], (string text) => ProjectEditor.ReplaceImport(text, oldName, newName));
+
+        SolutionChanged(projectFile);
+    }
+}

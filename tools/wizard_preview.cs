@@ -24,7 +24,7 @@ class WizardPreview
         Boolean dark = args.Length > 1 && args[1] == "dark";
         Application.SetDarkMode(dark);
         Application.Initialize("wizardpreview", "null");
-        Window w = new Window("April IDE", 1080, 700);
+        Window w = new Window("April IDE", 1280, 820);
 
         WizardInput input = new WizardInput();
         input.Templates = BuiltinTemplates.All();

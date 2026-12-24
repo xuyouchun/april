@@ -105,7 +105,7 @@ class Program
 
         Console.WriteLine("created " + (made != null && made.Ok) + " " + Path.GetFileName(made!.EntryFile) + " " + File.Exists(dir + "/Hello/Hello.project") + " ok");
         Console.WriteLine("solution " + (made!.SolutionFile.Length == 0) + " " + File.Exists(dir + "/Hello/Program.cs"));
-        Console.WriteLine("closed " + wizard.IsOpen + " controls " + other.Visible);
+        Console.WriteLine("closed " + wizard.IsOpen + " controls " + other.Enabled);
         Console.WriteLine("recent " + input.RecentTemplates.Count + " " + "Console App");
 
         // Cancel
@@ -115,7 +115,7 @@ class Program
         second.Show(w);
         Application.Step(0);
         Click(second.Cancel);
-        Console.WriteLine("cancel " + second.IsOpen + " controls " + other.Visible);
+        Console.WriteLine("cancel " + second.IsOpen + " controls " + other.Enabled);
 
         // a solution is open: the project can be added to it
         input.SolutionPath = dir + "/S.solution";

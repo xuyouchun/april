@@ -2522,6 +2522,16 @@ namespace X_ROOT_NS::modules::compile {
             return !operator == (other);
         }
 
+        // Returns whether this iterator is at the end or after it. (The tags of a code that has syntax errors may skip the end tag:
+        // the iteration must stop there, not go on to the end of the file.)
+        bool reached(const __self_t & end) const
+        {
+            if (__tag == end.__tag || __tag == nullptr)
+                return true;
+
+            return end.__tag != nullptr && __tag->index > end.__tag->index;
+        }
+
     private:
         const __elements_t & __elements;
         token_tag_t * __tag;
@@ -2568,7 +2578,7 @@ namespace X_ROOT_NS::modules::compile {
         // Reads next element.
         virtual analyze_element_t * next() override
         {
-            if (__current == __end)
+            if (__current.reached(__end))
                 return nullptr;
 
             return std::addressof(*__current++);

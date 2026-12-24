@@ -462,7 +462,7 @@ namespace X_ROOT_NS::modules::april {
 
     // The builds of the programs that were run (`april cache`): action is list, path or clean; clean removes those that are older than the days
     // (all of them when it is negative).
-    bool april_manage_cache(const std::string & action, int older_than_days);
+    bool april_manage_cache(const std::string & action, int older_than_days, const std::string & assemblies = std::string());
 
     // `april precompile`: makes the unit of System for this machine (see april_xcompiler_t::make_unit). Returns whether there is one.
     bool april_precompile(bool progress, bool force);

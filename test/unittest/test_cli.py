@@ -324,7 +324,7 @@ def test_dump(tmp_path):
     assert r.returncode == 2
 
     r = _april_run(["dump", "frob", str(source)], cache, tmp_path)
-    assert r.returncode == 2 and "ir, xil, meta or verify" in r.stdout
+    assert r.returncode == 2 and "ir, xil, meta, verify or debug" in r.stdout
 
 
 META_PROGRAM = """import System;
@@ -993,3 +993,45 @@ def test_crash_writes_a_dump_and_crashes_lists_it(tmp_path):
     env["APRIL_CRASH_DUMP"] = "off"
     subprocess.run([_april(), "run", "--interpret", str(source)], capture_output=True, text=True, env=env, timeout=300)
     assert not dumps.exists() or not list(dumps.iterdir())
+
+
+def test_cache_clean_only_the_assemblies(tmp_path):
+    """april cache clean --asm <names>: only the builds of these projects go (the IDE rebuilds a project from nothing)."""
+    cache = tmp_path / "cache"
+    for name in ("Alpha", "Beta"):
+        folder = tmp_path / name
+        folder.mkdir()
+        (folder / "main.cs").write_text(PROGRAM % (1 if name == "Alpha" else 2))
+        (folder / (name + ".project")).write_text(
+            "<project><name>" + name + "</name><type>console</type><files><file><path>*.cs</path></file></files></project>")
+        r = _april_run(["run", "--interpret", str(folder / (name + ".project"))], cache, tmp_path)
+        assert r.returncode == 0, r.stdout
+
+    assert len(_entries(cache)) == 2
+
+    r = _april_run(["cache", "clean", "--asm", "NoSuchProject"], cache, tmp_path)
+    assert r.returncode == 0 and "removed 0 builds" in r.stdout, r.stdout
+    assert len(_entries(cache)) == 2
+
+    r = _april_run(["cache", "clean", "--asm", "Alpha"], cache, tmp_path)
+    assert r.returncode == 0 and "removed 1 builds" in r.stdout, r.stdout
+    left = _entries(cache)
+    assert len(left) == 1
+    assert "asm=Beta" in (cache / left[0] / "manifest.txt").read_text()
+
+    r = _april_run(["cache", "clean", "--asm", "Beta,Alpha"], cache, tmp_path)
+    assert "removed 1 builds" in r.stdout and _entries(cache) == [], r.stdout
+
+
+def test_check_code_with_syntax_errors_does_not_crash(tmp_path):
+    """Code that is not in a type (a method at the top of a file) and has syntax errors is reported, the compiler does not crash (a call in it had no scope)."""
+    source = tmp_path / "broken.cs"
+    source.write_text("void A()\n{\n    if (a == 1)\n        b = G().L == 0;\n}\n")
+    r = _april_run(["check", str(source)], tmp_path / "cache", tmp_path)
+    assert r.returncode == 1 and "error" in r.stdout and "crashed" not in r.stdout, r.stdout
+
+    # An `if` with two statements and an `else` after them, in a file that has more members after the method.
+    source.write_text("class W\n{\n    int Options()\n    {\n        int c = 1;\n        int a = 0;\n        if (c == 0)\n            a = 1;\n            a = 2;\n"
+                      "        else if (c == 1)\n            a = 3;\n        return a;\n    }\n\n    private int __x;\n    public int X => __x;\n}\n")
+    r = _april_run(["check", str(source)], tmp_path / "cache", tmp_path)
+    assert r.returncode == 1 and "unexpected token" in r.stdout and "crashed" not in r.stdout, r.stdout

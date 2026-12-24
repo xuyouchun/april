@@ -1,5 +1,5 @@
 /* EXPECT
-menus File(11) Edit(9) View(10) Build(3) Debug(13) Help(2)
+menus File(15) Edit(9) View(10) Build(4) Debug(13) Help(2)
 shortcuts Ctrl+S F5 Ctrl+E []
 enabled True False False True
 title [April IDE] status []
@@ -139,6 +139,22 @@ class Program
         Application.Step(0);
     }
 
+    // The item of the menu, or of its submenus.
+    static MenuItem? Find(MenuItem parent, string text)
+    {
+        for (int j = 0; j < parent.Count; j++)
+        {
+            if (parent[j].Text == text && parent[j].Count == 0)
+                return parent[j];
+
+            MenuItem? inner = Find(parent[j], text);
+            if (inner != null)
+                return inner;
+        }
+
+        return null;
+    }
+
     static MenuItem Item(IdeShell shell, string menu, string text)
     {
         for (int i = 0; i < shell.Menu.Items.Count; i++)
@@ -147,9 +163,9 @@ class Program
             if (m.Text != menu)
                 continue;
 
-            for (int j = 0; j < m.Count; j++)
-                if (m[j].Text == text)
-                    return m[j];
+            MenuItem? found = Find(m, text);
+            if (found != null)
+                return found;
         }
 
         throw new Exception("no item " + menu + "/" + text);
@@ -191,15 +207,15 @@ class Program
 
         Console.WriteLine("menus " + menus.Trim());
         Console.WriteLine("shortcuts " + Item(shell, "File", "Save").ShortcutText + " " + Item(shell, "Build", "Run").ShortcutText + " " + Item(shell, "View", "Explorer").ShortcutText + " [" + Item(shell, "View", "Dark Theme").ShortcutText + "]");
-        Console.WriteLine("enabled " + Item(shell, "File", "New").Enabled + " " + Item(shell, "File", "Save").Enabled + " " + Item(shell, "Edit", "Find...").Enabled + " " + Item(shell, "Build", "Build").Enabled);
+        Console.WriteLine("enabled " + Item(shell, "File", "File").Enabled + " " + Item(shell, "File", "Save").Enabled + " " + Item(shell, "Edit", "Find...").Enabled + " " + Item(shell, "Build", "Build").Enabled);
         Console.WriteLine("title [" + shell.Title + "] status [" + shell.Status.GetSection(0) + "]");
 
         // folders and files
         ask.Folder = dir;
-        Item(shell, "File", "Open Folder...").PerformClick();
+        Item(shell, "File", "Folder...").PerformClick();
         Console.WriteLine("folder " + shell.Workspace!.Name + " " + shell.Explorer.Tree.Nodes.Count + " [" + shell.Title + "] recent " + options.RecentFolders.Count);
         ask.OpenFile = dir + "/notes.txt";
-        Item(shell, "File", "Open File...").PerformClick();
+        Item(shell, "File", "File...").PerformClick();
         Application.Step(0);
         Console.WriteLine("file " + shell.Documents.Count + " [" + shell.Title + "] status [" + shell.Status.GetSection(0) + "|" + shell.Status.GetSection(1) + "|" + shell.Status.GetSection(2) + "] enabled " + Item(shell, "File", "Save").Enabled);
         shell.OpenFile(dir + "/nope.cs");

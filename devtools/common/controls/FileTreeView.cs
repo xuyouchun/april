@@ -159,6 +159,16 @@ public class FileTreeView : TreeView
         }
     }
 
+    // The node of the selection (a file, a folder, or a node of the solution view).
+    public FileNode? SelectedFileNode
+    {
+        get
+        {
+            TreeNode? n = SelectedNode;
+            return n == null ? null : n.Tag as FileNode;
+        }
+    }
+
     // The path of the selected file or folder.
     public string? SelectedPath
     {

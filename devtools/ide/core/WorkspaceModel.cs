@@ -15,13 +15,22 @@ public class WorkspaceModel
     public string Root = "";
     public FileNode Tree;
     public string SolutionPath = "";                            // "" when there is no solution
+    public string Pinned = "";                                  // a solution or project file that was chosen (it is in Root): it is the target in place of the one that is found
+    public string StartupPath = "";                             // the project that run and debug start ("" is the default one)
     public List<string> ProjectPaths = new List<string>();
 
     public string Name => Tree == null ? "" : Tree.Name;
 
     public static WorkspaceModel Open(string root)
     {
+        return Open(root, "");
+    }
+
+    // pinned: a solution or project file of the folder that is the target (see Pinned).
+    public static WorkspaceModel Open(string root, string pinned)
+    {
         WorkspaceModel w = new WorkspaceModel();
+        w.Pinned = pinned.Length == 0 ? "" : PathUtil.Normalize(Path.GetFullPath(pinned));
         w.Root = PathUtil.Normalize(Path.GetFullPath(root));
         w.Refresh();
         return w;
@@ -48,6 +57,18 @@ public class WorkspaceModel
                 ProjectPaths.Add(f.Path);
         }
 
+        if (Pinned.Length > 0 && File.Exists(Pinned))
+        {
+            if (Pinned.ToLower().EndsWith(".solution"))
+                SolutionPath = Pinned;
+            else
+            {
+                SolutionPath = "";
+                ProjectPaths.Clear();
+                ProjectPaths.Add(Pinned);
+            }
+        }
+
         if (SolutionPath.Length > 0)
         {
             try
@@ -70,7 +91,11 @@ public class WorkspaceModel
         {
             try
             {
-                return April.DevTools.Workspace.SolutionTree.Build(SolutionPath);
+                FileNode tree = April.DevTools.Workspace.SolutionTree.Build(SolutionPath);
+                if (StartupPath.Length > 0)
+                    April.DevTools.Workspace.SolutionTree.MarkStartup(tree, StartupPath);
+
+                return tree;
             }
             catch (Exception)
             {

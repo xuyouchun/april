@@ -376,6 +376,7 @@ namespace X_ROOT_NS::modules::april {
         {
             string_t action;
             int      older_than_days = -1;
+            string_t assemblies;     // clean: only the builds that have one of these assemblies (separated by , or ;)
         };
 
         //-------- ---------- ---------- ---------- ----------

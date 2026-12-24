@@ -2990,6 +2990,7 @@ namespace X_ROOT_NS::modules::april {
             fs::path        path;
             std::string     key;
             std::string     main;
+            std::vector<std::string> asms;
             uint64_t        bytes = 0;
             double          days = 0;
         };
@@ -3076,7 +3077,7 @@ namespace X_ROOT_NS::modules::april {
     }
 
     // The builds of the programs that were run.
-    bool april_manage_cache(const std::string & action, int older_than_days)
+    bool april_manage_cache(const std::string & action, int older_than_days, const std::string & assemblies)
     {
         fs::path root = cache_root();
 
@@ -3115,9 +3116,11 @@ namespace X_ROOT_NS::modules::april {
             while (std::getline(in, text))
             {
                 if (text.compare(0, 5, "main=") == 0)
-                {
                     entry.main = fs::path(text.substr(5)).filename().string();
-                    break;
+                else if (text.compare(0, 4, "asm=") == 0)
+                {
+                    size_t tab = text.find('\t');
+                    entry.asms.push_back(text.substr(4, tab == std::string::npos? std::string::npos : tab - 4));
                 }
             }
 
@@ -3166,10 +3169,36 @@ namespace X_ROOT_NS::modules::april {
         size_t count = 0;
         uint64_t freed = 0;
 
+        std::vector<std::string> wanted;
+        {
+            std::string word;
+            for (char c : assemblies + ";")
+            {
+                if (c == ',' || c == ';')
+                {
+                    if (!word.empty())
+                        wanted.push_back(word);
+                    word.clear();
+                }
+                else
+                    word += c;
+            }
+        }
+
         for (const __cache_entry_t & entry : entries)
         {
             if (older_than_days >= 0 && entry.days < older_than_days)
                 continue;
+
+            if (!wanted.empty())
+            {
+                bool found = false;
+                for (const std::string & name : entry.asms)
+                    found = found || std::find(wanted.begin(), wanted.end(), name) != wanted.end();
+
+                if (!found)
+                    continue;
+            }
 
             fs::remove_all(entry.path, ec);
             if (!ec)

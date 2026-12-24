@@ -22,6 +22,7 @@ public class WizardInput
     public string Location = "";                                // the folder that the new project goes in by default
     public string SolutionPath = "";                            // the solution that is open ("" when none)
     public string SolutionName = "";
+    public string SolutionFolder = "";                          // the folder of the view of the solution that a new project goes in
 }
 
 public class NewProjectWizard : Panel
@@ -42,8 +43,10 @@ public class NewProjectWizard : Panel
     private List<ProjectTemplate> __shown = new List<ProjectTemplate>();
     private List<Control>[] __pages = new List<Control>[3];
 
-    private List<Control> __hidden = new List<Control>();
+    private List<Control> __disabled = new List<Control>();
     private Button? __oldAccept, __oldCancel;
+    private ModalHost? __host;
+    private Control? __oldFocus;
     private bool __open;
     private bool __nameEdited;
 
@@ -151,28 +154,43 @@ public class NewProjectWizard : Panel
     ////////// ////////// ////////// ////////// //////////
     // Showing
 
-    // Shows the wizard over the whole window (the other controls are hidden until it ends).
+    // Shows the wizard as a modal dialog in the middle of the window: the window behind it is dimmed, and only the dialog takes the mouse and the keys.
     public void Show(Window window)
     {
         if (__open)
             return;
 
         __open = true;
-        __hidden.Clear();
+        __oldFocus = window.FocusedControl;
+        __disabled.Clear();
         for (int i = 0; i < window.Controls.Count; i++)
-            if (window.Controls[i].Visible)
-                __hidden.Add(window.Controls[i]);
+            if (window.Controls[i].Enabled)
+                __disabled.Add(window.Controls[i]);
 
-        for (int i = 0; i < __hidden.Count; i++)
-            __hidden[i].Visible = false;
+        for (int i = 0; i < __disabled.Count; i++)
+            __disabled[i].Enabled = false;
 
-        Dock = System.Forms.Dock.Fill;
-        window.Controls.Add(this);
+        Border = true;
+        Dock = System.Forms.Dock.None;
+        __host = new ModalHost(this);
+        __host.Dock = System.Forms.Dock.None;
+        __host.SetBounds(0, 0, window.Width, window.Height);
+        window.Controls.Add(__host);
+        window.Resized += OnWindowResized;
+
         __oldAccept = window.AcceptButton;
         __oldCancel = window.CancelButton;
         window.AcceptButton = __next;
         window.CancelButton = __cancel;
+        window.RequestLayout();
         __search.Focus();
+    }
+
+    private void OnWindowResized()
+    {
+        Window? w = __host == null ? null : __host.Window;
+        if (w != null)
+            __host!.SetBounds(0, 0, w.Width, w.Height);
     }
 
     private void Close()
@@ -181,18 +199,23 @@ public class NewProjectWizard : Panel
             return;
 
         __open = false;
-        Window? w = Window;
+        ModalHost? host = __host;
+        Window? w = host == null ? null : host.Window;
         if (w != null)
         {
+            w.Resized -= OnWindowResized;
             w.AcceptButton = __oldAccept;
             w.CancelButton = __oldCancel;
-            w.Controls.Remove(this);
+            w.Controls.Remove(host!);
         }
 
-        for (int i = 0; i < __hidden.Count; i++)
-            __hidden[i].Visible = true;
+        for (int i = 0; i < __disabled.Count; i++)
+            __disabled[i].Enabled = true;
 
-        __hidden.Clear();
+        __disabled.Clear();
+        __host = null;
+        if (__oldFocus != null)
+            __oldFocus.Focus();
     }
 
     public bool IsOpen => __open;
@@ -567,7 +590,10 @@ public class NewProjectWizard : Panel
         o.Location = __location.Text;
         int choice = SolutionChoice();
         if (choice == 0)
+        {
             o.Solution = __input.SolutionPath;
+            o.SolutionFolder = __input.SolutionFolder;
+        }
         else if (choice == 1)
             o.CreateSolution = true;
 
@@ -683,4 +709,34 @@ public class NewProjectWizard : Panel
     public CheckBox LanguageBox(int i) => __languages[i];
     public int LibraryCount => __libraries.Count;
     public CheckBox LibraryBox(int i) => __libraries[i];
+}
+
+
+// The ground of a modal dialog: it covers the window, dims what is behind and keeps the dialog in the middle (the size of Visual Studio's one, less when the window is small).
+internal class ModalHost : Control
+{
+    private Control __dialog;
+
+    public ModalHost(Control dialog)
+    {
+        Focusable = false;
+        __dialog = dialog;
+        Controls.Add(dialog);
+    }
+
+    public override void OnPaint(Graphics g)
+    {
+        g.FillRectangle(Color.FromArgb(120, 0, 0, 0), 0, 0, Width, Height);
+    }
+
+    public override void LayoutChildren()
+    {
+        Theme t = Theme;
+        int gap = t.Px(28);
+        int w = Math.Max(t.Px(320), Math.Min(Width - 2 * gap, t.Px(1080)));
+        int h = Math.Max(t.Px(300), Math.Min(Height - 2 * gap, t.Px(700)));
+        w = Math.Min(w, Width);
+        h = Math.Min(h, Height);
+        __dialog.SetBounds((Width - w) / 2, (Height - h) / 2, w, h);
+    }
 }

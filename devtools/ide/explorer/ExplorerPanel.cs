@@ -7,6 +7,7 @@
 using System;
 using System.Forms;
 using April.DevTools.Controls;
+using April.DevTools.Workspace;
 using April.Ide.Core;
 
 public class ExplorerPanel : Panel
@@ -33,8 +34,6 @@ public class ExplorerPanel : Panel
 
     // The view was changed with the buttons of the panel.
     public event Action SolutionViewChanged;
-
-    private MenuItem __miNewFile, __miNewFolder, __miRename, __miDelete;
 
     public ExplorerPanel()
     {
@@ -69,30 +68,134 @@ public class ExplorerPanel : Panel
         Controls.Add(__tree);
         UpdateViewItems();
 
-        ContextMenu menu = new ContextMenu();
-        __miNewFile = menu.Add("New File...", OnNewFile);
-        __miNewFile.Icon = IconKind.NewFile;
-        __miNewFolder = menu.Add("New Folder...", OnNewFolder);
-        __miNewFolder.Icon = IconKind.Folder;
-        menu.AddSeparator();
-        __miRename = menu.Add("Rename...", OnRename);
-        __miRename.Icon = IconKind.Replace;
-        __miDelete = menu.Add("Delete", OnDelete);
-        __miDelete.Icon = IconKind.Close;
-        menu.AddSeparator();
-        menu.Add("Refresh", OnRefresh).Icon = IconKind.Refresh;
-        menu.Opening += UpdateMenu;
-        __tree.ContextMenu = menu;
+        __menu = new ContextMenu();
+        __menu.Opening += UpdateMenu;
+        __tree.ContextMenu = __menu;
     }
 
+    private ContextMenu __menu;
+
+    // A command of the menu of the right button on a node of the solution (action: build, rebuild, addNewProject, addExistingProject, addSolutionFolder, addNewItem,
+    // addExistingItem, addNewDirectory, addReference, removeReference, setStartup, openFolder, copyPath, remove, rename); the shell does it.
+    public event Action<string, FileNode> CommandRequested;
+
+    public ContextMenu Menu => __menu;
+
+    private MenuItem Command(MenuItem parent, string text, string action, FileNode node, IconKind icon)
+    {
+        MenuItem item = parent.Add(new MenuItem(text, () => { if (CommandRequested != null) CommandRequested(action, node); }));
+        if (icon != IconKind.AppLogo)
+            item.Icon = icon;
+
+        return item;
+    }
+
+    private MenuItem AddMenu(MenuItem parent, string text, IconKind icon)
+    {
+        MenuItem item = parent.Add(new MenuItem(text));
+        if (icon != IconKind.AppLogo)
+            item.Icon = icon;
+
+        return item;
+    }
+
+    // The menu is made again for the node that the right click is on.
     private void UpdateMenu()
     {
+        MenuItem root = __menu.Items;
+        root.Clear();
+
+        FileNode? node = __tree.SelectedFileNode;
+        NodeKind kind = node == null ? NodeKind.Plain : node.Kind;
+        if (node != null && kind != NodeKind.Plain)
+        {
+            switch (kind)
+            {
+                case NodeKind.Solution:
+                    Command(root, "Build Solution", "build", node, IconKind.Build);
+                    Command(root, "Rebuild Solution", "rebuild", node, IconKind.Build);
+                    root.AddSeparator();
+                    AddMenuOfSolution(root, node, true);
+                    root.AddSeparator();
+                    Command(root, "Open Folder in File Explorer", "openFolder", node, IconKind.OpenFolder);
+                    Command(root, "Copy Full Path", "copyPath", node, IconKind.Copy);
+                    root.AddSeparator();
+                    Command(root, "Rename...", "rename", node, IconKind.Replace);
+                    break;
+
+                case NodeKind.SolutionFolder:
+                    AddMenuOfSolution(root, node, true);
+                    root.AddSeparator();
+                    Command(root, "Remove", "remove", node, IconKind.Close);
+                    Command(root, "Rename...", "rename", node, IconKind.Replace);
+                    break;
+
+                case NodeKind.Project:
+                    Command(root, "Build", "build", node, IconKind.Build);
+                    Command(root, "Rebuild", "rebuild", node, IconKind.Build);
+                    root.AddSeparator();
+                    MenuItem add = AddMenu(root, "Add", IconKind.Plus);
+                    Command(add, "New Item...", "addNewItem", node, IconKind.NewFile);
+                    Command(add, "Existing Item...", "addExistingItem", node, IconKind.File);
+                    Command(add, "New Folder", "addNewDirectory", node, IconKind.Folder);
+                    add.AddSeparator();
+                    Command(add, "Reference...", "addReference", node, IconKind.ProjectReference);
+                    MenuItem startup = Command(root, "Set as Startup Project", "setStartup", node, IconKind.Run);
+                    startup.Enabled = !node.IsStartup;
+                    root.AddSeparator();
+                    Command(root, "Open Folder in File Explorer", "openFolder", node, IconKind.OpenFolder);
+                    Command(root, "Copy Full Path", "copyPath", node, IconKind.Copy);
+                    root.AddSeparator();
+                    Command(root, "Remove", "remove", node, IconKind.Close);
+                    Command(root, "Rename...", "rename", node, IconKind.Replace);
+                    break;
+
+                case NodeKind.Dependencies:
+                    Command(root, "Add Reference...", "addReference", node, IconKind.ProjectReference);
+                    break;
+
+                case NodeKind.ProjectReference:
+                case NodeKind.AplReference:
+                    Command(root, "Remove", "removeReference", node, IconKind.Close);
+                    break;
+            }
+
+            return;
+        }
+
         bool folder = __workspace != null;
         bool item = __tree.SelectedPath != null;
-        __miNewFile.Enabled = folder;
-        __miNewFolder.Enabled = folder;
-        __miRename.Enabled = item;
-        __miDelete.Enabled = item;
+        MenuItem newFile = root.Add("New File...", OnNewFile);
+        newFile.Icon = IconKind.NewFile;
+        newFile.Enabled = folder;
+        MenuItem newFolder = root.Add("New Folder...", OnNewFolder);
+        newFolder.Icon = IconKind.Folder;
+        newFolder.Enabled = folder;
+        root.AddSeparator();
+        MenuItem rename = root.Add("Rename...", OnRename);
+        rename.Icon = IconKind.Replace;
+        rename.Enabled = item;
+        MenuItem delete = root.Add("Delete", OnDelete);
+        delete.Icon = IconKind.Close;
+        delete.Enabled = item;
+        root.AddSeparator();
+        if (node != null && item)
+        {
+            Command(root, "Copy Full Path", "copyPath", node, IconKind.Copy);
+            Command(root, "Open Containing Folder", "openFolder", node, IconKind.OpenFolder);
+            root.AddSeparator();
+        }
+
+        root.Add("Refresh", OnRefresh).Icon = IconKind.Refresh;
+    }
+
+    private void AddMenuOfSolution(MenuItem root, FileNode node, bool folders)
+    {
+        MenuItem add = AddMenu(root, "Add", IconKind.Plus);
+        Command(add, "New Project...", "addNewProject", node, IconKind.Project);
+        Command(add, "Existing Project...", "addExistingProject", node, IconKind.OpenFolder);
+        add.AddSeparator();
+        Command(add, "New Solution Folder", "addSolutionFolder", node, IconKind.Folder);
     }
 
     private void OnNewFile()

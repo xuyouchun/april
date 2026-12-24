@@ -2,8 +2,8 @@
  *  System.Forms.dll
  *
  *  ContextMenu: the menu that a right click opens over a control (Control.ContextMenu). It is drawn inside the window like the other popups, with the items of a MenuItem
- *  (text, shortcut, check, separators, disabled items); it is one level (the items that have items are not opened). Up, Down, Home, End, Enter and Escape work while it
- *  is open.
+ *  (text, icon, shortcut, check, separators, disabled items). An item that has items opens them in a menu beside it (under the mouse, or with Right or Enter); Left and Escape
+ *  close that one. Up, Down, Home, End, Enter and Escape work while the menu is open.
  */
 
 using System;
@@ -31,13 +31,16 @@ public class ContextMenu
     public void Show(Control owner, int x, int y)
     {
         Window? window = owner.Window;
-        if (window == null || __root.Count == 0)
+        if (window == null)
             return;
 
         Close();
 
         if (Opening != null)
             Opening();
+
+        if (__root.Count == 0)
+            return;
 
         Rectangle b = owner.AbsoluteBounds;
         MenuPopup p = new MenuPopup(__root);
@@ -68,6 +71,8 @@ internal class MenuPopup : Popup
 {
     private MenuItem __root;
     private int __hover = -1;
+    private MenuPopup? __parent, __child;
+    private int __childIndex = -1;
 
     public MenuPopup(MenuItem root)
     {
@@ -95,8 +100,13 @@ internal class MenuPopup : Popup
                 key = Math.Max(key, f.MeasureWidth(item.ShortcutText));
         }
 
+        bool hasSub = false;
+        for (int i = 0; i < __root.Count; i++)
+            if (__root[i].Count > 0)
+                hasSub = true;
+
         int check = Theme.Px(22);
-        int w = check + text + (key > 0 ? pad * 2 + key : 0) + pad + 2 * Theme.BorderWidth;
+        int w = check + text + (key > 0 ? pad * 2 + key : 0) + (hasSub ? Theme.Px(18) : 0) + pad + 2 * Theme.BorderWidth;
         return new Size(Math.Max(w, Theme.Px(120)), h);
     }
 
@@ -143,13 +153,85 @@ internal class MenuPopup : Popup
         }
     }
 
+    private int ItemTop(int index)
+    {
+        int top = Theme.BorderWidth;
+        for (int i = 0; i < index; i++)
+            top += ItemHeight(__root[i]);
+
+        return top;
+    }
+
+    // Opens the items of the item beside the menu (on the left when there is no room on the right).
+    private void OpenChild(int index)
+    {
+        if (__child != null && __childIndex == index)
+            return;
+
+        CloseChild();
+        MenuItem item = __root[index];
+        Window? w = Window;
+        if (w == null || item.Count == 0 || !item.Enabled)
+            return;
+
+        MenuPopup c = new MenuPopup(item);
+        c.__parent = this;
+        c.Closed += () => { if (__child == c) { __child = null; __childIndex = -1; } };
+        __child = c;
+        __childIndex = index;
+
+        Size size = c.MeasureMenu();
+        Rectangle a = AbsoluteBounds;
+        int x = a.X + a.Width - Theme.Px(2);
+        if (x + size.Width > w.Width && a.X - size.Width + Theme.Px(2) >= 0)
+            x = a.X - size.Width + Theme.Px(2);
+
+        c.Show(w, x, a.Y + ItemTop(index) - Theme.BorderWidth, size.Width, size.Height);
+    }
+
+    private void CloseChild()
+    {
+        if (__child != null)
+        {
+            MenuPopup c = __child;
+            __child = null;
+            __childIndex = -1;
+            c.CloseTree();
+        }
+    }
+
+    // Closes this menu and the ones that it opened.
+    private void CloseTree()
+    {
+        CloseChild();
+        Close();
+    }
+
+    // Closes all the menus of the chain (the click on an item ends them).
+    private void CloseAll()
+    {
+        MenuPopup root = this;
+        while (root.__parent != null)
+            root = root.__parent;
+
+        root.CloseTree();
+    }
+
     private void Activate(int index)
     {
         if (!CanChoose(index))
             return;
 
         MenuItem item = __root[index];
-        Close();
+        if (item.Count > 0)
+        {
+            __hover = index;
+            OpenChild(index);
+            Invalidate();
+            return;
+        }
+
+        CloseAll();
         item.PerformClick();
     }
 
@@ -164,10 +246,21 @@ internal class MenuPopup : Popup
             __hover = i;
             Invalidate();
         }
+
+        // The items of another item are not open any more; the ones of this item open at once.
+        if (i != __childIndex)
+            CloseChild();
+
+        if (i >= 0 && __root[i].Count > 0)
+            OpenChild(i);
     }
 
     public override void OnMouseLeave()
     {
+        // The pointer went into the menu that this one opened: the item that has it stays marked.
+        if (__child != null)
+            return;
+
         if (__hover >= 0)
         {
             __hover = -1;
@@ -199,6 +292,14 @@ internal class MenuPopup : Popup
         }
         else if (e.Key == Key.Enter && CanChoose(__hover))
             Activate(__hover);
+        else if (e.Key == Key.Right && CanChoose(__hover) && __root[__hover].Count > 0)
+        {
+            OpenChild(__hover);
+            if (__child != null)
+                __child.OnKeyDown(new KeyEvent(Key.Down, Modifiers.None, false));
+        }
+        else if (e.Key == Key.Left && __parent != null)
+            Close();
         else
             return;
 
@@ -252,7 +353,15 @@ internal class MenuPopup : Popup
 
                 g.DrawString(item.Text.Replace("&", ""), f, c, check, ty);
 
-                if (item.ShortcutKey != Key.None)
+                if (item.Count > 0)
+                {
+                    // The arrow of the items that open another menu.
+                    Pen pen = new Pen(c, Math.Max(1, t.Px(1)));
+                    int ax = Width - t.Px(14), ay = top + h / 2, s = Math.Max(3, t.Px(3));
+                    g.DrawLine(pen, ax, ay - s, ax + s, ay, true);
+                    g.DrawLine(pen, ax + s, ay, ax, ay + s, true);
+                }
+                else if (item.ShortcutKey != Key.None)
                 {
                     string k = item.ShortcutText;
                     g.DrawString(k, f, item.Enabled ? t.TextDisabled : c, Width - pad - f.MeasureWidth(k), ty);

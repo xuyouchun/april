@@ -6,6 +6,7 @@
  */
 
 using System;
+using System.Collections;
 using System.IO;
 using April.DevTools.Processes;
 using April.DevTools.Workspace;
@@ -47,6 +48,55 @@ public class BuildService
     public ToolResult Build(string target, Action<string> onLine)
     {
         Begin();
+        ToolResult r = AprilTool.Build(target, OutputDirectory(target), false, onLine);
+        End(r);
+        return r;
+    }
+
+    // The names of the assemblies that a target makes: the project of a .project file; every project of a .solution file; none for a source file.
+    public static string[] AssemblyNames(string target)
+    {
+        List<string> names = new List<string>();
+        string ext = Path.GetExtension(target).ToLower();
+        try
+        {
+            if (ext == ".project")
+                names.Add(ProjectName(target));
+            else if (ext == ".solution")
+            {
+                SolutionInfo solution = SolutionInfo.Load(target);
+                for (int i = 0; i < solution.Projects.Count; i++)
+                    names.Add(ProjectName(solution.ProjectPath(i)));
+            }
+        }
+        catch (Exception)
+        {
+        }
+
+        return names.ToArray();
+    }
+
+    public static string ProjectName(string path)
+    {
+        string name = ProjectInfo.Load(path).Name;
+        return name.Length > 0 ? name : Path.GetFileNameWithoutExtension(path);
+    }
+
+    // Rebuild: the caches of the projects of the target are cleared (only these), then it is built.
+    public ToolResult Rebuild(string target, Action<string> onLine)
+    {
+        Begin();
+        string[] names = AssemblyNames(target);
+        if (names.Length > 0)
+        {
+            ToolResult c = AprilTool.CleanCache(names, onLine);
+            if (!c.Succeeded)
+            {
+                End(c);
+                return c;
+            }
+        }
+
         ToolResult r = AprilTool.Build(target, OutputDirectory(target), false, onLine);
         End(r);
         return r;

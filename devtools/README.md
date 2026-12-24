@@ -16,7 +16,8 @@ devtools/
     explorer/   April.Ide.Explorer         ExplorerPanel
     wizard/     April.Ide.Wizard           NewProjectWizard (File > New Project..., Ctrl+Shift+N): templates, name and place, languages
     output/     April.Ide.Output           OutputPanel (output and problems)
-    shell/      April.Ide.Shell            IdeShell: the window, the menus, the commands, the status; ShellDialogs; GoToBar
+    shell/      April.Ide.Shell            IdeShell: the window, the menus, the commands, the status; ShellDialogs; GoToBar; SolutionCommands (open/close solution,
+                                           the menus of the right button of the explorer, rebuild = clear the caches of the projects then build)
     app/        April.Ide                  Program.Main: the executable april-ide
 ```
 

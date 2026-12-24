@@ -15,6 +15,10 @@ public class IdeOptions
     public SettingsStore Store;
     public RecentList RecentFiles = new RecentList(12);
     public RecentList RecentFolders = new RecentList(8);
+    // The project that run and debug start, for each solution (its path as the key); "" when none was chosen.
+    public string GetStartup(string solution) => Store.GetString("startup." + solution, "");
+    public void SetStartup(string solution, string project) { Store.SetString("startup." + solution, project); }
+
     public RecentList RecentTemplates = new RecentList(6);      // the ids of the templates of the wizard of a new project
 
     public IdeOptions(SettingsStore store)

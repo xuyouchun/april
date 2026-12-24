@@ -18,6 +18,15 @@ public class ShellDialogs
         return d.ShowDialog(owner) ? d.FileName : null;
     }
 
+    public virtual string? ChooseProjectFile(Window owner, string directory)
+    {
+        OpenFileDialog d = new OpenFileDialog();
+        d.Title = "Open Project/Solution";
+        d.Filter = "Solutions and projects|*.solution;*.project|All files|*.*";
+        d.InitialDirectory = directory;
+        return d.ShowDialog(owner) ? d.FileName : null;
+    }
+
     public virtual string? ChooseSaveFile(Window owner, string directory, string name)
     {
         SaveFileDialog d = new SaveFileDialog();

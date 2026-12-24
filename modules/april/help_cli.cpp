@@ -52,6 +52,7 @@ namespace X_ROOT_NS::modules::april {
 
             // cache.
             { "older-than",     0,   'i', "<days>",    "-1",     nullptr, "remove only the builds that are older than this number of days" },
+            { "asm",            0,   's', "<names>",   "",       "cache", "remove only the builds that have one of these assemblies (the names of the projects, separated by , or ;)" },
 
             // lang.
             { "lang",           0,   's', "<culture>", "",       nullptr, "the language of the documents: en, zh, zh-CN (default: the one of the system: APRIL_LANG, LANG)" },
@@ -207,10 +208,11 @@ namespace X_ROOT_NS::modules::april {
                         { "path", "", "the directory of the cache", "",
                           "Writes the path of the cache directory, and nothing else (for scripts).",
                           "april cache path" },
-                        { "clean", "", "remove the builds", "older-than",
-                          "Removes the builds (only the directories that are named by 32 hexadecimal digits). --older-than keeps the builds that are younger than that number of days.",
+                        { "clean", "", "remove the builds", "older-than asm",
+                          "Removes the builds (only the directories that are named by 32 hexadecimal digits). --older-than keeps the builds that are younger than that number of days; --asm removes only the builds that have one of the assemblies (a project is rebuilt from nothing).",
                           "april cache clean\n"
-                          "april cache clean --older-than 30" },
+                          "april cache clean --older-than 30\n"
+                          "april cache clean --asm MyApp,MyLib" },
                     }
                 },
                 {

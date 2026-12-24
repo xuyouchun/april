@@ -868,6 +868,7 @@ namespace X_ROOT_NS::modules::april {
         cache_options_t & options = init_options<cache_options_t>();
         options.action = string_convert<char, char_t>(action);
         options.older_than_days = __get_int(parser, "older-than", -1);
+        options.assemblies = __read_string(parser, "asm");
 
         return true;
     }
@@ -1441,7 +1442,7 @@ namespace X_ROOT_NS::modules::april {
     // Executes cache command.
     bool april_t::__execute_cache(const __t::cache_options_t & options)
     {
-        return april_manage_cache(string_convert<char_t, char>(options.action), options.older_than_days);
+        return april_manage_cache(string_convert<char_t, char>(options.action), options.older_than_days, string_convert<char_t, char>(options.assemblies));
     }
 
     // Executes crashes command.

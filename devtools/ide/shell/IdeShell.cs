@@ -23,7 +23,7 @@ using April.Ide.Explorer;
 using April.Ide.Output;
 using April.Ide.Wizard;
 
-public class IdeShell
+public partial class IdeShell
 {
     private IdeOptions __options;
     private ShellDialogs __dialogs;
@@ -92,6 +92,7 @@ public class IdeShell
         __explorer.RefreshRequested += RefreshExplorer;
         __explorer.SyncRequested += RevealActiveDocument;
         __explorer.SolutionViewChanged += OnExplorerViewChanged;
+        __explorer.CommandRequested += OnExplorerCommand;
 
         __tabs = new EditorTabs(__documents, options);
         __tabs.CloseRequested += OnTabCloseRequested;
@@ -176,10 +177,17 @@ public class IdeShell
     private void RegisterCommands()
     {
         CommandRegistry c = __commands;
-        c.Register("file.new", "New", "Ctrl+N", NewFile);
+        c.Register("file.new", "New File", "Ctrl+N", NewFile);
         c.Register("file.newProject", "New Project...", "Ctrl+Shift+N", NewProject);
         c.Register("file.open", "Open File...", "Ctrl+O", OpenFileDialog_);
-        c.Register("file.openFolder", "Open Folder...", "Ctrl+Shift+O", OpenFolderDialog);
+        c.Register("file.openSolution", "Open Project/Solution...", "Ctrl+Shift+O", OpenSolutionDialog);
+        c.Register("file.openFolder", "Open Folder...", "Ctrl+Shift+Alt+O", OpenFolderDialog);
+        c.Register("file.closeSolution", "Close Solution", "", CloseSolution, HasWorkspace);
+        c.Register("file.addNewProject", "New Project...", "", AddNewProjectCommand, HasSolution);
+        c.Register("file.addExistingProject", "Existing Project...", "", AddExistingProjectCommand, HasSolution);
+        c.Register("file.addNewItem", "New Item...", "", AddNewItemCommand, HasSolution);
+        c.Register("file.addExistingItem", "Existing Item...", "Shift+Alt+A", AddExistingItemCommand, HasSolution);
+        c.Register("file.addSolutionFolder", "New Solution Folder", "", AddSolutionFolderCommand, HasSolution);
         c.Register("file.save", "Save", "Ctrl+S", SaveActive, HasDocument);
         c.Register("file.saveAs", "Save As...", "Ctrl+Shift+S", SaveActiveAs, HasDocument);
         c.Register("file.saveAll", "Save All", "Ctrl+Alt+S", SaveAll, HasDocument);
@@ -207,6 +215,7 @@ public class IdeShell
 
         c.Register("build.check", "Check", "F6", CheckCommand);
         c.Register("build.build", "Build", "F7", BuildTarget, CanBuild);
+        c.Register("build.rebuild", "Rebuild", "", RebuildTarget, CanBuild);
         c.Register("build.run", "Run", "F5", RunTarget, CanBuild);
 
         c.Register("debug.start", "Start Debugging", "Alt+F5", StartDebugging, CanStartDebugging);
@@ -226,6 +235,7 @@ public class IdeShell
     private bool HasDocument() => __documents.Active != null;
 
     private bool HasWorkspace() => __workspace != null;
+    private bool HasSolution() => __workspace != null && __workspace.SolutionPath.Length > 0;
 
     private string __lastSearch = "";
 
@@ -296,12 +306,26 @@ public class IdeShell
 
     private void AddMenuItem(MenuItem parent, string id)
     {
+        AddMenuItem(parent, id, "");
+    }
+
+    private MenuItem AddSubMenu(MenuItem parent, string text, IconKind icon)
+    {
+        MenuItem item = new MenuItem(text);
+        item.Icon = icon;
+        parent.Add(item);
+        return item;
+    }
+
+    // title: the text of the item when it is not the one of the command.
+    private void AddMenuItem(MenuItem parent, string id, string title)
+    {
         Command? cmd = __commands.Find(id);
         if (cmd == null)
             return;
 
         string commandId = id;
-        MenuItem item = new MenuItem(cmd.Title, () => { __commands.Execute(commandId); });
+        MenuItem item = new MenuItem(title.Length > 0 ? title : cmd.Title, () => { __commands.Execute(commandId); });
         IconKind icon;
         if (MenuIcons.TryGetValue(id, out icon))
             item.Icon = icon;
@@ -314,16 +338,33 @@ public class IdeShell
     private void BuildMenu()
     {
         MenuItem file = __menu.Add("File");
-        AddMenuItem(file, "file.newProject");
-        AddMenuItem(file, "file.new");
-        AddMenuItem(file, "file.open");
-        AddMenuItem(file, "file.openFolder");
+        MenuItem newMenu = AddSubMenu(file, "New", IconKind.NewFile);
+        AddMenuItem(newMenu, "file.newProject", "Project...");
+        AddMenuItem(newMenu, "file.new", "File");
+        MenuItem openMenu = AddSubMenu(file, "Open", IconKind.OpenFolder);
+        AddMenuItem(openMenu, "file.openSolution", "Project/Solution...");
+        AddMenuItem(openMenu, "file.openFolder", "Folder...");
+        AddMenuItem(openMenu, "file.open", "File...");
+        MenuItem addMenu = AddSubMenu(file, "Add", IconKind.Plus);
+        AddMenuItem(addMenu, "file.addNewProject");
+        AddMenuItem(addMenu, "file.addExistingProject");
+        addMenu.AddSeparator();
+        AddMenuItem(addMenu, "file.addNewItem");
+        AddMenuItem(addMenu, "file.addExistingItem");
+        addMenu.AddSeparator();
+        AddMenuItem(addMenu, "file.addSolutionFolder");
+        file.AddSeparator();
+        AddMenuItem(file, "file.close");
+        AddMenuItem(file, "file.closeSolution");
         file.AddSeparator();
         AddMenuItem(file, "file.save");
         AddMenuItem(file, "file.saveAs");
         AddMenuItem(file, "file.saveAll");
         file.AddSeparator();
-        AddMenuItem(file, "file.close");
+        __recentFilesMenu = AddSubMenu(file, "Recent Files", IconKind.File);
+        __recentProjectsMenu = AddSubMenu(file, "Recent Projects and Solutions", IconKind.Solution);
+        RebuildRecentMenus();
+        file.AddSeparator();
         AddMenuItem(file, "file.exit");
 
         MenuItem edit = __menu.Add("Edit");
@@ -352,6 +393,7 @@ public class IdeShell
         MenuItem build = __menu.Add("Build");
         AddMenuItem(build, "build.check");
         AddMenuItem(build, "build.build");
+        AddMenuItem(build, "build.rebuild");
         AddMenuItem(build, "build.run");
 
         MenuItem debug = __menu.Add("Debug");
@@ -479,17 +521,25 @@ public class IdeShell
 
     public void OpenFolder(string path)
     {
+        OpenFolder(path, "");
+    }
+
+    // pinned: the solution or project file of the folder that is the target (""; the one that is found).
+    public void OpenFolder(string path, string pinned)
+    {
         if (!Directory.Exists(path))
         {
             __dialogs.ShowMessage(__window, "The folder does not exist: " + path);
             return;
         }
 
-        __workspace = WorkspaceModel.Open(path);
+        __workspace = WorkspaceModel.Open(path, pinned);
+        ApplyStartup();
         __symbolsDirty = true;
         __explorer.SolutionView = __options.SolutionView;
         __explorer.Load(__workspace);
-        __options.RecentFolders.Add(__workspace.Root);
+        __options.RecentFolders.Add(pinned.Length > 0 ? __workspace.Pinned : __workspace.Root);
+        RebuildRecentMenus();
         UpdateAll();
         Message = "Opened " + __workspace.Root;
     }
@@ -505,6 +555,7 @@ public class IdeShell
 
         Document d = __documents.Open(full);
         __options.RecentFiles.Add(full);
+        RebuildRecentMenus();
         DocumentView? v = __tabs.ViewOf(d);
         if (v != null)
             v.FocusEditor();
@@ -517,6 +568,8 @@ public class IdeShell
     {
         if (Directory.Exists(path))
             OpenFolder(path);
+        else if (path.ToLower().EndsWith(".solution") || path.ToLower().EndsWith(".project"))
+            OpenSolution(path);
         else
             OpenFile(path);
     }
@@ -663,6 +716,7 @@ public class IdeShell
         }
 
         __options.RecentFiles.Add(d.Path);
+        RebuildRecentMenus();
         Message = "Saved " + d.Path;
         return true;
     }
@@ -901,6 +955,12 @@ public class IdeShell
     // The wizard of a new project: the templates, the name and the place, the languages. The project is opened when it is made.
     public void NewProject()
     {
+        NewProjectIn("", false);
+    }
+
+    // solutionFolder: the folder of the view of the solution that the project goes in; inSolution: the place is the folder of the solution.
+    public void NewProjectIn(string solutionFolder, bool inSolution)
+    {
         if (__wizard != null && __wizard.IsOpen)
             return;
 
@@ -919,9 +979,13 @@ public class IdeShell
         if (location.Length == 0)
             location = IdeOptions.DefaultPath().Substring(0, IdeOptions.DefaultPath().IndexOf("/.april-ide"));
 
+        if (inSolution && __workspace != null && __workspace.SolutionPath.Length > 0)
+            location = PathUtil.Normalize(Path.GetDirectoryName(__workspace.SolutionPath)!);
+
         __wizardInput.Location = location;
         __wizardInput.SolutionPath = "";
         __wizardInput.SolutionName = "";
+        __wizardInput.SolutionFolder = solutionFolder;
         if (__workspace != null && __workspace.SolutionPath.Length > 0)
         {
             __wizardInput.SolutionPath = __workspace.SolutionPath;
@@ -1673,6 +1737,7 @@ public class IdeShell
         }
 
         string target = BuildService.ChooseTarget(__workspace, __documents.Active);
+        UpdateStartupAssembly(target);
         if (target.Length == 0)
         {
             Message = "Nothing to debug";
@@ -1774,7 +1839,18 @@ public class IdeShell
 
     private void BuildTarget()
     {
-        StartTool(false);
+        StartTool(false, "", false);
+    }
+
+    private void RebuildTarget()
+    {
+        StartTool(false, "", true);
+    }
+
+    // Builds a project or the solution (from its context menu); rebuild: the caches of its projects are cleared first.
+    public void BuildTargetOf(string target, bool rebuild)
+    {
+        StartTool(false, target, rebuild);
     }
 
     private void RunTarget()
@@ -1786,10 +1862,10 @@ public class IdeShell
             return;
         }
 
-        StartTool(true);
+        StartTool(true, "", false);
     }
 
-    private void StartTool(bool run)
+    private void StartTool(bool run, string chosen, bool rebuild)
     {
         if (__build.Running)
             return;
@@ -1805,7 +1881,8 @@ public class IdeShell
             return;
         }
 
-        string target = BuildService.ChooseTarget(__workspace, __documents.Active);
+        string target = chosen.Length > 0 ? chosen : BuildService.ChooseTarget(__workspace, __documents.Active);
+        UpdateStartupAssembly(target);
         if (target.Length == 0)
         {
             Message = "Nothing to " + (run ? "run" : "build");
@@ -1814,19 +1891,19 @@ public class IdeShell
 
         __output.Clear();
         __output.ShowOutput();
-        __output.AddLine("> april " + (run ? "run " : "build ") + target);
-        Message = run ? "Running..." : "Building...";
+        __output.AddLine("> april " + (run ? "run " : rebuild ? "rebuild " : "build ") + target);
+        Message = run ? "Running..." : rebuild ? "Rebuilding..." : "Building...";
 
         if (!RunToolsInBackground)
         {
-            ToolResult r = run ? __build.Run(target, "", AddOutputLine) : __build.Build(target, AddOutputLine);
+            ToolResult r = run ? __build.Run(target, "", AddOutputLine) : rebuild ? __build.Rebuild(target, AddOutputLine) : __build.Build(target, AddOutputLine);
             ToolFinished(r, run);
             return;
         }
 
         Thread t = new Thread(() =>
         {
-            ToolResult r = run ? __build.Run(target, "", AddOutputLineFromThread) : __build.Build(target, AddOutputLineFromThread);
+            ToolResult r = run ? __build.Run(target, "", AddOutputLineFromThread) : rebuild ? __build.Rebuild(target, AddOutputLineFromThread) : __build.Build(target, AddOutputLineFromThread);
             Application.Invoke(() => { ToolFinished(r, run); });
         });
         t.Start();

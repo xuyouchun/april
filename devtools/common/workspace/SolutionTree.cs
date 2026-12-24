@@ -292,6 +292,9 @@ public static class SolutionTree
     public static bool MarkStartup(FileNode root, string projectPath)
     {
         string p = PathUtil.Normalize(projectPath);
+        if (root.Find(p) == null)
+            return false;
+
         bool found = false;
         MarkStartup(root, p, ref found);
         return found;

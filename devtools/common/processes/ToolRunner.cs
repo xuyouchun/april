@@ -141,6 +141,11 @@ public static class AprilTool
     private static string? __path;
     private static bool __logged;
 
+    // The project of a solution that run and debug start (--execute); "" is the one that the compiler picks.
+    public static string StartupAssembly = "";
+
+    private static string ExecuteOption() => StartupAssembly.Length > 0 ? " --execute " + Quote(StartupAssembly) : "";
+
     // The april executable: Path when it was set, else the environment variable APRIL_EXE, else "april" (from the PATH).
     public static string Path
     {
@@ -267,7 +272,7 @@ public static class AprilTool
     // april run <source> -- [args]
     public static string RunArguments(string source, string arguments)
     {
-        return "run --color never " + Quote(source) + (arguments.Length > 0 ? " -- " + arguments : "");
+        return "run --color never " + Quote(source) + ExecuteOption() + (arguments.Length > 0 ? " -- " + arguments : "");
     }
 
     public static ToolResult Build(string source, string output, bool native, Action<string> onLine)
@@ -275,10 +280,17 @@ public static class AprilTool
         return ToolRunner.Run(Path, BuildArguments(source, output, native) + Libraries(), "", onLine);
     }
 
+    // april cache clean --asm <names>: removes the builds in the cache of april that have one of these assemblies (the names of projects).
+    public static ToolResult CleanCache(string[] assemblies, Action<string> onLine)
+    {
+        string names = string.Join(",", assemblies);
+        return ToolRunner.Run(Path, "cache clean --asm " + Quote(names), "", onLine);
+    }
+
     // The arguments of april to run a source in the interpreter with the debugger that listens on a port (DebugSession).
     public static string DebugArguments(string source, int port, string arguments)
     {
-        return "run --color never " + Quote(source) + " --interpret --debug-port " + port + Libraries() + (arguments.Length > 0 ? " -- " + arguments : "");
+        return "run --color never " + Quote(source) + " --interpret --debug-port " + port + ExecuteOption() + Libraries() + (arguments.Length > 0 ? " -- " + arguments : "");
     }
 
     public static ToolResult Run(string source, string arguments, Action<string> onLine)

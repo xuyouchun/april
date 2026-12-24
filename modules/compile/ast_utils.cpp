@@ -2392,6 +2392,13 @@ namespace X_ROOT_NS::modules::compile {
         }
 
         // Avoid to walk expression.
+        // The variable of the scope that has the name; null when there is no scope (the code that is not in a method: it is in a file that has errors), or no variable.
+        X_NO_INLINE variable_t * __lookup_variable(const name_t & name)
+        {
+            variable_region_t * volatile region = __region;
+            return region == nullptr? nullptr : region->get(name);
+        }
+
         void __avoid_walk(expression_t * exp)
         {
             if (exp != nullptr)
@@ -5293,7 +5300,7 @@ namespace X_ROOT_NS::modules::compile {
                     variable_t * variable;
 
                     // d(k) of a variable that has an indexer (the index of vb): the call d.get_Item(k) (the call is what the expression is).
-                    if (type == nullptr && __region != nullptr && (variable = __region->get(name_exp->name)) != nullptr
+                    if (type == nullptr && (variable = __lookup_variable(name_exp->name)) != nullptr
                             && variable->this_type() != variable_type_t::method && variable->this_type() != variable_type_t::event
                             && function_exp->arguments() != nullptr && !function_exp->arguments()->empty()
                             && __has_indexer(variable->get_type()))
@@ -5305,7 +5312,7 @@ namespace X_ROOT_NS::modules::compile {
 
                     // a(i), a(i, j) of an array (the index of vb): the call ArrayHelper.Item(a, i), which returns the element as a reference
                     // (so that a(i) = x and a(i) += 1 work too).
-                    if (type == nullptr && __region != nullptr && (variable = __region->get(name_exp->name)) != nullptr
+                    if (type == nullptr && (variable = __lookup_variable(name_exp->name)) != nullptr
                             && variable->this_type() != variable_type_t::method && variable->this_type() != variable_type_t::event
                             && variable->get_type() != nullptr && variable->get_type()->this_gtype() == gtype_t::array
                             && function_exp->arguments() != nullptr && !function_exp->arguments()->empty())
@@ -5338,7 +5345,7 @@ namespace X_ROOT_NS::modules::compile {
                     }
 
                     // d(args), d holds a dynamic value: the call d.Call(args).
-                    if (type == nullptr && __region != nullptr && (variable = __region->get(name_exp->name)) != nullptr
+                    if (type == nullptr && (variable = __lookup_variable(name_exp->name)) != nullptr
                             && variable->this_type() != variable_type_t::method && variable->this_type() != variable_type_t::event
                             && __is_dynamic_type(variable->get_type()))
                     {
@@ -5369,13 +5376,13 @@ namespace X_ROOT_NS::modules::compile {
 
                     // (A call that is a member of a type, Double.IsNaN(x), obj.Min(), is not the one of a name that the scope has: the
                     // member of the scope with the same name, a property of the type that is walked, is not the one that is called.)
-                    if (type == nullptr && __region != nullptr && (variable = __region->get(name_exp->name)) != nullptr
+                    if (type == nullptr && (variable = __lookup_variable(name_exp->name)) != nullptr
                                 && variable->this_type() == variable_type_t::event)
                     {
                         // E(args) calls the raise method of the event.
                         __walk_raise(type, ((event_variable_t *)variable)->event, function_exp);
                     }
-                    else if (type == nullptr && __region != nullptr && (variable = __region->get(name_exp->name)) != nullptr
+                    else if (type == nullptr && (variable = __lookup_variable(name_exp->name)) != nullptr
                                 && variable->this_type() != variable_type_t::method)
                     {
                         function_exp->set_variable(variable);

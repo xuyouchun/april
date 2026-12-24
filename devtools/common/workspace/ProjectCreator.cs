@@ -17,6 +17,7 @@ public class NewProjectOptions
     public List<string> Languages = new List<string>();         // the keys of ProjectLanguage; the first main one tells the sources
     public List<string> References = new List<string>();        // assemblies to import besides the ones of the template
     public string Solution = "";                                // a solution file to add the project to; "" for none
+    public string SolutionFolder = "";                          // the folder of the view of the solution ("A/B") that the project is put in; "" for the top
     public bool CreateSolution;                                 // makes a solution (when Solution is "")
 }
 
@@ -271,7 +272,7 @@ public static class ProjectCreator
                 string sol = PathUtil.Normalize(o.Solution);
                 solutionBefore = File.ReadAllText(sol);
                 string rel = Relative(Path.GetDirectoryName(sol) ?? ".", projectFile);
-                string? text = AddProjectToSolution(solutionBefore, rel);
+                string? text = ProjectEditor.AddProject(solutionBefore, rel, o.SolutionFolder);
                 if (text == null)
                 {
                     // A solution without the usual shape: written again by the model.
