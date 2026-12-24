@@ -256,7 +256,7 @@ if(WIN32 AND LLVM_FOUND)
                             "${__clang_root}/lib/${__f}" "${__sysroot}")
         endforeach()
 
-        set(__april_libs native rtlib rt core common algorithm lib mm os arch global)
+        set(__april_libs native rtlib rt core common algorithm lib mm os arch global docs)
         foreach(__l ${__april_libs})
             list(APPEND __copy_commands COMMAND ${CMAKE_COMMAND} -E copy_if_different
                             "$<TARGET_FILE:${__l}>" "${__sysroot}")

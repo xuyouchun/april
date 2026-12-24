@@ -118,6 +118,24 @@ namespace X_ROOT_NS::os {
                 const std::string & sysroot, const std::vector<std::string> & object_paths,
                 const std::string & output_path);
 
+    // A unit that is a shared library (see docs/unit-library.md): the objects of the unit are linked once, with the linker of april, and the JIT loads the
+    // library. Platforms that cannot do it return false from `unit_object_symbols`, and the unit stays a list of objects.
+    //
+    // The external symbols of an object file: the ones that it defines, and the ones that it needs from others.
+    bool unit_object_symbols(const std::string & object_path, std::vector<std::string> & defined, std::vector<std::string> & undefined);
+
+    // The LLVM IR of a module that has nothing but assembly: what a unit library needs of itself. `calls` are the functions of the runtime that the unit calls (each
+    // is a jump through a slot of the table `april_unit_slots`, whose names are in `april_unit_names`, both exported); `functions` and `data` are what the programs
+    // would define for the unit (`april.exc_slot` returns the address of the first of the data; each datum is a pointer that is null at first).
+    std::string unit_stub_ir(const std::vector<std::string> & calls, const std::vector<std::string> & data);
+
+    // The command line of linking the objects and the stub to the shared library `output_path` (no symbol is exported but the two tables).
+    std::vector<std::string> unit_link_command(const std::string & linker, const std::string & sysroot, const std::vector<std::string> & object_paths,
+                const std::string & stub_path, const std::string & output_path);
+
+    // The offsets (from where the library is loaded) of the symbols of `names` in the linked library; false when one is not found.
+    bool unit_library_offsets(const std::string & library_path, const std::vector<std::string> & names, std::vector<unsigned int> & offsets);
+
     // The arguments that make the linker build a program that has windows and no console (project type forms). `through_compiler`: they are for the compiler driver (clang),
     // else for the linker. Platforms that have no such thing give none.
     std::vector<std::string> windowed_link_arguments(bool through_compiler);

@@ -289,6 +289,7 @@ namespace X_ROOT_NS::modules::april {
 
             // `april build --jit`: builds a program that is started with the JIT of april; it has the name of the program. The output is its path.
             bool                    jit = false;
+            bool                    trim = false;       // --trim: the code that the program does not reach is not made (default: all of it is made)
             bool                    whole = false;      // --jit: the program carries its assemblies, and takes them out at its first start
 
             // Tells why a program is not run native, and the commands of the build.
@@ -394,6 +395,7 @@ namespace X_ROOT_NS::modules::april {
         {
             bool     progress = true;
             bool     force = false;
+            std::vector<std::string> libraries;     // The libraries (files) that the unit has besides System.
         };
 
         //-------- ---------- ---------- ---------- ----------

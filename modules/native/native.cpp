@@ -373,8 +373,8 @@ namespace X_ROOT_NS::modules::native {
             // Constructor.
             // `denied` has the methods that only Method.Invoke needs and that could not be generated
             // by a former try (see generate_ir): they have a body that traps, and no invoker.
-            __generator_t(rt_context_t & ctx, const std::set<string_t> & denied, unit_options_t * unit = nullptr)
-                : __env(ctx.memory, ctx.rpool, ctx.assemblies), __module("april"), __denied(denied), __unit(unit)
+            __generator_t(rt_context_t & ctx, const std::set<string_t> & denied, unit_options_t * unit = nullptr, trim_options_t * trim = nullptr)
+                : __env(ctx.memory, ctx.rpool, ctx.assemblies), __module("april"), __denied(denied), __unit(unit), __trim(trim)
             { }
 
             // Thrown when a method that only Method.Invoke needs could not be generated: the module is
@@ -385,6 +385,7 @@ namespace X_ROOT_NS::modules::native {
             // Makes the module; the text is __module.str() (or its buckets).
             void generate();
             llb::module_t & module() { return __module; }
+            bool reflects_by_name() const { return __reflects_by_name; }
 
         private:
 
@@ -425,6 +426,8 @@ namespace X_ROOT_NS::modules::native {
             executor_env_t          __env;
             llb::module_t           __module;
             std::set<string_t>      __denied;
+            trim_options_t *        __trim = nullptr;           // What is not trimmed, and the answer about the reflection by name (null: all is trimmed).
+            bool                    __reflects_by_name = false; // Method.Invoke, GetMethod ... : what the program uses by name must be there.
             unit_options_t *        __unit = nullptr;           // A precompiled unit that is made or used (null: none).
             bool                    __invoke_phase = false;     // The functions of Invoke are made.
             bool                    __uses_trap = false;        // llvm.trap
@@ -615,6 +618,35 @@ namespace X_ROOT_NS::modules::native {
 
             // Returns the function of a method, queues it for generation.
             __fn_t * __function_of(rt_method_base_t * method);
+
+            // A trimmed program whose code (not the one of System) calls what finds members by name (Type.GetMethod, Method.Invoke ...): it may not have what it
+            // looks for. The display is `Result Class.Member(parameters)`.
+            void __note_reflection(const __fn_t & caller, const __fn_t & callee)
+            {
+                if (__trim == nullptr || __trim->all_roots || __reflects_by_name)
+                    return;
+
+                if (__narrow(caller.method->get_assembly()->get_name().c_str()) == "System")
+                    return;
+
+                std::string text = __narrow(callee.display.c_str());
+                size_t open = text.find('(');
+                size_t space = text.rfind(' ', open == std::string::npos? text.size() : open);
+                size_t from = space == std::string::npos? 0 : space + 1;
+                std::string name = text.substr(from, open == std::string::npos? std::string::npos : open - from);
+                size_t dot = name.find('.');
+                if (dot == std::string::npos)
+                    return;
+
+                std::string host = name.substr(0, dot), member = name.substr(dot + 1);
+                bool reflection = host == "Type" || host == "Method" || host == "Field" || host == "Property" || host == "Event" || host == "Assembly" || host == "Activator";
+                bool by_name = member.compare(0, 3, "Get") == 0 || member == "Invoke" || member == "SetValue" || member == "Load" || member == "CreateInstance";
+                if (member == "GetAttributes" || member == "GetName" || member == "GetHashCode" || member == "GetType" || member == "GetEnumerator")
+                    by_name = false;
+
+                if (reflection && by_name)
+                    __reflects_by_name = true;
+            }
 
             // The analyzer of the body of a function: it resolves the generic parameters.
             assembly_analyzer_t __analyzer_of(__fn_t & fn);
@@ -923,6 +955,7 @@ namespace X_ROOT_NS::modules::native {
             }
 
             fn->display = base->to_string(__env, true);
+
             fn->denied  = __denied.count(fn->display) > 0;
             fn->name    = __stable_name("april.m", __narrow(fn->method->get_assembly()->get_name().c_str()) + "|" + __narrow(fn->display.c_str()),
                                         __ident(__narrow(base->get_name().c_str())));
@@ -1311,6 +1344,7 @@ namespace X_ROOT_NS::modules::native {
             {
                 __uses_reflection = true;
                 __uses_invoke = true;
+                __reflects_by_name = true;
                 return f.call("i32", APRIL_NATIVE_SYM_REFLECT_CHECK_INVOKE,
                               { args.at(0), args.at(1), args.at(2) });
             }
@@ -1320,6 +1354,7 @@ namespace X_ROOT_NS::modules::native {
             {
                 __uses_reflection = true;
                 __uses_find_member = true;
+                __reflects_by_name = true;
 
                 // The table of the type: at +48 of the descriptor.
                 llb::value_t table = f.load("ptr", f.gep_bytes(args.at(0), 48));
@@ -1337,6 +1372,7 @@ namespace X_ROOT_NS::modules::native {
             {
                 __uses_reflection = true;
                 __uses_invoke = true;
+                __reflects_by_name = true;
                 return f.call("i32", APRIL_NATIVE_SYM_REFLECT_CHECK_METHOD,
                               { args.at(0), args.at(1) });
             }
@@ -1345,6 +1381,7 @@ namespace X_ROOT_NS::modules::native {
             {
                 __uses_reflection = true;
                 __uses_invoke = true;
+                __reflects_by_name = true;
                 return f.call("ptr", APRIL_NATIVE_SYM_REFLECT_INVOKE,
                               { args.at(0), args.at(1), args.at(2) });
             }
@@ -1720,7 +1757,7 @@ namespace X_ROOT_NS::modules::native {
             // Arguments and locals live in allocas (mem2reg promotes them later).
             struct __slot_t { llb::value_t ptr; std::string type; };
             std::vector<__slot_t> args, locals;
-            std::vector<rt_type_t *> marker_types;      // The types of the type infos.
+            std::map<std::string, rt_type_t *> marker_types;    // The tuple types of the type infos, by their descriptor.
 
             for (size_t k = 0; k < fn.param_types.size(); k++)
             {
@@ -2677,9 +2714,11 @@ namespace X_ROOT_NS::modules::native {
                                         break;
                                     }
 
-                                    marker_types.push_back(info_type);
-                                    stack.push_back(llb::value_t { llb::types::ptr,
-                                        "typeinfo:" + std::to_string(marker_types.size() - 1) });
+                                    // The value is the descriptor, so that it is also a Type when it is kept
+                                    // (typeof(T) of a generic method); the tuple functions find its type by it.
+                                    std::string tuple_desc = "@" + __descriptor_of(info_type);
+                                    marker_types[tuple_desc] = info_type;
+                                    stack.push_back(llb::value_t { llb::types::ptr, tuple_desc });
                                     break;
                                 }
 
@@ -3495,10 +3534,11 @@ namespace X_ROOT_NS::modules::native {
                                 || internal_name == "Tuple_Get" || internal_name == "Tuple_GetCount")
                         {
                             auto marker_type = [&](const llb::value_t & v) -> rt_generic_type_t * {
-                                if (v.text.compare(0, 9, "typeinfo:") != 0)
+                                auto found = marker_types.find(v.text);
+                                if (found == marker_types.end())
                                     throw _ED(__e_t::unsupported_xil, _T("tuple type is not known"));
 
-                                return (rt_generic_type_t *)marker_types.at(std::stoul(v.text.substr(9)));
+                                return (rt_generic_type_t *)found->second;
                             };
 
                             // Reads the argument of the position of the pack.
@@ -3635,6 +3675,7 @@ namespace X_ROOT_NS::modules::native {
                         }
 
                         __fn_t * callee = __function_of(base);
+                        __note_reflection(fn, *callee);
 
                         // Takes the arguments (the last one is on the top).
                         size_t count = callee->param_types.size();
@@ -5218,6 +5259,11 @@ namespace X_ROOT_NS::modules::native {
             {
                 __class_t & c = *__classes[k];
                 if (c.meta_only || c.alias != nullptr)
+                    continue;
+
+                // An interface has no objects: the methods that it inherits belong to the interfaces it inherits,
+                // not to it (its descriptor is only the one of a type).
+                if (c.type->get_ttype(__env) == ttype_t::interface_)
                     continue;
 
                 c.type->pre_new(__env);                         // Builds the virtual table.
@@ -7038,6 +7084,13 @@ namespace X_ROOT_NS::modules::native {
             // The libraries that the program refers to are loaded now, not when the code that uses them runs.
             load_referenced_assemblies(__env);
 
+            // The assemblies of a unit are all in it, the ones that the program that makes it does not refer to too.
+            if (making_unit)
+            {
+                for (const std::string & name : __unit->assemblies)
+                    __env.assemblies.load_assembly(_T(""), string_convert<char, char_t>(name));
+            }
+
             add_static_constructors(__env.get_core_assembly());
 
             for (int k = 0; k < __env.assemblies.count(); k++)
@@ -7138,7 +7191,16 @@ namespace X_ROOT_NS::modules::native {
                 roots_text = roots;
             }
 
-            if (!roots_text.empty())
+            // Not trimmed: every assembly (but the ones that the unit has) gives all its functions and classes.
+            const bool all_roots = __trim != nullptr && __trim->all_roots;
+            std::string except_names = ",";
+            if (all_roots)
+            {
+                for (const std::string & name : __trim->except)
+                    except_names += name + ",";
+            }
+
+            if (!roots_text.empty() || all_roots)
             {
                 std::string names = std::string(",") + roots_text + ",";
                 __invoke_phase = true;
@@ -7146,7 +7208,10 @@ namespace X_ROOT_NS::modules::native {
                 for (int k = 0; k < __env.assemblies.count(); k++)
                 {
                     rt_assembly_t * assembly = __env.assemblies.at(k);
-                    if (names.find("," + __narrow(assembly->get_name().c_str()) + ",") == std::string::npos)
+                    std::string assembly_name = __narrow(assembly->get_name().c_str());
+                    bool wanted = all_roots? except_names.find("," + assembly_name + ",") == std::string::npos
+                                           : names.find("," + assembly_name + ",") != std::string::npos;
+                    if (!wanted)
                         continue;
 
                     for (int index = 0, count = assembly->get_type_count(); index < count; index++)
@@ -7266,7 +7331,7 @@ namespace X_ROOT_NS::modules::native {
     ////////// ////////// ////////// ////////// //////////
 
     // Generates the LLVM IR of the program, in one module, or (when the text is longer than `split_size`) in `buckets` modules.
-    std::vector<std::string> generate_ir_parts(rt_context_t & ctx, size_t split_size, unsigned buckets, unit_options_t * unit)
+    std::vector<std::string> generate_ir_parts(rt_context_t & ctx, size_t split_size, unsigned buckets, unit_options_t * unit, trim_options_t * trim)
     {
         // A method that only Method.Invoke needs may be one that native programs cannot have: it is
         // denied (its Invoke fails) and the module is made again, the program stays native.
@@ -7286,8 +7351,10 @@ namespace X_ROOT_NS::modules::native {
                     return r;
                 };
 
-                __generator_t generator(ctx, denied, unit);
+                __generator_t generator(ctx, denied, unit, trim);
                 generator.generate();
+                if (trim != nullptr)
+                    trim->reflection_by_name = generator.reflects_by_name();
 
                 if (timing)
                     std::fprintf(stderr, "native: made the module in %d ms\n", ms());
@@ -7327,9 +7394,9 @@ namespace X_ROOT_NS::modules::native {
     }
 
     // Generates the LLVM IR of the program.
-    std::string generate_ir(rt_context_t & ctx)
+    std::string generate_ir(rt_context_t & ctx, trim_options_t * trim)
     {
-        return generate_ir_parts(ctx, (size_t)-1, 1, nullptr).at(0);
+        return generate_ir_parts(ctx, (size_t)-1, 1, nullptr, trim).at(0);
     }
 
     ////////// ////////// ////////// ////////// //////////

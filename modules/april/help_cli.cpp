@@ -28,6 +28,7 @@ namespace X_ROOT_NS::modules::april {
             { "interpret",      'i', 'f', nullptr,     nullptr,  nullptr, "run with the interpreter" },
             { "jit",            'j', 'f', nullptr,     nullptr,  "run",   "run with the JIT, in this process; no other way when it cannot" },
             { "jit",            'j', 'f', nullptr,     nullptr,  "build", "build a small program with the name of the program that starts the assemblies with the JIT (not april.exe)" },
+            { "trim",           0,   'f', nullptr,     nullptr,  nullptr, "make only the code that the program reaches (default: all the functions and classes of its assemblies are made, so what is found by name with reflection is there; with --jit the assemblies of the precompiled unit are not made again). Tells when the program finds members by name" },
             { "whole",          0,   'f', nullptr,     nullptr,  "build", "with --jit: the program carries its assemblies in itself (not those of the libraries of april), and takes them out when it is started the first time" },
             { "configuration",  'c', 's', "<name>",    "",       nullptr, "the configuration (Debug and Release, and the ones of the solution): its optimize, debug and symbols; default: the one of the solution, then Debug" },
             { "debug",          0,   's', "<none|embed|file>", "", nullptr, "the debug information (source places and local variables): not made, a resource of the assembly, or a file .apdb next to it; replaces the one of the configuration" },
@@ -104,7 +105,7 @@ namespace X_ROOT_NS::modules::april {
             static const std::vector<__command_t> commands = {
                 {
                     "build", "<files ...>", "compile sources, projects and solutions to assemblies; --native: make an executable",
-                    "optimize execute output native jit whole clang libs no-pie quiet verbose doc doc-lang " __SOURCES,
+                    "optimize execute output native jit whole trim clang libs no-pie quiet verbose doc doc-lang " __SOURCES,
                     "Compiles the files (sources, .project, .solution) and writes the assemblies (.apl) to the directory of --output (default: the current one). With --native the\n"
                     "program is built to an executable: --output is the path of that file. The libraries of april that the program uses are found next to System.apl.\n"
                     "With --jit the program is a small executable that has the name of the program (the process is not april.exe), with its assemblies next to it: it starts them with the\n"
@@ -123,7 +124,7 @@ namespace X_ROOT_NS::modules::april {
                 },
                 {
                     "run", "<files ...> [-- arguments of the program]", "build the program (cached) and run it; --jit, --native, --interpret",
-                    "optimize execute interpret jit native clang libs no-pie verbose debug-port " __SOURCES,
+                    "optimize execute interpret jit native trim clang libs no-pie verbose debug-port " __SOURCES,
                     "Builds the files (the build is kept in the cache: april env tells where; it is made again only when something changed) and runs the program. What follows -- is\n"
                     "for the program (Main(String[] args)). The program is run by the best way that there is; --interpret, --jit and --native choose one (the last two do not fall back).\n"
                     "\n"
@@ -229,16 +230,21 @@ namespace X_ROOT_NS::modules::april {
                     {}
                 },
                 {
-                    "precompile", "", "make the precompiled code of System for this machine (the programs start and build faster)",
+                    "precompile", "[<library.apl> ...]", "make the precompiled code of System (and of libraries) for this machine (the programs start and build faster)",
                     "quiet force",
                     "Compiles the whole library System once, with the processor of this machine, and keeps it in the cache (april cache path). The programs that are built or run\n"
                     "afterwards (--jit, --native) only compile their own code and link the library, so their first start is quick. It takes about half a minute and about 40 MB.\n"
                     "It is made again for a new version of april, of System.apl, or another level of optimization; the programs that are built before it work as they did, and are\n"
                     "built again after it. Nothing needs it: without it a program compiles what it uses of the library itself.\n"
                     "\n"
+                    "The libraries of april that a program is given (System.Drawing.apl, System.Forms.apl: the ones that are next to System.apl) are in the unit of the program that\n"
+                    "has them, so a program that uses them has only its own code to compile: give the same files to precompile to make that unit (april precompile\n"
+                    "System.Drawing.apl System.Forms.apl). There is a unit for each set of libraries. A program is not given a unit when its libraries are not made into one.\n"
+                    "\n"
                     "Exit code: 0 done, 1 the unit could not be made (there is no JIT, or the build failed).",
                     "april precompile\n"
-                    "april precompile --force --quiet",
+                    "april precompile --force --quiet\n"
+                    "april precompile bin/lib/System.Drawing.apl bin/lib/System.Forms.apl",
                     {}
                 },
                 {

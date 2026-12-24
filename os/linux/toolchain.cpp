@@ -120,4 +120,18 @@ namespace X_ROOT_NS::os {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // The unit as a shared library is not made on this platform yet: the unit stays a list of objects.
+    bool unit_object_symbols(const std::string &, std::vector<std::string> &, std::vector<std::string> &) { return false; }
+
+    std::string unit_stub_ir(const std::vector<std::string> &, const std::vector<std::string> &) { return std::string(); }
+
+    std::vector<std::string> unit_link_command(const std::string &, const std::string &, const std::vector<std::string> &, const std::string &, const std::string &)
+    {
+        return std::vector<std::string>();
+    }
+
+    bool unit_library_offsets(const std::string &, const std::vector<std::string> &, std::vector<unsigned int> &) { return false; }
+
+    ////////// ////////// ////////// ////////// //////////
+
 }   // namespace X_ROOT_NS::os

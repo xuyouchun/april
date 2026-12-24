@@ -16,7 +16,7 @@
 
 #define APRIL_JIT_EXPORT    X_OS_DLL_EXPORT
 
-#define APRIL_JIT_API_VERSION   4
+#define APRIL_JIT_API_VERSION   5
 
 #ifdef __cplusplus
 extern "C" {
@@ -49,6 +49,10 @@ extern "C" {
                     const char * object_path, const char * cache_dir, april_jit_progress_t progress,
                     char * error, size_t error_size);
 
+    // A path in the list that ends with the extension of a shared library is a unit that was linked once (see docs/unit-library.md): the library is
+    // loaded, and the file `<path>.map` has its symbols: "APRUNIT1", the count (u32), 0 (u32), then the rows sorted by the first field: the FNV-1a 64
+    // hash of the name (u64), the offset of the symbol from where the library is loaded (u32), 0 (u32).
+    //
     // Runs the `main` of the object files (`object_path` lists their paths, one in a line), with the symbols of april. Returns 0 if it was
     // run, and then *exit_code is the value that `main` returned; else the message is
     // written to `error`.

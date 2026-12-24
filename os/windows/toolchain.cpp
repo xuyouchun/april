@@ -320,7 +320,7 @@ namespace X_ROOT_NS::os {
         argv.push_back("--start-group");
 
         for (const char * name : { "native", "rtlib", "rt", "core", "common", "algorithm",
-                                   "lib", "mm", "os", "arch", "global" })
+                                   "lib", "mm", "os", "arch", "global", "docs" })
         {
             argv.push_back(lib(std::string("lib") + name + ".a"));
         }

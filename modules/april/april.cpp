@@ -901,16 +901,20 @@ namespace X_ROOT_NS::modules::april {
         if (!__check_parse(parser, argc, argv))
             return false;
 
-        if (!parser.rest().empty())
+        for (const std::string & word : parser.rest())
         {
-            __report_usage_error(_T("precompile has no arguments"));
-            exit_code = exit_usage;
-            return false;
+            if (word.size() < 5 || word.compare(word.size() - 4, 4, ".apl") != 0)
+            {
+                __report_usage_error(_T("precompile takes the files of libraries (.apl)"));
+                exit_code = exit_usage;
+                return false;
+            }
         }
 
         precompile_options_t & options = init_options<precompile_options_t>();
         options.progress = !__exists(parser, "quiet");
         options.force    = __exists(parser, "force");
+        options.libraries = parser.rest();
 
         return true;
     }
@@ -1180,6 +1184,7 @@ namespace X_ROOT_NS::modules::april {
             }
         }
         options.native_clang     = __read_string(parser, "clang");
+        options.trim             = __exists(parser, "trim");
         options.native_libs      = __read_string(parser, "libs");
 
         if (this->command == april_command_t::build)
@@ -1503,7 +1508,7 @@ namespace X_ROOT_NS::modules::april {
     // Executes precompile command.
     bool april_t::__execute_precompile(const __t::precompile_options_t & options)
     {
-        return april_precompile(options.progress, options.force);
+        return april_precompile(options.progress, options.force, options.libraries);
     }
 
     // Executes run command.

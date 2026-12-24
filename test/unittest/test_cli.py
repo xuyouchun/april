@@ -883,12 +883,91 @@ def test_precompile_makes_the_unit_that_the_builds_use(tmp_path):
     # The program is built again with the unit, it does the same.
     r = _april_run(["run", "--jit", str(source)], cache, tmp_path)
     assert r.returncode == 0 and r.stdout.strip() == "7", r.stdout
-    assert len(set(_entries(cache)) - set(before)) == 2   # The build with the unit, and the one that made it.
+    assert len(set(_entries(cache)) - set(before)) == 1   # The one that made the unit (the build of the program is the same, with the unit in its list of objects).
 
-    # The cache does not take the unit away with the builds (the objects of it are kept).
+    # The cache does not take the unit away with the builds (its files are kept): where the platform can, the unit is one library with the table of its symbols.
     r = _april_run(["cache", "clean"], cache, tmp_path)
     assert r.returncode == 0, r.stdout
     assert all(os.path.isfile(line.strip()) for line in (units[0] / "program.objects").read_text().splitlines() if line.strip())
+    if sys.platform == "win32":
+        lines = [line.strip() for line in (units[0] / "program.objects").read_text().splitlines() if line.strip()]
+        assert len(lines) == 1 and lines[0].endswith("unit.dll") and (units[0] / "unit.dll.map").is_file()
+
+
+_DRAWING = """import System;
+import System.Drawing;
+using System;
+using System.Drawing;
+
+class P
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        Color c = Color.FromArgb(255, 1, 2, 3);
+        Console.WriteLine(c.R + c.G + c.B);
+    }
+}
+"""
+
+
+def test_precompile_makes_a_unit_of_the_libraries_that_a_program_is_given(tmp_path):
+    drawing = os.path.join(common.get_root_path(), "bin", "lib", "System.Drawing.apl")
+    source = tmp_path / "draw.cs"
+    source.write_text(_DRAWING)
+    cache = tmp_path / "cache"
+
+    r = _april_run(["precompile", "-q", drawing], cache, tmp_path)
+    assert r.returncode == 0, r.stdout
+
+    units = [p for p in (cache / "units").iterdir() if p.is_dir()]
+    assert len(units) == 1 and (units[0] / "assemblies.txt").read_text().strip() == "System, System.Drawing"
+
+    # The program that is given the library has the unit: it does the same, and the unit is not made again.
+    r = _april_run(["run", "--jit", str(source), drawing], cache, tmp_path)
+    assert r.returncode == 0 and r.stdout.strip() == "6", r.stdout
+
+    # System alone is another unit (its own set of libraries).
+    r = _april_run(["precompile", "-q"], cache, tmp_path)
+    assert r.returncode == 0, r.stdout
+    assert len([p for p in (cache / "units").iterdir() if p.is_dir()]) == 2
+
+
+_REFLECTION = """import System;
+using System;
+using System.Reflection;
+
+class P
+{
+    public static void Hi() { Console.WriteLine("hi"); }
+
+    [EntryPoint]
+    public static void Main()
+    {
+        Method m = typeof(P).GetMethod("Hi", new Type[0]);
+        m.Invoke(null, new Object[0]);
+    }
+}
+"""
+
+
+def test_trim_tells_when_a_program_finds_members_by_name(tmp_path):
+    source = tmp_path / "refl.cs"
+    source.write_text(_REFLECTION)
+    plain = tmp_path / "plain.cs"
+    _write(plain, 3)
+    cache = tmp_path / "cache"
+
+    # Not trimmed (the default): what is found by name is there, and nothing is said.
+    r = _april_run(["run", "--jit", str(source)], cache, tmp_path)
+    assert r.returncode == 0 and r.stdout.strip() == "hi", r.stdout
+
+    # Trimmed: the program that uses reflection by name is told about it; one that does not, is not.
+    r = _april_run(["run", "--jit", "--trim", str(source)], cache, tmp_path)
+    assert r.returncode == 0 and "finds members by name" in r.stdout and r.stdout.strip().endswith("hi"), r.stdout
+
+    r = _april_run(["run", "--jit", "--trim", str(plain)], cache, tmp_path)
+    assert r.returncode == 0 and r.stdout.strip() == "3", r.stdout
 
 
 def test_build_makes_assemblies(tmp_path):

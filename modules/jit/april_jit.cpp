@@ -34,6 +34,14 @@
 #include <mutex>
 #include <string>
 #include <vector>
+#include <unordered_map>
+#include <fstream>
+#ifdef _WIN32
+#include <windows.h>
+#include <tlhelp32.h>
+#else
+#include <dlfcn.h>
+#endif
 
 namespace
 {
@@ -367,6 +375,159 @@ extern "C" {
         return 0;
     }
 
+    struct UnitRow
+    {
+        uint64_t    hash;
+        uint32_t    offset;
+        uint32_t    reserved;
+    };
+
+    struct UnitSymbols
+    {
+        std::vector<UnitRow>    rows;
+        uintptr_t               base = 0;
+    };
+
+    static uint64_t __unit_hash(const char * name)
+    {
+        uint64_t h = 14695981039346656037ULL;
+        for (const unsigned char * p = (const unsigned char *)name; *p != 0; p++)
+        {
+            h ^= *p;
+            h *= 1099511628211ULL;
+        }
+
+        return h;
+    }
+
+    // A program asks for symbols that no object defines: the ones of the unit are defined, at their places in the library.
+    static LLVMErrorRef __unit_generate(LLVMOrcDefinitionGeneratorRef, void * context, LLVMOrcLookupStateRef *, LLVMOrcLookupKind,
+                    LLVMOrcJITDylibRef dylib, LLVMOrcJITDylibLookupFlags, LLVMOrcCLookupSet set, size_t count)
+    {
+        UnitSymbols * table = (UnitSymbols *)context;
+        std::vector<LLVMOrcCSymbolMapPair> pairs;
+
+        for (size_t k = 0; k < count; k++)
+        {
+            const char * name = LLVMOrcSymbolStringPoolEntryStr(set[k].Name);
+            uint64_t hash = __unit_hash(name);
+
+            size_t low = 0, high = table->rows.size();
+            while (low < high)
+            {
+                size_t middle = (low + high) / 2;
+                if (table->rows[middle].hash < hash)
+                    low = middle + 1;
+                else
+                    high = middle;
+            }
+
+            if (low >= table->rows.size() || table->rows[low].hash != hash)
+                continue;
+
+            LLVMOrcRetainSymbolStringPoolEntry(set[k].Name);
+            LLVMOrcCSymbolMapPair pair;
+            pair.Name = set[k].Name;
+            pair.Sym.Address = (LLVMOrcExecutorAddress)(table->base + (uintptr_t)table->rows[low].offset);
+            pair.Sym.Flags.GenericFlags = LLVMJITSymbolGenericFlagsExported | LLVMJITSymbolGenericFlagsCallable;
+            pair.Sym.Flags.TargetFlags = 0;
+            pairs.push_back(pair);
+        }
+
+        if (pairs.empty())
+            return LLVMErrorSuccess;
+
+        return LLVMOrcJITDylibDefine(dylib, LLVMOrcAbsoluteSymbols(pairs.data(), pairs.size()));
+    }
+
+    static void __missing_runtime_function()
+    {
+        std::fprintf(stderr, "Error: a function of the runtime that the JIT does not have was called\n");
+        std::fflush(stderr);
+        std::abort();
+    }
+
+    // A function that a library of the process exports (the runtime of the native programs is in april's libraries).
+    static void * __find_in_process(const char * name)
+    {
+#ifdef _WIN32
+        HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, GetCurrentProcessId());
+        if (snapshot == INVALID_HANDLE_VALUE)
+            return nullptr;
+
+        void * found = nullptr;
+        MODULEENTRY32 entry;
+        entry.dwSize = sizeof(entry);
+        for (BOOL ok = Module32First(snapshot, &entry); ok && found == nullptr; ok = Module32Next(snapshot, &entry))
+            found = (void *)GetProcAddress((HMODULE)entry.hModule, name);
+
+        CloseHandle(snapshot);
+        return found;
+#else
+        return dlsym(RTLD_DEFAULT, name);
+#endif
+    }
+
+    // Loads the unit that is a shared library: the table of its calls to april is filled, its symbols are defined in the JIT.
+    static std::string __add_unit_library(LLVMOrcLLJITRef jit, LLVMOrcJITDylibRef dylib, const std::string & path,
+                    const april_jit_symbol_t * symbols, size_t symbol_count)
+    {
+#ifdef _WIN32
+        HMODULE module = LoadLibraryA(path.c_str());
+        if (module == nullptr)
+            return "cannot load '" + path + "' (" + std::to_string((unsigned)GetLastError()) + ")";
+
+        auto find = [&](const char * name) -> void * { return (void *)GetProcAddress(module, name); };
+        uintptr_t base = (uintptr_t)module;
+#else
+        void * module = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
+        if (module == nullptr)
+            return "cannot load '" + path + "': " + dlerror();
+
+        auto find = [&](const char * name) -> void * { return dlsym(module, name); };
+        uintptr_t base = (uintptr_t)module;
+#endif
+
+        void ** slots = (void **)find("april_unit_slots");
+        const char * names = (const char *)find("april_unit_names");
+        if (slots == nullptr || names == nullptr)
+            return "'" + path + "' is not a unit";
+
+        std::unordered_map<std::string, void *> host;
+        for (size_t k = 0; k < symbol_count; k++)
+            host[symbols[k].name] = symbols[k].address;
+
+        for (size_t i = 0; *names != 0; i++)
+        {
+            // A function that april does not have (the unit has every function that a program may call; the ones that the JIT does
+            // not support are called only by a program that uses them): the call ends the program.
+            auto it = host.find(names);
+            void * address = it != host.end()? it->second : __find_in_process(names);
+            slots[i] = address != nullptr? address : (void *)&__missing_runtime_function;
+            names += std::strlen(names) + 1;
+        }
+
+        // The rows of the symbols are read at once; a symbol is defined when a program asks for it.
+        UnitSymbols * table = new UnitSymbols();
+        {
+            std::ifstream in(path + ".map", std::ios::binary);
+            char head[16];
+            if (!in || !in.read(head, 16) || std::memcmp(head, "APRUNIT1", 8) != 0)
+                return "cannot read '" + path + ".map'";
+
+            uint32_t count;
+            std::memcpy(&count, head + 8, 4);
+            table->rows.resize(count);
+            if (count > 0 && !in.read((char *)table->rows.data(), (std::streamsize)count * sizeof(UnitRow)))
+                return "'" + path + ".map' is cut";
+        }
+
+        table->base = base;
+        LLVMOrcDefinitionGeneratorRef generator = LLVMOrcCreateCustomCAPIDefinitionGenerator(&__unit_generate, table, nullptr);
+        LLVMOrcJITDylibAddGenerator(dylib, generator);
+        return "";
+    }
+
     APRIL_JIT_EXPORT int april_jit_run(const char * object_path,
                     const april_jit_symbol_t * symbols, size_t symbol_count,
                     int argc, char ** argv, int * exit_code, char * error, size_t error_size)
@@ -462,6 +623,22 @@ extern "C" {
 
         for (const std::string & path : paths)
         {
+            // A unit that is a shared library (the objects of it were linked once): it is loaded by the system, and its symbols
+            // are told to the JIT by the table `<path>.map` (a name and its offset in a line). It calls the functions of april by the
+            // table `april_unit_slots` (the names are in `april_unit_names`).
+            if (path.size() > 4 && (path.compare(path.size() - 4, 4, ".dll") == 0 || path.compare(path.size() - 3, 3, ".so") == 0))
+            {
+                std::string problem = __add_unit_library(jit, dylib, path, symbols, symbol_count);
+                if (!problem.empty())
+                {
+                    __set_error(error, error_size, problem);
+                    LLVMOrcDisposeLLJIT(jit);
+                    return 1;
+                }
+
+                continue;
+            }
+
             char * message = nullptr;
             LLVMMemoryBufferRef object = nullptr;
 

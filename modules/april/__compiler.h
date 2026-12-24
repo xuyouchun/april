@@ -251,24 +251,26 @@ namespace X_ROOT_NS::modules::april {
 
         // Returns the LLVM IR of the build, and writes it next to it.
         std::string __generate_ir(const __build_t & build);
+        void __tell_trim(const native::trim_options_t & trim);
 
         // Returns the path of the object file of the build, that the JIT runs: it is made
         // if it was not.
         std::vector<std::string> __native_object(const __build_t & build, native::jit_backend_t * jit);
 
-        // The key of the unit of System of this machine: the compiler, the JIT, System.apl and the level of optimization. Empty when
+        // The assemblies of the unit of a build: System, and the other libraries of april that are next to System.apl (name and path).
+        std::vector<std::pair<std::string, std::filesystem::path>> __unit_assemblies(const __build_t & build);
+
+        // The key of a unit of this machine: the compiler, the JIT, its assemblies and the level of optimization. Empty when
         // there is no JIT.
-        std::string __unit_key();
+        std::string __unit_key(const std::vector<std::pair<std::string, std::filesystem::path>> & set);
 
-        // The directory of the unit that the builds use (empty when there is none made, or APRIL_NATIVE_UNIT=off).
-        std::filesystem::path __unit_directory();
+        // The directory of the unit that the build uses (empty when there is none made, or APRIL_NATIVE_UNIT=off).
+        std::filesystem::path __unit_directory(const __build_t & build);
 
-        // A big program was compiled without the unit of System: makes the unit in the background (once), for the next builds.
-        void __precompile_in_background();
+        // A big program was compiled without the unit of its libraries: makes the unit in the background (once), for the next builds.
+        void __precompile_in_background(const __build_t & build);
 
         bool        __making_unit = false;      // The build is the one that makes the unit.
-        std::string __unit_key_text;
-        bool        __unit_key_known = false;
 
         // Runs the main assembly of the build with the interpreter.
         bool __run_interpreter(const __build_t & build, const std::vector<std::string> & args);
@@ -465,7 +467,7 @@ namespace X_ROOT_NS::modules::april {
     bool april_manage_cache(const std::string & action, int older_than_days, const std::string & assemblies = std::string());
 
     // `april precompile`: makes the unit of System for this machine (see april_xcompiler_t::make_unit). Returns whether there is one.
-    bool april_precompile(bool progress, bool force);
+    bool april_precompile(bool progress, bool force, const std::vector<std::string> & libraries);
 
     // Writes the sample tree of the tests of the languages that are written in April (lang_tree.h) to a file.
     bool april_write_lang_tree_sample(const string_t & path);

@@ -58,12 +58,12 @@ namespace X_ROOT_NS::modules::native {
     // Generates the LLVM IR of the program: the main assembly of the context
     // and everything reachable from its entry point.
     // Throws logic_error_t<native_error_code_t> for what is not supported yet.
-    std::string generate_ir(rt_context_t & ctx);
+    struct trim_options_t;
+    std::string generate_ir(rt_context_t & ctx, trim_options_t * trim = nullptr);
 
     // The same, in one module, or in `buckets` modules when the text would be longer than `split_size` bytes: a definition is in the
     // module that the hash of its name tells (the same one in every build, with the same text when the definition is the same),
     // what a module uses from the others is declared in it.
-    std::vector<std::string> generate_ir_parts(rt_context_t & ctx, size_t split_size, unsigned buckets);
     //
     // A unit is what the programs share: the definitions of some assemblies (System), made once and compiled in advance. Making one (`make`)
     // is generating every function and type of the assemblies and nothing of the main assembly: the result is what the unit defines, and
@@ -77,7 +77,17 @@ namespace X_ROOT_NS::modules::native {
         std::vector<std::string>        defined;        // make: the output; use: the names that the unit defines
     };
 
-    std::vector<std::string> generate_ir_parts(rt_context_t & ctx, size_t split_size, unsigned buckets, unit_options_t * unit);
+    // Trimming: the code that a program does not reach is not made. Without trimming (`all_roots`) every function and class (not generic) of every assembly
+    // is made, except the ones of the assemblies of `except` (the unit has them): what is found by name (reflection) is there. `reflection_by_name` is the
+    // answer: the program reaches code that finds members by name (a trimmed program may not have them).
+    struct trim_options_t
+    {
+        bool                            all_roots = false;
+        std::vector<std::string>        except;
+        bool                            reflection_by_name = false;
+    };
+
+    std::vector<std::string> generate_ir_parts(rt_context_t & ctx, size_t split_size, unsigned buckets, unit_options_t * unit, trim_options_t * trim = nullptr);
 
     ////////// ////////// ////////// ////////// //////////
 
