@@ -588,11 +588,30 @@ public class CodeEditor : TextBox
         return text.Substring(start, end - start);
     }
 
+    private int __marginHover = -1;
+
+    private void SetMarginHover(int line)
+    {
+        if (line != __marginHover)
+        {
+            __marginHover = line;
+            Invalidate();
+        }
+    }
+
+    public override void OnMouseLeave()
+    {
+        SetMarginHover(-1);
+        base.OnMouseLeave();
+    }
+
     public override void OnMouseMove(MouseEvent e)
     {
-        // The margin of the breakpoints: an arrow to the right.
+        // The gutter: the normal arrow; over the margin of the breakpoints a pale dot shows where a click puts one.
         int margin = TextArea.X - GutterWidth;
-        Cursor = GutterWidth > 0 && e.X >= margin && e.X < TextArea.X ? CursorKind.ArrowRight : CursorKind.IBeam;
+        bool inGutter = GutterWidth > 0 && e.X >= margin && e.X < TextArea.X;
+        Cursor = inGutter ? CursorKind.Arrow : CursorKind.IBeam;
+        SetMarginHover(inGutter && e.X < margin + DebugMarginWidth ? Buffer.LineOfOffset(OffsetAt(TextArea.X, e.Y)) : -1);
 
         base.OnMouseMove(e);
 
@@ -912,6 +931,12 @@ public class CodeEditor : TextBox
 
     protected override void DrawLineBackground(Graphics g, int line, int x, int y, int lineHeight)
     {
+        if (__highlightLine && line == Buffer.LineOfOffset(CaretPosition) && !HasSelection)
+        {
+            Rectangle a = TextArea;
+            g.FillRectangle(__scheme.CurrentLine, a.X, y, a.Width, lineHeight);
+        }
+
         if (__breakpointMarks.Count > 0)
         {
             string t = Buffer.GetLine(line);
@@ -934,12 +959,6 @@ public class CodeEditor : TextBox
                 g.FillRectangle(Color.FromArgb(90, 255, 220, 0), area.X, y, area.Width, lineHeight);
             else if (RangeOnLine(t, line, __executionLine, __execColumn, __execEndLine, __execEndColumn, out a, out b))
                 g.FillRectangle(Color.FromArgb(255, 238, 98), x + ColumnX(t, a), y, ColumnX(t, b) - ColumnX(t, a), lineHeight);
-        }
-
-        if (__highlightLine && line == Buffer.LineOfOffset(CaretPosition) && !HasSelection)
-        {
-            Rectangle a = TextArea;
-            g.FillRectangle(__scheme.CurrentLine, a.X, y, a.Width, lineHeight);
         }
 
         // The two brackets that go together.
@@ -1088,6 +1107,18 @@ public class CodeEditor : TextBox
                 g.DrawEllipse(new Pen(Color.FromArgb(205, 49, 49), Math.Max(1, Theme.Px(1))), cx + 1, cy + 1, dot - 2, dot - 2);
             else
                 g.FillEllipse(Color.FromArgb(205, 49, 49), cx, cy, dot, dot);
+        }
+
+        // The pale dot under the mouse, where there is no breakpoint yet.
+        if (__marginHover >= first && __marginHover <= last)
+        {
+            bool has = false;
+            for (int i = 0; i < __breakpointMarks.Count; i++)
+                if (__breakpointMarks[i].Line == __marginHover || (__breakpointMarks[i].Column == 0 && __breakpointMarks[i].Line == __marginHover))
+                    has = true;
+
+            if (!has)
+                g.FillEllipse(Color.FromArgb(110, 205, 49, 49), left + Theme.Px(3), top + __marginHover * lineHeight + (lineHeight - dot) / 2, dot, dot);
         }
 
         if (__executionLine >= first && __executionLine <= last)

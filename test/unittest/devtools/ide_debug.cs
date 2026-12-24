@@ -7,8 +7,8 @@ bound 14:9-14:17
 hint []
 frame Main 14 count 1 mark 13
 panels 1 2 Locals Arguments
-hover n = 41    (Int32) cursor ArrowRight text IBeam
-numbers ArrowRight line selected 4 True
+hover n = 41    (Int32) cursor Arrow text IBeam
+numbers Arrow line selected 4 True
 step Paused 15 mark 14
 step hint True
 tools ended start True stop False
