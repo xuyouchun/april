@@ -55,6 +55,9 @@ namespace X_ROOT_NS::modules::compile {
         bool has_checked = false;
         bool checked     = false;
 
+        // The delimiters of the block, as the language wrote them (the debugger stops at them).
+        block_places_t places;
+
     private:
         __statements_t __statements;
     };
@@ -524,6 +527,9 @@ namespace X_ROOT_NS::modules::compile {
         type_name_t  * type_name = nullptr;         // Type name.
         name_t         variable  = name_t::null;    // Variable name.
         statement_t  * body      = nullptr;         // Body.
+
+        // `int item` of the statement as the language wrote it (the debugger stops there for each item); the file is null when the language does not tell.
+        code_unit_t item_unit = code_unit_t(nullptr, 0, nullptr);
 
         // The statements that do the work, made when the node is walked: a for statement
         // that goes through the elements by an index.

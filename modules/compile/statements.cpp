@@ -138,176 +138,6 @@ namespace X_ROOT_NS::modules::compile {
             }
         }
 
-        // The places that the debugger stops at for a block: its braces (`{` and `}`), or the word that ends it in Visual Basic (End If, Next, Loop ...), that is
-        // after the statements of the block. The units are kept for the whole run (the xilxes point to them).
-        const code_unit_t * __kept_unit(const char_t * s, int32_t length, const code_file_t * file)
-        {
-            static std::deque<code_unit_t> units;
-            static std::mutex lock;
-
-            std::lock_guard<std::mutex> guard(lock);
-            units.push_back(code_unit_t(s, length, file));
-            return &units.back();
-        }
-
-        bool __is_vb_file(const code_file_t * file)
-        {
-            string_t name = file->get_file_name();
-            size_t n = name.length();
-            return n > 3 && name[n - 3] == _T('.') && (name[n - 2] == _T('v') || name[n - 2] == _T('V')) && (name[n - 1] == _T('b') || name[n - 1] == _T('B'));
-        }
-
-        bool __is_letter(char_t c)
-        {
-            return (c >= _T('a') && c <= _T('z')) || (c >= _T('A') && c <= _T('Z'));
-        }
-
-        bool __is_word(const char_t * p, size_t length, const char * word)
-        {
-            for (size_t k = 0; k < length; k++)
-                if (word[k] == 0 || (char_t)(word[k]) != (char_t)((p[k] >= _T('A') && p[k] <= _T('Z'))? p[k] + 32 : p[k]))
-                    return false;
-
-            return word[length] == 0;
-        }
-
-        void __block_places(const code_unit_t * unit, const code_unit_t ** open, const code_unit_t ** close)
-        {
-            *open = *close = nullptr;
-            if (unit == nullptr || unit->file == nullptr || unit->length <= 0)
-                return;
-
-            if (unit->length >= 2 && unit->s[0] == _T('{') && unit->s[unit->length - 1] == _T('}'))
-            {
-                *open = __kept_unit(unit->s, 1, unit->file);
-                *close = __kept_unit(unit->s + unit->length - 1, 1, unit->file);
-                return;
-            }
-
-            if (!__is_vb_file(unit->file))
-                return;
-
-            // The word after the statements: End If, End While, Next, Loop (and what follows it in the line).
-            const char_t * p = unit->s + unit->length;
-            while (*p == _T(' ') || *p == _T('\t') || *p == _T('\r') || *p == _T('\n'))
-                p++;
-
-            const char_t * word = p;
-            while (__is_letter(*p))
-                p++;
-
-            size_t length = p - word;
-            const char_t * end = nullptr;
-            if (__is_word(word, length, "end"))
-            {
-                while (*p == _T(' ') || *p == _T('\t'))
-                    p++;
-
-                const char_t * second = p;
-                while (__is_letter(*p))
-                    p++;
-
-                if (p > second)
-                    end = p;
-            }
-            else if (__is_word(word, length, "next") || __is_word(word, length, "loop"))
-            {
-                end = p;
-                while (*end != 0 && *end != _T('\r') && *end != _T('\n') && *end != _T('\''))
-                    end++;
-
-                while (end > p && (end[-1] == _T(' ') || end[-1] == _T('\t')))
-                    end--;
-            }
-
-            if (end != nullptr)
-                *close = __kept_unit(word, (int32_t)(end - word), unit->file);
-        }
-
-        // The places of a body of a method of Visual Basic: the line of the header (Sub Main()) before the first statement, and the End Sub (End Function ...) after
-        // the last one. The place of the body is not the whole text of it (it ends in the first word of its last statement), so the text is read.
-        void __vb_body_places(const code_unit_t * unit, const code_unit_t ** open, const code_unit_t ** close)
-        {
-            *open = *close = nullptr;
-            if (unit == nullptr || unit->file == nullptr || unit->length <= 0 || !__is_vb_file(unit->file))
-                return;
-
-            const char_t * source = unit->file->get_source_code();
-            if (source == nullptr || unit->s < source)
-                return;
-
-            // The header: the line before the line of the first statement that is not blank.
-            const char_t * line = unit->s;
-            while (line > source && line[-1] != _T('\n'))
-                line--;
-
-            while (line > source)
-            {
-                const char_t * end = line - 1;                  // The \n that ends the line before.
-                const char_t * begin = end;
-                while (begin > source && begin[-1] != _T('\n'))
-                    begin--;
-
-                while (end > begin && (end[-1] == _T('\r') || end[-1] == _T(' ') || end[-1] == _T('\t')))
-                    end--;
-
-                while (begin < end && (*begin == _T(' ') || *begin == _T('\t')))
-                    begin++;
-
-                if (end > begin)
-                {
-                    *open = __kept_unit(begin, (int32_t)(end - begin), unit->file);
-                    break;
-                }
-
-                line = begin;
-            }
-
-            // The End: the first `End Sub` (or Function, Get, Set ...) after the statements.
-            const char_t * p = unit->s;
-            bool at_start = false;
-            for (; *p != 0; p++)
-            {
-                if (*p == _T('\n'))
-                {
-                    at_start = true;
-                    continue;
-                }
-
-                if (at_start && (*p == _T(' ') || *p == _T('\t')))
-                    continue;
-
-                if (at_start && __is_letter(*p))
-                {
-                    const char_t * word = p;
-                    while (__is_letter(*p))
-                        p++;
-
-                    if (__is_word(word, p - word, "end"))
-                    {
-                        while (*p == _T(' ') || *p == _T('\t'))
-                            p++;
-
-                        const char_t * second = p;
-                        while (__is_letter(*p))
-                            p++;
-
-                        size_t n = p - second;
-                        if (__is_word(second, n, "sub") || __is_word(second, n, "function") || __is_word(second, n, "get") || __is_word(second, n, "set")
-                            || __is_word(second, n, "operator") || __is_word(second, n, "property"))
-                        {
-                            *close = __kept_unit(word, (int32_t)(p - word), unit->file);
-                            return;
-                        }
-                    }
-
-                    p--;
-                }
-
-                at_start = false;
-            }
-        }
-
         // Appends expression condition.
         // The place of a statement in the code (null when it has none).
         const code_unit_t * __statement_unit(statement_t * statement)
@@ -557,11 +387,9 @@ namespace X_ROOT_NS::modules::compile {
         if (this->has_checked)
             ctx.checked = this->checked;
 
-        // The braces of a block that the user wrote (the End of a block of Visual Basic) are places of the debugger too.
-        const code_unit_t * open_place = nullptr, * close_place = nullptr;
-        __block_places(__statement_unit(this), &open_place, &close_place);
-        if (open_place != nullptr)
-            append_xilx<debug_mark_xilx_t>(ctx, open_place);
+        // The delimiters of a block (what the language says they are) are places of the debugger too.
+        if (places.begin.file != nullptr)
+            append_xilx<debug_mark_xilx_t>(ctx, &places.begin);
 
         if (!__remove_unreached_codes(ctx))
         {
@@ -585,8 +413,8 @@ namespace X_ROOT_NS::modules::compile {
 
         // The end of a block that leaves (return, throw, break, continue) is not reached.
         statement_exit_type_context_t close_ctx;
-        if (close_place != nullptr && !unreached(this->exit_type(close_ctx)))
-            append_xilx<debug_mark_xilx_t>(ctx, close_place);
+        if (places.end.file != nullptr && !unreached(this->exit_type(close_ctx)))
+            append_xilx<debug_mark_xilx_t>(ctx, &places.end);
 
         ctx.checked = checked;
         ctx.end_region();
@@ -595,22 +423,15 @@ namespace X_ROOT_NS::modules::compile {
     // The places of the debugger of the body of a method: its braces, or the End of it (called by the method, only when the debug information is asked for).
     void debug_body_braces(statement_compile_context_t & ctx, method_body_t * body, bool open)
     {
-        code_element_t * element = dynamic_cast<code_element_t *>(body);
-        const code_unit_t * open_place = nullptr, * close_place = nullptr;
-        const code_unit_t * body_unit = element == nullptr? nullptr : element->get_code_unit();
-        __block_places(body_unit, &open_place, &close_place);
-        if (open_place == nullptr && close_place == nullptr)
-            __vb_body_places(body_unit, &open_place, &close_place);
-
         if (open)
         {
-            if (open_place != nullptr)
-                append_xilx<debug_mark_xilx_t>(ctx, open_place);
+            if (body->places.begin.file != nullptr)
+                append_xilx<debug_mark_xilx_t>(ctx, &body->places.begin);
 
             return;
         }
 
-        if (close_place == nullptr)
+        if (body->places.end.file == nullptr)
             return;
 
         // The return that the compiler puts at the end of a method has no place in the code: it is not the end of the user's code.
@@ -619,7 +440,7 @@ namespace X_ROOT_NS::modules::compile {
             if (__statement_unit(statement) != nullptr && unreached(statement->exit_type(et_ctx)))
                 return;
 
-        append_xilx<debug_mark_xilx_t>(ctx, close_place);
+        append_xilx<debug_mark_xilx_t>(ctx, &body->places.end);
     }
 
     // Returns exit type.

@@ -3572,6 +3572,15 @@ namespace X_ROOT_NS::modules::core {
 
     // The body of a method.
     // Compisited by statements.
+    // The delimiters of a block as the language wrote them: the braces of C#, the line of the header and the End of Visual Basic. The compiler does not know
+    // what they are: the language that read the block tells their places (code units; the file is null for a part that the language has not), and the debugger
+    // stops at them.
+    struct block_places_t
+    {
+        code_unit_t begin = code_unit_t(nullptr, 0, nullptr);
+        code_unit_t end   = code_unit_t(nullptr, 0, nullptr);
+    };
+
     class method_body_t : public eobject_t
     {
         typedef eobject_t __super_t;
@@ -3598,6 +3607,9 @@ namespace X_ROOT_NS::modules::core {
 
         // Current variable region.
         variable_region_t * variable_region = nullptr;
+
+        // The delimiters of the body.
+        block_places_t places;
 
         // Pushes statements after the first count ones.
         template<typename _statements_t>

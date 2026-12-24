@@ -1,5 +1,6 @@
 #include "vb_service.h"
 #include <mutex>
+#include <algorithm>
 #include <functional>
 #include <map>
 #include <set>
@@ -1487,8 +1488,251 @@ namespace X_ROOT_NS::modules::lang_vb {
         }
     }
 
+    namespace
+    {
+        // The elements that a builder reads, kept (the rule is read once: what is in it is looked at after the node is made).
+        class __keeping_elements_t : public ast_build_elements_t
+        {
+        public:
+            __keeping_elements_t(ast_build_elements_t & base) : __base(base) { }
+
+            std::vector<analyze_element_t> items;
+
+            virtual analyze_element_t * next() override
+            {
+                analyze_element_t * element = __base.next();
+                if (element != nullptr)
+                    items.push_back(*element);
+
+                return element;
+            }
+
+        private:
+            ast_build_elements_t & __base;
+        };
+
+        // The last block of statements (a group) of a node, not the groups that are in it.
+        statement_group_st_ast_node_t * __last_group(ast_node_t * node)
+        {
+            if (node == nullptr)
+                return nullptr;
+
+            if (auto * group = dynamic_cast<statement_group_st_ast_node_t *>(node))
+                return group;
+
+            for (size_t k = node->child_count(); k-- > 0; )
+                if (auto * found = __last_group(node->child_at(k)))
+                    return found;
+
+            return nullptr;
+        }
+
+        template<typename node_t>
+        node_t * __first_of(ast_node_t * node)
+        {
+            if (node == nullptr)
+                return nullptr;
+
+            if (auto * found = dynamic_cast<node_t *>(node))
+                return found;
+
+            for (size_t k = 0, n = node->child_count(); k < n; k++)
+                if (auto * found = __first_of<node_t>(node->child_at(k)))
+                    return found;
+
+            return nullptr;
+        }
+
+        bool __is_line_end(const analyze_element_t & element)
+        {
+            return element.type == analyze_element_type_t::token && element.token->value == (token_value_t)common_token_value_t::line_end;
+        }
+
+        // The words that end the construct (End If, End Sub, Next, Loop): the last ones of the elements of its rule.
+        bool __closing_words(const std::vector<analyze_element_t> & items, code_unit_t & unit)
+        {
+            for (size_t k = items.size(); k-- > 0; )
+            {
+                if (items[k].type != analyze_element_type_t::token)
+                    continue;
+
+                string_t word = __lower_text(&items[k].token->code_unit);
+                if (word != _T("end") && word != _T("next") && word != _T("loop") && word != _T("wend"))
+                    continue;
+
+                const code_unit_t & first = items[k].token->code_unit;
+                const char_t * end = first.s + first.length;
+                for (size_t j = k + 1; j < items.size() && items[j].type == analyze_element_type_t::token && !__is_line_end(items[j]); j++)
+                    end = items[j].token->code_unit.s + items[j].token->code_unit.length;
+
+                unit = code_unit_t(first.s, (int32_t)(end - first.s), first.file);
+                return true;
+            }
+
+            return false;
+        }
+
+        // The header of a method, up to the end of its line: from its first word to the last thing before the end of the line.
+        bool __header_of(const std::vector<analyze_element_t> & items, code_unit_t & unit)
+        {
+            const code_unit_t * first = nullptr;
+            const char_t * end = nullptr;
+            for (const analyze_element_t & element : items)
+            {
+                if (__is_line_end(element))
+                    break;
+
+                const code_unit_t * u = element.type == analyze_element_type_t::token? &element.token->code_unit
+                                      : element.type == analyze_element_type_t::ast_node && element.ast_node != nullptr? element.ast_node->get_code_unit() : nullptr;
+                if (u == nullptr || u->file == nullptr || u->s == nullptr)
+                    continue;
+
+                if (first == nullptr)
+                {
+                    if (element.type != analyze_element_type_t::token)
+                        continue;
+
+                    first = u;
+                }
+
+                if (u->s + u->length > end)
+                    end = u->s + u->length;
+            }
+
+            if (first == nullptr)
+                return false;
+
+            // `Sub` / `Public` / the return type are nodes before the first loose token: they belong to the header
+            // when they start on its line (attributes on lines above do not).
+            const char_t * begin = first->s;
+            for (const analyze_element_t & element : items)
+            {
+                if (__is_line_end(element) || element.type != analyze_element_type_t::ast_node || element.ast_node == nullptr)
+                    continue;
+
+                const code_unit_t * u = element.ast_node->get_code_unit();
+                if (u == nullptr || u->file != first->file || u->s == nullptr || u->s >= begin)
+                    continue;
+
+                bool same_line = true;
+                for (const char_t * p = u->s; p < first->s; p++)
+                    if (*p == _T('\n') || *p == _T('\r'))
+                    {
+                        same_line = false;
+                        break;
+                    }
+
+                if (same_line)
+                    begin = u->s;
+            }
+
+            unit = code_unit_t(begin, (int32_t)(end - begin), first->file);
+            return true;
+        }
+    }
+
+    // Whether the rule of a node is a construct that the words End, Next, Loop end.
+    bool vb_lang_service_t::__has_delimiters(ast_context_t & context, analyze_node_value_t value)
+    {
+        if (!__delimited_ready)
+        {
+            __delimited_ready = true;
+            for (const char_t * name : { _T("cs_if_st"), _T("cs_while_st"), _T("cs_try_st"), _T("cs_lock_st"), _T("cs_do_while_st"), _T("cs_for_st"), _T("cs_for_each_st"),
+                                         _T("cs_using_st") })
+                __delimited_values.push_back(__super_t::get_node_value(context.compile_context.global_context, name, analyze_node_type_t::branch));
+
+            for (vb_branch_t branch : { vb_branch_t::vb_for_each_st, vb_branch_t::vb_for_st, vb_branch_t::vb_do_st, vb_branch_t::vb_using_st, vb_branch_t::vb_with_st,
+                                        vb_branch_t::vb_method, vb_branch_t::vb_operator, vb_branch_t::vb_conversion, vb_branch_t::vb_fake_method,
+                                        vb_branch_t::vb_event_accessor, vb_branch_t::vb_lambda_block })
+                __delimited_values.push_back((analyze_node_value_t)__branches.value(branch));
+        }
+
+        return std::find(__delimited_values.begin(), __delimited_values.end(), value) != __delimited_values.end();
+    }
+
     // Builds ast node.
     ast_node_t * vb_lang_service_t::build_ast(ast_context_t & context, lang_ast_build_args_t & args)
+    {
+        if (!__has_delimiters(context, args.node_value))
+            return __build_ast_core(context, args);
+
+        __keeping_elements_t keeping(args.elements);
+        lang_ast_build_args_t kept_args(args.node_value, keeping);
+        ast_node_t * node = __build_ast_core(context, kept_args);
+        if (node == nullptr)
+            return node;
+
+        // The places that the debugger stops at: the line of the header and the End of a method, the End of a block.
+        code_unit_t closing(nullptr, 0, nullptr);
+        bool has_closing = __closing_words(keeping.items, closing);
+
+        method_body_ast_node_t * body = nullptr;
+        for (size_t k = keeping.items.size(); k-- > 0 && body == nullptr; )
+            if (keeping.items[k].type == analyze_element_type_t::ast_node)
+                body = dynamic_cast<method_body_ast_node_t *>(keeping.items[k].ast_node);
+
+        if (body != nullptr)
+        {
+            code_unit_t header(nullptr, 0, nullptr);
+            if (__header_of(keeping.items, header))
+                body->places.begin = header;
+
+            if (has_closing)
+                body->places.end = closing;
+        }
+        else if (has_closing)
+        {
+            for (size_t k = keeping.items.size(); k-- > 0; )
+                if (keeping.items[k].type == analyze_element_type_t::ast_node)
+                    if (auto * group = __last_group(keeping.items[k].ast_node))
+                    {
+                        group->places.end = closing;
+                        break;
+                    }
+        }
+
+        // For Each x As T In items: `x As T` is where the debugger stops for each item.
+        if (args.node_value == (analyze_node_value_t)__branches.value(vb_branch_t::vb_for_each_st))
+        {
+            if (auto * each = __first_of<for_each_st_ast_node_t>(node))
+            {
+                const code_unit_t * name = nullptr;
+                const char_t * end = nullptr;
+                bool after_each = false;
+                for (const analyze_element_t & element : keeping.items)
+                {
+                    if (element.type == analyze_element_type_t::token)
+                    {
+                        string_t word = __lower_text(&element.token->code_unit);
+                        if (word == _T("in"))
+                            break;
+
+                        if (word == _T("each"))
+                            after_each = true;
+                        else if (after_each && name == nullptr)
+                            name = &element.token->code_unit;
+
+                        if (name != nullptr)
+                            end = element.token->code_unit.s + element.token->code_unit.length;
+                    }
+                    else if (element.type == analyze_element_type_t::ast_node && name != nullptr && element.ast_node != nullptr && element.ast_node->get_code_unit() != nullptr)
+                    {
+                        const code_unit_t * u = element.ast_node->get_code_unit();
+                        if (u->s + u->length > end)
+                            end = u->s + u->length;
+                    }
+                }
+
+                if (name != nullptr && end != nullptr)
+                    each->item_unit = code_unit_t(name->s, (int32_t)(end - name->s), name->file);
+            }
+        }
+
+        return node;
+    }
+
+    // Builds ast node.
+    ast_node_t * vb_lang_service_t::__build_ast_core(ast_context_t & context, lang_ast_build_args_t & args)
     {
         if (!__branches.contains(args.node_value))
         {

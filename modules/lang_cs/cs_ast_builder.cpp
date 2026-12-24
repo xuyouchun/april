@@ -1300,6 +1300,10 @@ namespace X_ROOT_NS::modules::lang_cs {
             __throw = true;
         else if (token->value == __TokenValue(k_ref))
             __ref = true;
+        else if (token->value == __TokenValue(left_brace))
+            __This->places.begin = token->code_unit;
+        else if (token->value == __TokenValue(right_brace))
+            __This->places.end = token->code_unit;
     }
 
     __ApplyAst(method_body, node, args)
@@ -2569,6 +2573,10 @@ namespace X_ROOT_NS::modules::lang_cs {
         switch (token->value)
         {
             case __TokenValue(name):
+                // `int item`: from the type to the name (the debugger stops there for each item).
+                if (__This->item_unit.file != nullptr && token->code_unit.s >= __This->item_unit.s)
+                    __This->item_unit.length = (int32_t)(token->code_unit.s + token->code_unit.length - __This->item_unit.s);
+
                 if (__deconstruct)
                     __names.push_back(std::make_pair(this->__to_name(token), token));
                 else
@@ -2578,6 +2586,8 @@ namespace X_ROOT_NS::modules::lang_cs {
             // foreach (var (a, b) in items): var is not the type of a name, it is the items.
             case __TokenValue(k_var):
                 __deconstruct = true;
+                if (__This->item_unit.file == nullptr)
+                    __This->item_unit = token->code_unit;
                 break;
         }
     }
@@ -2592,6 +2602,9 @@ namespace X_ROOT_NS::modules::lang_cs {
 
             case __AstValue(type_name):
                 __This->set_child(__Type::__type_name__, node);
+                if (__This->item_unit.file == nullptr && node->get_code_unit() != nullptr)
+                    __This->item_unit = *node->get_code_unit();
+
                 break;
 
             case __AstValue(statement):
@@ -2879,6 +2892,15 @@ namespace X_ROOT_NS::modules::lang_cs {
             case __TokenValue(k_unchecked):
                 __This->has_checked = true;
                 __This->checked = false;
+                break;
+
+            // The braces are the delimiters of the block (the debugger stops at them).
+            case __TokenValue(left_brace):
+                __This->places.begin = token->code_unit;
+                break;
+
+            case __TokenValue(right_brace):
+                __This->places.end = token->code_unit;
                 break;
         }
     }

@@ -52,6 +52,8 @@ namespace X_ROOT_NS::modules::lang_vb {
 
         // lang_ast_build_service_t
         virtual ast_node_t * build_ast(ast_context_t & context, lang_ast_build_args_t & args) override;
+        ast_node_t * __build_ast_core(ast_context_t & context, lang_ast_build_args_t & args);
+        bool __has_delimiters(ast_context_t & context, analyze_node_value_t value);
 
         // lang_marker_service_t: the markers are looked for in the code only (see skip_non_code).
         virtual bool find_marker(const char_t * code, size_t length, size_t start,
@@ -70,6 +72,8 @@ namespace X_ROOT_NS::modules::lang_vb {
         analyze_node_value_t        __expression_value = 0;    // The value of the node of an expression.
         lang_branch_range_t         __branches;         // The range of the values of the branches of vb.
         bool                        __merged = false;   // Made over the services of other languages, in a file.
+        std::vector<analyze_node_value_t> __delimited_values;   // The rules that have the words that end them (End If, Next ...): the debugger stops at them.
+        bool                        __delimited_ready = false;
     };
 
     ////////// ////////// ////////// ////////// //////////

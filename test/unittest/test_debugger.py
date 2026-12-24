@@ -504,3 +504,39 @@ def test_the_braces_of_a_method_stop_at_their_own_lines(program):
     # the } is a step too, before the program ends
     assert lines[-1] == 19
     s.close()
+
+
+def test_the_braces_of_a_block_are_found_when_its_place_ends_in_the_last_statement(tmp_path):
+    # a foreach over a list, a body that ends in a statement with an interpolated string: the braces are at 9 and 11
+    (tmp_path / 'a.cs').write_text("""import System;
+using System;
+using System.Collections;
+
+public class P
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        List<int> items = new List<int> { 1, 2 };
+        foreach (int a in items)
+        {
+            Console.WriteLine("v {" + a + "}");
+        }
+    }
+}
+""")
+    s = Session(tmp_path)
+    reply = s.request('setBreakpoints', source=str(tmp_path / 'a.cs'), lines=[12])
+    s.request('run')
+    bound = s.event(any_event=True)
+    assert bound['breakpoints'][0]['line'] == 12
+    assert s.event()['reason'] == 'breakpoint'
+    lines = []
+    for _ in range(4):
+        lines.append(s.request('stackTrace')['frames'][0]['line'])
+        s.request('next')
+        s.event()
+
+    assert lines == [12, 13, 14, 11]
+    s.request('disconnect')
+    s.close()

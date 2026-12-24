@@ -765,6 +765,9 @@ public class IdeShell
         }
 
         __closing = true;
+
+        // A program that is being debugged (and its reader threads) would keep the IDE and itself alive.
+        __debug.Stop();
         __options.SaveDockLayout(__dock.Serialize());
         __options.SaveSession(__workspace == null ? "" : __workspace.Root, files.ToArray(), active);
         try
