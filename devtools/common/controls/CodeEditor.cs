@@ -471,9 +471,109 @@ public class CodeEditor : TextBox
         return found;
     }
 
+    // The value of an expression for a tip when the program is stopped (the shell evaluates it): the callback gets the text, or null.
+    public Action<string, Action<string>> DebugHover;
+    public Func<bool> DebugHoverActive;
+    private string __hoverExpression = "";
+
+    // The expression under a place: the name, with the names and the indexes before it that go with it (a.b[2].c).
+    public string ExpressionAt(int line, int column)
+    {
+        string text = Buffer.GetLine(line);
+        if (column < 0 || column > text.Length)
+            return "";
+
+        int end = column;
+        while (end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] == '_'))
+            end++;
+
+        int start = column;
+        while (start > 0 && (char.IsLetterOrDigit(text[start - 1]) || text[start - 1] == '_'))
+            start--;
+
+        if (end == start || char.IsDigit(text[start]))
+            return "";
+
+        // Before the name: `x.` or `x[...]` ... that go with it.
+        while (start > 0)
+        {
+            int p = start;
+            if (text[p - 1] == '.')
+                p--;
+            else
+                break;
+
+            // The part before the dot: a name or an index.
+            int q = p;
+            if (q > 0 && text[q - 1] == ']')
+            {
+                int depth = 0;
+                while (q > 0)
+                {
+                    q--;
+                    if (text[q] == ']')
+                        depth++;
+                    else if (text[q] == '[')
+                    {
+                        depth--;
+                        if (depth == 0)
+                            break;
+                    }
+                }
+            }
+
+            while (q > 0 && (char.IsLetterOrDigit(text[q - 1]) || text[q - 1] == '_'))
+                q--;
+
+            if (q == p)
+                break;
+
+            start = q;
+        }
+
+        return text.Substring(start, end - start);
+    }
+
     public override void OnMouseMove(MouseEvent e)
     {
+        // The margin of the breakpoints: an arrow to the right.
+        int margin = TextArea.X - GutterWidth;
+        Cursor = GutterWidth > 0 && e.X >= margin && e.X < TextArea.X ? CursorKind.ArrowRight : CursorKind.IBeam;
+
         base.OnMouseMove(e);
+
+        // The value of a variable when the program is stopped.
+        if (DebugHover != null && DebugHoverActive != null && DebugHoverActive() && e.X >= TextArea.X)
+        {
+            int at = OffsetAt(e.X, e.Y);
+            int ln = Buffer.LineOfOffset(at);
+            string expression = ExpressionAt(ln, at - Buffer.LineStart(ln));
+            if (expression.Length == 0)
+            {
+                __hoverExpression = "";
+                if (ToolTipText != null)
+                    ToolTipText = null;
+            }
+            else if (expression != __hoverExpression)
+            {
+                __hoverExpression = expression;
+                string asked = expression;
+                ToolTipText = null;
+                DebugHover(expression, (string value) =>
+                {
+                    if (asked == __hoverExpression)
+                    {
+                        ToolTipText = value;
+                        if (value != null && Window != null)
+                            Window.RestartToolTip(this);
+                    }
+                });
+            }
+
+            return;
+        }
+
+        __hoverExpression = "";
 
         if (__marks.Count == 0 && Semantic == null)
         {
@@ -1707,6 +1807,18 @@ public class CodeEditor : TextBox
             if (BreakpointToggled != null)
                 BreakpointToggled(clicked);
 
+            e.Handled = true;
+            return;
+        }
+
+        // The line numbers: a click selects the whole line.
+        if (e.Button == MouseButton.Left && GutterWidth > 0 && e.X >= TextArea.X - GutterWidth + DebugMarginWidth && e.X < TextArea.X)
+        {
+            int row = Buffer.LineOfOffset(OffsetAt(TextArea.X, e.Y));
+            int first = Buffer.LineStart(row);
+            int next = row + 1 < Buffer.LineCount ? Buffer.LineStart(row + 1) : first + Buffer.LineLength(row);
+            Select(first, next - first);
+            Focus();
             e.Handled = true;
             return;
         }

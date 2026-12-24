@@ -212,6 +212,8 @@ public class IdeShell
         c.Register("debug.stepOut", "Step Out", "Shift+F11", StepOut, IsPaused);
         c.Register("debug.toggleBreakpoint", "Toggle Breakpoint", "F9", ToggleBreakpoint, HasDocument);
         c.Register("debug.breakOnThrown", "Break When an Exception Is Thrown", "", ToggleBreakOnThrown);
+        c.Register("help.shortcuts", "Keyboard Shortcuts", "", ShowShortcuts);
+        c.Register("help.about", "About April IDE", "", ShowAbout);
         c.Register("view.callStack", "Call Stack", "", ToggleCallStack);
         c.Register("view.variables", "Variables", "", ToggleVariables);
     }
@@ -251,6 +253,42 @@ public class IdeShell
 
     private bool CanBuild() => !__build.Running;
 
+    // The icons of the menu items.
+    private static Dictionary<string, IconKind> MenuIcons = MakeMenuIcons();
+
+    private static Dictionary<string, IconKind> MakeMenuIcons()
+    {
+        Dictionary<string, IconKind> d = new Dictionary<string, IconKind>();
+        d["file.new"] = IconKind.NewFile;
+        d["file.open"] = IconKind.File;
+        d["file.openFolder"] = IconKind.OpenFolder;
+        d["file.save"] = IconKind.Save;
+        d["file.saveAll"] = IconKind.SaveAll;
+        d["file.close"] = IconKind.Close;
+        d["edit.undo"] = IconKind.Undo;
+        d["edit.redo"] = IconKind.Redo;
+        d["edit.find"] = IconKind.Find;
+        d["edit.replace"] = IconKind.Replace;
+        d["edit.findInFiles"] = IconKind.FindInFiles;
+        d["edit.goToSymbol"] = IconKind.Method;
+        d["view.explorer"] = IconKind.Folder;
+        d["view.output"] = IconKind.Output;
+        d["view.problems"] = IconKind.Problems;
+        d["view.search"] = IconKind.Search;
+        d["view.callStack"] = IconKind.Method;
+        d["view.variables"] = IconKind.Variable;
+        d["view.refreshExplorer"] = IconKind.Refresh;
+        d["build.check"] = IconKind.Check;
+        d["build.build"] = IconKind.Build;
+        d["build.run"] = IconKind.Run;
+        d["debug.start"] = IconKind.Debug;
+        d["debug.stop"] = IconKind.Stop;
+        d["debug.continue"] = IconKind.Run;
+        d["help.shortcuts"] = IconKind.Settings;
+        d["help.about"] = IconKind.Info;
+        return d;
+    }
+
     private void AddMenuItem(MenuItem parent, string id)
     {
         Command? cmd = __commands.Find(id);
@@ -259,6 +297,10 @@ public class IdeShell
 
         string commandId = id;
         MenuItem item = new MenuItem(cmd.Title, () => { __commands.Execute(commandId); });
+        IconKind icon;
+        if (MenuIcons.TryGetValue(id, out icon))
+            item.Icon = icon;
+
         parent.Add(item);
         __menuItems.Add(item);
         __menuIds.Add(id);
@@ -320,6 +362,28 @@ public class IdeShell
         debug.AddSeparator();
         AddMenuItem(debug, "view.callStack");
         AddMenuItem(debug, "view.variables");
+
+        MenuItem help = __menu.Add("Help");
+        AddMenuItem(help, "help.shortcuts");
+        AddMenuItem(help, "help.about");
+    }
+
+    private void ShowShortcuts()
+    {
+        string text = "Keyboard shortcuts\n";
+        for (int i = 0; i < __commands.Count; i++)
+        {
+            string key = __commands.KeyOf(__commands[i].Id);
+            if (key.Length > 0)
+                text += "\n" + __commands[i].Title + "    " + key;
+        }
+
+        __dialogs.ShowMessage(__window, text);
+    }
+
+    private void ShowAbout()
+    {
+        __dialogs.ShowMessage(__window, "April IDE\nAn editor, build tools and a debugger for the April language, written in April.");
     }
 
     private void AddTool(string id, IconKind icon)
@@ -348,11 +412,10 @@ public class IdeShell
         AddTool("edit.find", IconKind.Find);
         AddTool("edit.findInFiles", IconKind.FindInFiles);
         __toolBar.AddSeparator();
-        AddTool("build.check", IconKind.Check);
         AddTool("build.build", IconKind.Build);
         AddTool("build.run", IconKind.Run);
         __toolBar.AddSeparator();
-        AddTool("debug.start", IconKind.Run);
+        AddTool("debug.start", IconKind.Debug);
         AddTool("debug.stop", IconKind.Stop);
     }
 
@@ -483,6 +546,14 @@ public class IdeShell
             Document opened = d;
             v.Editor.BreakpointToggled += (int line) => { if (!opened.IsUntitled) __breakpoints.Toggle(opened.Path, line + 1); };
             ShowDebugMarks(d);
+            v.Editor.DebugHoverActive = IsPaused;
+            v.Editor.DebugHover = (string expression, Action<string> done) =>
+            {
+                __debug.Evaluate(expression, (DebugVariable? value, string error) =>
+                {
+                    done(value == null ? null : expression + " = " + value.Value + (value.Type.Length > 0 ? "    (" + value.Type + ")" : ""));
+                });
+            };
             v.Editor.MemberQuery = QueryMembers;
             if (RunToolsInBackground)
             {

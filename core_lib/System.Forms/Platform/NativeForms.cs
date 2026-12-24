@@ -91,6 +91,7 @@ internal static class NativeForms
     [DllImport(Lib, EntryPoint = "forms_platform_info")] public static extern void FormsPlatformInfo(out NativeInfo info);
     [DllImport(Lib, EntryPoint = "forms_screen")] public static extern int FormsScreen(int index, out NativeScreen screen);
 
+    [DllImport(Lib, EntryPoint = "forms_window_set_menu_icon")] public static extern void FormsWindowSetMenuIcon(long window, int id, void * pixels, int width, int height);
     [DllImport(Lib, CharSet = CharSet.Utf16, EntryPoint = "forms_window_set_menu")] public static extern void FormsWindowSetMenu(long window, string spec, int length);
     [DllImport(Lib, CharSet = CharSet.Utf16, EntryPoint = "forms_dialog_message")] public static extern int FormsDialogMessage(long owner, string title, string text, int buttons, int icon);
     [DllImport(Lib, CharSet = CharSet.Utf16, EntryPoint = "forms_dialog_file")] public static extern int FormsDialogFile(long owner, int mode, string title, string filter, string initialDir,

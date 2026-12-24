@@ -1040,6 +1040,9 @@ namespace X_ROOT_NS::modules::exec {
     [[noreturn]] void __stack_overflow();
 
     // Context of command executing.
+    // The frames that are made are zeroed (the debugger is on): the variables that were not set are shown as null and 0.
+    inline bool exec_zero_frames = false;
+
     class command_execute_context_t : public object_t, public no_copy_ctor_t
                                     , public gc_root_source_t
     {
@@ -1107,6 +1110,10 @@ namespace X_ROOT_NS::modules::exec {
             stack.set_lp(stack.top());
 
             stack.increase_top(method->stack_unit_size);
+
+            // The debugger shows the variables of a frame: one that was not set holds nothing, not what the stack had.
+            if (exec_zero_frames) [[unlikely]]
+                std::memset(stack.lp(), 0, method->stack_unit_size * sizeof(rt_stack_unit_t));
         }
 
         // Pushes calling context by commands.

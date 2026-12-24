@@ -17,7 +17,7 @@ public enum IconKind
     Folder, FolderOpen, Solution, Project, File, FileCs, FileVb, FileApl, FileImage, FileText, FileData,
 
     // The commands.
-    NewFile, OpenFolder, Save, SaveAll, Undo, Redo, Cut, Copy, Paste, Find, Replace, FindInFiles, Run, Stop, Build, Check, Settings, Close, Refresh, CollapseAll, Plus,
+    NewFile, OpenFolder, Save, SaveAll, Undo, Redo, Cut, Copy, Paste, Find, Replace, FindInFiles, Run, Stop, Build, Check, Settings, Close, Refresh, CollapseAll, Plus, Debug,
 
     // The state of a check.
     Error, Warning, Info, Success,
@@ -77,6 +77,29 @@ public static class Icons
 
         __cache[key] = bitmap;
         return bitmap;
+    }
+
+    // The icon in one color (the colors of the icon are not used): for an item that is not available.
+    public static Bitmap GetMono(IconKind kind, int size, Color color)
+    {
+        string key = "m" + (int)kind + "|" + size + "|" + color.ToArgb();
+        Bitmap bitmap;
+
+        if (__cache.TryGetValue(key, out bitmap))
+            return bitmap;
+
+        bitmap = new Bitmap(size, size);
+        IconCanvas canvas = new IconCanvas(new Graphics(bitmap), 0, 0, size, color, true);
+        canvas.Paint(kind);
+
+        __cache[key] = bitmap;
+        return bitmap;
+    }
+
+    // Draws the icon with its upper left corner at (x, y).
+    public static void DrawMono(Graphics g, IconKind kind, int x, int y, int size, Color color)
+    {
+        g.DrawImage(GetMono(kind, size, color), x, y);
     }
 
     // Draws the icon with its upper left corner at (x, y).
@@ -147,6 +170,7 @@ internal class IconCanvas
     private Graphics __g;
     private float __ox, __oy, __scale;
     private Color __line;
+    private bool __mono;                // every color is the color of the line (an icon that is not available), the alpha of the shapes stays
 
     // The colors of the icons that have their own.
     private static Color Amber = Color.FromArgb(226, 167, 38);
@@ -158,6 +182,11 @@ internal class IconCanvas
     private static Color Teal = Color.FromArgb(24, 156, 160);
     private static Color Yellow = Color.FromArgb(232, 190, 40);
     private static Color White = Color.FromArgb(255, 255, 255);
+
+    public IconCanvas(Graphics g, float x, float y, float size, Color line, bool mono) : this(g, x, y, size, line)
+    {
+        __mono = mono;
+    }
 
     public IconCanvas(Graphics g, float x, float y, float size, Color line)
     {
@@ -176,15 +205,17 @@ internal class IconCanvas
 
     private IconShape S() => new IconShape(this);
 
-    private void Stroke(IconShape s, Color color) => __g.DrawPath(new Pen(color, Width), s.Path, true);
-    private void Stroke(IconShape s, Color color, float widthUnits) => __g.DrawPath(new Pen(color, Math.Max(1.0f, widthUnits * __scale)), s.Path, true);
-    private void Fill(IconShape s, Color color) => __g.FillPath(color, s.Path);
+    private Color C(Color color) => __mono ? Color.FromArgb(color.A, __line.R, __line.G, __line.B) : color;
+
+    private void Stroke(IconShape s, Color color) => __g.DrawPath(new Pen(C(color), Width), s.Path, true);
+    private void Stroke(IconShape s, Color color, float widthUnits) => __g.DrawPath(new Pen(C(color), Math.Max(1.0f, widthUnits * __scale)), s.Path, true);
+    private void Fill(IconShape s, Color color) => __g.FillPath(C(color), s.Path);
 
     // A shape that is filled with a light tone of the color and drawn with the color.
     private void Tone(IconShape s, Color color)
     {
-        __g.FillPath(Color.FromArgb(70, color), s.Path);
-        __g.DrawPath(new Pen(color, Width), s.Path, true);
+        __g.FillPath(Color.FromArgb(70, C(color)), s.Path);
+        __g.DrawPath(new Pen(C(color), Width), s.Path, true);
     }
 
     private static float[] P(params float[] xy) => xy;
@@ -392,6 +423,11 @@ internal class IconCanvas
 
             case IconKind.Stop:
                 Fill(S().RRect(3.5f, 3.5f, 9.0f, 9.0f, 1.6f), Red);
+                break;
+
+            case IconKind.Debug:
+                // Run, hollow.
+                Stroke(S().Poly(true, P(4.8f, 2.8f, 13.0f, 8.0f, 4.8f, 13.2f)), Green, 1.5f);
                 break;
 
             case IconKind.Build:

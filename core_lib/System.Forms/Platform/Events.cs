@@ -54,7 +54,7 @@ public enum MouseButton : int
 
 public enum CursorKind : int
 {
-    Arrow = 0, IBeam, Hand, Wait, Cross, SizeWE, SizeNS, SizeNWSE, SizeNESW, SizeAll, No, None,
+    Arrow = 0, IBeam, Hand, Wait, Cross, SizeWE, SizeNS, SizeNWSE, SizeNESW, SizeAll, No, None, ArrowRight,
 }
 
 public enum WindowState : int

@@ -260,6 +260,9 @@ public class MenuBar
         }
     }
 
+    // The items of the last Build that have a picture: the command id and the item.
+    internal List<MenuItem> Ids => __ids;
+
     // The item of a command id of the last Build.
     internal MenuItem? Find(int id) => id >= 1 && id <= __ids.Count ? __ids[id - 1] : null;
 

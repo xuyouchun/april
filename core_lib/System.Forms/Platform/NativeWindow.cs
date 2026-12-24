@@ -57,6 +57,12 @@ public class NativeWindow : IDisposable
         NativeForms.FormsWindowSetMenu(Handle, spec, spec.Length);
     }
 
+    // Gives an item of the menu a picture (include/os_window.h: forms_window_set_menu_icon); the menu must have been set before.
+    public void SetMenuIcon(int id, Bitmap icon)
+    {
+        NativeForms.FormsWindowSetMenuIcon(Handle, id, icon.Pixels, icon.Width, icon.Height);
+    }
+
     public string Title
     {
         set { NativeForms.FormsWindowSetTitle(Handle, value); }

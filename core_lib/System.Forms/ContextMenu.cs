@@ -235,7 +235,10 @@ internal class MenuPopup : Popup
                 if (item.HasIcon && !item.Checked)
                 {
                     int size = Math.Min(Icons.RowSize(t), h - 2);
-                    Icons.Draw(g, item.Icon, t.Px(4), top + (h - size) / 2, size, c);
+                    if (item.Enabled)
+                        Icons.Draw(g, item.Icon, t.Px(4), top + (h - size) / 2, size, c);
+                    else
+                        Icons.DrawMono(g, item.Icon, t.Px(4), top + (h - size) / 2, size, c);
                 }
 
                 if (item.Checked)

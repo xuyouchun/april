@@ -203,7 +203,11 @@ public class ToolBar : Control
             if (item.Enabled && i == __hover)
                 g.FillRoundedRectangle(i == __pressed ? t.ButtonPressed : t.ButtonHover, r.X, r.Y, r.Width, r.Height, t.Radius);
 
-            Icons.Draw(g, item.Icon, r.X + (r.Width - size) / 2, r.Y + (r.Height - size) / 2, size, item.Enabled ? t.Text : t.TextDisabled);
+            // An item that is not available has one color: the icons that have colors (Run, Stop) would look available.
+            if (item.Enabled)
+                Icons.Draw(g, item.Icon, r.X + (r.Width - size) / 2, r.Y + (r.Height - size) / 2, size, t.Text);
+            else
+                Icons.DrawMono(g, item.Icon, r.X + (r.Width - size) / 2, r.Y + (r.Height - size) / 2, size, t.TextDisabled);
         }
     }
 }

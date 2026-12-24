@@ -8,6 +8,7 @@
 using System;
 using System.Collections;
 using System.Drawing;
+using System.Text;
 using System.Forms.Platform;
 
 public class CloseEvent
@@ -37,6 +38,7 @@ public class Window : Control
     private MenuBar? __menu;
     private bool __menuDirty;
     private string __menuSent = "";
+    private string __menuIconsSent = "";
 
     // How long the mouse stays on a control before its tool tip is shown (ms).
     public static int ToolTipDelay = 500;
@@ -192,6 +194,40 @@ public class Window : Control
         }
     }
 
+    // What the pictures of the menu are (the kinds and whether the items are available): when it is the same, they are not sent again.
+    private string MenuIconKey()
+    {
+        if (__menu == null)
+            return "";
+
+        StringBuilder sb = new StringBuilder();
+        List<MenuItem> ids = __menu.Ids;
+        for (int i = 0; i < ids.Count; i++)
+            if (ids[i].HasIcon)
+                sb.Append(i + 1).Append(':').Append((int)ids[i].Icon).Append(ids[i].Enabled ? '+' : '-').Append(' ');
+
+        return sb.ToString() + Theme.Text.ToArgb();
+    }
+
+    // The pictures of the items of the menu bar of the system: the icons of the theme, in one color when the item is not available.
+    private void SendMenuIcons()
+    {
+        if (__menu == null)
+            return;
+
+        int size = Math.Max(12, Theme.Px(16));
+        List<MenuItem> ids = __menu.Ids;
+        for (int i = 0; i < ids.Count; i++)
+        {
+            MenuItem item = ids[i];
+            if (!item.HasIcon)
+                continue;
+
+            Bitmap picture = item.Enabled ? Icons.Get(item.Icon, size, Theme.Text) : Icons.GetMono(item.Icon, size, Theme.TextDisabled);
+            __native.SetMenuIcon(i + 1, picture);
+        }
+    }
+
     internal void MenuChanged()
     {
         __menuDirty = true;
@@ -207,10 +243,16 @@ public class Window : Control
         {
             __menuDirty = false;
             string spec = __menu != null ? __menu.Build() : "";
-            if (spec != __menuSent)
+            string icons = MenuIconKey();
+            if (spec != __menuSent || icons != __menuIconsSent)
             {
+                bool again = spec != __menuSent;
                 __menuSent = spec;
-                __native.SetMenu(spec);
+                __menuIconsSent = icons;
+                if (again)
+                    __native.SetMenu(spec);
+
+                SendMenuIcons();
             }
         }
 
@@ -538,6 +580,13 @@ public class Window : Control
         }
     }
 
+    // The tool tip text of a control changed after the pointer rested on it (an answer that came later): the tip starts again.
+    public void RestartToolTip(Control c)
+    {
+        if (c == __hover)
+            TipTargetChanged(c);
+    }
+
     internal void ShowTip()
     {
         __tipTimer = 0;
@@ -599,15 +648,16 @@ public class Window : Control
             TipTargetChanged(target);
         }
 
+        if (target != null && target.Enabled)
+            target.OnMouseMove(MakeMouse(target, x, y, MouseButton.Left, 0, mods));
+
+        // After the control saw the move: it can change its cursor by the place (the margin of the breakpoints).
         CursorKind kind = target != null ? target.Cursor : CursorKind.Arrow;
         if (kind != __cursorShown)
         {
             __cursorShown = kind;
             __native.Cursor = kind;
         }
-
-        if (target != null && target.Enabled)
-            target.OnMouseMove(MakeMouse(target, x, y, MouseButton.Left, 0, mods));
 
         // A control that changes its tool tip while the mouse moves over it (the text of an error under the pointer): the tip starts again.
         if (target != null && target == __hover && target.ToolTipText != __tipSeen)

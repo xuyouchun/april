@@ -40,6 +40,7 @@ namespace X_ROOT_NS::modules::exec {
             std::vector<__child_ref_t>                                  refs;
             executor_env_t *                                            env = nullptr;
 
+
             // The frames, as pairs of the stub and the place that it is at.
             struct __frame_t { __calling_stub_t * stub; command_t ** at; };
 
@@ -306,6 +307,8 @@ namespace X_ROOT_NS::modules::exec {
                 if (h->port > 0)
                     h->engine = debug::create_engine(&h->target, h->port);
 
+                exec_zero_frames = h->engine != nullptr;
+
                 return h;
             }();
 
@@ -388,6 +391,7 @@ namespace X_ROOT_NS::modules::exec {
 
     void debug_hit(command_execute_context_t & ctx, debug::point_t * point)
     {
+
         __host().engine->hit(&ctx, point);
     }
 

@@ -5,7 +5,7 @@ rect outside 0
 hole 0
 round corner less True
 stroke width 3 mid 255
-kinds 55
+kinds 56
 blank 0
 deterministic True
 dark differs True

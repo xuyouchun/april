@@ -262,6 +262,12 @@ X_FORMS_API int32_t forms_dialog_message(int64_t owner, const uint16_t * title, 
     return __started && __backend->dialog_message != nullptr ? __backend->dialog_message(owner, title, text, buttons, icon) : FORMS_RESULT_NONE;
 }
 
+X_FORMS_API void forms_window_set_menu_icon(int64_t window, int32_t id, const uint32_t * pixels, int32_t width, int32_t height)
+{
+    if (__started && __backend->window_set_menu_icon != nullptr)
+        __backend->window_set_menu_icon(window, id, pixels, width, height);
+}
+
 X_FORMS_API int32_t forms_dialog_file(int64_t owner, int32_t mode, const uint16_t * title, const uint16_t * filter, const uint16_t * initial_dir,
                                       const uint16_t * initial_name, uint16_t * buffer, int32_t capacity)
 {

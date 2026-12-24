@@ -384,3 +384,36 @@ def test_arrays_are_expanded_and_expressions_evaluated(tmp_path):
     s.request('continue')
     assert _run_to_end(s)['exitCode'] == 0
     s.close()
+
+
+def test_variables_that_are_not_set_yet_are_shown_empty(tmp_path):
+    # The first line: the later locals (a string, objects, closures of a query) were not set: they hold null and 0, the debugger does not read garbage.
+    (tmp_path / 'a.cs').write_text("""import System;
+using System;
+using System.Collections;
+using language lq;
+
+class Program
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        string s = "hello world";
+        List<int> items = new List<int> { 1, 2, 3 };
+        var list = from it in items where it > 1 select it;
+        Int16 n = 5;
+        Console.WriteLine(n);
+    }
+}
+""")
+    s = Session(tmp_path)
+    s.request('setBreakpoints', source=str(tmp_path / 'a.cs'), lines=[11])
+    s.request('run')
+    assert s.event()['reason'] == 'breakpoint'
+    local = _variables(s)['Locals']
+    assert local['s']['value'] == 'null' and local['items']['value'] == 'null' and local['list']['value'] == 'null'
+    assert local['n']['value'] == '0'
+    assert not any(name.startswith('__') for name in local)
+    s.request('continue')
+    assert _run_to_end(s)['exitCode'] == 0
+    s.close()

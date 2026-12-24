@@ -678,6 +678,10 @@ namespace X_ROOT_NS::modules::debug {
                         {
                             for (const auto & local : m.locals)
                             {
+                                // The variables that the compiler made (cells of closures, temporaries of loops) are not the program's.
+                                if (local.name.size() >= 2 && local.name[0] == '_' && local.name[1] == '_')
+                                    continue;
+
                                 if (__target->local(__stopped_thread, r.frame, local.index, v))
                                 {
                                     v.name = local.name;

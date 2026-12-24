@@ -13,6 +13,7 @@
 #include <shlobj.h>
 #include <os_window.h>
 #include <string.h>
+#include <stdlib.h>
 
 int64_t os_forms_tick_ms() { return (int64_t)GetTickCount64(); }
 void os_forms_sleep_ms(int32_t ms) { Sleep(ms < 0 ? 0 : ms); }
@@ -29,6 +30,8 @@ struct __window_data_t
     int32_t min_width, min_height;      // of the client area
     int32_t tracking;                   // the mouse is inside (TrackMouseEvent is on)
     uint16_t high_surrogate;
+    HBITMAP menu_icons[256];            // the pictures of the items of the menu bar (the menu holds them: freed when the menu is made again)
+    int32_t menu_icon_count;
 };
 
 struct __timer_t { UINT_PTR id; int32_t repeat; };
@@ -103,6 +106,99 @@ bool __is_dark()
         return false;
 
     return light == 0;
+}
+
+// The arrow of the system, turned to the right (the margin of the breakpoints): the picture is turned, the hot spot goes to the other side.
+HCURSOR __arrow_right()
+{
+    static HCURSOR cursor = [] () -> HCURSOR {
+        HCURSOR arrow = LoadCursorW(nullptr, IDC_ARROW);
+        ICONINFO info;
+        if (!GetIconInfo(arrow, &info))
+            return arrow;
+
+        HCURSOR result = arrow;
+        BITMAP bm;
+        if (info.hbmColor != nullptr && GetObjectW(info.hbmColor, sizeof(bm), &bm) != 0 && bm.bmWidth > 0 && bm.bmHeight > 0)
+        {
+            int w = bm.bmWidth, h = bm.bmHeight;
+            uint32_t * color = (uint32_t *)malloc((size_t)w * h * sizeof(uint32_t));
+            uint32_t * mask = (uint32_t *)malloc((size_t)w * h * sizeof(uint32_t));
+            if (color == nullptr || mask == nullptr)
+            {
+                free(color);
+                free(mask);
+                DeleteObject(info.hbmColor);
+                DeleteObject(info.hbmMask);
+                return arrow;
+            }
+
+            BITMAPINFO bi = {};
+            bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+            bi.bmiHeader.biWidth = w;
+            bi.bmiHeader.biHeight = -h;
+            bi.bmiHeader.biPlanes = 1;
+            bi.bmiHeader.biBitCount = 32;
+            bi.bmiHeader.biCompression = BI_RGB;
+
+            HDC dc = GetDC(nullptr);
+            bool ok = GetDIBits(dc, info.hbmColor, 0, h, color, &bi, DIB_RGB_COLORS) == h
+                   && GetDIBits(dc, info.hbmMask, 0, h, mask, &bi, DIB_RGB_COLORS) == h;
+
+            if (ok)
+            {
+                for (int y = 0; y < h; y++)
+                {
+                    for (int x = 0; x < w / 2; x++)
+                    {
+                        uint32_t t = color[(size_t)y * w + x];
+                        color[(size_t)y * w + x] = color[(size_t)y * w + w - 1 - x];
+                        color[(size_t)y * w + w - 1 - x] = t;
+                        t = mask[(size_t)y * w + x];
+                        mask[(size_t)y * w + x] = mask[(size_t)y * w + w - 1 - x];
+                        mask[(size_t)y * w + w - 1 - x] = t;
+                    }
+                }
+
+                void * bits = nullptr;
+                HBITMAP c = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+                HBITMAP m = CreateBitmap(w, h, 1, 1, nullptr);
+                if (c != nullptr && bits != nullptr && m != nullptr)
+                {
+                    memcpy(bits, color, (size_t)w * h * sizeof(uint32_t));
+                    SetDIBits(dc, m, 0, h, mask, &bi, DIB_RGB_COLORS);
+
+                    ICONINFO turned = {};
+                    turned.fIcon = FALSE;
+                    turned.xHotspot = (DWORD)(w - 1 - (int)info.xHotspot);
+                    turned.yHotspot = info.yHotspot;
+                    turned.hbmColor = c;
+                    turned.hbmMask = m;
+                    HCURSOR made = (HCURSOR)CreateIconIndirect(&turned);
+                    if (made != nullptr)
+                        result = made;
+                }
+
+                if (c != nullptr)
+                    DeleteObject(c);
+                if (m != nullptr)
+                    DeleteObject(m);
+            }
+
+            ReleaseDC(nullptr, dc);
+            free(color);
+            free(mask);
+        }
+
+        if (info.hbmColor != nullptr)
+            DeleteObject(info.hbmColor);
+        if (info.hbmMask != nullptr)
+            DeleteObject(info.hbmMask);
+
+        return result;
+    }();
+
+    return cursor;
 }
 
 LPCWSTR __cursor_id(int32_t cursor)
@@ -215,7 +311,8 @@ LRESULT CALLBACK __wndproc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
         case WM_SETCURSOR:
             if (LOWORD(lparam) == HTCLIENT && data != nullptr)
             {
-                SetCursor(data->cursor == FORMS_CURSOR_NONE ? nullptr : LoadCursorW(nullptr, __cursor_id(data->cursor)));
+                SetCursor(data->cursor == FORMS_CURSOR_NONE ? nullptr : data->cursor == FORMS_CURSOR_ARROW_RIGHT ? __arrow_right()
+                                                                                : LoadCursorW(nullptr, __cursor_id(data->cursor)));
                 return TRUE;
             }
             break;
@@ -981,6 +1078,15 @@ void __window_set_menu(int64_t window, const uint16_t * spec, int32_t length)
     if (old != nullptr)
         DestroyMenu(old);
 
+    __window_data_t * menu_data = __data(hwnd);
+    if (menu_data != nullptr)
+    {
+        for (int i = 0; i < menu_data->menu_icon_count; i++)
+            DeleteObject(menu_data->menu_icons[i]);
+
+        menu_data->menu_icon_count = 0;
+    }
+
     // The bar takes some height of the window: the client area keeps its size.
     if (!IsIconic(hwnd) && !IsZoomed(hwnd))
         __window_set_size(window, client.right, client.bottom);
@@ -988,6 +1094,46 @@ void __window_set_menu(int64_t window, const uint16_t * spec, int32_t length)
     DrawMenuBar(hwnd);
     LocalFree(copy);
     LocalFree(entries);
+}
+
+void __window_set_menu_icon(int64_t window, int32_t id, const uint32_t * pixels, int32_t width, int32_t height)
+{
+    HWND hwnd = __hwnd(window);
+    __window_data_t * data = __data(hwnd);
+    HMENU bar = GetMenu(hwnd);
+    if (data == nullptr || bar == nullptr || pixels == nullptr || width <= 0 || height <= 0 || data->menu_icon_count >= 256)
+        return;
+
+    BITMAPINFO bi = {};
+    bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bi.bmiHeader.biWidth = width;
+    bi.bmiHeader.biHeight = -height;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    bi.bmiHeader.biCompression = BI_RGB;
+
+    void * bits = nullptr;
+    HBITMAP bitmap = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (bitmap == nullptr || bits == nullptr)
+    {
+        if (bitmap != nullptr)
+            DeleteObject(bitmap);
+
+        return;
+    }
+
+    memcpy(bits, pixels, (size_t)width * height * sizeof(uint32_t));
+
+    MENUITEMINFOW info = {};
+    info.cbSize = sizeof(info);
+    info.fMask = MIIM_BITMAP;
+    info.hbmpItem = bitmap;
+
+    // The command id is looked for in the submenus too.
+    if (SetMenuItemInfoW(bar, (UINT)id, FALSE, &info))
+        data->menu_icons[data->menu_icon_count++] = bitmap;
+    else
+        DeleteObject(bitmap);
 }
 
 // Dialogs.
@@ -1144,6 +1290,7 @@ const forms_backend_t __windows_backend =
     __window_get_state, __window_set_position, __window_set_size, __window_set_min_size, __window_get_bounds, __window_scale, __window_set_cursor,
     __window_focus, __window_has_focus, __window_capture_mouse, __window_set_ime_rect, __window_invalidate, __window_present, __clipboard_get, __clipboard_set,
     __platform_info, __screen, __window_set_menu, __dialog_message, __dialog_file,
+    __window_set_menu_icon,
 };
 
 } // namespace

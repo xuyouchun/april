@@ -136,3 +136,14 @@ local <槽位> var|temp <名字> : <类型>
 - `IdeShell`：Debug 菜单和命令：`Alt+F5` 开始调试，`Shift+F5` 停止，`F9` 断点，`F10/F11/Shift+F11` 单步，暂停时 `F5` 继续，`debug.breakOnThrown`；停住时自动打开并定位到栈顶位置。
 - 测试：`test/unittest/devtools/debug_session.cs`（会话层）、`ide_debug.cs`（主窗口：F9、Alt+F5、停住、F10、F5）；`ide_shell.cs` 的菜单行加了 Debug(13)。
 - 未做：监视窗口（`DebugService.Evaluate` 已有）、悬停显示值、断点列表面板、配置下拉框、断点持久化到工作区设置、编辑后断点行随文本移动。
+
+## 变量显示的修正
+
+- 调试运行时（`exec_zero_frames`）每个新栈帧先清零：未赋值的局部变量显示 `null` / `0`，不再读栈上的残留值（残留的对象指针会让调试器崩溃：`op3.cs` 带 `using language lq` 的程序在第一行停住时读 `list` 就崩了）。
+- 编译器生成的变量（名字以 `__` 开头：闭包 cell、foreach 临时量）不在 Locals 里显示。
+
+## IDE 的三处修改
+
+- 工具栏的“开始调试”用新图标 `IconKind.Debug`（甲虫），不再和 Run 相同。
+- 行号区左侧的断点边距里鼠标是向右的箭头（`CursorKind.ArrowRight`；Windows 上由系统箭头水平翻转得到，其他后端暂用普通箭头）。`Window` 现在在控件处理完 `OnMouseMove` 之后才取光标，控件可以按位置改光标。
+- 程序停住时，鼠标停在变量上显示 `名字 = 值 (类型)`：`CodeEditor.ExpressionAt` 取光标处的 `a.b[2].c` 路径，`DebugHover` 回调由外壳用 `DebugService.Evaluate` 计算；`Window.RestartToolTip` 让晚到的结果也能显示。

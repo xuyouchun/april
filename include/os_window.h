@@ -120,7 +120,7 @@ enum forms_window_state_t { FORMS_STATE_HIDDEN = 0, FORMS_STATE_NORMAL = 1, FORM
 enum forms_cursor_t
 {
     FORMS_CURSOR_ARROW = 0, FORMS_CURSOR_IBEAM, FORMS_CURSOR_HAND, FORMS_CURSOR_WAIT, FORMS_CURSOR_CROSS, FORMS_CURSOR_SIZE_WE, FORMS_CURSOR_SIZE_NS,
-    FORMS_CURSOR_SIZE_NWSE, FORMS_CURSOR_SIZE_NESW, FORMS_CURSOR_SIZE_ALL, FORMS_CURSOR_NO, FORMS_CURSOR_NONE,
+    FORMS_CURSOR_SIZE_NWSE, FORMS_CURSOR_SIZE_NESW, FORMS_CURSOR_SIZE_ALL, FORMS_CURSOR_NO, FORMS_CURSOR_NONE, FORMS_CURSOR_ARROW_RIGHT,
 };
 
 // Creates a window (hidden) with a client area of width x height, at the place that the system chooses (see forms_window_set_position). parent: a window or 0.
@@ -156,6 +156,10 @@ X_FORMS_API void forms_window_present(int64_t window, const uint32_t * pixels, i
 enum forms_menu_flags_t { FORMS_MENU_DISABLED = 1, FORMS_MENU_CHECKED = 2, FORMS_MENU_SEPARATOR = 4 };
 
 X_FORMS_API void forms_window_set_menu(int64_t window, const uint16_t * spec, int32_t length);
+
+// Gives an item of the menu bar (by its command id) a picture that is shown before the text: width x height pixels, B G R A in the memory, premultiplied by the alpha.
+// It is for the menu that forms_window_set_menu made last (setting the menu again takes the pictures away).
+X_FORMS_API void forms_window_set_menu_icon(int64_t window, int32_t id, const uint32_t * pixels, int32_t width, int32_t height);
 
 ////////// ////////// ////////// ////////// //////////
 // Dialogs of the system: they are modal, the function returns when the user ends the dialog (the events of the window wait in the queue).
@@ -247,6 +251,7 @@ struct forms_backend_t
     int32_t (*dialog_message)(int64_t owner, const uint16_t * title, const uint16_t * text, int32_t buttons, int32_t icon);
     int32_t (*dialog_file)(int64_t owner, int32_t mode, const uint16_t * title, const uint16_t * filter, const uint16_t * initial_dir, const uint16_t * initial_name,
                            uint16_t * buffer, int32_t capacity);
+    void (*window_set_menu_icon)(int64_t window, int32_t id, const uint32_t * pixels, int32_t width, int32_t height);
 };
 
 // The backends: the one of the system (null if there is none) and the one without a screen.
