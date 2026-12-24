@@ -8,12 +8,32 @@ using System;
 using System.Collections;
 using System.IO;
 
+// What a node of the solution view is. The ones other than Plain are not files of the disk (Path is made up to tell the nodes apart), except the project.
+public enum NodeKind
+{
+    Plain,                  // a file or a folder of the disk
+    Solution,               // the solution (the root of the solution view)
+    SolutionFolder,         // a group of projects
+    Project,                // Path is the project file
+    Dependencies,           // the references of a project
+    ProjectReference,       // Target is the project file
+    AplReference,           // an assembly (Target is its file when it is found, else "")
+}
+
 public class FileNode
 {
     public string Name;
     public string Path;                 // the full path, with "/"
     public bool IsDirectory;
     public List<FileNode> Children = new List<FileNode>();
+
+    public NodeKind Kind = NodeKind.Plain;
+    public string? Label;               // shown in place of Name
+    public string Language = "";        // of a project: "c", "vb" ...
+    public string Target = "";          // of a reference
+    public bool IsStartup;              // the project that run and debug start (bold)
+
+    public string Text => Label == null ? Name : Label;
 
     public FileNode(string name, string path, bool isDirectory)
     {

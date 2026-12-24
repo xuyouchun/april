@@ -89,6 +89,8 @@ public class IdeShell
         __explorer.RenameRequested += RenamePath;
         __explorer.DeleteRequested += DeletePath;
         __explorer.RefreshRequested += RefreshExplorer;
+        __explorer.SyncRequested += RevealActiveDocument;
+        __explorer.SolutionViewChanged += OnExplorerViewChanged;
 
         __tabs = new EditorTabs(__documents, options);
         __tabs.CloseRequested += OnTabCloseRequested;
@@ -885,6 +887,21 @@ public class IdeShell
         __options.Theme = __options.Theme == "dark" ? "light" : "dark";
         __tabs.ApplyOptions();
         UpdateCommandStates();
+    }
+
+    // The buttons of the explorer chose a view.
+    private void OnExplorerViewChanged()
+    {
+        __options.SolutionView = __explorer.SolutionView;
+        UpdateCommandStates();
+    }
+
+    // The file of the active document is selected in the explorer.
+    private void RevealActiveDocument()
+    {
+        Document? d = __documents.Active;
+        if (d != null && !d.IsUntitled)
+            __explorer.Reveal(d.Path);
     }
 
     private void ToggleSolutionView()

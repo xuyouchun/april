@@ -46,6 +46,15 @@ public class TreeNode
         set { __text = value; Changed(); }
     }
 
+    private bool __bold;
+
+    // The text is bold (the startup project of a solution).
+    public bool Bold
+    {
+        get => __bold;
+        set { __bold = value; Changed(); }
+    }
+
     public TreeNode? Parent => __parent;
     public int Count => __nodes.Count;
     public TreeNode this[int index] => __nodes[index];
@@ -289,7 +298,28 @@ public class TreeView : RowsControl
             textX += size + t.Px(5);
         }
 
+        if (n.Bold)
+            f = BoldFont(f);
+
         g.DrawString(n.Text, f, fore, textX, r.Y + (r.Height - f.Height) / 2);
+    }
+
+    private Font? __bold;
+    private Font? __boldOf;
+
+    // The bold font of the same family and size (kept).
+    private Font BoldFont(Font f)
+    {
+        if (f.Bold)
+            return f;
+
+        if (__bold == null || __boldOf != f)
+        {
+            __bold = new Font(f.Family, f.Size, true, f.Italic);
+            __boldOf = f;
+        }
+
+        return __bold;
     }
 
     // A node is activated (a double click, Enter): the event; the controls that derive can do more.

@@ -16,8 +16,11 @@ public enum IconKind
     // The files.
     Folder, FolderOpen, Solution, Project, File, FileCs, FileVb, FileApl, FileImage, FileText, FileData,
 
+    // The projects of a language, and what a project uses.
+    ProjectCs, ProjectVb, Dependencies, ProjectReference,
+
     // The commands.
-    NewFile, OpenFolder, Save, SaveAll, Undo, Redo, Cut, Copy, Paste, Find, Replace, FindInFiles, Run, Stop, Build, Check, Settings, Close, Refresh, CollapseAll, Plus, Debug,
+    NewFile, OpenFolder, Save, SaveAll, Undo, Redo, Cut, Copy, Paste, Find, Replace, FindInFiles, Run, Stop, Build, Check, Settings, Close, Refresh, CollapseAll, Plus, Debug, Locate,
 
     // The state of a check.
     Error, Warning, Info, Success,
@@ -348,6 +351,32 @@ internal class IconCanvas
                 Brace(false, 6.8f, 13.0f, 0.4f);
                 break;
 
+            case IconKind.ProjectCs:
+                Tone(S().RRect(2.5f, 2.5f, 11.0f, 11.0f, 1.5f), Green);
+                Stroke(S().M(6.4f, 5.6f).L(5.9f, 10.4f), Green, 1.2f);
+                Stroke(S().M(9.2f, 5.6f).L(8.7f, 10.4f), Green, 1.2f);
+                Stroke(S().M(4.9f, 7.2f).L(10.6f, 7.2f), Green, 1.2f);
+                Stroke(S().M(4.6f, 9.0f).L(10.3f, 9.0f), Green, 1.2f);
+                break;
+
+            case IconKind.ProjectVb:
+                Tone(S().RRect(2.5f, 2.5f, 11.0f, 11.0f, 1.5f), Blue);
+                Stroke(S().Poly(false, P(5.2f, 5.8f, 8.0f, 10.4f, 10.8f, 5.8f)), Blue, 1.5f);
+                break;
+
+            case IconKind.Dependencies:
+                Stroke(S().M(4.5f, 4.5f).L(11.5f, 4.5f).L(8.0f, 11.5f).Z(), __line, 1.1f);
+                Fill(S().Circle(4.5f, 4.5f, 1.9f), Blue);
+                Fill(S().Circle(11.5f, 4.5f, 1.9f), Blue);
+                Fill(S().Circle(8.0f, 11.5f, 1.9f), Blue);
+                break;
+
+            case IconKind.ProjectReference:
+                Tone(S().RRect(2.0f, 3.0f, 9.0f, 9.0f, 1.4f), Blue);
+                Stroke(S().M(7.5f, 12.5f).L(14.0f, 12.5f), __line, 1.3f);
+                ArrowHead(14.5f, 12.5f, -1.0f, 0.0f, __line);
+                break;
+
             // ---- The commands.
             case IconKind.NewFile:
                 Page();
@@ -465,6 +494,15 @@ internal class IconCanvas
             case IconKind.Close:
                 Stroke(S().M(4.0f, 4.0f).L(12.0f, 12.0f), __line);
                 Stroke(S().M(12.0f, 4.0f).L(4.0f, 12.0f), __line);
+                break;
+
+            case IconKind.Locate:
+                Stroke(S().Circle(8.0f, 8.0f, 4.2f), __line);
+                Stroke(S().M(8.0f, 1.5f).L(8.0f, 4.0f), __line);
+                Stroke(S().M(8.0f, 12.0f).L(8.0f, 14.5f), __line);
+                Stroke(S().M(1.5f, 8.0f).L(4.0f, 8.0f), __line);
+                Stroke(S().M(12.0f, 8.0f).L(14.5f, 8.0f), __line);
+                Fill(S().Circle(8.0f, 8.0f, 1.3f), Blue);
                 break;
 
             case IconKind.Refresh:

@@ -107,7 +107,7 @@ public static class SolutionTree
                 ExpandParts(dirs[i], parts, index + 1, result);
     }
 
-    // The tree of a solution file; a project that cannot be read is a node without files.
+    // The tree of a solution file; a project that cannot be read is a node without files. The solution folders group the projects, the other projects are at the top.
     public static FileNode Build(string solutionPath)
     {
         SolutionInfo s = SolutionInfo.Load(solutionPath);
@@ -116,14 +116,47 @@ public static class SolutionTree
         for (int i = 0; i < s.Projects.Count; i++)
             projects.Add(s.ProjectPath(i));
 
-        return Build(name, PathUtil.Normalize(solutionPath), projects);
+        string path = PathUtil.Normalize(solutionPath);
+        List<FileNode> nodes = new List<FileNode>();
+        FileNode root = NewRoot(name, path, projects.Count);
+        List<ProjectInfo?> infos = LoadProjects(projects, nodes);
+        AddDependencies(nodes, infos);
+
+        // The projects that are in a folder are below it.
+        List<FileNode> placed = new List<FileNode>();
+        AddFolders(root, path, s.Folders, s.Directory, nodes, placed);
+        for (int i = 0; i < nodes.Count; i++)
+            if (!placed.Contains(nodes[i]))
+                root.Children.Add(nodes[i]);
+
+        SortFolders(root);
+        return root;
     }
 
     // The tree of projects (the files of a folder that has no solution).
     public static FileNode Build(string name, string path, List<string> projectPaths)
     {
-        FileNode root = new FileNode(name, path, true);
+        List<FileNode> nodes = new List<FileNode>();
+        FileNode root = NewRoot(name, path, projectPaths.Count);
+        List<ProjectInfo?> infos = LoadProjects(projectPaths, nodes);
+        AddDependencies(nodes, infos);
+        root.Children.AddRange(nodes);
+        SortFolders(root);
+        return root;
+    }
 
+    private static FileNode NewRoot(string name, string path, int count)
+    {
+        FileNode root = new FileNode(name, path, true);
+        root.Kind = NodeKind.Solution;
+        root.Label = "Solution '" + name + "' (" + count + " of " + count + " projects)";
+        return root;
+    }
+
+    // The nodes of the projects (with their files); infos has the project of each node (null when it could not be read).
+    private static List<ProjectInfo?> LoadProjects(List<string> projectPaths, List<FileNode> nodes)
+    {
+        List<ProjectInfo?> infos = new List<ProjectInfo?>();
         for (int i = 0; i < projectPaths.Count; i++)
         {
             string pp = projectPaths[i];
@@ -138,10 +171,19 @@ public static class SolutionTree
 
             string pname = p != null && p.Name.Length > 0 ? p.Name : Path.GetFileNameWithoutExtension(pp);
             FileNode node = new FileNode(pname, PathUtil.Normalize(pp), true);
-            root.Children.Add(node);
+            node.Kind = NodeKind.Project;
+            nodes.Add(node);
+            infos.Add(p);
 
             if (p == null)
                 continue;
+
+            if (p.Languages.Count > 0)
+                node.Language = p.Languages[0];
+
+            // The first program of the solution is what run and debug start (until another one is chosen).
+            if (p.Type.Length > 0 && p.Type != "library" && !nodes.Exists(n => n.IsStartup))
+                node.IsStartup = true;
 
             List<string> files = Expand(p);
             string baseDir = PathUtil.Normalize(p.Directory);
@@ -152,7 +194,120 @@ public static class SolutionTree
             SortNode(node);
         }
 
-        return root;
+        return infos;
+    }
+
+    // The Dependencies node of the projects that import something: the projects of the solution first, then the assemblies.
+    private static void AddDependencies(List<FileNode> nodes, List<ProjectInfo?> infos)
+    {
+        for (int i = 0; i < nodes.Count; i++)
+        {
+            ProjectInfo? p = infos[i];
+            if (p == null || p.Imports.Count == 0)
+                continue;
+
+            FileNode deps = new FileNode("Dependencies", nodes[i].Path + "#deps", true);
+            deps.Kind = NodeKind.Dependencies;
+            List<FileNode> projects = new List<FileNode>();
+            List<FileNode> apls = new List<FileNode>();
+
+            for (int k = 0; k < p.Imports.Count; k++)
+            {
+                string imp = p.Imports[k];
+                int target = -1;
+                for (int m = 0; m < nodes.Count; m++)
+                    if (m != i && nodes[m].Name == imp)
+                        target = m;
+
+                FileNode r = new FileNode(imp, nodes[i].Path + "#ref/" + imp, false);
+                if (target >= 0)
+                {
+                    r.Kind = NodeKind.ProjectReference;
+                    r.Target = nodes[target].Path;
+                    r.Language = nodes[target].Language;
+                    projects.Add(r);
+                }
+                else
+                {
+                    r.Kind = NodeKind.AplReference;
+                    apls.Add(r);
+                }
+            }
+
+            deps.Children.AddRange(projects);
+            deps.Children.AddRange(apls);
+            nodes[i].Children.Insert(0, deps);
+        }
+    }
+
+    // The folders of the solution as nodes (path of a folder: <solution>#folder/<name>/<name>); the projects in them are moved from nodes into them.
+    private static void AddFolders(FileNode parent, string path, List<SolutionFolder> folders, string baseDir, List<FileNode> nodes, List<FileNode> placed)
+    {
+        for (int i = 0; i < folders.Count; i++)
+        {
+            SolutionFolder f = folders[i];
+            FileNode node = new FileNode(f.Name, path + (path.Contains("#folder/") ? "/" : "#folder/") + f.Name, true);
+            node.Kind = NodeKind.SolutionFolder;
+            parent.Children.Add(node);
+
+            AddFolders(node, node.Path, f.Folders, baseDir, nodes, placed);
+            for (int k = 0; k < f.Projects.Count; k++)
+            {
+                string full = PathUtil.Normalize(PathUtil.Resolve(baseDir, f.Projects[k]));
+                for (int m = 0; m < nodes.Count; m++)
+                    if (string.Equals(nodes[m].Path, full, StringComparison.OrdinalIgnoreCase) && !placed.Contains(nodes[m]))
+                    {
+                        node.Children.Add(nodes[m]);
+                        placed.Add(nodes[m]);
+                    }
+            }
+        }
+    }
+
+    // The solution folders first (by name), then the projects (by name).
+    private static void SortFolders(FileNode node)
+    {
+        List<FileNode> folders = new List<FileNode>();
+        List<FileNode> projects = new List<FileNode>();
+        for (int i = 0; i < node.Children.Count; i++)
+        {
+            FileNode c = node.Children[i];
+            if (c.Kind == NodeKind.SolutionFolder)
+            {
+                SortFolders(c);
+                folders.Add(c);
+            }
+            else
+                projects.Add(c);
+        }
+
+        folders.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+        projects.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+        node.Children.Clear();
+        node.Children.AddRange(folders);
+        node.Children.AddRange(projects);
+    }
+
+    // Marks the project of the path as the one that starts (and clears the others); false when it is not in the tree.
+    public static bool MarkStartup(FileNode root, string projectPath)
+    {
+        string p = PathUtil.Normalize(projectPath);
+        bool found = false;
+        MarkStartup(root, p, ref found);
+        return found;
+    }
+
+    private static void MarkStartup(FileNode node, string path, ref bool found)
+    {
+        if (node.Kind == NodeKind.Project)
+        {
+            node.IsStartup = string.Equals(node.Path, path, StringComparison.OrdinalIgnoreCase);
+            found = found || node.IsStartup;
+            return;
+        }
+
+        for (int i = 0; i < node.Children.Count; i++)
+            MarkStartup(node.Children[i], path, ref found);
     }
 
     private static void AddFile(FileNode project, string baseDir, string file)

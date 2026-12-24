@@ -5,6 +5,11 @@
  *
  *    <project><name>X</name><languages><language>c</language></languages><files><file><path>*.cs</path></file></files></project>
  *    <solution><name>X</name><projects><project><path>a/a.project</path></project></projects></solution>
+ *
+ *  A solution can group its projects in folders (only for the views; the build takes <projects>, which lists all of them):
+ *    <folders><folder><name>Common</name><folders>...</folders><projects><project><path>a/a.project</path></project></projects></folder></folders>
+ *
+ *  A project tells what it uses in <imports>: the name of another project of the solution (a project reference), else of an assembly (an apl reference).
  */
 
 using System;
@@ -18,6 +23,8 @@ public class ProjectInfo
     public string Path = "";                                    // the file ("" when it is not saved)
     public List<string> Languages = new List<string>();
     public List<string> Files = new List<string>();             // the patterns of the files: "*.cs", "Text/*.cs"
+    public List<string> Imports = new List<string>();           // the names of the projects and assemblies that it uses
+    public string Type = "";                                    // "library", "exe" ...; "" when it is not told
 
     public string Directory => Path.Length == 0 ? "" : (System.IO.Path.GetDirectoryName(Path) ?? "");
 
@@ -36,6 +43,8 @@ public class ProjectInfo
         p.Name = ProjectFileXml.Text(root, "name");
         p.Languages = ProjectFileXml.List(root, "languages", "language", "");
         p.Files = ProjectFileXml.List(root, "files", "file", "path");
+        p.Imports = ProjectFileXml.List(root, "imports", "import", "");
+        p.Type = ProjectFileXml.Text(root, "type");
         return p;
     }
 
@@ -52,6 +61,12 @@ public class ProjectInfo
         doc.AppendChild(root);
 
         ProjectFileXml.Add(doc, root, "name", Name);
+        if (Type.Length > 0)
+            ProjectFileXml.Add(doc, root, "type", Type);
+
+        if (Imports.Count > 0)
+            ProjectFileXml.AddList(doc, root, "imports", "import", "", Imports);
+
         ProjectFileXml.AddList(doc, root, "languages", "language", "", Languages);
         ProjectFileXml.AddList(doc, root, "files", "file", "path", Files);
 
@@ -60,11 +75,20 @@ public class ProjectInfo
     }
 }
 
+// A folder of a solution: a group of projects (and of folders) in the views.
+public class SolutionFolder
+{
+    public string Name = "";
+    public List<SolutionFolder> Folders = new List<SolutionFolder>();
+    public List<string> Projects = new List<string>();          // the paths of the projects as they are written in the solution
+}
+
 public class SolutionInfo
 {
     public string Name = "";
     public string Path = "";
     public List<string> Projects = new List<string>();          // the paths of the project files as they are written (relative to the solution)
+    public List<SolutionFolder> Folders = new List<SolutionFolder>();   // the groups of the views; the projects that are in none are at the top
 
     public string Directory => Path.Length == 0 ? "" : (System.IO.Path.GetDirectoryName(Path) ?? "");
 
@@ -85,6 +109,7 @@ public class SolutionInfo
 
         s.Name = ProjectFileXml.Text(root, "name");
         s.Projects = ProjectFileXml.List(root, "projects", "project", "path");
+        s.Folders = ProjectFileXml.ReadFolders(root);
         return s;
     }
 
@@ -102,9 +127,23 @@ public class SolutionInfo
 
         ProjectFileXml.Add(doc, root, "name", Name);
         ProjectFileXml.AddList(doc, root, "projects", "project", "path", Projects);
+        if (Folders.Count > 0)
+            ProjectFileXml.AddFolders(doc, root, Folders);
 
         File.WriteAllText(path, ProjectFileXml.Format(doc));
         Path = PathUtil.Normalize(System.IO.Path.GetFullPath(path));
+    }
+
+    // Whether the project (as it is written in Projects) is in a folder.
+    public bool IsInFolder(string project) => InFolders(Folders, project);
+
+    private static bool InFolders(List<SolutionFolder> folders, string project)
+    {
+        for (int i = 0; i < folders.Count; i++)
+            if (folders[i].Projects.Contains(project) || InFolders(folders[i].Folders, project))
+                return true;
+
+        return false;
     }
 }
 
@@ -141,6 +180,49 @@ internal static class ProjectFileXml
         }
 
         return r;
+    }
+
+    // <folders><folder><name>..</name><folders>..</folders><projects>..</projects></folder></folders>
+    public static List<SolutionFolder> ReadFolders(XmlElement parent)
+    {
+        List<SolutionFolder> r = new List<SolutionFolder>();
+        for (XmlNode? n = parent.FirstChild; n != null; n = n.NextSibling)
+        {
+            if (n.NodeType != XmlNodeType.Element || n.Name != "folders")
+                continue;
+
+            for (XmlNode? c = n.FirstChild; c != null; c = c.NextSibling)
+            {
+                if (c.NodeType != XmlNodeType.Element || c.Name != "folder")
+                    continue;
+
+                XmlElement e = (XmlElement)c;
+                SolutionFolder f = new SolutionFolder();
+                f.Name = Text(e, "name");
+                f.Folders = ReadFolders(e);
+                f.Projects = List(e, "projects", "project", "path");
+                r.Add(f);
+            }
+        }
+
+        return r;
+    }
+
+    public static void AddFolders(XmlDocument doc, XmlElement parent, List<SolutionFolder> folders)
+    {
+        XmlElement l = doc.CreateElement("folders");
+        for (int i = 0; i < folders.Count; i++)
+        {
+            XmlElement e = doc.CreateElement("folder");
+            Add(doc, e, "name", folders[i].Name);
+            if (folders[i].Folders.Count > 0)
+                AddFolders(doc, e, folders[i].Folders);
+
+            AddList(doc, e, "projects", "project", "path", folders[i].Projects);
+            l.AppendChild(e);
+        }
+
+        parent.AppendChild(l);
     }
 
     public static void Add(XmlDocument doc, XmlElement parent, string name, string text)

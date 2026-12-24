@@ -5,6 +5,12 @@ tree S 2 P1 P2
 p1 files 2 dirs 1 first sub last b.cs
 p2 count 1 x.vb
 missing project 0
+root S Solution 'S' (2 of 2 projects) Solution
+folders 2 Grp SolutionFolder P1 Project
+grp 1 P2 Project deps 2 Dependencies
+deps P1 ProjectReference True System.Forms AplReference
+folders roundtrip 1 Grp 1
+startup True False
 */
 
 import System;
@@ -64,6 +70,27 @@ class Program
         one.Add(root + "/nothing.project");
         FileNode miss = SolutionTree.Build("m", root, one);
         Console.WriteLine("missing project " + miss.Children[0].Children.Count);
+
+        // Solution folders group the projects; Dependencies tells what a project imports.
+        Write(root + "/p2/P2.project", "<project><name>P2</name><imports><import>P1</import><import>System.Forms</import></imports><files><file><path>*.vb</path></file></files></project>");
+        Write(root + "/F.solution", "<solution><name>S</name><projects><project><path>p1/P1.project</path></project><project><path>p2/P2.project</path></project></projects>"
+            + "<folders><folder><name>Grp</name><projects><project><path>p2/P2.project</path></project></projects></folder></folders></solution>");
+        FileNode f = SolutionTree.Build(root + "/F.solution");
+        Console.WriteLine("root " + f.Name + " " + f.Text + " " + f.Kind);
+        Console.WriteLine("folders " + f.Children.Count + " " + f.Children[0].Name + " " + f.Children[0].Kind + " " + f.Children[1].Name + " " + f.Children[1].Kind);
+        FileNode grp = f.Children[0];
+        FileNode p2 = grp.Children[0];
+        Console.WriteLine("grp " + grp.Children.Count + " " + p2.Name + " " + p2.Kind + " deps " + p2.Children[0].Children.Count + " " + p2.Children[0].Name);
+        FileNode refs = p2.Children[0];
+        Console.WriteLine("deps " + refs.Children[0].Name + " " + refs.Children[0].Kind + " " + (refs.Children[0].Target == root + "/p1/P1.project") + " " + refs.Children[1].Name + " " + refs.Children[1].Kind);
+
+        SolutionInfo info = SolutionInfo.Load(root + "/F.solution");
+        info.Save(root + "/G.solution");
+        SolutionInfo again = SolutionInfo.Load(root + "/G.solution");
+        Console.WriteLine("folders roundtrip " + again.Folders.Count + " " + again.Folders[0].Name + " " + again.Folders[0].Projects.Count);
+
+        SolutionTree.MarkStartup(f, root + "/p1/P1.project");
+        Console.WriteLine("startup " + f.Children[1].IsStartup + " " + p2.IsStartup);
 
         Directory.Delete(root, true);
     }

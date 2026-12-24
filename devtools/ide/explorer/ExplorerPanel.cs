@@ -12,6 +12,9 @@ using April.Ide.Core;
 public class ExplorerPanel : Panel
 {
     private Label __title;
+    private ToolBar __bar;
+    private ToolItem __solutionItem, __folderItem;
+    private TextBox __search;
     private FileTreeView __tree;
     private WorkspaceModel? __workspace;
     private bool __solutionView = true;
@@ -25,6 +28,12 @@ public class ExplorerPanel : Panel
     public event Action<string> DeleteRequested;
     public event Action RefreshRequested;
 
+    // The button that goes to the file of the active document in the tree.
+    public event Action SyncRequested;
+
+    // The view was changed with the buttons of the panel.
+    public event Action SolutionViewChanged;
+
     private MenuItem __miNewFile, __miNewFolder, __miRename, __miDelete;
 
     public ExplorerPanel()
@@ -32,12 +41,33 @@ public class ExplorerPanel : Panel
         __title = new Label("No folder");
         __title.Dock = System.Forms.Dock.Top;
 
+        // The bar: the two views, then the commands (the title is not shown: the tab of the panel tells what it is).
+        __bar = new ToolBar();
+        __bar.Dock = System.Forms.Dock.Top;
+        __solutionItem = __bar.Add(new ToolItem(IconKind.Solution, "Solution view: the projects and their files", () => { SetViewByUser(true); }));
+        __solutionItem.Text = "Solution";
+        __solutionItem.ShowIcon = false;
+        __folderItem = __bar.Add(new ToolItem(IconKind.Folder, "Folder view: the files as they are on the disk", () => { SetViewByUser(false); }));
+        __folderItem.Text = "File System";
+        __folderItem.ShowIcon = false;
+        __bar.AddSeparator();
+        __bar.Add(IconKind.Refresh, "Refresh", OnRefresh);
+        __bar.Add(IconKind.CollapseAll, "Collapse All", () => { __tree.CollapseAll(); });
+        __bar.Add(IconKind.Locate, "Show the file of the active document", () => { if (SyncRequested != null) SyncRequested(); });
+
+        __search = new TextBox();
+        __search.Dock = System.Forms.Dock.Top;
+        __search.Placeholder = "Search Explorer";
+        __search.TextChanged += () => { __tree.Filter = __search.Text; };
+
         __tree = new FileTreeView();
         __tree.Dock = System.Forms.Dock.Fill;
         __tree.FileActivated += OnFileActivated;
 
-        Controls.Add(__title);
+        Controls.Add(__bar);
+        Controls.Add(__search);
         Controls.Add(__tree);
+        UpdateViewItems();
 
         ContextMenu menu = new ContextMenu();
         __miNewFile = menu.Add("New File...", OnNewFile);
@@ -115,6 +145,7 @@ public class ExplorerPanel : Panel
             {
                 __solutionView = value;
                 Show();
+                UpdateViewItems();
             }
         }
     }
@@ -128,11 +159,37 @@ public class ExplorerPanel : Panel
         Show();
     }
 
+    private void SetViewByUser(bool solution)
+    {
+        if (__solutionView == solution)
+            return;
+
+        SolutionView = solution;
+        if (SolutionViewChanged != null)
+            SolutionViewChanged();
+    }
+
+    // The item of the view that is on has a frame (a folder without projects only has the folder view).
+    private void UpdateViewItems()
+    {
+        bool solution = ShowsSolution;
+        __solutionItem.Checked = solution;
+        __folderItem.Checked = !solution;
+    }
+
+    // Selects the file in the tree (the nodes above it are opened); false when it is not there.
+    public bool Reveal(string path)
+    {
+        return __tree.Select(path);
+    }
+
     private void Show()
     {
         if (__workspace == null)
             return;
 
+        __tree.ShowRoot = ShowsSolution;
+        UpdateViewItems();
         __title.Text = ShowsSolution ? __workspace.Name + " (solution)" : __workspace.Name;
         __tree.Load(ShowsSolution ? __workspace.SolutionTree() : __workspace.Tree);
     }

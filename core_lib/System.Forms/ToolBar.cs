@@ -53,6 +53,31 @@ public class ToolItem
 
     public bool IsSeparator => Separator;
 
+    private string __text = "";
+    private bool __checked;
+
+    // A text after the icon (none by default; an item with a text and no icon is made with IconKind.Plus and ShowIcon = false).
+    public string Text
+    {
+        get => __text;
+        set { __text = value; if (Owner != null) Owner.RequestLayout(); Changed(); }
+    }
+
+    private bool __showIcon = true;
+
+    public bool ShowIcon
+    {
+        get => __showIcon;
+        set { __showIcon = value; if (Owner != null) Owner.RequestLayout(); Changed(); }
+    }
+
+    // The item is on (drawn with a frame): one of a group of views.
+    public bool Checked
+    {
+        get => __checked;
+        set { if (__checked != value) { __checked = value; Changed(); } }
+    }
+
     private void Changed()
     {
         if (Owner != null)
@@ -105,6 +130,19 @@ public class ToolBar : Control
 
     public override Size GetPreferredSize() => new Size(Width, ButtonSize + 2 * Theme.Px(3));
 
+    private int ItemWidth(int i)
+    {
+        ToolItem item = __items[i];
+        if (item.Separator)
+            return SeparatorWidth;
+
+        if (item.Text.Length == 0)
+            return ButtonSize;
+
+        int w = Font.MeasureWidth(item.Text) + 2 * Theme.Px(8);
+        return item.ShowIcon ? w + IconSize + Theme.Px(4) : w;
+    }
+
     // The rectangle of the item, in the coordinates of the control.
     public Rectangle ItemBounds(int index)
     {
@@ -112,7 +150,7 @@ public class ToolBar : Control
         int x = t.Px(6);
         for (int i = 0; i < __items.Count; i++)
         {
-            int w = __items[i].Separator ? SeparatorWidth : ButtonSize;
+            int w = ItemWidth(i);
             if (i == index)
                 return new Rectangle(x, (Height - ButtonSize) / 2, w, ButtonSize);
 
@@ -203,11 +241,28 @@ public class ToolBar : Control
             if (item.Enabled && i == __hover)
                 g.FillRoundedRectangle(i == __pressed ? t.ButtonPressed : t.ButtonHover, r.X, r.Y, r.Width, r.Height, t.Radius);
 
+            if (item.Checked)
+            {
+                g.FillRoundedRectangle(t.ButtonHover, r.X, r.Y, r.Width, r.Height, t.Radius);
+                g.DrawRoundedRectangle(new Pen(t.Accent, Math.Max(1, t.BorderWidth)), r.X, r.Y, r.Width - 1, r.Height - 1, t.Radius);
+            }
+
+            Color fore = item.Enabled ? t.Text : t.TextDisabled;
+            int x = item.Text.Length == 0 ? r.X + (r.Width - size) / 2 : r.X + t.Px(8);
+
             // An item that is not available has one color: the icons that have colors (Run, Stop) would look available.
-            if (item.Enabled)
-                Icons.Draw(g, item.Icon, r.X + (r.Width - size) / 2, r.Y + (r.Height - size) / 2, size, t.Text);
-            else
-                Icons.DrawMono(g, item.Icon, r.X + (r.Width - size) / 2, r.Y + (r.Height - size) / 2, size, t.TextDisabled);
+            if (item.ShowIcon)
+            {
+                if (item.Enabled)
+                    Icons.Draw(g, item.Icon, x, r.Y + (r.Height - size) / 2, size, t.Text);
+                else
+                    Icons.DrawMono(g, item.Icon, x, r.Y + (r.Height - size) / 2, size, t.TextDisabled);
+
+                x += size + t.Px(4);
+            }
+
+            if (item.Text.Length > 0)
+                g.DrawString(item.Text, Font, fore, x, r.Y + (r.Height - Font.Height) / 2);
         }
     }
 }

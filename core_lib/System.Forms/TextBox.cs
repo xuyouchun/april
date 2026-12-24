@@ -154,6 +154,15 @@ public class TextBox : Control
         }
     }
 
+    private string __placeholder = "";
+
+    // A text that is shown in gray while the field is empty.
+    public string Placeholder
+    {
+        get => __placeholder;
+        set { __placeholder = value; Invalidate(); }
+    }
+
     private void BufferChanged(int start, int removed, int inserted)
     {
         // Edits that the control did not make keep the caret inside the text.
@@ -525,6 +534,10 @@ public class TextBox : Control
                 g.FillRectangle(CaretColor, cx, y, t.CaretWidth, lh);
             }
         }
+
+        // The hint of an empty field.
+        if (__placeholder.Length > 0 && __buffer.Length == 0 && !composing)
+            g.DrawString(__placeholder, f, t.TextDisabled, area.X, top);
 
         g.Restore();
 
