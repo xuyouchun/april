@@ -11,9 +11,11 @@ using System.Diagnostics;
 using System.Forms;
 using System.Forms.Platform;
 using System.IO;
+using April.DevTools.Languages;
 using April.DevTools.Processes;
 using April.DevTools.Workspace;
 using April.Ide.Core;
+using April.Ide.Wizard;
 
 public partial class IdeShell
 {
@@ -173,14 +175,109 @@ public partial class IdeShell
     {
         string project = CurrentProject();
         if (project.Length > 0)
-            NewFileIn(PathUtil.Normalize(Path.GetDirectoryName(project)!));
+            AddNewItem(project);
     }
 
     private void AddExistingItemCommand()
     {
         string project = CurrentProject();
         if (project.Length > 0)
-            AddExistingItem(PathUtil.Normalize(Path.GetDirectoryName(project)!));
+            AddExistingItem(project);
+    }
+
+    private AddItemDialog? __itemDialog;
+    private string __itemProject = "";
+
+    // A file that was added to a project is one of its files: when the patterns of the project do not select it, the project gets a <file> for it.
+    private bool EnsureInProject(string projectFile, string file)
+    {
+        try
+        {
+            ProjectInfo info = ProjectInfo.Load(projectFile);
+            string normal = PathUtil.Normalize(file);
+            List<string> files = SolutionTree.Expand(info);
+            for (int i = 0; i < files.Count; i++)
+            {
+                if (string.Equals(files[i], normal, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            string relative = PathUtil.Relative(PathUtil.Normalize(info.Directory), normal);
+            return EditFile(projectFile, (text) => ProjectEditor.AddFile(text, relative));
+        }
+        catch (Exception e)
+        {
+            __dialogs.ShowMessage(__window, "Cannot add the file to the project: " + e.Message);
+            return false;
+        }
+    }
+
+    // The dialog of the dialog "Add New Item" (null before the first time).
+    public AddItemDialog? ItemDialog => __itemDialog;
+
+    // Add New Item to a project: the dialog of the templates that the languages offer; the files that the chosen one makes are written, shown and opened.
+    public void AddNewItem(string projectFile)
+    {
+        AddNewItemIn(projectFile, PathUtil.Normalize(Path.GetDirectoryName(projectFile)!));
+    }
+
+    public void AddNewItemIn(string projectFile, string folder)
+    {
+        if (__itemDialog != null && __itemDialog.IsOpen)
+            return;
+
+        __itemProject = projectFile;
+        string projectDir = PathUtil.Normalize(Path.GetDirectoryName(projectFile)!);
+        ItemContext context = new ItemContext(BuildService.ProjectName(projectFile), projectDir, folder);
+        AddItemInput input = new AddItemInput(context);
+        input.Languages.AddRange(Languages.All);
+        AddItemDialog dialog = new AddItemDialog(input);
+        if (dialog.Offered.Count == 0)
+        {
+            __dialogs.ShowMessage(__window, "No language offers a template for an item.");
+            return;
+        }
+
+        __itemDialog = dialog;
+        dialog.Chosen += OnItemChosen;
+        dialog.Show(__window);
+    }
+
+    // The chosen template has made its files: they are written under the folder (the folders of their paths are made), shown in the explorer, the first is opened.
+    private void OnItemChosen(AddItemResult r)
+    {
+        string folder = __itemDialog!.TargetFolder;
+        string first = "";
+        for (int i = 0; i < r.Files.Count; i++)
+        {
+            string path = PathUtil.Normalize(Path.Combine(folder, r.Files[i].Path));
+            try
+            {
+                string? dir = Path.GetDirectoryName(path);
+                if (dir != null && dir.Length > 0)
+                    Directory.CreateDirectory(dir);
+
+                File.WriteAllText(path, r.Files[i].Content);
+            }
+            catch (Exception e)
+            {
+                __dialogs.ShowMessage(__window, "Cannot write " + path + ": " + e.Message);
+                return;
+            }
+
+            EnsureInProject(__itemProject, path);
+            if (first.Length == 0)
+                first = path;
+        }
+
+        RefreshExplorer();
+        if (first.Length > 0)
+        {
+            __explorer.Reveal(first);
+            OpenFile(first);
+        }
+
+        Message = "Added " + r.Files[0].Path;
     }
 
     private void AddSolutionFolderCommand()
@@ -217,11 +314,11 @@ public partial class IdeShell
                 break;
 
             case "addNewItem":
-                NewFileIn(PathUtil.Normalize(Path.GetDirectoryName(node.Path)!));
+                AddNewItem(node.Path);
                 break;
 
             case "addExistingItem":
-                AddExistingItem(PathUtil.Normalize(Path.GetDirectoryName(node.Path)!));
+                AddExistingItem(node.Path);
                 break;
 
             case "addNewDirectory":
@@ -367,8 +464,9 @@ public partial class IdeShell
     }
 
     // The file is copied into the folder of the project (the patterns of the project take it).
-    private void AddExistingItem(string directory)
+    private void AddExistingItem(string projectFile)
     {
+        string directory = PathUtil.Normalize(Path.GetDirectoryName(projectFile)!);
         string? p = __dialogs.ChooseOpenFile(__window, directory);
         if (p == null)
             return;
@@ -394,6 +492,7 @@ public partial class IdeShell
             return;
         }
 
+        EnsureInProject(projectFile, target);
         SolutionChanged(target);
         OpenFile(target);
     }

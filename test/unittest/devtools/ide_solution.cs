@@ -16,7 +16,19 @@ project menu Build,Rebuild,-,Add>(New Item...,Existing Item...,New Folder,-,Refe
 startup before True 0
 startup /sol/B/B.project saved True
 item copied True
-item made True
+existing other True False shown True
+item dialog True groups C# Items,Visual Basic Items,General templates 6 name Class1.cs type [Type: C# Items]
+item made True closed True [namespace A;//public class made/{/}/] active made.cs
+item default Class1.cs
+item default again Class2.cs
+item exists [made.cs exists already.] open True
+item search 1 Enum
+item vb 6 Class1.vb desc [An empty class declaration.]
+item vb made [Namespace A//    Public Module Mod/    End Module//End Namespace/]
+item in project True True selected True shown True
+item general 3 JSON File JsonFile1.json
+item cancel True
+mouse: item dialog True popup False
 reference True
 reference unknown [There is no project or library|]
 deps menu Add Reference...
@@ -126,6 +138,25 @@ class Program
         item.PerformClick();
     }
 
+    static void Post(EventKind k, int a, int b, int c, int d)
+    {
+        PlatformEvent e = new PlatformEvent();
+        e.Kind = k; e.Window = shell.Window.Handle; e.A = a; e.B = b; e.C = c; e.D = d; e.Modifiers = Modifiers.None;
+        Host.PostEvent(e);
+    }
+
+    // A click of the mouse in the middle of a control: the events of the platform, not a call of its handler.
+    static void Tap(Control c)
+    {
+        Application.Step(0);
+        Rectangle r = c.AbsoluteBounds;
+        int x = r.X + r.Width / 2, y = r.Y + r.Height / 2;
+        Post(EventKind.MouseMove, x, y, 0, 0);
+        Post(EventKind.MouseDown, x, y, 0, 1);
+        Post(EventKind.MouseUp, x, y, 0, 1);
+        Application.Step(0);
+    }
+
     static void Answer(string value)
     {
         shell.Prompt.Value = value;
@@ -221,10 +252,88 @@ class Program
         ask.OpenFile = dir + "/extra.cs";
         Click(projA, "Existing Item...");
         Console.WriteLine("item copied " + File.Exists(dir + "/sol/A/extra.cs"));
+        File.WriteAllText(dir + "/notes.txt", "n");
+        ask.OpenFile = dir + "/notes.txt";
+        Click(projA, "Existing Item...");
+        Console.WriteLine("existing other " + Text(projA).Contains("<path>notes.txt</path>") + " " + Text(projA).Contains("extra.cs") + " shown " + shell.Explorer.Tree.Select(dir + "/sol/A/notes.txt"));
 
+        // Add New Item: the templates that the languages offer
         Click(projA, "New Item...");
-        Answer("made.cs");
-        Console.WriteLine("item made " + File.Exists(dir + "/sol/A/made.cs"));
+        AddItemDialog item = shell.ItemDialog!;
+        string groups = "";
+        for (int i = 0; i < item.GroupCount; i++)
+            groups += item.GroupTitle(i) + (i < item.GroupCount - 1 ? "," : "");
+
+        Console.WriteLine("item dialog " + item.IsOpen + " groups " + groups + " templates " + item.List.Count + " name " + item.NameBox.Text + " type [" + item.TypeLabel.Text + "]");
+        item.NameBox.Text = "made";
+        Tap(item.AddButton);
+        Console.WriteLine("item made " + File.Exists(dir + "/sol/A/made.cs") + " closed " + !item.IsOpen + " [" + Text(dir + "/sol/A/made.cs").Replace("\n", "/") + "] active " + shell.Documents.Active!.Title);
+
+        // the number of the default name goes on, a name that exists is not taken
+        Click(projA, "New Item...");
+        item = shell.ItemDialog!;
+        Console.WriteLine("item default " + item.NameBox.Text);
+        Tap(item.AddButton);
+        Click(projA, "New Item...");
+        item = shell.ItemDialog!;
+        Console.WriteLine("item default again " + item.NameBox.Text);
+        item.NameBox.Text = "made.cs";
+        Tap(item.AddButton);
+        Console.WriteLine("item exists [" + item.ErrorLabel.Text + "] open " + item.IsOpen);
+
+        // the search, the groups, a file of another language
+        item.SearchBox.Text = "enum";
+        Console.WriteLine("item search " + item.List.Count + " " + item.List[0].Template.Name);
+        item.SearchBox.Text = "";
+        item.Tree.SelectedNode = item.Tree.Nodes[1];
+        Console.WriteLine("item vb " + item.List.Count + " " + item.List[0].Template.DefaultName + " desc [" + item.DescriptionLabel.Text + "]");
+        item.List.SelectedIndex = 1;
+        item.NameBox.Text = "Mod";
+        Tap(item.AddButton);
+        Console.WriteLine("item vb made [" + Text(dir + "/sol/A/Mod.vb").Replace("\n", "/") + "]");
+        Console.WriteLine("item in project " + Text(projA).Contains("<path>Mod.vb</path>") + " " + !Text(projA).Contains("<path>made.cs</path>") + " selected " + (shell.Explorer.Tree.SelectedPath == dir + "/sol/A/Mod.vb") + " shown " + shell.Explorer.Tree.Select(dir + "/sol/A/made.cs"));
+        Click(projA, "New Item...");
+        item = shell.ItemDialog!;
+        item.Tree.SelectedNode = item.Tree.Nodes[2];
+        item.List.SelectedIndex = 0;
+        Console.WriteLine("item general " + item.List.Count + " " + item.List[0].Template.Name + " " + item.NameBox.Text);
+        Tap(item.CancelButton);
+        Console.WriteLine("item cancel " + !item.IsOpen);
+
+        // the same with the mouse (the events of the platform): right click on the project, the pointer on Add, then on New Item... in its items
+        Rectangle tb = shell.Explorer.Tree.AbsoluteBounds;
+        Theme th = shell.Window.Theme;
+        int rowH = shell.Window.Font.Height + 2 * th.Px(4);
+        int mx = 0, my = 0;
+        for (int row = 0; row < 12; row++)
+        {
+            mx = tb.X + 60;
+            my = tb.Y + row * (rowH + 2) + 6;
+            Post(EventKind.MouseMove, mx, my, 0, 0);
+            Post(EventKind.MouseDown, mx, my, 1, 1);
+            Post(EventKind.MouseUp, mx, my, 1, 1);
+            Application.Step(0);
+            if (shell.Explorer.Tree.SelectedFileNode != null && shell.Explorer.Tree.SelectedFileNode.Path == projB)
+                break;
+
+            shell.Window.CloseAutoPopups();
+        }
+
+        int widest = 0;
+        for (int i = 0; i < shell.Explorer.Menu.Items.Count; i++)
+            widest = Math.Max(widest, shell.Window.Font.MeasureWidth(shell.Explorer.Menu.Items[i].Text.Replace("&", "")));
+
+        int menuW = Math.Max(th.Px(120), th.Px(22) + widest + th.Px(18) + th.Px(12) + 2 * th.BorderWidth);
+        int addTop = my + th.BorderWidth + 2 * rowH + th.Px(7);
+        Post(EventKind.MouseMove, mx + 30, addTop + rowH / 2, 0, 0);
+        Application.Step(0);
+        int childX = mx + menuW - th.Px(2) + 30;
+        Post(EventKind.MouseMove, childX, addTop + rowH / 2, 0, 0);
+        Post(EventKind.MouseDown, childX, addTop + rowH / 2, 0, 1);
+        Post(EventKind.MouseUp, childX, addTop + rowH / 2, 0, 1);
+        Application.Step(0);
+        Console.WriteLine("mouse: item dialog " + (shell.ItemDialog != null && shell.ItemDialog.IsOpen) + " popup " + shell.Window.HasPopup);
+        Tap(shell.ItemDialog!.CancelButton);
 
         Click(projA, "Reference...");
         Answer("B");

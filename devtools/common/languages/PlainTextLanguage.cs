@@ -15,4 +15,23 @@ public class PlainTextLanguage : LanguageSupport
         OperatorChars = "";
         PunctuationChars = "";
     }
+
+    public override string ItemGroupTitle => "General";
+
+    public override List<ItemTemplate> GetItemTemplates(ItemContext context)
+    {
+        List<ItemTemplate> list = new List<ItemTemplate>();
+        list.Add(new ItemTemplate("text-file", "Text File", "An empty text file.", "General", "TextFile1.txt"));
+        return list;
+    }
+
+    public override List<ItemFile> CreateItem(ItemRequest request)
+    {
+        if (request.TemplateId != "text-file")
+            return new List<ItemFile>();
+
+        List<ItemFile> files = new List<ItemFile>();
+        files.Add(new ItemFile(ItemText.WithoutExtension(request.Name.Trim(), ".txt") + ".txt", ""));
+        return files;
+    }
 }

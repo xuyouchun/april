@@ -19,4 +19,23 @@ public class XmlLanguage : LanguageSupport
         OperatorChars = "=/?";
         PunctuationChars = "<>";
     }
+
+    public override string ItemGroupTitle => "General";
+
+    public override List<ItemTemplate> GetItemTemplates(ItemContext context)
+    {
+        List<ItemTemplate> list = new List<ItemTemplate>();
+        list.Add(new ItemTemplate("xml-file", "XML File", "An XML file with a root element.", "General", "XmlFile1.xml"));
+        return list;
+    }
+
+    public override List<ItemFile> CreateItem(ItemRequest request)
+    {
+        if (request.TemplateId != "xml-file")
+            return new List<ItemFile>();
+
+        List<ItemFile> files = new List<ItemFile>();
+        files.Add(new ItemFile(ItemText.WithoutExtension(request.Name.Trim(), ".xml") + ".xml", "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<root>\n</root>\n"));
+        return files;
+    }
 }

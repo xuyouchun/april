@@ -72,4 +72,43 @@ public class CSharpLanguage : LanguageSupport
 
         return base.Edit(kind, request);
     }
+
+    public override string ItemGroupTitle => "C# Items";
+
+    public override List<ItemTemplate> GetItemTemplates(ItemContext context)
+    {
+        List<ItemTemplate> list = new List<ItemTemplate>();
+        list.Add(new ItemTemplate("class", "Class", "An empty class declaration.", "Code", "Class1.cs"));
+        list.Add(new ItemTemplate("interface", "Interface", "An empty interface declaration.", "Code", "Interface1.cs"));
+        list.Add(new ItemTemplate("struct", "Struct", "An empty struct declaration.", "Code", "Struct1.cs"));
+        list.Add(new ItemTemplate("enum", "Enum", "An empty enumeration.", "Code", "Enum1.cs"));
+        list.Add(new ItemTemplate("static-class", "Static Class", "A class that has static members only.", "Code", "StaticClass1.cs"));
+        list.Add(new ItemTemplate("code-file", "Code File", "An empty C# file.", "Code", "File1.cs"));
+        return list;
+    }
+
+    public override List<ItemFile> CreateItem(ItemRequest request)
+    {
+        string name = ItemText.WithoutExtension(request.Name.Trim(), ".cs");
+        string id = ItemText.Identifier(name);
+        string kind;
+        switch (request.TemplateId)
+        {
+            case "class": kind = "public class"; break;
+            case "interface": kind = "public interface"; break;
+            case "struct": kind = "public struct"; break;
+            case "enum": kind = "public enum"; break;
+            case "static-class": kind = "public static class"; break;
+            case "code-file": kind = ""; break;
+            default: return new List<ItemFile>();
+        }
+
+        string text = "";
+        if (kind.Length > 0)
+            text = "namespace " + ItemText.Namespace(request.Context) + ";\n\n" + kind + " " + id + "\n{\n}\n";
+
+        List<ItemFile> files = new List<ItemFile>();
+        files.Add(new ItemFile(name + ".cs", text));
+        return files;
+    }
 }

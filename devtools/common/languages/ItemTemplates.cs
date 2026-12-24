@@ -1,0 +1,139 @@
+/*
+ *  April.DevTools.Languages.dll
+ *
+ *  Item templates: what a language offers for "Add New Item": the list of its templates, and the files that one of them makes. The IDE does not know what a language
+ *  writes: the language decides the names, the extensions, the namespace and the text. A language that has no files (the small ones) offers no template.
+ *  The parameters are classes, so that more can be told later without a change of the interface.
+ */
+
+using System;
+using System.Collections;
+
+// Where the item is added: what the IDE tells to the language.
+public class ItemContext
+{
+    public string ProjectName = "";         // the name of the project (its file name without the extension)
+    public string ProjectDirectory = "";    // the directory of the project
+    public string ProjectType = "";         // the type of the project (exe, library, ...), "" when it is not known
+    public string TargetFolder = "";        // the folder in which the item is added (the directory of the project when it is added to the project itself)
+
+    public ItemContext(string projectName, string projectDirectory, string targetFolder)
+    {
+        ProjectName = projectName;
+        ProjectDirectory = projectDirectory;
+        TargetFolder = targetFolder;
+    }
+
+    // The folder of the item, relative to the project, with "/" ("" for the project directory itself).
+    public string RelativeFolder
+    {
+        get
+        {
+            string root = ProjectDirectory.Replace('\\', '/').TrimEnd('/');
+            string folder = TargetFolder.Replace('\\', '/').TrimEnd('/');
+            if (folder.Length > root.Length && folder.ToLower().StartsWith(root.ToLower() + "/"))
+                return folder.Substring(root.Length + 1);
+
+            return "";
+        }
+    }
+}
+
+// A template that a language offers.
+public class ItemTemplate
+{
+    public string Id = "";                  // unique in its language
+    public string Name = "";                // "Class"
+    public string Description = "";         // what it makes
+    public string Category = "Code";        // the sub-category of the dialog: "Code", "General", ...
+    public string DefaultName = "";         // the name that is proposed, with the extension: "Class1.cs"; the number of it makes it not exist (Class2.cs, ...)
+    public byte[] Icon = new byte[0];       // the image of the icon (PNG); empty: the IDE draws its own
+
+    public ItemTemplate(string id, string name, string description, string category, string defaultName)
+    {
+        Id = id;
+        Name = name;
+        Description = description;
+        Category = category;
+        DefaultName = defaultName;
+    }
+}
+
+// What a template is asked for: its id, the name that the person wrote, and where it is added.
+public class ItemRequest
+{
+    public string TemplateId = "";
+    public string Name = "";                // as it was written: with or without the extension
+    public ItemContext Context;
+
+    public ItemRequest(string templateId, string name, ItemContext context)
+    {
+        TemplateId = templateId;
+        Name = name;
+        Context = context;
+    }
+}
+
+// A file that a template makes. The IDE writes it: nothing is written by the language.
+public class ItemFile
+{
+    public string Path = "";                // relative to the target folder, with "/" ("Class1.cs", "Forms/Main.cs")
+    public string Content = "";
+
+    public ItemFile(string path, string content)
+    {
+        Path = path;
+        Content = content;
+    }
+}
+
+// The helpers that the languages share when they write an item.
+public static class ItemText
+{
+    // A name that is an identifier: letters, digits and "_"; a digit at the start gets "_" before it; "Item" when nothing is left.
+    public static string Identifier(string text)
+    {
+        System.Text.StringBuilder b = new System.Text.StringBuilder();
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (char.IsLetterOrDigit(c) || c == '_')
+                b.Append(c);
+            else if (b.Length > 0 && b[b.Length - 1] != '_')
+                b.Append('_');
+        }
+
+        string s = b.ToString().Trim('_');
+        if (s.Length == 0)
+            return "Item";
+
+        return char.IsDigit(s[0]) ? "_" + s : s;
+    }
+
+    // The name without the extension (when it has the given one): "Foo.cs" -> "Foo".
+    public static string WithoutExtension(string name, string extension)
+    {
+        if (name.ToLower().EndsWith(extension.ToLower()))
+            return name.Substring(0, name.Length - extension.Length);
+
+        return name;
+    }
+
+    // The namespace of the folder: the project and the folders as identifiers, "A.B.C".
+    public static string Namespace(ItemContext c)
+    {
+        string result = Identifier(c.ProjectName);
+        string folder = c.RelativeFolder;
+        if (folder.Length > 0)
+        {
+            string[] parts = folder.Split('/');
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (parts[i].Length > 0)
+                    result += "." + Identifier(parts[i]);
+            }
+        }
+
+        return result;
+    }
+}

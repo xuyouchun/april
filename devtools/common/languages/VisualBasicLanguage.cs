@@ -158,4 +158,46 @@ public class VisualBasicLanguage : LanguageSupport
         string[] words = Words(line);
         return words.Length > 0 && Has(__closers, words[0]);
     }
+
+    public override string ItemGroupTitle => "Visual Basic Items";
+
+    public override List<ItemTemplate> GetItemTemplates(ItemContext context)
+    {
+        List<ItemTemplate> list = new List<ItemTemplate>();
+        list.Add(new ItemTemplate("class", "Class", "An empty class declaration.", "Code", "Class1.vb"));
+        list.Add(new ItemTemplate("module", "Module", "A module: its members are shared.", "Code", "Module1.vb"));
+        list.Add(new ItemTemplate("interface", "Interface", "An empty interface declaration.", "Code", "Interface1.vb"));
+        list.Add(new ItemTemplate("structure", "Structure", "An empty structure declaration.", "Code", "Structure1.vb"));
+        list.Add(new ItemTemplate("enum", "Enum", "An empty enumeration.", "Code", "Enum1.vb"));
+        list.Add(new ItemTemplate("code-file", "Code File", "An empty Visual Basic file.", "Code", "File1.vb"));
+        return list;
+    }
+
+    public override List<ItemFile> CreateItem(ItemRequest request)
+    {
+        string name = ItemText.WithoutExtension(request.Name.Trim(), ".vb");
+        string id = ItemText.Identifier(name);
+        string kind;
+        switch (request.TemplateId)
+        {
+            case "class": kind = "Public Class"; break;
+            case "module": kind = "Public Module"; break;
+            case "interface": kind = "Public Interface"; break;
+            case "structure": kind = "Public Structure"; break;
+            case "enum": kind = "Public Enum"; break;
+            case "code-file": kind = ""; break;
+            default: return new List<ItemFile>();
+        }
+
+        string text = "";
+        if (kind.Length > 0)
+        {
+            string end = kind.Substring(kind.IndexOf(' ') + 1);
+            text = "Namespace " + ItemText.Namespace(request.Context) + "\n\n    " + kind + " " + id + "\n    End " + end + "\n\nEnd Namespace\n";
+        }
+
+        List<ItemFile> files = new List<ItemFile>();
+        files.Add(new ItemFile(name + ".vb", text));
+        return files;
+    }
 }

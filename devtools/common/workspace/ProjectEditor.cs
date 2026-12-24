@@ -571,6 +571,33 @@ public static class ProjectEditor
     }
 
     ////////// ////////// ////////// ////////// //////////
+    // Files of a project
+
+    // Adds <file><path>relativePath</path></file> to <files> (made when the project has none); the same path is not added twice.
+    public static string? AddFile(string text, string relativePath)
+    {
+        XmlSpan? root = XmlText.Root(text, "project");
+        if (root == null)
+            return null;
+
+        string path = Norm(relativePath);
+        string[] item = new string[] { "<file>", "    <path>" + XmlText.Escape(path) + "</path>", "</file>" };
+        XmlSpan? files = XmlText.Child(text, root, "files");
+        if (files == null)
+            return XmlText.AppendTo(text, root, new string[] { "<files>", "    " + item[0], "        " + item[1], "    " + item[2], "</files>" });
+
+        List<XmlSpan> list = XmlText.Children(text, files, "file");
+        for (int i = 0; i < list.Count; i++)
+        {
+            XmlSpan? p = XmlText.Child(text, list[i], "path");
+            if (p != null && Norm(XmlText.TextOf(text, p)) == path)
+                return text;
+        }
+
+        return XmlText.AppendTo(text, files, item);
+    }
+
+    ////////// ////////// ////////// ////////// //////////
     // Files
 
     // Edits a file with one of the methods above; false when the place was not there.

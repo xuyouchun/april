@@ -271,6 +271,21 @@ public class LanguageSupport
     public string NamespaceWord = "";       // the word before a namespace (`using `)
     public string StaticWord = "";          // the word after it that says a type is used (`static`); "" when the language has none
 
+    // The title of the group of its templates in "Add New Item" ("C# Items"); languages that give the same title are one group.
+    public virtual string ItemGroupTitle => Name;
+
+    // The templates that the language offers for an item added here; none for a language that has no files.
+    public virtual List<ItemTemplate> GetItemTemplates(ItemContext context)
+    {
+        return new List<ItemTemplate>();
+    }
+
+    // The files that a template makes (nothing is written to the disk); none when the template is not known.
+    public virtual List<ItemFile> CreateItem(ItemRequest request)
+    {
+        return new List<ItemFile>();
+    }
+
     // Where a language is named at the caret: the place, and where the name starts (the name is the text up to the caret). None: it is not a place of a language.
     public virtual LanguageSite FindSite(EditRequest r, out int start)
     {
