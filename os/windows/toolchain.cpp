@@ -200,7 +200,7 @@ namespace X_ROOT_NS::os {
 
         std::string april = executable_path();
         size_t slash = april.find_last_of("\\/");
-        std::string source = (slash == std::string::npos? std::string() : april.substr(0, slash + 1)) + (windowed? "april_launcher_w.exe" : "april_launcher.exe");
+        std::string source = (slash == std::string::npos? std::string() : april.substr(0, slash + 1)) + (windowed? "jit\\april_launcher_w.exe" : "jit\\april_launcher.exe");
 
         std::string text = launch_text, pack, hash;
         if (!files.empty())

@@ -615,6 +615,16 @@ namespace X_ROOT_NS::modules::compile {
     ////////// ////////// ////////// ////////// //////////
 
     // Writes end_block xil.
+    void debug_mark_xilx_t::write(__xw_context_t & ctx, xil_pool_t & pool)
+    {
+        if (ctx.debug_points == nullptr || statement_unit == nullptr)
+            return;
+
+        // An empty command (a label is not a command: it has no place of its own).
+        __debug_place_t place(ctx, pool, nullptr, statement_unit);
+        pool.append<smp_xil_t>(xil_smp_t::empty);
+    }
+
     void end_block_xilx_t::write(__xw_context_t & ctx, xil_pool_t & pool)
     {
         xil::append_end_block(pool);

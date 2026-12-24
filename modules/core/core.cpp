@@ -1850,6 +1850,7 @@ namespace X_ROOT_NS::modules::core {
     nullable_analyzer_t nullable_analyzer = nullptr;
     flow_analyzer_t flow_analyzer = nullptr;
     debug_info_hook_t debug_info_hook = nullptr;
+    debug_braces_hook_t debug_braces_hook = nullptr;
     late_resources_hook_t late_resources_hook = nullptr;
 
     static std::set<const code_file_t *> __nullable_files;
@@ -1903,10 +1904,39 @@ namespace X_ROOT_NS::modules::core {
             statement->compile(sctx);
 
         // Compiles statements to xilxes.
+        if (debug_braces_hook != nullptr)
+            debug_braces_hook(sctx, body, true);
+
+        // The end of the body is before the statements that the compiler put at the end (the return of a method that has none), they are not the user's.
+        size_t user_end = 0, statement_index = 0;
+        if (debug_braces_hook != nullptr)
+        {
+            for (statement_t * statement : body->statements)
+            {
+                code_element_t * element = dynamic_cast<code_element_t *>(statement);
+                if (element != nullptr && element->get_code_unit() != nullptr)
+                    user_end = statement_index + 1;
+
+                statement_index++;
+            }
+        }
+
+        bool body_ended = false;
+        statement_index = 0;
         for (statement_t * statement : body->statements)
         {
+            if (debug_braces_hook != nullptr && !body_ended && statement_index == user_end)
+            {
+                debug_braces_hook(sctx, body, false);
+                body_ended = true;
+            }
+
             statement->compile(sctx);
+            statement_index++;
         }
+
+        if (debug_braces_hook != nullptr && !body_ended)
+            debug_braces_hook(sctx, body, false);
 
         statement_region_t * region = sctx.current_region();
         if (region == nullptr)

@@ -380,7 +380,7 @@ namespace X_ROOT_NS::modules::debug {
                 m->locals = it->second.locals;
                 m->params = it->second.params;
 
-                int previous_line = -1;
+                int previous_line = -1, previous_column = -1;
                 for (const __apdb_point_t & row : it->second.points)
                 {
                     if (row.xil >= count)
@@ -393,8 +393,10 @@ namespace X_ROOT_NS::modules::debug {
                     p->end_line = row.end_line;
                     p->end_column = row.end_column;
                     p->line_start = row.line != previous_line;
+                    p->stmt_start = row.line != previous_line || row.column != previous_column;
                     p->method = m;
                     previous_line = row.line;
+                    previous_column = row.column;
 
                     p->breakpoint = __has_breakpoint(p);
                     m->points.push_back(p);
@@ -420,14 +422,14 @@ namespace X_ROOT_NS::modules::debug {
 
                     if (p->breakpoint && p->line_start)
                         reason = "breakpoint";
-                    else if (__stepping && p->line_start)
+                    else if (__stepping && p->stmt_start)
                     {
                         if (__step_thread == nullptr)
                             reason = "entry";           // stopOnEntry: the first statement of any method
                         else if (__step_thread == thread)
                         {
                             int depth = __target->depth(thread);
-                            bool moved = p->line != __step_line || p->method != __step_method || depth != __step_depth || p->xil <= __step_xil;
+                            bool moved = p->line != __step_line || p->column != __step_column || p->method != __step_method || depth != __step_depth || p->xil <= __step_xil;
 
                             switch (__step)
                             {
@@ -627,7 +629,7 @@ namespace X_ROOT_NS::modules::debug {
             __step_t                __step = __step_t::none;
             void *                  __step_thread = nullptr;
             method_info_t *         __step_method = nullptr;
-            int                     __step_line = 0;
+            int                     __step_line = 0, __step_column = 0;
             uint32_t                __step_xil = 0;
             int                     __step_depth = 0;
 
@@ -972,6 +974,7 @@ namespace X_ROOT_NS::modules::debug {
                 __step_thread = __stopped_point == nullptr? nullptr : __stopped_thread;       // (stopped by an exception: the next statement of any method)
                 __step_method = __stopped_point == nullptr? nullptr : __stopped_point->method;
                 __step_line = __stopped_point == nullptr? 0 : __stopped_point->line;
+                __step_column = __stopped_point == nullptr? 0 : __stopped_point->column;
                 __step_xil = __stopped_point == nullptr? 0 : __stopped_point->xil;
                 __step_depth = __target->depth(__stopped_thread);
                 __stepping = step != __step_t::none;
@@ -1022,6 +1025,7 @@ namespace X_ROOT_NS::modules::debug {
                         __step_thread = nullptr;
                         __step_method = nullptr;
                         __step_line = 0;
+                        __step_column = 0;
                         __stepping = true;
                     }
 

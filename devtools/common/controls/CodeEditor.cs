@@ -1093,7 +1093,7 @@ public class CodeEditor : TextBox
         }
 
         // The breakpoints, and the line that the debugger is at.
-        int dot = Math.Max(Theme.Px(8), lineHeight - Theme.Px(8));
+        int dot = Math.Min(Theme.Px(12), Math.Max(Theme.Px(10), lineHeight - Theme.Px(5)));
         for (int i = 0; i < __breakpointMarks.Count; i++)
         {
             DebugMark m = __breakpointMarks[i];

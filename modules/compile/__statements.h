@@ -74,6 +74,9 @@ namespace X_ROOT_NS::modules::compile {
 
         expression_t * expression = nullptr;
 
+        // The place for the debugger of a statement that the compiler made (the variable of foreach): none when its file is null.
+        code_unit_t debug_unit = code_unit_t(nullptr, 0, nullptr);
+
         // Compiles this statement.
         virtual void compile(statement_compile_context_t & ctx) override;
 
@@ -789,6 +792,9 @@ namespace X_ROOT_NS::modules::compile {
 
     // Compiles statements.
     void compile_statements(__context_t & ctx, statements_t * statements);
+
+    // The places of the debugger of the body of a method (its braces, or the End of it).
+    void debug_body_braces(statement_compile_context_t & ctx, method_body_t * body, bool open);
 
     // Compiles with region.
     template<typename _region_t>

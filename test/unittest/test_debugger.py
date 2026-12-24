@@ -162,7 +162,11 @@ def test_stepping_over_in_and_out(program):
     s.request('stepIn')
     assert s.event()['reason'] == 'step'
     frames = s.request('stackTrace')['frames']
-    assert frames[0]['line'] == 8 and 'Twice' in frames[0]['name'] and len(frames) == 2
+    assert frames[0]['line'] == 7 and 'Twice' in frames[0]['name'] and len(frames) == 2      # the { of the method is a step
+
+    s.request('next')
+    assert s.event()['reason'] == 'step'
+    assert s.request('stackTrace')['frames'][0]['line'] == 8
 
     s.request('next')
     assert s.event()['reason'] == 'step'
@@ -183,7 +187,7 @@ def test_stop_on_entry(program):
     s.request('run', stopOnEntry=True)
     event = s.event()
     assert event['reason'] == 'entry'
-    assert s.request('stackTrace')['frames'][0]['line'] == 15
+    assert s.request('stackTrace')['frames'][0]['line'] == 14       # the { of Main
     s.request('continue')
     assert _run_to_end(s)['exitCode'] == 0
     s.close()
@@ -435,4 +439,68 @@ def test_breakpoints_are_bound_to_statements_and_snapped_to_code(program):
     assert s.event()['reason'] == 'breakpoint'
     s.request('continue')
     assert _run_to_end(s)['exitCode'] == 0
+    s.close()
+
+
+def test_foreach_variable_and_braces_are_steps(tmp_path):
+    (tmp_path / 'a.cs').write_text("""import System;
+using System;
+
+public class P
+{
+    [EntryPoint]
+    public static void Main()
+    {
+        int[] arr = new int[] { 1, 2, 3 };
+        foreach (int item in arr)
+        {
+            if (item >= 2)
+            {
+                continue;
+            }
+
+            Console.WriteLine(item);
+        }
+    }
+}
+""")
+    s = Session(tmp_path)
+    s.request('setBreakpoints', source=str(tmp_path / 'a.cs'), lines=[9])
+    s.request('run')
+    assert s.event()['reason'] == 'breakpoint'
+    seen = []
+    for _ in range(14):
+        frame = s.request('stackTrace')['frames'][0]
+        seen.append((frame['line'], frame['column'], frame['endColumn']))
+        s.request('next')
+        if s.event().get('event') != 'stopped':
+            break
+
+    # the item of foreach is a step at every turn (not only the first), and so are the braces and continue
+    assert seen[:12] == [(9, 9, 43), (10, 30, 33), (10, 18, 26), (11, 9, 10), (12, 17, 26), (17, 13, 37), (18, 9, 10), (10, 18, 26), (11, 9, 10), (12, 17, 26), (13, 13, 14), (14, 17, 26)]
+    s.request('disconnect')
+    s.close()
+
+
+def test_the_braces_of_a_method_stop_at_their_own_lines(program):
+    # Main: { at 14, statements 15..18, } at 19
+    s = Session(program)
+    reply = s.request('setBreakpoints', source=str(program / 'a.cs'), lines=[14])
+    assert reply['ok']
+    s.request('run')
+    assert s.event(any_event=True)['event'] == 'breakpoints'      # bound at 14, not at the first statement
+    assert s.event()['reason'] == 'breakpoint'
+    assert s.request('stackTrace')['frames'][0]['line'] == 14
+
+    lines = []
+    for _ in range(8):
+        s.request('next')
+        event = s.event()
+        if event.get('event') != 'stopped':
+            break
+
+        lines.append(s.request('stackTrace')['frames'][0]['line'])
+
+    # the } is a step too, before the program ends
+    assert lines[-1] == 19
     s.close()

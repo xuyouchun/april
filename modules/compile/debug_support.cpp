@@ -11,6 +11,8 @@ namespace X_ROOT_NS::modules::compile {
 
     using namespace core;
 
+    void debug_body_braces(statement_compile_context_t & ctx, method_body_t * body, bool open);
+
     namespace {
 
         enum class __mode_t { none, embed, file };
@@ -77,7 +79,13 @@ namespace X_ROOT_NS::modules::compile {
                 item_t item;
                 item.index = pool.index_of(point.xil);
                 __position(source, cu.s, item.line, item.column);
-                __position(source, cu.s + std::max<int32_t>(cu.length, 0), item.end_line, item.end_column);
+
+                // The end does not take the blanks and the line ends that a statement of some languages has at its end.
+                int32_t length = std::max<int32_t>(cu.length, 0);
+                while (length > 1 && (cu.s[length - 1] == _T(' ') || cu.s[length - 1] == _T('\t') || cu.s[length - 1] == _T('\r') || cu.s[length - 1] == _T('\n')))
+                    length--;
+
+                __position(source, cu.s + length, item.end_line, item.end_column);
                 items.push_back(item);
             }
 
@@ -179,11 +187,13 @@ namespace X_ROOT_NS::modules::compile {
         if (__mode == __mode_t::none)
         {
             core::debug_info_hook = nullptr;
+            core::debug_braces_hook = nullptr;
             core::late_resources_hook = nullptr;
         }
         else
         {
             core::debug_info_hook = &__collect;
+            core::debug_braces_hook = &debug_body_braces;
             core::late_resources_hook = &__embed;
         }
     }

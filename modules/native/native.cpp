@@ -2379,7 +2379,9 @@ namespace X_ROOT_NS::modules::native {
                 auto block_it = block_labels.find(xil_index);
                 if (block_it != block_labels.end())
                 {
-                    if (!f.terminated())
+                    if (!f.terminated() && in_dead_code)
+                        f.unreachable();        // The dead block that a label after a terminator made: nothing comes from it.
+                    else if (!f.terminated())
                     {
                         spill(block_it->second);
                         f.br(block_it->second);
@@ -3830,8 +3832,8 @@ namespace X_ROOT_NS::modules::native {
                     case xil_command_t::smp: {
                         const smp_xil_t * smp = static_cast<const smp_xil_t *>(xil);
 
-                        if (smp->smp() == xil_smp_t::label)
-                            break;      // Only a position: the blocks were made above.
+                        if (smp->smp() == xil_smp_t::label || smp->smp() == xil_smp_t::empty)
+                            break;      // Only a position (the blocks were made above), or nothing (a place of the debugger).
 
                         if (smp->smp() == xil_smp_t::throw_)
                         {

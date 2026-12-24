@@ -154,3 +154,6 @@ local <槽位> var|temp <名字> : <类型>
 - `setBreakpoints` 回复带 `breakpoints:[{requested,line,column,endLine,endColumn}]`:断点落在没有代码的行时吸附到同一方法内的下一个有代码的行;`line` 为 0 表示没有绑定。程序集稍后加载时引擎发 `{"event":"breakpoints","source":...,"breakpoints":[...]}`。
 - IDE:断点语句范围深红底(浅色主题浅红底)+ 边距红点,未绑定为空心圆;当前语句只涂 `stackTrace` 给的范围(黄底、范围内文字变深)+ 黄色箭头;当前行行尾显示本行出现的局部变量/参数的值(最多 4 个)和 `<= N ms elapsed`(只在单步之后)。
 - 未做:修改条(绿/黄条)和 CodeLens。
+- 单步的停靠点还包括:语句块的 `{` 和 `}`(空命令 `xil_smp_t::empty`,标签不占位置)、`break`/`continue`、foreach 每次迭代的 `int item`(范围从 `(` 之后到 `in` 之前)。单步按"行 + 列"变化判断(`point_t::stmt_start`),同一行的 `arr` 和 `int item` 是两步;断点仍按行(`line_start`)。
+- 方法体的 `{` `}` 也是停靠点(`core::debug_braces_hook`,方法编译前后调用);VB 里是方法头那一行(`Sub Main()`)和 `End Sub`,代码块末尾的 `End If` / `Next` / `Loop`(从块文本之后的源码里读)。语句末尾的空白和换行不计入范围。
+- `april_launcher(_w).exe` 现在在 `bin/jit/`。

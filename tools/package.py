@@ -38,7 +38,7 @@ JIT_EXTRA = ['deps/ld.lld.exe']
 JIT_DIRECTORIES = ['native']
 
 # What is in the package whatever its edition.
-CORE_FILES = ['april.exe', 'april_launcher.exe', 'april_launcher_w.exe', 'april_cli.dll', 'april_base.dll', 'april_compiler.dll', 'april_exec.dll', 'april_native.dll', 'april_runtime.dll', 'april_verify.dll', 'april_docs.dll', 'april_debug.dll']
+CORE_FILES = ['april.exe', 'jit/april_launcher.exe', 'jit/april_launcher_w.exe', 'april_cli.dll', 'april_base.dll', 'april_compiler.dll', 'april_exec.dll', 'april_native.dll', 'april_runtime.dll', 'april_verify.dll', 'april_docs.dll', 'april_debug.dll']
 
 # The third-party code that is in the package: the name, where the license texts are (the folders of MSYS2, share/licenses), the license, where it is from,
 # the packages of MSYS2 (for the version), what of the package it is in, and the note.

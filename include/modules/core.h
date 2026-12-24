@@ -9509,6 +9509,10 @@ namespace X_ROOT_NS::modules::core {
                 const std::vector<debug_point_t> & points, const std::vector<debug_local_t> & locals);
     extern debug_info_hook_t debug_info_hook;
 
+    // Called by a method before and after its statements are compiled, when the debug information is asked for: the places of the braces of the body.
+    typedef void (* debug_braces_hook_t)(statement_compile_context_t & ctx, method_body_t * body, bool open);
+    extern debug_braces_hook_t debug_braces_hook;
+
     // Called by the writer of an assembly when all its methods are compiled and before the resources are written: the place for the resources that come from the
     // compilation of the methods (the debug information).
     typedef void (* late_resources_hook_t)(assembly_t * assembly);

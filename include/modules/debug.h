@@ -29,6 +29,7 @@ namespace X_ROOT_NS::modules::debug {
         uint32_t                xil = 0;
         int                     line = 0, column = 0, end_line = 0, end_column = 0;
         bool                    line_start = false;         // The statement before it (by xil) is of another line.
+        bool                    stmt_start = false;         // The statement before it (by xil) is another place (the line or the column differs): a place to stop at by a step.
         std::atomic<bool>       breakpoint { false };
         method_info_t *         method = nullptr;
     };

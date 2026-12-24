@@ -278,6 +278,28 @@ namespace X_ROOT_NS::modules::compile {
     // end_block_xilx_t
 
     // End block xilx.
+    class debug_mark_xilx_t : public xilx_base_t
+    {
+        typedef xilx_base_t __super_t;
+
+    public:
+
+        // A place for the debugger that does nothing (the braces of a block): the place is the statement unit.
+        debug_mark_xilx_t(__region_t & region, const code_unit_t * unit) : __super_t(region) { statement_unit = unit; }
+
+        // Writes xilx to a pool.
+        virtual void write(__xw_context_t & ctx, xil_pool_t & pool) override;
+
+        // Converts to a string.
+        virtual const string_t to_string() const override
+        {
+            return _T("debug mark");
+        }
+    };
+
+    ////////// ////////// ////////// ////////// //////////
+    // end_block_xilx_t
+
     class end_block_xilx_t : public xilx_base_t
     {
         typedef xilx_base_t __super_t;

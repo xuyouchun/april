@@ -11443,6 +11443,47 @@ namespace X_ROOT_NS::modules::compile {
         return r;
     }
 
+    // The place of `int item` of a foreach for the debugger: from after the "(" to before the "in".
+    static code_unit_t __foreach_item_unit(const code_unit_t * unit)
+    {
+        code_unit_t none(nullptr, 0, nullptr);
+        if (unit == nullptr || unit->file == nullptr || unit->s == nullptr)
+            return none;
+
+        const char_t * s = unit->s, * end = unit->s + unit->length;
+        const char_t * p = s;
+        while (p < end && *p != _T('('))
+            p++;
+
+        if (p >= end)
+            return none;
+
+        p++;
+        while (p < end && (*p == _T(' ') || *p == _T('\t')))
+            p++;
+
+        const char_t * begin = p;
+        int depth = 0;
+        for (; p + 2 < end; p++)
+        {
+            if (*p == _T('(') || *p == _T('['))
+                depth++;
+            else if (*p == _T(')') || *p == _T(']'))
+                depth--;
+            else if (depth == 0 && p > begin && (p[-1] == _T(' ') || p[-1] == _T('\t')) && p[0] == _T('i') && p[1] == _T('n')
+                        && (p[2] == _T(' ') || p[2] == _T('\t') || p[2] == _T('(')))
+            {
+                const char_t * last = p;
+                while (last > begin && (last[-1] == _T(' ') || last[-1] == _T('\t')))
+                    last--;
+
+                return last > begin? code_unit_t(begin, (int32_t)(last - begin), unit->file) : none;
+            }
+        }
+
+        return none;
+    }
+
     // Walks the analysis step of an iterator that has GetEnumerator(): the enumerator has
     // MoveNext() and Current.
     //   { enumerator = iterator.GetEnumerator();
@@ -11560,7 +11601,9 @@ namespace X_ROOT_NS::modules::compile {
         }
 
         statement_group_t * loop_body = __new_obj<statement_group_t>();
-        loop_body->push_back(__new_obj<expression_statement_t>(assign_variable));
+        expression_statement_t * assign_statement = __new_obj<expression_statement_t>(assign_variable);
+        assign_statement->debug_unit = __foreach_item_unit(this->get_code_unit());
+        loop_body->push_back(assign_statement);
         loop_body->push_back(this->body);
 
         for_statement_t * for_statement = __new_obj<for_statement_t>(
@@ -11688,7 +11731,9 @@ namespace X_ROOT_NS::modules::compile {
 
         // The body of the loop, one element at a time.
         statement_group_t * loop_body = __new_obj<statement_group_t>();
-        loop_body->push_back(__new_obj<expression_statement_t>(assign_variable));
+        expression_statement_t * assign_statement = __new_obj<expression_statement_t>(assign_variable);
+        assign_statement->debug_unit = __foreach_item_unit(this->get_code_unit());
+        loop_body->push_back(assign_statement);
         loop_body->push_back(this->body);
 
         for_statement_t * for_statement = __new_obj<for_statement_t>(
