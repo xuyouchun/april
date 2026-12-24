@@ -141,8 +141,10 @@ public class CodeEditor : TextBox
     }
 
     // The lines (from 0) that have a breakpoint: a red dot in the margin.
-    private List<int> __breakpointLines = new List<int>();
+    private List<DebugMark> __breakpointMarks = new List<DebugMark>();
     private int __executionLine = -1;
+    private int __execColumn, __execEndLine = -1, __execEndColumn;
+    private string __executionHint = "";
 
     // The width of the margin of the breakpoints, at the left of the line numbers.
     private int DebugMarginWidth => Theme.Px(16);
@@ -152,7 +154,17 @@ public class CodeEditor : TextBox
 
     public void SetBreakpointLines(List<int> lines)
     {
-        __breakpointLines = lines;
+        List<DebugMark> marks = new List<DebugMark>();
+        for (int i = 0; i < lines.Count; i++)
+            marks.Add(new DebugMark(lines[i], 0, lines[i], 0, false));
+
+        SetBreakpointMarks(marks);
+    }
+
+    // The breakpoints with the range of the statement that they stop at (lines from 0, columns from 1; column 0 is the text of the line); hollow ones are not bound.
+    public void SetBreakpointMarks(List<DebugMark> marks)
+    {
+        __breakpointMarks = marks;
         Invalidate();
     }
 
@@ -160,7 +172,49 @@ public class CodeEditor : TextBox
     public int ExecutionLine
     {
         get => __executionLine;
-        set { __executionLine = value; Invalidate(); }
+        set { __executionLine = value; __execColumn = 0; __execEndLine = value; __execEndColumn = 0; Invalidate(); }
+    }
+
+    // The statement that the debugger stopped at: lines from 0, columns from 1 (the end is exclusive).
+    public void SetExecutionRange(int line, int column, int endLine, int endColumn)
+    {
+        __executionLine = line;
+        __execColumn = column;
+        __execEndLine = endLine;
+        __execEndColumn = endColumn;
+        Invalidate();
+    }
+
+    // A text at the end of the line of execution: the values of the variables, the time of the step.
+    public string ExecutionHint
+    {
+        get => __executionHint;
+        set { __executionHint = value; Invalidate(); }
+    }
+
+    private bool IsDarkScheme => __scheme.Background.GetBrightness() < 0.5f;
+
+    // The columns (from 0, the end exclusive) that a range has on a line; false when it has nothing there. Column 0 is the text of the line.
+    private static bool RangeOnLine(string text, int at, int line, int column, int endLine, int endColumn, out int first, out int next)
+    {
+        first = 0;
+        next = 0;
+        if (at < line || at > endLine)
+            return false;
+
+        int lead = 0;
+        while (lead < text.Length && (text[lead] == ' ' || text[lead] == '\t'))
+            lead++;
+
+        int tail = text.Length;
+        while (tail > lead && (text[tail - 1] == ' ' || text[tail - 1] == '\t'))
+            tail--;
+
+        first = (at == line && column > 0) ? column - 1 : lead;
+        next = (at == endLine && endColumn > 0) ? endColumn - 1 : (column == 0 ? tail : text.Length);
+        first = Math.Min(first, text.Length);
+        next = Math.Min(next, text.Length);
+        return next > first;
     }
 
     public bool ShowLineNumbers
@@ -858,10 +912,28 @@ public class CodeEditor : TextBox
 
     protected override void DrawLineBackground(Graphics g, int line, int x, int y, int lineHeight)
     {
-        if (line == __executionLine)
+        if (__breakpointMarks.Count > 0)
+        {
+            string t = Buffer.GetLine(line);
+            Color fill = IsDarkScheme ? Color.FromArgb(110, 36, 36) : Color.FromArgb(255, 205, 205);
+            for (int i = 0; i < __breakpointMarks.Count; i++)
+            {
+                DebugMark m = __breakpointMarks[i];
+                int a, b;
+                if (!m.Hollow && RangeOnLine(t, line, m.Line, m.Column, m.EndLine, m.EndColumn, out a, out b))
+                    g.FillRectangle(fill, x + ColumnX(t, a), y, ColumnX(t, b) - ColumnX(t, a), lineHeight);
+            }
+        }
+
+        if (line >= __executionLine && line <= __execEndLine && __executionLine >= 0)
         {
             Rectangle area = TextArea;
-            g.FillRectangle(Color.FromArgb(90, 255, 220, 0), area.X, y, area.Width, lineHeight);
+            string t = Buffer.GetLine(line);
+            int a, b;
+            if (__execColumn == 0)
+                g.FillRectangle(Color.FromArgb(90, 255, 220, 0), area.X, y, area.Width, lineHeight);
+            else if (RangeOnLine(t, line, __executionLine, __execColumn, __execEndLine, __execEndColumn, out a, out b))
+                g.FillRectangle(Color.FromArgb(255, 238, 98), x + ColumnX(t, a), y, ColumnX(t, b) - ColumnX(t, a), lineHeight);
         }
 
         if (__highlightLine && line == Buffer.LineOfOffset(CaretPosition) && !HasSelection)
@@ -924,16 +996,42 @@ public class CodeEditor : TextBox
                 wordColor = __scheme.PendingKeyword;
 
             if (t.Kind != TokenKind.Text || !IsBlank(text, t.Start, len))
-                DrawRun(g, text, t.Start, len, wordColor, x, y);
+                DrawStatementRun(g, line, text, t.Start, len, wordColor, x, y);
 
             covered = t.Start + len;
         }
 
         if (covered < text.Length)
-            DrawRun(g, text, covered, text.Length - covered, plain, x, y);
+            DrawStatementRun(g, line, text, covered, text.Length - covered, plain, x, y);
 
         if (__marks.Count > 0)
             DrawMarks(g, line, text, x, y, LineHeight);
+
+        if (line == __executionLine && __executionHint.Length > 0)
+        {
+            Color hint = IsDarkScheme ? Color.FromArgb(150, 150, 150) : Color.FromArgb(120, 120, 120);
+            g.DrawString(__executionHint, TextFont, hint, x + ColumnX(text, text.Length) + Theme.Px(28), y);
+        }
+    }
+
+    // A run of text: the part that is in the statement of execution (yellow) is dark, split at the edges of the range.
+    private void DrawStatementRun(Graphics g, int line, string text, int start, int length, Color color, int x, int y)
+    {
+        int a, b;
+        if (__executionLine < 0 || __execColumn == 0 || !RangeOnLine(text, line, __executionLine, __execColumn, __execEndLine, __execEndColumn, out a, out b)
+            || b <= start || a >= start + length)
+        {
+            DrawRun(g, text, start, length, color, x, y);
+            return;
+        }
+
+        int s1 = Math.Max(a, start), s2 = Math.Min(b, start + length);
+        if (s1 > start)
+            DrawRun(g, text, start, s1 - start, color, x, y);
+
+        DrawRun(g, text, s1, s2 - s1, Color.FromArgb(30, 30, 30), x, y);
+        if (s2 < start + length)
+            DrawRun(g, text, s2, start + length - s2, color, x, y);
     }
 
     private static bool IsTypeUse(List<SemanticUse> types, string text, int start, int length)
@@ -977,18 +1075,38 @@ public class CodeEditor : TextBox
 
         // The breakpoints, and the line that the debugger is at.
         int dot = Math.Max(Theme.Px(8), lineHeight - Theme.Px(8));
-        for (int i = 0; i < __breakpointLines.Count; i++)
+        for (int i = 0; i < __breakpointMarks.Count; i++)
         {
-            int line = __breakpointLines[i];
-            if (line >= first && line <= last)
-                g.FillEllipse(Color.FromArgb(205, 49, 49), left + Theme.Px(3), top + line * lineHeight + (lineHeight - dot) / 2, dot, dot);
+            DebugMark m = __breakpointMarks[i];
+            // A breakpoint shows at the line that it is bound to (the statement can be below the line that was clicked).
+            int line = m.Line;
+            if (line < first || line > last)
+                continue;
+
+            int cx = left + Theme.Px(3), cy = top + line * lineHeight + (lineHeight - dot) / 2;
+            if (m.Hollow)
+                g.DrawEllipse(new Pen(Color.FromArgb(205, 49, 49), Math.Max(1, Theme.Px(1))), cx + 1, cy + 1, dot - 2, dot - 2);
+            else
+                g.FillEllipse(Color.FromArgb(205, 49, 49), cx, cy, dot, dot);
         }
 
         if (__executionLine >= first && __executionLine <= last)
         {
-            int y = top + __executionLine * lineHeight;
-            g.FillRectangle(Color.FromArgb(255, 200, 0), left + Theme.Px(3), y + lineHeight / 2 - Theme.Px(2), Theme.Px(7), Theme.Px(4));
-            g.FillRectangle(Color.FromArgb(255, 200, 0), left + Theme.Px(8), y + lineHeight / 2 - Theme.Px(5), Theme.Px(4), Theme.Px(10));
+            // An arrow with a shaft: a polygon pointing right.
+            int y = top + __executionLine * lineHeight + lineHeight / 2;
+            float x0 = left + Theme.Px(2), x1 = left + Theme.Px(8), x2 = left + Theme.Px(13);
+            float sh = Theme.Px(3), hh = Math.Max(Theme.Px(6), lineHeight / 2 - Theme.Px(2));
+            GraphicsPath arrow = new GraphicsPath();
+            arrow.MoveTo(x0, y - sh);
+            arrow.LineTo(x1, y - sh);
+            arrow.LineTo(x1, y - hh);
+            arrow.LineTo(x2, y);
+            arrow.LineTo(x1, y + hh);
+            arrow.LineTo(x1, y + sh);
+            arrow.LineTo(x0, y + sh);
+            arrow.Close();
+            g.FillPath(Color.FromArgb(255, 238, 98), arrow);
+            g.DrawPath(new Pen(Color.FromArgb(120, 100, 0), 1), arrow);
         }
 
         // The bulb: there is a fix for the mistake at the caret.
@@ -1892,4 +2010,20 @@ public class CodeEditor : TextBox
     }
 
     public int CompletionIndex => __list.SelectedIndex;
+}
+
+// A breakpoint of the margin: the range of its statement (lines from 0, columns from 1, the end exclusive; column 0 is the text of the line), hollow when the debugger could not bind it.
+public class DebugMark
+{
+    public int Line, Column, EndLine, EndColumn;
+    public bool Hollow;
+
+    public DebugMark(int line, int column, int endLine, int endColumn, bool hollow)
+    {
+        Line = line;
+        Column = column;
+        EndLine = endLine;
+        EndColumn = endColumn;
+        Hollow = hollow;
+    }
 }

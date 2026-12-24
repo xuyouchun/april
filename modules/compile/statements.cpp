@@ -137,7 +137,15 @@ namespace X_ROOT_NS::modules::compile {
         }
 
         // Appends expression condition.
-        void append_expression(__context_t & ctx, expression_t * expression, bool sealed_parent)
+        // The place of a statement in the code (null when it has none).
+        const code_unit_t * __statement_unit(statement_t * statement)
+        {
+            code_element_t * element = dynamic_cast<code_element_t *>(statement);
+            const code_unit_t * unit = element == nullptr? nullptr : element->get_code_unit();
+            return unit != nullptr && unit->file != nullptr? unit : nullptr;
+        }
+
+        void append_expression(__context_t & ctx, expression_t * expression, bool sealed_parent, const code_unit_t * statement_unit)
         {
             if (expression != nullptr)
             {
@@ -147,7 +155,7 @@ namespace X_ROOT_NS::modules::compile {
                 if (sealed_parent)
                     set_assign_parent(expression);
 
-                append_xilx<expression_xilx_t>(ctx, expression);
+                append_xilx<expression_xilx_t>(ctx, expression)->statement_unit = statement_unit;
             }
         }
     }
@@ -473,7 +481,7 @@ namespace X_ROOT_NS::modules::compile {
         if (expression == nullptr)
             return;
 
-        append_expression(ctx, expression, false);
+        append_expression(ctx, expression, false, __statement_unit(this));
     }
 
     // Returns exit type.
@@ -595,7 +603,7 @@ namespace X_ROOT_NS::modules::compile {
                 __walk_variables(item->expression);
                 set_assign_parent(item->expression);
 
-                append_xilx<local_assign_xilx_t>(ctx, item->variable, item->expression);
+                append_xilx<local_assign_xilx_t>(ctx, item->variable, item->expression)->statement_unit = __statement_unit(this);
             }
         }
     }
@@ -805,14 +813,14 @@ namespace X_ROOT_NS::modules::compile {
 
         if (discard_value && expression != nullptr)
         {
-            append_expression(ctx, expression, false);
+            append_expression(ctx, expression, false, __statement_unit(this));
             append_xilx<return_xilx_t>(ctx, nullptr, __need_leave(ctx));
             return;
         }
 
         // In protected regions, a leave command is inserted before the return, after the
         // value of the expression.
-        append_xilx<return_xilx_t>(ctx, expression, !suspend && __need_leave(ctx), is_ref_return(this));
+        append_xilx<return_xilx_t>(ctx, expression, !suspend && __need_leave(ctx), is_ref_return(this))->statement_unit = __statement_unit(this);
     }
 
     // Returns exit type.

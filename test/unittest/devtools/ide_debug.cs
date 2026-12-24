@@ -3,11 +3,14 @@ tools start True stop False
 breakpoint True 1 line 14
 started Paused breakpoint
 tools paused start False stop True
+bound 14:9-14:17
+hint []
 frame Main 14 count 1 mark 13
 panels 1 2 Locals Arguments
 hover n = 41    (Int32) cursor ArrowRight text IBeam
 numbers ArrowRight line selected 4 True
 step Paused 15 mark 14
+step hint True
 tools ended start True stop False
 ended Idle exit 0
 output from program
@@ -136,6 +139,9 @@ class Program
         WaitFor(() => shell.ActiveView!.Editor.ExecutionLine == 13);
 
         Console.WriteLine("tools paused " + Tools(shell));
+        BreakpointStatus? bound = shell.Breakpoints.StatusOf(source, 14);
+        Console.WriteLine("bound " + (bound == null ? "none" : bound.Line + ":" + bound.Column + "-" + bound.EndLine + ":" + bound.EndColumn));
+        Console.WriteLine("hint [" + shell.ActiveView!.Editor.ExecutionHint + "]");
         DebugFrame f = shell.Debug.Frame!;
         Console.WriteLine("frame " + f.Name.Replace("a.", "") + " " + f.Line + " count " + shell.Debug.Frames.Count + " mark " + shell.ActiveView!.Editor.ExecutionLine);
         Console.WriteLine("panels " + shell.DebugPanel.CallStack.Count + " " + shell.DebugPanel.Variables.Nodes.Count + " " + shell.DebugPanel.Variables.Nodes[0].Text + " " + shell.DebugPanel.Variables.Nodes[1].Text);
@@ -159,6 +165,7 @@ class Program
         Key(Key.F10, Modifiers.None);
         WaitFor(() => shell.ActiveView!.Editor.ExecutionLine == 14);
         Console.WriteLine("step " + shell.Debug.State + " " + shell.Debug.Frame!.Line + " mark " + shell.ActiveView!.Editor.ExecutionLine);
+        Console.WriteLine("step hint " + shell.ActiveView!.Editor.ExecutionHint.Contains("ms elapsed"));
 
         Key(Key.F5, Modifiers.None);
         WaitFor(() => shell.Debug.State == DebugState.Idle);

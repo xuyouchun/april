@@ -27,6 +27,9 @@ namespace X_ROOT_NS::modules::compile {
         // Constructor.
         xilx_base_t(__region_t & region) : __region(region) { }
 
+        // Where the whole statement is written (the debug information puts the place of the statement, not of its expression); null: the expression's.
+        const code_unit_t * statement_unit = nullptr;
+
     protected:
         __region_t & __region;
     };

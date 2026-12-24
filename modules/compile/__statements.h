@@ -781,7 +781,7 @@ namespace X_ROOT_NS::modules::compile {
 
         // Appends expression.
         void append_expression(__context_t & ctx, expression_t * expression,
-                                                  bool sealed_parent = true);
+                                                  bool sealed_parent = true, const code_unit_t * statement_unit = nullptr);
     }
 
     // Compiles statement.

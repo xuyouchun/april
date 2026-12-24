@@ -411,16 +411,16 @@ namespace X_ROOT_NS::modules::compile {
 
         struct __debug_place_t
         {
-            __debug_place_t(__xw_context_t & ctx, xil_pool_t & pool, expression_t * expression)
-                : __ctx(ctx), __pool(pool), __expression(expression), __count(pool.size())
+            __debug_place_t(__xw_context_t & ctx, xil_pool_t & pool, expression_t * expression, const code_unit_t * statement_unit = nullptr)
+                : __ctx(ctx), __pool(pool), __expression(expression), __count(pool.size()), __statement_unit(statement_unit)
             { }
 
             ~__debug_place_t()
             {
-                if (__ctx.debug_points == nullptr || __expression == nullptr || __pool.size() <= __count)
+                if (__ctx.debug_points == nullptr || (__expression == nullptr && __statement_unit == nullptr) || __pool.size() <= __count)
                     return;
 
-                const code_unit_t * unit = __unit_of(__expression);
+                const code_unit_t * unit = __statement_unit != nullptr? __statement_unit : __unit_of(__expression);
                 if (unit != nullptr && unit->file != nullptr)
                     __ctx.debug_points->push_back({ __pool[__count], unit });
             }
@@ -429,6 +429,7 @@ namespace X_ROOT_NS::modules::compile {
             xil_pool_t &        __pool;
             expression_t *      __expression;
             size_t              __count;
+            const code_unit_t * __statement_unit;
         };
     }
 
@@ -488,7 +489,7 @@ namespace X_ROOT_NS::modules::compile {
     // Local assign xilx.
     void local_assign_xilx_t::write(__xw_context_t & ctx, xil_pool_t & pool)
     {
-        __debug_place_t place(ctx, pool, expression);
+        __debug_place_t place(ctx, pool, expression, statement_unit);
 
         // null expression.
         if (expression == nullptr)
@@ -541,7 +542,7 @@ namespace X_ROOT_NS::modules::compile {
     // Writes ret xil.
     void return_xilx_t::write(__xw_context_t & ctx, xil_pool_t & pool)
     {
-        __debug_place_t place(ctx, pool, expression);
+        __debug_place_t place(ctx, pool, expression, statement_unit);
 
         if (expression != nullptr)
         {
@@ -625,7 +626,7 @@ namespace X_ROOT_NS::modules::compile {
     // Writes xils to pool.
     void expression_xilx_t::write(__xw_context_t & ctx, xil_pool_t & pool)
     {
-        __debug_place_t place(ctx, pool, __expression);
+        __debug_place_t place(ctx, pool, __expression, statement_unit);
         __compile_expression(ctx, pool, __expression);
     }
 

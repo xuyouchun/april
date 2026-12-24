@@ -358,7 +358,15 @@ namespace X_ROOT_NS::modules::debug {
 
                 auto & slot = __apdbs[assembly];
                 if (slot == nullptr)
+                {
                     slot = std::make_shared<__apdb_t>(apdb == nullptr? __apdb_t() : __parse_apdb(std::string((const char *)apdb, length)));
+
+                    // Now the code of this assembly is known: the breakpoints that were waiting for it have their places.
+                    __rebind(true);
+                    for (method_info_t * existing : __methods)
+                        for (point_t * q : existing->points)
+                            q->breakpoint = __has_breakpoint(q);
+                }
 
                 std::vector<point_t *> result;
                 auto it = slot->find(key);
@@ -523,7 +531,95 @@ namespace X_ROOT_NS::modules::debug {
             std::map<string_t, std::shared_ptr<__apdb_t>>   __apdbs;         // By the name of the assembly.
             std::vector<method_info_t *>                    __methods;
             std::unordered_map<void *, method_info_t *>     __method_of;
-            std::set<std::pair<std::string, int>>           __breakpoints;   // (the source, the line).
+            std::set<std::pair<std::string, int>>           __breakpoints;   // (the source, the line that was asked).
+            std::set<std::pair<std::string, int>>           __bound;         // (the source, the line that has code): where they really are.
+            std::map<std::string, std::string>              __told;          // What the client was told of the breakpoints of a source.
+
+            // Where a breakpoint that is asked at a line is: that line when it has a statement, else the next line that has one in the same method (like the
+            // other debuggers); found = false when the program has no code there (or its debug information is not read yet).
+            struct __resolved_t { bool found = false; int line = 0, column = 0, end_line = 0, end_column = 0; };
+
+            __resolved_t __resolve(const std::string & source, int line)
+            {
+                __resolved_t exact, snap;
+                for (const auto & assembly : __apdbs)
+                {
+                    for (const auto & entry : *assembly.second)
+                    {
+                        const __apdb_method_t & m = entry.second;
+                        if (m.points.empty() || __normalize(__narrow(m.source)) != source)
+                            continue;
+
+                        int first = m.points[0].line, last = first;
+                        for (const __apdb_point_t & p : m.points)
+                        {
+                            first = std::min(first, p.line);
+                            last = std::max(last, p.line);
+                        }
+
+                        for (const __apdb_point_t & p : m.points)
+                        {
+                            if (p.line == line)
+                            {
+                                if (!exact.found)
+                                    exact = { true, p.line, p.column, p.end_line, p.end_column };
+                            }
+                            else if (p.line > line && line > first && line < last && (!snap.found || p.line < snap.line))
+                                snap = { true, p.line, p.column, p.end_line, p.end_column };
+                        }
+                    }
+                }
+
+                return exact.found? exact : snap;
+            }
+
+            // Works out again where the breakpoints are (the debug information of an assembly came, or the client changed them); false when nothing changed
+            // for the client, else the sources whose answer changed are told.
+            void __rebind(bool tell)
+            {
+                __bound.clear();
+                std::set<std::string> sources;
+                for (const auto & bp : __breakpoints)
+                {
+                    sources.insert(bp.first);
+                    __resolved_t r = __resolve(bp.first, bp.second);
+                    if (r.found)
+                        __bound.insert({ bp.first, r.line });
+                }
+
+                if (!tell)
+                    return;
+
+                for (const std::string & source : sources)
+                {
+                    std::string json = __breakpoints_json(source);
+                    if (__told[source] != json)
+                    {
+                        __told[source] = json;
+                        __send("{\"event\":\"breakpoints\",\"source\":" + __quote(source) + ",\"breakpoints\":" + json + "}");
+                    }
+                }
+            }
+
+            // The breakpoints of a source with where they are: [{ requested, line, column, endLine, endColumn }] (line 0: no code).
+            std::string __breakpoints_json(const std::string & source)
+            {
+                std::string items;
+                for (const auto & bp : __breakpoints)
+                {
+                    if (bp.first != source)
+                        continue;
+
+                    __resolved_t r = __resolve(source, bp.second);
+                    if (!items.empty())
+                        items += ",";
+
+                    items += "{\"requested\":" + std::to_string(bp.second) + ",\"line\":" + std::to_string(r.found? r.line : 0) + ",\"column\":" + std::to_string(r.column)
+                           + ",\"endLine\":" + std::to_string(r.end_line) + ",\"endColumn\":" + std::to_string(r.end_column) + "}";
+                }
+
+                return "[" + items + "]";
+            }
 
             // Stepping: what the next stop is.
             std::atomic<bool>       __stepping { false };
@@ -545,12 +641,13 @@ namespace X_ROOT_NS::modules::debug {
             // Whether a breakpoint is at the line of a point.
             bool __has_breakpoint(point_t * p)
             {
-                return p->line_start && __breakpoints.count({ __normalize(__narrow(p->method->source)), p->line }) != 0;
+                return p->line_start && __bound.count({ __normalize(__narrow(p->method->source)), p->line }) != 0;
             }
 
             // Makes the points of the methods that are made have the breakpoints that are set.
             void __apply_breakpoints()
             {
+                __rebind(false);
                 for (method_info_t * m : __methods)
                 {
                     for (point_t * p : m->points)
@@ -912,8 +1009,10 @@ namespace X_ROOT_NS::modules::debug {
                     }
 
                     __apply_breakpoints();
+                    std::string json = __breakpoints_json(source);
+                    __told[source] = json;
                     lock.unlock();
-                    __send(__ok(request));
+                    __send(__ok(request, "\"breakpoints\":" + json));
                 }
                 else if (cmd == "run")
                 {

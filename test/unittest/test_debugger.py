@@ -85,11 +85,11 @@ class Session:
 
             self.events.append(reply)
 
-    def event(self):
-        if self.events:
-            return self.events.pop(0)
-
-        return self._read()
+    def event(self, any_event=False):
+        while True:
+            e = self.events.pop(0) if self.events else self._read()
+            if any_event or e.get('event') != 'breakpoints':
+                return e
 
     def close(self):
         try:
@@ -414,6 +414,25 @@ class Program
     assert local['s']['value'] == 'null' and local['items']['value'] == 'null' and local['list']['value'] == 'null'
     assert local['n']['value'] == '0'
     assert not any(name.startswith('__') for name in local)
+    s.request('continue')
+    assert _run_to_end(s)['exitCode'] == 0
+    s.close()
+
+
+def test_breakpoints_are_bound_to_statements_and_snapped_to_code(program):
+    s = Session(program)
+    source = str(program / 'a.cs')
+    # 9 is "}" of Twice (no code), 10 is blank, 99 is beyond the file
+    reply = s.request('setBreakpoints', source=source, lines=[8, 99])
+    assert [b['requested'] for b in reply['breakpoints']] == [8, 99]
+    s.request('run')
+    bound = s.event(any_event=True)
+    assert bound['event'] == 'breakpoints'
+    first, last = bound['breakpoints']
+    # the whole statement `Int32 r = k * 2;` is covered
+    assert (first['line'], first['column'], first['endLine']) == (8, 9, 8) and first['endColumn'] > first['column']
+    assert last['line'] == 0
+    assert s.event()['reason'] == 'breakpoint'
     s.request('continue')
     assert _run_to_end(s)['exitCode'] == 0
     s.close()

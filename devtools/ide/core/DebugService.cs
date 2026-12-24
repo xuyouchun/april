@@ -24,6 +24,7 @@ public class DebugFrame
     public string Name = "";
     public string Source = "";
     public int Line;                    // from 1; 0: the frame has no place
+    public int Column, EndLine, EndColumn;      // the statement (or the part of it that runs next), from 1
 }
 
 public class DebugVariable
@@ -51,6 +52,10 @@ public class DebugService
     public int SelectedFrame = -1;
     public List<DebugVariable> Locals = new List<DebugVariable>();
     public List<DebugVariable> Arguments = new List<DebugVariable>();
+
+    // How long the last step took (ms), by the time between the command and the stop; -1 when the stop is not the end of a step.
+    public int StepMilliseconds = -1;
+    private long __stepBegan;
 
     // The state, the frames or the variables changed.
     public event Action Changed;
@@ -112,6 +117,39 @@ public class DebugService
         return true;
     }
 
+    // The statuses that the debugger tells ({ source, breakpoints: [{ requested, line, column, endLine, endColumn }] }).
+    private void ApplyBreakpoints(JsonObject o)
+    {
+        JsonNode? list = o["breakpoints"];
+        if (list == null)
+            return;
+
+        List<BreakpointStatus> result = new List<BreakpointStatus>();
+        foreach (JsonNode? n in list.AsArray())
+        {
+            if (n == null)
+                continue;
+
+            BreakpointStatus s = new BreakpointStatus();
+            s.Requested = Int(n["requested"]);
+            s.Line = Int(n["line"]);
+            s.Column = Int(n["column"]);
+            s.EndLine = Int(n["endLine"]);
+            s.EndColumn = Int(n["endColumn"]);
+            result.Add(s);
+        }
+
+        // The path as the breakpoints know it.
+        string source = Str(o["source"]);
+        List<string> paths = __breakpoints.Paths;
+        for (int i = 0; i < paths.Count; i++)
+            if (Breakpoints.Key(paths[i]) == Breakpoints.Key(source))
+            {
+                __breakpoints.SetStatus(paths[i], result);
+                return;
+            }
+    }
+
     private void SendBreakpoints(DebugSession session, string path)
     {
         JsonObject o = new JsonObject();
@@ -122,7 +160,11 @@ public class DebugService
             lines.Add(list[i]);
 
         o["lines"] = lines;
-        session.Request("setBreakpoints", o, null);
+        session.Request("setBreakpoints", o, (JsonObject r) =>
+        {
+            r["source"] = path;
+            __post(() => { ApplyBreakpoints(r); });
+        });
     }
 
     private void OnBreakpointsChanged(string path)
@@ -161,8 +203,14 @@ public class DebugService
             return;
 
         string name = Str(e["event"]);
-        if (name == "stopped")
+        if (name == "breakpoints")
         {
+            ApplyBreakpoints(e);
+        }
+        else if (name == "stopped")
+        {
+            StepMilliseconds = __stepBegan > 0 ? (int)((DateTime.Now.Ticks - __stepBegan) / 10000) : -1;
+            __stepBegan = 0;
             StopReason = Str(e["reason"]);
             StopText = Str(e["text"]);
             LoadStack();
@@ -180,6 +228,7 @@ public class DebugService
 
         __session = null;
         SetState(DebugState.Idle);
+        __breakpoints.ClearStatus();
     }
 
     private void LoadStack()
@@ -205,6 +254,9 @@ public class DebugService
                         f.Name = Str(n["name"]);
                         f.Source = Str(n["source"]);
                         f.Line = Int(n["line"]);
+                        f.Column = Int(n["column"]);
+                        f.EndLine = Int(n["endLine"]);
+                        f.EndColumn = Int(n["endColumn"]);
                         frames.Add(f);
                     }
 
@@ -346,6 +398,7 @@ public class DebugService
             return;
 
         SetState(DebugState.Running);
+        __stepBegan = command == "continue" ? 0 : DateTime.Now.Ticks;
         s.Request(command, null, null);
     }
 

@@ -147,3 +147,10 @@ local <槽位> var|temp <名字> : <类型>
 - 工具栏的“开始调试”用新图标 `IconKind.Debug`（甲虫），不再和 Run 相同。
 - 行号区左侧的断点边距里鼠标是向右的箭头（`CursorKind.ArrowRight`；Windows 上由系统箭头水平翻转得到，其他后端暂用普通箭头）。`Window` 现在在控件处理完 `OnMouseMove` 之后才取光标，控件可以按位置改光标。
 - 程序停住时，鼠标停在变量上显示 `名字 = 值 (类型)`：`CodeEditor.ExpressionAt` 取光标处的 `a.b[2].c` 路径，`DebugHover` 回调由外壳用 `DebugService.Evaluate` 计算；`Window.RestartToolTip` 让晚到的结果也能显示。
+
+## 调试显示(VS 风格)
+
+- 调试点覆盖整条语句(`point <xil> l:c-l:c`,end 列不含);声明、`return;` 也有点。
+- `setBreakpoints` 回复带 `breakpoints:[{requested,line,column,endLine,endColumn}]`:断点落在没有代码的行时吸附到同一方法内的下一个有代码的行;`line` 为 0 表示没有绑定。程序集稍后加载时引擎发 `{"event":"breakpoints","source":...,"breakpoints":[...]}`。
+- IDE:断点语句范围深红底(浅色主题浅红底)+ 边距红点,未绑定为空心圆;当前语句只涂 `stackTrace` 给的范围(黄底、范围内文字变深)+ 黄色箭头;当前行行尾显示本行出现的局部变量/参数的值(最多 4 个)和 `<= N ms elapsed`(只在单步之后)。
+- 未做:修改条(绿/黄条)和 CodeLens。

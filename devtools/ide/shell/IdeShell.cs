@@ -100,6 +100,7 @@ public class IdeShell
         __debug.Changed += OnDebugChanged;
         __debug.Output += OnDebugOutput;
         __breakpoints.Changed += OnBreakpointsChanged;
+        __breakpoints.StatusChanged += OnBreakpointsChanged;
         __debugPanel = new DebugPanel(__debug);
         __debugPanel.FrameActivated += OnFrameActivated;
 
@@ -1411,20 +1412,85 @@ public class IdeShell
         if (v == null)
             return;
 
-        List<int> lines = new List<int>();
+        // The breakpoints: the statement that the debugger bound them to (it can be below the line that was clicked), hollow when there is no code.
+        List<DebugMark> marks = new List<DebugMark>();
         if (!d.IsUntitled)
         {
             List<int> all = __breakpoints.Lines(d.Path);
             for (int i = 0; i < all.Count; i++)
-                lines.Add(all[i] - 1);
+            {
+                BreakpointStatus? s = __debug.State != DebugState.Idle ? __breakpoints.StatusOf(d.Path, all[i]) : null;
+                if (s == null)
+                    marks.Add(new DebugMark(all[i] - 1, 0, all[i] - 1, 0, false));
+                else if (s.Verified)
+                    marks.Add(new DebugMark(s.Line - 1, s.Column, s.EndLine - 1, s.EndColumn, false));
+                else
+                    marks.Add(new DebugMark(all[i] - 1, 0, all[i] - 1, 0, true));
+            }
         }
 
-        v.Editor.SetBreakpointLines(lines);
+        v.Editor.SetBreakpointMarks(marks);
 
         DebugFrame? f = __debug.Frame;
         bool here = __debug.State == DebugState.Paused && f != null && f.Line > 0 && !d.IsUntitled
                     && Breakpoints.Key(PathUtil.Normalize(f.Source)) == Breakpoints.Key(PathUtil.Normalize(d.Path));
-        v.Editor.ExecutionLine = here ? f!.Line - 1 : -1;
+        if (!here)
+        {
+            v.Editor.ExecutionLine = -1;
+            v.Editor.ExecutionHint = "";
+            return;
+        }
+
+        if (f!.EndLine > 0 && f.Column > 0)
+            v.Editor.SetExecutionRange(f.Line - 1, f.Column, f.EndLine - 1, f.EndColumn);
+        else
+            v.Editor.ExecutionLine = f.Line - 1;
+
+        v.Editor.ExecutionHint = DebugHint(v.Editor, f.Line - 1);
+    }
+
+    // At the end of the line of execution: the values of the variables that the line names, and the time that a step took.
+    private string DebugHint(CodeEditor editor, int line)
+    {
+        string text = editor.Buffer.GetLine(line);
+        List<string> words = new List<string>();
+        int i = 0;
+        while (i < text.Length)
+        {
+            if (char.IsLetter(text[i]) || text[i] == '_')
+            {
+                int begin = i;
+                while (i < text.Length && (char.IsLetterOrDigit(text[i]) || text[i] == '_'))
+                    i++;
+
+                // A member (a.b) is not a variable of the frame.
+                if (begin == 0 || text[begin - 1] != '.')
+                    words.Add(text.Substring(begin, i - begin));
+            }
+            else
+                i++;
+        }
+
+        string result = "";
+        int count = 0;
+        List<DebugVariable> all = new List<DebugVariable>();
+        all.AddRange(__debug.Arguments);
+        all.AddRange(__debug.Locals);
+        for (int k = 0; k < all.Count && count < 4; k++)
+        {
+            DebugVariable v = all[k];
+            if (!words.Contains(v.Name))
+                continue;
+
+            string value = v.Value.Length > 40 ? v.Value.Substring(0, 40) + "..." : v.Value;
+            result += (result.Length > 0 ? "  " : "") + v.Name + ": " + value;
+            count++;
+        }
+
+        if (__debug.StepMilliseconds >= 0)
+            result += (result.Length > 0 ? "    " : "") + "<= " + __debug.StepMilliseconds + " ms elapsed";
+
+        return result;
     }
 
     private void ShowAllDebugMarks()
