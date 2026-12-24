@@ -86,3 +86,25 @@ class TestDevTools:
 
         result = re.sub(r"\x1b\[[0-9;]*m", "", r.stdout).replace("\r", "").strip("\n")
         assert result == _expect(path), result
+
+    def test_new_projects_build(self, libraries, tmp_path):
+        """The projects that the wizard makes (ProjectCreator) are built by the compiler: C#, Visual Basic, both languages in one project, a library, and a project that is added to a solution."""
+        path = os.path.join(_tests_path(), "project_creator.cs")
+        out = tmp_path / "made"
+        r = subprocess.run([common.get_april_path(), "run", "--interpret", path] + libraries + ["--", str(out)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           universal_newlines=True, errors="replace", timeout=300)
+        assert r.returncode == 0, r.stdout[-4000:]
+
+        system = [os.path.join(common.get_root_path(), "bin", "lib", "System.Drawing.apl"), os.path.join(common.get_root_path(), "bin", "lib", "System.Forms.apl"),
+                  os.path.join(common.get_root_path(), "bin", "lib", "System.ScientificComputing.apl")]
+        projects = {"Con1": "Con1", "Con2": "Con2", "Win1": "Win1", "Sci1": "Sci1", "S1": "S1/S1", "S2": "S1/S2"}
+        for name, folder in projects.items():
+            project = out / folder / (name + ".project")
+            assert project.exists(), str(project)
+            r = subprocess.run([common.get_april_path(), "build", str(project)] + system + ["-o", str(tmp_path / "built" / name)], stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, universal_newlines=True, errors="replace", timeout=300)
+            assert r.returncode == 0, name + ": " + r.stdout[-2000:]
+
+        r = subprocess.run([common.get_april_path(), "run", str(out / "Con2" / "Con2.project")], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True,
+                           errors="replace", timeout=300)
+        assert "Hello, April!" in r.stdout, r.stdout

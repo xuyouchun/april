@@ -42,6 +42,10 @@
         </project>
 
         <project>
+            <path>wizard/April.Ide.Wizard.project</path>
+        </project>
+
+        <project>
             <path>shell/April.Ide.Shell.project</path>
         </project>
 
@@ -71,6 +75,7 @@
                 <project><path>editor/April.Ide.Editor.project</path></project>
                 <project><path>explorer/April.Ide.Explorer.project</path></project>
                 <project><path>output/April.Ide.Output.project</path></project>
+                <project><path>wizard/April.Ide.Wizard.project</path></project>
                 <project><path>shell/April.Ide.Shell.project</path></project>
             </projects>
         </folder>

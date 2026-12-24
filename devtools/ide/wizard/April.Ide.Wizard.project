@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<project>
+
+    <name>April.Ide.Wizard</name>
+
+    <type>library</type>
+
+    <imports>
+        <import>April.DevTools.Workspace</import>
+        <import>System.Drawing</import>
+        <import>System.Forms</import>
+    </imports>
+
+    <languages>
+        <language>c</language>
+    </languages>
+
+    <files>
+
+        <file>
+            <path>*.cs</path>
+        </file>
+
+    </files>
+
+</project>

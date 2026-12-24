@@ -15,6 +15,7 @@
         <import>April.Ide.Core</import>
         <import>April.Ide.Editor</import>
         <import>April.Ide.Explorer</import>
+        <import>April.Ide.Wizard</import>
         <import>April.Ide.Output</import>
         <import>System.Drawing</import>
         <import>System.Forms</import>

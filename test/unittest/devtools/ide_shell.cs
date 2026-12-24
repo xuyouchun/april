@@ -1,5 +1,5 @@
 /* EXPECT
-menus File(10) Edit(9) View(10) Build(3) Debug(13) Help(2)
+menus File(11) Edit(9) View(10) Build(3) Debug(13) Help(2)
 shortcuts Ctrl+S F5 Ctrl+E []
 enabled True False False True
 title [April IDE] status []
@@ -30,6 +30,8 @@ run > april run D/hello/hello.cs|from shell| [Exited with code 0]
 project 1 True
 solution view True [proj (solution)] nodes 1 files 1
 folder view False [proj] nodes 2
+wizard True [Add a new project] 4
+wizard made False True True active Class1.cs [Created D/proj/Made/Made.project]
 search prompt True [Find in files:]
 search Search (1) tab 2 first [a.cs:4:22  public int F() { return 1; }] msg [1 places in 2 files]
 search none Search [No place has "zzzz-not-there".]
@@ -58,7 +60,7 @@ messages 'fresh.cs' exists al|Close the files that| prompt False
 renamed True False True
 delete no True
 delete yes False False
-session /proj 3 /proj/a.cs theme dark recent 5 closed True
+session /proj 3 /proj/a.cs theme dark recent 6 closed True
 */
 
 import System;
@@ -74,6 +76,7 @@ import April.DevTools.Controls;
 import April.Ide.Explorer;
 import April.Ide.Output;
 import April.Ide.Shell;
+import April.Ide.Wizard;
 
 using System;
 using System.Collections;
@@ -88,6 +91,7 @@ using April.DevTools.Workspace;
 using April.Ide.Core;
 using April.Ide.Editor;
 using April.Ide.Shell;
+using April.Ide.Wizard;
 
 // Answers for the questions of the shell.
 class Scripted : ShellDialogs
@@ -283,6 +287,23 @@ class Program
         shell.Explorer.SolutionView = false;
         Console.WriteLine("folder view " + shell.Explorer.ShowsSolution + " [" + shell.Explorer.Title + "] nodes " + shell.Explorer.Tree.Nodes.Count);
         shell.Explorer.SolutionView = true;
+
+        // the wizard of a new project: Ctrl+Shift+N opens it over the window; Create makes the project in the open folder and opens its file
+        Key(Key.N, Modifiers.Control | Modifiers.Shift);
+        NewProjectWizard wiz = shell.Wizard!;
+        Console.WriteLine("wizard " + wiz.IsOpen + " [" + wiz.TitleLabel.Text + "] " + wiz.Templates.Count);
+        wiz.Templates.SelectedIndex = 2;
+        wiz.NextButton.OnClick();
+        wiz.NameBox.Text = "Made";
+        wiz.SolutionBox.SelectedIndex = 1;
+        wiz.NextButton.OnClick();
+        wiz.NextButton.OnClick();
+        Application.Step(0);
+        Console.WriteLine("wizard made " + wiz.IsOpen + " " + File.Exists(dir + "/proj/Made/Made.project") + " " + File.Exists(dir + "/proj/Made/Class1.cs") + " active " + Path.GetFileName(shell.Documents.Active!.Path) + " [" + shell.Message.Replace(dir, "D") + "]");
+
+        shell.Documents.Close(shell.Documents.Active!);
+        Directory.Delete(dir + "/proj/Made", true);
+        shell.Explorer.Refresh();
 
         shell.FindInFiles();
         Console.WriteLine("search prompt " + shell.Prompt.IsOpen + " [" + shell.Prompt.Label + "]");

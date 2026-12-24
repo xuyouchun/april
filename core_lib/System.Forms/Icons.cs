@@ -19,6 +19,9 @@ public enum IconKind
     // The projects of a language, and what a project uses.
     ProjectCs, ProjectVb, Dependencies, ProjectReference,
 
+    // The templates of a new project.
+    TemplateConsole, TemplateForms, TemplateLibrary, TemplateEmpty,
+
     // The commands.
     NewFile, OpenFolder, Save, SaveAll, Undo, Redo, Cut, Copy, Paste, Find, Replace, FindInFiles, Run, Stop, Build, Check, Settings, Close, Refresh, CollapseAll, Plus, Debug, Locate,
 
@@ -369,6 +372,32 @@ internal class IconCanvas
                 Fill(S().Circle(4.5f, 4.5f, 1.9f), Blue);
                 Fill(S().Circle(11.5f, 4.5f, 1.9f), Blue);
                 Fill(S().Circle(8.0f, 11.5f, 1.9f), Blue);
+                break;
+
+            case IconKind.TemplateConsole:
+                Tone(S().RRect(1.5f, 2.5f, 13.0f, 11.0f, 1.5f), Teal);
+                Stroke(S().Poly(false, P(4.5f, 6.0f, 7.0f, 8.0f, 4.5f, 10.0f)), Teal, 1.4f);
+                Stroke(S().M(8.5f, 10.5f).L(11.5f, 10.5f), Teal, 1.4f);
+                break;
+
+            case IconKind.TemplateForms:
+                Tone(S().RRect(1.5f, 2.5f, 13.0f, 11.0f, 1.5f), Blue);
+                Stroke(S().M(1.5f, 5.5f).L(14.5f, 5.5f), Blue);
+                Stroke(S().RRect(3.5f, 7.5f, 4.0f, 4.0f, 0.6f), Blue, 1.1f);
+                Stroke(S().M(9.0f, 8.5f).L(12.5f, 8.5f), Blue, 1.1f);
+                Stroke(S().M(9.0f, 10.5f).L(12.5f, 10.5f), Blue, 1.1f);
+                break;
+
+            case IconKind.TemplateLibrary:
+                Tone(S().RRect(2.0f, 3.0f, 3.2f, 10.0f, 0.6f), Violet);
+                Tone(S().RRect(6.4f, 3.0f, 3.2f, 10.0f, 0.6f), Violet);
+                Tone(S().Poly(true, P(10.9f, 3.6f, 13.7f, 2.8f, 14.6f, 12.4f, 11.8f, 13.2f)), Violet);
+                break;
+
+            case IconKind.TemplateEmpty:
+                Stroke(S().RRect(2.5f, 2.5f, 11.0f, 11.0f, 1.5f), __line, 1.1f);
+                Stroke(S().M(8.0f, 5.5f).L(8.0f, 10.5f), __line, 1.2f);
+                Stroke(S().M(5.5f, 8.0f).L(10.5f, 8.0f), __line, 1.2f);
                 break;
 
             case IconKind.ProjectReference:

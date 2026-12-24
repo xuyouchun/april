@@ -21,6 +21,7 @@ using April.Ide.Core;
 using April.Ide.Editor;
 using April.Ide.Explorer;
 using April.Ide.Output;
+using April.Ide.Wizard;
 
 public class IdeShell
 {
@@ -176,6 +177,7 @@ public class IdeShell
     {
         CommandRegistry c = __commands;
         c.Register("file.new", "New", "Ctrl+N", NewFile);
+        c.Register("file.newProject", "New Project...", "Ctrl+Shift+N", NewProject);
         c.Register("file.open", "Open File...", "Ctrl+O", OpenFileDialog_);
         c.Register("file.openFolder", "Open Folder...", "Ctrl+Shift+O", OpenFolderDialog);
         c.Register("file.save", "Save", "Ctrl+S", SaveActive, HasDocument);
@@ -312,6 +314,7 @@ public class IdeShell
     private void BuildMenu()
     {
         MenuItem file = __menu.Add("File");
+        AddMenuItem(file, "file.newProject");
         AddMenuItem(file, "file.new");
         AddMenuItem(file, "file.open");
         AddMenuItem(file, "file.openFolder");
@@ -887,6 +890,88 @@ public class IdeShell
         __options.Theme = __options.Theme == "dark" ? "light" : "dark";
         __tabs.ApplyOptions();
         UpdateCommandStates();
+    }
+
+    private NewProjectWizard? __wizard;
+    private WizardInput? __wizardInput;
+
+    // The wizard of a new project (null before the first time).
+    public NewProjectWizard? Wizard => __wizard;
+
+    // The wizard of a new project: the templates, the name and the place, the languages. The project is opened when it is made.
+    public void NewProject()
+    {
+        if (__wizard != null && __wizard.IsOpen)
+            return;
+
+        if (__wizardInput == null)
+        {
+            __wizardInput = new WizardInput();
+            __wizardInput.Templates = BuiltinTemplates.All();
+            __wizardInput.Templates.AddRange(ProjectTemplate.LoadFolder(IdeOptions.UserTemplatesPath()));
+        }
+
+        __wizardInput.RecentTemplates = __options.RecentTemplates;
+        string location = __options.WizardLocation;
+        if (location.Length == 0 || !Directory.Exists(location))
+            location = __workspace != null ? __workspace.Root : "";
+
+        if (location.Length == 0)
+            location = IdeOptions.DefaultPath().Substring(0, IdeOptions.DefaultPath().IndexOf("/.april-ide"));
+
+        __wizardInput.Location = location;
+        __wizardInput.SolutionPath = "";
+        __wizardInput.SolutionName = "";
+        if (__workspace != null && __workspace.SolutionPath.Length > 0)
+        {
+            __wizardInput.SolutionPath = __workspace.SolutionPath;
+            string n = Path.GetFileNameWithoutExtension(__workspace.SolutionPath);
+            try
+            {
+                SolutionInfo s = SolutionInfo.Load(__workspace.SolutionPath);
+                if (s.Name.Length > 0)
+                    n = s.Name;
+            }
+            catch (Exception)
+            {
+            }
+
+            __wizardInput.SolutionName = n;
+        }
+
+        NewProjectWizard wizard = new NewProjectWizard(__wizardInput);
+        __wizard = wizard;
+        wizard.Created += OnProjectCreated;
+        wizard.BrowseRequested += () =>
+        {
+            string? p = __dialogs.ChooseFolder(__window, wizard.LocationBox.Text);
+            if (p != null)
+                wizard.SetLocation(PathUtil.Normalize(p));
+        };
+
+        wizard.Show(__window);
+    }
+
+    // The project was made: it is in the explorer, its first file is open.
+    private void OnProjectCreated(NewProjectResult r)
+    {
+        __options.WizardLocation = __wizardInput!.Location;
+
+        string root = r.SolutionFile.Length > 0 ? Path.GetDirectoryName(r.SolutionFile)! : r.Directory;
+        root = PathUtil.Normalize(root);
+        bool inOpenFolder = __workspace != null && (root == __workspace.Root || root.StartsWith(__workspace.Root + "/"));
+        if (inOpenFolder)
+        {
+            RefreshExplorer();
+            __explorer.Reveal(r.ProjectFile);
+        }
+        else
+            OpenFolder(root);
+
+        if (r.EntryFile.Length > 0)
+            OpenFile(r.EntryFile);
+
+        Message = "Created " + r.ProjectFile;
     }
 
     // The buttons of the explorer chose a view.

@@ -15,12 +15,14 @@ public class IdeOptions
     public SettingsStore Store;
     public RecentList RecentFiles = new RecentList(12);
     public RecentList RecentFolders = new RecentList(8);
+    public RecentList RecentTemplates = new RecentList(6);      // the ids of the templates of the wizard of a new project
 
     public IdeOptions(SettingsStore store)
     {
         Store = store;
         RecentFiles = RecentList.Parse(store.GetString("recent.files", ""), 12);
         RecentFolders = RecentList.Parse(store.GetString("recent.folders", ""), 8);
+        RecentTemplates = RecentList.Parse(store.GetString("recent.templates", ""), 6);
     }
 
     // The file of the settings of the user: .april-ide/settings.json in the home folder.
@@ -34,6 +36,20 @@ public class IdeOptions
             home = ".";
 
         return PathUtil.Normalize(home) + "/.april-ide/settings.json";
+    }
+
+    // The folder that the wizard of a new project proposes ("" until a project is made).
+    public string WizardLocation
+    {
+        get => Store.GetString("wizard.location", "");
+        set { Store.SetString("wizard.location", value); }
+    }
+
+    // The folder of the templates of the user: .april-ide/templates in the home folder, next to the settings.
+    public static string UserTemplatesPath()
+    {
+        string settings = DefaultPath();
+        return settings.Substring(0, settings.LastIndexOf('/')) + "/templates";
     }
 
     public string Theme
@@ -135,6 +151,7 @@ public class IdeOptions
     {
         Store.SetString("recent.files", RecentFiles.Serialize());
         Store.SetString("recent.folders", RecentFolders.Serialize());
+        Store.SetString("recent.templates", RecentTemplates.Serialize());
         Store.Save();
     }
 }

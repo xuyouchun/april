@@ -14,6 +14,7 @@ devtools/
     core/       April.Ide.Core             Document, DocumentManager, CommandRegistry, WorkspaceModel, BuildService, IdeOptions (no window)
     editor/     April.Ide.Editor           DocumentView (find bar + editor), EditorTabs
     explorer/   April.Ide.Explorer         ExplorerPanel
+    wizard/     April.Ide.Wizard           NewProjectWizard (File > New Project..., Ctrl+Shift+N): templates, name and place, languages
     output/     April.Ide.Output           OutputPanel (output and problems)
     shell/      April.Ide.Shell            IdeShell: the window, the menus, the commands, the status; ShellDialogs; GoToBar
     app/        April.Ide                  Program.Main: the executable april-ide
