@@ -527,6 +527,7 @@ namespace X_ROOT_NS::modules::native {
 
             // The search of the members by name: the runtime functions that use the indexes.
             bool                                       __uses_find_member = false;
+            std::map<std::string, std::vector<rt_type_t *>> __assembly_types;   // A unit: the types that its assemblies list (Assembly.GetTypes).
             bool                                       __uses_thread_static = false;
             bool                                       __uses_poll = false;        // The jumps that go back are safepoints.
             bool                                       __uses_thread_start = false;
@@ -1156,6 +1157,15 @@ namespace X_ROOT_NS::modules::native {
                 llb::value_t math;
                 if (name.compare(0, 5, "Math_") == 0 && __emit_math_call(f, name, args, math))
                     return math;
+            }
+
+            // Assembly.Load: the host loads the code; what the program does with the types is by name.
+            if (name.compare(0, 19, "Reflection_Assembly") == 0)
+            {
+                __uses_reflection = true;
+                __uses_find_member = true;
+                __uses_invoke = true;
+                __reflects_by_name = true;
             }
 
             // The type of an object is its descriptor, that holds the name of the type after
@@ -6874,6 +6884,36 @@ namespace X_ROOT_NS::modules::native {
             else
                 exc_slot.ret(llb::value_t { llb::types::ptr, "@april.exception" });
 
+            // The table of an assembly of a unit: the assembly, and the types that it lists. A program that loads the assembly (Assembly.Load)
+            // reads it.
+            if (__unit != nullptr && __unit->make)
+            {
+                for (auto & it : __assembly_types)
+                {
+                    std::string list, assembly = "null";
+                    size_t count = 0;
+
+                    for (rt_type_t * type : it.second)
+                    {
+                        auto found = __class_of.find(type);
+                        if (found == __class_of.end())
+                            continue;
+
+                        if (assembly == "null")
+                        {
+                            rt_reflect_type_t * info = __reflection.get_type(type);
+                            if (info->assembly != nullptr)
+                                assembly = __reflect_member_of(info->assembly, "assembly");
+                        }
+
+                        list += std::string(count++ > 0? ", " : "") + "ptr @" + found->second->name;
+                    }
+
+                    __module.add_global_line("@april.assembly." + it.first + " = constant { ptr, i64, [" + std::to_string(count) + " x ptr] } { ptr "
+                                             + assembly + ", i64 " + std::to_string(count) + ", [" + std::to_string(count) + " x ptr] [" + list + "] }");
+                }
+            }
+
             // A unit starts instead of main: the pointers of its libfuncs, the static data and the static constructors of its assemblies, which
             // the program calls (april.unit.init) before its own.
             if (__unit != nullptr && __unit->make)
@@ -7243,6 +7283,13 @@ namespace X_ROOT_NS::modules::native {
                                 type->pre_new(__env);
                                 __descriptor_of(type);
                             }
+                            else if (making_unit)
+                            {
+                                __meta_descriptor_of(type);
+                            }
+
+                            if (making_unit && type->get_host_type() == nullptr)
+                                __assembly_types[assembly_name].push_back(type);
 
                             ref_range_t methods = assembly->range_of(type->mt->methods);
                             for (uint32_t i = 0; i < methods.count; i++)
@@ -7338,6 +7385,8 @@ namespace X_ROOT_NS::modules::native {
 
             if (making_unit)
                 __unit->defined = __module.defined_symbols();
+            else if (__trim != nullptr && __trim->want_symbols)
+                __trim->program_symbols = __module.defined_symbols();
         }
 
     }   // anonymous namespace

@@ -783,6 +783,18 @@ namespace X_ROOT_NS::modules::exec {
                         return __fail(error, _T("the language cannot be read: an exception ended the call"));
                     }
 
+                    // A library that was made before this has no SupportOf in its System: its languages have none.
+                    try
+                    {
+                        __method(_T("SupportOf"));
+                        if (!__call_string(_T("SupportOf"), __known, language.support))
+                            return __fail(error, _T("the language cannot be read: an exception ended the call"));
+                    }
+                    catch (...)
+                    {
+                        language.support.clear();
+                    }
+
                     language.assembly = __known < (int)__owners.size()? __owners[__known] : string_t();
                     languages.push_back(language);
                 }

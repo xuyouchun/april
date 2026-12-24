@@ -3209,6 +3209,24 @@ namespace X_ROOT_NS::modules::rt {
         return assembly;
     }
 
+    // Loads an assembly from its file.
+    rt_assembly_t * rt_assemblies_t::load_file(const string_t & path)
+    {
+        rt_assembly_t * assembly = rt::load_assembly(__ctx, path);
+        if (assembly == nullptr)
+            throw _ED(__e_t::assembly_not_found, path);
+
+        __assembly_key_t key(_T(""), assembly->get_name());
+
+        auto it = __assembly_map.find(key);
+        if (it != __assembly_map.end())
+            return it->second;
+
+        __revise_assembly(assembly);
+        __assembly_map[key] = assembly;
+        return assembly;
+    }
+
     // Returns assembly at specified index.
     rt_assembly_t * rt_assemblies_t::at(int index)
     {

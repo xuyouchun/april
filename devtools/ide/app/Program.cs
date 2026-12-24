@@ -9,6 +9,7 @@
 using System;
 using System.Forms;
 using April.DevTools.Settings;
+using April.DevTools.Processes;
 using April.Ide.Core;
 using April.Ide.Shell;
 
@@ -22,6 +23,9 @@ public static class Program
             Console.WriteLine("april-ide: cannot start (no window system)");
             return 1;
         }
+
+        // The languages that libraries write in April tell the IDE what it needs (colors, completion).
+        try { ExternalLanguages.Load(""); } catch (Exception e) { IdeLog.Write("languages", e); }
 
         IdeOptions options = new IdeOptions(SettingsStore.Load(IdeOptions.DefaultPath()));
         Application.SetDarkMode(options.Theme == "dark");

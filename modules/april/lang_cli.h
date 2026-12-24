@@ -19,6 +19,8 @@ namespace X_ROOT_NS::modules::april {
         std::string                 class_name;     // The full name: System.ScientificComputing.Scientific.
         std::string                 source;         // The assembly that has it, or "built-in".
         std::string                 info;           // The details, as XML: <info><author>...</author></info>.
+        std::string                 support;        // The class that tells the IDE of the language (LanguageAttribute.Support).
+        std::string                 path;           // The file of the assembly that has it (empty: built-in).
         std::string                 doc;            // The documents: "en=Sci.en.md;zh=Sci.zh.md" (see LanguageAttribute.Doc).
         int                         host_index = -1;    // The number in the host of the languages (the documents are read through it).
     };

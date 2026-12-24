@@ -16,7 +16,7 @@
 
 #define APRIL_JIT_EXPORT    X_OS_DLL_EXPORT
 
-#define APRIL_JIT_API_VERSION   6
+#define APRIL_JIT_API_VERSION   7
 
 #ifdef __cplusplus
 extern "C" {
@@ -61,6 +61,14 @@ extern "C" {
     APRIL_JIT_EXPORT int april_jit_run(const char * object_path,
                     const april_jit_symbol_t * symbols, size_t symbol_count,
                     int argc, char ** argv, int * exit_code, char * error, size_t error_size);
+
+    // While a program runs (april_jit_run has not returned), more code can be added to it: objects (or units, as in the list of april_jit_run) that
+    // are linked with what the program has (the names that they need are looked for in the program, the units and the symbols of april), the way the
+    // objects of the program were. `object_list` is the paths, one in a line. Returns 0 if it was added; else the message is written to `error`.
+    APRIL_JIT_EXPORT int april_jit_add_objects(const char * object_list, char * error, size_t error_size);
+
+    // Looks a symbol up in the program that runs (what was added to it too), and links what it needs. Returns 0 and the address, else the message.
+    APRIL_JIT_EXPORT int april_jit_lookup(const char * name, void ** address, char * error, size_t error_size);
 
 #ifdef __cplusplus
 }

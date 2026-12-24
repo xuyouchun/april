@@ -80,6 +80,18 @@ namespace X_ROOT_NS::modules::rtlib {
     // Returns the object that is the System.Reflection.Assembly of an assembly (it is made the first time).
     void * reflection_assembly_object(analyzer_env_t & env, rt_assembly_t * assembly);
 
+    // Assemblies that a program loads while it runs (Assembly.Load). The interpreter does it itself. A native program that is run by the JIT of april asks
+    // its host: `load` loads the file (UTF-8 path) and gives the handle of the assembly, or says why not; `type_count` and `type_at` list its types.
+    struct native_assembly_hooks_t
+    {
+        bool    (*load)(const char * path, void ** handle, char * error, size_t error_size) = nullptr;
+        int     (*type_count)(void * handle) = nullptr;
+        void *  (*type_at)(void * handle, int index) = nullptr;
+    };
+
+    // Sets the hooks (null: a native program cannot load assemblies).
+    void set_native_assembly_hooks(const native_assembly_hooks_t * hooks);
+
     ////////// ////////// ////////// ////////// //////////
     // The functions of the dynamic libraries of C: System.Runtime.InteropServices.DllImportAttribute (native_call.cpp).
 
@@ -374,6 +386,10 @@ namespace X_ROOT_NS::modules::rtlib {
     __DefineFunc(reflection_check_invoke);
     __DefineFunc(reflection_check_method);
     __DefineFunc(reflection_find_member_count);
+    __DefineFunc(reflection_assembly_load);
+    __DefineFunc(reflection_assembly_load_error);
+    __DefineFunc(reflection_assembly_type_count);
+    __DefineFunc(reflection_assembly_type_at);
     __DefineFunc(reflection_find_member);
     __DefineFunc(reflection_find_default_constructor);
     __DefineFunc(reflection_is_member);

@@ -600,7 +600,8 @@ namespace X_ROOT_NS::modules::april {
 
                     std::cout << (k == 0? "\n" : ",\n") << "  {\"name\": " << __json(language.name) << ", \"aliases\": " << __json_array(language.aliases)
                               << ", \"class\": " << __json(language.class_name) << ", \"source\": " << __json(rows[k].source)
-                              << ", \"summary\": " << __json(rows[k].summary) << ", \"documents\": " << __json_array(cultures) << "}";
+                              << ", \"summary\": " << __json(rows[k].summary) << ", \"documents\": " << __json_array(cultures)
+                              << ", \"support\": " << __json(language.support) << ", \"path\": " << __json(language.path) << "}";
                 }
 
                 std::cout << (rows.empty()? "]" : "\n]") << std::endl;

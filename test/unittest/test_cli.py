@@ -1114,3 +1114,61 @@ def test_check_code_with_syntax_errors_does_not_crash(tmp_path):
                       "        else if (c == 1)\n            a = 3;\n        return a;\n    }\n\n    private int __x;\n    public int X => __x;\n}\n")
     r = _april_run(["check", str(source)], tmp_path / "cache", tmp_path)
     assert r.returncode == 1 and "unexpected token" in r.stdout and "crashed" not in r.stdout, r.stdout
+
+
+_PLUGIN = """import System;
+namespace Plugins;
+using System;
+
+public class Hello
+{
+    public String Name = "plug";
+    public Hello() { }
+    public String Greet(String who) { return "hello " + who + " from " + Name; }
+    public static Int32 Twice(Int32 x) { return x * 2; }
+}
+
+public interface IThing { }
+public enum Color { Red, Green }
+"""
+
+_LOADER = """import System;
+using System;
+using System.Reflection;
+
+class P
+{
+    [EntryPoint]
+    public static void Main(String[] args)
+    {
+        Assembly a = Assembly.Load(args[0]);
+        Console.WriteLine(a.Name);
+        Console.WriteLine(a.GetTypes().Length);
+        Type? hello = a.GetType("Plugins.Hello");
+        Object o = Activator.NewInstance(hello.GetDefaultConstructor(), new Object?[0]);
+        Console.WriteLine(hello.GetMethod("Greet", new Type[] { typeof(String) }).Invoke(o, new Object[] { "me" }));
+        Console.WriteLine(hello.GetMethod("Twice", new Type[] { typeof(Int32) }).Invoke(null, new Object[] { 21 }));
+        try { Assembly.Load("nofile.apl"); } catch (Exception e) { Console.WriteLine("failed"); }
+    }
+}
+"""
+
+
+@native
+@pytest.mark.parametrize("mode", ["-i", "--jit"])
+def test_assembly_load(tmp_path, mode):
+    plugin = tmp_path / "Plug.cs"
+    plugin.write_text(_PLUGIN)
+    cache = tmp_path / "cache"
+
+    r = _april_run(["build", "-o", str(tmp_path / "out") + os.sep, str(plugin)], cache, tmp_path)
+    assert r.returncode == 0, r.stdout
+    apl = tmp_path / "out" / "Plug.apl"
+    assert apl.is_file(), r.stdout
+
+    source = tmp_path / "main.cs"
+    source.write_text(_LOADER)
+
+    r = _april_run(["run", mode, str(source), "--", str(apl)], cache, tmp_path)
+    assert r.returncode == 0, r.stdout
+    assert r.stdout.split() == ["Plug", "3", "hello", "me", "from", "plug", "42", "failed"], r.stdout

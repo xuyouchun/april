@@ -87,6 +87,8 @@ namespace X_ROOT_NS::modules::native {
         bool                            all_roots = false;
         std::vector<std::string>        except;
         bool                            reflection_by_name = false;
+        bool                            want_symbols = false;       // ask for `program_symbols`
+        std::vector<std::string>        program_symbols;            // the names that the program (not a unit) defines: a program that loads assemblies has them
     };
 
     std::vector<std::string> generate_ir_parts(rt_context_t & ctx, size_t split_size, unsigned buckets, unit_options_t * unit, trim_options_t * trim = nullptr);

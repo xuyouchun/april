@@ -19,7 +19,10 @@ public class Calc : Language
 
 - `LanguageAttribute(name)`: `Name`, `Aliases` (separated by a comma or a space), `Info` (XML: author, copyright, url, version, description, usage), `Doc` (the documents: the
   language and the resource of each, `"en=Sci.en.md;zh=Sci.zh.md"`, the first is the default; a name with no `=` is a document that has no language. The resources are Markdown
-  texts of the project; `april lang document` shows them, see docs/lang-command.md).
+  texts of the project; `april lang document` shows them, see docs/lang-command.md)
+  `Support`: what the IDE knows of the language (colors, completion, templates of files): the class that derives from `LanguageSupport` (April.DevTools.Languages), as
+  `Namespace.Class` of the assembly that has the language, or `File.apl:Namespace.Class` of another assembly next to it. `april lang list --format json` tells it (`support`) with the
+  file of the assembly (`path`); the IDE loads the assembly with `Assembly.Load` (the JIT, or the interpreter) and registers the class (`ExternalLanguages.Load`, devtools/common/processes).
 - `Language`: `GetPattern()` (abstract), `GetLexicon()` (virtual, the default is `"base csharp"`), `Translate(ParseTree, LanguageContext)` (abstract). The class needs a constructor without
   parameters.
 - `LanguageException(message[, line, column | node | token])`: an error of the code of a block, shown at its place.

@@ -56,6 +56,30 @@ def _expect(path):
     return "\n".join(lines).strip("\n")
 
 
+_DEMO_LANGUAGE = """import System;
+import April.DevTools.Languages;
+using System;
+using April.DevTools.Languages;
+using System.Compiler.Languages;
+
+[Language("demo", Support = "DemoSupport")]
+public class Demo : Language
+{
+    public override String GetPattern() => "root = expr ;";
+    public override String Translate(ParseTree tree, LanguageContext context) => "1";
+}
+
+public class DemoSupport : LanguageSupport
+{
+    public DemoSupport() : base("demo")
+    {
+        Extensions = new string[] { ".demo" };
+        AddKeywords("foo bar");
+    }
+}
+"""
+
+
 class TestDevTools:
     """devtools: the programs of test/unittest/devtools run against the libraries built from the solutions (null backend, built-in font)."""
 
@@ -76,6 +100,24 @@ class TestDevTools:
         result = re.sub(r"\x1b\[[0-9;]*m", "", r.stdout).replace("\r", "").strip("\n")
         assert result == _expect(path), result
 
+
+    def test_external_language_support(self, libraries, tmp_path):
+        """A language written in April tells the IDE what it needs (LanguageAttribute.Support, april lang list --format json, ExternalLanguages)."""
+        source = tmp_path / "Demo.cs"
+        source.write_text(_DEMO_LANGUAGE)
+        out = tmp_path / "out"
+        r = subprocess.run([common.get_april_path(), "build", str(source)] + libraries + ["-o", str(out) + os.sep], stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, universal_newlines=True, errors="replace", timeout=300)
+        assert r.returncode == 0, r.stdout[-4000:]
+        demo = str(out / "Demo.apl")
+        assert os.path.exists(demo), r.stdout
+
+        loader = os.path.join(_tests_path(), "external", "loader.cs")
+        env = dict(os.environ, APRIL_EXE=common.get_april_path(), APRIL_IDE_PROCESS="1")
+        r = subprocess.run([common.get_april_path(), "run", "--interpret", loader] + libraries + ["--", demo] + libraries, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, universal_newlines=True, errors="replace", timeout=300, env=env)
+        assert r.returncode == 0, r.stdout[-4000:]
+        assert r.stdout.replace("\r", "").split("\n")[:4] == ["before True", "loaded 1", "demo True False", "demo"], r.stdout
 
     def test_session(self):
         """april_session_run: the compiler in the process of the program, one analysis after the other (errors, symbols, members)."""

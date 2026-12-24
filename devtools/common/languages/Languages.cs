@@ -30,6 +30,22 @@ public static class Languages
         }
     }
 
+    // Adds a language that a library makes (ExternalLanguages): one of the same name takes its place.
+    public static void Register(LanguageSupport language)
+    {
+        List<LanguageSupport> all = All;
+        for (int i = 0; i < all.Count; i++)
+        {
+            if (all[i].Name.ToLower() == language.Name.ToLower())
+            {
+                all[i] = language;
+                return;
+            }
+        }
+
+        all.Add(language);
+    }
+
     public static LanguageSupport PlainText => ForName("text")!;
 
     // The name that people read for a language of the compiler (cs: C#); the id when it is not known.

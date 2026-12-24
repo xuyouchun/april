@@ -41,6 +41,10 @@ public class LanguageAttribute : Attribute
     // resource, as "en=Sci.en.md;zh=Sci.zh.md". The first is the default; "Sci.md" (no culture) is a document that has no language. See docs/language-docs.md.
     public String Doc;
 
+    // What the IDE knows of the language (colors, completion, templates of files): the class that derives from LanguageSupport (the library of the IDE), as
+    // "Namespace.Class" of the assembly that has the language, or "File.apl:Namespace.Class" of another assembly (next to it). Empty: the IDE shows the code as text.
+    public String Support;
+
     public LanguageAttribute(String name) { Name = name; }
 }
 

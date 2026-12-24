@@ -1377,6 +1377,9 @@ namespace X_ROOT_NS::modules::april {
             if (listed_unit != unit_tag)
                 complete = false;
 
+            if (!unit.make && !fs::is_regular_file(dir / "program.symbols", ec))
+                complete = false;
+
             if (complete && !objects.empty())
             {
                 // The build is in use: its list tells when (the cache frees the builds that are not used for long).
@@ -1417,7 +1420,7 @@ namespace X_ROOT_NS::modules::april {
         for (auto & assembly : build.assemblies)
             provider.append(assembly.first, assembly.second);
 
-        std::vector<std::string> irs;
+        std::vector<std::string> irs, program_symbols;
         {
             // Only reads metadata: no managed objects are created, any heap will do.
             rt_context_t rt_ctx(&__xheap, create_heap(&__xheap), &provider);
@@ -1439,6 +1442,7 @@ namespace X_ROOT_NS::modules::april {
             // before it is made) System is trimmed as before.
             native::trim_options_t trim;
             trim.all_roots = !__options.trim && !unit.make;
+            trim.want_symbols = !unit.make;
             if (unit_dirs.empty())
             {
                 trim.except.push_back("System");
@@ -1451,6 +1455,15 @@ namespace X_ROOT_NS::modules::april {
 
             irs = native::generate_ir_parts(rt_ctx, split, buckets, unit.make || !unit_dirs.empty()? &unit : nullptr, &trim);
             __tell_trim(trim);
+            program_symbols = std::move(trim.program_symbols);
+        }
+
+        if (!unit.make)
+        {
+            // What the program defines: the code that it loads (Assembly.Load) has not these names.
+            std::ofstream out((dir / "program.symbols").string(), std::ios::binary | std::ios::trunc);
+            for (const std::string & name : program_symbols)
+                out << name << "\n";
         }
 
         if (unit.make)
@@ -1599,6 +1612,193 @@ namespace X_ROOT_NS::modules::april {
         return exe;
     }
 
+    // What a program that the JIT runs has of the assemblies that it loaded (Assembly.Load).
+    struct april_xcompiler_t::__dynamic_t
+    {
+        struct item_t
+        {
+            std::string name;
+            std::string path;
+            void *      handle = nullptr;       // the member of reflection of the assembly
+            int         count = 0;
+            void **     types = nullptr;
+        };
+
+        std::vector<item_t>             items;
+        std::vector<std::string>        defined;        // the names that the units, the program and the loaded assemblies define
+        bool                            started = false;
+        std::mutex                      lock;
+    };
+
+    bool april_xcompiler_t::__load_dynamic(const __build_t & build, native::jit_backend_t * jit, __dynamic_t & state, const std::string & path_text,
+                                           void ** handle, std::string & error)
+    {
+        std::lock_guard<std::mutex> guard(state.lock);
+
+        try
+        {
+            std::error_code ec;
+            fs::path path = fs::weakly_canonical(fs::path(path_text), ec);
+            if (!fs::is_regular_file(path, ec))
+            {
+                error = "the file '" + path_text + "' is not found";
+                return false;
+            }
+
+            std::string name = path.stem().string();
+            for (auto & item : state.items)
+            {
+                if (item.name == name)
+                {
+                    *handle = item.handle;
+                    return true;
+                }
+            }
+
+            for (auto & assembly : build.assemblies)
+            {
+                if (string_convert<char_t, char>(assembly.first) == name)
+                {
+                    error = "the assembly '" + name + "' is a part of the program";
+                    return false;
+                }
+            }
+
+            // The names that the code that runs defines: the units, the program, the assemblies that were loaded.
+            if (!state.started)
+            {
+                state.started = true;
+
+                for (const fs::path & dir : __unit_directories(build))
+                {
+                    std::ifstream in((dir / "symbols.txt").string(), std::ios::binary);
+                    std::string line;
+                    while (std::getline(in, line))
+                    {
+                        if (!line.empty() && line.back() == '\r')
+                            line.pop_back();
+
+                        if (!line.empty())
+                            state.defined.push_back(line);
+                    }
+                }
+
+                std::ifstream in((fs::path(build.dir.string()) / "program.symbols").string(), std::ios::binary);
+                std::string line;
+                while (std::getline(in, line))
+                {
+                    if (!line.empty() && line.back() == '\r')
+                        line.pop_back();
+
+                    if (!line.empty())
+                        state.defined.push_back(line);
+                }
+            }
+
+            __rt_assembly_provider_t provider(build.main);
+            for (auto & assembly : build.assemblies)
+                provider.append(assembly.first, assembly.second);
+
+            // The assemblies that were loaded before, and the ones that are next to this one (it may use them).
+            std::set<std::string> known;
+            for (auto & item : state.items)
+            {
+                provider.append(string_convert<char, char_t>(item.name), lib::path_t(item.path));
+                known.insert(item.name);
+            }
+
+            provider.append(string_convert<char, char_t>(name), lib::path_t(path.string()));
+            known.insert(name);
+
+            for (fs::directory_iterator it(path.parent_path(), ec), end; !ec && it != end; it.increment(ec))
+            {
+                std::string other = it->path().stem().string();
+                if (it->path().extension() != ".apl" || known.count(other))
+                    continue;
+
+                bool in_program = other == "System";
+                for (auto & assembly : build.assemblies)
+                    in_program = in_program || string_convert<char_t, char>(assembly.first) == other;
+
+                if (!in_program)
+                {
+                    provider.append(string_convert<char, char_t>(other), lib::path_t(it->path().string()));
+                    known.insert(other);
+                }
+            }
+
+            native::unit_options_t unit;
+            unit.make = true;
+            unit.assemblies.push_back(name);
+            unit.defined = state.defined;
+
+            native::trim_options_t trim;
+            std::vector<std::string> irs;
+            {
+                rt_context_t rt_ctx(&__xheap, create_heap(&__xheap), &provider);
+                irs = native::generate_ir_parts(rt_ctx, (size_t)-1, 4, &unit, &trim);
+            }
+
+            fs::path base = fs::path(build.dir.string()) / ("dyn." + name + ".o.tmp");
+            fs::path object_dir = fs::path(build.dir.string()).parent_path() / "objects";
+
+            std::vector<std::string> made;
+            if (!jit->compile(irs, __options.native_optimize, base.string(), object_dir.string(), made, error, nullptr))
+                return false;
+
+            if (!jit->add_objects(made, error))
+                return false;
+
+            void * init = nullptr, * table = nullptr;
+            if (!jit->lookup("april.unit.init." + name, &init, error) || !jit->lookup("april.assembly." + name, &table, error))
+                return false;
+
+            // The names that it defines are not defined again by the next assemblies.
+            for (const std::string & defined : unit.defined)
+                state.defined.push_back(defined);
+
+            ((void (*)())init)();
+
+            __dynamic_t::item_t item;
+            item.name = name;
+            item.path = path.string();
+            item.handle = ((void **)table)[0];
+            item.count = (int)((int64_t *)table)[1];
+            item.types = (void **)((char *)table + 16);
+            state.items.push_back(item);
+
+            *handle = item.handle;
+            return true;
+        }
+        catch (const logic_error_t<native::native_error_code_t> & e)
+        {
+            error = string_convert<char_t, char>(e.get_message());
+        }
+        catch (const native::driver_error_t & e)
+        {
+            error = e.what();
+        }
+        catch (const error_t & e)
+        {
+            error = string_convert<char_t, char>(e.get_message());
+        }
+        catch (const std::exception & e)
+        {
+            error = e.what();
+        }
+
+        return false;
+    }
+
+    namespace
+    {
+        // The state of the program that runs (one program runs in a process): the functions of the hooks of Assembly.Load are plain functions.
+        april_xcompiler_t *                         __hook_compiler = nullptr;
+        const void *                                __hook_build = nullptr;
+        native::jit_backend_t *                     __hook_jit = nullptr;
+        void *                                      __hook_state = nullptr;
+    }
+
     // Runs the program.
     bool april_xcompiler_t::run(run_mode_t mode, const std::vector<std::string> & args)
     {
@@ -1630,7 +1830,50 @@ namespace X_ROOT_NS::modules::april {
                     int code = 0;
                     std::string error;
 
-                    if (jit->run(object, code, error, args))
+                    // The program may load assemblies (Assembly.Load): the code is made and added to it.
+                    __dynamic_t dynamic;
+                    __hook_compiler = this;
+                    __hook_build = &build;
+                    __hook_jit = jit;
+                    __hook_state = &dynamic;
+
+                    rtlib::native_assembly_hooks_t hooks;
+                    hooks.load = [](const char * path, void ** handle, char * message, size_t size) -> bool {
+                        std::string error;
+                        if (__hook_compiler->__load_dynamic(*(const __build_t *)__hook_build, __hook_jit, *(__dynamic_t *)__hook_state, path, handle, error))
+                            return true;
+
+                        std::snprintf(message, size, "%s", error.c_str());
+                        return false;
+                    };
+                    hooks.type_count = [](void * handle) -> int {
+                        __dynamic_t & state = *(__dynamic_t *)__hook_state;
+                        std::lock_guard<std::mutex> guard(state.lock);
+                        for (auto & item : state.items)
+                        {
+                            if (item.handle == handle)
+                                return item.count;
+                        }
+
+                        return 0;
+                    };
+                    hooks.type_at = [](void * handle, int index) -> void * {
+                        __dynamic_t & state = *(__dynamic_t *)__hook_state;
+                        std::lock_guard<std::mutex> guard(state.lock);
+                        for (auto & item : state.items)
+                        {
+                            if (item.handle == handle)
+                                return index >= 0 && index < item.count? item.types[index] : nullptr;
+                        }
+
+                        return nullptr;
+                    };
+
+                    rtlib::set_native_assembly_hooks(&hooks);
+                    bool ran = jit->run(object, code, error, args);
+                    rtlib::set_native_assembly_hooks(nullptr);
+
+                    if (ran)
                     {
                         if (code != 0)
                             std::exit(code);
@@ -2031,6 +2274,13 @@ namespace X_ROOT_NS::modules::april {
             entry.source = april_to_utf8(language.assembly);
             entry.info = april_to_utf8(language.info);
             entry.doc = april_to_utf8(language.doc);
+            entry.support = april_to_utf8(language.support);
+            for (auto & assembly : build.assemblies)
+            {
+                if (assembly.first == language.assembly)
+                    entry.path = assembly.second.string();
+            }
+
             entry.host_index = language.index;
 
             // The aliases: separated by a comma or a space.

@@ -534,6 +534,102 @@ extern "C" {
         return "";
     }
 
+    // The program that runs: more code is added to it while it does (april_jit_add_objects).
+    static LLVMOrcLLJITRef          __running_jit = nullptr;
+    static LLVMOrcJITDylibRef       __running_dylib = nullptr;
+    static const april_jit_symbol_t * __running_symbols = nullptr;
+    static size_t                   __running_symbol_count = 0;
+    static std::mutex               __running_lock;
+
+    // Adds the objects (and the units) of the lines of the list to a JIT.
+    static std::string __add_objects(LLVMOrcLLJITRef jit, LLVMOrcJITDylibRef dylib, const std::vector<std::string> & paths,
+                    const april_jit_symbol_t * symbols, size_t symbol_count)
+    {
+        for (const std::string & path : paths)
+        {
+            // A unit that is a shared library (the objects of it were linked once): it is loaded by the system, and its symbols
+            // are told to the JIT by the table `<path>.map` (a name and its offset in a line). It calls the functions of april by the
+            // table `april_unit_slots` (the names are in `april_unit_names`).
+            if (path.size() > 4 && (path.compare(path.size() - 4, 4, ".dll") == 0 || path.compare(path.size() - 3, 3, ".so") == 0))
+            {
+                std::string problem = __add_unit_library(jit, dylib, path, symbols, symbol_count);
+                if (!problem.empty())
+                    return problem;
+
+                continue;
+            }
+
+            char * message = nullptr;
+            LLVMMemoryBufferRef object = nullptr;
+
+            if (LLVMCreateMemoryBufferWithContentsOfFile(path.c_str(), &object, &message))
+                return "cannot read '" + path + "': " + __take(message);
+
+            if (LLVMErrorRef e = LLVMOrcLLJITAddObjectFile(jit, dylib, object))
+                return "cannot load the program: " + __message_of(e);
+        }
+
+        return std::string();
+    }
+
+    APRIL_JIT_EXPORT int april_jit_add_objects(const char * object_list, char * error, size_t error_size)
+    {
+        std::lock_guard<std::mutex> guard(__running_lock);
+
+        if (__running_jit == nullptr)
+        {
+            __set_error(error, error_size, "no program is running");
+            return 1;
+        }
+
+        std::vector<std::string> paths;
+        std::string all = object_list;
+        for (size_t from = 0; from < all.size();)
+        {
+            size_t to = all.find('\n', from);
+            if (to == std::string::npos) to = all.size();
+
+            if (to > from)
+                paths.push_back(all.substr(from, to - from));
+
+            from = to + 1;
+        }
+
+        std::string problem = __add_objects(__running_jit, __running_dylib, paths, __running_symbols, __running_symbol_count);
+        if (!problem.empty())
+        {
+            __set_error(error, error_size, problem);
+            return 1;
+        }
+
+        return 0;
+    }
+
+    APRIL_JIT_EXPORT int april_jit_lookup(const char * name, void ** address, char * error, size_t error_size)
+    {
+        LLVMOrcLLJITRef jit;
+        {
+            std::lock_guard<std::mutex> guard(__running_lock);
+            jit = __running_jit;
+        }
+
+        if (jit == nullptr)
+        {
+            __set_error(error, error_size, "no program is running");
+            return 1;
+        }
+
+        LLVMOrcExecutorAddress found = 0;
+        if (LLVMErrorRef e = LLVMOrcLLJITLookup(jit, &found, name))
+        {
+            __set_error(error, error_size, "cannot link '" + std::string(name) + "': " + __message_of(e));
+            return 1;
+        }
+
+        *address = (void *)(uintptr_t)found;
+        return 0;
+    }
+
     APRIL_JIT_EXPORT int april_jit_run(const char * object_path,
                     const april_jit_symbol_t * symbols, size_t symbol_count,
                     int argc, char ** argv, int * exit_code, char * error, size_t error_size)
@@ -627,43 +723,25 @@ extern "C" {
             t0 = t1;
         };
 
-        for (const std::string & path : paths)
         {
-            // A unit that is a shared library (the objects of it were linked once): it is loaded by the system, and its symbols
-            // are told to the JIT by the table `<path>.map` (a name and its offset in a line). It calls the functions of april by the
-            // table `april_unit_slots` (the names are in `april_unit_names`).
-            if (path.size() > 4 && (path.compare(path.size() - 4, 4, ".dll") == 0 || path.compare(path.size() - 3, 3, ".so") == 0))
+            std::string problem = __add_objects(jit, dylib, paths, symbols, symbol_count);
+            if (!problem.empty())
             {
-                std::string problem = __add_unit_library(jit, dylib, path, symbols, symbol_count);
-                if (!problem.empty())
-                {
-                    __set_error(error, error_size, problem);
-                    LLVMOrcDisposeLLJIT(jit);
-                    return 1;
-                }
-
-                continue;
-            }
-
-            char * message = nullptr;
-            LLVMMemoryBufferRef object = nullptr;
-
-            if (LLVMCreateMemoryBufferWithContentsOfFile(path.c_str(), &object, &message))
-            {
-                __set_error(error, error_size, "cannot read '" + path + "': " + __take(message));
-                LLVMOrcDisposeLLJIT(jit);
-                return 1;
-            }
-
-            if (LLVMErrorRef e = LLVMOrcLLJITAddObjectFile(jit, dylib, object))
-            {
-                __set_error(error, error_size, "cannot load the program: " + __message_of(e));
+                __set_error(error, error_size, problem);
                 LLVMOrcDisposeLLJIT(jit);
                 return 1;
             }
         }
 
         lap("objects added");
+
+        {
+            std::lock_guard<std::mutex> guard(__running_lock);
+            __running_jit = jit;
+            __running_dylib = dylib;
+            __running_symbols = symbols;
+            __running_symbol_count = symbol_count;
+        }
 
         LLVMOrcExecutorAddress address = 0;
         if (LLVMErrorRef e = LLVMOrcLLJITLookup(jit, &address, "main"))

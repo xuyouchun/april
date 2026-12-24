@@ -195,6 +195,153 @@ namespace X_ROOT_NS::modules::rtlib {
         ctx.return_<void *>((void *)list.items[args->index]);
     }
 
+
+    ////////// ////////// ////////// ////////// //////////
+    // Assemblies at run time: Reflection_AssemblyLoad(path), Reflection_AssemblyLoadError(), Reflection_AssemblyTypeCount(assembly),
+    // Reflection_AssemblyTypeAt(assembly, index).
+
+    namespace
+    {
+        const native_assembly_hooks_t * __native_hooks = nullptr;
+
+        // Why the last load failed.
+        std::wstring __load_error;
+
+        struct __assembly_load_args_t
+        {
+            rstring_t               path;
+        };
+
+        struct __assembly_type_args_t : __info_args_t
+        {
+            rint32_t                index;
+        };
+
+        // The assembly of the handle that the reflection gave (the interpreter), null when there is none.
+        rt_assembly_t * __assembly_of(rtlib_context_t & ctx, void * handle)
+        {
+            analyzer_env_t & env = *ctx.exec_env;
+            for (int k = 0; k < env.assemblies.count(); k++)
+            {
+                if (reflection_assembly_object(env, env.assemblies.at(k)) == handle)
+                    return env.assemblies.at(k);
+            }
+
+            return nullptr;
+        }
+
+        // The types of an assembly that are listed: the ones that are not nested and are not generic.
+        std::vector<rt_type_t *> __types_of(analyzer_env_t & env, rt_assembly_t * assembly)
+        {
+            std::vector<rt_type_t *> types;
+
+            for (int k = 0, count = assembly->get_type_count(); k < count; k++)
+            {
+                rt_general_type_t * type = assembly->get_type(ref_t(k));
+                if (type == nullptr || type->generic_param_count() > 0 || type->is_generic_template() || type->get_host_type() != nullptr)
+                    continue;
+
+                if (string_t(type->get_name(env)) == _T("Void"))
+                    continue;
+
+                types.push_back(type);
+            }
+
+            return types;
+        }
+    }
+
+    void set_native_assembly_hooks(const native_assembly_hooks_t * hooks)
+    {
+        __native_hooks = hooks;
+    }
+
+    void reflection_assembly_load(rtlib_context_t & ctx)
+    {
+        __assembly_load_args_t * args = ctx.args<__assembly_load_args_t>();
+        const rt_char_t * path = *args->path;
+        __load_error.clear();
+
+        if (path == nullptr)
+        {
+            __load_error = _T("the path is null");
+            ctx.return_<void *>(nullptr);
+            return;
+        }
+
+        // A native program: the host that runs it loads the code.
+        if (ctx.exec_env == nullptr)
+        {
+            if (__native_hooks == nullptr || __native_hooks->load == nullptr)
+            {
+                __load_error = _T("this program cannot load assemblies (only a program that is run by the JIT of april can)");
+                ctx.return_<void *>(nullptr);
+                return;
+            }
+
+            std::string utf8 = string_convert<char_t, char>(to_host_string(path, rt_string_length(path)));
+            char message[2048] = "";
+            void * handle = nullptr;
+
+            if (!__native_hooks->load(utf8.c_str(), &handle, message, sizeof(message)))
+            {
+                __load_error = string_convert<char, char_t>(std::string(message));
+                handle = nullptr;
+            }
+
+            ctx.return_<void *>(handle);
+            return;
+        }
+
+        try
+        {
+            rt_assembly_t * assembly = ctx.exec_env->assemblies.load_file(to_host_string(path, rt_string_length(path)));
+            ctx.return_<void *>(reflection_assembly_object(*ctx.exec_env, assembly));
+        }
+        catch (const error_t & e)
+        {
+            __load_error = e.get_message();
+            ctx.return_<void *>(nullptr);
+        }
+    }
+
+    void reflection_assembly_load_error(rtlib_context_t & ctx)
+    {
+        ctx.return_<const rt_char_t *>(new_rt_string(__load_error));
+    }
+
+    void reflection_assembly_type_count(rtlib_context_t & ctx)
+    {
+        void * handle = ctx.args<__info_args_t>()->info;
+
+        if (ctx.exec_env == nullptr)
+        {
+            ctx.return_<int32_t>(__native_hooks != nullptr && __native_hooks->type_count != nullptr? __native_hooks->type_count(handle) : 0);
+            return;
+        }
+
+        rt_assembly_t * assembly = __assembly_of(ctx, handle);
+        ctx.return_<int32_t>(assembly == nullptr? 0 : (int32_t)__types_of(*ctx.exec_env, assembly).size());
+    }
+
+    void reflection_assembly_type_at(rtlib_context_t & ctx)
+    {
+        __assembly_type_args_t * args = ctx.args<__assembly_type_args_t>();
+
+        if (ctx.exec_env == nullptr)
+        {
+            ctx.return_<void *>(__native_hooks != nullptr && __native_hooks->type_at != nullptr? __native_hooks->type_at(args->info, args->index) : nullptr);
+            return;
+        }
+
+        rt_assembly_t * assembly = __assembly_of(ctx, args->info);
+        std::vector<rt_type_t *> types;
+        if (assembly != nullptr)
+            types = __types_of(*ctx.exec_env, assembly);
+
+        ctx.return_<void *>(args->index >= 0 && (size_t)args->index < types.size()? (void *)types[(size_t)args->index] : nullptr);
+    }
+
     // Reflection_GetInfoName.
     void reflection_info_name(rtlib_context_t & ctx)
     {

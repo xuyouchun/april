@@ -106,6 +106,9 @@ namespace X_ROOT_NS::modules::rt {
         // Load assembly.
         rt_assembly_t * load_assembly(const string_t & package, const string_t & name);
 
+        // Loads an assembly from its file (Assembly.Load): the loaded one when there is an assembly of the name already. Throws when it cannot be read.
+        rt_assembly_t * load_file(const string_t & path);
+
         // Returns assembly at index.
         rt_assembly_t * at(int index);
 

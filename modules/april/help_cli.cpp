@@ -262,7 +262,8 @@ namespace X_ROOT_NS::modules::april {
                     {
                         { "list", "[files ...]", "the languages: name, aliases, full name, source, summary", "lang format " __SOURCES,
                           "The default action. One line for each language: its name, its aliases (the short forms, and the usual extensions of the files), its full name, the source (built-in,\n"
-                          "or the assembly that has it) and a short summary. The summary is in the language of --lang when the language has documents in it.",
+                          "or the assembly that has it) and a short summary. The summary is in the language of --lang when the language has documents in it.\n"
+                          "With --format json each language also has `support` (LanguageAttribute.Support: the class that tells the IDE of the language) and `path` (the file of its assembly).",
                           "april lang\n"
                           "april lang list --format json\n"
                           "april lang list --lang zh\n"

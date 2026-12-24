@@ -138,9 +138,11 @@ namespace X_ROOT_NS::modules::native {
                     jit_backend_t * b = new jit_backend_t();
                     b->__compile = (__compile_t)symbol("april_jit_compile");
                     b->__run = (__run_t)symbol("april_jit_run");
+                    b->__add_objects = (__add_objects_t)symbol("april_jit_add_objects");
+                    b->__lookup = (__lookup_t)symbol("april_jit_lookup");
 
                     if (version == nullptr || version() != APRIL_JIT_API_VERSION
-                            || b->__compile == nullptr || b->__run == nullptr)
+                            || b->__compile == nullptr || b->__run == nullptr || b->__add_objects == nullptr || b->__lookup == nullptr)
                     {
                         failure = "'" + path + "' is not the JIT library of this april";
                         delete b;
@@ -215,6 +217,36 @@ namespace X_ROOT_NS::modules::native {
         if (objects.empty())
         {
             error = "the JIT library did not tell the objects";
+            return false;
+        }
+
+        return true;
+    }
+
+    // Adds objects to the program that runs.
+    bool jit_backend_t::add_objects(const std::vector<std::string> & objects, std::string & error)
+    {
+        std::string list;
+        for (const std::string & o : objects)
+            list += o + "\n";
+
+        char message[4096] = "";
+        if (__add_objects(list.c_str(), message, sizeof(message)) != 0)
+        {
+            error = message;
+            return false;
+        }
+
+        return true;
+    }
+
+    // Looks a symbol up in the program that runs.
+    bool jit_backend_t::lookup(const std::string & name, void ** address, std::string & error)
+    {
+        char message[4096] = "";
+        if (__lookup(name.c_str(), address, message, sizeof(message)) != 0)
+        {
+            error = message;
             return false;
         }
 

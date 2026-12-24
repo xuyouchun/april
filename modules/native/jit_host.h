@@ -47,6 +47,11 @@ namespace X_ROOT_NS::modules::native {
         bool run(const std::vector<std::string> & objects, int & exit_code, std::string & error,
                  const std::vector<std::string> & args = { });
 
+        // While a program runs (see `run`): adds object files to it (units too), and looks a symbol up (links what it needs). False, with the message,
+        // when it could not be done.
+        bool add_objects(const std::vector<std::string> & objects, std::string & error);
+        bool lookup(const std::string & name, void ** address, std::string & error);
+
     private:
         jit_backend_t() = default;
 
@@ -56,8 +61,13 @@ namespace X_ROOT_NS::modules::native {
         typedef int (*__run_t)(const char *, const void *, size_t, int, char **, int *,
                                                                     char *, size_t);
 
+        typedef int (*__add_objects_t)(const char *, char *, size_t);
+        typedef int (*__lookup_t)(const char *, void **, char *, size_t);
+
         __compile_t __compile = nullptr;
         __run_t     __run = nullptr;
+        __add_objects_t __add_objects = nullptr;
+        __lookup_t  __lookup = nullptr;
     };
 
     ////////// ////////// ////////// ////////// //////////

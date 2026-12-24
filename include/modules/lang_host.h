@@ -24,6 +24,7 @@ namespace X_ROOT_NS::modules::core {
         string_t    aliases;        // The abbreviations, as they were written (separated by a comma or a space).
         string_t    info;           // The details, as XML.
         string_t    assembly;       // The name of the assembly that has it.
+        string_t    support;        // The class that tells the IDE of the language (LanguageAttribute.Support), or empty.
         string_t    doc;            // The documents: "en=Name.en.md;zh=Name.zh.md" (the resources that have the text), or empty.
     };
 

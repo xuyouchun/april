@@ -535,6 +535,20 @@ internal static class Internal
     [Internal]
     public static extern GenericParameter Reflection_GetGenericParameter(Method method, Int32 index);
 
+    // The assemblies that a program loads while it runs: the assembly of a file (null if it could not be loaded, the reason is Reflection_AssemblyLoadError),
+    // the types of it that are not nested (a type of a generic definition is not listed).
+    [Internal]
+    public static extern Assembly? Reflection_AssemblyLoad(String path);
+
+    [Internal]
+    public static extern String Reflection_AssemblyLoadError();
+
+    [Internal]
+    public static extern Int32 Reflection_AssemblyTypeCount(Assembly assembly);
+
+    [Internal]
+    public static extern Type Reflection_AssemblyTypeAt(Assembly assembly, Int32 index);
+
 
     // Delegate
 

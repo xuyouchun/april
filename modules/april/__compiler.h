@@ -279,6 +279,12 @@ namespace X_ROOT_NS::modules::april {
         bool        __making_unit = false;      // The build is the one that makes the unit.
         size_t      __making_index = 0;         // ... the place of the unit in the chain.
 
+        // Assembly.Load of a program that the JIT runs: makes the code of the assembly as a unit over the program (and the units and the assemblies that
+        // were loaded before), adds it to the program that runs, and starts it. Gives the handle of the assembly (the member of reflection that
+        // Type.Assembly gives).
+        struct __dynamic_t;
+        bool __load_dynamic(const __build_t & build, native::jit_backend_t * jit, __dynamic_t & state, const std::string & path, void ** handle, std::string & error);
+
         // Runs the main assembly of the build with the interpreter.
         bool __run_interpreter(const __build_t & build, const std::vector<std::string> & args);
 

@@ -31,6 +31,7 @@ public static class LanguageHost
         public String Aliases;
         public String Info;
         public String Doc;
+        public String Support;
     }
 
     private static String __error = "";
@@ -239,6 +240,7 @@ public static class LanguageHost
                 entry.Aliases = attribute.Aliases == null? "" : attribute.Aliases;
                 entry.Info = attribute.Info == null? "" : attribute.Info;
                 entry.Doc = attribute.Doc == null? "" : attribute.Doc;
+                entry.Support = attribute.Support == null? "" : attribute.Support;
 
                 __entries.Add(entry);
                 found++;
@@ -270,6 +272,9 @@ public static class LanguageHost
     // The documents of a language (see LanguageAttribute.Doc), and the text of one of them: the resource of the entry (the entries of Doc are
     // separated by `;`, from 0). Null when the language has no such entry, or the assembly has no such resource.
     public static String DocOf(Int32 index) => __entries[index].Doc;
+
+    // What the IDE knows of the language (LanguageAttribute.Support).
+    public static String SupportOf(Int32 index) => __entries[index].Support;
 
     public static String? DocumentOf(Int32 index, Int32 entry)
     {
