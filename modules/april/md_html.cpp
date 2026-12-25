@@ -313,7 +313,7 @@ namespace X_ROOT_NS::modules::april {
 
                 // `Title {#id}`.
                 size_t open = title.rfind("{#");
-                if (open != std::string::npos && !title.empty() && title.back() == '}')
+                if (open < title.size() && !title.empty() && title.back() == '}')
                 {
                     id = title.substr(open + 2, title.size() - open - 3);
                     title = __trim(title.substr(0, open));

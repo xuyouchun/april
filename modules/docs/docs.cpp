@@ -435,7 +435,8 @@ namespace X_ROOT_NS::modules::docs {
     bool is_doc_resource_name(const string_t & name, string_t * lang)
     {
         size_t at = name.rfind(__xmldoc);
-        if (at == string_t::npos)
+        // (rfind with a string returns the 32 bits npos here, not string_t::npos: a position that is not in the name is the one that is not less than the size.)
+        if (at >= name.size())
             return false;
 
         size_t end = at + std::char_traits<char_t>::length(__xmldoc);

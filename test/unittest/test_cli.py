@@ -96,7 +96,8 @@ def test_run_is_native_and_cached(tmp_path):
     # uses it.
     entry = cache / entries[0]
     if (entry / "program.objects").is_file():
-        exe = (entry / "program.objects").read_text().splitlines()[0]
+        # (the first line is `#<the units of the build>`, the others are the object files)
+        exe = [l for l in (entry / "program.objects").read_text().splitlines() if l and not l.startswith("#")][0]
     else:
         exe = (entry / "native.txt").read_text().strip()
 

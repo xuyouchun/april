@@ -9,6 +9,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <thread>
 #include <mutex>
 
 #include <cstdlib>
@@ -539,7 +540,17 @@ namespace X_ROOT_NS::modules::rtlib {
 
             if (recursive)
             {
-                fs::remove_all(path, error);
+                // On Windows a file that was deleted (or just closed) can stay for a moment while the scanner of the system or the indexer has it: the folder
+                // is then "not empty" or denied. The delete is tried again.
+                for (int attempt = 0; attempt < 10; attempt++)
+                {
+                    error.clear();
+                    fs::remove_all(path, error);
+                    if (!error || error == std::errc::no_such_file_or_directory)
+                        break;
+
+                    std::this_thread::sleep_for(std::chrono::milliseconds(20 * (attempt + 1)));
+                }
             }
             else if (!fs::is_empty(path, error))
             {

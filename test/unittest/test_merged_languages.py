@@ -83,7 +83,7 @@ class TestCsIsALanguage:
         # The extension `.ap` has no language of its own: a file that does not say `csharp` has no grammar of cs.
         code, output = self._run(tmp_path, 'using language patterns;\n', extension='ap')
         assert code != 0
-        assert '`using language csharp;` adds it' in output, output
+        assert 'AP0009' in output and 'is read by the language cs: add `using language cs;`' in output, output   # the analyzer tries the languages that are missing
 
     def test_cs_that_is_said_twice_is_one(self, tmp_path):
         code, output = self._run(tmp_path, 'using language csharp;\nusing language cs;\nusing language patterns;\n')
@@ -126,7 +126,7 @@ class TestCIsAnExtension:
                           'Console.WriteLine(1);\n} }\n')
         code, output = _april('run', '--interpret', str(source))
         assert code != 0
-        assert '`using language csharp;` adds it' in output, output
+        assert 'AP0009' in output and 'is read by the language cs: add `using language cs;`' in output, output   # the analyzer tries the languages that are missing
 
     def test_the_public_rules_are_listed(self, tmp_path):
         code, output = _april('lang', 'rules')
@@ -227,7 +227,7 @@ class TestOrderOfTheLanguages:
     def test_a_file_ap_has_no_language(self, tmp_path):
         code, output = self._file(tmp_path, '', 'Console.WriteLine(1);', extension='ap')
         assert code != 0
-        assert '`using language csharp;` adds it' in output, output
+        assert 'AP0009' in output and 'is read by the language cs: add `using language cs;`' in output, output   # the analyzer tries the languages that are missing
 
     def test_the_languages_of_the_project_are_before_cs(self, tmp_path):
         # The project has c and the file says nothing: c is first, cs is last.
