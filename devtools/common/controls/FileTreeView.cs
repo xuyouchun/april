@@ -102,6 +102,8 @@ public class FileTreeView : TreeView
             case NodeKind.Dependencies: return IconKind.Dependencies;
             case NodeKind.ProjectReference: return LanguageProject(f.Language);
             case NodeKind.AplReference: return IconKind.FileApl;
+            case NodeKind.LanguageList: return IconKind.Dependencies;
+            case NodeKind.LanguageItem: return IconKind.FileText;
             case NodeKind.Project: return LanguageProject(f.Language);
         }
 

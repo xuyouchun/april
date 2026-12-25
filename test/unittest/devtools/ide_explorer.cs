@@ -2,7 +2,7 @@
 view True nodes 1 Solution 'S' (2 of 2 projects) True
 top 2 Grp App Lib
 icons Solution Folder ProjectCs ProjectVb Dependencies ProjectReference FileApl
-deps Dependencies 2 Lib System.Forms
+deps Dependencies 3 Lib System.Forms
 startup True False
 filter 2 True True
 filter cleared 2 True

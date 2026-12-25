@@ -4,7 +4,9 @@
  *  NewProjectWizard: the three pages that make a project, as Visual Studio has them, shown over the whole window:
  *    1. Add a new project: the templates (recent ones on the left, a search box and a filter above the list).
  *    2. Configure your new project: the name, the location, the solution (add to the open one, make a new one, or none).
- *    3. Additional information: the languages (C# and Visual Basic can be used together; the others add words and forms) and the libraries.
+ *    The language of the sources (C# or Visual Basic) is chosen on page 2. Create there makes the project with the default languages (all the small ones: they add words and
+ *    forms) and the libraries that the template needs.
+ *    3. Additional information (optional, "More options..." of page 2): which of the small languages the project has, and the libraries.
  *  Create makes the project (ProjectCreator) and tells it with Created; Cancel and Escape tell Cancelled.
  */
 
@@ -30,14 +32,16 @@ public class NewProjectWizard : Panel
     private WizardInput __input;
     private int __page;
 
-    private Label __title, __subtitle, __recentTitle, __nameLabel, __locationLabel, __solutionLabel, __info, __error, __languagesLabel, __moreLabel, __librariesLabel, __hint;
+    private Label __title, __subtitle, __recentTitle, __nameLabel, __locationLabel, __solutionLabel, __info, __error, __mainLabel, __languagesLabel, __librariesLabel, __hint;
     private TextBox __search, __name, __location;
     private ComboBox __type, __solution;
     private ListBox __recent;
     private TemplateList __list;
-    private Button __browse, __back, __next, __cancel;
+    private Button __browse, __back, __next, __cancel, __more;
+    private ComboBox __main;
     private List<CheckBox> __languages = new List<CheckBox>();
-    private List<ProjectLanguage> __languageInfo = ProjectLanguage.All();
+    private List<ProjectLanguage> __mainInfo = new List<ProjectLanguage>();      // the languages of the sources (page 2)
+    private List<ProjectLanguage> __languageInfo = new List<ProjectLanguage>();  // the small ones (page 3)
     private List<CheckBox> __libraries = new List<CheckBox>();
     private List<string> __libraryNames = new List<string>();
     private List<ProjectTemplate> __shown = new List<ProjectTemplate>();
@@ -99,17 +103,33 @@ public class NewProjectWizard : Panel
         __solutionLabel = Add(2, new Label("Solution"));
         __solution = Add(2, new ComboBox());
         __solution.SelectionChanged += OnConfigChanged;
+        __mainLabel = Add(2, new Label("Language"));
+        __main = Add(2, new ComboBox());
+        List<ProjectLanguage> all = ProjectLanguage.All();
+        for (int i = 0; i < all.Count; i++)
+        {
+            if (all[i].Main)
+            {
+                __mainInfo.Add(all[i]);
+                __main.Add(all[i].Title);
+            }
+            else
+                __languageInfo.Add(all[i]);
+        }
+
+        __main.SelectedIndex = 0;
+        __more = Add(2, new Button("More options..."));
+        __more.Click += OnMore;
         __info = Add(2, new Label(""));
         __error = Add(2, new Label(""));
         __error.ForeColor = Color.FromArgb(222, 62, 56);
 
         // page 3
-        __languagesLabel = Add(3, new Label("Languages"));
-        __moreLabel = Add(3, new Label("Additional languages"));
+        __languagesLabel = Add(3, new Label("Languages (the words and forms that the project adds to its main language)"));
         for (int i = 0; i < __languageInfo.Count; i++)
         {
             CheckBox c = Add(3, new CheckBox(__languageInfo[i].Title));
-            c.CheckedChanged += OnLanguagesChanged;
+            c.Checked = true;
             __languages.Add(c);
         }
 
@@ -294,41 +314,31 @@ public class NewProjectWizard : Panel
         y += 2 * rowH + t.Px(14);
         __solutionLabel.SetBounds(m, y, fieldW, rowH);
         __solution.SetBounds(m, y + rowH, fieldW, rowH);
+        y += 2 * rowH + t.Px(14);
+        __mainLabel.SetBounds(m, y, fieldW, rowH);
+        __main.SetBounds(m, y + rowH, fieldW, rowH);
+        __more.SetBounds(m + fieldW + t.Px(10), y + rowH, t.Px(150), rowH);
         y += 2 * rowH + t.Px(20);
         __info.SetBounds(m, y, Width - 2 * m, rowH);
         __error.SetBounds(m, y + rowH, Width - 2 * m, rowH * 2);
 
         // page 3
         y = top + mid.Height + t.Px(22);
-        __languagesLabel.SetBounds(m, y, fieldW, rowH);
+        __languagesLabel.SetBounds(m, y, Width - 2 * m, rowH);
         y += rowH;
         int col = t.Px(230);
-        int mainCount = 0;
+        int perCol = 6;
         for (int i = 0; i < __languages.Count; i++)
-            if (__languageInfo[i].Main)
-            {
-                __languages[i].SetBounds(m, y + mainCount * rowH, col, rowH);
-                mainCount++;
-            }
+            __languages[i].SetBounds(m + (i / perCol) * col, y + (i % perCol) * rowH, col, rowH);
 
-        y += mainCount * rowH + t.Px(8);
-        __hint.SetBounds(m, y, Width - 2 * m, rowH);
-        y += rowH + t.Px(8);
-        __moreLabel.SetBounds(m, y, fieldW, rowH);
-        y += rowH;
-        int n = 0, perCol = 4;
-        for (int i = 0; i < __languages.Count; i++)
-            if (!__languageInfo[i].Main)
-            {
-                __languages[i].SetBounds(m + (n / perCol) * col, y + (n % perCol) * rowH, col, rowH);
-                n++;
-            }
-
-        y += Math.Min(n, perCol) * rowH + t.Px(14);
+        y += Math.Min(__languages.Count, perCol) * rowH + t.Px(14);
         __librariesLabel.SetBounds(m, y, fieldW, rowH);
         y += rowH;
         for (int i = 0; i < __libraries.Count; i++)
             __libraries[i].SetBounds(m, y + i * rowH, Width - 2 * m, rowH);
+
+        y += __libraries.Count * rowH + t.Px(14);
+        __hint.SetBounds(m, y, Width - 2 * m, rowH * 2);
 
         base.LayoutChildren();
     }
@@ -346,7 +356,7 @@ public class NewProjectWizard : Panel
         __subtitle.Text = tpl == null ? "" : tpl.Name;
 
         __back.Visible = page > 0;
-        __next.Text = page == 2 ? "Create" : "Next";
+        __next.Text = page >= 1 ? "Create" : "Next";
         UpdateButtons();
         RequestLayout();
         Invalidate();
@@ -443,10 +453,8 @@ public class NewProjectWizard : Panel
     {
         if (__page == 0)
             __next.Enabled = __list.SelectedTemplate != null;
-        else if (__page == 1)
-            __next.Enabled = Problem().Length == 0;
         else
-            __next.Enabled = MainLanguages() > 0;
+            __next.Enabled = Problem().Length == 0;
     }
 
     private void OnCancel()
@@ -472,13 +480,18 @@ public class NewProjectWizard : Panel
             PrepareConfigure();
             ShowPage(1);
         }
-        else if (__page == 1)
-        {
-            PrepareAdditional();
-            ShowPage(2);
-        }
         else
             Create();
+    }
+
+    // The optional page: the small languages and the libraries.
+    private void OnMore()
+    {
+        if (__page != 1 || Problem().Length > 0)
+            return;
+
+        PrepareAdditional();
+        ShowPage(2);
     }
 
     ////////// ////////// ////////// ////////// //////////
@@ -597,6 +610,7 @@ public class NewProjectWizard : Panel
         else if (choice == 1)
             o.CreateSolution = true;
 
+        o.Languages.Add(__mainInfo[__main.SelectedIndex < 0 ? 0 : __main.SelectedIndex].Key);
         for (int i = 0; i < __languages.Count; i++)
             if (__languages[i].Checked)
                 o.Languages.Add(__languageInfo[i].Key);
@@ -611,31 +625,11 @@ public class NewProjectWizard : Panel
     ////////// ////////// ////////// ////////// //////////
     // The third page
 
-    private int MainLanguages()
-    {
-        int n = 0;
-        for (int i = 0; i < __languages.Count; i++)
-            if (__languageInfo[i].Main && __languages[i].Checked)
-                n++;
-
-        return n;
-    }
-
     private void PrepareAdditional()
     {
         ProjectTemplate t = __list.SelectedTemplate!;
         __subtitle.Text = t.Name;
         __hint.ForeColor = Theme.TextDisabled;
-
-        // C# is on by default (the first time).
-        if (!__languagesTouched)
-        {
-            __languagesBusy = true;
-            for (int i = 0; i < __languages.Count; i++)
-                __languages[i].Checked = __languageInfo[i].Key == "csharp";
-
-            __languagesBusy = false;
-        }
 
         for (int i = 0; i < __libraries.Count; i++)
         {
@@ -646,26 +640,7 @@ public class NewProjectWizard : Panel
             __libraries[i].Enabled = !fixedByTemplate;
         }
 
-        UpdateHint();
-    }
-
-    private bool __languagesTouched, __languagesBusy;
-
-    private void OnLanguagesChanged()
-    {
-        if (__languagesBusy)
-            return;
-
-        __languagesTouched = true;
-        UpdateHint();
-    }
-
-    private void UpdateHint()
-    {
-        int mains = MainLanguages();
-        __hint.Text = mains == 0 ? "Choose C# or Visual Basic (or both: the extension of a file tells its language)."
-                    : mains == 2 ? "C# and Visual Basic together: the files of both are in the project, the extension of a file tells its language."
-                    : "";
+        __hint.Text = "";
         UpdateButtons();
     }
 
@@ -675,8 +650,9 @@ public class NewProjectWizard : Panel
         NewProjectResult r = ProjectCreator.Create(Options());
         if (!r.Ok)
         {
-            __hint.Text = r.Error;
-            __hint.ForeColor = Color.FromArgb(222, 62, 56);
+            Label where = __page == 1 ? __error : __hint;
+            where.Text = r.Error;
+            where.ForeColor = Color.FromArgb(222, 62, 56);
             return;
         }
 
@@ -705,6 +681,8 @@ public class NewProjectWizard : Panel
     public Label HintLabel => __hint;
     public Label TitleLabel => __title;
     public ListBox Recent => __recent;
+    public ComboBox MainBox => __main;
+    public Button MoreButton => __more;
     public int LanguageCount => __languages.Count;
     public CheckBox LanguageBox(int i) => __languages[i];
     public int LibraryCount => __libraries.Count;

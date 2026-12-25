@@ -12,11 +12,17 @@ folder twice [The folder exists already.|]
 existing True projects 3
 existing twice [The solution has the project a|]
 renamed folder True False
-project menu Build,Rebuild,-,Add>(New Item...,Existing Item...,New Folder,-,Reference...),Set as Startup Project,-,Open Folder in File Explorer,Copy Full Path,-,Remove,Rename...
+project menu Build,Rebuild,-,Add>(New Item...,Existing Item...,New Folder,-,Reference...,Language...),Set as Startup Project,-,Open Folder in File Explorer,Copy Full Path,-,Remove,Rename...
 startup before True 0
 startup /sol/B/B.project saved True
 item copied True
 existing other True False shown True
+existing many True True active a.cs
+languages True True csharp refused True node True
+language menu Move Up,Move Down,-,Remove
+moved True
+removed True True
+last removed True node True
 item dialog True groups C# Items,Visual Basic Items,General templates 6 name Class1.cs type [Type: C# Items]
 item made True closed True [namespace A;//public class made/{/}/] active made.cs
 item default Class1.cs
@@ -28,10 +34,10 @@ item vb made [Namespace A//    Public Module Mod/    End Module//End Namespace/]
 item in project True True selected True shown True
 item general 3 JSON File JsonFile1.json
 item cancel True
-mouse: item dialog True popup False
+mouse: item dialog False popup False
 reference True
 reference unknown [There is no project or library|]
-deps menu Add Reference...
+deps menu Add Reference...,Add Language...
 ref menu Remove
 reference removed False
 project renamed True import True
@@ -84,7 +90,10 @@ class Scripted : ShellDialogs
     public bool Yes = true;
 
     public override string? ChooseProjectFile(Window owner, string directory) => Project;
+    public string[]? Files;
+
     public override string? ChooseOpenFile(Window owner, string directory) => OpenFile;
+    public override string[] ChooseOpenFiles(Window owner, string directory) => Files != null ? Files : (OpenFile == null ? new string[0] : new string[] { OpenFile });
     public override bool Confirm(Window owner, string text) => Yes;
     public override void ShowMessage(Window owner, string text) { Messages += text.Substring(0, Math.Min(30, text.Length)) + "|"; }
 }
@@ -256,6 +265,35 @@ class Program
         ask.OpenFile = dir + "/notes.txt";
         Click(projA, "Existing Item...");
         Console.WriteLine("existing other " + Text(projA).Contains("<path>notes.txt</path>") + " " + Text(projA).Contains("extra.cs") + " shown " + shell.Explorer.Tree.Select(dir + "/sol/A/notes.txt"));
+
+        // Existing Item takes several files at once; one that is in the folder already stays, the others are added
+        File.WriteAllText(dir + "/m1.cs", "class M1 { }\n");
+        File.WriteAllText(dir + "/m2.cs", "class M2 { }\n");
+        ask.Files = new string[] { dir + "/m1.cs", dir + "/m2.cs", dir + "/sol/A/a.cs" };
+        Click(projA, "Existing Item...");
+        ask.Files = null;
+        Console.WriteLine("existing many " + File.Exists(dir + "/sol/A/m1.cs") + " " + File.Exists(dir + "/sol/A/m2.cs") + " active " + Path.GetFileName(shell.Documents.Active!.Path));
+
+        // the languages of a project: Add > Language..., the node Languages of Dependencies, move and remove
+        Click(projA, "Language...");
+        Answer("linq");
+        Click(projA, "Language...");
+        Answer("loom");
+        Click(projA, "Language...");
+        Answer("csharp");
+        string t = Text(projA);
+        Console.WriteLine("languages " + t.Contains("<language>linq</language>") + " " + (t.IndexOf("linq") < t.IndexOf("loom")) + " csharp refused " + !t.Contains("csharp") + " node " + shell.Explorer.Tree.Select(projA + "#langs"));
+        Console.WriteLine("language menu " + Open(projA + "#lang/linq"));
+        shell.Explorer.Menu.Close();
+        Click(projA + "#lang/linq", "Move Down");
+        t = Text(projA);
+        Console.WriteLine("moved " + (t.IndexOf("loom") < t.IndexOf("linq")));
+        Click(projA + "#lang/linq", "Move Down");
+        Click(projA + "#lang/loom", "Remove");
+        t = Text(projA);
+        Console.WriteLine("removed " + !t.Contains("loom") + " " + t.Contains("linq"));
+        Click(projA + "#lang/linq", "Remove");
+        Console.WriteLine("last removed " + !Text(projA).Contains("languages") + " node " + !shell.Explorer.Tree.Select(projA + "#langs"));
 
         // Add New Item: the templates that the languages offer
         Click(projA, "New Item...");

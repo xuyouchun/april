@@ -9,6 +9,7 @@
 using System;
 using System.Collections;
 using System.Drawing;
+using System.Drawing.Imaging;
 using System.Forms;
 using System.Forms.Platform;
 using System.IO;
@@ -122,6 +123,31 @@ public class ItemTemplateList : RowsControl
         return Icons.ForPath(t.DefaultName, false);
     }
 
+    // The images of the templates that have their own (ItemTemplate.Icon, a PNG), made once; null for one that has none or cannot be read.
+    private static Dictionary<ItemTemplate, Bitmap?> __images = new Dictionary<ItemTemplate, Bitmap?>();
+
+    public static Bitmap? ImageOf(ItemTemplate t)
+    {
+        if (t.Icon.Length == 0)
+            return null;
+
+        Bitmap? image;
+        if (__images.TryGetValue(t, out image))
+            return image;
+
+        try
+        {
+            image = Png.Decode(t.Icon);
+        }
+        catch (Exception)
+        {
+            image = null;
+        }
+
+        __images[t] = image;
+        return image;
+    }
+
     public override void LayoutChildren()
     {
         int h = Math.Max(Font.Height + Theme.Px(14), Theme.Px(30));
@@ -141,7 +167,11 @@ public class ItemTemplateList : RowsControl
 
         int icon = t.Px(18);
         int pad = t.Px(8);
-        Icons.Draw(g, IconOf(item.Template), r.X + pad, r.Y + (r.Height - icon) / 2, icon, t.Text);
+        Bitmap? image = ImageOf(item.Template);
+        if (image != null)
+            g.DrawImage(image, new Rectangle(r.X + pad, r.Y + (r.Height - icon) / 2, icon, icon), true);
+        else
+            Icons.Draw(g, IconOf(item.Template), r.X + pad, r.Y + (r.Height - icon) / 2, icon, t.Text);
         int tx = r.X + pad + icon + pad;
         int catW = f.MeasureWidth(item.Template.Category);
         g.DrawString(item.Template.Name, f, t.Text, tx, r.Y + (r.Height - f.Height) / 2);

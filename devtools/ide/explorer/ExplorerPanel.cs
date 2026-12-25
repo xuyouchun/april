@@ -140,6 +140,7 @@ public class ExplorerPanel : Panel
                     Command(add, "New Folder", "addNewDirectory", node, IconKind.Folder);
                     add.AddSeparator();
                     Command(add, "Reference...", "addReference", node, IconKind.ProjectReference);
+                    Command(add, "Language...", "addLanguage", node, IconKind.Plus);
                     MenuItem startup = Command(root, "Set as Startup Project", "setStartup", node, IconKind.Run);
                     startup.Enabled = !node.IsStartup;
                     root.AddSeparator();
@@ -152,6 +153,18 @@ public class ExplorerPanel : Panel
 
                 case NodeKind.Dependencies:
                     Command(root, "Add Reference...", "addReference", node, IconKind.ProjectReference);
+                    Command(root, "Add Language...", "addLanguage", node, IconKind.Plus);
+                    break;
+
+                case NodeKind.LanguageList:
+                    Command(root, "Add Language...", "addLanguage", node, IconKind.Plus);
+                    break;
+
+                case NodeKind.LanguageItem:
+                    Command(root, "Move Up", "moveLanguageUp", node, IconKind.Keyword);
+                    Command(root, "Move Down", "moveLanguageDown", node, IconKind.Keyword);
+                    root.AddSeparator();
+                    Command(root, "Remove", "removeLanguage", node, IconKind.Close);
                     break;
 
                 case NodeKind.ProjectReference:

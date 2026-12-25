@@ -18,6 +18,8 @@ public enum NodeKind
     Dependencies,           // the references of a project
     ProjectReference,       // Target is the project file
     AplReference,           // an assembly (Target is its file when it is found, else "")
+    LanguageList,           // the languages of a project (<languages>), in Dependencies
+    LanguageItem,           // one of them (its name is the Name of the node)
 }
 
 public class FileNode

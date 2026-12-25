@@ -18,6 +18,17 @@ public class ShellDialogs
         return d.ShowDialog(owner) ? d.FileName : null;
     }
 
+    // Several files can be chosen (Existing Item): none when the user cancels.
+    public virtual string[] ChooseOpenFiles(Window owner, string directory)
+    {
+        OpenFileDialog d = new OpenFileDialog();
+        d.Title = "Add Existing Item";
+        d.Multiselect = true;
+        d.Filter = "All files|*.*|Source files|*.cs;*.c;*.h;*.cpp;*.vb;*.json;*.xml";
+        d.InitialDirectory = directory;
+        return d.ShowDialog(owner) ? d.FileNames : new string[0];
+    }
+
     public virtual string? ChooseProjectFile(Window owner, string directory)
     {
         OpenFileDialog d = new OpenFileDialog();

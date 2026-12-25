@@ -532,6 +532,96 @@ public static class ProjectEditor
         return null;
     }
 
+    // Adds <language>name</language> to <languages> (a new <languages> goes after <imports>, else after <type>); the same name is not added twice.
+    public static string? AddLanguage(string text, string name)
+    {
+        XmlSpan? root = XmlText.Root(text, "project");
+        if (root == null)
+            return null;
+
+        string[] item = new string[] { "<language>" + XmlText.Escape(name) + "</language>" };
+        XmlSpan? languages = XmlText.Child(text, root, "languages");
+        if (languages != null)
+        {
+            List<XmlSpan> list = XmlText.Children(text, languages, "language");
+            for (int i = 0; i < list.Count; i++)
+                if (XmlText.TextOf(text, list[i]) == name)
+                    return text;
+
+            return XmlText.AppendTo(text, languages, item);
+        }
+
+        XmlSpan? after = XmlText.Child(text, root, "imports");
+        if (after == null)
+            after = XmlText.Child(text, root, "type");
+
+        if (after == null)
+            after = XmlText.Child(text, root, "name");
+
+        if (after == null)
+            return XmlText.AppendTo(text, root, new string[] { "<languages>", "    " + item[0], "</languages>" });
+
+        string eol = XmlText.Eol(text);
+        string indent = XmlText.IndentOf(text, after.Start);
+        string block = eol + eol + indent + "<languages>" + eol + indent + "    " + item[0] + eol + indent + "</languages>";
+        return text.Substring(0, after.End) + block + text.Substring(after.End);
+    }
+
+    // Removes a language; the element goes with the last one. null when it is not there.
+    public static string? RemoveLanguage(string text, string name)
+    {
+        XmlSpan? root = XmlText.Root(text, "project");
+        XmlSpan? languages = root == null ? null : XmlText.Child(text, root, "languages");
+        if (languages == null)
+            return null;
+
+        List<XmlSpan> list = XmlText.Children(text, languages, "language");
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (XmlText.TextOf(text, list[i]) != name)
+                continue;
+
+            string r = XmlText.Remove(text, list[i]);
+            if (list.Count == 1)
+            {
+                XmlSpan? root2 = XmlText.Root(r, "project");
+                XmlSpan? languages2 = root2 == null ? null : XmlText.Child(r, root2, "languages");
+                if (languages2 != null)
+                    r = XmlText.Remove(r, languages2);
+            }
+
+            return r;
+        }
+
+        return null;
+    }
+
+    // Moves a language `delta` places (-1 up, +1 down; the order of the languages is the order that the compiler merges them in); null when it is not there or cannot move.
+    public static string? MoveLanguage(string text, string name, int delta)
+    {
+        XmlSpan? root = XmlText.Root(text, "project");
+        XmlSpan? languages = root == null ? null : XmlText.Child(text, root, "languages");
+        if (languages == null)
+            return null;
+
+        List<XmlSpan> list = XmlText.Children(text, languages, "language");
+        int at = -1;
+        for (int i = 0; i < list.Count; i++)
+            if (XmlText.TextOf(text, list[i]) == name)
+                at = i;
+
+        int to = at + delta;
+        if (at < 0 || to < 0 || to >= list.Count)
+            return null;
+
+        // The two names change places (their elements have the same shape): the later one is rewritten first, so that the offsets of the other stay.
+        XmlSpan first = list[at < to ? at : to], second = list[at < to ? to : at];
+        string a = text.Substring(first.ContentStart, first.ContentEnd - first.ContentStart);
+        string b = text.Substring(second.ContentStart, second.ContentEnd - second.ContentStart);
+        string r = text.Substring(0, second.ContentStart) + a + text.Substring(second.ContentEnd);
+        return r.Substring(0, first.ContentStart) + b + r.Substring(first.ContentEnd);
+    }
+
     // Another name for an import (the project that it names was renamed); the text when there is no such import.
     public static string ReplaceImport(string text, string oldName, string newName)
     {

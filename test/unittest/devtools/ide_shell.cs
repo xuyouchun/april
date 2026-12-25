@@ -313,7 +313,6 @@ class Program
         wiz.NameBox.Text = "Made";
         wiz.SolutionBox.SelectedIndex = 1;
         wiz.NextButton.OnClick();
-        wiz.NextButton.OnClick();
         Application.Step(0);
         Console.WriteLine("wizard made " + wiz.IsOpen + " " + File.Exists(dir + "/proj/Made/Made.project") + " " + File.Exists(dir + "/proj/Made/Class1.cs") + " active " + Path.GetFileName(shell.Documents.Active!.Path) + " [" + shell.Message.Replace(dir, "D") + "]");
 

@@ -7,28 +7,32 @@ cleared 4
 page2 [Configure your new project] ConsoleApp1 solution 2 [Create new solution] next True
 bad [The project name has a character that is not allowed: /] next False
 good [] next True info True
-page3 [Additional information] csharp True vb False next True create [Create]
-none False next False hint True
-mixed True next True
+create [Create] main 2 [C#] more True
+page3 [Additional information] languages 10 on 10 create [Create] next True
 back [Configure your new project]
 created True Program.cs True ok
 solution True True
+languages True True False False
 closed False controls True
 recent 1 Console App
 cancel False controls True
 add solution 3 [Add to solution 'S']
+icons True 6x4 True True
 */
 
 import System;
 import System.Drawing;
 import System.Forms;
+import April.DevTools.Languages;
 import April.DevTools.Workspace;
 import April.Ide.Wizard;
 
 using System;
 using System.Drawing;
+using System.Drawing.Imaging;
 using System.Forms;
 using System.IO;
+using April.DevTools.Languages;
 using April.DevTools.Workspace;
 using April.Ide.Wizard;
 
@@ -88,23 +92,26 @@ class Program
         wizard.NameBox.Text = "Hello";
         Console.WriteLine("good [" + wizard.ErrorLabel.Text + "] next " + wizard.NextButton.Enabled + " info " + wizard.InfoLabel.Text.Contains("Hello"));
 
-        Click(wizard.NextButton);
-        Console.WriteLine("page3 [" + wizard.TitleLabel.Text + "] " + "csharp " + wizard.LanguageBox(0).Checked + " vb " + wizard.LanguageBox(1).Checked + " next " + wizard.NextButton.Enabled + " create [" + wizard.NextButton.Text + "]");
-        wizard.LanguageBox(0).Checked = false;
-        Console.WriteLine("none " + wizard.LanguageBox(0).Checked + " next " + wizard.NextButton.Enabled + " hint " + (wizard.HintLabel.Text.Length > 0));
-        wizard.LanguageBox(0).Checked = true;
-        wizard.LanguageBox(1).Checked = true;
-        Console.WriteLine("mixed " + wizard.HintLabel.Text.Contains("together") + " next " + wizard.NextButton.Enabled);
-        wizard.LanguageBox(1).Checked = false;
+        // page 2 makes the project (no page of languages): the language of the sources is a box, the small languages are all on, the page of options is optional
+        Console.WriteLine("create [" + wizard.NextButton.Text + "] main " + wizard.MainBox.Count + " [" + wizard.MainBox.SelectedItem + "] more " + wizard.MoreButton.Visible);
+        Click(wizard.MoreButton);
+        int on = 0;
+        for (int i = 0; i < wizard.LanguageCount; i++)
+            if (wizard.LanguageBox(i).Checked)
+                on++;
+
+        Console.WriteLine("page3 [" + wizard.TitleLabel.Text + "] languages " + wizard.LanguageCount + " on " + on + " create [" + wizard.NextButton.Text + "] next " + wizard.NextButton.Enabled);
+        wizard.LanguageBox(wizard.LanguageCount - 1).Checked = false;
 
         Click(wizard.BackButton);
         Console.WriteLine("back [" + wizard.TitleLabel.Text + "]");
         wizard.SolutionBox.SelectedIndex = 1;
         Click(wizard.NextButton);
-        Click(wizard.NextButton);
 
         Console.WriteLine("created " + (made != null && made.Ok) + " " + Path.GetFileName(made!.EntryFile) + " " + File.Exists(dir + "/Hello/Hello.project") + " ok");
         Console.WriteLine("solution " + (made!.SolutionFile.Length == 0) + " " + File.Exists(dir + "/Hello/Program.cs"));
+        string projectText = File.ReadAllText(dir + "/Hello/Hello.project");
+        Console.WriteLine("languages " + projectText.Contains("<language>csharp</language>") + " " + projectText.Contains("<language>linq</language>") + " " + projectText.Contains("<language>dynamic</language>") + " " + projectText.Contains("science"));
         Console.WriteLine("closed " + wizard.IsOpen + " controls " + other.Enabled);
         Console.WriteLine("recent " + input.RecentTemplates.Count + " " + "Console App");
 
@@ -128,6 +135,16 @@ class Program
         Click(third.NextButton);
         Console.WriteLine("add solution " + third.SolutionBox.Count + " [" + third.SolutionBox.SelectedItem + "]");
         Click(third.Cancel);
+
+        // the icon of a template of Add New Item: its own image (PNG) when it has one, else null (the dialog draws the icon of the kind of file)
+        ItemTemplate plain = new ItemTemplate("x", "X", "", "Code", "X.cs");
+        ItemTemplate drawn = new ItemTemplate("x", "X", "", "Code", "X.cs");
+        Bitmap bmp = new Bitmap(6, 4);
+        drawn.Icon = Png.Encode(bmp);
+        ItemTemplate broken = new ItemTemplate("x", "X", "", "Code", "X.cs");
+        broken.Icon = new byte[] { 1, 2, 3 };
+        Bitmap? image = ItemTemplateList.ImageOf(drawn);
+        Console.WriteLine("icons " + (ItemTemplateList.ImageOf(plain) == null) + " " + (image != null ? image.Width + "x" + image.Height : "none") + " " + (ItemTemplateList.ImageOf(drawn) == image) + " " + (ItemTemplateList.ImageOf(broken) == null));
 
         Directory.Delete(dir, true);
     }

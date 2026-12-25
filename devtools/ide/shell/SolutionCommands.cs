@@ -333,6 +333,22 @@ public partial class IdeShell
                 RemoveReference(node);
                 break;
 
+            case "addLanguage":
+                AddLanguage(ProjectOfNode(node));
+                break;
+
+            case "removeLanguage":
+                EditLanguage(node, 0);
+                break;
+
+            case "moveLanguageUp":
+                EditLanguage(node, -1);
+                break;
+
+            case "moveLanguageDown":
+                EditLanguage(node, 1);
+                break;
+
             case "setStartup":
                 SetStartup(node.Path);
                 break;
@@ -467,34 +483,44 @@ public partial class IdeShell
     private void AddExistingItem(string projectFile)
     {
         string directory = PathUtil.Normalize(Path.GetDirectoryName(projectFile)!);
-        string? p = __dialogs.ChooseOpenFile(__window, directory);
-        if (p == null)
+        string[] chosen = __dialogs.ChooseOpenFiles(__window, directory);
+        if (chosen.Length == 0)
             return;
 
-        string source = PathUtil.Normalize(Path.GetFullPath(p));
-        string target = directory + "/" + Path.GetFileName(source);
-        try
+        // Each file is copied (one that is in the folder already stays); a file that cannot be added is told, and the others go on.
+        string last = "";
+        for (int i = 0; i < chosen.Length; i++)
         {
-            if (!string.Equals(source, target, StringComparison.OrdinalIgnoreCase))
+            string source = PathUtil.Normalize(Path.GetFullPath(chosen[i]));
+            string target = directory + "/" + Path.GetFileName(source);
+            try
             {
-                if (File.Exists(target))
+                if (!string.Equals(source, target, StringComparison.OrdinalIgnoreCase))
                 {
-                    __dialogs.ShowMessage(__window, "The project folder has a file with this name already.");
-                    return;
+                    if (File.Exists(target))
+                    {
+                        __dialogs.ShowMessage(__window, "The project folder has a file with this name already: " + Path.GetFileName(source));
+                        continue;
+                    }
+
+                    File.Copy(source, target);
                 }
-
-                File.Copy(source, target);
             }
-        }
-        catch (Exception e)
-        {
-            __dialogs.ShowMessage(__window, "Cannot copy the file: " + e.Message);
-            return;
+            catch (Exception e)
+            {
+                __dialogs.ShowMessage(__window, "Cannot copy the file: " + e.Message);
+                continue;
+            }
+
+            EnsureInProject(projectFile, target);
+            last = target;
         }
 
-        EnsureInProject(projectFile, target);
-        SolutionChanged(target);
-        OpenFile(target);
+        if (last.Length == 0)
+            return;
+
+        SolutionChanged(last);
+        OpenFile(last);
     }
 
     // The names that a project can reference: the other projects of the solution and the libraries of april.
@@ -553,6 +579,77 @@ public partial class IdeShell
                 Message = "Added the reference " + n;
             }
         });
+    }
+
+    // The languages that a project can be given: the small ones that the wizard knows (the main languages are the ones of the files).
+    private List<string> LanguageCandidates(string projectFile)
+    {
+        List<string> names = new List<string>();
+        List<ProjectLanguage> all = ProjectLanguage.All();
+        for (int i = 0; i < all.Count; i++)
+            if (!all[i].Main)
+                names.Add(all[i].Key);
+
+        ProjectInfo? info = null;
+        try
+        {
+            info = ProjectInfo.Load(projectFile);
+        }
+        catch (Exception)
+        {
+        }
+
+        if (info != null)
+            for (int i = 0; i < info.Languages.Count; i++)
+                names.Remove(info.Languages[i]);
+
+        return names;
+    }
+
+    private void AddLanguage(string projectFile)
+    {
+        if (projectFile.Length == 0 || !projectFile.ToLower().EndsWith(".project"))
+            return;
+
+        List<string> candidates = LanguageCandidates(projectFile);
+        if (candidates.Count == 0)
+        {
+            __dialogs.ShowMessage(__window, "The project has all the languages.");
+            return;
+        }
+
+        FocusAfterPrompt();
+        __prompt.Ask("Add language (" + string.Join(", ", candidates.ToArray()) + "):", "", (string name) =>
+        {
+            string n = name.Trim();
+            if (n.Length == 0)
+                return;
+
+            if (!candidates.Contains(n))
+            {
+                __dialogs.ShowMessage(__window, "The project cannot get this language.");
+                return;
+            }
+
+            if (EditFile(projectFile, (string text) => ProjectEditor.AddLanguage(text, n)))
+            {
+                SolutionChanged(null);
+                Message = "Added the language " + n;
+            }
+        });
+    }
+
+    // delta 0: remove; -1, 1: move up, down.
+    private void EditLanguage(FileNode node, int delta)
+    {
+        int h = node.Path.IndexOf("#lang/");
+        if (h < 0)
+            return;
+
+        string projectFile = node.Path.Substring(0, h);
+        string name = node.Path.Substring(h + 6);
+        if (EditFile(projectFile, (string text) => delta == 0 ? ProjectEditor.RemoveLanguage(text, name) : ProjectEditor.MoveLanguage(text, name, delta)))
+            SolutionChanged(null);
     }
 
     private void RemoveReference(FileNode node)

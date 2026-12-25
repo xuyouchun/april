@@ -203,7 +203,7 @@ public static class SolutionTree
         for (int i = 0; i < nodes.Count; i++)
         {
             ProjectInfo? p = infos[i];
-            if (p == null || p.Imports.Count == 0)
+            if (p == null || (p.Imports.Count == 0 && p.Languages.Count == 0))
                 continue;
 
             FileNode deps = new FileNode("Dependencies", nodes[i].Path + "#deps", true);
@@ -236,6 +236,21 @@ public static class SolutionTree
 
             deps.Children.AddRange(projects);
             deps.Children.AddRange(apls);
+
+            // The languages of the project, in the order of the file.
+            if (p.Languages.Count > 0)
+            {
+                FileNode langs = new FileNode("Languages", nodes[i].Path + "#langs", true);
+                langs.Kind = NodeKind.LanguageList;
+                for (int k = 0; k < p.Languages.Count; k++)
+                {
+                    FileNode l = new FileNode(p.Languages[k], nodes[i].Path + "#lang/" + p.Languages[k], false);
+                    l.Kind = NodeKind.LanguageItem;
+                    langs.Children.Add(l);
+                }
+
+                deps.Children.Add(langs);
+            }
             nodes[i].Children.Insert(0, deps);
         }
     }
