@@ -376,3 +376,35 @@ def test_each_language_of_a_project_has_its_own_case(tmp_path):
     # cs: the names of vb are found with the case only.
     out, code = run(MIXED_CS.replace('new VbBox', 'new vbbox'), MIXED_VB)
     assert code != 0 and 'vbbox' in out, out
+
+
+BLOCK_CS = ('using System;\r\npublic static class Program\r\n{\r\n    [EntryPoint]\r\n    public static int Main(string[] args)\r\n    {\r\n'
+            '        int x = 20;\r\n%s\r\n        return 0;\r\n    }\r\n}\r\n')
+
+
+def _run_cs(tmp_path, text):
+    path = tmp_path / 'block.cs'
+    path.write_bytes(text.encode('utf-8'))
+    r = subprocess.run([common.get_april_path(), 'run', str(path)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                       universal_newlines=True, errors='replace', cwd=str(tmp_path))
+    return r.stdout.replace('\r', '').strip(), r.returncode
+
+
+def test_vb_is_a_block_in_a_file_of_cs(tmp_path):
+    """`<%vb ... %>` is statements of vb and ``vb ... is the longest expression of vb that can be read (the names are of the case of vb)."""
+    # An expression: it ends where the longest expression ends, the code of cs goes on after it.
+    out, code = _run_cs(tmp_path, BLOCK_CS % '        int y = ``vb (X + 2) * 3 - x;\r\n        Console.WriteLine(y);')
+    assert (out, code) == ('46', 0), out
+
+    out, code = _run_cs(tmp_path, BLOCK_CS % '        Console.WriteLine(``vb X * 2 + 2);')
+    assert (out, code) == ('42', 0), out
+
+    # Statements: many lines, and one line that has no end of line before `%>`.
+    block = ('        <%vb\r\n        Dim z As Integer = X + 1\r\n        If Z > 5 Then\r\n            Console.WriteLine("big " & z)\r\n        End If\r\n        %>\r\n'
+             '        <%vb Console.WriteLine("one") %>')
+    out, code = _run_cs(tmp_path, BLOCK_CS % block)
+    assert (out, code) == ('big 21\none', 0), out
+
+    # The names of cs are looked up with the case again after the block.
+    out, code = _run_cs(tmp_path, BLOCK_CS % '        <%vb Console.WriteLine(X) %>\r\n        Console.WriteLine(X);')
+    assert code != 0 and 'X' in out, out

@@ -988,8 +988,8 @@ namespace X_ROOT_NS::modules::compile {
             typedef lang_service_extension_t __super_t;
 
         public:
-            __merged_service_t(lang_service_base_t * top, std::vector<lang_service_base_t *> members, std::vector<lang_params_t> params, bool block = false)
-                : __super_t(top), __members(std::move(members)), __params(std::move(params)), __block(block)
+            __merged_service_t(lang_service_base_t * top, std::vector<lang_service_base_t *> members, std::vector<lang_params_t> params, bool block = false, int form = 0)
+                : __super_t(top), __members(std::move(members)), __params(std::move(params)), __block(block), __form(form)
             { }
 
             // lang_statement_analyze_service_t
@@ -1008,7 +1008,7 @@ namespace X_ROOT_NS::modules::compile {
                 {
                     if (__block && k == 0)
                     {
-                        bool done = __members[0]->merge_block_analyze_pattern(context, pattern);
+                        bool done = __members[0]->merge_block_analyze_pattern_for_form(context, pattern, __form);
                         _A(done);
                     }
                     else
@@ -1047,6 +1047,10 @@ namespace X_ROOT_NS::modules::compile {
             // members in their order). The nodes of the common rules and of april say nothing: they take it from their parents.
             virtual int get_case_mode_of_rank(uint8_t rank) override
             {
+                // In a block, the rules of the common patterns and of april belong to the language of the block (the first one): its root is a rule of them.
+                if (rank < 2 && __block && !__members.empty())
+                    return __members[0]->ignores_case(__params[0])? 2 : 1;
+
                 if (rank < 2 || (size_t)rank - 2 >= __members.size())
                     return 0;
 
@@ -1070,6 +1074,7 @@ namespace X_ROOT_NS::modules::compile {
             std::vector<lang_service_base_t *> __members;
             std::vector<lang_params_t> __params;        // The final parameters of each member (the keys that it declares).
             bool __block;
+            int __form;
         };
 
         // The language of a file that has many languages.
@@ -1078,7 +1083,7 @@ namespace X_ROOT_NS::modules::compile {
         public:
             __merged_lang_t(global_context_t & context, lang_id_t lang_id, const string_t & name,
                                                     const std::vector<lang_id_t> & members, const std::vector<lang_params_t> * given,
-                                                    const lang_params_t & env, bool block = false)
+                                                    const lang_params_t & env, bool block = false, int form = 0)
                 : lang_base_t(lang_id, name.c_str(), name.c_str())
             {
                 auto service_of = [&](lang_id_t id) {
@@ -1154,7 +1159,7 @@ namespace X_ROOT_NS::modules::compile {
                         made[k]->apply_params(params[k]);
                 }
 
-                set_service(new_obj<__merged_service_t>(top, std::move(services), std::move(params), block));
+                set_service(new_obj<__merged_service_t>(top, std::move(services), std::move(params), block, form));
             }
         };
     }
@@ -1206,27 +1211,29 @@ namespace X_ROOT_NS::modules::compile {
         }
     }
 
-    // The environment of the code that is written in a main language: the values that the main language gives. The main language is the one of the
-    // members that says it is (cs, vb); a code that has none (a `.ap` file) has the values of cs.
+    // The environment of the code: the values that its languages give by default to the languages written in it. Each language of the code says its own
+    // (cs, vb ...); for a key that many say, the language that comes first in the order of the code decides. A code whose languages say none (a `.ap`
+    // file) has the values of cs.
     static lang_params_t __main_env_of(global_context_t & context, const std::vector<lang_id_t> & members)
     {
-        lang_service_base_t * main = nullptr;
+        lang_params_t env;
         for (lang_id_t id : members)
         {
             lang_service_base_t * service = __service_of_lang(context, id);
-            if (service != nullptr && service->is_main_language())
-            {
-                main = service;
-                break;
-            }
+            if (service == nullptr)
+                continue;
+
+            lang_params_t given;
+            service->publish_default_params(given);
+            for (auto & item : given)
+                env.insert(item);       // The first one that says the key keeps it.
         }
 
-        if (main == nullptr)
-            main = __service_of_lang(context, context.lang_id_of(_T("cs")));
-
-        lang_params_t env;
-        if (main != nullptr)
-            main->publish_default_params(env);
+        if (env.empty())
+        {
+            if (lang_service_base_t * fallback = __service_of_lang(context, context.lang_id_of(_T("cs"))))
+                fallback->publish_default_params(env);
+        }
 
         return env;
     }
@@ -1341,7 +1348,7 @@ namespace X_ROOT_NS::modules::compile {
     }
 
     // Returns the id of the language of a block.
-    lang_id_t global_context_t::block_lang_id_of(lang_id_t block_lang, lang_id_t host_lang, const lang_params_t & site)
+    lang_id_t global_context_t::block_lang_id_of(lang_id_t block_lang, lang_id_t host_lang, const lang_params_t & site, int form)
     {
         if (block_lang == unknown_lang_id)
             return block_lang;
@@ -1384,15 +1391,19 @@ namespace X_ROOT_NS::modules::compile {
         std::vector<lang_id_t> members;
         members.push_back(block_lang);
 
+        // The block of a language that reads whole files (vb in a file of cs) starts again from its own grammar: the languages of the host that read whole files
+        // are not in it (their rules would read the same code as its own do); the small languages of the host are.
+        bool own_grammar = __reads_whole_files(*this, block_lang);
+
         if (const std::vector<lang_id_t> * host = merged_members_of(host_lang))
         {
             for (lang_id_t id : *host)
             {
-                if (id != block_lang)
+                if (id != block_lang && !(own_grammar && __reads_whole_files(*this, id)))
                     members.push_back(id);
             }
         }
-        else if (host_lang != unknown_lang_id && host_lang != block_lang)
+        else if (host_lang != unknown_lang_id && host_lang != block_lang && !(own_grammar && __reads_whole_files(*this, host_lang)))
         {
             members.push_back(host_lang);
         }
@@ -1442,8 +1453,26 @@ namespace X_ROOT_NS::modules::compile {
             }
         }
 
+        // The block of a language that is a main language starts its environment again from the values that the language gives (docs/lang-params.md).
+        {
+            lang_service_base_t * owner = __service_of_lang(*this, block_lang);
+            lang_params_t own;
+            if (owner != nullptr)
+                owner->publish_default_params(own);
+
+            for (const auto & item : own)
+                env[item.first] = item.second;
+        }
+
+        // The two forms of a block of a language that has them are two languages.
+        bool has_forms = false;
+        {
+            lang_service_base_t * owner = __service_of_lang(*this, block_lang);
+            has_forms = owner != nullptr && owner->block_has_forms();
+        }
+
         string_t env_text = __env_text(env);
-        keys.push_back(env_text);
+        keys.push_back(env_text + (has_forms? string_t(_T("form=")) + (form == 1? _T("expression") : _T("statement")) + _T(";") : string_t()));
 
         _L(__merged_lock);
 
@@ -1459,6 +1488,9 @@ namespace X_ROOT_NS::modules::compile {
         if (env_text != __env_text(__main_env_of(*this, members)))
             name += _T("@") + env_text;
 
+        if (has_forms)
+            name += form == 1? _T("#expression") : _T("#statement");
+
         lang_id_t lang_id = lang_factory->register_merged_lang(name + _T(")"));
         if (lang_id == unknown_lang_id)
             throw _E(compile_error_code_t::unknown_lang, _T("the languages of the block cannot be merged"));
@@ -1468,6 +1500,7 @@ namespace X_ROOT_NS::modules::compile {
         __merged_params[lang_id] = given;
         __block_envs[lang_id] = env;
         __block_langs.insert(lang_id);
+        __block_forms[lang_id] = has_forms && form == 1? 1 : 0;
 
         return lang_id;
     }
@@ -1571,8 +1604,10 @@ namespace X_ROOT_NS::modules::compile {
                     auto given = __merged_params.find(lang_id);
                     auto block_env = __block_envs.find(lang_id);
                     lang_params_t env = block_env != __block_envs.end()? block_env->second : __main_env_of(*this, it->second);
+                    auto form = __block_forms.find(lang_id);
                     return new_obj<__merged_lang_t>(*this, lang_id, lang_factory->get_lang_name(lang_id), it->second,
-                                                    given == __merged_params.end()? nullptr : &given->second, env, block);
+                                                    given == __merged_params.end()? nullptr : &given->second, env, block,
+                                                    form == __block_forms.end()? 0 : form->second);
                 }
             }
 

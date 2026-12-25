@@ -7291,6 +7291,9 @@ namespace X_ROOT_NS::modules::core {
         int8_t case_mode = 0;
     };
 
+    // Set when a node of a language that ignores the case is made (a compile of cs only never looks at the parents of its nodes).
+    inline std::atomic<bool> ast_case_modes_used { false };
+
     // Whether the names of a node are looked up without the case: the language of the node says it (the nodes of the common rules take it from their
     // parents). A file that has no such language looks up with the case.
     inline bool ast_ignores_case(const ast_node_t * node)
@@ -7299,7 +7302,8 @@ namespace X_ROOT_NS::modules::core {
         if (cu == nullptr)
             return ignore_case_now();
 
-        if (cu->file == nullptr || !cu->file->ignore_case())
+        // No node of a language that ignores the case was made: nothing to look for.
+        if (!ast_case_modes_used.load(std::memory_order_relaxed))
             return false;
 
         for (const ast_node_t * n = node; n != nullptr; n = n->parent)
@@ -7893,6 +7897,9 @@ namespace X_ROOT_NS::modules::core {
 
         // Whether it is walked.
         bool walked = false;
+
+        // How the names of the expression are compared, by the language of the node that has it: 0 as the code around it, 1 with the case, 2 without it.
+        int8_t case_mode = 0;
     };
 
     typedef eobject_ast_t<typename expression_t::itype_t> expression_ast_t;

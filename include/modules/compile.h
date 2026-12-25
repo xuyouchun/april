@@ -1461,6 +1461,16 @@ namespace X_ROOT_NS::modules::compile {
         // when the language has such a form; false (the default) when it has not: the block is then read with the patterns that get_analyze_pattern gives.
         virtual bool merge_block_analyze_pattern(global_context_t & context, string_t & pattern) { return false; }
 
+        // Block: whether the language reads its code in a block in two forms, as a statement (`<%x ... %>`, form 0) and as an expression (`` `x ... ``, form 1):
+        // the two blocks are two languages, each one with the root of its form.
+        virtual bool block_has_forms() { return false; }
+
+        // Block: the same as merge_block_analyze_pattern, for a form (the default is the one that has no forms).
+        virtual bool merge_block_analyze_pattern_for_form(global_context_t & context, string_t & pattern, int form)
+        {
+            return merge_block_analyze_pattern(context, pattern);
+        }
+
         // Merging: adds the patterns that every file has, april's (the first segment, before the languages of the file). The lowest service of the file (cs)
         // gives them: the services over it pass the call down.
         virtual void merge_head_pattern(global_context_t & context, string_t & pattern) { }
@@ -1883,7 +1893,8 @@ namespace X_ROOT_NS::modules::compile {
         // The parameters that the block says (`<%x(case: insensitive) ... %>`) are those of its language (an error when it has not the key, or the value).
         // The environment of the block is the one of its host, with what the language of the block takes (the code that the block has inside gets
         // those values for the keys that it does not say); see docs/lang-params.md.
-        lang_id_t block_lang_id_of(lang_id_t block_lang, lang_id_t host_lang, const lang_params_t & given = lang_params_t());
+        // `form` is how the block is written, 0 between `<%x` and `%>`, 1 after `` `x `` (it counts for the languages that have two forms: block_has_forms).
+        lang_id_t block_lang_id_of(lang_id_t block_lang, lang_id_t host_lang, const lang_params_t & given = lang_params_t(), int form = 0);
 
         // The environment of a language: the values that the languages written in it have by default for the keys that they declare (what its main
         // language says, changed by the languages of the blocks that it is the code of).
@@ -1964,6 +1975,7 @@ namespace X_ROOT_NS::modules::compile {
         std::map<std::pair<std::vector<lang_id_t>, std::vector<string_t>>, lang_id_t> __block_ids;   // The languages of the blocks (the first member is the language of the block): the members, the parameters of each one, the environment.
         std::map<lang_id_t, lang_params_t> __block_envs;                // The environment of the languages of the blocks.
         std::map<lang_id_t, bool> __block_capable;                      // Whether a language has the form of a block.
+        std::map<lang_id_t, int> __block_forms;                         // The form of the blocks of the languages that have two (block_has_forms).
         std::set<lang_id_t> __block_langs;                              // The languages of the blocks (they are merged languages too).
         std::recursive_mutex __merged_lock;
 

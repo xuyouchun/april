@@ -5079,7 +5079,7 @@ namespace X_ROOT_NS::modules::compile {
         // is skipped to the end of the statement, as the one of an unknown language is.)
         try
         {
-            lang_id = global_context.block_lang_id_of(lang_id, __section->lang, site);
+            lang_id = global_context.block_lang_id_of(lang_id, __section->lang, site, 1);
         }
         catch (const logic_error_base_t & e)
         {

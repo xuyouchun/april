@@ -4508,6 +4508,10 @@ namespace X_ROOT_NS::modules::compile {
     // Returns this eobject.
     expression_t * expression_ast_node_t::to_eobject()
     {
+        // The names of the expression are compared as the language of the node says.
+        if (__expression != nullptr && __expression->case_mode == 0)
+            __expression->case_mode = case_mode;
+
         return __expression;
     }
 

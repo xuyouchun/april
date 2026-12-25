@@ -1367,8 +1367,7 @@ namespace X_ROOT_NS::modules::compile {
 
             // The names of a file of a language that ignores the case are looked up without it.
             // (An expression is walked while the node that has it is: the language of that node says how its names are compared, ast_ignores_case.)
-            ignore_case_scope_t scope(exp->code_unit != nullptr && exp->code_unit->file != nullptr && !exp->code_unit->file->ignore_case()?
-                                                                                false : ignore_case_now());
+            ignore_case_scope_t scope(exp->case_mode != 0? exp->case_mode == 2 : ignore_case_now());
             __walk(exp);
         }
 
@@ -1445,6 +1444,9 @@ namespace X_ROOT_NS::modules::compile {
         // Walks expression, and keeps what it means for the symbol query.
         void __walk(expression_t * exp)
         {
+            // An expression of another language inside the code around it (a block of vb in a call of cs) compares its names as its own language does.
+            ignore_case_scope_t case_scope(exp->case_mode != 0? exp->case_mode == 2 : ignore_case_now());
+
             bool fresh = !exp->walked;
             __walk_impl(exp);
 

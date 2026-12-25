@@ -313,8 +313,18 @@ namespace X_ROOT_NS::modules::lang_vb {
                     token_t * token = __pending != nullptr? __pending : __base->next();
                     __pending = nullptr;
 
+                    // The code ends in a line that has no end of line (the code of a block, `<%vb Print(1) %>`): the end of the code is the end of the line.
                     if (token == nullptr)
-                        return nullptr;
+                    {
+                        if (__last_line_end || __last_token == nullptr)
+                            return nullptr;
+
+                        const code_unit_t & last = __last_token->code_unit;
+                        __last_line_end = true;
+                        return __context.compile_context.new_obj<token_t>((token_value_t)__cs_token_t::line_end, last.s + last.length, 0, last.file);
+                    }
+
+                    __last_token = token;
 
                     string_t text = __text(token);
 
@@ -357,6 +367,7 @@ namespace X_ROOT_NS::modules::lang_vb {
             token_reader_context_t &    __context;
             token_enumerator_t *        __base;
             token_t *                   __pending = nullptr;
+            token_t *                   __last_token = nullptr;
             bool                        __last_line_end = true;     // the start of a file is like a line end
             bool                        __continues = false;
             int                         __line_tokens = 0;          // the tokens of the line that are read
@@ -468,6 +479,19 @@ namespace X_ROOT_NS::modules::lang_vb {
     void vb_lang_service_t::merge_analyze_pattern(global_context_t & context, string_t & pattern)
     {
         merge_vb_analyze_pattern(pattern);
+    }
+
+    // The patterns of vb as the language of a block: its rules and the root of the form (the statements between `<%vb` and `%>`, an expression after `` `vb ``).
+    bool vb_lang_service_t::merge_block_analyze_pattern(global_context_t & context, string_t & pattern)
+    {
+        return merge_block_analyze_pattern_for_form(context, pattern, 0);
+    }
+
+    bool vb_lang_service_t::merge_block_analyze_pattern_for_form(global_context_t & context, string_t & pattern, int form)
+    {
+        merge_vb_analyze_pattern(pattern);
+        pattern += form == 1? _T("$: $expression line_end? code_end? ;\n") : _T("$: $statement* code_end? ;\n");
+        return true;
     }
 
     // The tokens of vb are keywords: they are not operators, they are seen.

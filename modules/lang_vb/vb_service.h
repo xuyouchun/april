@@ -24,6 +24,11 @@ namespace X_ROOT_NS::modules::lang_vb {
         virtual bool ignores_case(const lang_params_t & params) override { return true; }
         virtual void publish_default_usings(std::vector<string_t> & usings) override;
         virtual bool says_languages_with_imports() override { return true; }
+
+        // The code of vb in a block: `<%vb ... %>` is statements, `` `vb ... `` is an expression.
+        virtual bool block_has_forms() override { return true; }
+        virtual bool merge_block_analyze_pattern(global_context_t & context, string_t & pattern) override;
+        virtual bool merge_block_analyze_pattern_for_form(global_context_t & context, string_t & pattern, int form) override;
         virtual void publish_default_params(lang_params_t & defaults) override;
 
         // lang_token_read_service_t
