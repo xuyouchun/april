@@ -374,6 +374,9 @@ namespace X_ROOT_NS::modules::compile {
     // a project that has files of more than one of them (`csharp` and `vb` in <languages>) gives each language to the files of its extension. A file of the
     // extension `.ap` has no language of its own (april reads its imports and its usings).
     static bool __reads_whole_files(global_context_t & context, lang_id_t id);
+    static bool __says_with_imports(global_context_t & context, lang_id_t id);
+    static lang_id_t __lang_id_of_extension(global_context_t & context, const string_t & extension);
+    static void __add_default_usings(global_context_t & context, lang_id_t id, std::vector<string_t> & usings);
 
     static lang_id_t __file_lang_id(global_context_t & global_context, const std::vector<string_t> & project_names,
                                     const std::vector<__using_language_t> & file_names, const char_t * extension_lang)
@@ -436,21 +439,18 @@ namespace X_ROOT_NS::modules::compile {
         file_t * file = memory_t::new_obj<file_t>(memory, global_context, lib::to_str(path), s_name);
         file->default_usings = usings;
 
-        // A file of vb has the functions of vb (Len, Mid, vbCrLf ...) as names of its own: the static members of the classes of the library.
-        if (s_lang == _T("vb"))
-        {
-            for (const char_t * type_name : { _T("Strings"), _T("Conversion"), _T("Information"), _T("Constants"), _T("Conversions") })
-                file->default_usings.push_back(string_t(_T("static System.Compiler.Languages.VisualBasic.")) + type_name);
-        }
-
         // The file of cs (`.cs`) or of april (`.ap`) has the languages that the project says, those of its head, and cs when it is a `.cs` (the order is the
         // one of __file_lang_id).
         lang_id_t lang_id;
         std::vector<std::pair<string_t, lang_id_t>> file_aliases;
-        if (s_lang == _T("ap") || s_lang == _T("cs") || s_lang == _T("vb"))
+        lang_id_t extension_lang_id = __lang_id_of_extension(global_context, s_lang);
+        if (s_lang == _T("ap") || __reads_whole_files(global_context, extension_lang_id))
         {
-            std::vector<__using_language_t> said = __take_using_languages(code, s_lang == _T("vb"));
+            std::vector<__using_language_t> said = __take_using_languages(code, __says_with_imports(global_context, extension_lang_id));
             lang_id = __file_lang_id(global_context, languages, said, s_lang == _T("ap")? _T("") : s_lang.c_str());
+
+            // The names that the languages of the file give to every file of them (the functions of vb).
+            __add_default_usings(global_context, lang_id, file->default_usings);
 
             // The names that the file gives to the languages (`xx = Full.Name`): the language has them in the code that it embeds (<%xx ... %>), and
             // the names that it had are not names of it in the file any more.
@@ -620,7 +620,7 @@ namespace X_ROOT_NS::modules::compile {
             // Only a file that can say its languages (`using language`, `Imports Language`: the files of cs, vb and ap, file_t::load) is told what it is missing: the file of
             // another language (a dialect, the file of a library language) has no place where to say one.
             string_t extension = this->file != nullptr? string_t(lib::fileext(lib::path_t(this->file->get_file_path()))) : string_t();
-            bool can_say = extension == _T("cs") || extension == _T("vb") || extension == _T("ap");
+            bool can_say = extension == _T("ap") || __reads_whole_files(global, __lang_id_of_extension(global, extension));
 
             // A language that translates makes the text of the file its source from now on: what the file was is put back after each try.
             file_t * owner = const_cast<file_t *>(dynamic_cast<const file_t *>(this->file));
@@ -682,12 +682,9 @@ namespace X_ROOT_NS::modules::compile {
         // One language: the language and its using; many: any of them.
         string_t names, usings;
         // How a file says a language: `Imports Language x` in vb, `using language x;` in the others.
-        bool is_vb = false;
-        {
-            const std::vector<lang_id_t> * own = context.global_context.merged_members_of(lang);
-            lang_id_t vb_id = context.global_context.lang_id_of(_T("vb"));
-            is_vb = own != nullptr? std::find(own->begin(), own->end(), vb_id) != own->end() : lang == vb_id;
-        }
+        // (The language of the extension of the file says it: a file has one way to say its languages.)
+        bool is_vb = __says_with_imports(context.global_context, __lang_id_of_extension(context.global_context,
+            this->file != nullptr? string_t(lib::fileext(lib::path_t(this->file->get_file_path()))) : string_t()));
         for (size_t k = 0; k < found.size(); k++)
         {
             names += (k > 0? _T(", ") : _T("")) + found[k].first;
@@ -1165,6 +1162,9 @@ namespace X_ROOT_NS::modules::compile {
     // The service of a language (null for one that has none).
     static lang_service_base_t * __service_of_lang(global_context_t & context, lang_id_t lang_id)
     {
+        if (lang_id == unknown_lang_id)
+            return nullptr;
+
         auto * lang = dynamic_cast<lang_base_t *>(context.lang_of(lang_id));
         return lang == nullptr? nullptr : lang->get_base_service();
     }
@@ -1174,6 +1174,36 @@ namespace X_ROOT_NS::modules::compile {
     {
         lang_service_base_t * service = __service_of_lang(context, id);
         return service != nullptr && service->is_main_language();
+    }
+
+    // The language of an extension of files (`cs`, `vb`): unknown_lang_id when no language has it (`ap` has none).
+    static lang_id_t __lang_id_of_extension(global_context_t & context, const string_t & extension)
+    {
+        if (extension.empty() || extension == _T("ap"))
+            return unknown_lang_id;
+
+        try { return context.lang_id_of(extension); }
+        catch (...) { return unknown_lang_id; }
+    }
+
+    // Whether a file of the language says its languages as `Imports Language x`.
+    static bool __says_with_imports(global_context_t & context, lang_id_t id)
+    {
+        lang_service_base_t * service = __service_of_lang(context, id);
+        return service != nullptr && service->says_languages_with_imports();
+    }
+
+    // The names that the languages of a file give to every file of them (the members of the language, or the language itself).
+    static void __add_default_usings(global_context_t & context, lang_id_t id, std::vector<string_t> & usings)
+    {
+        const std::vector<lang_id_t> * members = context.merged_members_of(id);
+        std::vector<lang_id_t> own = members != nullptr? *members : std::vector<lang_id_t> { id };
+
+        for (lang_id_t member : own)
+        {
+            if (lang_service_base_t * service = __service_of_lang(context, member))
+                service->publish_default_usings(usings);
+        }
     }
 
     // The environment of the code that is written in a main language: the values that the main language gives. The main language is the one of the

@@ -1,4 +1,4 @@
-# The language vb: a main language in C++
+# The language vb: a language of whole files, in C++
 
 
 Status: M0-M7 are done; the completion plan (section 3.2) added most of the rest of the language, and its last part lists what is left. The plan below is what was found when the code was read (2026-12-16), and the milestones that follow from it. `docs/lang-params.md` has the rules for the parameters
@@ -6,10 +6,20 @@ and the environment that a main language gives; this file is about the language 
 
 ## 1. What vb is
 
-A main language, as cs is: its extension (`.vb`) says that a file is written in it. It takes no parameters. It gives the environment (`case: insensitive`, `block: end`,
-`phrases: split`). It has its own lexer (the end of a line is a token, `_` continues a line, `'` starts a comment, the words are not sensitive to the case), its own
-patterns (`text.src`) and its own builders of the ast (C++). Names are looked up without the case: the builders mark the nodes of the names, the core looks the exact name up
-first, then the only one that is the same without the case (two of them is an error).
+A language that reads whole files, as cs does (`is_main_language`): its extension (`.vb`) says that a file is written in it. It takes no parameters. It has its own lexer (the end
+of a line is a token, `_` continues a line, `'` starts a comment, the words are not sensitive to the case), its own patterns (`text.src`) and its own builders of the ast (C++).
+
+**vb is not above or below any other language.** In a project, `.cs` and `.vb` files live together, and a file can have the languages of the project, the ones it says and the one
+of its extension; two rules of the same grammar are decided by the order of the languages (what the file says, then `<languages>`, then the extension). What differs between
+languages is told by the languages themselves, through their services:
+
+* **The case of the names** is the one of the language that made the node (`lang_service_base_t::ignores_case`, `ast_node_t::case_mode`): vb looks a name up without the case
+  (the exact name first, then the only one that is the same without the case; two of them is an error), cs with it, in the same file or project. The nodes of the common rules
+  take it from their parents.
+* **The names that every file of vb has** (`Len`, `Mid`, `vbCrLf`: the static members of the classes of the library) are `publish_default_usings`.
+* **How a file says its languages** (`Imports Language x` here, `using language x;` in cs) is `says_languages_with_imports`.
+* The values that a language like vb gives to the small languages written in it by default (`case`, `block`, `phrases`, `index`) are `publish_default_params`; when a file has
+  many such languages, the first one in the order gives them.
 
 ## 2. What the code has (the facts)
 

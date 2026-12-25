@@ -439,6 +439,13 @@ namespace X_ROOT_NS::modules::lang_vb {
         defaults[_T("index")]   = _T("paren");
     }
 
+    // The functions of vb (Len, Mid, vbCrLf ...) are names of the files of vb: the static members of the classes of the library.
+    void vb_lang_service_t::publish_default_usings(std::vector<string_t> & usings)
+    {
+        for (const char_t * type_name : { _T("Strings"), _T("Conversion"), _T("Information"), _T("Constants"), _T("Conversions") })
+            usings.push_back(string_t(_T("static System.Compiler.Languages.VisualBasic.")) + type_name);
+    }
+
     // Returns token reader.
     token_reader_t * vb_lang_service_t::create_token_reader(token_reader_context_t & context)
     {

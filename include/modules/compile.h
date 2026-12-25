@@ -1416,6 +1416,12 @@ namespace X_ROOT_NS::modules::compile {
         // classes and the methods. A main language takes no parameters: it gives the values that the languages written in it have by default.
         virtual bool is_main_language() { return false; }
 
+        // Merging: the namespaces that the files of the language use without writing them (the functions of vb: Len, Mid ...), as `using static` names.
+        virtual void publish_default_usings(std::vector<string_t> & usings) { }
+
+        // Merging: whether a file of the language says the languages it uses as `Imports Language x` (else, as `using language x;`).
+        virtual bool says_languages_with_imports() { return false; }
+
         // Merging: whether the names of the language are compared without the case, with the final value of its parameters. A language that has the
         // parameter `case` says it with it; a language that has no case (vb) says it itself.
         virtual bool ignores_case(const lang_params_t & params)

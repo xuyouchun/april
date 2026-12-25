@@ -6440,10 +6440,15 @@ namespace X_ROOT_NS::modules::compile {
 
         for (const analyze_context_t::language_tie_t & tie : ties)
         {
-            // The grammar of the main language (cs, vb) is the base of the others: a language that is before it in the file and wins over it (the pointers of c, the
-            // words of lm, `dynamic`) is what the author wrote, it is not told.
-            if (tie.dropped > 0 && (size_t)tie.dropped < names.size() && (names[(size_t)tie.dropped] == _T("csharp") || names[(size_t)tie.dropped] == _T("vb")))
-                continue;
+            // The grammar of a language that reads whole files (cs, vb) is the base of the others: a language that is before it in the file and wins over it
+            // (the pointers of c, the words of lm, `dynamic`) is what the author wrote, it is not told.
+            if (tie.dropped > 0 && (size_t)tie.dropped < names.size())
+            {
+                global_context_t & global = __ast_context.compile_context.global_context;
+                auto * dropped = dynamic_cast<lang_base_t *>(global.lang_of(global.lang_id_of(names[(size_t)tie.dropped])));
+                if (dropped != nullptr && dropped->get_base_service() != nullptr && dropped->get_base_service()->is_main_language())
+                    continue;
+            }
 
             if (!__told_language_ties.insert(std::make_tuple((size_t)tie.begin_tag->index, tie.taken, tie.dropped)).second)
                 continue;
