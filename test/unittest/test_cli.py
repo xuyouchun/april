@@ -1172,3 +1172,30 @@ def test_assembly_load(tmp_path, mode):
     r = _april_run(["run", mode, str(source), "--", str(apl)], cache, tmp_path)
     assert r.returncode == 0, r.stdout
     assert r.stdout.split() == ["Plug", "3", "hello", "me", "from", "plug", "42", "failed"], r.stdout
+
+
+def test_precompile_makes_units_for_libraries_of_other_directories(tmp_path):
+    drawing = os.path.join(common.get_root_path(), "bin", "lib", "System.Drawing.apl")
+    cache = tmp_path / "cache"
+    out = str(tmp_path / "out") + os.sep
+
+    (tmp_path / "Alpha.cs").write_text("import System;\nimport System.Drawing;\nnamespace LibA;\nusing System;\nusing System.Drawing;\n"
+                                       "public class Pt { public static Int32 Sum(Int32 a, Int32 b) { Point p = new Point(a, b); return p.X + p.Y; } }\n")
+    (tmp_path / "Beta.cs").write_text("import System;\nimport Alpha;\nnamespace LibB;\nusing System;\nusing Alpha.LibA;\n"
+                                      "public class Twice { public static Int32 Go(Int32 a) { return Pt.Sum(a, a); } }\n")
+    (tmp_path / "main.cs").write_text("import System;\nimport Beta;\nimport Alpha;\nusing System;\nusing Beta.LibB;\n"
+                                      "class P { [EntryPoint] public static void Main() { Console.WriteLine(Twice.Go(21)); } }\n")
+
+    r = _april_run(["build", str(tmp_path / "Alpha.cs"), drawing, "-o", out], cache, tmp_path)
+    assert r.returncode == 0, r.stdout
+    r = _april_run(["build", str(tmp_path / "Beta.cs"), str(tmp_path / "out" / "Alpha.apl"), drawing, "-o", out], cache, tmp_path)
+    assert r.returncode == 0, r.stdout
+
+    # Beta is given; Alpha, that is next to it and that it refers to, is made too (over System.Drawing, that it refers to).
+    r = _april_run(["precompile", "-q", str(tmp_path / "out" / "Beta.apl"), drawing], cache, tmp_path)
+    assert r.returncode == 0, r.stdout
+    units = [p for p in (cache / "units").iterdir() if p.is_dir() and (p / "assemblies.txt").exists()]
+    assert sorted((p / "assemblies.txt").read_text().strip() for p in units) == ["Alpha", "Beta", "System", "System.Drawing"]
+
+    r = _april_run(["run", "--jit", str(tmp_path / "main.cs"), str(tmp_path / "out" / "Beta.apl"), str(tmp_path / "out" / "Alpha.apl"), drawing], cache, tmp_path)
+    assert r.returncode == 0 and r.stdout.strip() == "42", r.stdout

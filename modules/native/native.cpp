@@ -527,6 +527,7 @@ namespace X_ROOT_NS::modules::native {
 
             // The search of the members by name: the runtime functions that use the indexes.
             bool                                       __uses_find_member = false;
+            size_t                                     __made_count = 0;    // functions made (for the progress)
             std::map<std::string, std::vector<rt_type_t *>> __assembly_types;   // A unit: the types that its assemblies list (Assembly.GetTypes).
             bool                                       __uses_thread_static = false;
             bool                                       __uses_poll = false;        // The jumps that go back are safepoints.
@@ -7200,6 +7201,9 @@ namespace X_ROOT_NS::modules::native {
 
                             if (__invoke_phase)
                                 set_origins(queued_before, fn->origin);
+
+                            if (__trim != nullptr && __trim->progress)
+                                __trim->progress((int)++__made_count, (int)(__made_count + __queue.size()));
                         }
 
                         // The functions that the program needs are all made before the first of those that

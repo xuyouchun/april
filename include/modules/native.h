@@ -2,6 +2,7 @@
 #ifndef __NATIVE_H__
 #define __NATIVE_H__
 
+#include <functional>
 #include <core.h>
 #include <rt.h>
 
@@ -87,6 +88,7 @@ namespace X_ROOT_NS::modules::native {
         bool                            all_roots = false;
         std::vector<std::string>        except;
         bool                            reflection_by_name = false;
+        std::function<void(int, int)>   progress;                   // called as functions are made: (made, known so far); the known count grows
         bool                            want_symbols = false;       // ask for `program_symbols`
         std::vector<std::string>        program_symbols;            // the names that the program (not a unit) defines: a program that loads assemblies has them
     };

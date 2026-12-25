@@ -908,7 +908,37 @@ namespace X_ROOT_NS::modules::april {
     // The chain of units of a build: System, then the other libraries of april that are in the directory of System.apl (System.Drawing, System.Forms ...)
     // by name, as far as the last one that the build has (name and path). Every library of the chain has its unit, made over the ones before it, so a
     // library that is added to the directory at the end of the order has only a new unit. The libraries of the program are made with it.
-    std::vector<std::pair<std::string, fs::path>> april_xcompiler_t::__unit_assemblies(const __build_t & build)
+    std::vector<std::string> april_xcompiler_t::__assembly_references(const fs::path & file)
+    {
+        std::error_code ec;
+        std::string key = file.string() + "|" + std::to_string((long long)fs::last_write_time(file, ec).time_since_epoch().count());
+
+        auto found = __references_cache.find(key);
+        if (found != __references_cache.end())
+            return found->second;
+
+        std::vector<std::string> names;
+
+        try
+        {
+            __rt_assembly_provider_t provider(lib::path_t(file.string()));
+            provider.append(string_convert<char, char_t>(file.stem().string()), lib::path_t(file.string()));
+
+            rt_context_t rt_ctx(&__xheap, create_heap(&__xheap), &provider);
+            rt_assembly_t * assembly = rt_ctx.assemblies.load_assembly(_T(""), string_convert<char, char_t>(file.stem().string()));
+
+            for (int k = 0, count = assembly == nullptr? 0 : assembly->assembly_ref_count(); k < count; k++)
+                names.push_back(string_convert<char_t, char>((string_t)assembly->get_name(assembly->get_assembly_ref(ref_t(k)))));
+        }
+        catch (...)
+        {
+        }
+
+        __references_cache[key] = names;
+        return names;
+    }
+
+    std::vector<std::pair<std::string, fs::path>> april_xcompiler_t::__unit_assemblies(const __build_t & build, bool with_given)
     {
         std::vector<std::pair<std::string, fs::path>> chain;
         fs::path system;
@@ -941,6 +971,53 @@ namespace X_ROOT_NS::modules::april {
                 wanted.insert(string_convert<char_t, char>(assembly.first));
         }
 
+        // The libraries that were given from other directories (and the ones that they need, that are next to them): they follow the ones of the directory
+        // of System, in the order of their references (a unit is made over the ones before it). Their units are made by `precompile` only.
+        std::map<std::string, fs::path> given;
+        std::map<std::string, std::vector<std::string>> needs;
+        if (with_given)
+        {
+            for (const lib::path_t & path : __assemblies)
+            {
+                fs::path file(path.string());
+                if (file.extension() != ".apl" || file.stem() == "System" || !fs::is_regular_file(file, ec)
+                        || fs::equivalent(file.parent_path(), system.parent_path(), ec) || file == fs::path(build.main.string()))
+                    continue;
+
+                given[file.stem().string()] = file;
+            }
+
+            std::vector<std::string> pending;
+            for (auto & item : given)
+                pending.push_back(item.first);
+
+            while (!pending.empty())
+            {
+                std::string name = pending.back();
+                pending.pop_back();
+
+                fs::path file = given[name];
+                for (const std::string & ref : __assembly_references(file))
+                {
+                    if (ref == "System")
+                        continue;
+
+                    if (fs::is_regular_file(system.parent_path() / (ref + ".apl"), ec))
+                    {
+                        wanted.insert(ref);
+                    }
+                    else if (given.count(ref) == 0 && fs::is_regular_file(file.parent_path() / (ref + ".apl"), ec))
+                    {
+                        given[ref] = file.parent_path() / (ref + ".apl");
+                        pending.push_back(ref);
+                    }
+
+                    if (given.count(ref))
+                        needs[name].push_back(ref);
+                }
+            }
+        }
+
         // All the libraries of the directory, by name (System first): the chain goes to the last one that the build has.
         std::vector<std::pair<std::string, fs::path>> all;
         for (fs::directory_iterator it(system.parent_path(), ec), end; !ec && it != end; it.increment(ec))
@@ -961,6 +1038,39 @@ namespace X_ROOT_NS::modules::april {
         }
 
         chain.assign(all.begin(), all.begin() + last + 1);
+
+        // The given ones: each after the ones that it refers to (by name when it is free).
+        std::set<std::string> placed;
+        while (placed.size() < given.size())
+        {
+            bool moved = false;
+            for (auto & item : given)
+            {
+                if (placed.count(item.first))
+                    continue;
+
+                bool ready = true;
+                for (const std::string & ref : needs[item.first])
+                    ready = ready && placed.count(ref) != 0;
+
+                if (ready)
+                {
+                    chain.push_back({ item.first, item.second });
+                    placed.insert(item.first);
+                    moved = true;
+                    break;
+                }
+            }
+
+            // (a cycle of references: the rest is not made as units)
+            if (!moved)
+                break;
+        }
+
+        // The base addresses of the units are below 4 GB (see __unit_image_base).
+        if (chain.size() > 28)
+            chain.resize(28);
+
         return chain;
     }
 
@@ -1064,7 +1174,8 @@ namespace X_ROOT_NS::modules::april {
                 || std::getenv("APRIL_NATIVE_MAKE_UNIT") != nullptr)
             return;
 
-        auto set = __unit_assemblies(build);
+        // (Only the libraries of the directory of System: the units of the others are made when it is asked.)
+        auto set = __unit_assemblies(build, false);
         std::vector<std::string> keys = __unit_keys(set);
         std::string exe = native::executable_path();
 
@@ -1394,8 +1505,10 @@ namespace X_ROOT_NS::modules::april {
             }
         }
 
+        // "Generating native code ", then a dot for each 10 % (the count of the functions grows while they are made: a dot is never taken back), and the end of the line.
+        int generated_dots = 0;
         if (__options.progress)
-            std::cerr << "Generating native code..." << std::endl;
+            std::cerr << "Generating native code " << std::flush;
 
         for (size_t k = 0; k < unit_dirs.size(); k++)
         {
@@ -1420,6 +1533,17 @@ namespace X_ROOT_NS::modules::april {
         for (auto & assembly : build.assemblies)
             provider.append(assembly.first, assembly.second);
 
+        // The libraries of the chain that are not in the build (the ones that a given library needs, next to it).
+        for (auto & item : unit_set)
+        {
+            bool there = false;
+            for (auto & assembly : build.assemblies)
+                there = there || string_convert<char_t, char>(assembly.first) == item.first;
+
+            if (!there)
+                provider.append(string_convert<char, char_t>(item.first), lib::path_t(item.second.string()));
+        }
+
         std::vector<std::string> irs, program_symbols;
         {
             // Only reads metadata: no managed objects are created, any heap will do.
@@ -1443,6 +1567,15 @@ namespace X_ROOT_NS::modules::april {
             native::trim_options_t trim;
             trim.all_roots = !__options.trim && !unit.make;
             trim.want_symbols = !unit.make;
+            if (__options.progress)
+            {
+                trim.progress = [&generated_dots](int made, int known) {
+                    // (the last dot is for the end: the modules are shared among the buckets then)
+                    for (int wanted = std::min(9, (int)((int64_t)made * 10 / std::max(known, 1))); generated_dots < wanted; generated_dots++)
+                        std::cerr << "." << std::flush;
+                };
+            }
+
             if (unit_dirs.empty())
             {
                 trim.except.push_back("System");
@@ -1454,6 +1587,13 @@ namespace X_ROOT_NS::modules::april {
             }
 
             irs = native::generate_ir_parts(rt_ctx, split, buckets, unit.make || !unit_dirs.empty()? &unit : nullptr, &trim);
+            if (__options.progress)
+            {
+                for (; generated_dots < 10; generated_dots++)
+                    std::cerr << ".";
+
+                std::cerr << std::endl;
+            }
             __tell_trim(trim);
             program_symbols = std::move(trim.program_symbols);
         }
@@ -1509,25 +1649,26 @@ namespace X_ROOT_NS::modules::april {
         ir_megabytes = ir_size >> 20;
         last_percent = 0;
 
+        // "Compiling native code", then a dot for each 10 % that is done, and the end of the line.
         void (*progress)(int, int) = !__options.progress || parts == 1? nullptr : [](int done, int total) {
-            auto now = std::chrono::steady_clock::now();
+            static int dots;
+
             if (done == 0)
             {
                 if (total == 0)
                     std::cerr << "Native code is up to date (" << all_parts << " parts cached)" << std::endl;
                 else
-                    std::cerr << "Compiling native code: " << total << " of " << all_parts << " parts changed (" << ir_megabytes << " MB of IR)" << std::endl;
+                    std::cerr << "Compiling native code " << std::flush;
 
+                dots = 0;
                 return;
             }
 
-            int percent = done * 100 / total;
-            if (done < total && percent < last_percent + 10 && now - last_time < std::chrono::seconds(2))
-                return;
+            for (int wanted = done * 10 / total; dots < wanted; dots++)
+                std::cerr << "." << std::flush;
 
-            last_percent = percent;
-            last_time = now;
-            std::cerr << "Compiling native code: " << percent << "% (" << done << " of " << total << " parts, " << __time_text(started) << ")" << std::endl;
+            if (done >= total)
+                std::cerr << std::endl;
         };
 
         // The objects of the buckets are shared by the builds: they are named by their content.
@@ -1551,7 +1692,7 @@ namespace X_ROOT_NS::modules::april {
         objects = made;
 
         // A program that is big because it has the code of System in it: the unit makes it small.
-        if (!unit.make && unit_dirs.size() < unit_set.size() && ir_size > (size_t)(12 << 20))
+        if (!unit.make && unit_dirs.size() < __unit_assemblies(build, false).size() && ir_size > (size_t)(12 << 20))
             __precompile_in_background(build);
 
         {

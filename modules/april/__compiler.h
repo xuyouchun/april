@@ -258,7 +258,12 @@ namespace X_ROOT_NS::modules::april {
         std::vector<std::string> __native_object(const __build_t & build, native::jit_backend_t * jit);
 
         // The assemblies of the unit of a build: System, and the other libraries of april that are next to System.apl (name and path).
-        std::vector<std::pair<std::string, std::filesystem::path>> __unit_assemblies(const __build_t & build);
+        // `with_given`: also the libraries that were given from other directories (see the definition).
+        std::vector<std::pair<std::string, std::filesystem::path>> __unit_assemblies(const __build_t & build, bool with_given = true);
+
+        // The names of the assemblies that an assembly file refers to (read from its metadata; kept by file and time).
+        std::vector<std::string> __assembly_references(const std::filesystem::path & file);
+        std::map<std::string, std::vector<std::string>> __references_cache;
 
         // The key of a unit of this machine: the compiler, the JIT, its assemblies and the level of optimization. Empty when
         // there is no JIT.
