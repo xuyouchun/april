@@ -35,8 +35,9 @@ and what is wrong with them is an error (AP0034) at the site: the code of the bl
   the values of cs.
 * **The environment of a block** is the one of the code that has it, with what the language of the block resolved for the keys that it declares: the code that is
   inside the block (a block in the block, a language that is read in it) gets those values for the keys that it does not say. So the environment goes down
-  from the nearest code that has a value for the key. (A block of a main language, vb in a file of cs, will start again from its own main language: the rule is
-  decided, the code is for the day that vb exists; cs has no form of a block.)
+  from the nearest code that has a value for the key. (A block of a language that reads whole files, vb in a file of cs, starts again from its own values and its own grammar:
+  `<%vb ... %>` is statements and ``` ``vb ... ``` is the longest expression that can be read; the languages of the host that read whole files are not in the block,
+  its small languages are. When a file has many languages that give a value for a key, the first one in the order of the languages gives it.)
 * **The parameters that the file says** for a language (`using language lq(case: insensitive);`) go with it to the blocks of the same language that are in the file.
 * The environment is part of the identity of the language of a block: the same language in two environments is two merged languages.
 

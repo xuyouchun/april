@@ -6727,12 +6727,21 @@ namespace X_ROOT_NS::modules::compile {
         if (cu == nullptr)
             cu = element.code_unit();
 
-        // A file that says its languages has the grammar of cs only when it says it: a mistake of syntax in a file that has none is told with it.
+        // A file that says its languages has the grammar of a language of whole files (cs, vb) only when it says it: a mistake of syntax in a file that has none
+        // is told with it.
         string_t message = error;
         {
             global_context_t & global_context = __ast_context.compile_context.global_context;
             const std::vector<lang_id_t> * members = global_context.merged_members_of(__ast_context.lang->get_id());
-            if (members != nullptr && std::find(members->begin(), members->end(), global_context.lang_id_of(_T("cs"))) == members->end())
+            bool has_whole_files = false;
+            for (lang_id_t id : members != nullptr? *members : std::vector<lang_id_t>())
+            {
+                auto * member = dynamic_cast<lang_base_t *>(global_context.lang_of(id));
+                if (member != nullptr && member->get_base_service() != nullptr && member->get_base_service()->is_main_language())
+                    has_whole_files = true;
+            }
+
+            if (members != nullptr && !has_whole_files)
                 message += _T(" (the languages of the file have no grammar of cs: `using language csharp;` adds it)");
         }
 

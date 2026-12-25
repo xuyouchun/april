@@ -44,6 +44,9 @@ namespace X_ROOT_NS::modules::lang_cs {
         // The patterns that every file has: those of april (the language is built on cs for now: its nodes are built by lang_april).
         virtual void merge_head_pattern(global_context_t & context, string_t & pattern) override;
 
+        // cs in a file with others: its service is the one under them, the base service has what cs gives to the others (the builders of the common contract).
+        virtual lang_service_base_t * create_merged_service(global_context_t & context, lang_service_base_t * base, lang_id_t lang_id) override { return base; }
+
         // cs is a main language: it takes no parameters, and the languages that are written in it get these values by default (docs/lang-params.md).
         virtual bool is_main_language() override { return true; }
         virtual void publish_default_params(lang_params_t & defaults) override

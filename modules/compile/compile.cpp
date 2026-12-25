@@ -1094,11 +1094,11 @@ namespace X_ROOT_NS::modules::compile {
                     return service;
                 };
 
-                // The services that are made over each other: the one of cs is the lowest (the grammar of cs is a language of the file only when it is
-                // said, but its lexer and its builders are what the others are made on).
-                lang_id_t cs_id = context.lang_id_of(_T("cs"));
+                // The services that are made over each other: the lowest is the base service (the builders of the nodes of the common contract, the lexer of
+                // the common vocabulary, the rules of april: what every language is made on). cs is one of the languages of the file as the others, its
+                // grammar is in the file only when it is said.
                 std::vector<lang_service_base_t *> services;
-                lang_service_base_t * top = service_of(cs_id);
+                lang_service_base_t * top = new_base_service(lang_create_args_t { lang_id });
 
                 // The services are put one over the other: in a file the last language is the top one; in a block the language of the block (the first one)
                 // is, so that it sees the tokens that the others read (its keywords are names there).
@@ -1112,17 +1112,14 @@ namespace X_ROOT_NS::modules::compile {
                 {
                     lang_service_base_t * service = service_of(member_id);
 
-                    if (member_id != cs_id)
+                    top = service->create_merged_service(context, top, member_id);
+                    made[std::find(members.begin(), members.end(), member_id) - members.begin()] = top;
+                    if (top == nullptr)
                     {
-                        top = service->create_merged_service(context, top, member_id);
-                        made[std::find(members.begin(), members.end(), member_id) - members.begin()] = top;
-                        if (top == nullptr)
-                        {
-                            throw _E(compile_error_code_t::unknown_lang, sprintf(
-                                _T("language \"%1%\" cannot be one of the languages of a file (`using language`): its code is written in a block, <%%%1% ... %%>"),
-                                context.lang_factory->get_lang_name(member_id)
-                            ));
-                        }
+                        throw _E(compile_error_code_t::unknown_lang, sprintf(
+                            _T("language \"%1%\" cannot be one of the languages of a file (`using language`): its code is written in a block, <%%%1% ... %%>"),
+                            context.lang_factory->get_lang_name(member_id)
+                        ));
                     }
                 }
 
