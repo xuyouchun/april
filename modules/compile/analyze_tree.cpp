@@ -3985,6 +3985,53 @@ namespace X_ROOT_NS::modules::compile {
         return 0;
     }
 
+    // Compares the languages of the rules of two leaves that read the same code: the rules that only one of the leaves has are the ones that tell, by the
+    // language that has the reference of each rule (the rank of the segment of the patterns that names it). The leaf that has a rule of the language that is
+    // first in the file is the reading of that language. The places of the tree where a rule begins are not used: the first element of a rule of a language can
+    // be a public rule, that is in the segment of another one. -1: the first leaf is of the earlier language, 1: the second one, 0: the same language (or
+    // nothing tells them apart).
+    static int __languages_of_rules(__stack_node_t * leaf1, __stack_node_t * leaf2)
+    {
+        typedef __stack_node_raise_matched_event_action_t action_t;
+
+        al::svector_t<action_t *, 32> own1, own2;
+        __list_own_actions(leaf1, leaf2, own1, own2);
+
+        // The first language of the rules that the leaf has alone, and the sum of the ranks of them (the leaf that has less of the later languages is the
+        // reading of the earlier one, when two languages read the same code through each other's rules).
+        auto languages = [](al::svector_t<action_t *, 32> & own, al::svector_t<action_t *, 32> & other, int & sum) {
+            int first = 256;
+            sum = 0;
+            for (action_t * action : own)
+            {
+                bool shared = false;
+                for (action_t * action2 : other)
+                {
+                    if (action2->branch_index() == action->branch_index())
+                    {
+                        shared = true;
+                        break;
+                    }
+                }
+
+                if (!shared)
+                {
+                    first = std::min(first, action->branch_language_rank());
+                    sum += action->branch_language_rank();
+                }
+            }
+
+            return first;
+        };
+
+        int sum1, sum2;
+        int first1 = languages(own1, own2, sum1), first2 = languages(own2, own1, sum2);
+        if (first1 != first2)
+            return first1 < first2? -1 : 1;
+
+        return sum1 < sum2? -1 : sum1 > sum2? 1 : 0;
+    }
+
     // The weights work between the rules of one language: a weight of a language that is after the one that reads the code in the other leaf does not win
     // against it (`Int32* p` is a pointer of c, which says it with a weight, only when c is before cs: when cs is first, cs reads it as a product). The rules that
     // only one of the leaves has tell the last language that each of them needs. Returns -1 when the first leaf is of the earlier language, 1 when the
@@ -4127,6 +4174,14 @@ namespace X_ROOT_NS::modules::compile {
         // __node_value_t value2 = action2? action2->get_value() : __unknown_node_value;
         //_PF(_T("action value: %1%, %2%"), value1, value2);
         // __LessReturn(value2, value1);
+
+        // Nothing else tells them apart: the rules of two languages that read the same code (the languages that read whole files, with the same words) are
+        // told by the order of the languages, the first one of the file wins (rule 4 of the merged patterns).
+        {
+            int order = __languages_of_rules(leaf1, leaf2);
+            if (order != 0)
+                return order < 0;
+        }
 
         // The leaves are the same for the grammar: the first one created wins, in every run.
         __leaf_tie_by_serial = true;
@@ -6500,6 +6555,13 @@ namespace X_ROOT_NS::modules::compile {
         {
             if (!__told_ties.insert(tie.fork).second || tie.fork->token == nullptr)
                 continue;
+
+            // Blanks only (the end of a line that a language reads as a token, and another one skips): the code is the same with either, nothing is told.
+            {
+                string_t blanks = (string_t)*tie.fork->token;
+                if (std::all_of(blanks.begin(), blanks.end(), [](char_t c) { return al::is_whitespace(c); }))
+                    continue;
+            }
 
             string_t detail = _F(_T("\"%1%\" is read as %2%, it can be read as %3% too"),
                 (string_t)*tie.fork->token, lane_text(tie.fork, tie.taken), lane_text(tie.fork, tie.dropped));

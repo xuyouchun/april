@@ -1000,6 +1000,8 @@ namespace X_ROOT_NS::modules::compile {
             // The buffers of __read: they keep their memory between the readings (a reading is made for every token).
             token_candidates_t              __candidates;
             std::vector<__item_t>           __items_buffer, __alternatives_buffer, __group_buffer;
+            std::vector<size_t>             __late_buffer;
+            std::vector<char>               __present_buffer;
             __read_t                        __current;
 
             // The token of a character that no language reads: the character and the ones after it that are the same or are of a word (as the reader
@@ -1030,6 +1032,84 @@ namespace X_ROOT_NS::modules::compile {
                 out.alternatives.clear();
 
                 return true;
+            }
+
+            // The languages that did not read the first reading of a place, and skipped it: they read an invisible token over it, as another reading of
+            // the same characters. It is so when the first reading is made of blanks only (the end of a line of a language that has it as a token): the
+            // languages that read a token after it (they begin after its end), and the ones that read nothing when only blanks are left. The reading of the
+            // language that is first in the code is the first one, the others are alternatives.
+            void __add_invisible_readings(std::vector<__item_t> & items, const std::vector<size_t> & late_members, const std::vector<char> & present,
+                                          std::vector<__item_t> & alternatives)
+            {
+                if (items.empty())
+                    return;
+
+                size_t x = 0;
+                for (size_t k = 1; k < items.size(); k++)
+                {
+                    if (items[k].candidate.end() < items[x].candidate.end())
+                        x = k;
+                }
+
+                const token_candidate_t & first = items[x].candidate;
+                if (first.trivia || first.tokens.empty() || first.length == 0)
+                    return;
+
+                for (const char_t * p = first.begin; p < first.end(); p++)
+                {
+                    if (!al::is_whitespace(*p))
+                        return;
+                }
+
+                std::vector<size_t> members = late_members;
+
+                // The languages that read nothing: nothing is left after the reading but blanks, they skipped it.
+                bool blank_tail = true;
+                for (const char_t * p = first.end(); p < __end; p++)
+                {
+                    if (!al::is_whitespace(*p))
+                    {
+                        blank_tail = false;
+                        break;
+                    }
+                }
+
+                if (blank_tail)
+                {
+                    for (size_t m = 0; m < present.size(); m++)
+                    {
+                        if (!present[m])
+                            members.push_back(m);
+                    }
+                }
+
+                if (members.empty())
+                    return;
+
+                std::sort(members.begin(), members.end());
+                members.erase(std::unique(members.begin(), members.end()), members.end());
+
+                std::vector<__item_t> invisible;
+                for (size_t m : members)
+                {
+                    token_candidate_t candidate;
+                    candidate.begin = first.begin;
+                    candidate.length = first.length;
+                    candidate.trivia = true;
+                    invisible.push_back(__item_t { m, std::move(candidate) });
+                }
+
+                // The first language of the code has the first reading when it is one of the languages that skipped it.
+                if (items.size() == 1 && invisible[0].member < items[0].member)
+                {
+                    alternatives.push_back(std::move(items[0]));
+                    items.clear();
+                    items.push_back(std::move(invisible[0]));
+                    invisible.erase(invisible.begin());
+                }
+
+                for (__item_t & item : invisible)
+                    alternatives.push_back(std::move(item));
             }
 
             // Reads at a place, with the tokens that the languages read before it. False when there is nothing to read.
@@ -1075,8 +1155,13 @@ namespace X_ROOT_NS::modules::compile {
                     }
                 }
 
-                // A reading that begins after another one ended is not read yet (the end of a line of vb, and then a word of a language after the blank lines
-                // that follow it): the tokens are one after the other, the word is read at the place where the end of the line ends.
+                // A reading that begins after another one ended is not read yet: the tokens are one after the other, it is read at the place where the other
+                // ends. What it skipped (the characters before its first token) is not read by it: when the other reading is made of blanks only (the end of a line
+                // of a language that has it as a token), the language skipped it as blanks, which is another reading of the same characters: it reads nothing there
+                // (an invisible token). Both readings are given, the grammar tells which one the code is (a fork); the first language of the code is the first one.
+                std::vector<size_t> & late_members = __late_buffer;
+                late_members.clear();
+
                 if (items.size() > 1)
                 {
                     const char_t * first_end = nullptr;
@@ -1086,9 +1171,31 @@ namespace X_ROOT_NS::modules::compile {
                             first_end = item.candidate.end();
                     }
 
+                    if (with_alternatives)
+                    {
+                        for (const __item_t & item : items)
+                        {
+                            if (item.candidate.begin >= first_end && item.candidate.length > 0)
+                                late_members.push_back(item.member);
+                        }
+                    }
+
                     items.erase(std::remove_if(items.begin(), items.end(), [&](const __item_t & item) {
                         return item.candidate.begin >= first_end && item.candidate.length > 0;
                     }), items.end());
+                }
+
+                if (with_alternatives && __probes.size() > 1 && !items.empty() && al::is_whitespace(*items[0].candidate.begin))
+                {
+                    std::vector<char> & present = __present_buffer;
+                    present.assign(__probes.size(), 0);
+                    for (const __item_t & item : items)
+                        present[item.member] = 1;
+
+                    for (size_t m : late_members)
+                        present[m] = 1;
+
+                    __add_invisible_readings(items, late_members, present, alternatives);
                 }
 
                 // A reading that is an error of a language (a comment that is not closed) loses to the readings that are not.

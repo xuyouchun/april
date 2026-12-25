@@ -423,3 +423,13 @@ def test_cs_is_a_block_in_a_file_of_vb(tmp_path):
     # The names of vb are not looked up with the case of cs, and the names of cs are.
     out, code = _run(tmp_path, head + '        <%cs Console.writeline(x); %>\r\n' + tail)
     assert code != 0 and 'writeline' in out, out
+
+
+def test_the_end_of_a_line_of_vb_is_nothing_for_the_other_languages_of_a_file(tmp_path):
+    """`using language vb;` in a file of cs: vb reads the end of a line as a token (line_end), cs skips it, the code is read both ways (a fork) and the
+    grammar tells: the lines of cs are not broken by the tokens of vb (docs/common-lexer.md)."""
+    path = tmp_path / 'both.cs'
+    path.write_bytes('using System;\nusing language vb;\n\nclass P\n{\n}\n\n'.encode('utf-8'))
+    r = subprocess.run([common.get_april_path(), 'check', str(path)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                       universal_newlines=True, errors='replace', cwd=str(tmp_path))
+    assert r.returncode == 0, r.stdout

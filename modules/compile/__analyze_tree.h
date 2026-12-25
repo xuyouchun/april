@@ -900,6 +900,9 @@ namespace X_ROOT_NS::modules::compile {
         // Returns branch node index.
         __node_index_t branch_index() const { return __branch_ref->index; }
 
+        // The rank of the language that has the reference of the rule (the order of the language in the patterns).
+        int branch_language_rank() const { return __branch_ref->language_rank; }
+
         // Returns action index.
         int action_index() const;
 
