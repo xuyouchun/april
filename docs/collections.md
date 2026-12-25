@@ -15,7 +15,7 @@ Take([1, 2, 3]);  return [];  field = [1];                              // any p
 
 ## The initializers (`new T { ... }`)
 
-cs has `new T { A = 1 }`, `new List<Int32> { 1, 2 }` and `{ k, v }` items (the rule `$cs_new_assign`). The public rule `$new_init_item` (common.src) is where the items are: cs adds its form, `collections` adds two:
+cs has `new T { A = 1 }`, `new List<Int32> { 1, 2 }` and `{ k, v }` items (the rule `$base_new_assign`). The public rule `$new_init_item` (common.src) is where the items are: cs adds its form, `collections` adds two:
 
 | Form | Is |
 |---|---|

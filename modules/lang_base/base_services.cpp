@@ -37,11 +37,11 @@ namespace X_ROOT_NS::modules::lang_base {
         // The branches of the parts of an expression are told as an expression.
         switch ((base_branch_type_t)value)
         {
-            case base_branch_type_t::_expression:
-            case base_branch_type_t::_single_expression:
+            case base_branch_type_t::impl_expression:
+            case base_branch_type_t::impl_single_expression:
                 return _T("expression");
 
-            case base_branch_type_t::_function_name_expression:
+            case base_branch_type_t::impl_function_name_expression:
                 return _T("function name");
 
             default:
@@ -170,10 +170,10 @@ namespace X_ROOT_NS::modules::lang_base {
 
         switch ((base_branch_type_t)args.node_value)
         {
-            __Case(_fields)
-            __Case(_fields_item)
-            __Case(_enum_fields)
-            __Case(_enum_fields_item)
+            __Case(impl_fields)
+            __Case(impl_fields_item)
+            __Case(impl_enum_fields)
+            __Case(impl_enum_fields_item)
 
             __Case(method)
             __Case(cvalue)
@@ -187,12 +187,12 @@ namespace X_ROOT_NS::modules::lang_base {
             __Case(type_def)
             __Case(type_of)
             __Case(expression)
-            __Case(_single_expression)
-            __Case(_function_name_expression)
+            __Case(impl_single_expression)
+            __Case(impl_function_name_expression)
             __Case(statement)
             __Case(method_body)
-            __Case(_fake_method)
-            __Case(_operator)
+            __Case(impl_fake_method)
+            __Case(impl_operator)
             __Case(property)
             __Case(event)
             __Case(type)
@@ -216,7 +216,7 @@ namespace X_ROOT_NS::modules::lang_base {
             __Case_(namespace_, namespace)
 
             __Case(decorate)
-            __Case(_decorate_complex)
+            __Case(impl_decorate_complex)
 
             __Case(generic_param)
             __Case(generic_params)
@@ -237,20 +237,20 @@ namespace X_ROOT_NS::modules::lang_base {
             __Case(argument)
             __Case(arguments)
 
-            __Case(_attribute_group)
-            __Case(_attribute_group_item)
-            __Case(_attribute_group_assign)
-            __Case(_assembly_group)
-            __Case(_assembly_group_item)
-            __Case(_assembly_group_assign)
+            __Case(impl_attribute_group)
+            __Case(impl_attribute_group_item)
+            __Case(impl_attribute_group_assign)
+            __Case(impl_assembly_group)
+            __Case(impl_assembly_group_item)
+            __Case(impl_assembly_group_assign)
             __Case(new_assign)
-            __Case(_attribute_type_name)
+            __Case(impl_attribute_type_name)
             __Case(attributes)
 
             __Case(expression_st)
             __Case(type_def_st)
             __Case(defination_st)
-            __Case(_defination_st_item)
+            __Case(impl_defination_st_item)
 
             __Case(break_st)
             __Case(continue_st)
@@ -294,7 +294,7 @@ namespace X_ROOT_NS::modules::lang_base {
         // Nodes.
         {
             typedef base_branch_type_t t;
-            static t prefer_branches[] = { t::_expression, t::_single_expression };
+            static t prefer_branches[] = { t::impl_expression, t::impl_single_expression };
 
             for (t branch : prefer_branches)
             {
@@ -330,10 +330,10 @@ namespace X_ROOT_NS::modules::lang_base {
 
     // A fake expression ast_node.
     class __fake_expression_ast_node_t
-        : public tsingle_ast_node_t<(element_value_t)base_branch_type_t::_expression>
+        : public tsingle_ast_node_t<(element_value_t)base_branch_type_t::impl_expression>
         , public expression_ast_t
     {
-        typedef tsingle_ast_node_t<(element_value_t)base_branch_type_t::_expression> __super_t;
+        typedef tsingle_ast_node_t<(element_value_t)base_branch_type_t::impl_expression> __super_t;
 
     public:
         __fake_expression_ast_node_t() : __value(0), __expression(&__value) { }
@@ -357,7 +357,7 @@ namespace X_ROOT_NS::modules::lang_base {
 
         switch ((base_branch_type_t)branch)
         {
-            case base_branch_type_t::_expression: {
+            case base_branch_type_t::impl_expression: {
                 static __fake_expression_ast_node_t node;
                 return detect_missing_element_result(&node, _T("expression"));
             }   break;

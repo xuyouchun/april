@@ -95,10 +95,10 @@ namespace X_ROOT_NS::modules::compile {
     }
 
     ////////// ////////// ////////// ////////// //////////
-    // _fields
+    // impl_fields
 
     // Commits this node.
-    void _fields_ast_node_t::on_commit()
+    void impl_fields_ast_node_t::on_commit()
     {
         this->each_child<field_t *>(__items__, [this](field_t * field) {
             field->type_name = __to_eobject<type_name_t *>(__type_name__);
@@ -115,19 +115,19 @@ namespace X_ROOT_NS::modules::compile {
     }
 
     // Returns eobject count.
-    size_t _fields_ast_node_t::eobject_count() const
+    size_t impl_fields_ast_node_t::eobject_count() const
     {
         return this->child_count(__items__);
     }
 
     // Returns eobject at specified index.
-    field_t * _fields_ast_node_t::eobject_at(size_t index) const
+    field_t * impl_fields_ast_node_t::eobject_at(size_t index) const
     {
-        return ((_fields_item_ast_node_t *)this->child_at(__items__, index))->to_eobject();
+        return ((impl_fields_item_ast_node_t *)this->child_at(__items__, index))->to_eobject();
     }
 
     // Walks this node.
-    bool _fields_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
+    bool impl_fields_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
         return __super_t::on_walk(context, step, tag);
     }

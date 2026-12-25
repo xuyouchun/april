@@ -277,7 +277,7 @@ namespace X_ROOT_NS::modules::april {
                           "april lang check MyLanguages.apl --format json" },
                         { "rules", "", "the public rules that a language can use ($expression, $type_name, ...)", "format",
                           "The rules of modules/compile/common.src that every language can name as $name and extend with $+name: ... ;. A language writes its own rules with its prefix\n"
-                          "(cs_, lq_, rec_ ...); these are the common ones. One rule for each entry: its name and what it matches.",
+                          "(lq_, rec_ ...); these are the common ones. One rule for each entry: its name and what it matches.",
                           "april lang rules\n"
                           "april lang rules --format json" },
                         { "info", "<language> [files ...]", "the details of one language (not its document)", "format " __SOURCES,

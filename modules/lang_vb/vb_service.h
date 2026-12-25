@@ -83,8 +83,8 @@ namespace X_ROOT_NS::modules::lang_vb {
         std::vector<analyze_node_value_t> __delimited_values;   // The rules that have the words that end them (End If, Next ...): the debugger stops at them.
         bool                        __delimited_ready = false;
 
-        // A rule vb_x that has no builder of its own is built by the builder of the rule cs_x: it has a value of its own (the same value of two rules is
-        // one rule, and a file that has cs has the rule cs_x too), and the builder is asked with the value of cs_x.
+        // A rule vb_x that has no builder of its own is built by the builder of the rule base_x: it has a value of its own (the same value of two rules is
+        // one rule, and a file that has cs has the rule base_x too), and the builder is asked with the value of base_x.
         std::map<string_t, analyze_node_value_t> __alias_values;            // The name of the rule -> its value.
         std::map<analyze_node_value_t, analyze_node_value_t> __alias_target;    // Its value -> the value of the rule that builds it.
         std::map<analyze_node_value_t, string_t> __alias_names;             // Its value -> its name.

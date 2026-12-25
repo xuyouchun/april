@@ -698,9 +698,9 @@ namespace X_ROOT_NS::modules::lang_base {
             lambda->set_child(lambda_ast_node_t::__attributes__, __attributes);
         lambda->on_commit();
 
-        auto * item = this->template __new_ast<_defination_st_item_ast_node_t>();
+        auto * item = this->template __new_ast<impl_defination_st_item_ast_node_t>();
         item->set_name(__name, __name_token);
-        item->set_child(_defination_st_item_ast_node_t::__expression__, lambda);
+        item->set_child(impl_defination_st_item_ast_node_t::__expression__, lambda);
         item->on_commit();
 
         __This->append_child(__Type::__items__, item);
@@ -723,9 +723,9 @@ namespace X_ROOT_NS::modules::lang_base {
         type_name->on_commit();
         __This->set_child(__Type::__type_name__, type_name);
 
-        auto * tuple_item = this->template __new_ast<_defination_st_item_ast_node_t>();
+        auto * tuple_item = this->template __new_ast<impl_defination_st_item_ast_node_t>();
         tuple_item->set_name(tuple_name, __first);
-        tuple_item->set_child(_defination_st_item_ast_node_t::__expression__, __value);
+        tuple_item->set_child(impl_defination_st_item_ast_node_t::__expression__, __value);
         tuple_item->on_commit();
         __This->append_child(__Type::__items__, tuple_item);
 
@@ -745,12 +745,12 @@ namespace X_ROOT_NS::modules::lang_base {
                 continue;
             }
 
-            auto * item = this->template __new_ast<_defination_st_item_ast_node_t>();
+            auto * item = this->template __new_ast<impl_defination_st_item_ast_node_t>();
             item->code_unit = arg->code_unit != nullptr? arg->code_unit : __args->code_unit;
             if (arg->name != name_t::null)
                 item->set_name(arg->name, __first);
 
-            item->set_child(_defination_st_item_ast_node_t::__type_name__,
+            item->set_child(impl_defination_st_item_ast_node_t::__type_name__,
                             arg->child_at(generic_arg_ast_node_t::__type_name__));
             item->set_tuple_source(tuple_name, index++);
             item->on_commit();
@@ -776,9 +776,9 @@ namespace X_ROOT_NS::modules::lang_base {
                                                                                                                 \
             (define)->set_child(defination_st_ast_node_t::__type_name__, var_type_name());                      \
                                                                                                                 \
-            auto * tuple_item = this->template __new_ast<_defination_st_item_ast_node_t>();                     \
+            auto * tuple_item = this->template __new_ast<impl_defination_st_item_ast_node_t>();                     \
             tuple_item->set_name(tuple_name, first_token);                                                            \
-            tuple_item->set_child(_defination_st_item_ast_node_t::__expression__, value);                       \
+            tuple_item->set_child(impl_defination_st_item_ast_node_t::__expression__, value);                       \
             tuple_item->on_commit();                                                                            \
             (define)->append_child(defination_st_ast_node_t::__items__, tuple_item);                            \
                                                                                                                 \
@@ -789,10 +789,10 @@ namespace X_ROOT_NS::modules::lang_base {
                 if (target.first == this->__to_name(_T("_")))                                                   \
                     continue;                                                                                   \
                                                                                                                 \
-                auto * item = this->template __new_ast<_defination_st_item_ast_node_t>();                       \
+                auto * item = this->template __new_ast<impl_defination_st_item_ast_node_t>();                       \
                 item->code_unit = (define)->code_unit;                                                          \
                 item->set_name(target.first, target.second);                                                    \
-                item->set_child(_defination_st_item_ast_node_t::__type_name__, var_type_name());                \
+                item->set_child(impl_defination_st_item_ast_node_t::__type_name__, var_type_name());                \
                 item->set_tuple_source(tuple_name, this_index);                                                 \
                 item->on_commit();                                                                              \
                                                                                                                 \
@@ -850,7 +850,7 @@ namespace X_ROOT_NS::modules::lang_base {
     {
         _A(__value != nullptr);
 
-        typedef _single_expression_ast_node_t __single_t;
+        typedef impl_single_expression_ast_node_t __single_t;
 
         name_t tuple_name = this->__to_name(_F(_T("__tuple%1%"), this->__context.compile_context.next_serial(compile_context_t::serial_t::deconstruct)));
 
@@ -879,9 +879,9 @@ namespace X_ROOT_NS::modules::lang_base {
         auto * define = this->template __new_ast<defination_st_ast_node_t>();
         define->set_child(defination_st_ast_node_t::__type_name__, type_name);
 
-        auto * tuple_item = this->template __new_ast<_defination_st_item_ast_node_t>();
+        auto * tuple_item = this->template __new_ast<impl_defination_st_item_ast_node_t>();
         tuple_item->set_name(tuple_name, __first);
-        tuple_item->set_child(_defination_st_item_ast_node_t::__expression__, __value);
+        tuple_item->set_child(impl_defination_st_item_ast_node_t::__expression__, __value);
         tuple_item->on_commit();
         define->append_child(defination_st_ast_node_t::__items__, tuple_item);
         define->on_commit();
@@ -1041,11 +1041,11 @@ namespace X_ROOT_NS::modules::lang_base {
     __OnCompleted(cvalue, args) { }
 
     ////////// ////////// ////////// ////////// //////////
-    // _attribute_group
+    // impl_attribute_group
 
-    __ApplyToken(_attribute_group, token, args) { }
+    __ApplyToken(impl_attribute_group, token, args) { }
 
-    __ApplyAst(_attribute_group, node, args)
+    __ApplyAst(impl_attribute_group, node, args)
     {
         switch (node->value())
         {
@@ -1055,14 +1055,14 @@ namespace X_ROOT_NS::modules::lang_base {
         }
     }
 
-    __OnCompleted(_attribute_group, args) { }
+    __OnCompleted(impl_attribute_group, args) { }
 
     ////////// ////////// ////////// ////////// //////////
-    // _attribute_group_item
+    // impl_attribute_group_item
 
-    __ApplyToken(_attribute_group_item, token, args) { }
+    __ApplyToken(impl_attribute_group_item, token, args) { }
 
-    __ApplyAst(_attribute_group_item, node, args)
+    __ApplyAst(impl_attribute_group_item, node, args)
     {
         switch (node->value())
         {
@@ -1074,18 +1074,18 @@ namespace X_ROOT_NS::modules::lang_base {
                 __This->set_child(__Type::__arguments__, node);
                 break;
 
-            case __AstValue(_attribute_group_assign):
+            case __AstValue(impl_attribute_group_assign):
                 __This->append_child(__Type::__assigns__, node);
                 break;
         }
     }
 
-    __OnCompleted(_attribute_group_item, args) { }
+    __OnCompleted(impl_attribute_group_item, args) { }
 
     ////////// ////////// ////////// ////////// //////////
-    // _attribute_group.__assign
+    // impl_attribute_group.__assign
 
-    __ApplyToken(_attribute_group_assign, token, args)
+    __ApplyToken(impl_attribute_group_assign, token, args)
     {
         switch (token->value)
         {
@@ -1095,7 +1095,7 @@ namespace X_ROOT_NS::modules::lang_base {
         }
     }
 
-    __ApplyAst(_attribute_group_assign, node, args)
+    __ApplyAst(impl_attribute_group_assign, node, args)
     {
         switch (node->value())
         {
@@ -1105,14 +1105,14 @@ namespace X_ROOT_NS::modules::lang_base {
         }
     }
 
-    __OnCompleted(_attribute_group_assign, args) { }
+    __OnCompleted(impl_attribute_group_assign, args) { }
 
     ////////// ////////// ////////// ////////// //////////
-    // _assembly_group
+    // impl_assembly_group
 
-    __ApplyToken(_assembly_group, token, args) { }
+    __ApplyToken(impl_assembly_group, token, args) { }
 
-    __ApplyAst(_assembly_group, node, args)
+    __ApplyAst(impl_assembly_group, node, args)
     {
         switch (node->value())
         {
@@ -1122,14 +1122,14 @@ namespace X_ROOT_NS::modules::lang_base {
         }
     }
 
-    __OnCompleted(_assembly_group, args) { }
+    __OnCompleted(impl_assembly_group, args) { }
 
     ////////// ////////// ////////// ////////// //////////
-    // _assembly_group_item
+    // impl_assembly_group_item
 
-    __ApplyToken(_assembly_group_item, token, args) { }
+    __ApplyToken(impl_assembly_group_item, token, args) { }
 
-    __ApplyAst(_assembly_group_item, node, args)
+    __ApplyAst(impl_assembly_group_item, node, args)
     {
         switch (node->value())
         {
@@ -1141,18 +1141,18 @@ namespace X_ROOT_NS::modules::lang_base {
                 __This->set_child(__Type::__arguments__, node);
                 break;
 
-            case __AstValue(_assembly_group_assign):
+            case __AstValue(impl_assembly_group_assign):
                 __This->append_child(__Type::__assigns__, node);
                 break;
         }
     }
 
-    __OnCompleted(_assembly_group_item, args) { }
+    __OnCompleted(impl_assembly_group_item, args) { }
 
     ////////// ////////// ////////// ////////// //////////
-    // _assembly_group.__assign
+    // impl_assembly_group.__assign
 
-    __ApplyToken(_assembly_group_assign, token, args)
+    __ApplyToken(impl_assembly_group_assign, token, args)
     {
         switch (token->value)
         {
@@ -1162,7 +1162,7 @@ namespace X_ROOT_NS::modules::lang_base {
         }
     }
 
-    __ApplyAst(_assembly_group_assign, node, args)
+    __ApplyAst(impl_assembly_group_assign, node, args)
     {
         switch (node->value())
         {
@@ -1172,14 +1172,14 @@ namespace X_ROOT_NS::modules::lang_base {
         }
     }
 
-    __OnCompleted(_assembly_group_assign, args) { }
+    __OnCompleted(impl_assembly_group_assign, args) { }
 
     ////////// ////////// ////////// ////////// //////////
-    // _attribute_type_name
+    // impl_attribute_type_name
 
-    __ApplyToken(_attribute_type_name, token, args) { }
+    __ApplyToken(impl_attribute_type_name, token, args) { }
 
-    __ApplyAst(_attribute_type_name, node, args)
+    __ApplyAst(impl_attribute_type_name, node, args)
     {
         if (as<type_name_ast_t *>(node) != nullptr)
         {
@@ -1187,7 +1187,7 @@ namespace X_ROOT_NS::modules::lang_base {
         }
     }
 
-    __OnCompleted(_attribute_type_name, args) { }
+    __OnCompleted(impl_attribute_type_name, args) { }
 
     ////////// ////////// ////////// ////////// //////////
     // attributes
@@ -1199,7 +1199,7 @@ namespace X_ROOT_NS::modules::lang_base {
         switch (node->value())
         {
             case __AstValue(attribute):
-            case __AstValue(_attribute_group):
+            case __AstValue(impl_attribute_group):
                 __This->append_child(__Type::__attributes__, node);
                 break;
         }
@@ -1208,9 +1208,9 @@ namespace X_ROOT_NS::modules::lang_base {
     __OnCompleted(attributes, args) { }
 
     ////////// ////////// ////////// ////////// //////////
-    // _decorate_complex
+    // impl_decorate_complex
 
-    __ApplyToken(_decorate_complex, token, args)
+    __ApplyToken(impl_decorate_complex, token, args)
     {
         switch (token->value)
         {
@@ -1224,9 +1224,9 @@ namespace X_ROOT_NS::modules::lang_base {
         }
     }
 
-    __ApplyAst(_decorate_complex, node, args) { }
+    __ApplyAst(impl_decorate_complex, node, args) { }
 
-    __OnCompleted(_decorate_complex, args) { }
+    __OnCompleted(impl_decorate_complex, args) { }
 
     ////////// ////////// ////////// ////////// //////////
     // statement
@@ -1424,14 +1424,14 @@ namespace X_ROOT_NS::modules::lang_base {
                 body->append_child(method_body_ast_node_t::__statements__, st);
                 body->on_commit();
 
-                auto * getter = this->template __new_ast<_fake_method_ast_node_t>();
+                auto * getter = this->template __new_ast<impl_fake_method_ast_node_t>();
                 getter->token_value = common_token_value_t::k_get;
                 getter->set_name(this->__to_name(_T("get")), nullptr);
-                getter->set_child(_fake_method_ast_node_t::__body__, body);
+                getter->set_child(impl_fake_method_ast_node_t::__body__, body);
 
                 // ref Type Name => ref x; : the getter returns System.Ref<Type>.
                 if (__ref_ret && __ret_node != nullptr)
-                    getter->set_child(_fake_method_ast_node_t::__type_name__, this->__make_ref_type_name_of(__ret_node));
+                    getter->set_child(impl_fake_method_ast_node_t::__type_name__, this->__make_ref_type_name_of(__ret_node));
 
                 getter->on_commit();
 
@@ -1440,15 +1440,15 @@ namespace X_ROOT_NS::modules::lang_base {
             }
 
             case __AstValue(method):
-                switch (((_fake_method_ast_node_t *)node)->token_value)
+                switch (((impl_fake_method_ast_node_t *)node)->token_value)
                 {
                     case common_token_value_t::k_get:
                         // ref Type Name { get { return ref x; } } : the getter returns System.Ref<Type>.
                         if (__ref_ret && __ret_node != nullptr)
                         {
-                            ((_fake_method_ast_node_t *)node)->set_child(_fake_method_ast_node_t::__type_name__,
+                            ((impl_fake_method_ast_node_t *)node)->set_child(impl_fake_method_ast_node_t::__type_name__,
                                                                     this->__make_ref_type_name_of(__ret_node));
-                            ((_fake_method_ast_node_t *)node)->on_commit();
+                            ((impl_fake_method_ast_node_t *)node)->on_commit();
                         }
 
                         __This->set_child_with_check(__Type::__get_method__, node,
@@ -1514,7 +1514,7 @@ namespace X_ROOT_NS::modules::lang_base {
                 break;
 
             case __AstValue(method):
-                switch (((_fake_method_ast_node_t *)node)->token_value)
+                switch (((impl_fake_method_ast_node_t *)node)->token_value)
                 {
                     case common_token_value_t::k_add:
                         __This->set_child_with_check(__Type::__add_method__, node,
@@ -1543,9 +1543,9 @@ namespace X_ROOT_NS::modules::lang_base {
     __OnCompleted(event, args) { }
 
     ////////// ////////// ////////// ////////// //////////
-    // _single_expression
+    // impl_single_expression
 
-    __ApplyToken(_single_expression, token, args)
+    __ApplyToken(impl_single_expression, token, args)
     {
         switch (token->value)
         {
@@ -1644,11 +1644,11 @@ namespace X_ROOT_NS::modules::lang_base {
     }
 
     // Asks the services of the languages (the top one of the chain) what the mark means.
-    bool __B(_single_expression)::__expand_accessor(token_t * token)
+    bool __B(impl_single_expression)::__expand_accessor(token_t * token)
     {
         struct __sink_t : public common_expression_sink_t
         {
-            __sink_t(__B(_single_expression) * builder) : builder(builder) { }
+            __sink_t(__B(impl_single_expression) * builder) : builder(builder) { }
 
             virtual void append_token(token_value_t value, const token_t * place) override
             {
@@ -1666,7 +1666,7 @@ namespace X_ROOT_NS::modules::lang_base {
                 return builder->__context.compile_context.template new_obj<token_t>(value, cu.s, (int32_t)cu.length, cu.file);
             }
 
-            __B(_single_expression) * builder;
+            __B(impl_single_expression) * builder;
         };
 
         auto * lang = dynamic_cast<lang_base_t *>(this->__context.lang);
@@ -1678,7 +1678,7 @@ namespace X_ROOT_NS::modules::lang_base {
         return service->expand_accessor(this->__context, token, sink);
     }
 
-    __ApplyAst(_single_expression, node, args)
+    __ApplyAst(impl_single_expression, node, args)
     {
         switch (node->value())
         {
@@ -1697,12 +1697,12 @@ namespace X_ROOT_NS::modules::lang_base {
         }
     }
 
-    __OnCompleted(_single_expression, args) { }
+    __OnCompleted(impl_single_expression, args) { }
 
     ////////// ////////// ////////// ////////// //////////
-    // _function_name_expression
+    // impl_function_name_expression
 
-    __ApplyToken(_function_name_expression, token, args)
+    __ApplyToken(impl_function_name_expression, token, args)
     {
         switch (token->value)
         {
@@ -1716,7 +1716,7 @@ namespace X_ROOT_NS::modules::lang_base {
         }
     }
 
-    __ApplyAst(_function_name_expression, node, args)
+    __ApplyAst(impl_function_name_expression, node, args)
     {
         switch (node->value())
         {
@@ -1735,7 +1735,7 @@ namespace X_ROOT_NS::modules::lang_base {
         }
     }
 
-    __OnCompleted(_function_name_expression, args) { }
+    __OnCompleted(impl_function_name_expression, args) { }
 
     ////////// ////////// ////////// ////////// //////////
     // type_name_exp
@@ -1812,7 +1812,7 @@ namespace X_ROOT_NS::modules::lang_base {
         {
             case __AstValue(expression): {
                 __This->set_child(__Type::__namex__, node);
-                auto n = (_function_name_expression_ast_node_t *)(node);
+                auto n = (impl_function_name_expression_ast_node_t *)(node);
                 if (n->generic_args_node != nullptr)
                     __This->set_child(__Type::__generic_args__, n->generic_args_node);
             }   break;
@@ -1878,7 +1878,7 @@ namespace X_ROOT_NS::modules::lang_base {
                 __This->set_child(__Type::__arguments__, node);
                 break;
 
-            case __AstValue(_single_expression):
+            case __AstValue(impl_single_expression):
             case __AstValue(expression):
                 __This->set_child(__Type::__source__, node);
                 break;
@@ -2299,7 +2299,7 @@ namespace X_ROOT_NS::modules::lang_base {
                 __This->set_child(__Type::__type_name__, node);
                 break;
 
-            case __AstValue(_defination_st_item):
+            case __AstValue(impl_defination_st_item):
                 __This->append_child(__Type::__items__, node); 
                 break;
         }
@@ -2308,9 +2308,9 @@ namespace X_ROOT_NS::modules::lang_base {
     __OnCompleted(defination_st, args) { }
 
     ////////// ////////// ////////// ////////// //////////
-    // _defination_st_item
+    // impl_defination_st_item
 
-    __ApplyToken(_defination_st_item, token, args)
+    __ApplyToken(impl_defination_st_item, token, args)
     {
         switch (token->value)
         {
@@ -2328,7 +2328,7 @@ namespace X_ROOT_NS::modules::lang_base {
         }
     }
 
-    __ApplyAst(_defination_st_item, node, args)
+    __ApplyAst(impl_defination_st_item, node, args)
     {
         switch (node->value())
         {
@@ -2351,7 +2351,7 @@ namespace X_ROOT_NS::modules::lang_base {
         }
     }
 
-    __OnCompleted(_defination_st_item, args) { }
+    __OnCompleted(impl_defination_st_item, args) { }
 
     ////////// ////////// ////////// ////////// //////////
     // break_st
@@ -2624,7 +2624,7 @@ namespace X_ROOT_NS::modules::lang_base {
 
         _A(!__names.empty() && __body != nullptr);
 
-        typedef _single_expression_ast_node_t __single_t;
+        typedef impl_single_expression_ast_node_t __single_t;
 
         name_t item_name = this->__to_name(_F(_T("__foreach_item%1%"), this->__context.compile_context.next_serial(compile_context_t::serial_t::foreach)));
         name_t tuple_name = this->__to_name(_F(_T("__tuple%1%"), this->__context.compile_context.next_serial(compile_context_t::serial_t::deconstruct)));
@@ -2918,11 +2918,11 @@ namespace X_ROOT_NS::modules::lang_base {
     __OnCompleted(statement_group_st, args) { }
 
     ////////// ////////// ////////// ////////// //////////
-    // _fields
+    // impl_fields
 
-    __ApplyToken(_fields, token, args) { }
+    __ApplyToken(impl_fields, token, args) { }
 
-    __ApplyAst(_fields, node, args)
+    __ApplyAst(impl_fields, node, args)
     {
         switch (node->value())
         {
@@ -2944,12 +2944,12 @@ namespace X_ROOT_NS::modules::lang_base {
         }
     }
 
-    __OnCompleted(_fields, args) { }
+    __OnCompleted(impl_fields, args) { }
 
     ////////// ////////// ////////// ////////// //////////
-    // _fields_item
+    // impl_fields_item
 
-    __ApplyToken(_fields_item, token, args)
+    __ApplyToken(impl_fields_item, token, args)
     {
         switch (token->value)
         {
@@ -2959,7 +2959,7 @@ namespace X_ROOT_NS::modules::lang_base {
         }
     }
 
-    __ApplyAst(_fields_item, node, args)
+    __ApplyAst(impl_fields_item, node, args)
     {
         switch (node->value())
         {
@@ -2982,12 +2982,12 @@ namespace X_ROOT_NS::modules::lang_base {
         }
     }
 
-    __OnCompleted(_fields_item, args) { }
+    __OnCompleted(impl_fields_item, args) { }
 
     ////////// ////////// ////////// ////////// //////////
-    // _fake_method
+    // impl_fake_method
 
-    __ApplyToken(_fake_method, token, args)
+    __ApplyToken(impl_fake_method, token, args)
     {
         switch (token->value)
         {
@@ -3023,7 +3023,7 @@ namespace X_ROOT_NS::modules::lang_base {
         }
     }
 
-    __ApplyAst(_fake_method, node, args)
+    __ApplyAst(impl_fake_method, node, args)
     {
         switch (node->value())
         {
@@ -3045,7 +3045,7 @@ namespace X_ROOT_NS::modules::lang_base {
         }
     }
 
-    __OnCompleted(_fake_method, args) { }
+    __OnCompleted(impl_fake_method, args) { }
 
     ////////// ////////// ////////// ////////// //////////
     // method
@@ -3104,8 +3104,8 @@ namespace X_ROOT_NS::modules::lang_base {
                 }
                 break;
 
-            case __AstValue(_operator):
-                __operator_ast_node = (_operator_ast_node_t *)node;
+            case __AstValue(impl_operator):
+                __operator_ast_node = (impl_operator_ast_node_t *)node;
                 break;
 
             case __AstValue(attributes):
@@ -3192,9 +3192,9 @@ namespace X_ROOT_NS::modules::lang_base {
     }
 
     ////////// ////////// ////////// ////////// //////////
-    // _operator
+    // impl_operator
 
-    __ApplyToken(_operator, token, args)
+    __ApplyToken(impl_operator, token, args)
     {
         // The token that follows >> (the second angle of two right angles) is not a part of the operator.
         if ((common_token_value_t)token->value == common_token_value_t::empty)
@@ -3215,16 +3215,16 @@ namespace X_ROOT_NS::modules::lang_base {
         __This->op_property = property;
     }
 
-    __ApplyAst(_operator, node, args) { }
+    __ApplyAst(impl_operator, node, args) { }
 
-    __OnCompleted(_operator, args) { }
+    __OnCompleted(impl_operator, args) { }
 
     ////////// ////////// ////////// ////////// //////////
-    // _enum_fields
+    // impl_enum_fields
 
-    __ApplyToken(_enum_fields, token, args) { }
+    __ApplyToken(impl_enum_fields, token, args) { }
 
-    __ApplyAst(_enum_fields, node, args)
+    __ApplyAst(impl_enum_fields, node, args)
     {
         switch (node->value())
         {
@@ -3234,12 +3234,12 @@ namespace X_ROOT_NS::modules::lang_base {
         }
     }
 
-    __OnCompleted(_enum_fields, args) { }
+    __OnCompleted(impl_enum_fields, args) { }
 
     ////////// ////////// ////////// ////////// //////////
-    // _enum_fields_item
+    // impl_enum_fields_item
 
-    __ApplyToken(_enum_fields_item, token, args)
+    __ApplyToken(impl_enum_fields_item, token, args)
     {
         switch (token->value)
         {
@@ -3249,7 +3249,7 @@ namespace X_ROOT_NS::modules::lang_base {
         }
     }
 
-    __ApplyAst(_enum_fields_item, node, args)
+    __ApplyAst(impl_enum_fields_item, node, args)
     {
         switch (node->value())
         {
@@ -3263,7 +3263,7 @@ namespace X_ROOT_NS::modules::lang_base {
         }
     }
 
-    __OnCompleted(_enum_fields_item, args) { }
+    __OnCompleted(impl_enum_fields_item, args) { }
 
     ////////// ////////// ////////// ////////// //////////
     // type
@@ -3335,7 +3335,7 @@ namespace X_ROOT_NS::modules::lang_base {
                 __This->append_child(__Type::__fields__, node);
                 break;
 
-            case __AstValue(_fields):
+            case __AstValue(impl_fields):
                 __This->append_child(__Type::__fields__, node);
                 break;
 
@@ -3364,7 +3364,7 @@ namespace X_ROOT_NS::modules::lang_base {
                 break;
 
             // The members that a language makes from one declaration (an extension block): each is a member of the type.
-            case __AstValue(_members):
+            case __AstValue(impl_members):
                 for (size_t index = 0, count = node->child_count(); index < count; index++)
                     this->apply_ast(node->child_at(index), args);
                 break;
@@ -3554,9 +3554,9 @@ namespace X_ROOT_NS::modules::lang_base {
     {
         switch (node->value())
         {
-            case __AstValue(_decorate_complex):
+            case __AstValue(impl_decorate_complex):
                 __set_access(
-                    _M(_decorate_complex_ast_node_t *, node)->access_value, node
+                    _M(impl_decorate_complex_ast_node_t *, node)->access_value, node
                 );
                 break;
         }

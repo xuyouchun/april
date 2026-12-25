@@ -11,7 +11,7 @@ __pattern
 # A rule here is public: the languages refer to it by its name ($primary), and add alternatives to it with `$+primary: ... ;`. The rules here have no
 # alternatives: the languages that are read after them have those. `april lang rules` lists them.
 #
-# How to tell a public rule from a private one: the rules that a language has of its own begin with its prefix (cs_ for cs, lq_, lm_, pat_, rec_, c_ ...) and
+# How to tell a public rule from a private one: the rules that a language has of its own begin with its prefix (base_ for the common contract, cs_ for cs, lq_, lm_, pat_, rec_, c_ ...) and
 # are private to it (another language cannot name them); a name that has no prefix is a public rule, and it is in this file. (A name that begins with _ is
 # not public either, __ is a group inside a rule.)
 

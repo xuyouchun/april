@@ -58,7 +58,7 @@ The value that is tested is evaluated once. A pattern of one test (`is null`, `i
 
 ## `case` labels
 
-`case > 5:`, `case 1 or 2:`, `case String s when s.Length > 1:`, `case Item { Size: 3 }:`. The rule `$case_label` is public (common.src): cs gives it `$cs_declaration_exp | $expression`, and `patterns` adds `$pat_case`. The label is a `pattern_expression_t` (`include/modules/compile.h`); a switch that has one is lowered as a switch of strings is (the value in a hidden variable, a chain of tests that give an index). The test of a pattern is made and walked by its case, in the analysis step after the expression of the switch (`case_ast_node_t::__lower_patterns`): the variables that the pattern declares are defined in the region of the case before the condition (`when`) and the statements are analyzed. `switch (v) { case var x: }` is not the form of this (the variable has the type of the value).
+`case > 5:`, `case 1 or 2:`, `case String s when s.Length > 1:`, `case Item { Size: 3 }:`. The rule `$case_label` is public (common.src): cs gives it `$base_declaration_exp | $expression`, and `patterns` adds `$pat_case`. The label is a `pattern_expression_t` (`include/modules/compile.h`); a switch that has one is lowered as a switch of strings is (the value in a hidden variable, a chain of tests that give an index). The test of a pattern is made and walked by its case, in the analysis step after the expression of the switch (`case_ast_node_t::__lower_patterns`): the variables that the pattern declares are defined in the region of the case before the condition (`when`) and the statements are analyzed. `switch (v) { case var x: }` is not the form of this (the variable has the type of the value).
 
 ## Positional patterns and list patterns
 

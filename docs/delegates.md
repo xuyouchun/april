@@ -48,7 +48,7 @@ Action<Int32 a, String s = "x"> act = (Int32 a, String s) => { };
   defaults of the **static type of what is called** (the variable, the field, the param).
 * The names: `type_name_t::item_names` (the positions are those of the generic arguments, the first one is the return type); the defaults:
   `type_name_t::item_defaults` (expressions, null for a param that has none; `generic_arg_t::default_value`). The grammar is
-  `$cs_generic_arg` (`type name = expression`). A typedef that has no names gives the use of it the names that are written at the use,
+  `$base_generic_arg` (`type name = expression`). A typedef that has no names gives the use of it the names that are written at the use,
   at the places of the arguments of the type that it names (`__map_names_of_use` in `ast_utils.cpp`: `Action<Int32 a>` is
   `Delegate<Void, Int32 a>`, the name is at the slot 1).
 * A call: `__arrange_delegate_arguments` (`ast_utils.cpp`, the calls of a local, a param, and a field) puts the named arguments in the order

@@ -68,7 +68,7 @@ namespace X_ROOT_NS::modules::lang_records {
                         break;
 
                     case (element_value_t)common_branch_value_t::field:
-                    case (element_value_t)xbranch_value_t::_fields:
+                    case (element_value_t)xbranch_value_t::impl_fields:
                     case (element_value_t)common_branch_value_t::property:
                     case (element_value_t)common_branch_value_t::method:
                     case (element_value_t)common_branch_value_t::event:
@@ -200,9 +200,9 @@ namespace X_ROOT_NS::modules::lang_records {
                             break;
 
                         // Int32 a, b; : the names of the fields of the group.
-                        case (element_value_t)xbranch_value_t::_fields:
-                            ((_fields_ast_node_t *)node)->each_child_node<field_ast_node_t>(
-                                _fields_ast_node_t::__items__,
+                        case (element_value_t)xbranch_value_t::impl_fields:
+                            ((impl_fields_ast_node_t *)node)->each_child_node<field_ast_node_t>(
+                                impl_fields_ast_node_t::__items__,
                                 [this](field_ast_node_t * item) { __declared.push_back(item->name); }
                             );
                             break;
@@ -616,14 +616,14 @@ namespace X_ROOT_NS::modules::lang_records {
                 property->set_child(property_ast_node_t::__type_name__, param->child_at(param_ast_node_t::__type_name__));
                 property->set_child(property_ast_node_t::__decorate__, __decorate(access_value_t::public_));
 
-                auto * getter = __new<_fake_method_ast_node_t>();
+                auto * getter = __new<impl_fake_method_ast_node_t>();
                 getter->token_value = __t::k_get;
                 getter->set_name(__nm(_T("get")), nullptr);
                 getter->on_commit();
                 property->set_child(property_ast_node_t::__get_method__, getter);
 
                 bool settable = __is_struct && !__readonly;
-                auto * setter = __new<_fake_method_ast_node_t>();
+                auto * setter = __new<impl_fake_method_ast_node_t>();
                 setter->token_value = settable? __t::k_set : __t::k_init;
                 setter->set_name(__nm(settable? _T("set") : _T("init")), nullptr);
                 setter->on_commit();
@@ -744,7 +744,7 @@ namespace X_ROOT_NS::modules::lang_records {
                 switch (member->value())
                 {
                     case (element_value_t)common_branch_value_t::field:
-                    case (element_value_t)xbranch_value_t::_fields:
+                    case (element_value_t)xbranch_value_t::impl_fields:
                         type->append_child(type_ast_node_t::__fields__, member);
                         break;
 

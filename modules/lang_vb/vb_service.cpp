@@ -568,10 +568,13 @@ namespace X_ROOT_NS::modules::lang_vb {
             if (branch != vb_branch_t::__unknown__)
                 return (analyze_node_value_t)__branches.value(branch);
 
-            // A rule vb_x is the rule cs_x of cs (its builder makes the node); the imports are the usings of april.
+            // A rule vb_x is the rule base_x (its builder makes the node); the imports are the usings of april.
             if (own.compare(0, 3, _T("vb_")) == 0)
             {
-                analyze_node_value_t target = __super_t::get_node_value(context, _T("cs_") + own.substr(3), node_type);
+                // The rule of an implementation node is named base_impl_x.
+                analyze_node_value_t target = __super_t::get_node_value(context, _T("base_impl_") + own.substr(3), node_type);
+                if ((int)target == -1)
+                    target = __super_t::get_node_value(context, _T("base_") + own.substr(3), node_type);
                 if ((int)target == -1)
                     return target;
 
@@ -1316,7 +1319,7 @@ namespace X_ROOT_NS::modules::lang_vb {
 
         __vector_elements_t system_unit;
         system_unit.items.push_back(word(_T("System")));
-        ast_node_t * unit_system = build(_T("cs_name_unit"), system_unit);
+        ast_node_t * unit_system = build(_T("base_name_unit"), system_unit);
 
         // Name is the path after System: Action, Runtime.InteropServices.DllImport (the last unit has the generic arguments).
         static thread_local std::vector<string_t> path_storage;
@@ -1338,7 +1341,7 @@ namespace X_ROOT_NS::modules::lang_vb {
         {
             __vector_elements_t middle;
             middle.items.push_back(word(path_storage[k].c_str()));
-            units.push_back(build(_T("cs_name_unit"), middle));
+            units.push_back(build(_T("base_name_unit"), middle));
         }
 
         __vector_elements_t named_unit;
@@ -1355,14 +1358,14 @@ namespace X_ROOT_NS::modules::lang_vb {
 
                 __vector_elements_t one;
                 one.items.push_back(analyze_element_t(types[k]));
-                generic.items.push_back(analyze_element_t(build(_T("cs_generic_arg"), one)));
+                generic.items.push_back(analyze_element_t(build(_T("base_generic_arg"), one)));
             }
 
             generic.items.push_back(analyze_element_t(maker.token(common_token_value_t::right_bracket, position)));
-            named_unit.items.push_back(analyze_element_t(build(_T("cs_generic_args"), generic)));
+            named_unit.items.push_back(analyze_element_t(build(_T("base_generic_args"), generic)));
         }
 
-        ast_node_t * unit_named = build(_T("cs_name_unit"), named_unit);
+        ast_node_t * unit_named = build(_T("base_name_unit"), named_unit);
 
         units.push_back(unit_named);
 
@@ -1378,7 +1381,7 @@ namespace X_ROOT_NS::modules::lang_vb {
             general.items.push_back(analyze_element_t(units[k]));
         }
 
-        ast_node_t * general_node = build(_T("cs_general_type_name"), general);
+        ast_node_t * general_node = build(_T("base_general_type_name"), general);
         if (unit_system == nullptr || unit_named == nullptr || general_node == nullptr)
             return nullptr;
 
@@ -1398,7 +1401,7 @@ namespace X_ROOT_NS::modules::lang_vb {
         elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::semicolon, expression)));
 
         lang_ast_build_args_t statement_args(__super_t::get_node_value(
-            context.compile_context.global_context, _T("cs_expression_st"), analyze_node_type_t::branch
+            context.compile_context.global_context, _T("base_expression_st"), analyze_node_type_t::branch
         ), elements);
 
         ast_node_t * statement = __super_t::build_ast(context, statement_args);
@@ -1692,8 +1695,8 @@ namespace X_ROOT_NS::modules::lang_vb {
         if (!__delimited_ready)
         {
             __delimited_ready = true;
-            for (const char_t * name : { _T("cs_if_st"), _T("cs_while_st"), _T("cs_try_st"), _T("cs_lock_st"), _T("cs_do_while_st"), _T("cs_for_st"), _T("cs_for_each_st"),
-                                         _T("cs_using_st") })
+            for (const char_t * name : { _T("base_if_st"), _T("base_while_st"), _T("base_try_st"), _T("base_lock_st"), _T("base_do_while_st"), _T("base_for_st"), _T("base_for_each_st"),
+                                         _T("base_using_st") })
                 __delimited_values.push_back(__super_t::get_node_value(context.compile_context.global_context, name, analyze_node_type_t::branch));
 
             for (vb_branch_t branch : { vb_branch_t::vb_for_each_st, vb_branch_t::vb_for_st, vb_branch_t::vb_do_st, vb_branch_t::vb_using_st, vb_branch_t::vb_with_st,
@@ -1826,7 +1829,7 @@ namespace X_ROOT_NS::modules::lang_vb {
             case vb_branch_t::vb_type:
             case vb_branch_t::vb_module: {
                 analyze_node_value_t type_value = __super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_type"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_type"), analyze_node_type_t::branch
                 );
 
                 __constraints_elements_t with_constraints(args.elements);
@@ -1879,7 +1882,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                         for (ast_node_t * field : statics->second)
                         {
                             if (shared)
-                                __make_static(maker, field, _fields_ast_node_t::__decorate__, token);
+                                __make_static(maker, field, impl_fields_ast_node_t::__decorate__, token);
 
                             type->append_child(type_ast_node_t::__fields__, field);
                         }
@@ -1933,7 +1936,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                             constructor_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::right_bracket, type)));
                             constructor_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::semicolon, type)));
                             lang_ast_build_args_t constructor_args(__super_t::get_node_value(
-                                context.compile_context.global_context, _T("cs_method"), analyze_node_type_t::branch
+                                context.compile_context.global_context, _T("base_method"), analyze_node_type_t::branch
                             ), constructor_elements);
 
                             if (auto * constructor = dynamic_cast<method_ast_node_t *>(__super_t::build_ast(context, constructor_args)))
@@ -1979,7 +1982,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                                 statement_elements.items.push_back(analyze_element_t(__super_t::build_ast(context, expression_args)));
                                 statement_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::semicolon, place)));
                                 lang_ast_build_args_t statement_args(__super_t::get_node_value(
-                                    context.compile_context.global_context, _T("cs_expression_st"), analyze_node_type_t::branch
+                                    context.compile_context.global_context, _T("base_expression_st"), analyze_node_type_t::branch
                                 ), statement_elements);
 
                                 if (ast_node_t * statement = __super_t::build_ast(context, statement_args))
@@ -2019,8 +2022,8 @@ namespace X_ROOT_NS::modules::lang_vb {
                 if (is_module)
                 {
                     type->each_child_node<ast_node_t>(type_ast_node_t::__fields__, [&](ast_node_t * field) {
-                        if (auto * group = dynamic_cast<_fields_ast_node_t *>(field))
-                            __make_static(maker, group, _fields_ast_node_t::__decorate__, token);
+                        if (auto * group = dynamic_cast<impl_fields_ast_node_t *>(field))
+                            __make_static(maker, group, impl_fields_ast_node_t::__decorate__, token);
                         else if (auto * single = dynamic_cast<field_ast_node_t *>(field))
                             __make_static(maker, single, field_ast_node_t::__decorate__, token);
 
@@ -2096,7 +2099,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                     add_token(array_elements, common_token_value_t::right_square);
 
                     lang_ast_build_args_t array_args(__super_t::get_node_value(
-                        context.compile_context.global_context, _T("cs_new_array"), analyze_node_type_t::branch
+                        context.compile_context.global_context, _T("base_new_array"), analyze_node_type_t::branch
                     ), array_elements);
 
                     ast_node_t * array = __super_t::build_ast(context, array_args);
@@ -2114,7 +2117,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                     add_token(type_elements, common_token_value_t::right_square);
 
                     lang_ast_build_args_t type_args(__super_t::get_node_value(
-                        context.compile_context.global_context, _T("cs_array_type_name"), analyze_node_type_t::branch
+                        context.compile_context.global_context, _T("base_array_type_name"), analyze_node_type_t::branch
                     ), type_elements);
 
                     ast_node_t * array_type = __super_t::build_ast(context, type_args);
@@ -2127,7 +2130,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                     item_elements.items.push_back(analyze_element_t(maker.expression(array, type)));
 
                     lang_ast_build_args_t bounded_args(__super_t::get_node_value(
-                        context.compile_context.global_context, _T("cs_fields.__item"), analyze_node_type_t::branch
+                        context.compile_context.global_context, _T("base_impl_fields.__item"), analyze_node_type_t::branch
                     ), item_elements);
 
                     ast_node_t * bounded_node = __super_t::build_ast(context, bounded_args);
@@ -2137,13 +2140,13 @@ namespace X_ROOT_NS::modules::lang_vb {
 
                 // As New T(args): the value is New T(args), and the type of the field is T.
                 __dim_new_filter_t new_filter(all, context, __super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_new"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_new"), analyze_node_type_t::branch
                 ), true);
                 __type_filter_t filter(new_filter, __super_t::get_node_value(
                     context.compile_context.global_context, _T("type_name"), analyze_node_type_t::branch
                 ));
                 lang_ast_build_args_t item_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_fields.__item"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_impl_fields.__item"), analyze_node_type_t::branch
                 ), filter);
 
                 ast_node_t * node = __super_t::build_ast(context, item_args);
@@ -2187,7 +2190,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                 __vector_elements_t empty;
                 empty.items.push_back(analyze_element_t(maker.token(common_token_value_t::semicolon, place)));
                 lang_ast_build_args_t empty_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_empty_st"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_empty_st"), analyze_node_type_t::branch
                 ), empty);
 
                 ast_node_t * node = __super_t::build_ast(context, empty_args);
@@ -2202,7 +2205,7 @@ namespace X_ROOT_NS::modules::lang_vb {
             // An argument: it can be given to a ByRef param without a mark (the call tells nothing).
             case vb_branch_t::vb_argument: {
                 lang_ast_build_args_t argument_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_argument"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_argument"), analyze_node_type_t::branch
                 ), args.elements);
 
                 ast_node_t * node = __super_t::build_ast(context, argument_args);
@@ -2214,7 +2217,7 @@ namespace X_ROOT_NS::modules::lang_vb {
 
             case vb_branch_t::vb_static_st: {
                 lang_ast_build_args_t fields_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_fields"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_impl_fields"), analyze_node_type_t::branch
                 ), args.elements);
 
                 ast_node_t * field = __super_t::build_ast(context, fields_args);
@@ -2223,7 +2226,7 @@ namespace X_ROOT_NS::modules::lang_vb {
 
                 if (__field_type != nullptr)
                 {
-                    field->set_child(_fields_ast_node_t::__type_name__, __field_type);
+                    field->set_child(impl_fields_ast_node_t::__type_name__, __field_type);
                     field->on_commit();
                 }
 
@@ -2234,7 +2237,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                 __vector_elements_t empty;
                 empty.items.push_back(analyze_element_t(maker.token(common_token_value_t::semicolon, field)));
                 lang_ast_build_args_t empty_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_empty_st"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_empty_st"), analyze_node_type_t::branch
                 ), empty);
 
                 ast_node_t * node = __super_t::build_ast(context, empty_args);
@@ -2243,13 +2246,13 @@ namespace X_ROOT_NS::modules::lang_vb {
 
             case vb_branch_t::vb_fields: {
                 lang_ast_build_args_t fields_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_fields"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_impl_fields"), analyze_node_type_t::branch
                 ), args.elements);
 
                 ast_node_t * node = __super_t::build_ast(context, fields_args);
                 if (node != nullptr && __field_type != nullptr)
                 {
-                    node->set_child(_fields_ast_node_t::__type_name__, __field_type);
+                    node->set_child(impl_fields_ast_node_t::__type_name__, __field_type);
                     node->on_commit();
                 }
 
@@ -2280,11 +2283,11 @@ namespace X_ROOT_NS::modules::lang_vb {
 
             // The statements of a construct: a group, that is a statement.
             case vb_branch_t::vb_block:
-                return __forward_as_statement(context, args, _T("cs_statement_group_st"));
+                return __forward_as_statement(context, args, _T("base_statement_group_st"));
 
             // ElseIf: an if that is the else of the one before it.
             case vb_branch_t::vb_elseif:
-                return __forward_as_statement(context, args, _T("cs_if_st"));
+                return __forward_as_statement(context, args, _T("base_if_st"));
 
             // Exit: a return (Sub, Function), a break (For, While, Do).
             case vb_branch_t::vb_exit_st: {
@@ -2304,7 +2307,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                 }
 
                 lang_ast_build_args_t exit_args(__super_t::get_node_value(
-                    context.compile_context.global_context, is_loop? _T("cs_break_st") : _T("cs_return_st"), analyze_node_type_t::branch
+                    context.compile_context.global_context, is_loop? _T("base_break_st") : _T("base_return_st"), analyze_node_type_t::branch
                 ), elements);
 
                 ast_node_t * exit_node = __super_t::build_ast(context, exit_args);
@@ -2435,7 +2438,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                         if (make_value)
                         {
                             lang_ast_build_args_t array_args(__super_t::get_node_value(
-                                context.compile_context.global_context, _T("cs_new_array"), analyze_node_type_t::branch
+                                context.compile_context.global_context, _T("base_new_array"), analyze_node_type_t::branch
                             ), array_elements);
 
                             ast_node_t * array = __super_t::build_ast(context, array_args);
@@ -2448,7 +2451,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                             item_elements.items.push_back(analyze_element_t(maker.expression(array, type)));
 
                             lang_ast_build_args_t bounded_args(__super_t::get_node_value(
-                                context.compile_context.global_context, _T("cs_defination_st.__item"), analyze_node_type_t::branch
+                                context.compile_context.global_context, _T("base_defination_st.__item"), analyze_node_type_t::branch
                             ), item_elements);
 
                             ast_node_t * bounded_node = __super_t::build_ast(context, bounded_args);
@@ -2515,7 +2518,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                             (token_value_t)common_token_value_t::k_default, default_word, (int32_t)7, first_token->code_unit.file
                         )));
                         lang_ast_build_args_t default_args(__super_t::get_node_value(
-                            context.compile_context.global_context, _T("cs_default_value"), analyze_node_type_t::branch
+                            context.compile_context.global_context, _T("base_default_value"), analyze_node_type_t::branch
                         ), default_elements);
                         ast_node_t * default_node = __super_t::build_ast(context, default_args);
                         if (default_node != nullptr)
@@ -2534,7 +2537,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                 ));
 
                 lang_ast_build_args_t item_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_defination_st.__item"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_defination_st.__item"), analyze_node_type_t::branch
                 ), filter);
 
                 ast_node_t * node = __super_t::build_ast(context, item_args);
@@ -2544,7 +2547,7 @@ namespace X_ROOT_NS::modules::lang_vb {
 
             case vb_branch_t::vb_dim: {
                 lang_ast_build_args_t dim_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_defination_st"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_defination_st"), analyze_node_type_t::branch
                 ), args.elements);
 
                 ast_node_t * node = __super_t::build_ast(context, dim_args);
@@ -2583,7 +2586,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                 }
 
                 lang_ast_build_args_t each_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_for_each_st"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_for_each_st"), analyze_node_type_t::branch
                 ), elements);
 
                 ast_node_t * node = __super_t::build_ast(context, each_args);
@@ -2637,7 +2640,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                     return nullptr;
 
                 common_node_maker_t maker(context);
-                analyze_node_value_t global_definition = __super_t::get_node_value(context.compile_context.global_context, _T("cs_defination_st"), analyze_node_type_t::branch);
+                analyze_node_value_t global_definition = __super_t::get_node_value(context.compile_context.global_context, _T("base_defination_st"), analyze_node_type_t::branch);
 
                 // The variable: var i = a (or the type that is written).
                 __vector_elements_t item_elements;
@@ -2646,7 +2649,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                 item_elements.items.push_back(analyze_element_t(init));
 
                 lang_ast_build_args_t item_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_defination_st.__item"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_defination_st.__item"), analyze_node_type_t::branch
                 ), item_elements);
 
                 ast_node_t * item = __super_t::build_ast(context, item_args);
@@ -2756,7 +2759,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                 elements.items.push_back(analyze_element_t(__as_statement(context, stop)));
 
                 lang_ast_build_args_t statements_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_statements"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_statements"), analyze_node_type_t::branch
                 ), elements);
 
                 return __super_t::build_ast(context, statements_args);
@@ -2766,7 +2769,7 @@ namespace X_ROOT_NS::modules::lang_vb {
             case vb_branch_t::vb_array_type: {
                 __token_map_t map(args.elements, context, false, { { common_token_value_t::right_bracket, common_token_value_t::right_square } });
                 lang_ast_build_args_t array_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_array_type_name"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_array_type_name"), analyze_node_type_t::branch
                 ), map);
 
                 return __super_t::build_ast(context, array_args);
@@ -2778,7 +2781,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                     { common_token_value_t::left_bracket, common_token_value_t::left_square }, { common_token_value_t::right_bracket, common_token_value_t::right_square }
                 });
                 lang_ast_build_args_t array_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_new_array"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_new_array"), analyze_node_type_t::branch
                 ), map);
 
                 return __super_t::build_ast(context, array_args);
@@ -2876,7 +2879,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                     )));
 
                     lang_ast_build_args_t sign_args(__super_t::get_node_value(
-                        context.compile_context.global_context, _T("cs_operator"), analyze_node_type_t::branch
+                        context.compile_context.global_context, _T("base_impl_operator"), analyze_node_type_t::branch
                     ), sign_elements);
 
                     ast_node_t * sign_node = __super_t::build_ast(context, sign_args);
@@ -2887,7 +2890,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                 }
 
                 lang_ast_build_args_t method_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_method"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_method"), analyze_node_type_t::branch
                 ), elements);
 
                 return __super_t::build_ast(context, method_args);
@@ -2994,7 +2997,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                     }
 
                     lang_ast_build_args_t cvalue_args(__super_t::get_node_value(
-                        context.compile_context.global_context, _T("cs_cvalue"), analyze_node_type_t::branch
+                        context.compile_context.global_context, _T("base_cvalue"), analyze_node_type_t::branch
                     ), kept);
 
                     return __super_t::build_ast(context, cvalue_args);
@@ -3066,7 +3069,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                     (token_value_t)common_token_value_t::k_default, default_word, (int32_t)7, name_token->code_unit.file
                 )));
                 lang_ast_build_args_t default_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_default_value"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_default_value"), analyze_node_type_t::branch
                 ), default_elements);
                 ast_node_t * default_node = __super_t::build_ast(context, default_args);
                 if (default_node == nullptr)
@@ -3200,7 +3203,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                     elements.items.push_back(analyze_element_t(inner));
 
                     lang_ast_build_args_t using_args(__super_t::get_node_value(
-                        context.compile_context.global_context, _T("cs_using_st"), analyze_node_type_t::branch
+                        context.compile_context.global_context, _T("base_using_st"), analyze_node_type_t::branch
                     ), elements);
 
                     ast_node_t * node = __super_t::build_ast(context, using_args);
@@ -3264,7 +3267,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                 elements.items.push_back(analyze_element_t(type));
 
                 lang_ast_build_args_t type_def_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_type_def"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_type_def"), analyze_node_type_t::branch
                 ), elements);
 
                 return __super_t::build_ast(context, type_def_args);
@@ -3327,7 +3330,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                 {
                     __vector_elements_t one;
                     one.items.push_back(analyze_element_t(strings[0]));
-                    argument_elements.items.push_back(analyze_element_t(build(_T("cs_argument"), one)));
+                    argument_elements.items.push_back(analyze_element_t(build(_T("base_argument"), one)));
                 }
 
                 if (strings.size() > 1)
@@ -3341,7 +3344,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                     argument_elements.items.push_back(analyze_element_t(named));
                 }
 
-                ast_node_t * arguments = build(_T("cs_arguments"), argument_elements);
+                ast_node_t * arguments = build(_T("base_arguments"), argument_elements);
                 ast_node_t * attribute_type = __system_type(context, _T("Runtime.InteropServices.DllImportAttribute"), { }, position, name_token->code_unit.file);
                 if (arguments == nullptr || attribute_type == nullptr)
                     return nullptr;
@@ -3351,26 +3354,26 @@ namespace X_ROOT_NS::modules::lang_vb {
                 item_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::left_bracket, position)));
                 item_elements.items.push_back(analyze_element_t(arguments));
                 item_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::right_bracket, position)));
-                ast_node_t * item = build(_T("cs_attribute_group.__item"), item_elements);
+                ast_node_t * item = build(_T("base_impl_attribute_group.__item"), item_elements);
 
                 __vector_elements_t group_elements;
                 group_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::left_square, position)));
                 group_elements.items.push_back(analyze_element_t(item));
                 group_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::right_square, position)));
-                ast_node_t * group = build(_T("_attribute group"), group_elements);
+                ast_node_t * group = build(_T("base_impl_attribute_group"), group_elements);
 
                 __vector_elements_t decorate_elements;
                 decorate_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::k_public, position)));
                 decorate_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::k_static, position)));
                 decorate_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::k_extern, position)));
-                ast_node_t * decorate = build(_T("cs_decorate"), decorate_elements);
+                ast_node_t * decorate = build(_T("base_decorate"), decorate_elements);
 
                 if (item == nullptr || group == nullptr || decorate == nullptr)
                     return nullptr;
 
                 __vector_elements_t attribute_elements;
                 attribute_elements.items.push_back(analyze_element_t(group));
-                ast_node_t * attribute_list = build(_T("cs_attributes"), attribute_elements);
+                ast_node_t * attribute_list = build(_T("base_attributes"), attribute_elements);
 
                 __vector_elements_t method_elements;
                 if (attribute_list != nullptr)
@@ -3384,7 +3387,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                     method_elements.items.push_back(analyze_element_t(params));
 
                 method_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::semicolon, position)));
-                ast_node_t * method = build(_T("cs_method"), method_elements);
+                ast_node_t * method = build(_T("base_method"), method_elements);
                 if (method == nullptr)
                     return nullptr;
 
@@ -3456,13 +3459,13 @@ namespace X_ROOT_NS::modules::lang_vb {
                 bool has_accessors = false;
                 for (analyze_element_t & item : kept.items)
                 {
-                    if (item.type == analyze_element_type_t::ast_node && dynamic_cast<_fake_method_ast_node_t *>(item.ast_node) != nullptr)
+                    if (item.type == analyze_element_type_t::ast_node && dynamic_cast<impl_fake_method_ast_node_t *>(item.ast_node) != nullptr)
                         has_accessors = true;
                 }
 
                 for (analyze_element_t & item : kept.items)
                 {
-                    if (item.type == analyze_element_type_t::ast_node && dynamic_cast<_fake_method_ast_node_t *>(item.ast_node) == nullptr)
+                    if (item.type == analyze_element_type_t::ast_node && dynamic_cast<impl_fake_method_ast_node_t *>(item.ast_node) == nullptr)
                         ordered.items.push_back(item);
                 }
 
@@ -3470,7 +3473,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                 ordered.items.push_back(analyze_element_t(name_token));
                 for (analyze_element_t & item : kept.items)
                 {
-                    if (item.type == analyze_element_type_t::ast_node && dynamic_cast<_fake_method_ast_node_t *>(item.ast_node) != nullptr)
+                    if (item.type == analyze_element_type_t::ast_node && dynamic_cast<impl_fake_method_ast_node_t *>(item.ast_node) != nullptr)
                         ordered.items.push_back(item);
                 }
 
@@ -3478,7 +3481,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                     ordered.items.push_back(analyze_element_t(maker.token(common_token_value_t::semicolon, ret)));
 
                 lang_ast_build_args_t event_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_event"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_event"), analyze_node_type_t::branch
                 ), ordered);
 
                 ast_node_t * event_node = __super_t::build_ast(context, event_args);
@@ -3516,7 +3519,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                     arguments->on_commit();
                 }
 
-                auto * invoke_name = maker.new_node<_function_name_expression_ast_node_t>();
+                auto * invoke_name = maker.new_node<impl_function_name_expression_ast_node_t>();
                 invoke_name->append_name(maker.to_name(_T("Invoke")), name_token);
                 invoke_name->on_commit();
 
@@ -3536,7 +3539,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                 statement_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::semicolon, arguments)));
 
                 lang_ast_build_args_t statement_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_expression_st"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_expression_st"), analyze_node_type_t::branch
                 ), statement_elements);
 
                 ast_node_t * statement = __super_t::build_ast(context, statement_args);
@@ -3576,7 +3579,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                 statement_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::semicolon, nodes[0])));
 
                 lang_ast_build_args_t statement_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_expression_st"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_expression_st"), analyze_node_type_t::branch
                 ), statement_elements);
 
                 ast_node_t * statement = __super_t::build_ast(context, statement_args);
@@ -3629,7 +3632,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                 if (!__select_true.empty())
                     __select_true.pop_back();
 
-                return __forward_as_statement(context, args, _T("cs_switch_st"));
+                return __forward_as_statement(context, args, _T("base_switch_st"));
             }
 
             // Case 1 To 5, Case Is > 5.
@@ -3705,7 +3708,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                 }
 
                 lang_ast_build_args_t array_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_new_array"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_new_array"), analyze_node_type_t::branch
                 ), kept);
 
                 return __super_t::build_ast(context, array_args);
@@ -3733,7 +3736,7 @@ namespace X_ROOT_NS::modules::lang_vb {
             case vb_branch_t::vb_array_lengths:
             case vb_branch_t::vb_array_lengths_empty: {
                 lang_ast_build_args_t lengths_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_array_lengths"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_array_lengths"), analyze_node_type_t::branch
                 ), args.elements);
 
                 return __super_t::build_ast(context, lengths_args);
@@ -3772,7 +3775,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                     __vector_elements_t one;
                     one.items.push_back(analyze_element_t(type_name));
                     lang_ast_build_args_t test_args(__super_t::get_node_value(
-                        context.compile_context.global_context, _T("cs_type_name_exp"), analyze_node_type_t::branch
+                        context.compile_context.global_context, _T("base_type_name_exp"), analyze_node_type_t::branch
                     ), one);
                     return __super_t::build_ast(context, test_args);
                 };
@@ -3837,7 +3840,7 @@ namespace X_ROOT_NS::modules::lang_vb {
             // A type in a pattern: the node that cs makes of a type name.
             case vb_branch_t::vb_type_pattern: {
                 lang_ast_build_args_t test_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_type_name_exp"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_type_name_exp"), analyze_node_type_t::branch
                 ), args.elements);
                 return __super_t::build_ast(context, test_args);
             }
@@ -3913,7 +3916,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                 }
 
                 lang_ast_build_args_t param_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_param"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_param"), analyze_node_type_t::branch
                 ), all);
 
                 return __super_t::build_ast(context, param_args);
@@ -3973,14 +3976,14 @@ namespace X_ROOT_NS::modules::lang_vb {
                         )));
 
                         lang_ast_build_args_t item_args(__super_t::get_node_value(
-                            context.compile_context.global_context, _T("cs_defination_st.__item"), analyze_node_type_t::branch
+                            context.compile_context.global_context, _T("base_defination_st.__item"), analyze_node_type_t::branch
                         ), item_elements);
                         ast_node_t * define_item = __super_t::build_ast(context, item_args);
 
                         __vector_elements_t define_elements;
                         define_elements.items.push_back(analyze_element_t(define_item));
                         lang_ast_build_args_t define_args(__super_t::get_node_value(
-                            context.compile_context.global_context, _T("cs_defination_st"), analyze_node_type_t::branch
+                            context.compile_context.global_context, _T("base_defination_st"), analyze_node_type_t::branch
                         ), define_elements);
                         ast_node_t * define = __super_t::build_ast(context, define_args);
                         if (define_item == nullptr || define == nullptr)
@@ -4009,7 +4012,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                 }
 
                 lang_ast_build_args_t method_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_fake_method"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_impl_fake_method"), analyze_node_type_t::branch
                 ), kept);
 
                 return __super_t::build_ast(context, method_args);
@@ -4029,7 +4032,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                             continue;
                         }
 
-                        if (auto * fake = element->type == analyze_element_type_t::ast_node? dynamic_cast<_fake_method_ast_node_t *>(element->ast_node) : nullptr)
+                        if (auto * fake = element->type == analyze_element_type_t::ast_node? dynamic_cast<impl_fake_method_ast_node_t *>(element->ast_node) : nullptr)
                             has_set = has_set || fake->token_value == common_token_value_t::k_set;
 
                         property_elements.items.push_back(*element);
@@ -4062,7 +4065,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                         if (item.type != analyze_element_type_t::ast_node)
                             continue;
 
-                        if (auto * fake = dynamic_cast<_fake_method_ast_node_t *>(item.ast_node))
+                        if (auto * fake = dynamic_cast<impl_fake_method_ast_node_t *>(item.ast_node))
                         {
                             body = fake->child_at(method_ast_node_t::__body__);
                             continue;
@@ -4078,7 +4081,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                     {
                         method_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::semicolon, place)));
                         lang_ast_build_args_t method_args(__super_t::get_node_value(
-                            context.compile_context.global_context, _T("cs_method"), analyze_node_type_t::branch
+                            context.compile_context.global_context, _T("base_method"), analyze_node_type_t::branch
                         ), method_elements);
 
                         if (auto * method = dynamic_cast<method_ast_node_t *>(__super_t::build_ast(context, method_args)))
@@ -4102,7 +4105,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                 __token_map_t no_map(property_elements, context, false, { });
 
                 lang_ast_build_args_t property_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_property"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_property"), analyze_node_type_t::branch
                 ), indexer? (ast_build_elements_t &)indexer_map : (ast_build_elements_t &)no_map);
 
                 ast_node_t * node = __super_t::build_ast(context, property_args);
@@ -4152,7 +4155,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                 item_elements.items.push_back(analyze_element_t(value));
 
                 lang_ast_build_args_t item_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_defination_st.__item"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_defination_st.__item"), analyze_node_type_t::branch
                 ), item_elements);
                 ast_node_t * item = __super_t::build_ast(context, item_args);
                 if (item == nullptr)
@@ -4162,7 +4165,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                 define_elements.items.push_back(analyze_element_t(item));
 
                 lang_ast_build_args_t define_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_defination_st"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_defination_st"), analyze_node_type_t::branch
                 ), define_elements);
                 ast_node_t * define = __super_t::build_ast(context, define_args);
                 if (define == nullptr)
@@ -4176,7 +4179,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                 statements.items.push_back(analyze_element_t(block));
 
                 lang_ast_build_args_t group_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_statement_group_st"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_statement_group_st"), analyze_node_type_t::branch
                 ), statements);
 
                 ast_node_t * group = __super_t::build_ast(context, group_args);
@@ -4205,7 +4208,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                 }
 
                 lang_ast_build_args_t chain_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_single_expression"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_impl_single_expression"), analyze_node_type_t::branch
                 ), chain);
 
                 return __super_t::build_ast(context, chain_args);
@@ -4240,14 +4243,14 @@ namespace X_ROOT_NS::modules::lang_vb {
                 }
 
                 lang_ast_build_args_t param_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_generic_param"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_generic_param"), analyze_node_type_t::branch
                 ), name_only);
                 ast_node_t * param = __super_t::build_ast(context, param_args);
 
                 if (param != nullptr && constraint.items.size() > 1)
                 {
                     lang_ast_build_args_t constraint_args(__super_t::get_node_value(
-                        context.compile_context.global_context, _T("cs_generic_constraint"), analyze_node_type_t::branch
+                        context.compile_context.global_context, _T("base_generic_constraint"), analyze_node_type_t::branch
                     ), constraint);
 
                     ast_node_t * node = __super_t::build_ast(context, constraint_args);
@@ -4275,14 +4278,14 @@ namespace X_ROOT_NS::modules::lang_vb {
                 }
 
                 lang_ast_build_args_t params_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_generic_params"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_generic_params"), analyze_node_type_t::branch
                 ), forwarded);
                 ast_node_t * params = __super_t::build_ast(context, params_args);
 
                 if (params != nullptr && !constraints.items.empty())
                 {
                     lang_ast_build_args_t all_args(__super_t::get_node_value(
-                        context.compile_context.global_context, _T("cs_generic_constraints"), analyze_node_type_t::branch
+                        context.compile_context.global_context, _T("base_generic_constraints"), analyze_node_type_t::branch
                     ), constraints);
 
                     if (ast_node_t * all = __super_t::build_ast(context, all_args))
@@ -4297,7 +4300,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                 __constraints_elements_t with_constraints(args.elements);
                 __method_scan_t scan(with_constraints);
                 lang_ast_build_args_t method_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_method"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_method"), analyze_node_type_t::branch
                 ), scan);
 
                 std::vector<ast_node_t *> statics;
@@ -4373,7 +4376,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                         auto empty_statement = [&](ast_node_t * place) {
                             __vector_elements_t elements;
                             elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::semicolon, place)));
-                            return __as_statement(context, build_one(_T("cs_empty_st"), elements));
+                            return __as_statement(context, build_one(_T("base_empty_st"), elements));
                         };
 
                         auto group = [&](const std::vector<ast_node_t *> & statements, ast_node_t * place) {
@@ -4383,7 +4386,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                                 elements.items.push_back(analyze_element_t(statement));
 
                             elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::right_brace, place)));
-                            return __as_statement(context, build_one(_T("cs_statement_group_st"), elements));
+                            return __as_statement(context, build_one(_T("base_statement_group_st"), elements));
                         };
 
                         // try { body } catch { handler }
@@ -4436,7 +4439,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                                         mark->label->code_unit.file
                                     )));
                                     goto_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::semicolon, items[k])));
-                                    ast_node_t * jump = __as_statement(context, build_one(_T("cs_goto_st"), goto_elements));
+                                    ast_node_t * jump = __as_statement(context, build_one(_T("base_goto_st"), goto_elements));
 
                                     changed[k + 1] = make_try(group(region, items[k]), group({ jump }, items[k]), items[k]);
                                     for (size_t j = k + 2; j < end; j++)
@@ -4507,21 +4510,21 @@ namespace X_ROOT_NS::modules::lang_vb {
                                 (token_value_t)common_token_value_t::k_default, default_word, (int32_t)7, scan.name_token->code_unit.file
                             )));
                             lang_ast_build_args_t default_args(__super_t::get_node_value(
-                                context.compile_context.global_context, _T("cs_default_value"), analyze_node_type_t::branch
+                                context.compile_context.global_context, _T("base_default_value"), analyze_node_type_t::branch
                             ), default_elements);
                             ast_node_t * default_node = __super_t::build_ast(context, default_args);
                             item_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::assign, type_node)));
                             item_elements.items.push_back(analyze_element_t(maker.expression(default_node, type_node)));
 
                             lang_ast_build_args_t item_args(__super_t::get_node_value(
-                                context.compile_context.global_context, _T("cs_defination_st.__item"), analyze_node_type_t::branch
+                                context.compile_context.global_context, _T("base_defination_st.__item"), analyze_node_type_t::branch
                             ), item_elements);
                             ast_node_t * item = __super_t::build_ast(context, item_args);
 
                             __vector_elements_t define_elements;
                             define_elements.items.push_back(analyze_element_t(item));
                             lang_ast_build_args_t define_args(__super_t::get_node_value(
-                                context.compile_context.global_context, _T("cs_defination_st"), analyze_node_type_t::branch
+                                context.compile_context.global_context, _T("base_defination_st"), analyze_node_type_t::branch
                             ), define_elements);
                             ast_node_t * define = __super_t::build_ast(context, define_args);
                             define->set_child(defination_st_ast_node_t::__type_name__, type_node);
@@ -4538,7 +4541,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                                 (token_value_t)common_token_value_t::k_return, return_word, (int32_t)6, scan.name_token->code_unit.file
                             )));
                             lang_ast_build_args_t return_args(__super_t::get_node_value(
-                                context.compile_context.global_context, _T("cs_return_st"), analyze_node_type_t::branch
+                                context.compile_context.global_context, _T("base_return_st"), analyze_node_type_t::branch
                             ), return_elements);
                             ast_node_t * last = __super_t::build_ast(context, return_args);
                             if (auto * last_return = dynamic_cast<return_st_ast_node_t *>(last))
@@ -4590,7 +4593,7 @@ namespace X_ROOT_NS::modules::lang_vb {
             // An auto property: the property of cs that has the accessors without bodies ({ get; set; }, with ReadOnly only the get).
             case vb_branch_t::vb_auto_property: {
                 lang_ast_build_args_t property_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_property"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_property"), analyze_node_type_t::branch
                 ), args.elements);
 
                 auto * node = dynamic_cast<property_ast_node_t *>(__super_t::build_ast(context, property_args));
@@ -4599,7 +4602,7 @@ namespace X_ROOT_NS::modules::lang_vb {
 
                 common_node_maker_t maker(context);
                 auto accessor = [&](common_token_value_t value, const char_t * name) {
-                    auto * method = maker.new_node<_fake_method_ast_node_t>();
+                    auto * method = maker.new_node<impl_fake_method_ast_node_t>();
                     method->token_value = value;
                     method->set_name(maker.to_name(name), nullptr);
                     common_node_maker_t::at(method, node);
@@ -4625,7 +4628,7 @@ namespace X_ROOT_NS::modules::lang_vb {
             // A name that has generic arguments: the unit of a name.
             case vb_branch_t::vb_generic_name: {
                 lang_ast_build_args_t unit_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_name_unit"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_name_unit"), analyze_node_type_t::branch
                 ), args.elements);
                 return __super_t::build_ast(context, unit_args);
             }
@@ -4650,7 +4653,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                 }
 
                 lang_ast_build_args_t lambda_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_lambda"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_lambda"), analyze_node_type_t::branch
                 ), elements);
 
                 return __super_t::build_ast(context, lambda_args);
@@ -4720,7 +4723,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                     index_elements.items.push_back(analyze_element_t(nodes[k]));
                     index_elements.items.push_back(analyze_element_t(maker.token(common_token_value_t::right_square, nodes[0])));
                     lang_ast_build_args_t index_args(__super_t::get_node_value(
-                        context.compile_context.global_context, _T("cs_index"), analyze_node_type_t::branch
+                        context.compile_context.global_context, _T("base_index"), analyze_node_type_t::branch
                     ), index_elements);
 
                     result = __super_t::build_ast(context, index_args);
@@ -4783,7 +4786,7 @@ namespace X_ROOT_NS::modules::lang_vb {
             // As New T(args) of a Dim: the New of cs.
             case vb_branch_t::vb_dim_new: {
                 lang_ast_build_args_t new_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_new"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_new"), analyze_node_type_t::branch
                 ), args.elements);
                 return __super_t::build_ast(context, new_args);
             }
@@ -4791,7 +4794,7 @@ namespace X_ROOT_NS::modules::lang_vb {
             // The type of New X(): a name, never an array type (New X() is a call).
             case vb_branch_t::vb_new_type: {
                 lang_ast_build_args_t type_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_type_name"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_type_name"), analyze_node_type_t::branch
                 ), args.elements);
                 return __super_t::build_ast(context, type_args);
             }
@@ -4828,13 +4831,13 @@ namespace X_ROOT_NS::modules::lang_vb {
                 if (first_token == nullptr && first_node == nullptr)
                     return nullptr;
 
-                const char_t * rule = _T("cs_expression_st");
+                const char_t * rule = _T("base_expression_st");
                 if (first_token != nullptr)
                 {
-                    if (word == _T("return"))           rule = _T("cs_return_st");
-                    else if (word == _T("throw"))       rule = _T("cs_throw_st");
-                    else if (word == _T("continue"))    rule = _T("cs_continue_st");
-                    else if (word == _T("exit"))        rule = is_loop? _T("cs_break_st") : _T("cs_return_st");
+                    if (word == _T("return"))           rule = _T("base_return_st");
+                    else if (word == _T("throw"))       rule = _T("base_throw_st");
+                    else if (word == _T("continue"))    rule = _T("base_continue_st");
+                    else if (word == _T("exit"))        rule = is_loop? _T("base_break_st") : _T("base_return_st");
                 }
 
                 // The end of the line, that the statement of cs wants.
@@ -4854,7 +4857,7 @@ namespace X_ROOT_NS::modules::lang_vb {
             // Sub: the type void.
             case vb_branch_t::vb_void: {
                 lang_ast_build_args_t type_args(__super_t::get_node_value(
-                    context.compile_context.global_context, _T("cs_general_type_name"), analyze_node_type_t::branch
+                    context.compile_context.global_context, _T("base_general_type_name"), analyze_node_type_t::branch
                 ), args.elements);
                 return __super_t::build_ast(context, type_args);
             }

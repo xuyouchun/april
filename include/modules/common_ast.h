@@ -19,10 +19,10 @@ namespace X_ROOT_NS::modules::compile {
 
     ////////// ////////// ////////// ////////// //////////
     ////////// ////////// ////////// ////////// //////////
-    // _single_expression
+    // impl_single_expression
 
     // Simple expression ast node.
-    class _single_expression_ast_node_t : public expression_ast_node_t
+    class impl_single_expression_ast_node_t : public expression_ast_node_t
     {
         typedef expression_ast_node_t __super_t;
 
@@ -31,10 +31,10 @@ namespace X_ROOT_NS::modules::compile {
     };
 
     ////////// ////////// ////////// ////////// //////////
-    // _function_name_expression
+    // impl_function_name_expression
 
     // Function name expression ast node.
-    class _function_name_expression_ast_node_t : public expression_ast_node_t
+    class impl_function_name_expression_ast_node_t : public expression_ast_node_t
     {
         typedef expression_ast_node_t __super_t;
 
@@ -90,10 +90,10 @@ namespace X_ROOT_NS::modules::compile {
     };
 
     ////////// ////////// ////////// ////////// //////////
-    // _fake_method
+    // impl_fake_method
 
     // Fake method ast node.
-    class _fake_method_ast_node_t : public method_ast_node_t
+    class impl_fake_method_ast_node_t : public method_ast_node_t
     {
         typedef method_ast_node_t __super_t;
 
@@ -104,9 +104,9 @@ namespace X_ROOT_NS::modules::compile {
     };
 
     ////////// ////////// ////////// ////////// //////////
-    // _fields
+    // impl_fields
 
-    Ast(_fields, xbranch_value_t::_fields)
+    Ast(impl_fields, xbranch_value_t::impl_fields)
 
         __type_name__,
 
@@ -116,15 +116,15 @@ namespace X_ROOT_NS::modules::compile {
 
         __items__,
 
-    EndAst(_fields)
+    EndAst(impl_fields)
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - -
 
     // Fields ast node.
-    class _fields_ast_node_t : public RawAstName(_fields)
+    class impl_fields_ast_node_t : public RawAstName(impl_fields)
                              , public fields_ast_t
     {
-        typedef RawAstName(_fields) __super_t;
+        typedef RawAstName(impl_fields) __super_t;
 
     public:
         using __super_t::__super_t;
@@ -143,24 +143,24 @@ namespace X_ROOT_NS::modules::compile {
     };
 
     ////////// ////////// ////////// ////////// //////////
-    // _fields_item
+    // impl_fields_item
 
-    typedef field_ast_node_t _fields_item_ast_node_t;
+    typedef field_ast_node_t impl_fields_item_ast_node_t;
 
     ////////// ////////// ////////// ////////// //////////
 
     // The ast node of an embedded language that takes the place of its code: a simple expression of cs (the node of cs has the
     // value of an expression: this one has the value that the grammar of cs expects).
-    class common_single_node_t : public _single_expression_ast_node_t
+    class common_single_node_t : public impl_single_expression_ast_node_t
     {
-        typedef _single_expression_ast_node_t __super_t;
+        typedef impl_single_expression_ast_node_t __super_t;
 
     public:
         using __super_t::__super_t;
 
         virtual ast_value_t value() const override
         {
-            return (ast_value_t)xbranch_value_t::_single_expression;
+            return (ast_value_t)xbranch_value_t::impl_single_expression;
         }
     };
 
@@ -177,7 +177,7 @@ namespace X_ROOT_NS::modules::compile {
 
         virtual ast_value_t value() const override
         {
-            return (ast_value_t)xbranch_value_t::_members;
+            return (ast_value_t)xbranch_value_t::impl_members;
         }
     };
 

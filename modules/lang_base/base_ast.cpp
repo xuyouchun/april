@@ -7,16 +7,16 @@ namespace X_ROOT_NS::modules::lang_base {
     using namespace compile;
 
     ////////// ////////// ////////// ////////// //////////
-    // _attribute_group_assign
+    // impl_attribute_group_assign
 
     // Sets name.
-    void _attribute_group_assign_ast_node_t::set_name(name_t name, __el_t * el)
+    void impl_attribute_group_assign_ast_node_t::set_name(name_t name, __el_t * el)
     {
         this->__assign_name(__argument.name, name, el, _T("attribute param"));
     }
 
     // Commits this node.
-    void _attribute_group_assign_ast_node_t::on_commit()
+    void impl_attribute_group_assign_ast_node_t::on_commit()
     {
         __argument.expression = __to_eobject<expression_t *>(__expression__);
         __argument.name_type  = argument_name_type_t::field;
@@ -25,67 +25,67 @@ namespace X_ROOT_NS::modules::lang_base {
     }
 
     // Returns this eobject.
-    argument_t * _attribute_group_assign_ast_node_t::to_eobject()
+    argument_t * impl_attribute_group_assign_ast_node_t::to_eobject()
     {
         return &__argument;
     }
 
     // Walks this node.
-    bool _attribute_group_assign_ast_node_t::on_walk(ast_walk_context_t & context,
+    bool impl_attribute_group_assign_ast_node_t::on_walk(ast_walk_context_t & context,
                                                             int step, void * tag)
     {
         return __super_t::on_walk(context, step, tag);
     }
 
     ////////// ////////// ////////// ////////// //////////
-    // _attribute_group
+    // impl_attribute_group
 
     // Commits this node.
-    void _attribute_group_ast_node_t::on_commit()
+    void impl_attribute_group_ast_node_t::on_commit()
     {
         // Empty.
     }
 
     // Returns eobject count.
-    size_t _attribute_group_ast_node_t::eobject_count() const
+    size_t impl_attribute_group_ast_node_t::eobject_count() const
     {
         return this->child_count(__items__);
     }
 
     // Returns eobject at specified index.
-    attribute_t * _attribute_group_ast_node_t::eobject_at(size_t index) const
+    attribute_t * impl_attribute_group_ast_node_t::eobject_at(size_t index) const
     {
-        return ((_attribute_group_item_ast_node_t *)this->child_at(__items__, index))
+        return ((impl_attribute_group_item_ast_node_t *)this->child_at(__items__, index))
                                                         ->to_eobject();
     }
 
     // Walks this node.
-    bool _attribute_group_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
+    bool impl_attribute_group_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
         return __super_t::on_walk(context, step, tag);
     }
 
     ////////// ////////// ////////// ////////// //////////
-    // _attribute_group_item
+    // impl_attribute_group_item
 
     // Attribute group item ast node.
-    bool _attribute_group_item_ast_node_t::on_walk(ast_walk_context_t & context, int step,
+    bool impl_attribute_group_item_ast_node_t::on_walk(ast_walk_context_t & context, int step,
                                                                                  void * tag)
     {
         return __super_t::on_walk(context, step, tag);
     }
 
     ////////// ////////// ////////// ////////// //////////
-    // _assembly_group_assign
+    // impl_assembly_group_assign
 
     // Sets name.
-    void _assembly_group_assign_ast_node_t::set_name(name_t name, __el_t * el)
+    void impl_assembly_group_assign_ast_node_t::set_name(name_t name, __el_t * el)
     {
         this->__assign_name(__argument.name, name, el, _T("attribute param"));
     }
 
     // Commits this node.
-    void _assembly_group_assign_ast_node_t::on_commit()
+    void impl_assembly_group_assign_ast_node_t::on_commit()
     {
         __argument.expression = __to_eobject<expression_t *>(__expression__);
         __argument.name_type  = argument_name_type_t::field;
@@ -94,36 +94,36 @@ namespace X_ROOT_NS::modules::lang_base {
     }
 
     // Returns this eobject.
-    argument_t * _assembly_group_assign_ast_node_t::to_eobject()
+    argument_t * impl_assembly_group_assign_ast_node_t::to_eobject()
     {
         return &__argument;
     }
 
     // Walks this node.
-    bool _assembly_group_assign_ast_node_t::on_walk(ast_walk_context_t & context,
+    bool impl_assembly_group_assign_ast_node_t::on_walk(ast_walk_context_t & context,
                                                             int step, void * tag)
     {
         return __super_t::on_walk(context, step, tag);
     }
 
     ////////// ////////// ////////// ////////// //////////
-    // _assembly_group
+    // impl_assembly_group
 
     // Commits this node.
-    void _assembly_group_ast_node_t::on_commit()
+    void impl_assembly_group_ast_node_t::on_commit()
     {
         // Empty.
     }
 
     // Walks this node.
-    bool _assembly_group_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
+    bool impl_assembly_group_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
         // The attributes are those of the assembly.
         if ((walk_step_t)step == walk_step_t::default_)
         {
             for (size_t k = 0, count = this->child_count(__items__); k < count; k++)
             {
-                attribute_t * attribute = ((_assembly_group_item_ast_node_t *)this->child_at(
+                attribute_t * attribute = ((impl_assembly_group_item_ast_node_t *)this->child_at(
                                                             __items__, k))->to_eobject();
 
                 if (context.assembly.attributes == nullptr)
@@ -137,10 +137,10 @@ namespace X_ROOT_NS::modules::lang_base {
     }
 
     ////////// ////////// ////////// ////////// //////////
-    // _assembly_group_item
+    // impl_assembly_group_item
 
     // Attribute group item ast node.
-    bool _assembly_group_item_ast_node_t::on_walk(ast_walk_context_t & context, int step,
+    bool impl_assembly_group_item_ast_node_t::on_walk(ast_walk_context_t & context, int step,
                                                                                  void * tag)
     {
         this->assembly_target = true;
@@ -150,7 +150,7 @@ namespace X_ROOT_NS::modules::lang_base {
     ////////// ////////// ////////// ////////// //////////
 
     // Walks this node.
-    bool _attribute_type_name_ast_node_t::on_walk(ast_walk_context_t & context, int step,
+    bool impl_attribute_type_name_ast_node_t::on_walk(ast_walk_context_t & context, int step,
                                                                                 void * tag)
     {
         switch ((walk_step_t)step)
@@ -167,7 +167,7 @@ namespace X_ROOT_NS::modules::lang_base {
     }
 
     // Walks confirm step.
-    bool _attribute_type_name_ast_node_t::__walk_confirm(ast_walk_context_t & context)
+    bool impl_attribute_type_name_ast_node_t::__walk_confirm(ast_walk_context_t & context)
     {
         typedef ascertain_type_error_t e_t;
 
@@ -200,7 +200,7 @@ namespace X_ROOT_NS::modules::lang_base {
     }
 
     // Ascertains type.
-    ascertain_type_error_t _attribute_type_name_ast_node_t::__ascertain_type(
+    ascertain_type_error_t impl_attribute_type_name_ast_node_t::__ascertain_type(
                     ast_walk_context_t & context, general_type_name_t * type_name)
     {
         try
@@ -218,7 +218,7 @@ namespace X_ROOT_NS::modules::lang_base {
     }
 
     // Try resolve type with postfix 'Attribute'.
-    bool _attribute_type_name_ast_node_t::__try_resolve_with_postfix(
+    bool impl_attribute_type_name_ast_node_t::__try_resolve_with_postfix(
             ast_walk_context_t & context, general_type_name_t * type_name)
     {
         name_unit_t * unit;
@@ -241,16 +241,16 @@ namespace X_ROOT_NS::modules::lang_base {
     }
 
     ////////// ////////// ////////// ////////// //////////
-    // _defination_st_item
+    // impl_defination_st_item
 
     // Sets name.
-    void _defination_st_item_ast_node_t::set_name(name_t name, __el_t * el)
+    void impl_defination_st_item_ast_node_t::set_name(name_t name, __el_t * el)
     {
         this->__assign_name(__item.name, name, el, _T("variable"));
     }
 
     // Commits this node.
-    void _defination_st_item_ast_node_t::on_commit()
+    void impl_defination_st_item_ast_node_t::on_commit()
     {
         __item.expression = __to_eobject<expression_t *>(__expression__);
         this->transform_child_to(__length__, __item.length_exps);
@@ -262,13 +262,13 @@ namespace X_ROOT_NS::modules::lang_base {
     }
 
     // Returns this eobject.
-    defination_statement_item_t * _defination_st_item_ast_node_t::to_eobject()
+    defination_statement_item_t * impl_defination_st_item_ast_node_t::to_eobject()
     {
         return &__item;
     }
 
     // Walks this node.
-    bool _defination_st_item_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
+    bool impl_defination_st_item_ast_node_t::on_walk(ast_walk_context_t & context, int step, void * tag)
     {
         return __super_t::on_walk(context, step, tag);
     }
@@ -276,7 +276,7 @@ namespace X_ROOT_NS::modules::lang_base {
     ////////// ////////// ////////// ////////// //////////
 
     // Commits this node: the fields are the items of an enum.
-    void _enum_fields_ast_node_t::on_commit()
+    void impl_enum_fields_ast_node_t::on_commit()
     {
         __super_t::on_commit();
 

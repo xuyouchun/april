@@ -22,11 +22,11 @@ namespace X_ROOT_NS::modules::lang_vb {
 
     ////////// ////////// ////////// ////////// //////////
 
-    // The branches of vb that have a builder of their own (the other rules, vb_x, are built by the builder of the rule cs_x of cs). The codes are numbered by vb
+    // The branches of vb that have a builder of their own (the other rules, vb_x, are built by the builder of the rule base_x). The codes are numbered by vb
     // alone (1, 2, ...): the value of a branch is its code in the range of the language (lang_branch_range_t).
     X_ENUM_(vb_branch_t, sizeof(int16_t))
 
-        // Module: a class that has only static members. It is the node of a class (cs_type).
+        // Module: a class that has only static members. It is the node of a class (base_type).
         vb_module,
         vb_type,
         vb_imports,

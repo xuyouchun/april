@@ -15,8 +15,8 @@ namespace X_ROOT_NS::modules::lang_base {
     ////////// ////////// ////////// ////////// //////////
 
     // Returns node value. The rules of the patterns that build the nodes of the common contract are named by the branch that they build: a rule of a language
-    // that has the prefix `cs_` (or `ap_`, the rules of april) is built as the branch that follows it (`cs_function` is the branch `function`), and the languages
-    // that build as it does (vb: `vb_x` as `cs_x`) say it with that name.
+    // that has the prefix `base_` is built as the branch that follows it (`base_function` is the branch `function`), and the languages
+    // that build as it does (vb: `vb_x` as `base_x`) say it with that name.
     analyze_node_value_t get_node_value(const string_t & name, analyze_node_type_t node_type);
 
     // Returns node name.
@@ -44,41 +44,41 @@ namespace X_ROOT_NS::modules::lang_base {
         // need a node that carries the name.
         expression_list,
 
-        _decorate_complex,
+        impl_decorate_complex,
         
-        _attribute_group,
+        impl_attribute_group,
 
-        _attribute_group_item,
+        impl_attribute_group_item,
 
-        _attribute_group_assign,
+        impl_attribute_group_assign,
 
-        _assembly_group,
+        impl_assembly_group,
 
-        _assembly_group_item,
+        impl_assembly_group_item,
 
-        _assembly_group_assign,
+        impl_assembly_group_assign,
 
         with_exp,
 
         with_assign,
 
-        _attribute_type_name,
+        impl_attribute_type_name,
 
-        _defination_st_item,
+        impl_defination_st_item,
 
-        _fake_method,
+        impl_fake_method,
 
-        _enum_fields,
+        impl_enum_fields,
 
-        _enum_fields_item,
+        impl_enum_fields_item,
 
-        _fields_item,
+        impl_fields_item,
 
-        _expression,
+        impl_expression,
 
-        _function_name_expression,
+        impl_function_name_expression,
 
-        _operator,
+        impl_operator,
 
     X_BRANCH_ENUM_END
 

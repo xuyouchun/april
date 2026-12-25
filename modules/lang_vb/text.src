@@ -8,7 +8,7 @@ __pattern
 # The language `vb`: the main language of the files `.vb` (docs/lang-vb.md). The rules of it are added to the public rules of the common patterns ($declaration,
 # $member, $statement, $expression ...), and they make the nodes that the contract of common.src says.
 #
-# A rule `vb_x` builds the node of the rule `cs_x` of cs when it has the same parts (the children of the node are the same ones, the tokens that tell what
+# A rule `vb_x` builds the node of the rule `base_x` of cs when it has the same parts (the children of the node are the same ones, the tokens that tell what
 # it is are the tokens of cs: `Class` is the token of the word class, `Public` of public ...): the builders are those of cs, vb has the syntax. A rule that needs
 # more than that is one of the branches of vb (vb_tree.h), with a builder of its own that uses the builder of cs.
 

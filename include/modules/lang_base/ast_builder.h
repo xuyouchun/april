@@ -358,19 +358,19 @@ namespace X_ROOT_NS::modules::lang_base {
     __EndBuilder
 
     ////////// ////////// ////////// ////////// //////////
-    // _attribute_group
+    // impl_attribute_group
 
-    __SimpleBuilder(_attribute_group)
-
-    ////////// ////////// ////////// ////////// //////////
-    // _attribute_group.__item
-
-    __SimpleBuilder(_attribute_group_item)
+    __SimpleBuilder(impl_attribute_group)
 
     ////////// ////////// ////////// ////////// //////////
-    // _attribute_group.__assign
+    // impl_attribute_group.__item
 
-    __SimpleBuilder(_attribute_group_assign)
+    __SimpleBuilder(impl_attribute_group_item)
+
+    ////////// ////////// ////////// ////////// //////////
+    // impl_attribute_group.__assign
+
+    __SimpleBuilder(impl_attribute_group_assign)
 
     ////////// ////////// ////////// ////////// //////////
     // new.__assign
@@ -378,24 +378,24 @@ namespace X_ROOT_NS::modules::lang_base {
     __SimpleBuilder(new_assign)
 
     ////////// ////////// ////////// ////////// //////////
-    // _assembly_group
+    // impl_assembly_group
 
-    __SimpleBuilder(_assembly_group)
-
-    ////////// ////////// ////////// ////////// //////////
-    // _assembly_group.__item
-
-    __SimpleBuilder(_assembly_group_item)
+    __SimpleBuilder(impl_assembly_group)
 
     ////////// ////////// ////////// ////////// //////////
-    // _assembly_group.__assign
+    // impl_assembly_group.__item
 
-    __SimpleBuilder(_assembly_group_assign)
+    __SimpleBuilder(impl_assembly_group_item)
 
     ////////// ////////// ////////// ////////// //////////
-    // _attribute_type_name
+    // impl_assembly_group.__assign
 
-    __SimpleBuilder(_attribute_type_name)
+    __SimpleBuilder(impl_assembly_group_assign)
+
+    ////////// ////////// ////////// ////////// //////////
+    // impl_attribute_type_name
+
+    __SimpleBuilder(impl_attribute_type_name)
 
     ////////// ////////// ////////// ////////// //////////
     // attributes
@@ -403,9 +403,9 @@ namespace X_ROOT_NS::modules::lang_base {
     __SimpleBuilder(attributes)
 
     ////////// ////////// ////////// ////////// //////////
-    // _decorate_complex
+    // impl_decorate_complex
 
-    __SimpleBuilder(_decorate_complex)
+    __SimpleBuilder(impl_decorate_complex)
 
     ////////// ////////// ////////// ////////// //////////
     // statement
@@ -441,9 +441,9 @@ namespace X_ROOT_NS::modules::lang_base {
     __SimpleBuilder(event)
 
     ////////// ////////// ////////// ////////// //////////
-    // _single_expression
+    // impl_single_expression
 
-    __Builder(_single_expression)
+    __Builder(impl_single_expression)
 
         int __questions = 0;        // The ? that have not their colon yet.
 
@@ -452,9 +452,9 @@ namespace X_ROOT_NS::modules::lang_base {
     __EndBuilder
 
     ////////// ////////// ////////// ////////// //////////
-    // _function_name_expression
+    // impl_function_name_expression
 
-    __SimpleBuilder(_function_name_expression)
+    __SimpleBuilder(impl_function_name_expression)
 
     ////////// ////////// ////////// ////////// //////////
     // type_name_exp
@@ -557,9 +557,9 @@ namespace X_ROOT_NS::modules::lang_base {
     __SimpleBuilder(defination_st)
 
     ////////// ////////// ////////// ////////// //////////
-    // _defination_st_item
+    // impl_defination_st_item
 
-    __SimpleBuilder(_defination_st_item)
+    __SimpleBuilder(impl_defination_st_item)
 
     ////////// ////////// ////////// ////////// //////////
     // break_st
@@ -664,44 +664,44 @@ namespace X_ROOT_NS::modules::lang_base {
     __SimpleBuilder(statement_group_st)
 
     ////////// ////////// ////////// ////////// //////////
-    // _fields
+    // impl_fields
 
-    __SimpleBuilder(_fields)
-
-    ////////// ////////// ////////// ////////// //////////
-    // _fields_item
-
-    __SimpleBuilder(_fields_item)
+    __SimpleBuilder(impl_fields)
 
     ////////// ////////// ////////// ////////// //////////
-    // _fake_method
+    // impl_fields_item
 
-    __SimpleBuilder(_fake_method)
+    __SimpleBuilder(impl_fields_item)
+
+    ////////// ////////// ////////// ////////// //////////
+    // impl_fake_method
+
+    __SimpleBuilder(impl_fake_method)
 
     ////////// ////////// ////////// ////////// //////////
     // method
 
     __Builder(method)
 
-        _operator_ast_node_t * __operator_ast_node = nullptr;
+        impl_operator_ast_node_t * __operator_ast_node = nullptr;
         bool __ref_ret = false;     // ref Type Method(): it returns System.Ref<Type>
 
     __EndBuilder
 
     ////////// ////////// ////////// ////////// //////////
-    // _operator
+    // impl_operator
 
-    __SimpleBuilder(_operator)
-
-    ////////// ////////// ////////// ////////// //////////
-    // _enum_fields
-
-    __SimpleBuilder(_enum_fields)
+    __SimpleBuilder(impl_operator)
 
     ////////// ////////// ////////// ////////// //////////
-    // _enum_fields_item
+    // impl_enum_fields
 
-    __SimpleBuilder(_enum_fields_item)
+    __SimpleBuilder(impl_enum_fields)
+
+    ////////// ////////// ////////// ////////// //////////
+    // impl_enum_fields_item
+
+    __SimpleBuilder(impl_enum_fields_item)
 
     ////////// ////////// ////////// ////////// //////////
     // type

@@ -20,7 +20,7 @@ languages is told by the languages themselves, through their services:
 * **How a file says its languages** (`Imports Language x` here, `using language x;` in cs) is `says_languages_with_imports`.
 * **The base service** (`modules/lang_base`, part of the compiler: `base_lang_service_t`): what every merged language is made on, the builders of the nodes of the common
   contract (`common.src`), the rules of april (the imports and the usings of a file) and the common lexer. cs is a language that is put on it, as vb is (the library
-  `april_lang_cs` has its grammar and its service only). The rules of a language that build as another one (`vb_x` as `cs_x`) use the names of the branches of
+  `april_lang_cs` has its grammar and its service only). The rules of a language that build as another one (`vb_x` as `base_x`) use the names of the branches of
   the base (`lang_base/analyze_tree.h`).
 * The values that a language like vb gives to the small languages written in it by default (`case`, `block`, `phrases`, `index`) are `publish_default_params`; when a file has
   many such languages, the first one in the order gives them.
@@ -34,7 +34,7 @@ languages is told by the languages themselves, through their services:
 2. **A file has a merged language** (`__file_lang_id` in `compile.cpp`): the members are the languages of the project, those that the file says, and the language of the extension
    (`.cs`: cs). `file_t::load` does that for `ap` and `cs` only; any other extension is `lang_id_of(extension)`, the language alone. A `.vb` file needs the same path as `.cs`
    (the language of the extension is `vb`, and it is a main language: `is_main_language`).
-3. **The grammar of the expressions is owned by cs.** `lang_cs/text.src` (707 lines) has the productions of the expressions (`$cs_function`, `$cs_index`, `$cs_new`, `$cs_lambda`,
+3. **The grammar of the expressions is owned by cs.** `lang_cs/text.src` (707 lines) has the productions of the expressions (`$base_function`, `$base_index`, `$base_new`, `$base_lambda`,
    ... as alternatives of the public rules `$call_expression`, `$index_expression`, ...) and `cs_ast_builder.cpp` (3577 lines) builds their nodes. A `.vb` file has no cs in it, so
    **vb has to say the expressions of its own** (names, constants, members, calls, indexes, the operators, `New`, lambdas) and build their nodes. The operators of a language are
    "like" an operator of cs (`binary "&&"`), so the priority and the building of the operators can be the ones of cs: the tokens of vb are made with the properties of the operators of cs.

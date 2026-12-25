@@ -6,118 +6,118 @@ __pattern
 #----------------------------------------
 
 # Constant values.
-$cs_cvalue: cvalue | true | false | null;
+$base_cvalue: cvalue | true | false | null;
 
 # Array index or Property index. An index counted from the end (a[^1]) and a range of the items (a[1..3]) are the arguments of it: the language `ranges`
 # has the operands ^1 and 1..3 (of the types System.Index and System.Range), and the compiler takes them by their types.
-$cs_index:  $cs_single_expression ( [ | \?[ ) $cs_arguments ] ;
+$base_index:  $base_impl_single_expression ( [ | \?[ ) $base_arguments ] ;
 
 # The alternative of the public rule $index_expression.
-$+index_expression: $cs_index ;
+$+index_expression: $base_index ;
 
 # Function name, Can be a real name or any expressions.
 # A lambda in brackets is called at once: ((Int32 x) => x + 1)(2) .
-$cs_function_name_expression: (
+$base_impl_function_name_expression: (
     name $generic_arguments? | base | this | $index_expression | $call_expression | $new_expression
     | \( $lambda_expression \)
 );
 
 # Function calling expression.
-$cs_function: $cs_function_name_expression \( $cs_arguments? \) ;
+$base_function: $base_impl_function_name_expression \( $base_arguments? \) ;
 
 # The alternative of the public rule $call_expression.
-$+call_expression: $cs_function ;
+$+call_expression: $base_function ;
 
 # New object expression.
-$cs_new: new $type_name? (\( $cs_arguments? \) | (\( $cs_arguments? \))? { ($new_init_item (, $new_init_item)* ,?)? }) ;
+$base_new: new $type_name? (\( $base_arguments? \) | (\( $base_arguments? \))? { ($new_init_item (, $new_init_item)* ,?)? }) ;
 
 # The alternative of the public rule $new_expression.
-$+new_expression: $cs_new ;
+$+new_expression: $base_new ;
 
 # An item of the initializer of an object: Name = value, a value (or { a, b }) of a collection. The languages that add forms of initializers
 # (collections: [key] = value, Name = { A = 1 }) add them to $new_init_item.
-$cs_new_assign: (name !:=)? $expression | { $expression (, $expression)+ } ;
-$+new_init_item: $cs_new_assign ;
+$base_new_assign: (name !:=)? $expression | { $expression (, $expression)+ } ;
+$+new_init_item: $base_new_assign ;
 
 # Array initializer, such as: new int[] { 1, 2, 3 } . It can be empty: new int[] { } .
-$cs_array_initializer: { (($__item: $array_initialization | $expression) (, $__item)* ,?)? } ;
+$base_array_initializer: { (($__item: $array_initialization | $expression) (, $__item)* ,?)? } ;
 
 # The alternative of the public rule $array_initialization.
-$+array_initialization: $cs_array_initializer ;
+$+array_initialization: $base_array_initializer ;
 
 # Array lengths, such as: new int[10, 20] .
-$cs_array_lengths: $expression? (, $expression? )* ;
+$base_array_lengths: $expression? (, $expression? )* ;
 
 # New array expression, such as: new int[] { 1, 2, 3 }. The type of the elements may be left out: new[] { 1, 2, 3 } , new[,] { { 1, 2 }, { 3, 4 } } .
-$cs_new_array: new $type_name? ( [ | \?[ ) $cs_array_lengths? ] ( [ ,* ] )* $array_initialization? ;
+$base_new_array: new $type_name? ( [ | \?[ ) $base_array_lengths? ] ( [ ,* ] )* $array_initialization? ;
 
 # The alternative of the public rule $new_array_expression.
-$+new_array_expression: $cs_new_array ;
+$+new_array_expression: $base_new_array ;
 
 # Lambda expression: (Int32 a, Int32 b) => a + b , or with a body: (String s) => { ... } .
 # The params have types, and the lambda uses no variable of the method that has it.
 # The params of a lambda may have no types: (a, b) => a + b , x => x + 1 : the types are
 # those of the delegate that the lambda is converted to.
-$cs_lambda: static? $async_modifier? ( \( $parameter_list? \) | \( name (, name)* \) | name ) => ($cs_method_body | ref? $expression | throw $expression) ;
+$base_lambda: static? $async_modifier? ( \( $parameter_list? \) | \( name (, name)* \) | name ) => ($base_method_body | ref? $expression | throw $expression) ;
 
 # The alternative of the public rule $lambda_expression.
-$+lambda_expression: $cs_lambda ;
+$+lambda_expression: $base_lambda ;
 
 # Typeof expression: typeof(T).
-$cs_type_of: typeof \( $type_name \) ;
+$base_type_of: typeof \( $type_name \) ;
 
 # The alternative of the public rule $typeof_expression.
-$+typeof_expression: $cs_type_of ;
+$+typeof_expression: $base_type_of ;
 
 # Default value expression: default(T). The type can be left to the context: int a = default; , return default; (the default
 # literal).
-$cs_default_value: default (\( $type_name \))? ;
+$base_default_value: default (\( $type_name \))? ;
 
 # The alternative of the public rule $default_expression.
-$+default_expression: $cs_default_value ;
+$+default_expression: $base_default_value ;
 
 # Throw expression: x ?? throw new Exception(); , a? b : throw new Exception(); . It is the right operand of ??, or a branch of
 # ?: (a throw statement is not an expression).
-$cs_throw_exp: throw $expression ;
+$base_throw_exp: throw $expression ;
 
 # The alternative of the public rule $throw_expression.
-$+throw_expression: $cs_throw_exp ;
+$+throw_expression: $base_throw_exp ;
 
 # Checked expression: checked(a + b), unchecked(a + b): the arithmetic of the expression raises
 # OverflowException when the result does not fit its type, or not.
-$cs_checked_exp: (checked | unchecked) \( $expression \) ;
+$base_checked_exp: (checked | unchecked) \( $expression \) ;
 
 # The alternative of the public rule $checked_expression.
-$+checked_expression: $cs_checked_exp ;
+$+checked_expression: $base_checked_exp ;
 
 # (The await expression is the one of the language async: `using language async;`.)
 
 # With expression: s with { Number = 5 } is a copy of the struct s, and the members of it are set.
-$cs_with_exp: $cs_single_expression with { (($__assign: (name !:=)? $expression) (, $__assign)* ,?)? } ;
+$base_with_exp: $base_impl_single_expression with { (($__assign: (name !:=)? $expression) (, $__assign)* ,?)? } ;
 
 # The alternative of the public rule $with_expression.
-$+with_expression: $cs_with_exp ;
+$+with_expression: $base_with_exp ;
 
 # Type name expression: System.Int32.
-$cs_type_name_exp: $type_name ;
+$base_type_name_exp: $type_name ;
 
 # A name that declares a variable: out int value, o is string s.
-$cs_declaration_exp: $type_name name ;
+$base_declaration_exp: $type_name name ;
 
 # Type cast expression: (T)100 . Its operand ends where an index, a call or a member of it ends:
 # (Double)items[k] is the cast of an item (the cast is not an item of an expression, or the index
 # would be the one of the cast).
-$cs_type_cast_exp: \( $type_name \) ($cs_single_expression | $cs_type_cast_exp) ;
+$base_type_cast_exp: \( $type_name \) ($base_impl_single_expression | $base_type_cast_exp) ;
 
 # The elements of a simple expression: the alternatives of the public rule $primary (other languages add theirs). The place of the first
-# $+ of a rule is the place of the rule: it is before $cs_single_expression, because $primary, $cs_index and $cs_single_expression are a left cycle,
+# $+ of a rule is the place of the rule: it is before $base_impl_single_expression, because $primary, $base_index and $base_impl_single_expression are a left cycle,
 # and a reference goes on with a rule that is before it, not with one that is after it (see __left_cycle_t).
 $+primary:
-      name | $cs_cvalue | base | this
+      name | $base_cvalue | base | this
     | $index_expression | $call_expression | $new_array_expression | $new_expression | $typeof_expression
-    | $default_expression | $checked_expression | $cs_name_unit | $lambda_expression
+    | $default_expression | $checked_expression | $base_name_unit | $lambda_expression
     | (char | string | byte | sbyte | short | ushort | int | uint | long | ulong | bool | double | float | decimal | object) . $primary
-    | \( (name `\: )? $cs_expression (, (name `\: )? $cs_expression)* \)    # a tuple, its items can have names
+    | \( (name `\: )? $base_impl_expression (, (name `\: )? $base_impl_expression)* \)    # a tuple, its items can have names
 ;
 
 # (Above, the alternative of $primary that begins with the keyword of a type: int.MaxValue, string.Join(", ", items), int.TryParse(s, out var n).
@@ -127,26 +127,26 @@ $+primary:
 $+accessor: . | \?. ;
 
 # Simple expression: the elements are the public rule $primary, the links are $accessor (a.b?.c), and what ends it is $chain_suffix (nothing in cs).
-$cs_single_expression: $primary !!? ( $accessor $primary !!? )* $chain_suffix? ;
+$base_impl_single_expression: $primary !!? ( $accessor $primary !!? )* $chain_suffix? ;
 
 # Expression, such as a + b * c.
-$cs_expression:
+$base_impl_expression:
     $operand
     (
-        $binary_operator $cs_expression                   # binary operator
+        $binary_operator $base_impl_expression                   # binary operator
       | \?\? $throw_expression
-      | \? $throw_expression `\: $cs_expression
-      | \? $cs_expression `\: $throw_expression
-      | as $cs_type_name_exp
+      | \? $throw_expression `\: $base_impl_expression
+      | \? $base_impl_expression `\: $throw_expression
+      | as $base_type_name_exp
       | is $is_pattern
-      | \? $cs_expression `\: $cs_expression
+      | \? $base_impl_expression `\: $base_impl_expression
       | $postfix_operator                               # right unary operator
     )*
-    | $prefix_operator $cs_expression                     # left unary operator
+    | $prefix_operator $base_impl_expression                     # left unary operator
 ;
 
 # The public rules of an expression (see the common patterns).
-$+operand: $cs_single_expression | $cs_type_cast_exp | $with_expression ;
+$+operand: $base_impl_single_expression | $base_type_cast_exp | $with_expression ;
 
 $+binary_operator:
        \+  | -   | \*  | /   | %
@@ -162,33 +162,33 @@ $+prefix_operator: `\+ | `- | `\+\+ | `-- | ! | ~ ;
 
 # What follows is: a type, with a name or without it. The patterns of the language `patterns` (null, not, and, or, > 5) are added to it.
 $+is_pattern: $type_pattern ;
-$+type_pattern: $cs_declaration_exp | $cs_type_name_exp ;
-$+constant: $cs_cvalue ;
+$+type_pattern: $base_declaration_exp | $base_type_name_exp ;
+$+constant: $base_cvalue ;
 
 $+postfix_operator: \+\+ | -- ;
 
 # Expression, such as a + b * c: the alternative of the public rule $expression (other languages can name it).
-$+expression: $cs_expression ;
+$+expression: $base_impl_expression ;
 
 # Simple expression: the alternative of the public rule $simple_expression.
-$+simple_expression: $cs_single_expression ;
+$+simple_expression: $base_impl_single_expression ;
 
 # Cast: the alternative of the public rule $cast_expression.
-$+cast_expression: $cs_type_cast_exp ;
+$+cast_expression: $base_type_cast_exp ;
 
 # Block of statements: { ... } . The alternative of the public rule $block.
 $+block: $statement_group ;
 
 # Multipy expressions, such as (a + b, c + d).
-$cs_expressions: $expression (, $expression)* ;
+$base_expressions: $expression (, $expression)* ;
 
 # The alternative of the public rule $expression_list.
-$+expression_list: $cs_expressions ;
+$+expression_list: $base_expressions ;
 
 # Namespace statement: namespace System.Text { ... } , or namespace System.Text; that has
 # no body: the types and namespaces that follow it in the file are its members. (The ast
 # factory moves them, the grammar is not ambiguous.)
-$cs_namespace:
+$base_namespace:
     namespace $mname
     (
         {
@@ -200,16 +200,16 @@ $cs_namespace:
 ;
 
 # The alternative of the public rule $namespace_declaration.
-$+namespace_declaration: $cs_namespace ;
+$+namespace_declaration: $base_namespace ;
 
 # An item of the body of a namespace: the alternatives of the public rule $namespace_item (other languages add theirs).
 $+namespace_item: $namespace_declaration | $type_declaration | $typedef_declaration ;
 
 # The modifiers of a declaration: the alternative of the public rule $modifiers.
-$+modifiers: $cs_decorate ;
+$+modifiers: $base_decorate ;
 
 # Decorates of type or members. volatile is accepted and ignored: one managed thread runs at a time.
-$cs_decorate: 
+$base_decorate: 
     (
       ($__complex: protected internal | internal protected | private protected | protected private)
       | public | private | protected | internal
@@ -219,32 +219,32 @@ $cs_decorate:
 ;
 
 # Fields of enum types.
-$cs_enum_fields:
-    ( ($__item: $cs_attributes name (= $expression)?) (, $__item)* ,? )?
+$base_impl_enum_fields:
+    ( ($__item: $base_attributes name (= $expression)?) (, $__item)* ,? )?
 ;
 
 # The alternative of the public rule $enum_fields.
-$+enum_fields: $cs_enum_fields ;
+$+enum_fields: $base_impl_enum_fields ;
 
 # The members of a type: the alternatives of the public rule $member (other languages add theirs).
 $+member: $method_declaration | $property_declaration | $event_declaration | $type_declaration | $field_declaration | $typedef_declaration ;
 
 # Type. A type has no const, override, virtual, volatile, required, extern: accepted (the modifiers are one rule), not offered where only a type can be.
 [hide: const, override, virtual, volatile, required, extern]
-$cs_type:
-    $cs_attributes
-    $cs_decorate
+$base_type:
+    $base_attributes
+    $base_decorate
     (ref partial?)?
     (
-        (class | struct) name $cs_generic_params? (\: base:$type_name (, base:$type_name)*)?
-            $cs_generic_constraints
+        (class | struct) name $base_generic_params? (\: base:$type_name (, base:$type_name)*)?
+            $base_generic_constraints
         {
             $member *
         }
     |
         # An interface takes no override, volatile, required, readonly: accepted, not offered.
-        interface name $cs_generic_params? (\: base:$type_name (, base:$type_name)*)?
-            $cs_generic_constraints
+        interface name $base_generic_params? (\: base:$type_name (, base:$type_name)*)?
+            $base_generic_constraints
         {
             ($__item: [hide: override, volatile, required, readonly] $member) *
         }
@@ -258,16 +258,16 @@ $cs_type:
 ;
 
 # The alternative of the public rule $type_declaration.
-$+type_declaration: $cs_type ;
+$+type_declaration: $base_type ;
 
 
 # Type name units, such as: MyStruct, MyClass<int, long> .
-$cs_name_unit: name $generic_arguments? ;
+$base_name_unit: name $generic_arguments? ;
 
 # General type name.
-$cs_general_type_name:
+$base_general_type_name:
     (
-        (global? \:\:)? $cs_name_unit (. $cs_name_unit)*
+        (global? \:\:)? $base_name_unit (. $base_name_unit)*
      |  void | object
      |  char | string | byte | sbyte | short | ushort | int | uint | long | ulong | bool
      |  double | float | decimal
@@ -276,147 +276,147 @@ $cs_general_type_name:
 ;
 
 # The alternative of the public rule $named_type_name.
-$+named_type_name: $cs_general_type_name ;
+$+named_type_name: $base_general_type_name ;
 
 # Array type name, such as int[]. int[4] is an inline array of 4 items: the brackets of the lengths are written as in C, int[4][8] is
 # 4 rows of 8 items (the same type as int m[4][8]).
-$cs_array_type_name: $type_name ( [ ,* ] | [ $expression ] ) \?? ;    # Array, int[]? can be null
+$base_array_type_name: $type_name ( [ ,* ] | [ $expression ] ) \?? ;    # Array, int[]? can be null
 
 # The alternative of the public rule $array_type.
-$+array_type: $cs_array_type_name ;
+$+array_type: $base_array_type_name ;
 
 # Uncertained type name: var.
-$cs_uncertain_type_name: var ;
+$base_uncertain_type_name: var ;
 
-# Type name. (It refers to cs_array_type_name, not to the public rule array_type: type_name -> array_type -> cs_array_type_name -> type_name
+# Type name. (It refers to base_array_type_name, not to the public rule array_type: type_name -> array_type -> base_array_type_name -> type_name
 # is a left cycle that the engine does not expand through the extra step, and no array type could be read: Int32[] a; failed.)
-$+type_name: $named_type_name | $array_type | $cs_uncertain_type_name ;
+$+type_name: $named_type_name | $array_type | $base_uncertain_type_name ;
 
 # The type name that is not `var`: the alternative of the public rule $plain_type_name.
 $+plain_type_name: $named_type_name | $array_type ;
 
 # Typedef generic param.
-$cs_type_def_param: name ...?;
+$base_type_def_param: name ...?;
 
 # Typedef generic params: typedef NewType<T> = MyClass<int, T>; .
-$cs_type_def_params: < $cs_type_def_param (, $cs_type_def_param)* > ;
+$base_type_def_params: < $base_type_def_param (, $base_type_def_param)* > ;
 
 # Typedef: typedef Integer = int; , typedef Func<TRet, TArg> = Delegate<TRet, TArg, TArg>; .
 [hide: const, override, virtual, volatile, required, extern]
-$cs_type_def: $cs_attributes $cs_decorate typedef name $cs_type_def_params? = $type_name \; ;
+$base_type_def: $base_attributes $base_decorate typedef name $base_type_def_params? = $type_name \; ;
 
 # The alternative of the public rule $typedef_declaration.
-$+typedef_declaration: $cs_type_def ;
+$+typedef_declaration: $base_type_def ;
 
 # Generic param.
-$cs_generic_param:  $cs_attributes (in | out)? ($type_name name | name ...?);
+$base_generic_param:  $base_attributes (in | out)? ($type_name name | name ...?);
 
 # The generic params of a type or a method: the alternative of the public rule $generic_parameters.
-$+generic_parameters: $cs_generic_params ;
+$+generic_parameters: $base_generic_params ;
 
 # Generic params: MyClass<T, K>.
-$cs_generic_params: < $cs_generic_param (, $cs_generic_param)* > ;
+$base_generic_params: < $base_generic_param (, $base_generic_param)* > ;
 
 # Generic constraint: where T : MyClass.
-$cs_generic_constraint:
+$base_generic_constraint:
     where ( name \: ($__item: $type_name | class \?? | struct | new \( \)) (, $__item *)*
           | $expression ) ;      # where T : class ..., where N >= 0 and N <= 100 (a condition on the values of the params that are constants)
 
 # The constraints: the alternative of the public rule $generic_constraint_list.
-$+generic_constraint_list: $cs_generic_constraints ;
+$+generic_constraint_list: $base_generic_constraints ;
 
 # Generic constraints.
-$cs_generic_constraints: $cs_generic_constraint * ;
+$base_generic_constraints: $base_generic_constraint * ;
 
 # Generic argument.
-$cs_generic_arg: (out | ref | params)? ($type_name (name (= $expression)?)? | `-? $cs_cvalue | \( $expression \));
+$base_generic_arg: (out | ref | params)? ($type_name (name (= $expression)?)? | `-? $base_cvalue | \( $expression \));
 
 # The alternative of the public rule $generic_argument.
-$+generic_argument: $cs_generic_arg ;
+$+generic_argument: $base_generic_arg ;
 
 # Generic arguments: MyClass<int, long>.
-$cs_generic_args: < $generic_argument? (, $generic_argument?) * ...? !:> ;
+$base_generic_args: < $generic_argument? (, $generic_argument?) * ...? !:> ;
 
 # The alternative of the public rule $generic_arguments.
-$+generic_arguments: $cs_generic_args ;
+$+generic_arguments: $base_generic_args ;
 
 # The items of a tuple type: (int Number, string Str), (int, string). It is Tuple<..> of the items; the names are kept.
-$cs_tuple_args: \( $generic_argument (, $generic_argument)+ \) ;
+$base_tuple_args: \( $generic_argument (, $generic_argument)+ \) ;
 
 # The alternative of the public rule $tuple_type.
-$+tuple_type: $cs_tuple_args ;
+$+tuple_type: $base_tuple_args ;
 
 # The parameter of a method: the alternative of the public rule $parameter.
-$+parameter: $cs_param ;
+$+parameter: $base_param ;
 
 # Param of methods.
-$cs_param:  $cs_attributes scoped? (this (ref readonly? | in)? | out | ref readonly? | in | params)? $type_name ...? name ( [ length:$expression ] )* (= $expression)? ;
+$base_param:  $base_attributes scoped? (this (ref readonly? | in)? | out | ref readonly? | in | params)? $type_name ...? name ( [ length:$expression ] )* (= $expression)? ;
 
 # Params of methods.
-$cs_params: $cs_param (, $cs_param)* ;
+$base_params: $base_param (, $base_param)* ;
 
 # The alternative of the public rule $parameter_list.
-$+parameter_list: $cs_params ;
+$+parameter_list: $base_params ;
 
 # Argument of methods calling. The items of a params generic parameter are passed as arguments
 # with ...: f(items ...) (many arguments, not one).
 # A declaration (out int x, out var x) is an argument only after `out`: elsewhere `f(i * a)` would be the declaration of a pointer `i*` named a
 # when a language with pointer types is merged with cs.
-$cs_argument:  $cs_attributes (out (name \:)? ($cs_declaration_exp | $expression ...?) | (ref | in)? (name \:)? $expression ...?) ;
+$base_argument:  $base_attributes (out (name \:)? ($base_declaration_exp | $expression ...?) | (ref | in)? (name \:)? $expression ...?) ;
 
 # The alternative of the public rule $call_argument.
-$+call_argument: $cs_argument ;
+$+call_argument: $base_argument ;
 
 # Arguments of methods calling.
-$cs_arguments: $call_argument (, $call_argument)* ;
+$base_arguments: $call_argument (, $call_argument)* ;
 
 # The arguments of a call, the alternative of the public rule $argument_list.
-$+argument_list: $cs_arguments ;
+$+argument_list: $base_arguments ;
 
 # Argument for new expressions.
-$cs_init_arg: (name =)? $expression | { ($cs_init_arg (, $cs_init_arg)* ,?)? } ;
+$base_init_arg: (name =)? $expression | { ($base_init_arg (, $base_init_arg)* ,?)? } ;
 
 # Arguments for new expressions: new MyClass { Value1 = 1, Value2 = 2 }.
-$cs_init_args: $cs_init_arg (, $cs_init_arg) * ,? ; 
+$base_init_args: $base_init_arg (, $base_init_arg) * ,? ; 
 
 # Attribute type name. The types of the language are named types too, no attribute is one of them.
 [hide: bool, byte, char, decimal, double, float, int, long, object, sbyte, short, string, uint, ulong, ushort, void, var]
-$cs_attribute_type_name : $named_type_name;
+$base_impl_attribute_type_name : $named_type_name;
 
 # Attribute group: [EntryPoint, Trace].
-$cs_attribute_group:
-    [ ($__item: $cs_attribute_type_name (
+$base_impl_attribute_group:
+    [ ($__item: $base_impl_attribute_type_name (
 	\(
-		(($cs_arguments | ($__assign: name = $expression)) (, $__assign)*)?
+		(($base_arguments | ($__assign: name = $expression)) (, $__assign)*)?
 	\) )?) (, $__item)* ]
 ;
 
 # The alternative of the public rule $attribute_group.
-$+attribute_group: $cs_attribute_group ;
+$+attribute_group: $base_impl_attribute_group ;
 
 # Attributes of the assembly: [assembly: Author("ann")]. It is alone, at the root of the code.
-$cs_assembly_group:
-    [ assembly \: ($__item: $cs_attribute_type_name (
+$base_impl_assembly_group:
+    [ assembly \: ($__item: $base_impl_attribute_type_name (
 	\(
-		(($cs_arguments | ($__assign: name = $expression)) (, $__assign)*)?
+		(($base_arguments | ($__assign: name = $expression)) (, $__assign)*)?
 	\) )?) (, $__item)* ]
 ;
 
 # The attributes of a declaration: the alternative of the public rule $attribute_list.
-$+attribute_list: $cs_attributes ;
+$+attribute_list: $base_attributes ;
 
 # Attributes: [Entrypoint, Trace] [Inline]
-$cs_attributes: ($attribute | $attribute_group) * ;
+$base_attributes: ($attribute | $attribute_group) * ;
 
 # Method body: a block, or an expression (the body is the return of its value, or the expression
 # itself when the method returns nothing): int GetValue() => 10; , get => value; .
-$cs_method_body: { $statement* } | => ref? $expression \; | => throw $expression \; ;
+$base_method_body: { $statement* } | => ref? $expression \; | => throw $expression \; ;
 
 # The alternative of the public rule $body.
-$+body: $cs_method_body ;
+$+body: $base_method_body ;
 
 # Operators.
-$cs_operator:
+$base_impl_operator:
     \+  | -   | \*  | /   | %
   | \+= | -=  | \*= | /=  | %=
   | =   | ==  | !=  | `>  | >= | `< | <=
@@ -428,45 +428,45 @@ $cs_operator:
 ;
 
 # The alternative of the public rule $operator_name.
-$+operator_name: $cs_operator ;
+$+operator_name: $base_impl_operator ;
 
 # Method member.
-$cs_method:
-    $cs_attributes
-    $cs_decorate
+$base_method:
+    $base_attributes
+    $base_decorate
     (ref readonly?)? ret:$type_name? ~ ? (owner:$type_name .)?
     ( name | (implicit | explicit)? operator checked? ($operator_name | conversion:$type_name) )
-    $cs_generic_params? \( $parameter_list? \) ( \: (base | this) \( $cs_arguments? \) )?
-    $cs_generic_constraints
-    ($cs_method_body | \;)
+    $base_generic_params? \( $parameter_list? \) ( \: (base | this) \( $base_arguments? \) )?
+    $base_generic_constraints
+    ($base_method_body | \;)
 ;
 
 # The alternative of the public rule $method_declaration.
-$+method_declaration: $cs_method ;
+$+method_declaration: $base_method ;
 
 # Fields.
-$cs_fields:
-    $cs_attributes
-    $cs_decorate
-    $type_name ($__item: $cs_attributes name ( [ length:$expression ] )* (= ($expression | $array_initialization))? ) (, $__item)* \;
+$base_impl_fields:
+    $base_attributes
+    $base_decorate
+    $type_name ($__item: $base_attributes name ( [ length:$expression ] )* (= ($expression | $array_initialization))? ) (, $__item)* \;
 ;
 
 # The alternative of the public rule $field_declaration.
-$+field_declaration: $cs_fields ;
+$+field_declaration: $base_impl_fields ;
 
 # Fake method, used in property/event body. What an accessor has is an access modifier (and readonly), the rest is accepted and told later.
 [hide: abstract, const, extern, new, override, partial, sealed, static, virtual, volatile, required]
-$cs_fake_method:
-    $cs_attributes $cs_decorate (get | set | init | add | remove | raise \( $parameter_list? \)) ($cs_method_body | \;)
+$base_impl_fake_method:
+    $base_attributes $base_decorate (get | set | init | add | remove | raise \( $parameter_list? \)) ($base_method_body | \;)
 ;
 
 # The alternative of the public rule $property_accessor.
-$+property_accessor: $cs_fake_method ;
+$+property_accessor: $base_impl_fake_method ;
 
 # Property member.
-$cs_property:
-    $cs_attributes
-    $cs_decorate
+$base_property:
+    $base_attributes
+    $base_decorate
     (ref readonly?)? ret:$type_name ((owner:$type_name .)? name | this [ $parameter_list ])
     ({
         ($__accessor: [hide: add, remove, raise] $property_accessor) *
@@ -474,12 +474,12 @@ $cs_property:
 ;
 
 # The alternative of the public rule $property_declaration.
-$+property_declaration: $cs_property ;
+$+property_declaration: $base_property ;
 
 # Event member.
-$cs_event:
-    $cs_attributes
-    $cs_decorate event
+$base_event:
+    $base_attributes
+    $base_decorate event
     ret:$type_name (owner:$type_name .)? name
     ({
         ($__accessor: [hide: get, set, init] $property_accessor) *
@@ -487,52 +487,52 @@ $cs_event:
 ;
 
 # The alternative of the public rule $event_declaration.
-$+event_declaration: $cs_event ;
+$+event_declaration: $base_event ;
 
 # While statement.
-$cs_while_st:
+$base_while_st:
     while \( $expression_list \)
     $statement
 ;
 
 # The alternative of the public rule $while_statement.
-$+while_statement: $cs_while_st ;
+$+while_statement: $base_while_st ;
 
 # Do ... while statement.
-$cs_do_while_st:
+$base_do_while_st:
     do
         $statement
     while \( $expression_list \) \;
 ;
 
 # The alternative of the public rule $do_while_statement.
-$+do_while_statement: $cs_do_while_st ;
+$+do_while_statement: $base_do_while_st ;
 
 # For statement.
-$cs_for_st:
+$base_for_st:
     for \( ($variable_statement | initialize:$expression_list \; | \;)?
         condition:$expression_list? \; increase:$expression_list? \)
     $statement
 ;
 
 # The alternative of the public rule $for_statement.
-$+for_statement: $cs_for_st ;
+$+for_statement: $base_for_st ;
 
 # For ... each statement. await foreach (the word await is of the language async) goes through an IAsyncEnumerable<T>: it waits for each item. The item can be
 # deconstructed: foreach (var (a, b) in items) .
-$cs_for_each_st:
+$base_for_each_st:
     $await_modifier? foreach \( ($type_name name | var \( name (, name)+ \)) in $expression \)
     $statement
 ;
 
 # The alternative of the public rule $for_each_statement.
-$+for_each_statement: $cs_for_each_st ;
+$+for_each_statement: $base_for_each_st ;
 
 # Using statement: using (IDisposable obj = new DisposableObject()) { ... } , or the using
 # declaration: using IDisposable obj = new DisposableObject(); , the object is disposed at the end
 # of the block, the statements that follow the declaration are the body. The object does not need
 # a variable: using (new DisposableObject()) { ... } , using new DisposableObject(); . await using disposes it with DisposeAsync().
-$cs_using_st:
+$base_using_st:
     $await_modifier? using
     (
         \( ($type_name name = $expression | $expression) \) $statement
@@ -541,46 +541,46 @@ $cs_using_st:
 ;
 
 # The alternative of the public rule $using_statement.
-$+using_statement: $cs_using_st ;
+$+using_statement: $base_using_st ;
 
 # Lock statement: lock (obj) { ... } . It is made by the builder of the using statement (the object is released at the end of the statement).
-$cs_lock_st: lock \( $expression \) $statement ;
+$base_lock_st: lock \( $expression \) $statement ;
 
 # The alternative of the public rule $lock_statement.
-$+lock_statement: $cs_lock_st ;
+$+lock_statement: $base_lock_st ;
 
 # If statement.
-$cs_if_st:
+$base_if_st:
     if \( $expression_list \)
         if_body:$statement
     (else else_body:$statement)?
 ;
 
 # The alternative of the public rule $if_statement.
-$+if_statement: $cs_if_st ;
+$+if_statement: $base_if_st ;
 
 # Statement collection.
-$cs_statements: $statement * ;
+$base_statements: $statement * ;
 
 # Case in switch.
 # A label of a case: a constant (case 1:), a declaration of a type pattern (case String s:), and the condition that goes with
 # them (case 1 when a > b:, case String s when s.Length > 0:).
 # The labels of a case: a label that follows another one is one of them (case 1: case 2: ..), not the start of a case that
 # has no statements.
-$cs_case:
+$base_case:
     (case $case_label (when when:$expression)? | default) \:
     ((case $case_label (when when:$expression)? | default) \:)*
-        $cs_statements
+        $base_statements
 ;
 
 # The alternative of the public rule $switch_case.
-$+switch_case: $cs_case ;
+$+switch_case: $base_case ;
 
 # The label of a case: the alternatives of the public rule $case_label (other languages add theirs).
-$+case_label: $cs_declaration_exp | $expression ;
+$+case_label: $base_declaration_exp | $expression ;
 
 # Switch statement.
-$cs_switch_st:
+$base_switch_st:
     switch \( $expression_list \)
     {
         $switch_case *
@@ -588,20 +588,20 @@ $cs_switch_st:
 ;
 
 # The alternative of the public rule $switch_statement.
-$+switch_statement: $cs_switch_st ;
+$+switch_statement: $base_switch_st ;
 
 # Catch in try ... catch ... finally statement.
 # A catch can have a filter: catch (Exception e) when (e.Code == 1) { ... } , it is tried when the exception is of the type.
-$cs_catch:
+$base_catch:
     catch ( \( $type_name name? \) )? (when \( when:$expression \))?
         $statement
 ;
 
 # The alternative of the public rule $catch_clause.
-$+catch_clause: $cs_catch ;
+$+catch_clause: $base_catch ;
 
 # Try ... catch ... finally statement.
-$cs_try_st:
+$base_try_st:
     try
         try:$statement
     $catch_clause *
@@ -610,111 +610,111 @@ $cs_try_st:
 ;
 
 # The alternative of the public rule $try_statement.
-$+try_statement: $cs_try_st ;
+$+try_statement: $base_try_st ;
 
 # Variables defination statememt: int a = 10, b = 20;
 # A ref local variable is another name of a variable: ref Int32 r = ref x; .
-$cs_defination_st:
+$base_defination_st:
     scoped? (const | ref readonly?)? $type_name ($__item: name ( [ length:$expression? ] )* (= ref? ($expression | $array_initialization))?) (, $__item)* \;
 ;
 
 # The alternative of the public rule $variable_statement.
-$+variable_statement: $cs_defination_st ;
+$+variable_statement: $base_defination_st ;
 
 # Local function: int Square(int x) => x * x; , void Log(string message) { ... } . It is a variable that holds a lambda, a delegate that
 # is the type of the function (see the builder, ast_builder.cpp): it has no static, it is static when it uses no variable and no member of the object.
 # A function that has type params (T Id<T>(T x) => x;) is no variable: the builder makes a static generic method of it, that the type has (type_ast_node_t::__lower_generic_local_functions).
-$cs_local_function_st: $cs_attributes static? ret:$type_name name $cs_generic_params? \( $parameter_list? \) $cs_generic_constraints $cs_method_body ;
+$base_local_function_st: $base_attributes static? ret:$type_name name $base_generic_params? \( $parameter_list? \) $base_generic_constraints $base_method_body ;
 
 # The alternative of the public rule $local_function.
-$+local_function: $cs_local_function_st ;
+$+local_function: $base_local_function_st ;
 
 # Deconstruction that declares variables: (int Number, string Str) = tuple; . Each item has a type (var too) and a name.
-$cs_deconstruct_st: $tuple_type = $expression \; ;
+$base_deconstruct_st: $tuple_type = $expression \; ;
 
 # Deconstruction that declares variables that are all var: var (Number, Str) = tuple; . A name that is _ is no variable.
-$cs_deconstruct_var_st: var \( name (, name)+ \) = $expression \; ;
+$base_deconstruct_var_st: var \( name (, name)+ \) = $expression \; ;
 
 # Deconstruction that assigns variables: (a, b) = (b, a); .
-$cs_deconstruct_assign_st: \( name (, name)+ \) = $expression \; ;
+$base_deconstruct_assign_st: \( name (, name)+ \) = $expression \; ;
 
 # Expression statement: a = b + c;
-$cs_expression_st: $expression \; ;
+$base_expression_st: $expression \; ;
 
 # The alternative of the public rule $expression_statement.
-$+expression_statement: $cs_expression_st ;
+$+expression_statement: $base_expression_st ;
 
 # Typedef statement: typedef Integer = int; . The modifiers of a declaration are accepted before it (the grammar is wider than the language, a later step tells
 # that a typedef in a body has none), an editor does not offer them at the start of a statement.
 [hide: abstract, override, virtual, sealed, extern, partial, volatile, required, readonly, public, private, protected, internal]
-$cs_type_def_st:   $typedef_declaration ;
+$base_type_def_st:   $typedef_declaration ;
 
 # Break statement.
-$cs_break_st:      break \; ;
+$base_break_st:      break \; ;
 
 # The alternative of the public rule $break_statement.
-$+break_statement: $cs_break_st ;
+$+break_statement: $base_break_st ;
 
 # Continue statement.
-$cs_continue_st:   continue \; ;
+$base_continue_st:   continue \; ;
 
 # The alternative of the public rule $continue_statement.
-$+continue_statement: $cs_continue_st ;
+$+continue_statement: $base_continue_st ;
 
 # Throw statement.
-$cs_throw_st:      throw $expression? \; ;
+$base_throw_st:      throw $expression? \; ;
 
 # The alternative of the public rule $throw_statement.
-$+throw_statement: $cs_throw_st ;
+$+throw_statement: $base_throw_st ;
 
 # Return statement.
-$cs_return_st:     return (ref? $expression)? \; ;
+$base_return_st:     return (ref? $expression)? \; ;
 
 # The alternative of the public rule $return_statement.
-$+return_statement: $cs_return_st ;
+$+return_statement: $base_return_st ;
 
 # Goto statement: goto label; , goto case 1; , goto default; .
-$cs_goto_st:       goto (name | case $expression | default) \; ;
+$base_goto_st:       goto (name | case $expression | default) \; ;
 
 # The alternative of the public rule $goto_statement.
-$+goto_statement: $cs_goto_st ;
+$+goto_statement: $base_goto_st ;
 
 # A labeled statement: again: i++; . The statement is where goto label; jumps to.
-$cs_label_st:      name \: $statement ;
+$base_label_st:      name \: $statement ;
 
 # The alternative of the public rule $label_statement.
-$+label_statement: $cs_label_st ;
+$+label_statement: $base_label_st ;
 
 # Yield statement: yield return x; , yield break; .
-$cs_yield_st:      yield (return $expression | break) \; ;
+$base_yield_st:      yield (return $expression | break) \; ;
 
 # The alternative of the public rule $yield_statement.
-$+yield_statement: $cs_yield_st ;
+$+yield_statement: $base_yield_st ;
 
 # A empty statement.
-$cs_empty_st:      \; ;
+$base_empty_st:      \; ;
 
 # The alternative of the public rule $empty_statement.
-$+empty_statement: $cs_empty_st ;
+$+empty_statement: $base_empty_st ;
 
 # Statement group, checked { ... } and unchecked { ... } too: the arithmetic of the statements
 # raises OverflowException when the result does not fit its type, or not.
-$cs_statement_group_st: (checked | unchecked)? { $statement * } ;
+$base_statement_group_st: (checked | unchecked)? { $statement * } ;
 
 # The alternative of the public rule $statement_group.
-$+statement_group: $cs_statement_group_st ;
+$+statement_group: $base_statement_group_st ;
 
 # Statement: the alternatives of the public rule $statement (other languages add theirs).
 $+statement:
     $do_while_statement | $while_statement | $for_statement | $for_each_statement | $using_statement | $lock_statement
   | $if_statement | $switch_statement | $try_statement | $empty_statement
   | $break_statement | $continue_statement | $throw_statement | $return_statement | $goto_statement | $label_statement | $yield_statement
-  | $local_function | !:$cs_deconstruct_assign_st | $cs_deconstruct_var_st | $cs_deconstruct_st | $expression_statement | $variable_statement | $cs_type_def_st
+  | $local_function | !:$base_deconstruct_assign_st | $base_deconstruct_var_st | $base_deconstruct_st | $expression_statement | $variable_statement | $base_type_def_st
   | $statement_group
 ;
 
 # The items of a file: the alternatives of the public rule $declaration (other languages add theirs).
-$+declaration: $namespace_declaration | $type_declaration | $typedef_declaration | $cs_assembly_group ;
+$+declaration: $namespace_declaration | $type_declaration | $typedef_declaration | $base_impl_assembly_group ;
 
 
 

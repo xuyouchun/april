@@ -28,37 +28,37 @@ namespace X_ROOT_NS::modules::lang_base {
 
     ////////// ////////// ////////// ////////// //////////
 
-    __SimpleAst(_decorate_complex)
+    __SimpleAst(impl_decorate_complex)
 
     // Decorate complex ast node
-    class _decorate_complex_ast_node_t : public __AstName(_decorate_complex)
+    class impl_decorate_complex_ast_node_t : public __AstName(impl_decorate_complex)
     {
-        typedef __AstName(_decorate_complex) __super_t;
+        typedef __AstName(impl_decorate_complex) __super_t;
 
     public:
-        __Using(_decorate_complex);
+        __Using(impl_decorate_complex);
 
         access_value_t access_value = access_value_t::protected_or_internal;
     };
 
     ////////// ////////// ////////// ////////// //////////
-    // _attribute_group_assign
+    // impl_attribute_group_assign
 
     // Attribute group assign.
-    __Ast(_attribute_group_assign)
+    __Ast(impl_attribute_group_assign)
 
         // Expression.
         __expression__,
 
-    __EndAst(_attribute_group_assign)
+    __EndAst(impl_attribute_group_assign)
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - -
 
     // Attribute group assign ast node.
-    class _attribute_group_assign_ast_node_t : public __AstName(_attribute_group_assign)
+    class impl_attribute_group_assign_ast_node_t : public __AstName(impl_attribute_group_assign)
                                              , public argument_ast_t
     {
-        typedef __AstName(_attribute_group_assign) __super_t;
+        typedef __AstName(impl_attribute_group_assign) __super_t;
 
     public:
         using __super_t::__super_t;
@@ -80,21 +80,21 @@ namespace X_ROOT_NS::modules::lang_base {
     };
 
     ////////// ////////// ////////// ////////// //////////
-    // _attribute_group
+    // impl_attribute_group
 
-    __Ast(_attribute_group)
+    __Ast(impl_attribute_group)
 
         __items__,
 
-    __EndAst(_attribute_group)
+    __EndAst(impl_attribute_group)
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - -
 
     // Attribute group ast node.
-    class _attribute_group_ast_node_t : public __AstName(_attribute_group)
+    class impl_attribute_group_ast_node_t : public __AstName(impl_attribute_group)
                                       , public eobjects_ast_t<attribute_t *>
     {
-        typedef __AstName(_attribute_group) __super_t;
+        typedef __AstName(impl_attribute_group) __super_t;
 
     public:
         using __super_t::__super_t;
@@ -115,7 +115,7 @@ namespace X_ROOT_NS::modules::lang_base {
     // - - - - - - - - - - - - - - - - - - - - - - - - - -
 
     // Attribute group item ast node.
-    class _attribute_group_item_ast_node_t : public attribute_ast_node_t
+    class impl_attribute_group_item_ast_node_t : public attribute_ast_node_t
     {
         typedef attribute_ast_node_t __super_t;
 
@@ -129,23 +129,23 @@ namespace X_ROOT_NS::modules::lang_base {
     // - - - - - - - - - - - - - - - - - - - - - - - - - -
 
     ////////// ////////// ////////// ////////// //////////
-    // _assembly_group_assign
+    // impl_assembly_group_assign
 
     // Assembly attribute group assign.
-    __Ast(_assembly_group_assign)
+    __Ast(impl_assembly_group_assign)
 
         // Expression.
         __expression__,
 
-    __EndAst(_assembly_group_assign)
+    __EndAst(impl_assembly_group_assign)
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - -
 
     // Assembly attribute group assign ast node.
-    class _assembly_group_assign_ast_node_t : public __AstName(_assembly_group_assign)
+    class impl_assembly_group_assign_ast_node_t : public __AstName(impl_assembly_group_assign)
                                              , public argument_ast_t
     {
-        typedef __AstName(_assembly_group_assign) __super_t;
+        typedef __AstName(impl_assembly_group_assign) __super_t;
 
     public:
         using __super_t::__super_t;
@@ -167,20 +167,20 @@ namespace X_ROOT_NS::modules::lang_base {
     };
 
     ////////// ////////// ////////// ////////// //////////
-    // _assembly_group
+    // impl_assembly_group
 
-    __Ast(_assembly_group)
+    __Ast(impl_assembly_group)
 
         __items__,
 
-    __EndAst(_assembly_group)
+    __EndAst(impl_assembly_group)
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - -
 
     // Assembly attribute group ast node.
-    class _assembly_group_ast_node_t : public __AstName(_assembly_group)
+    class impl_assembly_group_ast_node_t : public __AstName(impl_assembly_group)
     {
-        typedef __AstName(_assembly_group) __super_t;
+        typedef __AstName(impl_assembly_group) __super_t;
 
     public:
         using __super_t::__super_t;
@@ -195,7 +195,7 @@ namespace X_ROOT_NS::modules::lang_base {
     // - - - - - - - - - - - - - - - - - - - - - - - - - -
 
     // Assembly attribute group item ast node.
-    class _assembly_group_item_ast_node_t : public attribute_ast_node_t
+    class impl_assembly_group_item_ast_node_t : public attribute_ast_node_t
     {
         typedef attribute_ast_node_t __super_t;
 
@@ -209,7 +209,7 @@ namespace X_ROOT_NS::modules::lang_base {
     // - - - - - - - - - - - - - - - - - - - - - - - - - -
 
     // Attribute type name ast node.
-    class _attribute_type_name_ast_node_t
+    class impl_attribute_type_name_ast_node_t
         : public type_name_ast_node_base_t<type_name_ast_node_t>
     {
         typedef type_name_ast_node_base_t<type_name_ast_node_t> __super_t;
@@ -235,9 +235,9 @@ namespace X_ROOT_NS::modules::lang_base {
     };
 
     ////////// ////////// ////////// ////////// //////////
-    // _defination_st_item
+    // impl_defination_st_item
 
-    __Ast(_defination_st_item)
+    __Ast(impl_defination_st_item)
 
         __type_name__,
 
@@ -246,20 +246,20 @@ namespace X_ROOT_NS::modules::lang_base {
         // The length of an inline array: Byte buf[16].
         __length__,
 
-    __EndAst(_defination_st_item)
+    __EndAst(impl_defination_st_item)
 
     typedef eobject_ast_t<defination_statement_item_t *> defination_statement_item_ast_t;
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - -
 
     // Defination statement item ast node.
-    class _defination_st_item_ast_node_t : public __AstName(_defination_st_item)
+    class impl_defination_st_item_ast_node_t : public __AstName(impl_defination_st_item)
                                          , public defination_statement_item_ast_t
     {
-        typedef __AstName(_defination_st_item) __super_t;
+        typedef __AstName(impl_defination_st_item) __super_t;
 
     public:
-        __Using(_defination_st_item);
+        __Using(impl_defination_st_item);
 
         // Sets name.
         void set_name(name_t name, __el_t * el);
@@ -300,12 +300,12 @@ namespace X_ROOT_NS::modules::lang_base {
     };
 
     ////////// ////////// ////////// ////////// //////////
-    // _enum_fields
+    // impl_enum_fields
 
     // Enum fields ast node.
-    class _enum_fields_ast_node_t : public _fields_ast_node_t
+    class impl_enum_fields_ast_node_t : public impl_fields_ast_node_t
     {
-        typedef _fields_ast_node_t __super_t;
+        typedef impl_fields_ast_node_t __super_t;
 
     public:
         using __super_t::__super_t;
@@ -315,12 +315,12 @@ namespace X_ROOT_NS::modules::lang_base {
     };
 
     ////////// ////////// ////////// ////////// //////////
-    // _enum_fields_item
+    // impl_enum_fields_item
 
     // Enum fields item ast node.
-    class _enum_fields_item_ast_node_t : public _fields_item_ast_node_t
+    class impl_enum_fields_item_ast_node_t : public impl_fields_item_ast_node_t
     {
-        typedef _fields_item_ast_node_t __super_t;
+        typedef impl_fields_item_ast_node_t __super_t;
 
     public:
         using __super_t::__super_t;
@@ -346,17 +346,17 @@ namespace X_ROOT_NS::modules::lang_base {
     };
 
     ////////// ////////// ////////// ////////// //////////
-    // _operator
+    // impl_operator
 
-    __SimpleAst(_operator)
+    __SimpleAst(impl_operator)
 
     // Operator ast node
-    class _operator_ast_node_t : public __AstName(_operator)
+    class impl_operator_ast_node_t : public __AstName(impl_operator)
     {
-        typedef __AstName(_operator) __super_t;
+        typedef __AstName(impl_operator) __super_t;
 
     public:
-        __Using(_operator);
+        __Using(impl_operator);
 
         const operator_property_t * op_property = nullptr;
         const char_t * special_name = nullptr;      // operator true, operator false: the name of the method.

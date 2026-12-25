@@ -59,7 +59,7 @@ namespace X_ROOT_NS::modules::lang_extensions {
                         break;
 
                     case (element_value_t)common_branch_value_t::field:
-                    case (element_value_t)xbranch_value_t::_fields:
+                    case (element_value_t)xbranch_value_t::impl_fields:
                         __unsupported(node, _T("a field"), _T("an extension block has methods and properties"));
                         break;
 

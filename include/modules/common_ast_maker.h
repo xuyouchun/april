@@ -181,7 +181,7 @@ namespace X_ROOT_NS::modules::compile {
         ast_node_t * call(common_single_node_t * single, ast_node_t * receiver, const char_t * method,
                 const std::vector<ast_node_t *> & arguments, ast_node_t * position)
         {
-            auto * name_node = new_node<_function_name_expression_ast_node_t>();
+            auto * name_node = new_node<impl_function_name_expression_ast_node_t>();
             name_node->append_name(to_name(method), token(common_token_value_t::name, position));
             at(name_node, position);
             name_node->on_commit();

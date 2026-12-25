@@ -686,7 +686,7 @@ namespace X_ROOT_NS::modules::april {
             }
 
             std::cout << "The public rules (modules/compile/common.src). A language names them as $name, and adds its alternatives with $+name: ... ;\n"
-                         "The rules that a language has of its own begin with its prefix (cs_, lq_, rec_, c_ ...) and are private to it.\n\n";
+                         "The rules that a language has of its own begin with its prefix (lq_, rec_, c_ ...) and are private to it.\n\n";
 
             for (const rule_t & rule : rules)
                 std::cout << "$" << rule.name << "\n    " << rule.text << "\n";
