@@ -539,7 +539,27 @@ namespace X_ROOT_NS::modules::lang_vb {
 
             // A rule vb_x is the rule cs_x of cs (its builder makes the node); the imports are the usings of april.
             if (own.compare(0, 3, _T("vb_")) == 0)
-                return __super_t::get_node_value(context, _T("cs_") + own.substr(3), node_type);
+            {
+                analyze_node_value_t target = __super_t::get_node_value(context, _T("cs_") + own.substr(3), node_type);
+                if ((int)target == -1)
+                    return target;
+
+                auto found = __alias_values.find(own);
+                if (found != __alias_values.end())
+                    return found->second;
+
+                // The codes after the ones of the branches that have a builder of their own.
+                const int first_alias = 512;
+                int code = first_alias + (int)__alias_values.size();
+                _A(code < lang_value_range_t::size);
+
+                analyze_node_value_t value = (analyze_node_value_t)__branches.value(code);
+                __alias_values[own] = value;
+                __alias_target[value] = target;
+                __alias_names[value] = own;
+
+                return value;
+            }
         }
 
         return __super_t::get_node_value(context, own, node_type);
@@ -548,6 +568,10 @@ namespace X_ROOT_NS::modules::lang_vb {
     // Returns string description of branch.
     const string_t vb_lang_service_t::get_branch_string(analyze_node_value_t value)
     {
+        auto alias = __alias_names.find(value);
+        if (alias != __alias_names.end())
+            return alias->second;
+
         if (__branches.contains(value))
             return _title((vb_branch_t)__branches.code(value));
 
@@ -1653,6 +1677,14 @@ namespace X_ROOT_NS::modules::lang_vb {
     // Builds ast node.
     ast_node_t * vb_lang_service_t::build_ast(ast_context_t & context, lang_ast_build_args_t & args)
     {
+        // A rule that is built by the builder of the rule of cs that has the same parts.
+        auto alias = __alias_target.find(args.node_value);
+        if (alias != __alias_target.end())
+        {
+            lang_ast_build_args_t target_args(alias->second, args.elements);
+            return build_ast(context, target_args);
+        }
+
         if (!__has_delimiters(context, args.node_value))
             return __build_ast_core(context, args);
 

@@ -328,3 +328,29 @@ def test_a_type_error_in_a_dim_is_told_and_does_not_crash(tmp_path):
     text = 'Imports Package System\r\nModule M\r\n    <EntryPoint>\r\n    Sub Main()\r\n        Dim x As Integer = "a"\r\n    End Sub\r\nEnd Module\r\n'
     out, code = _build(tmp_path, text)
     assert code == 1 and out.count('AP5302') == 1 and ':5:' in out
+
+
+MIXED_PROJECT = ('<project><name>Mixed</name><type>console</type><languages>%s</languages>'
+                 '<files><file><path>*.cs</path></file><file><path>*.vb</path></file></files></project>')
+
+MIXED_CS = ('using System;\r\npublic static class Program\r\n{\r\n    [EntryPoint]\r\n    public static int Main(string[] args)\r\n    {\r\n'
+            '        var box = new VbBox(41);\r\n        Console.WriteLine(box.Bump());\r\n        Console.WriteLine(CsHelper.Twice(21));\r\n        return 0;\r\n    }\r\n}\r\n'
+            'public static class CsHelper { public static int Twice(int x) { return x * 2; } }\r\n')
+
+MIXED_VB = ('Public Class VbBox\r\n    Private n As Integer\r\n    Public Sub New(ByVal start As Integer)\r\n        n = start\r\n    End Sub\r\n'
+            '    Public Function Bump() As Integer\r\n        Return n + CsHelper.Twice(0) + 1\r\n    End Function\r\nEnd Class\r\n')
+
+
+def test_a_project_has_files_of_cs_and_of_vb(tmp_path):
+    """The files of a project are read by the language of their extension: cs and vb are two languages of the project, each file has the one of its
+    extension (with the small languages of the project, which are before it), and the code of one calls the code of the other."""
+    for languages in ('', '<language>csharp</language><language>vb</language><language>linq</language>'):
+        directory = tmp_path / ('p' + str(len(languages)))
+        directory.mkdir()
+        (directory / 'Program.cs').write_bytes(MIXED_CS.encode('utf-8'))
+        (directory / 'Box.vb').write_bytes(MIXED_VB.encode('utf-8'))
+        (directory / 'Mixed.project').write_bytes((MIXED_PROJECT % languages).encode('utf-8'))
+
+        r = subprocess.run([common.get_april_path(), 'run', str(directory / 'Mixed.project')], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           universal_newlines=True, errors='replace', cwd=str(directory))
+        assert (r.stdout.replace('\r', '').strip(), r.returncode) == ('42\n42', 0), r.stdout

@@ -1,0 +1,1 @@
+<template><id>mine</id><name>Mine</name><tags><tag>X</tag></tags><files><file><language>csharp</language><source>a.src</source><target>$name$.cs</target></file></files></template>

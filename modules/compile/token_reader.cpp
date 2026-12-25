@@ -870,7 +870,7 @@ namespace X_ROOT_NS::modules::compile {
                 // APRIL_DUMP_LANG=merged_tokens: all the tokens of the code are written when the code is read (the analyzer reads them one after
                 // the other and stops at its first error), then they are given.
                 const char * dump = std::getenv("APRIL_DUMP_LANG");
-                if (dump != nullptr && std::string(dump) == "merged_tokens" && __describe != nullptr)
+                if (dump != nullptr && std::string(dump) == "merged_tokens" && __describe != nullptr && !symbol_query_paused())
                 {
                     while (token_t * token = __next())
                     {

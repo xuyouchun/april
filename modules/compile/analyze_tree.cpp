@@ -274,8 +274,16 @@ namespace X_ROOT_NS::modules::compile {
 
         if (__is_end(u.node))
         {
-            _A(__end == nullptr || __end == u);
-            __end = u;
+            // The alternatives of a rule that the languages add can all be empty (the items of an enum): the branch ends at the same place by each of them,
+            // the first one (the language that is first) is its end.
+            if (__end == nullptr)
+            {
+                __end = u;
+            }
+            else if (!(__end == u))
+            {
+                _A(((analyze_end_node_t *)__end.node)->owner_branch == ((analyze_end_node_t *)u.node)->owner_branch);
+            }
         }
     }
 
@@ -665,6 +673,9 @@ namespace X_ROOT_NS::modules::compile {
     void __process_left_cycle(analyze_tree_build_context_t & context,
                                         analyze_branch_node_t * branch);
 
+    // Cuts the cycles that are left after the places of the rules decided the references that go on (see __left_cycle_t).
+    void __break_expandable_cycles(analyze_tree_build_context_t & context);
+
     //-------- ---------- ---------- ---------- ----------
 
     // Build analyze tree.
@@ -678,8 +689,6 @@ namespace X_ROOT_NS::modules::compile {
         // The public rules: the rules that are read before %public_end (the common patterns), their names do not begin with _. Only they can be extended.
         std::set<__node_value_t> public_values;
         bool public_end = false;
-
-        __scan_cs_extended();
 
         while (true)
         {
@@ -703,6 +712,7 @@ namespace X_ROOT_NS::modules::compile {
                         if (branch->level == 0 && !branch->name.empty() && branch->name[0] != _T('_'))
                         {
                             public_values.insert(it.first);
+                            __build_context->public_rules.insert(it.first);
                             __public_names.insert(branch->name);
                         }
                     }
@@ -773,56 +783,15 @@ namespace X_ROOT_NS::modules::compile {
                                 throw __F(_T("format error: $+: has no root branch before it"));
                             }
 
-                            // A rule that is empty (made in the common patterns) is made again where its first alternatives are, as if it was written there:
-                            // the place of a rule in the text decides the left cycles (the references that are after the rule go on with it, those before it
-                            // do not: see __left_cycle_t) and the order of the matches. The references find the rule by its value, they do not hold it.
-                            //
-                            // The place is where cs puts it, when the file has cs (the segment csharp): the alternatives that a language adds before it are
-                            // read there, before those of cs (they have the priority, as they are first in the file).
-                            if (target != root && target->subnodes.size() == 0)
-                            {
-                                if (__owner != __main_owner && __cs_extended.count(branch_name) > 0)
-                                {
-                                    __deferred[branch_name].push_back(__deferred_t { __p, __owner, __build_context->language_rank() });
-                                    __skip_rule_text();
-                                    break;
-                                }
+                            // The place of a public rule in the text decides its left cycles (a reference that is before the place of the rule does not go on
+                            // with it, the ones after it do: see __left_cycle_t). The rule has no place of its own: every language that adds alternatives to
+                            // a rule that is empty in the common patterns places it where the language adds its first ones, and the references of the language
+                            // are read against that place; the others, against the first place. So the languages are one as the others, the order of the
+                            // patterns is the order of the alternatives.
+                            if (target != root)
+                                __build_context->place_rule(target);
 
-                                auto deferred = __deferred.find(branch_name);
-                                if (deferred != __deferred.end())
-                                {
-                                    target = __new_node<analyze_branch_node_t>(__branch_value(branch_name), branch_name, 0, false);
-                                    __build_context->add_branch(target);
-
-                                    const char_t * after = __p;
-                                    string_t owner = __owner;
-                                    uint8_t rank = __build_context->language_rank();
-
-                                    for (const __deferred_t & item : deferred->second)
-                                    {
-                                        __p = item.position;
-                                        __owner = item.owner;
-                                        __build_context->set_language_rank(item.rank);
-                                        __read_branch(ctx, branch_name, branch_name, 0, false, target);
-                                    }
-
-                                    __p = after;
-                                    __owner = owner;
-                                    __build_context->set_language_rank(rank);
-                                    __deferred.erase(deferred);
-
-                                    __read_branch(ctx, branch_name, branch_name, 0, false, target);
-                                }
-                                else
-                                {
-                                    target = __read_branch(ctx, branch_name, branch_name, 0, false, nullptr);
-                                    __build_context->add_branch(target);
-                                }
-                            }
-                            else
-                            {
-                                __read_branch(ctx, branch_name, branch_name, 0, false, target);
-                            }
+                            __read_branch(ctx, branch_name, branch_name, 0, false, target);
                             break;
                         }
 
@@ -951,6 +920,8 @@ namespace X_ROOT_NS::modules::compile {
             analyze_branch_node_t * branch = it.second;
             __process_left_cycle(*__build_context, branch);
         }
+
+        __break_expandable_cycles(*__build_context);
 
         return root;
     }
@@ -1409,78 +1380,6 @@ namespace X_ROOT_NS::modules::compile {
             return value;
 
         });
-    }
-
-    // Finds the public rules that the segment csharp adds to ($+name: at the start of a line, between its %language and the next one).
-    void analyze_tree_builder_t::__scan_cs_extended()
-    {
-        const string_t text = __pattern;
-        // The segment of the main language of the file: cs, or vb. The alternatives that the other languages add to a rule that it extends are read at its place
-        // (a rule of vb that refers to a rule on its left, `$type_name ( )`, is a cycle that is not expanded only when the rule is after it).
-        string_t head = _T("\n%language csharp\n");
-        __main_owner = _T("csharp");
-
-        auto begin = text.find(head);
-        if (begin == string_t::npos)
-        {
-            head = _T("\n%language vb\n");
-            __main_owner = _T("vb");
-            begin = text.find(head);
-        }
-
-        if (begin == string_t::npos)
-            return;
-
-        begin += head.length();
-        auto end = text.find(_T("\n%language "), begin);
-        if (end == string_t::npos)
-            end = text.length();
-
-        for (auto at = text.find(_T("\n$+"), begin - 1); at != string_t::npos && at < end; at = text.find(_T("\n$+"), at + 1))
-        {
-            auto name_begin = at + 3, name_end = name_begin;
-            while (name_end < end && (std::isalnum((unsigned char)text[name_end]) || text[name_end] == _T('_')))
-                name_end++;
-
-            if (name_end > name_begin)
-                __cs_extended.insert(text.substr(name_begin, name_end - name_begin));
-        }
-    }
-
-    // Skips the text of a rule that is read later: to the ; that ends it (a backslash makes the char after it a char of a name, a # starts a comment).
-    void analyze_tree_builder_t::__skip_rule_text()
-    {
-        int depth = 0;
-
-        while (*__p)
-        {
-            char_t c = *__p++;
-
-            if (c == _T('\\'))
-            {
-                if (*__p)
-                    __p++;
-            }
-            else if (c == _T('#'))
-            {
-                while (*__p && *__p != _T('\n'))
-                    __p++;
-            }
-            else if (c == _T('('))
-            {
-                depth++;
-            }
-            else if (c == _T(')'))
-            {
-                depth--;
-            }
-            else if (c == _T(';') && depth <= 0)
-            {
-                return;
-            }
-        }
-
-        throw __F(_T("format error: the rule is not ended by ;"));
     }
 
     // Returns the name that a rule has in the maps of the values.
@@ -2360,8 +2259,15 @@ namespace X_ROOT_NS::modules::compile {
                     analyze_branch_node_t * ref_branch = __get_branch(ref_node->branch_value);
                     if (ref_branch != nullptr)
                     {
-                        ref_node->expandable = !ref_node->is_left_cycle || 
-                            (ref_node->index > ref_branch->index && __branch != ref_branch);
+                        // The alternatives that a language adds to a public rule are read where the language adds them, after the rules that it wrote for them
+                        // (a rule that is written after the line that adds it is the same as one before it): a reference of them to a rule of the language is
+                        // after that rule. The others are read against the place of the rule (a public rule: its place, the other: the rule itself).
+                        bool in_extension = __context.is_placed(__branch);
+                        bool is_public = __context.is_public(ref_branch);
+                        bool after = in_extension && !is_public? true
+                                   : (is_public? ref_node->index > __context.place_of(ref_node, ref_branch) : ref_node->index > ref_branch->index);
+
+                        ref_node->expandable = !ref_node->is_left_cycle || (after && __branch != ref_branch);
 
                         ref_node->is_dead_cycle = ref_node->is_left_cycle &&
                                                    __is_dead_cycle(ref_node);
@@ -2458,6 +2364,52 @@ namespace X_ROOT_NS::modules::compile {
     void __process_left_cycle(analyze_tree_build_context_t & context, analyze_branch_node_t * branch)
     {
         __left_cycle_t(context, branch).execute();
+    }
+
+    // The places of the rules in the text decide which references of a cycle go on, and they are those of one language: the alternatives that a language adds
+    // to a rule of the common patterns are read at its place, the rules of it that refer to the rule are before or after it as it wrote them. The rules of
+    // the languages that are together can make a cycle of references that all go on (a language that adds `$type_name *` to $type_name, with the places of
+    // the others). The rules are visited by their order (the common patterns first); the reference that goes back to a rule that is being visited is the one
+    // that closes the cycle, it is the left recursion of the rule that the repeat of the rule makes: it does not go on.
+    void __break_expandable_cycles(analyze_tree_build_context_t & context)
+    {
+        std::vector<analyze_branch_node_t *> branches;
+        for (auto it : context.all_branches())
+            branches.push_back(it.second);
+
+        std::sort(branches.begin(), branches.end(), [](analyze_branch_node_t * a, analyze_branch_node_t * b) { return a->index < b->index; });
+
+        std::set<analyze_branch_node_t *> done, visiting;
+        std::function<void (analyze_branch_node_t *)> visit = [&](analyze_branch_node_t * branch) {
+            if (done.count(branch) > 0)
+                return;
+
+            visiting.insert(branch);
+            for (analyze_node_t * node : branch->subnodes)
+            {
+                if (!__is_branch_ref(node))
+                    continue;
+
+                auto * ref_node = (analyze_branch_ref_node_t *)node;
+                if (!ref_node->expandable)
+                    continue;
+
+                analyze_branch_node_t * target = context.get_branch(ref_node->branch_value);
+                if (target == nullptr)
+                    continue;
+
+                if (visiting.count(target) > 0)
+                    ref_node->expandable = false;
+                else
+                    visit(target);
+            }
+
+            visiting.erase(branch);
+            done.insert(branch);
+        };
+
+        for (analyze_branch_node_t * branch : branches)
+            visit(branch);
     }
 
     ////////// ////////// ////////// ////////// //////////
@@ -4033,6 +3985,45 @@ namespace X_ROOT_NS::modules::compile {
         return 0;
     }
 
+    // The weights work between the rules of one language: a weight of a language that is after the one that reads the code in the other leaf does not win
+    // against it (`Int32* p` is a pointer of c, which says it with a weight, only when c is before cs: when cs is first, cs reads it as a product). The rules that
+    // only one of the leaves has tell the last language that each of them needs. Returns -1 when the first leaf is of the earlier language, 1 when the
+    // second, 0 when it does not tell.
+    static int __languages_of_weights(__stack_node_t * leaf1, __stack_node_t * leaf2, bool first_is_heavier)
+    {
+        typedef __stack_node_raise_matched_event_action_t action_t;
+
+        al::svector_t<action_t *, 32> own1, own2;
+        __list_own_actions(leaf1, leaf2, own1, own2);
+
+        auto last_language = [](al::svector_t<action_t *, 32> & own, al::svector_t<action_t *, 32> & other) {
+            int last = 0;
+            for (action_t * action : own)
+            {
+                bool shared = false;
+                for (action_t * action2 : other)
+                {
+                    if (action2->begin_node->index == action->begin_node->index)
+                    {
+                        shared = true;
+                        break;
+                    }
+                }
+
+                if (!shared)
+                    last = std::max(last, (int)action->begin_node->language_rank);
+            }
+
+            return last;
+        };
+
+        int last1 = last_language(own1, own2), last2 = last_language(own2, own1);
+        if (first_is_heavier)
+            return last1 > last2? 1 : 0;
+
+        return last2 > last1? -1 : 0;
+    }
+
     // Set when two leaves are ordered by their serial: nothing else tells them apart.
     static thread_local bool __leaf_tie_by_serial = false;
 
@@ -4058,6 +4049,9 @@ namespace X_ROOT_NS::modules::compile {
             // The weights work between the rules of one language. When the two leaves are first different at the rules of two languages, the language
             // that is before the other one (the order of `using language`, cs first) wins, whatever the weights are.
             int order = __languages_order(leaf1, leaf2);
+            if (order == 0)
+                order = __languages_of_weights(leaf1, leaf2, weight1 > weight2);
+
             if (order != 0)
                 return order < 0;
 

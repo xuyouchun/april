@@ -2414,6 +2414,9 @@ namespace X_ROOT_NS::modules::compile {
 
     // While paused, this thread keeps nothing (an analysis that is only tried).
     void symbol_query_pause(bool pause);
+
+    // Whether the analysis that runs is one that is only tried.
+    bool symbol_query_paused();
     // The languages that are written in April can change what is expected at a place (the items are the kind, `token` or `rule`, and the text).
     typedef std::function<void(const string_t & lang, std::vector<std::pair<string_t, string_t>> & items)> symbol_query_adjuster_t;
     void symbol_query_set_adjuster(symbol_query_adjuster_t adjuster);

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<project>
+
+    <name>S1</name>
+
+    <type>console</type>
+
+    <languages>
+        <language>csharp</language>
+    </languages>
+
+    <files>
+
+        <file>
+            <path>*.cs</path>
+        </file>
+
+    </files>
+
+</project>

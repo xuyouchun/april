@@ -1,0 +1,1 @@
+<project><name>P2</name><imports><import>P1</import><import>System.Forms</import></imports><files><file><path>*.vb</path></file></files></project>

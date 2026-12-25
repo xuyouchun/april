@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<project>
+
+    <name>Win1</name>
+
+    <type>forms</type>
+
+    <imports>
+        <import>System.Forms</import>
+    </imports>
+
+    <files>
+
+        <file>
+            <path>*.cs</path>
+        </file>
+
+        <file>
+            <path>*.vb</path>
+        </file>
+
+    </files>
+
+</project>

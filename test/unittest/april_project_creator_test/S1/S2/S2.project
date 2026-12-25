@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<project>
+
+    <name>S2</name>
+
+    <type>library</type>
+
+    <languages>
+        <language>csharp</language>
+    </languages>
+
+    <files>
+
+        <file>
+            <path>*.cs</path>
+        </file>
+
+    </files>
+
+</project>

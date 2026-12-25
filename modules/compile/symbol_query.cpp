@@ -440,6 +440,8 @@ namespace X_ROOT_NS::modules::compile {
         __paused += pause? 1 : -1;
     }
 
+    bool symbol_query_paused() { return __paused > 0; }
+
     // Keeps where a member, a param or a local variable is declared: the name is looked for in the code of the declaration.
     void symbol_query_define(const void * key, const code_unit_t * cu, name_t name)
     {

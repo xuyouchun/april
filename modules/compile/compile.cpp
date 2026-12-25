@@ -364,14 +364,17 @@ namespace X_ROOT_NS::modules::compile {
     // Returns the id of the language of a file, from the languages of its project, those that it says (`using language`) and its extension. The order of
     // the languages is their priority (the first one wins where two of them read the same code):
     //
-    //   1. the languages of the project that the file does not say (in the order of the project): a language of the project, c for example, is not
-    //      taken from the front by the languages of a file;
-    //   2. the languages that the file says (in its order): a language that the file says is as if the project did not have it, so the file puts it
+    //   1. the languages that the file says (in its order): a language that the file says is as if the project did not have it, so the file puts it
     //      where it wants;
+    //   2. the languages of the project that the file does not say (in the order of the project): the small languages are before the language of the
+    //      code of the file, so their rules win where they read the same code;
     //   3. the language of the extension (`.cs` has cs), at the end, when none of the lists has it. A list that has it (`csharp`) gives its place.
     //
-    // cs is a language as the others: a file has it only when its extension says it, or when it is said. A file of the extension `.ap` has no
-    // language of its own (april reads its imports and its usings).
+    // A language that reads a whole file (cs, vb: the file has the declarations of a program) is one of a file by its extension, or when the file says it:
+    // a project that has files of more than one of them (`csharp` and `vb` in <languages>) gives each language to the files of its extension. A file of the
+    // extension `.ap` has no language of its own (april reads its imports and its usings).
+    static bool __reads_whole_files(global_context_t & context, lang_id_t id);
+
     static lang_id_t __file_lang_id(global_context_t & global_context, const std::vector<string_t> & project_names,
                                     const std::vector<__using_language_t> & file_names, const char_t * extension_lang)
     {
@@ -387,17 +390,23 @@ namespace X_ROOT_NS::modules::compile {
         std::vector<lang_params_t> params;
         auto has = [](const std::vector<lang_id_t> & ids, lang_id_t id) { return std::find(ids.begin(), ids.end(), id) != ids.end(); };
 
-        for (lang_id_t id : project)
-        {
-            if (!has(own, id))
-            {
-                members.push_back(id);
-                params.emplace_back();
-            }
-        }
-
         members.insert(members.end(), own.begin(), own.end());
         params.insert(params.end(), own_params.begin(), own_params.end());
+
+        lang_id_t extension_id = al::is_empty(extension_lang)? 0 : global_context.lang_id_of(extension_lang);
+        for (lang_id_t id : project)
+        {
+            if (has(own, id))
+                continue;
+
+            // A language of the project that reads whole files is of the files of its extension; a file that has the language of its extension is
+            // read by it (a file of april has no such language: it has the ones of the project).
+            if (extension_id != 0 && id != extension_id && __reads_whole_files(global_context, id))
+                continue;
+
+            members.push_back(id);
+            params.emplace_back();
+        }
 
         // The language of the extension (cs for `.cs`, vb for `.vb`): the main language of the file.
         if (!al::is_empty(extension_lang))
@@ -1134,6 +1143,13 @@ namespace X_ROOT_NS::modules::compile {
     {
         auto * lang = dynamic_cast<lang_base_t *>(context.lang_of(lang_id));
         return lang == nullptr? nullptr : lang->get_base_service();
+    }
+
+    // Whether a language reads a whole file (cs, vb).
+    static bool __reads_whole_files(global_context_t & context, lang_id_t id)
+    {
+        lang_service_base_t * service = __service_of_lang(context, id);
+        return service != nullptr && service->is_main_language();
     }
 
     // The environment of the code that is written in a main language: the values that the main language gives. The main language is the one of the

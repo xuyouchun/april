@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- mine -->
+<solution>
+
+    <name>S1</name>
+    <projects>
+
+        <project>
+            <path>S1/S1.project</path>
+        </project>
+
+        <project>
+            <path>S2/S2.project</path>
+        </project>
+
+    </projects>
+
+</solution>

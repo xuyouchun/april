@@ -951,6 +951,45 @@ namespace X_ROOT_NS::modules::compile {
             return node;
         }
 
+        // Places a public rule where the language that is read now adds its first alternatives to it (`$+name`), when the rule has none from the common
+        // patterns. The place decides the left cycles of the rule (a reference that is before the place of the rule does not go on with it, the ones after it
+        // do: see place_of): every language reads the references of its rules against the place that it gave to the rule, so the rules of a language are as
+        // they are written whatever the languages that are before or after it are.
+        void place_rule(analyze_branch_node_t * rule)
+        {
+            __node_value_t value = rule->key.value;
+            if (__placed.count(value) == 0 && rule->subnodes.size() != 0)
+                return;
+
+            __placed.insert(value);
+            auto key = std::make_pair(value, __language_rank);
+            if (__places.count(key) > 0)
+                return;
+
+            // The place is an index of its own: the nodes that are made after it (the references of the alternatives) are after the rule.
+            __node_index_t place = __next_node_index++;
+            __places[key] = place;
+            __first_places.emplace(value, place);
+        }
+
+        // The public rules (the rules of the common patterns that the others extend).
+        std::set<__node_value_t> public_rules;
+
+        // Whether a rule is one of the public rules that the languages place, and whether it is public.
+        bool is_placed(const analyze_branch_node_t * rule) const { return __placed.count(rule->key.value) > 0; }
+        bool is_public(const analyze_branch_node_t * rule) const { return public_rules.count(rule->key.value) > 0; }
+
+        // Returns the place of the rule that a reference is read against.
+        __node_index_t place_of(const analyze_branch_ref_node_t * ref, const analyze_branch_node_t * rule) const
+        {
+            auto own = __places.find(std::make_pair(rule->key.value, ref->language_rank));
+            if (own != __places.end())
+                return own->second;
+
+            auto first = __first_places.find(rule->key.value);
+            return first != __first_places.end()? first->second : rule->index;
+        }
+
         // The nodes that are made after it are of the next language (a %language of the patterns).
         void next_language(const string_t & name)
         {
@@ -1036,6 +1075,9 @@ namespace X_ROOT_NS::modules::compile {
     private:
         __node_index_t __next_node_index = 0;
         uint8_t __language_rank = 0;
+        std::set<__node_value_t> __placed;                                  // The public rules that have a place.
+        std::map<std::pair<__node_value_t, uint8_t>, __node_index_t> __places;  // The place that a language (its rank) gave to a rule.
+        std::map<__node_value_t, __node_index_t> __first_places;            // The first place of a rule: it is the place for the rules that no language of it wrote (the common patterns).
         al::heap_t<void * []> __heap;
 
         std::map<__node_value_t, analyze_branch_node_t *> __branch_map;
@@ -1097,18 +1139,8 @@ namespace X_ROOT_NS::modules::compile {
         // The alternatives of a public rule ($+name) that a language adds before cs (the segment csharp) are read when cs adds its own: the place of the rule
         // is where cs puts it, the grammar of cs is made of left cycles that need it there (see __left_cycle_t). Where they are in the text, and the owner and
         // the rank of their language.
-        struct __deferred_t { const char_t * position; string_t owner; uint8_t rank; };
-        std::map<string_t, std::vector<__deferred_t>> __deferred;
         string_t __pending_complete;                        // The mark `[complete: ...]` that the next rule takes.
         std::set<string_t> __pending_hide;                  // The mark `[hide: ...]` that the next rule takes.
-        std::set<string_t> __cs_extended;                   // The public rules that the segment csharp adds to.
-        string_t __main_owner = _T("csharp");              // The segment of the main language of the file (csharp, or vb): the rules in __cs_extended are its.
-
-        // Finds the public rules that the segment csharp adds to.
-        void __scan_cs_extended();
-
-        // Skips the text of a rule that is read later (to its ;).
-        void __skip_rule_text();
 
         // Returns the name that a rule has in the maps of the values: the name of a public rule, and every name when there is no owner, are
         // as they are, the others have the owner before them.
