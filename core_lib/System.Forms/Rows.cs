@@ -2,7 +2,8 @@
  *  System.Forms.dll
  *
  *  RowsControl: the base of the controls that show a column of rows of the same height and scroll them (ListBox, TreeView, the lists of the editors).
- *  The ones that derive give RowCount and DrawRow; the base has the bar, the wheel, the painting of the visible rows and the border.
+ *  The ones that derive give RowCount and DrawRow; the base has the bar, the wheel, the painting of the visible rows and the border. A control whose rows are
+ *  wider than the view says it with ContentWidth: then it has a bar below too, and DrawRow is given the row as wide as the content, moved to the left by the scroll.
  */
 
 using System;
@@ -13,6 +14,7 @@ using System.Forms.Platform;
 public class RowsControl : Control
 {
     private ScrollBar __bar;
+    private ScrollBar __hbar;
     private int __rowHeight;
     private bool __border = true;
 
@@ -23,6 +25,12 @@ public class RowsControl : Control
         __bar.Focusable = false;
         __bar.ValueChanged += OnBarChanged;
         Controls.Add(__bar);
+
+        __hbar = new ScrollBar(Orientation.Horizontal);
+        __hbar.Focusable = false;
+        __hbar.Visible = false;
+        __hbar.ValueChanged += OnBarChanged;
+        Controls.Add(__hbar);
     }
 
     public bool Border
@@ -44,8 +52,21 @@ public class RowsControl : Control
     // Draws row `index` in `r` (the coordinates of the control; the clip is the row).
     public virtual void DrawRow(Graphics g, int index, Rectangle r) { }
 
-    public int ViewHeight => Height;
+    // The width that the rows need (0: the rows are as wide as the view and there is no bar below). Derived controls give it; call RefreshRows when it changed.
+    public virtual int ContentWidth => 0;
+
+    public int ViewHeight => __hbar.Visible ? Height - __hbar.Height : Height;
     public int ViewWidth => __bar.Visible ? Width - __bar.Width : Width;
+
+    // The first pixel of the width that is seen.
+    public int ScrollX
+    {
+        get => __hbar.Visible ? __hbar.Value : 0;
+        set { if (__hbar.Visible) __hbar.Value = value; }
+    }
+
+    public bool HasHorizontalBar => __hbar.Visible;
+    public bool HasVerticalBar => __bar.Visible;
 
     // The first pixel of the content that is seen.
     public int ScrollOffset
@@ -66,11 +87,27 @@ public class RowsControl : Control
     private void UpdateBar()
     {
         int total = RowCount * RowHeight;
-        bool need = total > Height;
-        __bar.Visible = need;
-        __bar.SetBounds(Width - Theme.ScrollBarWidth, 0, Theme.ScrollBarWidth, Height);
+        int content = ContentWidth;
+        int w = Theme.ScrollBarWidth;
+
+        // Each bar takes a part of the other one's room: the second is looked at when the first is there.
+        bool needV = total > Height;
+        bool needH = content > Width - (needV ? w : 0);
+        if (needH)
+            needV = total > Height - w;
+
+        int viewH = needH ? Height - w : Height;
+        int viewW = needV ? Width - w : Width;
+
+        __bar.Visible = needV;
+        __bar.SetBounds(Width - w, 0, w, viewH);
         __bar.SmallChange = RowHeight;
-        __bar.SetRange(total, Height);
+        __bar.SetRange(total, viewH);
+
+        __hbar.Visible = needH;
+        __hbar.SetBounds(0, Height - w, viewW, w);
+        __hbar.SmallChange = Math.Max(1, Theme.Px(24));
+        __hbar.SetRange(content, viewW);
     }
 
     public override void LayoutChildren()
@@ -86,7 +123,7 @@ public class RowsControl : Control
     // The row at the y of the control (-1: none).
     public int RowAt(int y)
     {
-        if (y < 0 || y >= Height)
+        if (y < 0 || y >= ViewHeight)
             return -1;
 
         int row = (y + __bar.Value) / RowHeight;
@@ -104,13 +141,21 @@ public class RowsControl : Control
 
         if (top < __bar.Value)
             __bar.Value = top;
-        else if (bottom > __bar.Value + Height)
-            __bar.Value = bottom - Height;
+        else if (bottom > __bar.Value + ViewHeight)
+            __bar.Value = bottom - ViewHeight;
     }
 
     public override void OnMouseWheel(MouseEvent e)
     {
-        if (__bar.Visible)
+        // The wheel with Shift (or the side wheel, or a list that has only the bar below) goes sideways.
+        bool sideways = (e.Modifiers & Modifiers.Shift) != 0 || e.DeltaX != 0 || !__bar.Visible;
+        if (sideways && __hbar.Visible)
+        {
+            int delta = e.DeltaX != 0 ? e.DeltaX : e.DeltaY;
+            __hbar.Value = __hbar.Value - delta / 120 * __hbar.SmallChange * 3;
+            e.Handled = true;
+        }
+        else if (__bar.Visible)
         {
             __bar.Value = __bar.Value - e.DeltaY / 120 * RowHeight * 3;
             e.Handled = true;
@@ -118,7 +163,7 @@ public class RowsControl : Control
     }
 
     // The number of the rows that fit.
-    public int PageRows => Math.Max(1, Height / RowHeight);
+    public int PageRows => Math.Max(1, ViewHeight / RowHeight);
 
     public override void OnPaint(Graphics g)
     {
@@ -129,16 +174,19 @@ public class RowsControl : Control
         int first = __bar.Value / h;
         int count = RowCount;
         int w = ViewWidth;
+        int viewH = ViewHeight;
+        int x = -ScrollX;
+        int rowW = Math.Max(w, ContentWidth);
 
         for (int i = first; i < count; i++)
         {
             int y = i * h - __bar.Value;
-            if (y >= Height)
+            if (y >= viewH)
                 break;
 
             g.Save();
             g.IntersectClip(new Rectangle(0, y, w, h));
-            DrawRow(g, i, new Rectangle(0, y, w, h));
+            DrawRow(g, i, new Rectangle(x, y, rowW, h));
             g.Restore();
         }
 
@@ -164,6 +212,30 @@ public class ListBox : RowsControl
     public override int RowCount => __items.Count;
     public int Count => __items.Count;
     public string this[int index] => __items[index];
+
+    // The list has a bar below when an item is wider than it (off: the items are cut, as the lists of the popups have it).
+    public bool HorizontalScroll
+    {
+        get => __horizontal;
+        set { __horizontal = value; RefreshRows(); }
+    }
+
+    private bool __horizontal;
+
+    public override int ContentWidth
+    {
+        get
+        {
+            if (!__horizontal)
+                return 0;
+
+            int w = 0;
+            for (int i = 0; i < __items.Count; i++)
+                w = Math.Max(w, Font.MeasureWidth(__items[i]) + (__icons[i] >= 0 ? Icons.RowSize(Theme) + Theme.Px(5) : 0));
+
+            return w + 2 * Theme.Px(8);
+        }
+    }
 
     // The row under the mouse is shown (the lists that are popups).
     public bool HotTrack
@@ -214,6 +286,8 @@ public class ListBox : RowsControl
     }
 
     public string? SelectedItem => __selected >= 0 ? __items[__selected] : null;
+
+    public override string? GetCopyText() => SelectedItem;
 
     private void RaiseSelectionChanged()
     {

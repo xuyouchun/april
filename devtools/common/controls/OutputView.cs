@@ -47,9 +47,30 @@ public class OutputView : RowsControl
 
     public OutputView()
     {
+        // The right button: copy the line that it is on, or everything.
+        ContextMenu menu = new ContextMenu();
+        MenuItem copy = menu.Add("Copy", () => { if (__selected >= 0) Host.SetClipboardText(__lines[__selected].Text); });
+        MenuItem all = menu.Add("Copy All", () => { Host.SetClipboardText(GetText()); });
+        menu.Opening += () => { copy.Enabled = __selected >= 0; all.Enabled = __lines.Count > 0; };
+        ContextMenu = menu;
     }
 
     public override int RowCount => __lines.Count;
+
+    // The width of the longest line (kept: a line is added often).
+    private int __textWidth;
+
+    public override int ContentWidth => __textWidth;
+
+    private void Measure(OutputLine line)
+    {
+        Theme t = Theme;
+        int w = t.Px(6) + Font_().MeasureWidth(line.Text) + t.Px(8) + (line.Kind != OutputKind.Normal ? Math.Min(Icons.RowSize(t), RowHeight - 2) + t.Px(6) : 0);
+        if (w > __textWidth)
+            __textWidth = w;
+    }
+
+    private Font Font_() => Theme.MonoFont;
 
     public int Count => __lines.Count;
 
@@ -89,6 +110,7 @@ public class OutputView : RowsControl
     public void Add(OutputLine line)
     {
         __lines.Add(line);
+        Measure(line);
         RefreshRows();
         if (__autoScroll)
             EnsureVisible(__lines.Count - 1);
@@ -118,6 +140,7 @@ public class OutputView : RowsControl
     {
         __lines.Clear();
         __selected = -1;
+        __textWidth = 0;
         RefreshRows();
     }
 
@@ -170,7 +193,7 @@ public class OutputView : RowsControl
 
     public override void OnMouseDown(MouseEvent e)
     {
-        if (e.Button != MouseButton.Left)
+        if (e.Button != MouseButton.Left && e.Button != MouseButton.Right)
             return;
 
         int row = RowAt(e.Y);
@@ -178,8 +201,17 @@ public class OutputView : RowsControl
             return;
 
         SelectedIndex = row;
-        if (e.Clicks >= 2)
+        if (e.Button == MouseButton.Left && e.Clicks >= 2)
             Activate();
+    }
+
+    // Ctrl+C: the selected line, or all the lines when none is selected.
+    public override string? GetCopyText()
+    {
+        if (__lines.Count == 0)
+            return null;
+
+        return __selected >= 0 ? __lines[__selected].Text : GetText();
     }
 
     public override void OnKeyDown(KeyEvent e)

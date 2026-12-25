@@ -17,6 +17,8 @@ closed False controls True
 recent 1 Console App
 cancel False controls True
 add solution 3 [Add to solution 'S']
+big window bars False False
+small window bars True True
 icons True 6x4 True True
 */
 
@@ -134,7 +136,16 @@ class Program
         third.Templates.SelectedIndex = 2;
         Click(third.NextButton);
         Console.WriteLine("add solution " + third.SolutionBox.Count + " [" + third.SolutionBox.SelectedItem + "]");
+        Console.WriteLine("big window bars " + third.HasVerticalBar + " " + third.HasHorizontalBar);
         Click(third.Cancel);
+
+        // a window that is smaller than the dialog needs: the dialog has bars; the big one has none
+        Window small = new Window("Small", 420, 300);
+        NewProjectWizard fourth = new NewProjectWizard(input);
+        fourth.Show(small);
+        Application.Step(0);
+        Console.WriteLine("small window bars " + fourth.HasVerticalBar + " " + fourth.HasHorizontalBar);
+        Click(fourth.Cancel);
 
         // the icon of a template of Add New Item: its own image (PNG) when it has one, else null (the dialog draws the icon of the kind of file)
         ItemTemplate plain = new ItemTemplate("x", "X", "", "Code", "X.cs");

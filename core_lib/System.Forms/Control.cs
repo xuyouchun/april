@@ -501,6 +501,9 @@ public class Control
     public virtual void OnKeyDown(KeyEvent e) { }
     public virtual void OnKeyUp(KeyEvent e) { }
 
+    // The text that Ctrl+C copies when this control (or a child of it) has the focus and does not handle the key itself (the selected row of a list, ...); null: nothing to copy.
+    public virtual string? GetCopyText() => null;
+
     // A typed character (a code point as text).
     public virtual void OnTextInput(string text) { }
 

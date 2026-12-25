@@ -14,6 +14,7 @@ using System;
 using System.Collections;
 using System.Drawing;
 using System.Forms;
+using System.Forms.Platform;
 using April.DevTools.Workspace;
 
 // What the wizard is given and what it remembers.
@@ -121,7 +122,9 @@ public class NewProjectWizard : Panel
         __more = Add(2, new Button("More options..."));
         __more.Click += OnMore;
         __info = Add(2, new Label(""));
+        __info.Copyable = true;
         __error = Add(2, new Label(""));
+        __error.Copyable = true;
         __error.ForeColor = Color.FromArgb(222, 62, 56);
 
         // page 3
@@ -134,6 +137,7 @@ public class NewProjectWizard : Panel
         }
 
         __hint = Add(3, new Label(""));
+        __hint.Copyable = true;
         __librariesLabel = Add(3, new Label("Libraries"));
         AddLibrary("System.Forms", "System.Forms (windows and controls)");
         AddLibrary("System.ScientificComputing", "System.ScientificComputing (numbers, vectors and matrices)");
@@ -681,6 +685,9 @@ public class NewProjectWizard : Panel
     public Label HintLabel => __hint;
     public Label TitleLabel => __title;
     public ListBox Recent => __recent;
+    // The window is smaller than the dialog needs: the bars of the host move the dialog.
+    public bool HasVerticalBar => __host != null && __host.HasVerticalBar;
+    public bool HasHorizontalBar => __host != null && __host.HasHorizontalBar;
     public ComboBox MainBox => __main;
     public Button MoreButton => __more;
     public int LanguageCount => __languages.Count;
@@ -691,20 +698,53 @@ public class NewProjectWizard : Panel
 
 
 // The ground of a modal dialog: it covers the window, dims what is behind and keeps the dialog in the middle (the size of Visual Studio's one, less when the window is small).
+// The dialog is never smaller than the size that its layout needs (MinWidth, MinHeight): when the window is smaller, the dialog is moved by bars at the right and below.
 internal class ModalHost : Control
 {
     private Control __dialog;
+    private ScrollBar __vertical = new ScrollBar(Orientation.Vertical);
+    private ScrollBar __horizontal = new ScrollBar(Orientation.Horizontal);
+
+    public int MinWidth = 640;      // in the pixels of the theme at 100 %
+    public int MinHeight = 480;
 
     public ModalHost(Control dialog)
     {
         Focusable = false;
         __dialog = dialog;
         Controls.Add(dialog);
+        __vertical.Visible = false;
+        __vertical.Focusable = false;
+        __vertical.ValueChanged += OnScrolled;
+        __horizontal.Visible = false;
+        __horizontal.Focusable = false;
+        __horizontal.ValueChanged += OnScrolled;
+        Controls.Add(__vertical);
+        Controls.Add(__horizontal);
     }
+
+    public bool HasVerticalBar => __vertical.Visible;
+    public bool HasHorizontalBar => __horizontal.Visible;
+    public ScrollBar VerticalBar => __vertical;
+    public ScrollBar HorizontalBar => __horizontal;
 
     public override void OnPaint(Graphics g)
     {
         g.FillRectangle(Color.FromArgb(120, 0, 0, 0), 0, 0, Width, Height);
+    }
+
+    private void OnScrolled()
+    {
+        PlaceDialog();
+    }
+
+    private int __dialogW, __dialogH, __viewW, __viewH;
+
+    private void PlaceDialog()
+    {
+        int x = __viewW > __dialogW ? (__viewW - __dialogW) / 2 : -__horizontal.Value;
+        int y = __viewH > __dialogH ? (__viewH - __dialogH) / 2 : -__vertical.Value;
+        __dialog.SetBounds(x, y, __dialogW, __dialogH);
     }
 
     public override void LayoutChildren()
@@ -713,8 +753,44 @@ internal class ModalHost : Control
         int gap = t.Px(28);
         int w = Math.Max(t.Px(320), Math.Min(Width - 2 * gap, t.Px(1080)));
         int h = Math.Max(t.Px(300), Math.Min(Height - 2 * gap, t.Px(700)));
-        w = Math.Min(w, Width);
-        h = Math.Min(h, Height);
-        __dialog.SetBounds((Width - w) / 2, (Height - h) / 2, w, h);
+        w = Math.Max(Math.Min(w, Width), t.Px(MinWidth));
+        h = Math.Max(Math.Min(h, Height), t.Px(MinHeight));
+
+        // The bars take room from each other, as the ones of the lists do.
+        int bar = t.ScrollBarWidth;
+        bool needV = h > Height;
+        bool needH = w > Width - (needV ? bar : 0);
+        if (needH)
+            needV = h > Height - bar;
+
+        __viewW = needV ? Width - bar : Width;
+        __viewH = needH ? Height - bar : Height;
+        __dialogW = w;
+        __dialogH = h;
+
+        __vertical.Visible = needV;
+        __horizontal.Visible = needH;
+        __vertical.SetBounds(Width - bar, 0, bar, __viewH);
+        __horizontal.SetBounds(0, Height - bar, __viewW, bar);
+        __vertical.SmallChange = t.Px(40);
+        __horizontal.SmallChange = t.Px(40);
+        __vertical.SetRange(h, __viewH);
+        __horizontal.SetRange(w, __viewW);
+        PlaceDialog();
+    }
+
+    public override void OnMouseWheel(MouseEvent e)
+    {
+        bool sideways = (e.Modifiers & Modifiers.Shift) != 0 || !__vertical.Visible;
+        if (sideways && __horizontal.Visible)
+        {
+            __horizontal.Value = __horizontal.Value - e.DeltaY / 120 * __horizontal.SmallChange;
+            e.Handled = true;
+        }
+        else if (__vertical.Visible)
+        {
+            __vertical.Value = __vertical.Value - e.DeltaY / 120 * __vertical.SmallChange;
+            e.Handled = true;
+        }
     }
 }

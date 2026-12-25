@@ -47,6 +47,8 @@ public class TemplateList : RowsControl
             SelectionChanged();
     }
 
+    public override string? GetCopyText() => SelectedTemplate == null ? null : SelectedTemplate.Name;
+
     public ProjectTemplate? SelectedTemplate => __selected >= 0 && __selected < __items.Count ? __items[__selected] : null;
 
     public int SelectedIndex

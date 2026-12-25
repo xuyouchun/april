@@ -205,6 +205,34 @@ public class TreeView : RowsControl
         __rows.Clear();
         AddRows(__root);
         __rowsDirty = false;
+        __contentWidth = -1;
+    }
+
+    private int __contentWidth = -1;
+
+    // The width of the widest row: the indent, the arrow, the icon and the text (kept until the rows change).
+    public override int ContentWidth
+    {
+        get
+        {
+            Rebuild();
+            if (__contentWidth < 0)
+            {
+                Theme t = Theme;
+                Font f = Font;
+                int w = 0;
+                for (int i = 0; i < __rows.Count; i++)
+                {
+                    TreeNode n = __rows[i];
+                    int x = t.Px(4) + n.Depth * Indent + Indent + t.Px(2) + (n.HasIcon ? Icons.RowSize(t) + t.Px(5) : 0);
+                    w = Math.Max(w, x + (n.Bold ? BoldFont(f) : f).MeasureWidth(n.Text) + t.Px(8));
+                }
+
+                __contentWidth = w;
+            }
+
+            return __contentWidth;
+        }
     }
 
     private void AddRows(TreeNode parent)
@@ -350,7 +378,8 @@ public class TreeView : RowsControl
 
         int arrowLeft = Theme.Px(4) + n.Depth * Indent;
 
-        if (n.Count > 0 && e.X >= arrowLeft && e.X < arrowLeft + Indent)
+        int mouseX = e.X + ScrollX;
+        if (n.Count > 0 && mouseX >= arrowLeft && mouseX < arrowLeft + Indent)
         {
             n.Expanded = !n.Expanded;
             return;
@@ -366,6 +395,8 @@ public class TreeView : RowsControl
             ActivateNode(n);
         }
     }
+
+    public override string? GetCopyText() => __selected == null ? null : __selected.Text;
 
     public override void OnKeyDown(KeyEvent e)
     {

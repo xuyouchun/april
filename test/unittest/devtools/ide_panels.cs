@@ -22,6 +22,8 @@ problem C:/p/a.cs:8:11 error AP0003: expected "class" | 2
 location C:/p/b.cs 2:3
 plain line True
 output error line AP0003
+copy line [* error AP0003: expected "class"] bar False
+long line bar True
 clear 0 0 Problems
 */
 
@@ -229,6 +231,18 @@ class Program
         panel.Output.SelectedIndex = 1;
         Key(Key.Enter, Modifiers.None);
         Console.WriteLine("output error line " + got!.Code);
+
+        // Ctrl+C copies the selected line; a line longer than the panel gives a bar below
+        Host.SetClipboardText("");
+        Key(Key.C, Modifiers.Control);
+        Console.WriteLine("copy line [" + Host.GetClipboardText() + "] bar " + panel.Output.HasHorizontalBar);
+        string longLine = "";
+        for (int i = 0; i < 40; i++)
+            longLine += "0123456789";
+
+        panel.AddLine(longLine);
+        Application.Step(0);
+        Console.WriteLine("long line bar " + panel.Output.HasHorizontalBar);
 
         panel.Clear();
         Console.WriteLine("clear " + panel.Output.Count + " " + panel.Problems.Count + " " + panel.ProblemsTitle);

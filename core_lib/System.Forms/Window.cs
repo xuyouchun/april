@@ -805,6 +805,20 @@ public class Window : Control
         if (k.Handled)
             return;
 
+        // Ctrl+C: the control that has the focus (or the first of its parents that has something) says what is copied.
+        if (k.Key == Key.C && k.Control && !k.Shift)
+        {
+            for (Control? source = __focus; source != null; source = source.Parent)
+            {
+                string? text = source.GetCopyText();
+                if (text != null)
+                {
+                    Host.SetClipboardText(text);
+                    return;
+                }
+            }
+        }
+
         if (__menu != null && k.Key != Key.None && (k.Modifiers != Modifiers.None || (k.Key >= Key.F1 && k.Key <= Key.F24)) && __menu.TryShortcut(k.Key, k.Modifiers))
             return;
 

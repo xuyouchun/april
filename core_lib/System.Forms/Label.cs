@@ -6,6 +6,7 @@
 
 using System;
 using System.Drawing;
+using System.Forms.Platform;
 
 public class Label : Control
 {
@@ -24,6 +25,27 @@ public class Label : Control
         get => __autoSize;
         set { __autoSize = value; RequestLayout(); }
     }
+
+    private bool __copyable;
+
+    // The text can be copied: the right button opens a menu with Copy (the text of the label); Ctrl+C does it when the label has the focus.
+    public bool Copyable
+    {
+        get => __copyable;
+        set
+        {
+            __copyable = value;
+            if (value && ContextMenu == null)
+            {
+                ContextMenu menu = new ContextMenu();
+                MenuItem copy = menu.Add("Copy", () => { if (Text.Length > 0) Host.SetClipboardText(Text); });
+                menu.Opening += () => { copy.Enabled = Text.Length > 0; };
+                ContextMenu = menu;
+            }
+        }
+    }
+
+    public override string? GetCopyText() => __copyable && Text.Length > 0 ? Text : null;
 
     public Label() { }
 

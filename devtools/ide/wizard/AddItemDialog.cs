@@ -79,6 +79,8 @@ public class ItemTemplateList : RowsControl
 
     public OfferedTemplate this[int index] => __items[index];
 
+    public override string? GetCopyText() => Selected == null ? null : Selected.Template.Name;
+
     public OfferedTemplate? Selected => __selected >= 0 && __selected < __items.Count ? __items[__selected] : null;
 
     public void SetItems(List<OfferedTemplate> items)
@@ -232,6 +234,9 @@ public class AddItemDialog : Panel
     private bool __nameEdited;
     private bool __busy;
 
+    public bool HasVerticalBar => __host != null && __host.HasVerticalBar;
+    public bool HasHorizontalBar => __host != null && __host.HasHorizontalBar;
+
     public event Action<AddItemResult> Chosen;
     public event Action Cancelled;
 
@@ -249,10 +254,12 @@ public class AddItemDialog : Panel
         __search.TextChanged += OnCategoryChanged;
         __typeLabel = new Label("");
         __descLabel = new Label("");
+        __descLabel.Copyable = true;
         __nameLabel = new Label("Name:");
         __name = new TextBox();
         __name.TextChanged += OnNameChanged;
         __error = new Label("");
+        __error.Copyable = true;
         __error.ForeColor = Color.FromArgb(222, 62, 56);
         __add = new Button("Add");
         __add.IsDefault = true;
@@ -486,6 +493,8 @@ public class AddItemDialog : Panel
         Border = true;
         Dock = System.Forms.Dock.None;
         __host = new ModalHost(this);
+        __host.MinWidth = 700;
+        __host.MinHeight = 420;
         __host.Dock = System.Forms.Dock.None;
         __host.SetBounds(0, 0, window.Width, window.Height);
         window.Controls.Add(__host);
