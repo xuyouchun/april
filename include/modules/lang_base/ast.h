@@ -1,8 +1,8 @@
 
-#include <modules/lang_cs/cs_analyze_tree.h>
+#include <modules/lang_base/analyze_tree.h>
 #include <modules/common_ast.h>
 
-namespace X_ROOT_NS::modules::lang_cs {
+namespace X_ROOT_NS::modules::lang_base {
 
     namespace
     {
@@ -12,7 +12,7 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     typedef code_element_t __el_t;
 
-    #define __Ast(name)     Ast(name, cs_branch_type_t::name)
+    #define __Ast(name)     Ast(name, base_branch_type_t::name)
     #define __EndAst(name)  EndAst(name)
     #define __AstName(name) RawAstName(name)
 
@@ -370,6 +370,6 @@ namespace X_ROOT_NS::modules::lang_cs {
     #undef __EndAst
     #undef __SimpleAst
 
-}   // namespace X_ROOT_NS::modules::lang_cs
+}   // namespace X_ROOT_NS::modules::lang_base
 
 

@@ -699,6 +699,15 @@ namespace X_ROOT_NS::modules::lang_apl {
         return string_t();
     }
 
+    // The patterns of the language that these languages say they are read with (`base csharp`, or the names of the public rules): cs alone.
+    static string_t __host_pattern(global_context_t & context)
+    {
+        auto * host = dynamic_cast<lang_base_t *>(context.lang_of(context.lang_id_of(_T("cs"))));
+        _A(host != nullptr && host->get_base_service() != nullptr);
+
+        return host->get_base_service()->get_analyze_pattern(context);
+    }
+
     // Returns analyze pattern.
     const string_t apl_lang_service_t::get_analyze_pattern(global_context_t & context)
     {
@@ -708,13 +717,13 @@ namespace X_ROOT_NS::modules::lang_apl {
         // A language that names the public rules of the file ($expression) is read with the rules of cs: the pattern is the one that a file with the
         // language alone has (its root is the root).
         if (__data->info.public_rules && __data->lexicon->is_base())
-            return apl_pattern_without_root(__super_t::get_analyze_pattern(context)) + _T("\n%language ") + __data->def.name + _T("\n") + own_pattern;
+            return apl_pattern_without_root(__host_pattern(context)) + _T("\n%language ") + __data->def.name + _T("\n") + own_pattern;
 
         // The same for a language that has a lexicon of its own (its tokens are read with those of cs, create_token_reader). The entries of the language
         // (`$+primary: ...`) are where it starts in a file: a block has no use of them.
         if (__data->info.public_rules)
         {
-            return apl_pattern_without_root(__super_t::get_analyze_pattern(context)) + _T("\n%language ") + __data->def.name + _T("\n")
+            return apl_pattern_without_root(__host_pattern(context)) + _T("\n%language ") + __data->def.name + _T("\n")
                         + apl_pattern_without_extensions(own_pattern);
         }
 

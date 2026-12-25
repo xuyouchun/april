@@ -1,9 +1,9 @@
 
-#include <modules/lang_cs.h>
-#include <modules/lang_cs/cs_analyze_tree.h>
-#include <modules/lang_cs/ast_builder.h>
+#include <modules/lang_base.h>
+#include <modules/lang_base/analyze_tree.h>
+#include <modules/lang_base/ast_builder.h>
 
-namespace X_ROOT_NS::modules::lang_cs {
+namespace X_ROOT_NS::modules::lang_base {
 
     using namespace core;
     using namespace compile;
@@ -28,7 +28,7 @@ namespace X_ROOT_NS::modules::lang_cs {
     #define __OnCompleted(_name, _args)                                                 \
                     void __B(_name)::on_completed(ast_builder_completed_args_t & _args)
 
-    #define __AstValue(_name)       ((element_value_t)cs_branch_type_t::_name)
+    #define __AstValue(_name)       ((element_value_t)base_branch_type_t::_name)
 
     #define __TokenValue(_name)     ((element_value_t)common_token_value_t::_name)
 
@@ -3609,5 +3609,5 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     ////////// ////////// ////////// ////////// //////////
 
-}   // namespace X_ROOT_NS::modules::lang_cs
+}   // namespace X_ROOT_NS::modules::lang_base
 

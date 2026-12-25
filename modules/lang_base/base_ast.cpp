@@ -1,7 +1,7 @@
 
-#include <modules/lang_cs/ast.h>
+#include <modules/lang_base/ast.h>
 
-namespace X_ROOT_NS::modules::lang_cs {
+namespace X_ROOT_NS::modules::lang_base {
 
     using namespace core;
     using namespace compile;
@@ -287,5 +287,5 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     ////////// ////////// ////////// ////////// //////////
 
-}   // namespace X_ROOT_NS::modules::lang_cs
+}   // namespace X_ROOT_NS::modules::lang_base
 

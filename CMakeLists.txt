@@ -152,6 +152,7 @@ april_add_module(mm      "modules/mm")
 april_add_module(compile "modules/compile")
 april_add_module(core    "modules/core")
 april_add_module(lang_april "modules/lang_april")
+april_add_module(lang_base "modules/lang_base")   # the builders of the common contract and the base service: part of the compiler
 april_add_module(lang_cs "modules/lang_cs")
 april_add_module(lang_lq "modules/lang_lq")
 april_add_module(lang_apl "modules/lang_apl")
@@ -347,12 +348,12 @@ if(APRIL_SHARED_MODULES)
 
     april_add_shared(april_base     global common algorithm arch os lib mm)
     # The compiler: the analyzer, the semantic tree, the common vocabulary (the reader, the tokens, the nodes: modules/common_*.h) and the patterns of april (lang_april).
-    # C# is a language like the others, a library of its own (april_lang_cs: its grammar, its builders and its service), and so are the engine of the languages that
+    # C# is a language like the others, a library of its own (april_lang_cs: its grammar and its service; the builders are the base service, lang_base, in the compiler), and so are the engine of the languages that
     # are written in April (april_lang_apl: lang_apl, lang_dialect), and the languages of code (april_lang_c, april_lang_lq, april_lang_lm ...). They are all packages
     # that the program loads when it starts (modules/april/lang_packages.cpp), cs and apl first, and does not link.
     april_add_shared(april_docs     docs)
     april_add_shared(april_debug    debug)
-    april_add_shared(april_compiler core compile lang_april)
+    april_add_shared(april_compiler core compile lang_april lang_base)
     april_add_language_package(april_lang_cs  lang_cs)
     april_add_language_package(april_lang_apl lang_apl lang_dialect)
     april_add_language_package(april_lang_c lang_c)

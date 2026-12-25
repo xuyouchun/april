@@ -18,6 +18,10 @@ languages is told by the languages themselves, through their services:
   take it from their parents.
 * **The names that every file of vb has** (`Len`, `Mid`, `vbCrLf`: the static members of the classes of the library) are `publish_default_usings`.
 * **How a file says its languages** (`Imports Language x` here, `using language x;` in cs) is `says_languages_with_imports`.
+* **The base service** (`modules/lang_base`, part of the compiler: `base_lang_service_t`): what every merged language is made on, the builders of the nodes of the common
+  contract (`common.src`), the rules of april (the imports and the usings of a file) and the common lexer. cs is a language that is put on it, as vb is (the library
+  `april_lang_cs` has its grammar and its service only). The rules of a language that build as another one (`vb_x` as `cs_x`) use the names of the branches of
+  the base (`lang_base/analyze_tree.h`).
 * The values that a language like vb gives to the small languages written in it by default (`case`, `block`, `phrases`, `index`) are `publish_default_params`; when a file has
   many such languages, the first one in the order gives them.
 

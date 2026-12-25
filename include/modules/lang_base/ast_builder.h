@@ -1,11 +1,11 @@
 
-#include <modules/lang_cs.h>
-#include <modules/lang_cs.h>
-#include <modules/lang_cs/cs_analyze_tree.h>
-#include <modules/lang_cs/ast.h>
+#include <modules/lang_base.h>
+#include <modules/lang_base.h>
+#include <modules/lang_base/analyze_tree.h>
+#include <modules/lang_base/ast.h>
 #include <algorithm.h>
 
-namespace X_ROOT_NS::modules::lang_cs {
+namespace X_ROOT_NS::modules::lang_base {
 
     namespace
     {
@@ -17,7 +17,7 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     ////////// ////////// ////////// ////////// //////////
 
-    typedef cs_log_code_t           __c_t;
+    typedef base_log_code_t           __c_t;
     typedef common_log_code_t       __cc_t;
     typedef xbranch_value_t         __xc_value_t;
 
@@ -40,7 +40,7 @@ namespace X_ROOT_NS::modules::lang_cs {
     protected:
         auto __to_mname_ast(const string_t & name, code_unit_t * code_unit = nullptr)
         {
-            const ast_value_t value = (ast_value_t)cs_branch_type_t::mname;
+            const ast_value_t value = (ast_value_t)base_branch_type_t::mname;
             return this->template __to_ast<value, mname_t *>(
                 this->__to_mname(name), code_unit
             );
@@ -48,7 +48,7 @@ namespace X_ROOT_NS::modules::lang_cs {
 
         auto __to_name_unit_ast(const string_t & name)
         {
-            const ast_value_t value = (ast_value_t)cs_branch_type_t::name_unit;
+            const ast_value_t value = (ast_value_t)base_branch_type_t::name_unit;
             return this->template __to_ast<value, name_unit_t>(
                 name_unit_t(this->__to_name(name), nullptr)
             );
@@ -745,5 +745,5 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     ////////// ////////// ////////// ////////// //////////
 
-}   // namespace X_ROOT_NS::modules::lang_cs
+}   // namespace X_ROOT_NS::modules::lang_base
 

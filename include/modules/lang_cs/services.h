@@ -2,7 +2,7 @@
 #define __LANG_CS_SERVICES_H__
 
 #include <modules/lang_cs.h>
-#include <modules/common_service.h>
+#include <modules/lang_base/services.h>
 #include <modules/lang_cs/cs_analyze_tree.h>
 
 namespace X_ROOT_NS::modules::lang_cs {
@@ -15,37 +15,20 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     ////////// ////////// ////////// ////////// //////////
 
-    ////////// ////////// ////////// ////////// //////////
-
-    class cs_lang_service_t : public common_lang_service_t
+    // The service of cs: its grammar and what it says about itself. The builders of the nodes are those of the base service.
+    class cs_lang_service_t : public lang_base::base_lang_service_t
     {
     public:
-        cs_lang_service_t(lang_t * lang) : common_lang_service_t(lang), __lang(lang)
-        {
-            _A(lang != nullptr);
-        }
-
-        // Returns string description of branch.
-        virtual const string_t get_branch_string(analyze_node_value_t value) override;
-
-        // lang_expression_build_service_t
-        virtual expression_t * build_expression(lang_expression_build_context_t & ctx,
-                                    const lang_expression_build_args_t & args) override;
+        cs_lang_service_t(lang_t * lang) : lang_base::base_lang_service_t(lang) { }
 
         // lang_statement_analyze_service_t
         virtual const string_t get_analyze_pattern(global_context_t & context) override;
 
-        virtual analyze_node_value_t get_node_value(global_context_t & context,
-                        const string_t & name, analyze_node_type_t node_type) override;
-
         // Merging: the rules of cs are a segment of the patterns of the file (`%language csharp`), as the rules of the other languages.
         virtual void merge_analyze_pattern(global_context_t & context, string_t & pattern) override;
 
-        // The patterns that every file has: those of april (the language is built on cs for now: its nodes are built by lang_april).
-        virtual void merge_head_pattern(global_context_t & context, string_t & pattern) override;
-
-        // cs in a file with others: its service is the one under them, the base service has what cs gives to the others (the builders of the common contract).
-        virtual lang_service_base_t * create_merged_service(global_context_t & context, lang_service_base_t * base, lang_id_t lang_id) override { return base; }
+        // Merging: cs in a file with others is a layer over the languages before it, that takes its name off the rules and the tokens of its segment.
+        virtual lang_service_base_t * create_merged_service(global_context_t & context, lang_service_base_t * base, lang_id_t lang_id) override;
 
         // cs is a main language: it takes no parameters, and the languages that are written in it get these values by default (docs/lang-params.md).
         virtual bool is_main_language() override { return true; }
@@ -57,33 +40,26 @@ namespace X_ROOT_NS::modules::lang_cs {
             defaults[_T("index")]   = _T("square");
         }
 
-        // lang_ast_build_service_t
-        virtual ast_node_t * build_ast(ast_context_t & context,
-                                                    lang_ast_build_args_t & args) override;
-
-        // Detect missing element when compile format error.
-        virtual detect_missing_element_result detect_missing_element(ast_context_t & ast_context,
-            analyzer_element_reader_t & reader, const analyze_node_keys_t & possible_keys,
-            const code_unit_t * cu) override;
-
         X_TO_STRING_IMPL(_T("cs_lang_service_t"))
-
-    protected:
-
-        // Skips the comments, the strings and the chars: they are not code.
-        virtual size_t skip_non_code(const char_t * code, size_t length, size_t position) override;
-
-    private:
-        lang_t * __lang;
-
-        // Creates a new ast node of specified branch value.
-        detect_missing_element_result __build_ast_node(ast_context_t & ast_context,
-                                                       cs_branch_type_t branch);
     };
 
     ////////// ////////// ////////// ////////// //////////
 
-    // The language cs: the service of cs is its service. The languages of April that are made over it get the service with create_cs_service.
+    // The layer of cs in a file that has many languages: the names of its segment (csharp::name) are the names of the base.
+    class cs_member_service_t : public lang_service_extension_t
+    {
+    public:
+        cs_member_service_t(lang_service_base_t * base) : lang_service_extension_t(base) { }
+
+        virtual analyze_node_value_t get_node_value(global_context_t & context,
+                        const string_t & name, analyze_node_type_t node_type) override;
+
+        X_TO_STRING_IMPL(_T("cs_member_service_t"))
+    };
+
+    ////////// ////////// ////////// ////////// //////////
+
+    // The language cs.
     class cs_lang_t : public lang_base_t
     {
     public:
@@ -97,12 +73,6 @@ namespace X_ROOT_NS::modules::lang_cs {
 
         X_TO_STRING_IMPL(_T("cs_lang_t"))
     };
-
-    ////////// ////////// ////////// ////////// //////////
-
-    // The service of cs for the languages that are made over it (the languages of April): the package of cs gives it to the compiler when it is loaded
-    // (set_base_service_creator).
-    lang_service_base_t * create_cs_service(memory_t * memory, const lang_create_args_t & args);
 
 }   // namespace X_ROOT_NS::modules::lang_cs
 

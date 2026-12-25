@@ -1649,12 +1649,6 @@ namespace X_ROOT_NS::modules::compile {
 
     struct lang_create_args_t;
 
-    // The service of the language that the languages of April (apl) are made over, created in the memory of the language: the package of that language (cs)
-    // gives the function to the compiler when it is loaded, and is loaded first.
-    typedef lang_service_base_t * (*base_service_creator_t)(memory_t * memory, const lang_create_args_t & args);
-
-    void set_base_service_creator(base_service_creator_t creator);
-
     // The base of a language: its id, its information, and the service that it gives for each type of service (one
     // object that has all of them).
     class lang_base_t : public object_t, public lang_t

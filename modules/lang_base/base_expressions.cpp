@@ -1,9 +1,9 @@
 
-#include <modules/lang_cs/services.h>
-#include <modules/lang_cs.h>
-#include "cs_expressions.h"
+#include <modules/lang_base/services.h>
+#include <modules/lang_base.h>
+#include "base_expressions.h"
 
-namespace X_ROOT_NS::modules::lang_cs {
+namespace X_ROOT_NS::modules::lang_base {
 
     using namespace core;
     using namespace compile;
@@ -36,7 +36,7 @@ namespace X_ROOT_NS::modules::lang_cs {
     }
 
     // Returns vtype of cs_condition_expression.
-    vtype_t cs_condition_expression_t::get_vtype() const
+    vtype_t base_condition_expression_t::get_vtype() const
     {
         if (type_t * type = __numeric_result_type(value1(), value2()); type != nullptr)
             return type->this_vtype();
@@ -45,7 +45,7 @@ namespace X_ROOT_NS::modules::lang_cs {
     }
 
     // Returns type of cs_condigion_expression.
-    type_t * cs_condition_expression_t::get_type() const
+    type_t * base_condition_expression_t::get_type() const
     {
         if (type_t * type = __numeric_result_type(value1(), value2()); type != nullptr)
             return type;
@@ -54,7 +54,7 @@ namespace X_ROOT_NS::modules::lang_cs {
     }
 
     // Compiles this expression.
-    void cs_condition_expression_t::compile(__cctx_t & ctx, xil_pool_t & pool,
+    void base_condition_expression_t::compile(__cctx_t & ctx, xil_pool_t & pool,
                                                 const __environment_t & env)
     {
         //_PF(_T("__compile: %1%"), this);
@@ -125,7 +125,7 @@ namespace X_ROOT_NS::modules::lang_cs {
     }
 
     // Executes this expression.
-    cvalue_t cs_condition_expression_t::execute()
+    cvalue_t base_condition_expression_t::execute()
     {
         cvalue_t condition_value = execute_expression(this->condition());
 
@@ -155,7 +155,7 @@ namespace X_ROOT_NS::modules::lang_cs {
     }
 
     // Compiles this expression.
-    void cs_expressions_t::compile(__cctx_t & ctx, xil_pool_t & pool, const __environment_t & env)
+    void base_expressions_t::compile(__cctx_t & ctx, xil_pool_t & pool, const __environment_t & env)
     {
         _A(this->expression_count() > 0);
 
@@ -170,7 +170,7 @@ namespace X_ROOT_NS::modules::lang_cs {
     }
 
     // Executes this expression.
-    cvalue_t cs_expressions_t::execute()
+    cvalue_t base_expressions_t::execute()
     {
         return cvalue_t::nan;
     }
@@ -179,4 +179,4 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     ////////// ////////// ////////// ////////// //////////
 
-}   // namespace X_ROOT_NS::modules::lang_cs
+}   // namespace X_ROOT_NS::modules::lang_base

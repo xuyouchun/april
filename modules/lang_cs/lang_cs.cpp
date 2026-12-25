@@ -13,12 +13,9 @@ namespace X_ROOT_NS::modules::lang_cs {
 
 // The package `cs`: C#, a language as the others. The program loads it first (the languages that are built over it follow, and the ids of the
 // languages follow the order of the loading). Its names in `using language`: cs, csharp, and the full name (the one that a package of languages names it by).
-// It gives the compiler the service that the languages of April are made over.
 X_LANG_PACKAGE(cs)
 {
     using namespace X_ROOT_NS::modules;
-
-    compile::set_base_service_creator(&lang_cs::create_cs_service);
 
     auto id = factory->register_lang_t<lang_cs::cs_lang_t>();
     factory->add_lang_alias(id, _T("csharp"));

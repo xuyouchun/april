@@ -20,27 +20,6 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     ////////// ////////// ////////// ////////// //////////
 
-    // The log codes of cs.
-    X_ENUM_(cs_log_code_t, sizeof(common_log_code_t))
-
-        // informations
-        __info__    = 10000,
-
-        // warnings
-        __warning__ = 14000,
-
-        // errors
-        __error__   = 17000,
-
-        // Unexpected.
-        unexpected  = 17100,
-
-        // the end
-        __the_end__ = 20000,
-
-    X_ENUM_END
-
-    #undef __LogCode
 
     ////////// ////////// ////////// ////////// //////////
 

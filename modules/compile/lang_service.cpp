@@ -2,6 +2,11 @@
 #include <compile.h>
 #include <modules/common_service.h>
 
+// The base service (modules/lang_base, a module of the compiler too).
+namespace X_ROOT_NS::modules::lang_base {
+    compile::lang_service_base_t * create_base_service(memory_t * memory, const compile::lang_create_args_t & args);
+}
+
 namespace X_ROOT_NS::modules::compile {
 
     using namespace core;
@@ -71,19 +76,10 @@ namespace X_ROOT_NS::modules::compile {
         return memory_t::new_obj<common_lang_service_t>(&__pool, this);
     }
 
-    static base_service_creator_t __base_service_creator = nullptr;
-
-    // The package of the base language gives the function that makes its service.
-    void set_base_service_creator(base_service_creator_t creator)
-    {
-        __base_service_creator = creator;
-    }
-
-    // Creates the service of the base language for a language of April.
+    // The service of the base language (modules/lang_base: the builders of the common contract) for a language of April.
     lang_service_base_t * lang_base_t::new_base_service(const lang_create_args_t & args)
     {
-        _A(__base_service_creator != nullptr);
-        return __base_service_creator(&__pool, args);
+        return lang_base::create_base_service(&__pool, args);
     }
 
     ////////// ////////// ////////// ////////// //////////

@@ -1,10 +1,10 @@
-#ifndef __LANG_CS_EXPRESSIONS_H__
-#define __LANG_CS_EXPRESSIONS_H__
+#ifndef __LANG_BASE_EXPRESSIONS_H__
+#define __LANG_BASE_EXPRESSIONS_H__
 
-#include <modules/lang_cs/services.h>
+#include <modules/lang_base/services.h>
 #include <modules/common_ast.h>
 
-namespace X_ROOT_NS::modules::lang_cs {
+namespace X_ROOT_NS::modules::lang_base {
 
     namespace
     {
@@ -17,7 +17,7 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     ////////// ////////// ////////// ////////// //////////
 
-    class cs_condition_expression_t : public texpression_t<3>
+    class base_condition_expression_t : public texpression_t<3>
     {
         typedef texpression_t<3> __super_t;
 
@@ -50,7 +50,7 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     ////////// ////////// ////////// ////////// //////////
 
-    class cs_expressions_t : public expressions_t
+    class base_expressions_t : public expressions_t
     {
         typedef expressions_t __super_t;
 
@@ -64,6 +64,6 @@ namespace X_ROOT_NS::modules::lang_cs {
 
     ////////// ////////// ////////// ////////// //////////
 
-}   // namespace X_ROOT_NS::modules::lang_cs
+}   // namespace X_ROOT_NS::modules::lang_base
 
-#endif // __LANG_CS_EXPRESSIONS_H__
+#endif // __LANG_BASE_EXPRESSIONS_H__
