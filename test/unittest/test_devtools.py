@@ -87,14 +87,15 @@ class TestDevTools:
     def code_file(self, request):
         return request.param
 
-    def test_devtools(self, code_file, libraries):
+    def test_devtools(self, code_file, libraries, tmp_path):
         path = os.path.join(_tests_path(), code_file)
         command = [common.get_april_path(), "run", "--interpret", path] + libraries
 
         # The programs run in the interpreter, in the process of the compiler: the analysis of april is made with the process of april here (the analysis in the process is
         # tested by test_session, in a program that has no other assemblies).
         env = dict(os.environ, APRIL_EXE=common.get_april_path(), APRIL_IDE_PROCESS="1")
-        r = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, errors="replace", timeout=300, env=env)
+        # (the programs make their folders in the current folder: it is a folder of the test, not the one of the sources)
+        r = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True, errors="replace", timeout=300, env=env, cwd=str(tmp_path))
         assert r.returncode == 0, r.stdout[-4000:]
 
         result = re.sub(r"\x1b\[[0-9;]*m", "", r.stdout).replace("\r", "").strip("\n")

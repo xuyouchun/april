@@ -408,3 +408,18 @@ def test_vb_is_a_block_in_a_file_of_cs(tmp_path):
     # The names of cs are looked up with the case again after the block.
     out, code = _run_cs(tmp_path, BLOCK_CS % '        <%vb Console.WriteLine(X) %>\r\n        Console.WriteLine(X);')
     assert code != 0 and 'X' in out, out
+
+def test_cs_is_a_block_in_a_file_of_vb(tmp_path):
+    """`<%cs ... %>` is statements of cs in a file of vb (the names of the block are of the case of cs, the code of vb goes on after it)."""
+    head = 'Imports System\r\n\r\nPublic Module Program\r\n    <EntryPoint>\r\n    Public Function Main(args As String()) As Integer\r\n        Dim x As Integer = 20\r\n'
+    tail = '        Return 0\r\n    End Function\r\nEnd Module\r\n'
+
+    block = ('        <%cs\r\n        int y = x + 2;\r\n        for (int i = 0; i < 2; i++) { Console.WriteLine(y + i); }\r\n        %>\r\n'
+             '        <%cs Console.WriteLine(x == 20 ? "yes" : "no"); %>\r\n'
+             '        console.writeline(X)\r\n')
+    out, code = _run(tmp_path, head + block + tail)
+    assert (out, code) == ('22\n23\nyes\n20', 0), out
+
+    # The names of vb are not looked up with the case of cs, and the names of cs are.
+    out, code = _run(tmp_path, head + '        <%cs Console.writeline(x); %>\r\n' + tail)
+    assert code != 0 and 'writeline' in out, out

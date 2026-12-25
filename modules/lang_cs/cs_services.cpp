@@ -21,6 +21,14 @@ namespace X_ROOT_NS::modules::lang_cs {
         pattern += get_cs_segment_pattern();
     }
 
+    // The patterns of cs as the language of a block: its rules and the root of the block (the statements; cs has no form of an expression: ``cs is not read by vb).
+    bool cs_lang_service_t::merge_block_analyze_pattern(global_context_t & context, string_t & pattern)
+    {
+        merge_analyze_pattern(context, pattern);
+        pattern += _T("$: $statement* code_end? ;\n");
+        return true;
+    }
+
     // cs in a file with others: the names of the rules and of the tokens of its segment have its name before them (csharp::name), the layer takes it off.
     analyze_node_value_t cs_member_service_t::get_node_value(global_context_t & context,
                                         const string_t & name, analyze_node_type_t node_type)

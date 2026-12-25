@@ -27,6 +27,9 @@ namespace X_ROOT_NS::modules::lang_cs {
         // Merging: the rules of cs are a segment of the patterns of the file (`%language csharp`), as the rules of the other languages.
         virtual void merge_analyze_pattern(global_context_t & context, string_t & pattern) override;
 
+        // cs as the language of a block (<%cs ... %> in a file of vb): its rules and the root of the block, the statements between the flags.
+        virtual bool merge_block_analyze_pattern(global_context_t & context, string_t & pattern) override;
+
         // Merging: cs in a file with others is a layer over the languages before it, that takes its name off the rules and the tokens of its segment.
         virtual lang_service_base_t * create_merged_service(global_context_t & context, lang_service_base_t * base, lang_id_t lang_id) override;
 
