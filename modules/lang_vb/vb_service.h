@@ -21,6 +21,7 @@ namespace X_ROOT_NS::modules::lang_vb {
 
         // vb is a main language (as cs is): it takes no parameters, and the languages that are written in it get these values by default (docs/lang-params.md).
         virtual bool is_main_language() override { return true; }
+        virtual bool ignores_case(const lang_params_t & params) override { return true; }
         virtual void publish_default_params(lang_params_t & defaults) override;
 
         // lang_token_read_service_t

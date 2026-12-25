@@ -198,6 +198,10 @@ namespace X_ROOT_NS::modules::compile {
 
             ast_node_t * ast_node = __build_ast(args);
 
+            // The names of the node are compared as the language that made it says.
+            if (ast_node != nullptr && item.node != nullptr)
+                ast_node->case_mode = (int8_t)__build_service->get_case_mode_of_rank(item.node->language_rank);
+
             if (ast_node != nullptr)
                 __reader.append_ast(item.begin_tag, item.end_tag, ast_node, item.node);
         }

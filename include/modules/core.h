@@ -228,8 +228,8 @@ namespace X_ROOT_NS::modules::core {
         // has all the forms.
         virtual bool has_literal_forms() const { return true; }
 
-        // Whether the names of the file are looked up without the case (the language says `case: insensitive`): the exact name first, then the only
-        // one that is the same without the case (docs/lang-vb.md, M6).
+        // Whether the names of some language of the file are looked up without the case (the language says `case: insensitive`): the exact name first,
+        // then the only one that is the same without the case (docs/lang-vb.md, M6). Each node says it for its own language (ast_node_t::case_mode).
         virtual bool ignore_case() const { return false; }
     };
 
@@ -7286,7 +7286,30 @@ namespace X_ROOT_NS::modules::core {
 
         // Parent node.
         ast_node_t * parent = nullptr;
+
+        // How the names of the node are compared, by the language that made it: 0 as the node that has it (its parents), 1 with the case, 2 without it.
+        int8_t case_mode = 0;
     };
+
+    // Whether the names of a node are looked up without the case: the language of the node says it (the nodes of the common rules take it from their
+    // parents). A file that has no such language looks up with the case.
+    inline bool ast_ignores_case(const ast_node_t * node)
+    {
+        const code_unit_t * cu = node == nullptr? nullptr : node->code_unit;
+        if (cu == nullptr)
+            return ignore_case_now();
+
+        if (cu->file == nullptr || !cu->file->ignore_case())
+            return false;
+
+        for (const ast_node_t * n = node; n != nullptr; n = n->parent)
+        {
+            if (n->case_mode != 0)
+                return n->case_mode == 2;
+        }
+
+        return false;
+    }
 
     ////////// ////////// ////////// ////////// //////////
 

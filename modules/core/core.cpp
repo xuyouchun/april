@@ -10166,7 +10166,7 @@ namespace X_ROOT_NS::modules::core {
 
             // The names of a file of a language that ignores the case are looked up without it.
             const code_unit_t * cu = walk_item.node->code_unit;
-            ignore_case_scope_t scope(cu != nullptr? (cu->file != nullptr && cu->file->ignore_case()) : ignore_case_now());
+            ignore_case_scope_t scope(ast_ignores_case(walk_item.node));
 
             walk_item.node->on_walk(*this, walk_item.step, walk_item.tag);
         }

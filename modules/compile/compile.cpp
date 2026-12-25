@@ -464,9 +464,12 @@ namespace X_ROOT_NS::modules::compile {
             lang_id_t literals_id = global_context.lang_factory->get_lang_id(_T("literals"));
             const std::vector<lang_id_t> * members = global_context.merged_members_of(lang_id);
 
-            lang_params_t env = global_context.merged_env_of(lang_id);
-            auto case_it = env.find(_T("case"));
-            file->no_case = case_it != env.end() && case_it->second == _T("insensitive");
+            // Whether some language of the file compares its names without the case: each language says it for its own nodes.
+            {
+                auto * lang = dynamic_cast<lang_base_t *>(global_context.lang_of(lang_id));
+                auto * build = lang == nullptr || lang->get_base_service() == nullptr? nullptr : dynamic_cast<lang_ast_build_service_t *>(lang->get_base_service());
+                file->no_case = build != nullptr && build->has_languages_without_case();
+            }
 
             file->literal_forms = literals_id != unknown_lang_id
                 && (lang_id == literals_id || (members != nullptr
@@ -1042,6 +1045,27 @@ namespace X_ROOT_NS::modules::compile {
                 return __super_t::create_token_reader(context);
             }
 
+
+            // lang_ast_build_service_t: the nodes of a language compare their names as the language says (its rank: 0 the common rules, 1 april, then the
+            // members in their order). The nodes of the common rules and of april say nothing: they take it from their parents.
+            virtual int get_case_mode_of_rank(uint8_t rank) override
+            {
+                if (rank < 2 || (size_t)rank - 2 >= __members.size())
+                    return 0;
+
+                return __members[rank - 2]->ignores_case(__params[rank - 2])? 2 : 1;
+            }
+
+            virtual bool has_languages_without_case() override
+            {
+                for (size_t k = 0; k < __members.size(); k++)
+                {
+                    if (__members[k]->ignores_case(__params[k]))
+                        return true;
+                }
+
+                return false;
+            }
 
             X_TO_STRING_IMPL(_T("__merged_service_t"))
 

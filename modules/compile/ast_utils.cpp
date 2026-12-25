@@ -1366,9 +1366,9 @@ namespace X_ROOT_NS::modules::compile {
             _A(exp != nullptr);
 
             // The names of a file of a language that ignores the case are looked up without it.
-            // (An expression that a language made has no code unit: it is in the file of the one that has it.)
-            ignore_case_scope_t scope(exp->code_unit != nullptr? (exp->code_unit->file != nullptr && exp->code_unit->file->ignore_case())
-                                                               : ignore_case_now());
+            // (An expression is walked while the node that has it is: the language of that node says how its names are compared, ast_ignores_case.)
+            ignore_case_scope_t scope(exp->code_unit != nullptr && exp->code_unit->file != nullptr && !exp->code_unit->file->ignore_case()?
+                                                                                false : ignore_case_now());
             __walk(exp);
         }
 

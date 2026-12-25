@@ -459,7 +459,7 @@ namespace X_ROOT_NS::modules::compile {
 
         virtual bool has_literal_forms() const override { return literal_forms; }
 
-        // The names of the file are looked up without the case (the environment of its language says `case: insensitive`).
+        // Some language of the file compares its names without the case: the nodes of each language say it themselves (ast_node_t::case_mode).
         bool no_case = false;
 
         virtual bool ignore_case() const override { return no_case; }
@@ -1266,6 +1266,13 @@ namespace X_ROOT_NS::modules::compile {
     {
         // Builds ast with specified arguments.
         virtual ast_node_t * build_ast(ast_context_t & context, lang_ast_build_args_t & args) = 0;
+
+        // How the names of the nodes that a language made are compared: 0 when the node says nothing (it takes it from the node that has it: the nodes of
+        // the common rules), 1 with the case, 2 without it. `rank` is the order of the language in the patterns (analyze_node_t::language_rank).
+        virtual int get_case_mode_of_rank(uint8_t rank) { return 0; }
+
+        // Whether the names of some language of the code are compared without the case.
+        virtual bool has_languages_without_case() { return false; }
     };
 
     //-------- ---------- ---------- ---------- ----------
@@ -1409,6 +1416,25 @@ namespace X_ROOT_NS::modules::compile {
         // classes and the methods. A main language takes no parameters: it gives the values that the languages written in it have by default.
         virtual bool is_main_language() { return false; }
 
+        // Merging: whether the names of the language are compared without the case, with the final value of its parameters. A language that has the
+        // parameter `case` says it with it; a language that has no case (vb) says it itself.
+        virtual bool ignores_case(const lang_params_t & params)
+        {
+            std::vector<lang_param_decl_t> decls;
+            declare_params(decls);
+
+            for (const lang_param_decl_t & decl : decls)
+            {
+                if (decl.key == _T("case"))
+                {
+                    auto it = params.find(decl.key);
+                    return it != params.end() && it->second == _T("insensitive");
+                }
+            }
+
+            return false;
+        }
+
         // Merging: the values that a main language gives to the parameters of the languages that are written in it (the environment of the code: a key
         // that a small language declares and nobody tells takes the value from here). Only a main language says them.
         virtual void publish_default_params(lang_params_t & defaults) { }
@@ -1548,6 +1574,10 @@ namespace X_ROOT_NS::modules::compile {
         {
             return __base->build_ast(context, args);
         }
+
+        virtual int get_case_mode_of_rank(uint8_t rank) override { return __base->get_case_mode_of_rank(rank); }
+
+        virtual bool has_languages_without_case() override { return __base->has_languages_without_case(); }
 
         // lang_analyze_service_t
         virtual detect_missing_element_result detect_missing_element(ast_context_t & ast_context,

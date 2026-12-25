@@ -354,3 +354,25 @@ def test_a_project_has_files_of_cs_and_of_vb(tmp_path):
         r = subprocess.run([common.get_april_path(), 'run', str(directory / 'Mixed.project')], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                            universal_newlines=True, errors='replace', cwd=str(directory))
         assert (r.stdout.replace('\r', '').strip(), r.returncode) == ('42\n42', 0), r.stdout
+
+
+def test_each_language_of_a_project_has_its_own_case(tmp_path):
+    """The case of the names is the one of the language, not of the file or the project: vb finds `CsHelper.Twice` written as `cshelper.TWICE`, cs does
+    not find `vbbox` for `VbBox`, in the same project."""
+    def run(cs_text, vb_text):
+        directory = tmp_path / ('p%d' % len(list(tmp_path.iterdir())))
+        directory.mkdir()
+        (directory / 'Program.cs').write_bytes(cs_text.encode('utf-8'))
+        (directory / 'Box.vb').write_bytes(vb_text.encode('utf-8'))
+        (directory / 'Mixed.project').write_bytes((MIXED_PROJECT % '').encode('utf-8'))
+        r = subprocess.run([common.get_april_path(), 'run', str(directory / 'Mixed.project')], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           universal_newlines=True, errors='replace', cwd=str(directory))
+        return r.stdout.replace('\r', '').strip(), r.returncode
+
+    # vb: the names of cs are found without the case.
+    out, code = run(MIXED_CS, MIXED_VB.replace('CsHelper.Twice', 'cshelper.TWICE'))
+    assert (out, code) == ('42\n42', 0), out
+
+    # cs: the names of vb are found with the case only.
+    out, code = run(MIXED_CS.replace('new VbBox', 'new vbbox'), MIXED_VB)
+    assert code != 0 and 'vbbox' in out, out
