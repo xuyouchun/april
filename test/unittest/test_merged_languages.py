@@ -254,3 +254,15 @@ class TestOrderOfTheLanguages:
         code, output = self._project(tmp_path, ['c', 'csharp'], '', self.POINTER)
         assert code == 0, output
         assert output.split() == ['7'], output
+
+    def test_vb_before_cs_reads_the_type_of_vb_and_a_comment_can_be_the_first_line(self):
+        # `Integer a = 10;` (the type of vb) and `Int32 x = 3;` in one cs file; the file begins with a comment (vb reads `//` as two tokens, cs as a comment).
+        code, output = _april('run', '--interpret', 'cs_vb_vb_first.cs')
+        assert code == 0, output
+        assert output.split() == ['13'], output
+
+    def test_cs_before_vb_reads_the_word_of_vb_as_a_name(self):
+        # No word has a priority: when both languages read the same code, the one that is first in the file reads it (`Integer` is a name of cs here).
+        code, output = _april('run', '--interpret', 'cs_vb_cs_first.cs')
+        assert code != 0
+        assert 'type "Integer" is not defined' in output, output

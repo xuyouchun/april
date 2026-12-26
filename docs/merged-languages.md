@@ -171,3 +171,10 @@ needed, and it is not a name that the file can say), and it cannot be taken away
 ## c in a file
 
 `using language c; using language csharp;` is C in the code of C#: `Point* p;` is the definition of a pointer (the pointer type has a weight), `*p++` is `*(p++)`, `p->x`, `sizeof`, `stackalloc`. Where cs and c read the same code differently the language that is first in the file decides, as it does for the other languages; c is not one of the languages that change a rule of cs.
+
+## Token ranges and the order of the languages (cs and vb in one file)
+
+- **Each language reads its own tokens.** Every language has a range of token values (1024 values: the first 256 are the common vocabulary — names, constants, punctuation — as that language reads it, the rest are its own words). A token that a language read cannot be taken by the rules of another one: `name` of lq and `name` of vb are two values. Where two languages read the same characters the token has the values of both (`possible_values`), and the grammar takes the one that fits. The builders see the common kinds only (`lang_token_range_t::kind_of`).
+- **What the languages share** is structure: the end of a line (`line_end`, read by the language that has lines) and the forms of the literals have the value of each language of the file.
+- **No word has a priority.** `using language vb;` in a cs file: `Integer a = 10;` and `Int32 x = 3;` both read when vb is before cs (the type of vb is a rule of `$type_name`). When cs is first, `Integer` is a name of cs and the file says `type "Integer" is not defined`: the language that is first in the file reads what both can read. Tests: `test_merged_languages.py` (`cs_vb_vb_first.cs`, `cs_vb_cs_first.cs`).
+- **Known limit:** where the grammar itself tells two readings apart before the order of the languages is looked at (`x = 3;` in a cs file with vb: the `=` of vb is an equality), the order of the rules decides and no warning is given.

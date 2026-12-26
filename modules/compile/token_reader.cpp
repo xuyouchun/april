@@ -1649,6 +1649,36 @@ namespace X_ROOT_NS::modules::compile {
                     std::vector<const token_t *>    lefts;
                 };
 
+                // The first thing of the code is a comment that a language reads as a token and another one reads as other tokens (`// x` and the two `/` of vb): there is
+                // nothing before it that the grammar could go on from in a lane, the comment is the code (a file begins with its comment).
+                if (std::all_of(__lefts.begin(), __lefts.end(), [](const token_t * left) { return left == nullptr; }))
+                {
+                    auto is_comment = [](const token_chain_t & tokens) {
+                        return tokens.size() == 1 && lang_token_range_t::kind_of(tokens[0]->value) == (int)common_token_value_t::comment;
+                    };
+
+                    if (is_comment(first.tokens))
+                    {
+                        __read_t pick = first;
+                        pick.alternatives.clear();
+                        return __take(pick);
+                    }
+
+                    for (const __item_t & alternative : first.alternatives)
+                    {
+                        if (!is_comment(alternative.candidate.tokens))
+                            continue;
+
+                        __read_t pick = first;
+                        pick.alternatives.clear();
+                        pick.tokens = alternative.candidate.tokens;
+                        pick.begin = alternative.candidate.begin;
+                        pick.end = alternative.candidate.end();
+                        pick.ends_code = alternative.candidate.ends_code;
+                        return __take(pick);
+                    }
+                }
+
                 std::vector<__lane_t> lanes;
                 lanes.push_back(__lane_t { first.tokens, first.end, first.ends_code, first.lefts });
 
