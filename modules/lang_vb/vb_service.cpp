@@ -43,6 +43,13 @@ namespace X_ROOT_NS::modules::lang_vb {
             return !text.empty() && ((text[0] >= _T('A') && text[0] <= _T('Z')) || (text[0] >= _T('a') && text[0] <= _T('z')));
         }
 
+        // A token of the common vocabulary as vb reads it: the value is in the range of vb (the name that vb reads is not the name that cs reads, see
+        // lang_token_range_t).
+        token_value_t __common(const lang_token_range_t & range, __cs_token_t kind)
+        {
+            return range.common_value((element_value_t)kind);
+        }
+
         // The tokens of the lexicon of vb: the words are tokens of vb, the name, the constants, the end of a line and the punctuation are those of the common
         // vocabulary (the patterns of the small languages name them: `name`, `(`, `,` are the same in every language).
         class __token_maker_t : public lexicon_token_maker_t, public object_t
@@ -70,11 +77,11 @@ namespace X_ROOT_NS::modules::lang_vb {
                     __last = text;
 
                     if (is_assign)
-                        return cc.new_obj<token_t>((token_value_t)__cs_token_t::assign, begin, length, (token_data_t *)nullptr, file);
+                        return cc.new_obj<token_t>(__common(__range, __cs_token_t::assign), begin, length, (token_data_t *)nullptr, file);
                 }
 
                 // Date is the type DateTime of System.
-                if (entry.value == (token_value_t)__cs_token_t::name && length == 4 && (begin[0] | 0x20) == _T('d') && (begin[1] | 0x20) == _T('a')
+                if (entry.value == __common(__range, __cs_token_t::name) && length == 4 && (begin[0] | 0x20) == _T('d') && (begin[1] | 0x20) == _T('a')
                         && (begin[2] | 0x20) == _T('t') && (begin[3] | 0x20) == _T('e'))
                 {
                     static const char_t date_time[] = _T("DateTime");
@@ -88,7 +95,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                         // number, the string) and the errors.
                         token_t * read = __read_common(context, entry.name == _T("date") || entry.name == _T("xml")? string_t(_T("\"\"")) : __csharp_text(entry.name, begin, length));
                         if (read != nullptr && read->value == (token_value_t)__cs_token_t::cvalue)
-                            return cc.new_obj<token_t>(read->value, begin, length, read->data, file);
+                            return cc.new_obj<token_t>(__common(__range, __cs_token_t::cvalue), begin, length, read->data, file);
 
                         return cc.new_obj<token_t>(entry.value, begin, length, (token_data_t *)nullptr, file);
                     }
@@ -249,11 +256,11 @@ namespace X_ROOT_NS::modules::lang_vb {
                     if (!__lexicon.is_literal((int)k))
                     {
                         if (name == _T("name"))
-                            entry.value = (token_value_t)__cs_token_t::name;
+                            entry.value = __common(__range, __cs_token_t::name);
                         else if (name == _T("line_end"))
-                            entry.value = (token_value_t)__cs_token_t::line_end;
+                            entry.value = __common(__range, __cs_token_t::line_end);
                         else if (name == _T("integer") || name == _T("date") || name == _T("xml") || name == _T("real") || name == _T("hex") || name == _T("string") || name == _T("char"))
-                            entry.action = __action_t::constant, entry.value = (token_value_t)__cs_token_t::cvalue;
+                            entry.action = __action_t::constant, entry.value = __common(__range, __cs_token_t::cvalue);
                         else
                             entry.value = __range.value((int)k + 1);
 
@@ -264,7 +271,7 @@ namespace X_ROOT_NS::modules::lang_vb {
                     if (__is_word_literal(name))
                     {
                         int cs_token = vb_cs_token_of(name);
-                        entry.value = cs_token >= 0? (token_value_t)cs_token : __range.value((int)k + 1);
+                        entry.value = cs_token >= 0? __range.common_value((element_value_t)cs_token) : __range.value((int)k + 1);
                         continue;
                     }
 
@@ -277,10 +284,10 @@ namespace X_ROOT_NS::modules::lang_vb {
             {
                 // vb has only the comparison where C# has `<` and `>` also as the brackets of the generic arguments.
                 if (text == _T("<"))
-                    return (token_value_t)__cs_token_t::less;
+                    return __common(__range, __cs_token_t::less);
 
                 if (text == _T(">"))
-                    return (token_value_t)__cs_token_t::greater;
+                    return __common(__range, __cs_token_t::greater);
 
                 string_t csharp = text;
                 if (text == _T("<>"))
@@ -288,13 +295,13 @@ namespace X_ROOT_NS::modules::lang_vb {
 
                 int cs_token = vb_cs_token_of(text);
                 if (cs_token >= 0)
-                    return (token_value_t)cs_token;
+                    return __range.common_value((element_value_t)cs_token);
 
                 if (text == _T("^") || text == _T("^="))
                     return __range.value(kind + 1);
 
                 token_t * read = __read_common(context, csharp);
-                return read != nullptr && read->value != unknown_token_value? read->value : __range.value(kind + 1);
+                return read != nullptr && read->value >= 0 && read->value < lang_token_range_t::common_size? __range.common_value(read->value) : __range.value(kind + 1);
             }
         };
 
@@ -304,7 +311,8 @@ namespace X_ROOT_NS::modules::lang_vb {
         class __lines_enumerator_t : public token_enumerator_t, public object_t
         {
         public:
-            __lines_enumerator_t(token_reader_context_t & context, token_enumerator_t * base) : __context(context), __base(base) { }
+            __lines_enumerator_t(token_reader_context_t & context, token_enumerator_t * base, const lang_token_range_t & range)
+                : __context(context), __base(base), __range(range) { }
 
             virtual token_t * next() override
             {
@@ -321,7 +329,7 @@ namespace X_ROOT_NS::modules::lang_vb {
 
                         const code_unit_t & last = __last_token->code_unit;
                         __last_line_end = true;
-                        return __context.compile_context.new_obj<token_t>((token_value_t)__cs_token_t::line_end, last.s + last.length, 0, last.file);
+                        return __context.compile_context.new_obj<token_t>(__common(__range, __cs_token_t::line_end), last.s + last.length, 0, last.file);
                     }
 
                     __last_token = token;
@@ -334,17 +342,17 @@ namespace X_ROOT_NS::modules::lang_vb {
                     if (text == _T(":") && __line_tokens == 1 && __last_was_name)
                     {
                         token_t * following = __base->next();
-                        label = following != nullptr && following->value == (token_value_t)__cs_token_t::line_end;
+                        label = following != nullptr && following->value == __common(__range, __cs_token_t::line_end);
                         __pending = following;
                     }
 
                     if (text == _T(":") && !label)
                     {
                         const code_unit_t & cu = token->code_unit;
-                        token = __context.compile_context.new_obj<token_t>((token_value_t)__cs_token_t::line_end, cu.s, (int32_t)cu.length, cu.file);
+                        token = __context.compile_context.new_obj<token_t>(__common(__range, __cs_token_t::line_end), cu.s, (int32_t)cu.length, cu.file);
                     }
 
-                    bool is_line_end = token->value == (token_value_t)__cs_token_t::line_end;
+                    bool is_line_end = token->value == __common(__range, __cs_token_t::line_end);
                     if (is_line_end)
                     {
                         // After a token that wants more, or after a line end: nothing.
@@ -366,6 +374,7 @@ namespace X_ROOT_NS::modules::lang_vb {
         private:
             token_reader_context_t &    __context;
             token_enumerator_t *        __base;
+            lang_token_range_t          __range;
             token_t *                   __pending = nullptr;
             token_t *                   __last_token = nullptr;
             bool                        __last_line_end = true;     // the start of a file is like a line end
@@ -390,9 +399,9 @@ namespace X_ROOT_NS::modules::lang_vb {
                     _T("and"), _T("andalso"), _T("or"), _T("orelse"), _T("xor"), _T("not"), _T("is"), _T("isnot"), _T("mod"), _T("like"),
                 };
 
-                __last_line_end = token->value == (token_value_t)__cs_token_t::line_end;
+                __last_line_end = token->value == __common(__range, __cs_token_t::line_end);
                 __line_tokens = __last_line_end? 0 : __line_tokens + 1;
-                __last_was_name = token->value == (token_value_t)__cs_token_t::name;
+                __last_was_name = token->value == __common(__range, __cs_token_t::name);
                 string_t own = __text(token);
                 __continues = false;
                 for (const char_t * word : continuing)
@@ -411,16 +420,21 @@ namespace X_ROOT_NS::modules::lang_vb {
         class __lines_reader_t : public token_reader_t, public object_t
         {
         public:
-            __lines_reader_t(token_reader_context_t & context, token_reader_t * base) : __context(context), __base(base) { }
+            __lines_reader_t(token_reader_context_t & context, token_reader_t * base, const lang_token_range_t & range)
+                : __context(context), __base(base), __range(range) { }
 
             virtual token_enumerator_t * read(const char_t * code, size_t length, const code_file_t * file) override
             {
-                return __context.new_obj<__lines_enumerator_t>(__context, __base->read(code, length, file));
+                return __context.new_obj<__lines_enumerator_t>(__context, __base->read(code, length, file), __range);
             }
 
             virtual token_probe_t * probe(const char_t * code, size_t length, const code_file_t * file) override
             {
-                return __base->probe(code, length, file);
+                token_probe_t * probe = __base->probe(code, length, file);
+                if (probe != nullptr)
+                    probe->range_base = __range.base;
+
+                return probe;
             }
 
             virtual bool reads_literal_forms() override { return __base->reads_literal_forms(); }
@@ -431,6 +445,7 @@ namespace X_ROOT_NS::modules::lang_vb {
         private:
             token_reader_context_t &    __context;
             token_reader_t *            __base;
+            lang_token_range_t          __range;
         };
     }
 
@@ -463,7 +478,7 @@ namespace X_ROOT_NS::modules::lang_vb {
         static std::shared_ptr<lexicon_t> lexicon = __lexicon();
 
         auto * maker = context.new_obj<__token_maker_t>(*lexicon, __range);
-        return context.new_obj<__lines_reader_t>(context, new_lexicon_token_reader(context, *lexicon, __range, true, maker));
+        return context.new_obj<__lines_reader_t>(context, new_lexicon_token_reader(context, *lexicon, __range, true, maker), __range);
     }
 
     // The service of vb over the services of the languages before it in a file.
@@ -547,7 +562,7 @@ namespace X_ROOT_NS::modules::lang_vb {
             {
                 int cs_token = vb_cs_token_of(own);
                 if (cs_token >= 0)
-                    return (analyze_node_value_t)cs_token;
+                    return (analyze_node_value_t)__range.common_value((element_value_t)cs_token);
 
                 // The words, and the signs that cs has not as vb has them (^ is the power, not the xor of cs): the tokens of vb.
                 if (__is_word_literal(own) || own == _T("^") || own == _T("^="))
@@ -556,10 +571,10 @@ namespace X_ROOT_NS::modules::lang_vb {
 
             // In vb `<` and `>` are the comparison (and the brackets of an attribute): the generic arguments are written (Of T).
             if (own == _T("<"))
-                return (analyze_node_value_t)common_token_value_t::less;
+                return (analyze_node_value_t)__common(__range, common_token_value_t::less);
 
             if (own == _T(">"))
-                return (analyze_node_value_t)common_token_value_t::greater;
+                return (analyze_node_value_t)__common(__range, common_token_value_t::greater);
         }
 
         if (mine && (node_type == analyze_node_type_t::branch || node_type == analyze_node_type_t::branch_ref))
@@ -596,7 +611,13 @@ namespace X_ROOT_NS::modules::lang_vb {
             }
         }
 
-        return __super_t::get_node_value(context, own, node_type);
+        analyze_node_value_t value = __super_t::get_node_value(context, own, node_type);
+
+        // The tokens of the common vocabulary (the name, the constants, the punctuation) that a rule of vb names are the ones that vb reads: in its range.
+        if (mine && node_type == analyze_node_type_t::token && (int)value >= 0 && (int)value < lang_token_range_t::common_size)
+            return (analyze_node_value_t)__range.common_value((element_value_t)value);
+
+        return value;
     }
 
     // Returns string description of branch.

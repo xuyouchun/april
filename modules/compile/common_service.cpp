@@ -6,6 +6,14 @@ namespace X_ROOT_NS::modules::compile {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // The token of the common vocabulary that a value is, whatever the language that reads it is (a language reads the tokens of the vocabulary in its own
+    // range: see lang_token_range_t); the other values are the ones of the languages.
+    static token_value_t __vocabulary(token_value_t value)
+    {
+        int kind = lang_token_range_t::kind_of(value);
+        return kind >= 0? (token_value_t)kind : value;
+    }
+
     // Returns token reader.
     token_reader_t * common_lang_service_t::create_token_reader(token_reader_context_t & context)
     {
@@ -15,19 +23,24 @@ namespace X_ROOT_NS::modules::compile {
     // Returns token property.
     const token_property_t * common_lang_service_t::get_token_property(token_value_t value)
     {
-        return get_common_token_property((common_token_value_t)value);
+        return get_common_token_property((common_token_value_t)__vocabulary(value));
     }
 
     // Returns string description of a token.
     const string_t common_lang_service_t::get_token_string(token_value_t value)
     {
-        return get_common_token_string((common_token_value_t)value);
+        // (The value of another language that is asked here, a token that the language of the code does not know, has no name: it is written by its number.)
+        token_value_t kind = __vocabulary(value);
+        if (kind < 0 || kind >= (token_value_t)common_token_value_t::__end__)
+            return _T("token#") + string_t(std::to_wstring((int)value).c_str());
+
+        return get_common_token_string((common_token_value_t)kind);
     }
 
     // Whether the token is a kind of words: a name, a constant, a comment.
     bool common_lang_service_t::is_token_kind(token_value_t value)
     {
-        switch ((common_token_value_t)value)
+        switch ((common_token_value_t)__vocabulary(value))
         {
             case common_token_value_t::name:
             case common_token_value_t::cvalue:
@@ -52,13 +65,13 @@ namespace X_ROOT_NS::modules::compile {
     // Returns operator property.
     const operator_property_t * common_lang_service_t::get_operator_property(token_value_t value)
     {
-        return get_common_token_property((common_token_value_t)value);
+        return get_common_token_property((common_token_value_t)__vocabulary(value));
     }
 
     // Returns expression box property.
     const expression_box_property_t * common_lang_service_t::get_expression_box_property(token_value_t value)
     {
-        return get_common_token_property((common_token_value_t)value);
+        return get_common_token_property((common_token_value_t)__vocabulary(value));
     }
 
     // Builds expression: the default one.

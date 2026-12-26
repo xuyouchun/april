@@ -48,6 +48,9 @@ namespace X_ROOT_NS::modules::lang_c {
         // It reads the token -> (c_token_reader_t).
         virtual bool has_own_lexer() override { return true; }
 
+        // A language of a file reads the tokens of the common vocabulary in its own range (the name that it reads is its own): the rules of its segment name them so.
+        virtual token_value_t read_common_token(token_value_t kind) override { return __merged? __range.common_value((element_value_t)kind) : kind; }
+
         // The parameter `case`: the case of its words (docs/lang-params.md).
         virtual void declare_params(std::vector<lang_param_decl_t> & decls) override { declare_case_param(decls); }
         virtual void apply_params(const lang_params_t & params) override { __keywords.set_ignore_case(params_ignore_case(params)); }
@@ -84,6 +87,7 @@ namespace X_ROOT_NS::modules::lang_c {
 
     private:
         lang_token_range_t  __range;        // The range of the values of the tokens of c.
+        bool                __merged = false;   // Made over the services of other languages, in a file.
         lang_branch_range_t __branches;     // The range of the values of the branches of c.
         void __add_keywords(contextual_keywords_t & keywords);
 

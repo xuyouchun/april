@@ -12,6 +12,9 @@ __pattern
 # it is are the tokens of cs: `Class` is the token of the word class, `Public` of public ...): the builders are those of cs, vb has the syntax. A rule that needs
 # more than that is one of the branches of vb (vb_tree.h), with a builder of its own that uses the builder of cs.
 
+# A multiple name: System.Text.StringBuilder. (The public rule is filled by every language with the tokens that it reads: the name that vb reads is its own.)
+$+mname: name ( . name ) * ;
+
 # Imports: Imports System.Text . It is the using of a file (a node of april).
 # Imports Language lq , Imports Language xx = System.ScientificComputing.Language (xx is the name that the file gives to the language, when the names are the same): the languages of the file (the loader reads the line before the grammar; the node does nothing, as `using language lq;` of cs).
 $vb_imports: Imports $mname line_end | Imports name (name =)? ($mname | Async) (\( ((name | Case) \: (name | cvalue) (, (name | Case) \: (name | cvalue))*)? \))? line_end ;

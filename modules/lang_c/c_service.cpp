@@ -12,7 +12,7 @@ namespace X_ROOT_NS::modules::lang_c {
     // Constructor: the words are the titles of the tokens, the values are the codes in the range of the language.
     c_lang_service_t::c_lang_service_t(lang_service_base_t * base_service, lang_id_t lang_id)
         : __super_t(base_service), __range(lang_id), __branches(lang_id)
-        , __keywords((token_value_t)__cs_token_t::name)
+        , __keywords(read_common_token((token_value_t)__cs_token_t::name))
     {
         __add_keywords(__keywords);
     }
@@ -45,14 +45,13 @@ namespace X_ROOT_NS::modules::lang_c {
     // The reader of c as a member: with the case that the parameters say its words are read (a file has its own keywords for it).
     token_reader_t * c_lang_service_t::create_member_token_reader(token_reader_context_t & context, const lang_params_t & params)
     {
-        if (!params_ignore_case(params))
-            return __super_t::create_member_token_reader(context);
-
-        auto * holder = context.new_obj<owned_keywords_t>((token_value_t)__cs_token_t::name);
+        // The words (with the case that the parameters say), the symbols, and the common vocabulary: all of them are read in the range of the language.
+        auto * holder = context.new_obj<owned_keywords_t>(__range.common_value((element_value_t)__cs_token_t::name));
         __add_keywords(holder->keywords);
-        holder->keywords.set_ignore_case(true);
+        if (params_ignore_case(params))
+            holder->keywords.set_ignore_case(true);
 
-        return context.new_obj<c_token_reader_t>(context, __range.value(c_ptr_member_token_code), __range.value(c_token_t::k_amp), holder->keywords);
+        return new_member_token_reader(context, __range.base, context.new_obj<c_token_reader_t>(context, __range.value(c_ptr_member_token_code), __range.value(c_token_t::k_amp), holder->keywords));
     }
 
     // Returns token reader.
@@ -118,7 +117,13 @@ namespace X_ROOT_NS::modules::lang_c {
                 return (analyze_node_value_t)__range.value(token);
         }
 
-        return __super_t::get_node_value(context, name, node_type);
+        analyze_node_value_t value = __super_t::get_node_value(context, name, node_type);
+
+        // The tokens of the common vocabulary that a rule of c names are the ones that it reads (in its range).
+        if (name.length() != full_name.length() && __merged && node_type == analyze_node_type_t::token && (int)value >= 0 && (int)value < lang_token_range_t::common_size)
+            return (analyze_node_value_t)__range.common_value((element_value_t)value);
+
+        return value;
     }
 
     // Builds ast node.
@@ -148,7 +153,10 @@ namespace X_ROOT_NS::modules::lang_c {
     lang_service_base_t * c_lang_service_t::create_merged_service(global_context_t & context, lang_service_base_t * base,
                                                                                             lang_id_t lang_id)
     {
-        return context.new_obj<c_lang_service_t>(base, lang_id);
+        auto * service = context.new_obj<c_lang_service_t>(base, lang_id);
+        service->__merged = true;
+
+        return service;
     }
 
     // Adds the patterns of c to the patterns of a file: the rules of cs that c changes, and the rules of c (not its root: the root of the

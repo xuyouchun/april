@@ -212,6 +212,9 @@ namespace X_ROOT_NS::modules::compile {
         // Returns the value of the token of a name.
         token_value_t name_value() const { return __name_value; }
 
+        // Sets it (the language that reads the common vocabulary in its own range gives its name: the keywords are made before the range is used).
+        void set_name_value(token_value_t value) { __name_value = value; }
+
         // The words are matched without the case of their letters (a language that is not sensitive to it: `words nocase`).
         void set_ignore_case(bool value) { __ignore_case = value; }
 
@@ -325,6 +328,15 @@ namespace X_ROOT_NS::modules::compile {
 
     ////////// ////////// ////////// ////////// //////////
 
+    // The reader of a language that is a member of a file and has the contextual words (lq, lm ...): it reads the common vocabulary (the names, the constants, the
+    // punctuation) as the reader of the common vocabulary does, with the values in the range of the language (`base`: lang_token_range_t), and reads its own
+    // words and symbols with `own` (its probe). So the tokens that the language reads are its own, not the ones of another language of the file.
+    token_reader_t * new_member_token_reader(token_reader_context_t & context, element_value_t base, token_reader_t * own);
+
+    // The reader of a language that is the top of a block (or of the code that the services of the languages below read): the reader of the services below, and the
+    // member reader of the language, at the same places. `fallback` when they cannot read at the places.
+    token_reader_t * new_layered_token_reader(token_reader_context_t & context, token_reader_t * below, token_reader_t * member, token_reader_t * fallback);
+
     // A language that reads its own tokens, and the reader that it registers (docs/common-lexer.md).
     struct merged_token_member_t
     {
@@ -349,6 +361,11 @@ namespace X_ROOT_NS::modules::compile {
         static bool can_read_all(const std::vector<merged_token_member_t> & members);
 
         virtual token_enumerator_t * read(const char_t * code, size_t length, const code_file_t * file) override;
+
+        // The probe of the readings of all the members (a reader over the reader of a code that has the language already, a query in a query).
+        virtual token_probe_t * probe(const char_t * code, size_t length, const code_file_t * file) override;
+        virtual bool reads_literal_forms() override;
+        virtual bool reads_newlines() override;
 
         X_TO_STRING_IMPL(_T("merged_token_reader_t"))
 

@@ -8,7 +8,7 @@ namespace X_ROOT_NS::modules::lang_collections {
     ////////// ////////// ////////// ////////// //////////
 
     collections_lang_service_t::collections_lang_service_t(lang_service_base_t * base_service, lang_id_t lang_id)
-        : __super_t(base_service), __range(lang_id), __keywords((token_value_t)common_token_value_t::name), __branches(lang_id)
+        : __super_t(base_service), __range(lang_id), __keywords(read_common_token((token_value_t)common_token_value_t::name)), __branches(lang_id)
     { }
 
     // The tokens, read at the places that the probes say: the tokens of the common reader and the ones of the language.
@@ -32,9 +32,21 @@ namespace X_ROOT_NS::modules::lang_collections {
     token_reader_t * collections_lang_service_t::create_token_reader(token_reader_context_t & context)
     {
         if (__merged)
-            return context.new_obj<contextual_keyword_reader_t>(context, __super_t::create_token_reader(context), __keywords);
+        {
+            token_reader_t * below = __super_t::create_token_reader(context);
+            return new_layered_token_reader(context, below, create_member_token_reader(context), context.new_obj<contextual_keyword_reader_t>(context, below, __keywords));
+        }
 
-        return context.new_obj<collections_token_reader_t>(context, __keywords, (token_value_t)common_token_value_t::dot_dot);
+        return context.new_obj<collections_token_reader_t>(context, __keywords, read_common_token((token_value_t)common_token_value_t::dot_dot));
+    }
+
+    // The reader of the language as a member of a file: the common vocabulary and the symbols of collections, in its range.
+    token_reader_t * collections_lang_service_t::create_member_token_reader(token_reader_context_t & context)
+    {
+        auto * holder = context.new_obj<owned_keywords_t>(__range.common_value((element_value_t)common_token_value_t::name));
+
+        return new_member_token_reader(context, __range.base, context.new_obj<collections_token_reader_t>(context, holder->keywords,
+            __range.common_value((element_value_t)common_token_value_t::dot_dot)));
     }
 
     // The tokens of the language are symbols: they are not operators, they are seen.
@@ -125,13 +137,19 @@ namespace X_ROOT_NS::modules::lang_collections {
 
             // The dots are the `..` of the common vocabulary (ranges and lm read the same token).
             if (token == collections_token_t::k_dots)
-                return (analyze_node_value_t)common_token_value_t::dot_dot;
+                return (analyze_node_value_t)read_common_token((token_value_t)common_token_value_t::dot_dot);
 
             if (token != collections_token_t::__unknown__)
                 return (analyze_node_value_t)__range.value(token);
         }
 
-        return __super_t::get_node_value(context, own, node_type);
+        analyze_node_value_t value = __super_t::get_node_value(context, own, node_type);
+
+        // The tokens of the common vocabulary that a rule of the language names are the ones that it reads (in its range).
+        if (mine && __merged && node_type == analyze_node_type_t::token && (int)value >= 0 && (int)value < lang_token_range_t::common_size)
+            return (analyze_node_value_t)__range.common_value((element_value_t)value);
+
+        return value;
     }
 
     // Builds ast node.

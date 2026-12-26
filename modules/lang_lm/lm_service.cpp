@@ -12,7 +12,7 @@ namespace X_ROOT_NS::modules::lang_lm {
     // Constructor: the words of the keywords are the titles of the tokens, the values are the codes in the range of the language.
     lm_lang_service_t::lm_lang_service_t(lang_service_base_t * base_service, lang_id_t lang_id)
         : __super_t(base_service), __range(lang_id), __branches(lang_id)
-        , __keywords((token_value_t)__cs_token_t::name)
+        , __keywords(read_common_token((token_value_t)__cs_token_t::name))
     {
         __add_keywords(__keywords);
     }
@@ -50,15 +50,14 @@ namespace X_ROOT_NS::modules::lang_lm {
     // The reader of the language as a member: with the case that the parameters say its words are read (a file has its own keywords for it).
     token_reader_t * lm_lang_service_t::create_member_token_reader(token_reader_context_t & context, const lang_params_t & params)
     {
-        if (!params_ignore_case(params))
-            return __super_t::create_member_token_reader(context);
-
-        auto * holder = context.new_obj<owned_keywords_t>((token_value_t)__cs_token_t::name);
+        // The words (with the case that the parameters say), the symbols, and the common vocabulary: all of them are read in the range of the language.
+        auto * holder = context.new_obj<owned_keywords_t>(__range.common_value((element_value_t)__cs_token_t::name));
         __add_keywords(holder->keywords);
-        holder->keywords.set_ignore_case(true);
+        if (params_ignore_case(params))
+            holder->keywords.set_ignore_case(true);
 
-        return context.new_obj<lm_token_reader_t>(context, holder->keywords, (token_value_t)__range.value(lm_token_t::k_lm_bar),
-                                                                            (token_value_t)__cs_token_t::dot_dot);
+        return new_member_token_reader(context, __range.base, context.new_obj<lm_token_reader_t>(context, holder->keywords, (token_value_t)__range.value(lm_token_t::k_lm_bar),
+                                                                            __range.common_value((element_value_t)__cs_token_t::dot_dot)));
     }
 
     // Returns token reader.
@@ -66,10 +65,13 @@ namespace X_ROOT_NS::modules::lang_lm {
     {
         // In a file the code is read by the readers of the languages before it (when they are not read at a place): the names that are keywords of lm are marked.
         if (__merged)
-            return context.new_obj<contextual_keyword_reader_t>(context, __super_t::create_token_reader(context), __keywords);
+        {
+            token_reader_t * below = __super_t::create_token_reader(context);
+            return new_layered_token_reader(context, below, create_member_token_reader(context, lang_params_t()), context.new_obj<contextual_keyword_reader_t>(context, below, __keywords));
+        }
 
         return context.new_obj<lm_token_reader_t>(context, __keywords, (token_value_t)__range.value(lm_token_t::k_lm_bar),
-                                                                       (token_value_t)__cs_token_t::dot_dot);
+                                                                       read_common_token((token_value_t)__cs_token_t::dot_dot));
     }
 
     // The service of lm over the services of the languages before it in a file.
@@ -163,13 +165,19 @@ namespace X_ROOT_NS::modules::lang_lm {
 
             // The dots of a range are the `..` of the common vocabulary (ranges and collections read the same token).
             if (token == lm_token_t::k_lm_dots)
-                return (analyze_node_value_t)__cs_token_t::dot_dot;
+                return (analyze_node_value_t)read_common_token((token_value_t)__cs_token_t::dot_dot);
 
             if (token != lm_token_t::__unknown__)
                 return (analyze_node_value_t)__range.value(token);
         }
 
-        return __super_t::get_node_value(context, own, node_type);
+        analyze_node_value_t value = __super_t::get_node_value(context, own, node_type);
+
+        // The tokens of the common vocabulary that a rule of the language names are the ones that it reads (in its range).
+        if (mine && __merged && node_type == analyze_node_type_t::token && (int)value >= 0 && (int)value < lang_token_range_t::common_size)
+            return (analyze_node_value_t)__range.common_value((element_value_t)value);
+
+        return value;
     }
 
     // Builds ast node.

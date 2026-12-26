@@ -339,7 +339,7 @@ namespace X_ROOT_NS::modules::lang_apl {
     apl_lang_service_t::apl_lang_service_t(lang_service_base_t * base_service, lang_id_t lang_id,
                                                             const apl_language_data_t * data)
         : __super_t(base_service), __data(data), __range(lang_id), __branches(lang_id)
-        , __keywords((token_value_t)common_token_value_t::name)
+        , __keywords(read_common_token((token_value_t)common_token_value_t::name))
     {
         // The words of a base lexicon: the values are the codes of the range after the kinds of the lexicon (none for a base lexicon), from 1.
         const std::vector<string_t> & words = __data->lexicon->words();
@@ -594,7 +594,7 @@ namespace X_ROOT_NS::modules::lang_apl {
                 return base;
 
             // The words with the case that the parameters say (the service is one for all the files: the words of the reader are its own).
-            auto * holder = context.new_obj<owned_keywords_t>((token_value_t)common_token_value_t::name);
+            auto * holder = context.new_obj<owned_keywords_t>(read_common_token((token_value_t)common_token_value_t::name));
             for (size_t k = 0; k < words.size(); k++)
                 holder->keywords.add(words[k].c_str(), __range.value((int)k + 1));
 

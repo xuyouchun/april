@@ -250,6 +250,13 @@ namespace X_ROOT_NS::modules::compile {
         // place that it is. The merged reader sets it.
         bool newlines_are_tokens = false;
 
+        // The base of the range of the values of the language that reads (lang_token_range_t), -1 when it reads the plain values. The reader of a language that is
+        // a member of a code sets it: the merged reader gives the structure that the languages share (the end of a line, the forms of the literals) to all of them.
+        int range_base = -1;
+
+        // The probe is the one of the reader that reads the forms of the language literals. The merged reader sets it.
+        bool reads_forms = false;
+
         // Another language of the code reads the forms of the language literals (the strings with a suffix, @"" $"" """, here documents, the numbers 2i 123n):
         // the reader of the family does not read them. The merged reader says it to the probes of the other languages.
         virtual void literal_forms_elsewhere() { }
@@ -1395,6 +1402,11 @@ namespace X_ROOT_NS::modules::compile {
         // of those that read the code of a file (docs/common-lexer.md). A language that is `base csharp` has no one: its tokens are those of cs.
         virtual bool has_own_lexer() { return false; }
 
+        // Merging: the value of a token of the common vocabulary (the name, the punctuation: a kind of common_token_value_t) as the reader of the language
+        // reads it. A language that reads through the reader of the languages before it (the contextual words of lq, the symbols of ranges) names the tokens
+        // that the reader gives as the reader gives them: cs reads them as the kinds, a language that reads them in its range (vb) gives its values.
+        virtual token_value_t read_common_token(token_value_t kind) { return kind; }
+
         // Merging: the reader of the language as a member of a file (the readers of the members read the code at the same places): the default is the reader
         // of the language, as it is in a block.
         virtual token_reader_t * create_member_token_reader(token_reader_context_t & context) { return create_token_reader(context); }
@@ -1531,6 +1543,11 @@ namespace X_ROOT_NS::modules::compile {
         virtual token_reader_t * create_token_reader(token_reader_context_t & context) override
         {
             return __base->create_token_reader(context);
+        }
+
+        virtual token_value_t read_common_token(token_value_t kind) override
+        {
+            return __base->read_common_token(kind);
         }
 
         // lang_token_property_service_t
@@ -2764,12 +2781,66 @@ namespace X_ROOT_NS::modules::compile {
 
     // The range of the values of the tokens of a language. The tokens of cs are the values below the first range (cs numbers
     // its tokens from 0, they are fewer than `size`).
+    //
+    // The range of a language is in two parts: the first `common_size` values are the common vocabulary (common_token_value_t: the name, the constants,
+    // the punctuation, the operators ...) as the language reads it, a value of it is `base + kind`; the codes of the tokens that the language has of its own
+    // are after them. A language reads the common vocabulary in its own range, so a token that one language reads is never the token of another one (the
+    // name that vb reads is not the name that cs reads), and `kind_of` tells which token of the vocabulary a value is, for the language it is of.
     struct lang_token_range_t : lang_value_range_t
     {
         explicit lang_token_range_t(lang_id_t lang_id) : lang_value_range_t(lang_id, 0) { }
 
+        // The values of the common vocabulary are the first ones of a range (cs has them from the value 0).
+        static const int common_size = 256;
+
+        // Returns the value of the code of a token of the language.
+        template<typename code_t> element_value_t value(code_t code) const
+        {
+            int number = (int)code;
+            _A(number >= 1 && number < size - common_size);
+
+            return (element_value_t)(base + common_size + number);
+        }
+
+        // Returns whether the value is a token of the language (not the one of the common vocabulary).
+        bool contains(element_value_t value) const
+        {
+            return value > base + common_size && value < base + size;
+        }
+
+        // Returns the code of a value of the language.
+        int code(element_value_t value) const
+        {
+            _A(contains(value));
+            return value - base - common_size;
+        }
+
+        // Returns the value of a token of the common vocabulary, as the language reads it.
+        element_value_t common_value(element_value_t kind) const
+        {
+            _A(kind >= 0 && kind < common_size);
+            return (element_value_t)(base + kind);
+        }
+
+        // Returns whether the value is one of the common vocabulary of the language.
+        bool contains_common(element_value_t value) const
+        {
+            return value >= base && value < base + common_size;
+        }
+
         // Returns the id of the language that the token value is of.
         static lang_id_t owner_of(element_value_t value) { return lang_value_range_t::owner_of(0, value); }
+
+        // Returns the token of the common vocabulary that the value is (common_token_value_t), whatever the language that reads it is: -1 when the value is
+        // not one of the vocabulary (a token of a language).
+        static int kind_of(element_value_t value)
+        {
+            if (value < 0)
+                return -1;
+
+            int kind = value % size;
+            return kind < common_size? kind : -1;
+        }
     };
 
     // The token reader of a language that has a lexicon (lang_lexicon.h): the tokens have the values of the range of the language, the kinds of the lexicon + 1.

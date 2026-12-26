@@ -49,6 +49,9 @@ namespace X_ROOT_NS::modules::lang_records {
         // It reads the keyword of the language in a file that has it (the probe of records_token_reader_t).
         virtual bool has_own_lexer() override { return true; }
 
+        // A language of a file reads the tokens of the common vocabulary in its own range (the name that it reads is its own): the rules of its segment name them so.
+        virtual token_value_t read_common_token(token_value_t kind) override { return __merged? __range.common_value((element_value_t)kind) : kind; }
+
         // The parameter `case`: the case of its words (docs/lang-params.md).
         virtual void declare_params(std::vector<lang_param_decl_t> & decls) override
         {

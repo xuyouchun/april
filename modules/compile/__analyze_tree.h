@@ -2595,7 +2595,18 @@ namespace X_ROOT_NS::modules::compile {
         // Returns element by the tag.
         __element_t & get(token_tag_t * tag) const
         {
-            return __reader.element_at(tag, __model);
+            __element_t & element = __reader.element_at(tag, __model);
+
+            // The builders know the tokens of the common vocabulary as the values of cs (they are kinds): a token that another language reads is in the range of the
+            // language, it is analyzed with it, and built as the kind that it is (a token that has been built is not analyzed again).
+            if (element.type == analyze_element_type_t::token && element.token != nullptr && element.token->value >= lang_token_range_t::size)
+            {
+                int kind = lang_token_range_t::kind_of(element.token->value);
+                if (kind >= 0)
+                    element.token->value = (token_value_t)kind;
+            }
+
+            return element;
         }
 
         // Returns the next element of the tag.

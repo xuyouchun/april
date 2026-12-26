@@ -132,7 +132,7 @@ namespace X_ROOT_NS::modules::compile {
     X_ENUM_INFO_END
 
     // The tokens of the other languages are in the ranges that follow those of the common vocabulary (the values of cs) (see lang_token_range_t).
-    static_assert((int)common_token_value_t::__end__ < lang_token_range_t::size,
+    static_assert((int)common_token_value_t::__end__ < lang_token_range_t::common_size,
                                     "the tokens of the common vocabulary have to be fewer than the size of the range of a language");
 
 }   // namespace X_ROOT_NS::modules::compile

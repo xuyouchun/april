@@ -616,6 +616,13 @@ namespace X_ROOT_NS::modules::compile {
         return __read_number();
     }
 
+    // The token of the common vocabulary that a value is, whatever the language that read it is (a language reads the vocabulary in its range).
+    static token_value_t __kind(token_value_t value)
+    {
+        int kind = lang_token_range_t::kind_of(value);
+        return kind >= 0? (token_value_t)kind : value;
+    }
+
     // Starts again at a place: the left side is the token that was read before.
     void common_token_enumerator_t::restart(const char_t * place, const token_t * left)
     {
@@ -628,7 +635,7 @@ namespace X_ROOT_NS::modules::compile {
         __left_given = true;
 
         // The things that the token before says (see next()).
-        __square_pending = left != nullptr && left->value == __Wt(left_square);
+        __square_pending = left != nullptr && __kind(left->value) == __Wt(left_square);
     }
 
     // Returns the token that was made with the one that was read.
@@ -786,12 +793,14 @@ namespace X_ROOT_NS::modules::compile {
         {
             for (const token_value_t * v = __left->data->possible_values; *v != unknown_token_value; v++)
             {
-                if (*v == __Wt(name) || *v == __Wt(cvalue) || *v == __Wt(right_bracket) || *v == __Wt(right_square))
-                    return *v;
+                // The token before can be read by a language that has its range: the kind tells.
+                token_value_t kind = __kind(*v);
+                if (kind == __Wt(name) || kind == __Wt(cvalue) || kind == __Wt(right_bracket) || kind == __Wt(right_square))
+                    return kind;
             }
         }
 
-        return __left->value;
+        return __kind(__left->value);
     }
 
     // Returns the next token.

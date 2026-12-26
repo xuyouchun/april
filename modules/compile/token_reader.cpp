@@ -5,6 +5,7 @@
 #include <functional>
 #include <iostream>
 #include "utils.h"
+#include <modules/common_token.h>
 
 namespace X_ROOT_NS::modules::compile {
 
@@ -770,6 +771,160 @@ namespace X_ROOT_NS::modules::compile {
         };
     }
 
+    namespace
+    {
+        // Puts the tokens of the common vocabulary in the range of a language: a value of the vocabulary (a kind: 0 to common_size - 1) is `base + kind`. A value
+        // that is already in a range is not changed (the tokens that are read twice are changed once).
+        void __to_range(token_t * token, element_value_t base)
+        {
+            if (token == nullptr)
+                return;
+
+            if (token->value >= 0 && token->value < lang_token_range_t::common_size)
+            {
+                token->value = (token_value_t)(token->value + base);
+            }
+            else if (token->value == unknown_token_value && token->data != nullptr && token->data->possible_values != nullptr)
+            {
+                for (const token_value_t * v = token->data->possible_values; *v != unknown_token_value; v++)
+                {
+                    if (*v >= 0 && *v < lang_token_range_t::common_size)
+                        *const_cast<token_value_t *>(v) = (token_value_t)(*v + base);
+                }
+            }
+        }
+
+        // The tokens of an enumerator, in the range of a language.
+        class __ranged_enumerator_t : public token_enumerator_t, public object_t
+        {
+        public:
+            __ranged_enumerator_t(token_enumerator_t * base, element_value_t range) : __base(base), __range(range) { }
+
+            virtual token_t * next() override
+            {
+                token_t * token = __base->next();
+                __to_range(token, __range);
+                return token;
+            }
+
+            X_TO_STRING_IMPL(_T("ranged_enumerator_t"))
+
+        private:
+            token_enumerator_t *    __base;
+            element_value_t         __range;
+        };
+
+        // The probes of the readers of a member (in the order that they are given): what each reads at the place, the tokens of the common vocabulary in the
+        // range of the language when the probe is the one of the common vocabulary.
+        class __member_probe_t : public token_probe_t, public object_t
+        {
+        public:
+            struct item_t { token_probe_t * probe; bool ranged; };
+
+            __member_probe_t(std::vector<item_t> items, element_value_t range) : __items(std::move(items)), __range(range) { range_base = range; }
+
+            virtual void read_at(const char_t * place, const token_t * left, token_candidates_t & candidates) override
+            {
+                for (item_t & item : __items)
+                {
+                    item.probe->previous = previous;
+                    item.probe->newlines_are_tokens = newlines_are_tokens;
+
+                    size_t count = candidates.size();
+                    item.probe->read_at(place, left, candidates);
+
+                    if (!item.ranged)
+                        continue;
+
+                    // What the vocabulary reads as more than one token (the `>>>` that can be a pair of `>`, a string with holes) is the reading of the language
+                    // of the code: it is not read twice in a range that has no rule of it.
+                    candidates.erase(std::remove_if(candidates.begin() + count, candidates.end(), [](const token_candidate_t & c) { return c.tokens.size() > 1; }), candidates.end());
+
+                    for (size_t k = count; k < candidates.size(); k++)
+                    {
+                        for (token_t * token : candidates[k].tokens)
+                        {
+                            __to_range(token, __range);
+
+                            // What the common vocabulary reads wrong is a reading that another language of the code can win over (the `'` of a comment of vb is
+                            // not the beginning of a character).
+                            if (token != nullptr && token->data != nullptr && token->data->error != nullptr)
+                                candidates[k].unknown = true;
+                        }
+                    }
+                }
+            }
+
+            virtual void literal_forms_elsewhere() override
+            {
+                for (item_t & item : __items)
+                    item.probe->literal_forms_elsewhere();
+            }
+
+            X_TO_STRING_IMPL(_T("member_probe_t"))
+
+        private:
+            std::vector<item_t>     __items;
+            element_value_t         __range;
+        };
+
+        // The reader of a member: the reader of the common vocabulary in the range of the language, and the reader of the words and the symbols of the language.
+        class __member_reader_t : public token_reader_t, public object_t
+        {
+        public:
+            __member_reader_t(token_reader_context_t & context, element_value_t range, token_reader_t * common, token_reader_t * own)
+                : __context(context), __range(range), __common(common), __own(own)
+            { }
+
+            virtual token_enumerator_t * read(const char_t * code, size_t length, const code_file_t * file) override
+            {
+                // A member is read at the places (probe): the merged reader puts the readings of the languages together. In a row only the common vocabulary is read.
+                return __context.new_obj<__ranged_enumerator_t>(__common->read(code, length, file), __range);
+            }
+
+            virtual token_probe_t * probe(const char_t * code, size_t length, const code_file_t * file) override
+            {
+                std::vector<__member_probe_t::item_t> items;
+
+                if (token_probe_t * probe = __common->probe(code, length, file))
+                    items.push_back({ probe, true });
+
+                if (token_probe_t * probe = __own->probe(code, length, file))
+                    items.push_back({ probe, false });
+
+                return __context.new_obj<__member_probe_t>(std::move(items), __range);
+            }
+
+            virtual bool reads_literal_forms() override { return __common->reads_literal_forms() || __own->reads_literal_forms(); }
+            virtual bool reads_newlines() override { return __common->reads_newlines() || __own->reads_newlines(); }
+
+            X_TO_STRING_IMPL(_T("member_reader_t"))
+
+        private:
+            token_reader_context_t &    __context;
+            element_value_t             __range;
+            token_reader_t *            __common;
+            token_reader_t *            __own;
+        };
+    }
+
+    // The reader of a member of a file that reads the common vocabulary in its own range.
+    token_reader_t * new_member_token_reader(token_reader_context_t & context, element_value_t base, token_reader_t * own)
+    {
+        token_reader_t * common = context.new_obj<common_token_reader_t>(context, nullptr);
+        return context.new_obj<__member_reader_t>(context, base, common, own);
+    }
+
+    // The reader of a language over the services below it.
+    token_reader_t * new_layered_token_reader(token_reader_context_t & context, token_reader_t * below, token_reader_t * member, token_reader_t * fallback)
+    {
+        std::vector<merged_token_member_t> members = { merged_token_member_t { below }, merged_token_member_t { member } };
+        if (!merged_token_reader_t::can_read_all(members))
+            return fallback;
+
+        return context.new_obj<merged_token_reader_t>(context, std::move(members));
+    }
+
     // The probe of the words of a language.
     token_probe_t * new_contextual_keyword_probe(token_reader_context_t & context, const contextual_keywords_t & keywords,
                                                             const char_t * code, size_t length, const code_file_t * file)
@@ -973,6 +1128,14 @@ namespace X_ROOT_NS::modules::compile {
                 }
 
                 token_data_t * data = source != nullptr? __datas.new_obj(*source) : __datas.new_obj();
+                data->possible_values = nullptr;
+
+                // The same value read by all of them (the mark of a block, ``lq, that every reader of the code reads): it is a token of one value.
+                if (values.size() == 1)
+                {
+                    const char_t * one_begin = group[0].candidate.begin;
+                    return __tokens.new_obj(values[0], one_begin, (int32_t)(group[0].candidate.end() - one_begin), data, __file);
+                }
 
                 token_value_t * array = __values.acquire(values.size() + 1);
                 std::copy(values.begin(), values.end(), array);
@@ -1128,10 +1291,21 @@ namespace X_ROOT_NS::modules::compile {
 
                     for (token_candidate_t & candidate : __candidates)
                     {
+                        if (__probes[m]->reads_forms)
+                        {
+                            for (token_t * token : candidate.tokens)
+                                __spread_form(token);
+                        }
+
                         bool alternative = candidate.alternative;
                         (alternative? alternatives : items).push_back(__item_t { m, std::move(candidate) });
                     }
                 }
+
+                // A reading that is an error of a language does not stop the readings of the others that begin after it (the `'` of a comment of vb is
+                // the beginning of a character for the common vocabulary): it is left before the languages are put in order.
+                if (items.size() > 1 && std::any_of(items.begin(), items.end(), [](const __item_t & item) { return !item.candidate.unknown; }))
+                    items.erase(std::remove_if(items.begin(), items.end(), [](const __item_t & item) { return item.candidate.unknown; }), items.end());
 
                 // No language reads the place: only spaces are left, or it is a character that no language can read (the token of the error is
                 // made here, not by the languages: most of them cannot read most of the places).
@@ -1297,6 +1471,7 @@ namespace X_ROOT_NS::modules::compile {
                     // The chains are not put together (an interpolated string): the first one is taken. The same for what has a meaning of its own twice.
                     merge = group.size() > 1;
                     int meaning = 0;
+                    int meaning_kind = -2;      // The token of the common vocabulary that the readings that have a meaning are: -2 none, -1 not the same.
 
                     for (const __item_t & item : group)
                     {
@@ -1304,10 +1479,16 @@ namespace X_ROOT_NS::modules::compile {
                             merge = false;
 
                         if (item.candidate.tokens.size() > 0 && __has_meaning(item.candidate.tokens[0]->data))
+                        {
                             meaning++;
+
+                            // Two languages that read the same characters as a constant (each in its range) give one token: the meaning is the one of the first.
+                            int kind = lang_token_range_t::kind_of(item.candidate.tokens[0]->value);
+                            meaning_kind = meaning_kind == -2 || meaning_kind == kind? kind : -1;
+                        }
                     }
 
-                    if (meaning > 1)
+                    if (meaning > 1 && meaning_kind < 0)
                         merge = false;
 
                     if (!merge && group.size() > 1)
@@ -1346,9 +1527,96 @@ namespace X_ROOT_NS::modules::compile {
                 return true;
             }
 
+            // The end of a line is read by the language of the file that has lines, and it ends the statements of every language that is a member of the
+            // file: its token has the line end of each of them as a value (the names and the words are not shared, only this structure).
+            void __spread_line_end(token_t * token)
+            {
+                if (token == nullptr || token->value == unknown_token_value)
+                    return;
+
+                const int line_end = (int)common_token_value_t::line_end;
+                if (lang_token_range_t::kind_of(token->value) != line_end)
+                    return;
+
+                __spread(token, line_end);
+            }
+
+            // The token that the reader of the forms of the literals read (plain values, one or more: `+` of a lowered string has two): it is the same in every language
+            // of the code.
+            void __spread_form(token_t * token)
+            {
+                if (token == nullptr)
+                    return;
+
+                std::vector<int> kinds;
+                if (token->value >= 0 && token->value < lang_token_range_t::common_size)
+                {
+                    kinds.push_back(token->value);
+                }
+                else if (token->value == unknown_token_value && token->data != nullptr && token->data->possible_values != nullptr)
+                {
+                    for (const token_value_t * v = token->data->possible_values; *v != unknown_token_value; v++)
+                    {
+                        if (*v >= 0 && *v < lang_token_range_t::common_size)
+                            kinds.push_back(*v);
+                    }
+                }
+
+                __spread(token, kinds);
+            }
+
+            void __spread(token_t * token, int kind)
+            {
+                __spread(token, std::vector<int> { kind });
+            }
+
+            // The token has the values of the kinds in the range of each language of the code.
+            void __spread(token_t * token, const std::vector<int> & kinds)
+            {
+                std::vector<token_value_t> values;
+                if (token->value != unknown_token_value)
+                {
+                    values.push_back(token->value);
+                }
+                else if (token->data != nullptr && token->data->possible_values != nullptr)
+                {
+                    for (const token_value_t * v = token->data->possible_values; *v != unknown_token_value; v++)
+                        values.push_back(*v);
+                }
+
+                size_t original = values.size();
+                for (token_probe_t * probe : __probes)
+                {
+                    if (probe == nullptr || probe->range_base < 0)
+                        continue;
+
+                    for (int kind : kinds)
+                    {
+                        token_value_t value = (token_value_t)(probe->range_base + kind);
+                        if (std::find(values.begin(), values.end(), value) == values.end())
+                            values.push_back(value);
+                    }
+                }
+
+                if (values.size() == original)
+                    return;
+
+                token_data_t * data = token->data != nullptr? __datas.new_obj(*token->data) : __datas.new_obj();
+                token_value_t * array = __values.acquire(values.size() + 1);
+                std::copy(values.begin(), values.end(), array);
+                array[values.size()] = unknown_token_value;
+                data->possible_values = array;
+
+                token->data = data;
+                token->value = unknown_token_value;
+            }
+
             // Takes what was read: the token (the rest of its chain is queued).
             token_t * __take(const __read_t & read)
             {
+                for (token_t * token : read.tokens)
+                    __spread_line_end(token);
+
                 _A(read.end > __place);
 
                 __lefts = read.lefts;
@@ -1455,7 +1723,12 @@ namespace X_ROOT_NS::modules::compile {
 
                 std::vector<std::vector<token_t *>> & lane_tokens = __fork_lanes.emplace_back();
                 for (__lane_t & lane : lanes)
+                {
+                    for (token_t * token : lane.tokens)
+                        __spread_line_end(token);
+
                     lane_tokens.push_back(std::vector<token_t *>(lane.tokens.begin(), lane.tokens.end()));
+                }
 
                 const char_t * join = lanes[0].pos;
                 _A(join > __place);
@@ -1516,14 +1789,18 @@ namespace X_ROOT_NS::modules::compile {
                     return;
                 }
 
+                // APRIL_DUMP_VALUES=1: the numbers of the values are written too (the range of the language that read a token is the number / 1024).
+                static const bool numbers = std::getenv("APRIL_DUMP_VALUES") != nullptr;
+                auto describe = [&](token_value_t v) { return numbers? __describe(v) + _T("#") + string_convert<char, char_t>(std::to_string((int)v)) : __describe(v); };
+
                 if (token.value != unknown_token_value)
                 {
-                    names = __describe(token.value);
+                    names = describe(token.value);
                 }
                 else if (token.data != nullptr && token.data->possible_values != nullptr)
                 {
                     for (const token_value_t * v = token.data->possible_values; *v != unknown_token_value; v++)
-                        names += (names.empty()? _T("") : _T("|")) + __describe(*v);
+                        names += (names.empty()? _T("") : _T("|")) + describe(*v);
                 }
 
                 int line = 1, column = 1;
@@ -1565,6 +1842,41 @@ namespace X_ROOT_NS::modules::compile {
         return true;
     }
 
+    // The probe of all the members: what each of them reads at a place.
+    token_probe_t * merged_token_reader_t::probe(const char_t * code, size_t length, const code_file_t * file)
+    {
+        std::vector<__member_probe_t::item_t> items;
+        for (const merged_token_member_t & member : __members)
+        {
+            if (token_probe_t * probe = member.reader->probe(code, length, file))
+                items.push_back({ probe, false });
+        }
+
+        return __context.new_obj<__member_probe_t>(std::move(items), (element_value_t)-1);
+    }
+
+    bool merged_token_reader_t::reads_literal_forms()
+    {
+        for (const merged_token_member_t & member : __members)
+        {
+            if (member.reader->reads_literal_forms())
+                return true;
+        }
+
+        return false;
+    }
+
+    bool merged_token_reader_t::reads_newlines()
+    {
+        for (const merged_token_member_t & member : __members)
+        {
+            if (member.reader->reads_newlines())
+                return true;
+        }
+
+        return false;
+    }
+
     // Returns token enumerator.
     token_enumerator_t * merged_token_reader_t::read(const char_t * code, size_t length, const code_file_t * file)
     {
@@ -1579,10 +1891,13 @@ namespace X_ROOT_NS::modules::compile {
             newlines = newlines || member.reader->reads_newlines();
         }
 
-        for (token_probe_t * probe : probes)
+        for (size_t k = 0; k < probes.size(); k++)
         {
-            if (probe != nullptr)
-                probe->newlines_are_tokens = newlines;
+            if (probes[k] != nullptr)
+            {
+                probes[k]->newlines_are_tokens = newlines;
+                probes[k]->reads_forms = __members[k].reader->reads_literal_forms();
+            }
         }
 
         // The forms of the language literals are read by the reader that has them: the others leave them.

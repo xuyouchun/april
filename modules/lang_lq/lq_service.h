@@ -51,6 +51,9 @@ namespace X_ROOT_NS::modules::lang_lq {
         // It reads the keywords of lq in a file that has it (the probe of lq_token_reader_t).
         virtual bool has_own_lexer() override { return true; }
 
+        // A language of a file reads the tokens of the common vocabulary in its own range (the name that it reads is its own): the rules of its segment name them so.
+        virtual token_value_t read_common_token(token_value_t kind) override { return __merged? __range.common_value((element_value_t)kind) : kind; }
+
         // The service of lq over the services of the languages before it in a file, and its patterns as a segment of the patterns of the file (a query is an
         // element of an expression).
         virtual lang_service_base_t * create_merged_service(global_context_t & context, lang_service_base_t * base, lang_id_t lang_id) override;

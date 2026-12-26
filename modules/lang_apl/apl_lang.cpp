@@ -207,9 +207,9 @@ namespace X_ROOT_NS::modules::lang_apl {
             }
         }
 
-        // The values of the tokens of the language are a range of the ids of the languages: 1023 of them.
-        if (item->data.lexicon->kinds().size() >= (size_t)lang_value_range_t::size)
-            __throw(def, _T("it has too many tokens (1023 at most)"));
+        // The values of the tokens of the language are a range of the ids of the languages (after the ones of the common vocabulary): 767 of them.
+        if (item->data.lexicon->kinds().size() >= (size_t)(lang_token_range_t::size - lang_token_range_t::common_size))
+            __throw(def, _T("it has too many tokens (767 at most)"));
 
         // An operator of the lexicon is like one of C#: the service of the language (made when the language is used) cannot tell it.
         const std::vector<string_t> & kinds = item->data.lexicon->kinds();
