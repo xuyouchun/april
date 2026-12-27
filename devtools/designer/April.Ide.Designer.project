@@ -8,6 +8,7 @@
 
     <imports>
         <import>April.DevTools.Languages</import>
+        <import>April.Ide.Core</import>
         <import>System.Drawing</import>
         <import>System.Forms</import>
     </imports>

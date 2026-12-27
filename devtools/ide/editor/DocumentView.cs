@@ -14,6 +14,7 @@ public class DocumentView : Panel
     private Document __document;
     private CodeEditor __editor;
     private FindBar __find;
+    private Control? __companion;
 
     public DocumentView(Document document, IdeOptions options)
     {
@@ -27,8 +28,26 @@ public class DocumentView : Panel
         __editor.Language = document.Language;
         __find.Editor = __editor;
 
-        Controls.Add(__find);
-        Controls.Add(__editor);
+        // A companion (the designer of a form) is beside the code.
+        Control? companion = DocumentCompanions.Create(document, __editor);
+        if (companion == null)
+        {
+            Controls.Add(__find);
+            Controls.Add(__editor);
+        }
+        else
+        {
+            SplitContainer split = new SplitContainer();
+            split.Dock = System.Forms.Dock.Fill;
+            split.Panel1.Controls.Add(__find);
+            split.Panel1.Controls.Add(__editor);
+            companion.Dock = System.Forms.Dock.Fill;
+            split.Panel2.Controls.Add(companion);
+            split.Panel1MinSize = 200;
+            split.Panel2MinSize = 200;
+            Controls.Add(split);
+            __companion = companion;
+        }
 
         document.Changed += OnDocumentChanged;
         ApplyOptions(options);

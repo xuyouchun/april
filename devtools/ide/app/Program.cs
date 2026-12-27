@@ -11,6 +11,7 @@ using System.Forms;
 using April.DevTools.Settings;
 using April.DevTools.Processes;
 using April.Ide.Core;
+using April.Ide.Designer;
 using April.Ide.Shell;
 
 public static class Program
@@ -26,6 +27,8 @@ public static class Program
 
         // The languages that libraries write in April tell the IDE what it needs (colors, completion).
         try { ExternalLanguages.Load(""); } catch (Exception e) { IdeLog.Write("languages", e); }
+
+        FormDesigner.Register();
 
         IdeOptions options = new IdeOptions(SettingsStore.Load(IdeOptions.DefaultPath()));
         Application.SetDarkMode(options.Theme == "dark");
