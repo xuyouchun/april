@@ -109,7 +109,34 @@ public static class Application
         __quit = false;
 
         while (!__quit && __order.Count > 0)
-            Step(-1);
+        {
+            if (!__handlesErrors)
+            {
+                Step(-1);
+                continue;
+            }
+
+            // An error of a handler is given to ErrorHandler and the loop goes on (the program does not end by it).
+            try
+            {
+                Step(-1);
+            }
+            catch (Exception e)
+            {
+                Action<Exception> handler = __errorHandler;
+                handler(e);
+            }
+        }
+    }
+
+    private static bool __handlesErrors;
+    private static Action<Exception> __errorHandler = (e) => { };
+
+    // What is told about an exception that a handler of an event throws (the loop goes on); without it the exception ends the program.
+    public static Action<Exception> ErrorHandler
+    {
+        get => __errorHandler;
+        set { __errorHandler = value; __handlesErrors = true; }
     }
 
     public static void Exit()

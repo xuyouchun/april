@@ -71,6 +71,6 @@ public static class IdeLog
 
     public static void Write(string where, Exception e)
     {
-        Write(where + " failed: " + e.Message);
+        Write(where + " failed: " + e.Message + "\n" + e.StackTrace);
     }
 }

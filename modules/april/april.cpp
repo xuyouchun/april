@@ -140,6 +140,10 @@ namespace X_ROOT_NS::modules::april {
         X_D(system_assembly_specified,
             _T("assembly '%1%' cannot be specified: System.apl is used by every program"))
 
+        // Two projects of a solution have the same name (they are two assemblies of one name).
+        X_D(duplicate_project_name,
+            _T("the solution has two projects named '%1%': %2%"))
+
         // System.apl is not found.
         X_D(system_assembly_not_found,
             _T("System.apl not found, set APRIL_SYSTEM to the path of it; it is searched in:%1%"))

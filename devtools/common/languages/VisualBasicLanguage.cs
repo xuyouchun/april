@@ -205,8 +205,14 @@ public class VisualBasicLanguage : LanguageSupport
 
             case "forms":
                 project.Imports.Add("System.Forms");
+                project.Imports.Add("System.Resources");
+                project.Patterns.Add("*.form");
+                project.Patterns.Add("*.res");
+                project.Add("MainForm.form", project.FormLayout);
+                project.Add("MainForm.form.vb", "Imports Package System\nImports Package System.Forms\nImports System\nImports System.Forms\n\nPartial Public Class MainForm\nEnd Class\n");
+                project.Add("MainForm.form.res", ProjectFinish.FormResources);
                 project.Add("Program.vb", project.Fill("Imports Package System\nImports Package System.Forms\nImports System\nImports System.Forms\n\nModule Program\n    <EntryPoint>\n    Public Function Main(args As String()) As Integer\n        If Not Application.Initialize(\"$name$\") Then\n            Console.WriteLine(\"$name$: cannot start (no window system)\")\n            Return 1\n        End If\n\n"
-                    + "        Dim window As New Window(\"$name$\", 800, 600)\n        Dim hello As New Label(\"Hello, April!\")\n        hello.Dock = System.Forms.Dock.Top\n        window.Controls.Add(hello)\n\n        Application.Run(window)\n        Return 0\n    End Function\nEnd Module\n"));
+                    + "        Application.Run(New MainForm())\n        Return 0\n    End Function\nEnd Module\n"));
                 break;
 
             case "library":

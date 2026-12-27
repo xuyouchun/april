@@ -97,6 +97,12 @@ public static class ProjectCreator
     // The text of the project file.
     public static string ProjectText(NewProjectOptions o, List<string> imports, List<string> languages, List<string> written)
     {
+        return ProjectText(o, imports, languages, written, new List<string>());
+    }
+
+    // patterns: more files of the project ("*.form"), after the ones of the main languages.
+    public static string ProjectText(NewProjectOptions o, List<string> imports, List<string> languages, List<string> written, List<string> patterns)
+    {
         string t = "<?xml version=\"1.0\" encoding=\"utf-8\" ?>\n\n<project>\n\n";
         t += "    <name>" + Quote(o.Name) + "</name>\n\n";
         t += "    <type>" + o.Template.Type + "</type>\n\n";
@@ -126,6 +132,9 @@ public static class ProjectCreator
             if (l != null && l.Main)
                 t += "        <file>\n            <path>*." + l.Extension + "</path>\n        </file>\n\n";
         }
+
+        for (int i = 0; i < patterns.Count; i++)
+            t += "        <file>\n            <path>" + Quote(patterns[i]) + "</path>\n        </file>\n\n";
 
         t += "    </files>\n\n</project>\n";
         return t;
@@ -269,7 +278,7 @@ public static class ProjectCreator
                 if (mains == 1 || !ProjectLanguage.Find(languages[i])!.Main)
                     written.Add(languages[i]);
 
-            File.WriteAllText(projectFile, ProjectText(o, imports, languages, written));
+            File.WriteAllText(projectFile, ProjectText(o, imports, languages, written, finish.Patterns));
 
             for (int i = 0; i < o.Template.Files.Count; i++)
             {

@@ -35,11 +35,22 @@ namespace X_ROOT_NS::modules::lang_base {
         return vtype >= vtype_t::int8_ && vtype <= vtype_t::double_;
     }
 
+    // Returns whether the value of the branch is the null (its type is the type of the null).
+    static bool __is_null_branch(expression_t * value)
+    {
+        type_t * type = value->get_type();
+        return type != nullptr && type->this_gtype() == gtype_t::null;
+    }
+
     // Returns vtype of cs_condition_expression.
     vtype_t base_condition_expression_t::get_vtype() const
     {
         if (type_t * type = __numeric_result_type(value1(), value2()); type != nullptr)
             return type->this_vtype();
+
+        // `c == null ? null : value`: the type is the one of the branch that is not the null.
+        if (__is_null_branch(value1()) && !__is_null_branch(value2()))
+            return value2()->get_vtype();
 
         return value1()->get_vtype();
     }
@@ -49,6 +60,9 @@ namespace X_ROOT_NS::modules::lang_base {
     {
         if (type_t * type = __numeric_result_type(value1(), value2()); type != nullptr)
             return type;
+
+        if (__is_null_branch(value1()) && !__is_null_branch(value2()))
+            return value2()->get_type();
 
         return value1()->get_type();
     }

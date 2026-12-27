@@ -99,8 +99,14 @@ public class CSharpLanguage : LanguageSupport
 
             case "forms":
                 project.Imports.Add("System.Forms");
+                project.Imports.Add("System.Resources");
+                project.Patterns.Add("*.form");
+                project.Patterns.Add("*.res");
+                project.Add("MainForm.form", project.FormLayout);
+                project.Add("MainForm.form.cs", "using System;\nusing System.Forms;\n\npublic partial class MainForm\n{\n}\n");
+                project.Add("MainForm.form.res", ProjectFinish.FormResources);
                 project.Add("Program.cs", project.Fill("using System;\nusing System.Forms;\n\npublic static class Program\n{\n    [EntryPoint]\n    public static int Main(string[] args)\n    {\n        if (!Application.Initialize(\"$name$\"))\n        {\n            Console.WriteLine(\"$name$: cannot start (no window system)\");\n            return 1;\n        }\n\n"
-                    + "        Window window = new Window(\"$name$\", 800, 600);\n        Label hello = new Label(\"Hello, April!\");\n        hello.Dock = System.Forms.Dock.Top;\n        window.Controls.Add(hello);\n\n        Application.Run(window);\n        return 0;\n    }\n}\n"));
+                    + "        Application.Run(new MainForm());\n        return 0;\n    }\n}\n"));
                 break;
 
             case "library":

@@ -30,6 +30,9 @@ public static class Program
 
         FormDesigner.Register();
 
+        // A mistake in a handler is written in the log (the IDE goes on).
+        Application.ErrorHandler = (e) => { IdeLog.Write("unhandled", e); };
+
         IdeOptions options = new IdeOptions(SettingsStore.Load(IdeOptions.DefaultPath()));
         Application.SetDarkMode(options.Theme == "dark");
 

@@ -7,10 +7,13 @@
     <type>library</type>
 
     <imports>
+        <import>April.DevTools.Controls</import>
         <import>April.DevTools.Languages</import>
+        <import>April.DevTools.Processes</import>
         <import>April.Ide.Core</import>
         <import>System.Drawing</import>
         <import>System.Forms</import>
+        <import>System.Resources</import>
     </imports>
 
     <files>

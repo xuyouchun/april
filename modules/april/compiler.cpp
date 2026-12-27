@@ -744,8 +744,19 @@ namespace X_ROOT_NS::modules::april {
             if (type == compile_file_type_t::project)
                 scan((project_config_t *)parse_config(&__xheap, path));
             else if (type == compile_file_type_t::solution)
-                for (project_config_t * config : ((solution_config_t *)parse_config(&__xheap, path))->projects)
+            {
+                std::vector<project_config_t *> projects = ((solution_config_t *)parse_config(&__xheap, path))->projects;
+
+                // The assemblies of the projects have the names of the projects: two of one name cannot be made (and the compiler cannot tell them).
+                for (size_t i = 0; i < projects.size(); i++)
+                    for (size_t k = i + 1; k < projects.size(); k++)
+                        if (projects[i]->name == projects[k]->name)
+                            throw _ED(__e_t::duplicate_project_name, projects[i]->name,
+                                _F(_T("%1%, %2%"), projects[i]->path.wstring(), projects[k]->path.wstring()));
+
+                for (project_config_t * config : projects)
                     scan(config);
+            }
         });
     }
 

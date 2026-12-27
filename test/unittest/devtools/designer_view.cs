@@ -8,6 +8,12 @@ moved Button ok (text: "OK", x: 15, y: 47, width: 80, height:
 resized Button ok (text: "OK", x: 15, y: 47, width: 90, height: 
 handles 8 {X=10, Y=10, Width=55, Height=50}
 form-fixed False
+undo-resize Button ok (text: "OK", x: 15, y: 47, width: 80, height:
+undo-move Button ok (text: "OK", x: 10, y: 40, width: 80, height:
+armed Label
+dropped 4 Label 300 200 "Label" armed []
+undo-drop 3
+defaults |text: "Button", x: 3, y: 4, width: 80, height: 26
 changed Label name (text: "Changed", 
 title Changed
 property Label name (text: "Changed", x: 10, y: 10, width: 80, height: 20 tag: 1)
@@ -69,7 +75,7 @@ class Program
         Document document = Document.CreateUntitled(1);
         document.Buffer.Replace(0, 0, text);
         TextBox code = new TextBox(document.Buffer);
-        FormDesignerView view = new FormDesignerView(document, code);
+        FormDesignerView view = new FormDesignerView(document);
         view.SetBounds(0, 0, 900, 700);
         view.LayoutChildren();
 
@@ -83,7 +89,7 @@ class Program
         view.PickAt(12 + 10 + 5, 12 + 10 + 5);
         Console.WriteLine("pick " + view.Selected!.TypeName + " " + view.Selected.Name);
 
-        code.CaretPosition = document.Text.IndexOf("Button ok") + 3;
+        view.Select(view.File!.Forms[0].Children[1]);
         Console.WriteLine("caret " + view.Selected!.TypeName + " " + view.Selected.Name);
 
         // the mouse moves and resizes the control: the text has its x, y, width and height
@@ -99,6 +105,23 @@ class Program
         Console.WriteLine("handles " + (DesignGlass.Resized(new Rectangle(10, 10, 50, 50), 0, 100, 100).Width) + " " + DesignGlass.Resized(new Rectangle(10, 10, 50, 50), 3, 5, 9));
         view.Select(view.File!.Forms[0]);
         Console.WriteLine("form-fixed " + view.CanMove(view.File.Forms[0]));
+
+        // the move and the resize are one step of the undo each
+        document.Buffer.Undo();
+        Console.WriteLine("undo-resize " + document.Text.Substring(document.Text.IndexOf("Button ok"), 55));
+        document.Buffer.Undo();
+        Console.WriteLine("undo-move " + document.Text.Substring(document.Text.IndexOf("Button ok"), 55));
+        document.Buffer.Redo();
+        document.Buffer.Redo();
+
+        // the toolbox: a tool is chosen, a click on the form puts the control there (the form is at 12, 12), it is selected, and one undo takes it back
+        view.Arm("Label");
+        Console.WriteLine("armed " + view.Armed);
+        glass.OnMouseDown(new MouseEvent(312, 212, MouseButton.Left, 1, Modifiers.None));
+        Console.WriteLine("dropped " + view.File!.Forms[0].Children.Count + " " + view.Selected!.TypeName + " " + view.Selected.Property("x")!.Value.Source + " " + view.Selected.Property("y")!.Value.Source + " " + view.Selected.Property("text")!.Value.Source + " armed [" + view.Armed + "]");
+        document.Buffer.Undo();
+        Console.WriteLine("undo-drop " + view.File!.Forms[0].Children.Count);
+        Console.WriteLine("defaults " + FormDesignerView.DefaultsOf("Grid", false, 0, 0) + "|" + FormDesignerView.DefaultsOf("Button", true, 3, 4));
 
         // a value is changed: the text is
         view.Select(view.File!.Forms[0].Children[0]);

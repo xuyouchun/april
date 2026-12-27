@@ -50,6 +50,8 @@ public partial class IdeShell
     private PromptBar __prompt;
     private DockHost __dock;
     private DockPanel __explorerDock;
+    private DockPanel __propertiesDock;
+    private PropertyGrid __properties;
     private WorkspaceModel? __workspace;
     private MenuBar __menu = new MenuBar();
     private List<MenuItem> __menuItems = new List<MenuItem>();
@@ -96,6 +98,9 @@ public partial class IdeShell
 
         __tabs = new EditorTabs(__documents, options);
         __tabs.CloseRequested += OnTabCloseRequested;
+        __tabs.PageAdded += OnPageAdded;
+        __tabs.ActivePageChanged += OnPageChanged;
+        EditorHost.Opener = (string path, string kind, int line) => { OpenFileWith(path, kind, line); };
 
         __output = new OutputPanel();
         __output.LocationActivated += OpenLocation;
@@ -115,6 +120,10 @@ public partial class IdeShell
         __explorerDock = new DockPanel("explorer", "Explorer", __explorer);
         __explorerDock.Icon = IconKind.Folder;
         __dock.Register(__explorerDock);
+        __properties = new PropertyGrid();
+        __propertiesDock = new DockPanel("properties", "Properties", __properties);
+        __propertiesDock.Icon = IconKind.Settings;
+        __dock.Register(__propertiesDock);
         __output.Attach(__dock);
         __debugPanel.Attach(__dock);
 
@@ -171,6 +180,8 @@ public partial class IdeShell
     public ToolBar ToolBar => __toolBar;
     public DockHost Docking => __dock;
     public DockPanel ExplorerDock => __explorerDock;
+    public DockPanel PropertiesDock => __propertiesDock;
+    public PropertyGrid PropertyEditor => __properties;
     public WorkspaceModel? Workspace => __workspace;
 
     public string Message
@@ -213,6 +224,7 @@ public partial class IdeShell
 
         c.Register("view.explorer", "Explorer", "Ctrl+B", ToggleExplorer);
         c.Register("view.output", "Output", "Ctrl+J", ToggleOutput);
+        c.Register("view.properties", "Properties", "F4", ToggleProperties);
         c.Register("view.problems", "Problems", "", ToggleProblems);
         c.Register("view.search", "Search Results", "", ToggleSearch);
         c.Register("view.resetLayout", "Reset Layout", "", ResetLayout);
@@ -296,6 +308,7 @@ public partial class IdeShell
         d["edit.goToSymbol"] = IconKind.Method;
         d["view.explorer"] = IconKind.Folder;
         d["view.output"] = IconKind.Output;
+        d["view.properties"] = IconKind.Settings;
         d["view.problems"] = IconKind.Problems;
         d["view.search"] = IconKind.Search;
         d["view.callStack"] = IconKind.Method;
@@ -389,6 +402,7 @@ public partial class IdeShell
         MenuItem view = __menu.Add("View");
         AddMenuItem(view, "view.explorer");
         AddMenuItem(view, "view.output");
+        AddMenuItem(view, "view.properties");
         AddMenuItem(view, "view.problems");
         AddMenuItem(view, "view.search");
         AddMenuItem(view, "view.resetLayout");
@@ -567,6 +581,7 @@ public partial class IdeShell
         SetChecked("view.solutionView", __options.SolutionView);
         SetChecked("view.explorer", __dock.IsShown(__explorerDock));
         SetChecked("view.output", __dock.IsShown(__output.OutputDock));
+        SetChecked("view.properties", __dock.IsShown(__propertiesDock));
         SetChecked("view.problems", __dock.IsShown(__output.ProblemsDock));
         SetChecked("view.search", __dock.IsShown(__output.SearchDock));
         SetChecked("view.callStack", __dock.IsShown(__debugPanel.CallStackDock));
@@ -611,7 +626,25 @@ public partial class IdeShell
         Message = "Opened " + __workspace.Root;
     }
 
+    // The file in the editor that its kind opens by default (a form: the designer; the others: the code).
     public Document? OpenFile(string path)
+    {
+        return OpenFileWith(path, "");
+    }
+
+    // The file in the kind of editor (EditorKinds.Code: the text; "": the default one of the file), at a line when it is one of the code (1 based; 0: where it is). The
+    // tab of the document in that kind is shown, made when the document has none.
+    public Document? OpenFileWith(string path, string kind, int line)
+    {
+        Document? d = OpenFileWith(path, kind);
+        DocumentView? v = d == null ? null : __tabs.ViewOf(d);
+        if (v != null && line > 0 && kind == EditorKinds.Code)
+            v.Editor.GoTo(line, 1);
+
+        return d;
+    }
+
+    public Document? OpenFileWith(string path, string kind)
     {
         string full = PathUtil.Normalize(Path.GetFullPath(path));
         if (!File.Exists(full))
@@ -620,12 +653,29 @@ public partial class IdeShell
             return null;
         }
 
-        Document d = __documents.Open(full);
+        if (kind.Length == 0 || !EditorKinds.Takes(kind, full))
+            kind = EditorKinds.DefaultFor(full);
+
+        IdeLog.Write("open file: " + full + " as " + kind);
+        Document? d = __documents.Find(full);
+        if (d == null)
+        {
+            __tabs.PendingKind = kind;
+            d = __documents.Open(full);
+            __tabs.PendingKind = "";
+        }
+
+        EditorPage? page = __tabs.Show(d, kind);
+        IdeLog.Write("open file: document made, language " + d.Language.Name);
         __options.RecentFiles.Add(full);
         RebuildRecentMenus();
-        DocumentView? v = __tabs.ViewOf(d);
-        if (v != null)
-            v.FocusEditor();
+        if (page != null)
+        {
+            if (page.Code != null)
+                page.Code!.FocusEditor();
+            else
+                page.Content.Focus();
+        }
 
         return d;
     }
@@ -656,7 +706,8 @@ public partial class IdeShell
         if (!File.Exists(path))
             return;
 
-        Document? doc = OpenFile(path);
+        // (a place is a place of the text: the code)
+        Document? doc = OpenFileWith(path, EditorKinds.Code);
         DocumentView? v = doc == null ? null : __tabs.ViewOf(doc);
         if (v != null)
             v.Editor.GoTo(d.Line, d.Column);
@@ -665,7 +716,18 @@ public partial class IdeShell
     private void OnDocumentOpened(Document d)
     {
         IdeLog.Write("document opened: " + d.Path);
-        DocumentView? v = __tabs.ViewOf(d);
+        d.Changed += UpdateAll;
+        d.Changed += ScheduleCheck;
+        d.TextEdited += ScheduleCheck;
+        UpdateAll();
+        ScheduleCheck();
+    }
+
+    // A tab was made: when it is the code of a document, the editor gets what the IDE gives it (the caret, the breakpoints, the debugger, the members).
+    private void OnPageAdded(EditorPage page)
+    {
+        Document d = page.Document;
+        DocumentView? v = page.Code;
         if (v != null)
         {
             v.Editor.CaretMoved += UpdateStatus;
@@ -687,12 +749,6 @@ public partial class IdeShell
                 v.Editor.ContextRequest = RequestContext;
             }
         }
-
-        d.Changed += UpdateAll;
-        d.Changed += ScheduleCheck;
-        d.TextEdited += ScheduleCheck;
-        UpdateAll();
-        ScheduleCheck();
     }
 
     private void OnDocumentClosed(Document d)
@@ -703,10 +759,21 @@ public partial class IdeShell
 
     private void OnActiveChanged()
     {
+        OnPageChanged();
+    }
+
+    // The tab that is shown changed (or the document of it): the commands, the bar of go to, and the property editor follow it.
+    private void OnPageChanged()
+    {
         UpdateAll();
         DocumentView? v = __tabs.ActiveView;
         if (v != null)
             __goTo.Editor = v.Editor;
+
+        // the property editor shows what the tab has to edit (the designer of a form); a tab without it has none
+        EditorPage? page = __tabs.ActivePage;
+        IPropertyProvider? provider = page == null ? null : page.Content as IPropertyProvider;
+        PropertyHub.Show(provider == null ? null : provider.Properties);
     }
 
     public DocumentView? ActiveView => __tabs.ActiveView;
@@ -896,7 +963,12 @@ public partial class IdeShell
         string active = "";
         for (int i = 0; i < __documents.Count; i++)
             if (!__documents[i].IsUntitled)
-                files.Add(__documents[i].Path);
+            {
+                // a tab of the kind that the file opens by default is its path; the others are `path|kind`
+                List<EditorPage> pages = __tabs.PagesOf(__documents[i]);
+                for (int k = 0; k < pages.Count; k++)
+                    files.Add(pages[k].Kind == EditorKinds.DefaultFor(__documents[i].Path) ? __documents[i].Path : __documents[i].Path + "|" + pages[k].Kind);
+            }
 
         if (__documents.Active != null && !__documents.Active.IsUntitled)
             active = __documents.Active.Path;
@@ -932,8 +1004,14 @@ public partial class IdeShell
 
         string[] files = __options.SessionFiles;
         for (int i = 0; i < files.Length; i++)
-            if (files[i].Length > 0 && File.Exists(files[i]))
-                OpenFile(files[i]);
+        {
+            string entry = files[i];
+            int bar = entry.IndexOf('|');
+            string kind = bar >= 0 ? entry.Substring(bar + 1) : "";
+            string file = bar >= 0 ? entry.Substring(0, bar) : entry;
+            if (file.Length > 0 && File.Exists(file))
+                OpenFileWith(file, kind);
+        }
 
         string active = __options.SessionActive;
         if (active.Length > 0)
@@ -991,6 +1069,12 @@ public partial class IdeShell
         UpdateCommandStates();
     }
 
+    private void ToggleProperties()
+    {
+        __dock.Toggle(__propertiesDock);
+        UpdateCommandStates();
+    }
+
     private void ToggleOutput()
     {
         __dock.Toggle(__output.OutputDock);
@@ -1015,6 +1099,7 @@ public partial class IdeShell
         DockLayout l = __dock.Layout;
         l.Restore("D|", __dock.Panels);
         l.AddToEdge(__explorerDock, DockSide.Left, 0.2f);
+        l.AddToEdge(__propertiesDock, DockSide.Right, 0.2f);
         l.Dock(__output.OutputDock, l.Documents, DockPosition.Bottom, 0.3f);
         l.Dock(__output.ProblemsDock, l.GroupOf(__output.OutputDock)!, DockPosition.Center, 0.5f);
         l.Dock(__output.SearchDock, l.GroupOf(__output.OutputDock)!, DockPosition.Center, 0.5f);

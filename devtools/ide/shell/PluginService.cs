@@ -128,6 +128,11 @@ public class PluginService : IIdeHost
         __shell.OpenPath(path);
     }
 
+    public void OpenFileAs(String path, String editor)
+    {
+        __shell.OpenFileWith(path, editor);
+    }
+
     public void AddCommand(String id, String title, Action run)
     {
         __shell.Commands.Register(id, title, "", run);

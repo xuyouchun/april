@@ -15,12 +15,31 @@ using System.Drawing;
 using System.Forms;
 using April.Ide.Core;
 
+// A tab: a document seen in a kind of editor (EditorKinds.Code: the text, else a kind that a library adds). A document has one page for each kind that is open.
+public class EditorPage
+{
+    public Document Document;
+    public string Kind = "";
+    public Control Content;
+    public DocumentView? Code;              // the code editor, when the kind is the code
+
+    public EditorPage(Document document, string kind, Control content)
+    {
+        Document = document;
+        Kind = kind;
+        Content = content;
+        Code = content as DocumentView;
+    }
+}
+
 // What the groups of tabs share.
 internal class EditorArea
 {
     public DocumentManager Manager;
     public IdeOptions Options;
-    public List<DocumentView> Views = new List<DocumentView>();
+    public List<EditorPage> Pages = new List<EditorPage>();
+    public EditorPage? Active;
+    public string PendingKind = "";
     public List<EditorTabs> Groups = new List<EditorTabs>();
     public EditorTabs Primary;
     public EditorTabs Current;
@@ -34,8 +53,14 @@ public class EditorTabs : TabControl
     private bool __syncing;
     private DockGroupNode? __node;
 
-    // The x of a tab was clicked (or the middle button): the owner closes the document (it may ask to save). Only the first group has the event.
+    // The x of the last tab of a document was clicked (or the middle button): the owner closes the document (it may ask to save). Only the first group has the event.
     public event Action<Document> CloseRequested;
+
+    // The tab that is shown changed (another tab, or the same document in another kind). Only the first group has the event.
+    public event Action ActivePageChanged;
+
+    // A tab was made (the first group has the event).
+    public event Action<EditorPage> PageAdded;
 
     public EditorTabs(DocumentManager manager, IdeOptions options)
     {
@@ -87,7 +112,7 @@ public class EditorTabs : TabControl
     // The document of the tab that the menu was opened on (null: elsewhere, or a document that is not saved: it has no file).
     private Document? MenuDocument()
     {
-        DocumentView? v = ViewAt(ContextTab);
+        EditorPage? v = PageAt(ContextTab);
         if (v == null || v.Document.IsUntitled || v.Document.Path.Length == 0)
             return null;
 
@@ -126,74 +151,165 @@ public class EditorTabs : TabControl
 
     public int GroupCount => __area.Groups.Count;
 
+    // The tab that is shown (of the active document).
+    public EditorPage? ActivePage => __area.Active;
+
+    // The code editor of the active tab; null when the tab is of another kind (a designer): the commands of the text do nothing then.
     public DocumentView? ActiveView
     {
         get
         {
-            Document? d = __area.Manager.Active;
-            return d == null ? null : ViewOf(d);
+            EditorPage? p = __area.Active;
+            return p == null ? null : p.Code;
         }
     }
 
+    // The code editor of the document (null when the document is not open as code).
     public DocumentView? ViewOf(Document d)
     {
-        for (int i = 0; i < __area.Views.Count; i++)
-            if (__area.Views[i].Document == d)
-                return __area.Views[i];
+        EditorPage? p = PageFor(d, EditorKinds.Code);
+        return p == null ? null : p.Code;
+    }
+
+    // The tab of the document in the kind.
+    public EditorPage? PageFor(Document d, string kind)
+    {
+        for (int i = 0; i < __area.Pages.Count; i++)
+            if (__area.Pages[i].Document == d && __area.Pages[i].Kind == kind)
+                return __area.Pages[i];
 
         return null;
     }
 
-    // The group of tabs that has the view of the document.
-    public EditorTabs? GroupOf(Document d)
+    public List<EditorPage> PagesOf(Document d)
     {
-        DocumentView? v = ViewOf(d);
-        return v == null ? null : GroupOfView(v);
+        List<EditorPage> list = new List<EditorPage>();
+        for (int i = 0; i < __area.Pages.Count; i++)
+            if (__area.Pages[i].Document == d)
+                list.Add(__area.Pages[i]);
+
+        return list;
     }
 
-    public string TitleOf(Document d)
+    // The group of tabs that has a tab of the document.
+    public EditorTabs? GroupOf(Document d)
     {
-        return d.Title + (d.Modified ? "*" : "");
+        List<EditorPage> list = PagesOf(d);
+        return list.Count == 0 ? null : GroupOfPage(list[0]);
+    }
+
+    // The text of a tab: the name of the file, and the kind of the editor when it is not the code ("MainForm.form [Design]").
+    public string TitleOf(EditorPage p)
+    {
+        string kind = EditorKinds.TitleOf(p.Kind);
+        return p.Document.Title + (kind.Length > 0 ? " [" + kind + "]" : "") + (p.Document.Modified ? "*" : "");
     }
 
     // The options changed: every view takes them.
     public void ApplyOptions()
     {
-        for (int i = 0; i < __area.Views.Count; i++)
-            __area.Views[i].ApplyOptions(__area.Options);
+        for (int i = 0; i < __area.Pages.Count; i++)
+            if (__area.Pages[i].Code != null)
+                __area.Pages[i].Code!.ApplyOptions(__area.Options);
     }
 
-    private EditorTabs? GroupOfView(DocumentView v)
+    private EditorTabs? GroupOfPage(EditorPage v)
     {
         for (int i = 0; i < __area.Groups.Count; i++)
-            if (__area.Groups[i].PageOf(v) != null)
+            if (__area.Groups[i].TabOf(v) != null)
                 return __area.Groups[i];
 
         return null;
     }
 
-    private TabPage? PageOf(DocumentView v)
+    private TabPage? TabOf(EditorPage v)
     {
         for (int i = 0; i < PageCount; i++)
-            if (GetPage(i).Controls.Count > 0 && GetPage(i).Controls[0] == v)
+            if (GetPage(i).Controls.Count > 0 && GetPage(i).Controls[0] == v.Content)
                 return GetPage(i);
 
         return null;
     }
 
-    private DocumentView? ViewAt(int index)
+    private EditorPage? PageAt(int index)
     {
         if (index < 0 || index >= PageCount || GetPage(index).Controls.Count == 0)
             return null;
 
-        return GetPage(index).Controls[0] as DocumentView;
+        Control c = GetPage(index).Controls[0];
+        for (int i = 0; i < __area.Pages.Count; i++)
+            if (__area.Pages[i].Content == c)
+                return __area.Pages[i];
+
+        return null;
     }
 
+    // The x of a tab: the tab goes; when it was the last one of its document, the owner closes the document (it may ask to save).
     private void OnTabCloseRequested(int index)
     {
-        DocumentView? v = ViewAt(index);
-        if (v != null)
+        EditorPage? v = PageAt(index);
+        if (v == null)
+            return;
+
+        if (PagesOf(v.Document).Count > 1)
+            ClosePage(v);
+        else
             __area.Primary.RaiseClose(v.Document);
+    }
+
+    // The tab goes, the document stays (it has other tabs).
+    public void ClosePage(EditorPage v)
+    {
+        EditorTabs? group = GroupOfPage(v);
+        TabPage? tab = group == null ? null : group.TabOf(v);
+        bool wasActive = __area.Active == v;
+        __area.Pages.Remove(v);
+        if (group != null && tab != null)
+        {
+            group.__syncing = true;
+            group.Controls.Remove(tab);
+            group.__syncing = false;
+            group.DropIfEmpty();
+        }
+
+        if (wasActive)
+        {
+            __area.Active = null;
+            OnActiveChanged();
+        }
+    }
+
+    // The tab of the document in the kind is shown (made when the document has none).
+    public EditorPage? Show(Document d, string kind)
+    {
+        EditorPage? p = PageFor(d, kind);
+        if (p == null)
+            p = AddPage(d, kind);
+
+        if (p == null)
+            return null;
+
+        __area.Active = p;
+        if (__area.Manager.Active != d)
+            __area.Manager.Active = d;
+        else
+            OnActiveChanged();
+
+        return p;
+    }
+
+    // The kind that the tab of the next document that opens has (instead of the default one of its file).
+    public string PendingKind
+    {
+        get => __area.PendingKind;
+        set { __area.PendingKind = value; }
+    }
+
+    private void RaiseActivePage()
+    {
+        EditorTabs first = __area.Primary;
+        if (first.ActivePageChanged != null)
+            first.ActivePageChanged();
     }
 
     private void RaiseClose(Document d)
@@ -204,45 +320,98 @@ public class EditorTabs : TabControl
 
     private void OnOpened(Document d)
     {
-        DocumentView v = new DocumentView(d, __area.Options);
-        v.Dock = System.Forms.Dock.Fill;
-        __area.Views.Add(v);
-
-        TabPage page = new TabPage(TitleOf(d));
-        page.Icon = Icons.ForPath(d.Path, false);
-        page.Controls.Add(v);
-        __area.Current.AddPage(page);
+        string kind = __area.PendingKind;
+        __area.PendingKind = "";
+        if (kind.Length == 0)
+            kind = d.IsUntitled ? EditorKinds.Code : EditorKinds.DefaultFor(d.Path);
 
         d.Changed += UpdateTitles;
+        EditorPage? p = AddPage(d, kind);
+        if (p == null && kind != EditorKinds.Code)
+            AddPage(d, EditorKinds.Code);
+    }
+
+    // A tab for the document in the kind, in the group that was used last.
+    private EditorPage? AddPage(Document d, string kind)
+    {
+        Control content;
+        if (kind == EditorKinds.Code)
+        {
+            DocumentView v = new DocumentView(d, __area.Options);
+            v.Dock = System.Forms.Dock.Fill;
+            content = v;
+        }
+        else
+        {
+            EditorKind? k = EditorKinds.Find(kind);
+            if (k == null)
+                return null;
+
+            content = k.Create(d);
+            content.Dock = System.Forms.Dock.Fill;
+        }
+
+        EditorPage p = new EditorPage(d, kind, content);
+        __area.Pages.Add(p);
+
+        TabPage page = new TabPage(TitleOf(p));
+        page.Icon = kind == EditorKinds.Code ? Icons.ForPath(d.Path, false) : EditorKinds.Find(kind)!.Icon;
+        page.Controls.Add(content);
+        __area.Current.AddPage(page);
+        EditorTabs first = __area.Primary;
+        if (first.PageAdded != null)
+            first.PageAdded(p);
+
+        return p;
     }
 
     private void OnClosed(Document d)
     {
-        DocumentView? v = ViewOf(d);
-        if (v == null)
-            return;
-
         d.Changed -= UpdateTitles;
-        EditorTabs? group = GroupOfView(v);
-        TabPage? page = group == null ? null : group.PageOf(v);
-        __area.Views.Remove(v);
-        if (group != null && page != null)
+        List<EditorPage> list = PagesOf(d);
+        for (int i = 0; i < list.Count; i++)
         {
-            group.__syncing = true;
-            group.Controls.Remove(page);
-            group.__syncing = false;
-            group.DropIfEmpty();
+            EditorPage v = list[i];
+            EditorTabs? group = GroupOfPage(v);
+            TabPage? page = group == null ? null : group.TabOf(v);
+            __area.Pages.Remove(v);
+            if (__area.Active == v)
+                __area.Active = null;
+
+            if (group != null && page != null)
+            {
+                group.__syncing = true;
+                group.Controls.Remove(page);
+                group.__syncing = false;
+                group.DropIfEmpty();
+            }
         }
     }
 
+    // The active document changed: its tab is shown (the one that was shown when it is of the document, else the first one it has).
     private void OnActiveChanged()
     {
-        DocumentView? v = ActiveView;
+        Document? d = __area.Manager.Active;
+        if (d == null)
+        {
+            __area.Active = null;
+            RaiseActivePage();
+            return;
+        }
+
+        EditorPage? v = __area.Active;
+        if (v == null || v.Document != d)
+        {
+            List<EditorPage> list = PagesOf(d);
+            v = list.Count == 0 ? null : list[0];
+        }
+
         if (v == null)
             return;
 
-        EditorTabs? group = GroupOfView(v);
-        TabPage? page = group == null ? null : group.PageOf(v);
+        __area.Active = v;
+        EditorTabs? group = GroupOfPage(v);
+        TabPage? page = group == null ? null : group.TabOf(v);
         if (group == null || page == null)
             return;
 
@@ -257,18 +426,26 @@ public class EditorTabs : TabControl
                 break;
             }
         }
+
+        RaiseActivePage();
     }
 
-    // A click on a tab: the document of it is the active one.
+    // A click on a tab: the tab and its document are the active ones.
     private void OnSelected()
     {
         if (__syncing)
             return;
 
         __area.Current = this;
-        DocumentView? v = ViewAt(SelectedIndex);
-        if (v != null && __area.Manager.Active != v.Document)
+        EditorPage? v = PageAt(SelectedIndex);
+        if (v == null)
+            return;
+
+        __area.Active = v;
+        if (__area.Manager.Active != v.Document)
             __area.Manager.Active = v.Document;
+        else
+            RaiseActivePage();
     }
 
     private void UpdateTitles()
@@ -276,19 +453,23 @@ public class EditorTabs : TabControl
         for (int g = 0; g < __area.Groups.Count; g++)
         {
             EditorTabs group = __area.Groups[g];
-            for (int i = 0; i < __area.Views.Count; i++)
+            for (int i = 0; i < __area.Pages.Count; i++)
             {
-                TabPage? page = group.PageOf(__area.Views[i]);
+                EditorPage p = __area.Pages[i];
+                TabPage? page = group.TabOf(p);
                 if (page != null)
                 {
-                    string title = TitleOf(__area.Views[i].Document);
+                    string title = TitleOf(p);
                     if (page.Text != title)
                         page.Text = title;
 
                     // Saved under another name: the kind of the file may be another.
-                    IconKind kind = Icons.ForPath(__area.Views[i].Document.Path, false);
-                    if (!page.HasIcon || page.Icon != kind)
-                        page.Icon = kind;
+                    if (p.Kind == EditorKinds.Code)
+                    {
+                        IconKind kind = Icons.ForPath(p.Document.Path, false);
+                        if (!page.HasIcon || page.Icon != kind)
+                            page.Icon = kind;
+                    }
                 }
             }
         }
@@ -316,15 +497,23 @@ public class EditorTabs : TabControl
         Control? f = w == null ? null : w.FocusedControl;
         while (f != null)
         {
-            DocumentView? v = f as DocumentView;
+            EditorPage? v = null;
+            for (int i = 0; i < __area.Pages.Count; i++)
+                if (__area.Pages[i].Content == f)
+                    v = __area.Pages[i];
+
             if (v != null)
             {
-                EditorTabs? group = GroupOfView(v);
+                EditorTabs? group = GroupOfPage(v);
                 if (group != null)
                     __area.Current = group;
 
+                bool changed = __area.Active != v;
+                __area.Active = v;
                 if (__area.Manager.Active != v.Document)
                     __area.Manager.Active = v.Document;
+                else if (changed)
+                    RaiseActivePage();
 
                 return;
             }
@@ -348,13 +537,13 @@ public class EditorTabs : TabControl
     }
 
     // A tab of another group, or of this one, goes to this group at the end.
-    private void Take(DocumentView v)
+    private void Take(EditorPage v)
     {
-        EditorTabs? source = GroupOfView(v);
+        EditorTabs? source = GroupOfPage(v);
         if (source == this)
             return;
 
-        TabPage? page = source == null ? null : source.PageOf(v);
+        TabPage? page = source == null ? null : source.TabOf(v);
         if (source != null && page != null)
         {
             source.__syncing = true;
@@ -371,6 +560,7 @@ public class EditorTabs : TabControl
         __syncing = false;
 
         __area.Current = this;
+        __area.Active = v;
         if (__area.Manager.Active != v.Document)
             __area.Manager.Active = v.Document;
         else
@@ -382,9 +572,9 @@ public class EditorTabs : TabControl
 
     private void OnDragStarted(int index, int x, int y)
     {
-        DocumentView? v = ViewAt(index);
+        EditorPage? v = PageAt(index);
         if (v != null && __area.Host != null)
-            __area.Host.BeginDocumentDrag(v, TitleOf(v.Document), PageCount < 2 ? __node : null, x, y);
+            __area.Host.BeginDocumentDrag(v, TitleOf(v), PageCount < 2 ? __node : null, x, y);
     }
 
     private void OnDragMoved(int x, int y)
@@ -408,12 +598,12 @@ public class EditorTabs : TabControl
     // Only the first group listens (the event of the host is one).
     private void OnDropped(object tag, DockGroupNode node, DockPosition position)
     {
-        DocumentView? v = tag as DocumentView;
+        EditorPage? v = tag as EditorPage;
         EditorTabs? target = node.Document as EditorTabs;
         if (v == null || target == null || __area.Host == null)
             return;
 
-        EditorTabs? source = GroupOfView(v);
+        EditorTabs? source = GroupOfPage(v);
         if (position == DockPosition.Center)
         {
             target.Take(v);
@@ -449,7 +639,6 @@ public class EditorTabs : TabControl
 
             while (g.PageCount > 0)
             {
-                DocumentView? v = g.ViewAt(0);
                 TabPage page = g.GetPage(0);
                 g.__syncing = true;
                 g.Controls.Remove(page);

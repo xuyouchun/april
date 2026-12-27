@@ -11,6 +11,7 @@ using System.Collections;
 using System.Drawing;
 using System.Forms;
 using System.Reflection;
+using April.DevTools.Processes;
 
 public class LoadedForm
 {
@@ -40,6 +41,10 @@ public class FormLoader
 {
     // The assemblies where the types of the controls are looked for (System.Forms is always there).
     public List<Assembly> Assemblies = new List<Assembly>();
+
+    // The resources of the res file of the form: the value of the name (a Bitmap, a String), null when there is none. Without it `@logo` is not read.
+    public Func<Object?, string> Resources = (name) => null;
+    public bool ResourcesKnown;
 
     private Dictionary<string, Type?> __types = new Dictionary<string, Type?>();
 
@@ -89,15 +94,23 @@ public class FormLoader
         LoadedForm result = new LoadedForm();
         result.Source = form;
 
+        IdeLog.Write("loader: find the type " + form.TypeName);
         Type? baseType = FindType(form.TypeName);
+        IdeLog.Write("loader: type " + (baseType == null ? "not found" : "found"));
+        Control? kit = baseType == null ? KnownControl(form.TypeName) : null;
+        IdeLog.Write("loader: kit " + (kit == null ? "none" : "made"));
         Control root;
-        bool window = baseType == null || Derives(baseType, "Window");
-        if (baseType == null)
+        bool window = (baseType == null && kit == null) || Derives(baseType, "Window");
+        if (baseType == null && kit == null && form.TypeName != "Window")
             result.Problems.Add("the class '" + form.TypeName + "' is not known");
 
         if (window)
         {
             root = new Panel();
+        }
+        else if (kit != null)
+        {
+            root = kit;
         }
         else
         {
@@ -105,6 +118,7 @@ public class FormLoader
             root = made == null ? new Panel() : made;
         }
 
+        IdeLog.Write("loader: root made, window " + window);
         result.Root = root;
         result.Controls.Add(root);
         result.Nodes.Add(form);
@@ -129,13 +143,43 @@ public class FormLoader
                 Apply(root, p, result);
         }
 
+        IdeLog.Write("loader: properties of the form done");
         if (window)
             root.SetBounds(0, 0, result.Width, result.Height);
 
         for (int i = 0; i < form.Children.Count; i++)
+        {
+            IdeLog.Write("loader: child " + form.Children[i].TypeName + " " + form.Children[i].Name);
             AddChild(root, form.Children[i], result);
+        }
 
+        IdeLog.Write("loader: done");
         return result;
+    }
+
+    // The controls of the library that are made by name when the assembly cannot tell its types (a program that has the library linked in it has no table of types for
+    // Assembly.GetType, as the IDE has): the properties are still found by the type of the object.
+    public static Control? KnownControl(string name)
+    {
+        switch (name)
+        {
+            case "Panel": return new Panel();
+            case "Label": return new Label();
+            case "Button": return new Button();
+            case "PictureBox": return new PictureBox();
+            case "TextBox": return new TextBox();
+            case "CheckBox": return new CheckBox();
+            case "ComboBox": return new ComboBox();
+            case "Grid": return new Grid();
+            case "StackPanel": return new StackPanel();
+            case "SplitContainer": return new SplitContainer();
+            case "TabControl": return new TabControl();
+            case "TreeView": return new TreeView();
+            case "ToolBar": return new ToolBar();
+            case "StatusBar": return new StatusBar();
+        }
+
+        return null;
     }
 
     private Control? Make(Type type, LoadedForm result)
@@ -167,9 +211,12 @@ public class FormLoader
         Type? type = FindType(node.TypeName);
         Control? control = null;
         if (type == null)
+            control = KnownControl(node.TypeName);
+
+        if (type == null && control == null)
             result.Problems.Add("line " + node.Line + ": the type '" + node.TypeName + "' is not known");
-        else
-            control = Make(type, result);
+        else if (control == null)
+            control = Make(type!, result);
 
         // A control that cannot be made is a place holder, so the tree of the nodes is the tree of the controls.
         if (control == null)
@@ -313,6 +360,7 @@ public class FormLoader
         string key = p.Key.ToLower();
         FormValue v = p.Value;
         string where = "line " + p.Line + ": " + p.Key;
+        IdeLog.Write("loader: property " + p.Key + " = " + v.Source);
 
         try
         {
@@ -320,8 +368,14 @@ public class FormLoader
             if (key.Length > 2 && key.StartsWith("on") && p.Key[2] >= 'A' && p.Key[2] <= 'Z')
                 return;
 
-            // A resource is read by the program (Resources.Name): the designer has not the res file of the form loaded.
-            if (v.Kind == FormValueKind.Code || v.Kind == FormValueKind.Resource)
+            if (v.Kind == FormValueKind.Resource)
+            {
+                ApplyResource(control, p, result);
+                return;
+            }
+
+            // The code is the program's.
+            if (v.Kind == FormValueKind.Code)
                 return;
 
             switch (key)
@@ -385,8 +439,35 @@ public class FormLoader
                     break;
             }
 
+            // The text needs no reflection.
+            if (key == "text" && v.Kind == FormValueKind.Text)
+            {
+                control.Text = Unquote(v.Source);
+                return;
+            }
+
+            // So does the dock.
+            if (key == "dock" && v.Kind == FormValueKind.Names && v.Items.Count == 1)
+            {
+                string side = v.Items[0].Source;
+                int dot = side.LastIndexOf('.');
+                switch ((dot >= 0 ? side.Substring(dot + 1) : side).ToLower())
+                {
+                    case "none": control.Dock = System.Forms.Dock.None; return;
+                    case "top": control.Dock = System.Forms.Dock.Top; return;
+                    case "bottom": control.Dock = System.Forms.Dock.Bottom; return;
+                    case "left": control.Dock = System.Forms.Dock.Left; return;
+                    case "right": control.Dock = System.Forms.Dock.Right; return;
+                    case "fill": control.Dock = System.Forms.Dock.Fill; return;
+                }
+            }
+
             string name = key == "selectedindex" ? "SelectedIndex" : Pascal(p.Key);
-            Property? property = FindProperty(Type.GetType(control), name);
+            IdeLog.Write("loader: reflect " + name);
+            Type? ctype = Type.GetType(control);
+            IdeLog.Write("loader: type of the control " + (ctype == null ? "none" : ctype.FullName));
+            Property? property = FindProperty(ctype, name);
+            IdeLog.Write("loader: property " + (property == null ? "not found" : "found"));
             if (property == null || !property.CanWrite)
             {
                 result.Problems.Add(where + ": the control has no property '" + name + "' to write");
@@ -400,12 +481,43 @@ public class FormLoader
                 return;
             }
 
+            IdeLog.Write("loader: set " + name);
             property.SetValue(control, value);
+            IdeLog.Write("loader: set done");
         }
         catch (Exception e)
         {
             result.Problems.Add(where + ": " + e.Message);
         }
+    }
+
+    // `image: @logo`: the resource of the res file (if the designer has it) is the value of the property.
+    private void ApplyResource(Control control, FormProperty p, LoadedForm result)
+    {
+        if (!ResourcesKnown)
+            return;
+
+        string name = p.Value.Source.StartsWith("@") ? p.Value.Source.Substring(1) : p.Value.Source;
+        string where = "line " + p.Line + ": " + p.Key;
+        Object? value = Resources(name);
+        if (value == null)
+        {
+            result.Problems.Add(where + ": the resource '" + name + "' is not in the res file");
+            return;
+        }
+
+        Property? property = FindProperty(Type.GetType(control), Pascal(p.Key));
+        if (property == null || !property.CanWrite)
+        {
+            result.Problems.Add(where + ": the control has no property '" + Pascal(p.Key) + "' to write");
+            return;
+        }
+
+        string type = property.PropertyType!.FullName;
+        if ((type == "Bitmap" && value is Bitmap) || (type == "String" && value is String))
+            property.SetValue(control, value);
+        else
+            result.Problems.Add(where + ": the resource '" + name + "' is not a " + type);
     }
 
     // The value of the file as a value of the type (what the compiler of C# does with the text that the language gives).

@@ -95,6 +95,7 @@ public class ProjectFinish
     public string Directory = "";           // the folder of the project
     public List<ItemFile> Files = new List<ItemFile>();     // the files to write in the folder of the project (paths with "/")
     public List<string> Imports = new List<string>();       // the assemblies to import besides the ones of the template
+    public List<string> Patterns = new List<string>();      // the patterns of the files that the project has besides the ones of the main languages ("*.form")
 
     public ProjectFinish(string kind, string name, string directory)
     {
@@ -110,6 +111,11 @@ public class ProjectFinish
     {
         Files.Add(new ItemFile(path, content));
     }
+
+    // The first window of a forms app: MainForm.form (the layout; the code of the window is in MainForm.form.cs or .vb) and its resources (MainForm.form.res).
+    public string FormLayout => Fill("form MainForm : Window\n{\n    title: \"$name$\"\n    size: 800 x 600\n\n    Label hello (text: \"Hello, April!\", dock: top)\n}\n");
+
+    public static string FormResources => "resources MainForm\n{\n}\n";
 
     // The text of a source: $name$ is the name of the project.
     public string Fill(string text) => text.Replace("$name$", Name).Replace("$identifier$", Identifier);

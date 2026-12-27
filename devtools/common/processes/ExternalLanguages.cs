@@ -66,8 +66,11 @@ public static class ExternalLanguages
                 className = support.Substring(colon + 1);
 
                 // The support of a language of a library is in the assemblies of the IDE (bin/devtools), which are beside the ones of the libraries (bin/lib).
-                if (!File.Exists(path) && dir.Length > 0 && File.Exists(dir + "/../devtools/" + file))
-                    path = dir + "/../devtools/" + file;
+                // (a program that is built with --jit has them in bin/devtools/jit).
+                string[] places = new string[] { "/../devtools/", "/../devtools/jit/" };
+                for (int k = 0; k < places.Length && !File.Exists(path) && dir.Length > 0; k++)
+                    if (File.Exists(dir + places[k] + file))
+                        path = dir + places[k] + file;
             }
 
             try

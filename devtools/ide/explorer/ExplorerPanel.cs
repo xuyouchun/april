@@ -5,6 +5,7 @@
  */
 
 using System;
+using System.Collections;
 using System.Forms;
 using April.DevTools.Controls;
 using April.DevTools.Workspace;
@@ -100,7 +101,7 @@ public class ExplorerPanel : Panel
     }
 
     // The menu is made again for the node that the right click is on.
-    private void UpdateMenu()
+    public void UpdateMenu()
     {
         MenuItem root = __menu.Items;
         root.Clear();
@@ -178,6 +179,24 @@ public class ExplorerPanel : Panel
 
         bool folder = __workspace != null;
         bool item = __tree.SelectedPath != null;
+
+        // what the libraries add for the file (the designer of a form: open it as a design or as code)
+        string? selected = __tree.SelectedPath;
+        if (selected != null && System.IO.File.Exists(selected))
+        {
+            List<FileMenuItem> extra = FileMenu.ItemsFor(selected);
+            for (int i = 0; i < extra.Count; i++)
+            {
+                FileMenuItem add = extra[i];
+                string file = selected;
+                MenuItem made = root.Add(add.Text, () => { add.Run(file); });
+                made.Icon = add.Icon;
+            }
+
+            if (extra.Count > 0)
+                root.AddSeparator();
+        }
+
         MenuItem newFile = root.Add("New File...", OnNewFile);
         newFile.Icon = IconKind.NewFile;
         newFile.Enabled = folder;

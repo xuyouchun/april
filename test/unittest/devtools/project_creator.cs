@@ -12,8 +12,10 @@ project csharp
  languages csharp
  files *.cs
 vb ok True Program.vb
-forms imports System.Forms languages []
-mixed files *.cs *.vb entry Program.cs
+forms imports System.Forms System.Resources languages []
+mixed files *.cs *.vb *.form *.res entry MainForm.form
+forms files MainForm.form MainForm.form.cs MainForm.form.res Program.cs
+vb forms files MainForm.form MainForm.form.res MainForm.form.vb Program.vb
 sci imports System.ScientificComputing languages csharp linq
 bad no language: [Choose a main language: C# or Visual Basic.]
 not empty: True
@@ -122,6 +124,23 @@ class Program
         ProjectInfo pf = ProjectInfo.Load(r.ProjectFile);
         Console.WriteLine("forms imports " + Names(pf.Imports) + " languages [" + Names(pf.Languages) + "]");
         Console.WriteLine("mixed files " + Names(pf.Files) + " entry " + Path.GetFileName(r.EntryFile));
+
+        string[] made = Directory.GetFiles(r.Directory);
+        Array.Sort(made);
+        string line = "forms files";
+        for (int i = 0; i < made.Length; i++)
+            if (!made[i].EndsWith(".project"))
+                line += " " + Path.GetFileName(made[i]);
+        Console.WriteLine(line);
+
+        r = ProjectCreator.Create(Make("forms", "Win2", root, "vb"));
+        made = Directory.GetFiles(r.Directory);
+        Array.Sort(made);
+        line = "vb forms files";
+        for (int i = 0; i < made.Length; i++)
+            if (!made[i].EndsWith(".project"))
+                line += " " + Path.GetFileName(made[i]);
+        Console.WriteLine(line);
 
         NewProjectOptions os = Make("library", "Sci1", root, "csharp", "linq");
         os.References.Add("System.ScientificComputing");

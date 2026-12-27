@@ -22,7 +22,8 @@ def _build(solution, out, system):
 def libraries(tmp_path_factory):
     """The .apl files of devtools/common/Common.solution and devtools/ide/Ide.solution (the last has the first ones too): the second set is given to the
     programs, with System.Drawing.apl and System.Forms.apl."""
-    system = [os.path.join(common.get_root_path(), "bin", "lib", "System.Drawing.apl"), os.path.join(common.get_root_path(), "bin", "lib", "System.Forms.apl")]
+    system = [os.path.join(common.get_root_path(), "bin", "lib", "System.Drawing.apl"), os.path.join(common.get_root_path(), "bin", "lib", "System.Forms.apl"),
+              os.path.join(common.get_root_path(), "bin", "lib", "System.Resources.apl")]
 
     _build(os.path.join(_devtools_path(), "common", "Common.solution"), tmp_path_factory.mktemp("common"), system)
 
@@ -135,7 +136,10 @@ class TestDevTools:
         r = subprocess.run([common.get_april_path(), "run", "--interpret", loader] + libraries + ["--", demo] + libraries, stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT, universal_newlines=True, errors="replace", timeout=300, env=env)
         assert r.returncode == 0, r.stdout[-4000:]
-        assert r.stdout.replace("\r", "").split("\n")[:4] == ["before True", "loaded 1", "demo True False", "demo"], r.stdout
+        lines = r.stdout.replace("\r", "").split("\n")[:4]
+        # (the supports of the form and res languages are loaded too when the designer is built in bin/devtools)
+        assert lines[1].startswith("loaded ") and int(lines[1][7:]) >= 1, r.stdout
+        assert [lines[0]] + lines[2:] == ["before True", "demo True False", "demo"], r.stdout
 
     def test_plugin(self, libraries, tmp_path):
         """A plugin is an apl in the folder of the plugins with a file `.plugin`: the IDE loads it and gives it the host (PluginService, April.Ide.Api)."""
@@ -176,7 +180,7 @@ class TestDevTools:
 
         system = [os.path.join(common.get_root_path(), "bin", "lib", "System.Drawing.apl"), os.path.join(common.get_root_path(), "bin", "lib", "System.Forms.apl"),
                   os.path.join(common.get_root_path(), "bin", "lib", "System.ScientificComputing.apl")]
-        projects = {"Con1": "Con1", "Con2": "Con2", "Win1": "Win1", "Sci1": "Sci1", "S1": "S1/S1", "S2": "S1/S2"}
+        projects = {"Con1": "Con1", "Con2": "Con2", "Win1": "Win1", "Win2": "Win2", "Sci1": "Sci1", "S1": "S1/S1", "S2": "S1/S2"}
         for name, folder in projects.items():
             project = out / folder / (name + ".project")
             assert project.exists(), str(project)

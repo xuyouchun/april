@@ -23,8 +23,11 @@ public interface IIdeHost
     // The folder of the open solution or folder; "" when there is none.
     String WorkspaceFolder { get; }
 
-    // Opens a file in the editor.
+    // Opens a file in the editor that its kind opens by default (a form: the designer).
     void OpenFile(String path);
+
+    // Opens a file in a kind of editor: "code" is the text, the others are what libraries add ("form.designer", "res.editor").
+    void OpenFileAs(String path, String editor);
 
     // A command of the menu "Plugins" (the id is unique: "myplugin.doSomething").
     void AddCommand(String id, String title, Action run);

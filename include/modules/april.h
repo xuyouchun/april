@@ -141,6 +141,7 @@ namespace X_ROOT_NS::modules::april {
 
         // System.apl is given: every program has it.
         system_assembly_specified,
+        duplicate_project_name,
 
         // System.apl is not found.
         system_assembly_not_found,
