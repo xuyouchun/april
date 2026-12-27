@@ -31,6 +31,11 @@ public enum IconKind
     // The members of the types (the list of completion).
     Namespace, Class, Struct, Interface, Enum, Delegate, Method, Field, Property, Event, Variable, Constant, Keyword,
 
+    // The controls (the toolbox of a designer shows them): the icon of a control that has none of its own is CtlGeneric.
+    CtlPointer, CtlGeneric, CtlButton, CtlCheckBox, CtlRadioButton, CtlComboBox, CtlLabel, CtlPictureBox, CtlTextBox, CtlTreeView, CtlListBox,
+    CtlPanel, CtlGrid, CtlStackPanel, CtlSplitContainer, CtlTabControl, CtlToolBar, CtlStatusBar, CtlScrollView,
+    CtlProgressBar, CtlTrackBar, CtlNumericUpDown, CtlGroupBox, CtlLinkLabel, CtlListView, CtlDateTimePicker, CtlMonthCalendar,
+
     // The panels, and the program.
     Output, Problems, Search, Pin, Unpin, AppLogo,
 }
@@ -667,6 +672,173 @@ internal class IconCanvas
                 Stroke(S().Poly(false, P(9.0f, 6.4f, 2.8f, 6.4f, 2.8f, 9.6f, 9.0f, 9.6f)), __line);
                 Stroke(S().M(9.0f, 4.4f).L(9.0f, 11.6f), __line);
                 Stroke(S().M(9.0f, 8.0f).L(13.6f, 8.0f), __line);
+                break;
+
+            // ---- The controls.
+            case IconKind.CtlPointer:
+                Fill(S().Poly(true, P(4.0f, 2.0f, 4.0f, 12.6f, 6.8f, 10.0f, 8.8f, 14.0f, 10.6f, 13.2f, 8.6f, 9.2f, 12.4f, 9.0f)), __line);
+                break;
+
+            case IconKind.CtlGeneric:
+                Stroke(S().RRect(2.5f, 3.5f, 11.0f, 9.0f, 1.5f), __line);
+                Fill(S().Rect(1.6f, 2.6f, 1.8f, 1.8f), Blue);
+                Fill(S().Rect(12.6f, 11.6f, 1.8f, 1.8f), Blue);
+                break;
+
+            case IconKind.CtlButton:
+                Tone(S().RRect(1.8f, 4.5f, 12.4f, 7.0f, 2.0f), Blue);
+                Stroke(S().M(5.0f, 8.0f).L(11.0f, 8.0f), __line);
+                break;
+
+            case IconKind.CtlCheckBox:
+                Stroke(S().RRect(2.5f, 4.0f, 8.0f, 8.0f, 1.5f), __line);
+                Stroke(S().Poly(false, P(4.3f, 8.0f, 6.0f, 9.8f, 8.8f, 6.2f)), Green, 1.6f);
+                Stroke(S().M(12.0f, 8.0f).L(14.0f, 8.0f), __line);
+                break;
+
+            case IconKind.CtlRadioButton:
+                Stroke(S().Circle(5.5f, 8.0f, 3.4f), __line);
+                Fill(S().Circle(5.5f, 8.0f, 1.4f), Blue);
+                Stroke(S().M(10.6f, 8.0f).L(14.0f, 8.0f), __line);
+                break;
+
+            case IconKind.CtlComboBox:
+                Stroke(S().RRect(1.8f, 4.5f, 12.4f, 7.0f, 1.5f), __line);
+                Stroke(S().M(3.8f, 8.0f).L(7.0f, 8.0f), __line);
+                Fill(S().Poly(true, P(9.4f, 6.8f, 12.6f, 6.8f, 11.0f, 9.2f)), __line);
+                break;
+
+            case IconKind.CtlLabel:
+                Stroke(S().Poly(false, P(3.5f, 13.0f, 8.0f, 3.0f, 12.5f, 13.0f)), __line);
+                Stroke(S().M(5.2f, 9.6f).L(10.8f, 9.6f), __line);
+                break;
+
+            case IconKind.CtlPictureBox:
+                Stroke(S().RRect(1.8f, 2.8f, 12.4f, 10.4f, 1.5f), __line);
+                Fill(S().Circle(5.2f, 6.2f, 1.3f), Amber);
+                Stroke(S().Poly(false, P(2.6f, 12.2f, 6.4f, 8.2f, 9.0f, 10.6f, 11.0f, 8.6f, 13.4f, 11.4f)), Green);
+                break;
+
+            case IconKind.CtlTextBox:
+                Stroke(S().RRect(1.8f, 4.5f, 12.4f, 7.0f, 1.5f), __line);
+                Stroke(S().M(5.0f, 6.2f).L(5.0f, 9.8f), Blue, 1.6f);
+                break;
+
+            case IconKind.CtlTreeView:
+                Stroke(S().M(5.0f, 3.5f).L(13.5f, 3.5f), __line);
+                Stroke(S().Poly(false, P(3.0f, 5.5f, 3.0f, 12.5f, 6.5f, 12.5f)), __line);
+                Stroke(S().M(3.0f, 8.0f).L(6.5f, 8.0f), __line);
+                Stroke(S().M(8.0f, 8.0f).L(13.5f, 8.0f), __line);
+                Stroke(S().M(8.0f, 12.5f).L(13.5f, 12.5f), __line);
+                break;
+
+            case IconKind.CtlListBox:
+                Stroke(S().RRect(2.0f, 2.5f, 12.0f, 11.0f, 1.5f), __line);
+                Fill(S().Rect(3.5f, 4.0f, 9.0f, 2.4f), Blue);
+                Stroke(S().M(4.0f, 8.6f).L(12.0f, 8.6f), __line);
+                Stroke(S().M(4.0f, 11.2f).L(12.0f, 11.2f), __line);
+                break;
+
+            case IconKind.CtlPanel:
+                Stroke(S().RRect(2.0f, 3.0f, 12.0f, 10.0f, 1.5f), __line);
+                Fill(S().Rect(3.6f, 4.6f, 2.4f, 2.4f), Blue);
+                break;
+
+            case IconKind.CtlGrid:
+                Stroke(S().RRect(2.0f, 2.5f, 12.0f, 11.0f, 1.2f), __line);
+                Stroke(S().M(2.0f, 8.0f).L(14.0f, 8.0f), __line);
+                Stroke(S().M(8.0f, 2.5f).L(8.0f, 13.5f), __line);
+                break;
+
+            case IconKind.CtlStackPanel:
+                Stroke(S().RRect(2.5f, 2.2f, 11.0f, 3.2f, 1.0f), __line);
+                Stroke(S().RRect(2.5f, 6.4f, 11.0f, 3.2f, 1.0f), __line);
+                Stroke(S().RRect(2.5f, 10.6f, 11.0f, 3.2f, 1.0f), __line);
+                break;
+
+            case IconKind.CtlSplitContainer:
+                Stroke(S().RRect(2.0f, 2.5f, 12.0f, 11.0f, 1.2f), __line);
+                Stroke(S().M(8.0f, 2.5f).L(8.0f, 13.5f), Blue, 2.2f);
+                break;
+
+            case IconKind.CtlTabControl:
+                Stroke(S().Poly(false, P(2.0f, 6.0f, 2.0f, 3.6f, 7.0f, 3.6f, 7.0f, 6.0f)), __line);
+                Stroke(S().RRect(2.0f, 6.0f, 12.0f, 7.5f, 1.2f), __line);
+                break;
+
+            case IconKind.CtlToolBar:
+                Stroke(S().RRect(1.8f, 4.8f, 12.4f, 6.4f, 1.2f), __line);
+                Fill(S().Rect(3.6f, 6.6f, 2.0f, 2.8f), Blue);
+                Fill(S().Rect(7.0f, 6.6f, 2.0f, 2.8f), Blue);
+                Fill(S().Rect(10.4f, 6.6f, 2.0f, 2.8f), Blue);
+                break;
+
+            case IconKind.CtlStatusBar:
+                Stroke(S().RRect(1.8f, 3.5f, 12.4f, 9.0f, 1.2f), __line);
+                Stroke(S().M(1.8f, 9.4f).L(14.2f, 9.4f), __line);
+                Stroke(S().M(9.0f, 9.4f).L(9.0f, 12.5f), __line);
+                break;
+
+            case IconKind.CtlScrollView:
+                Stroke(S().RRect(2.0f, 2.5f, 12.0f, 11.0f, 1.5f), __line);
+                Stroke(S().M(11.6f, 4.8f).L(11.6f, 10.2f), Blue, 1.8f);
+                Stroke(S().M(4.4f, 6.0f).L(8.6f, 6.0f), __line);
+                Stroke(S().M(4.4f, 9.0f).L(8.6f, 9.0f), __line);
+                break;
+
+            case IconKind.CtlProgressBar:
+                Stroke(S().RRect(1.8f, 5.5f, 12.4f, 5.0f, 2.0f), __line);
+                Fill(S().RRect(2.6f, 6.3f, 6.4f, 3.4f, 1.4f), Green);
+                break;
+
+            case IconKind.CtlTrackBar:
+                Stroke(S().M(2.0f, 8.0f).L(14.0f, 8.0f), __line);
+                Fill(S().RRect(7.0f, 4.5f, 3.0f, 7.0f, 1.2f), Blue);
+                break;
+
+            case IconKind.CtlNumericUpDown:
+                Stroke(S().RRect(1.8f, 3.5f, 12.4f, 9.0f, 1.5f), __line);
+                Stroke(S().M(10.0f, 3.5f).L(10.0f, 12.5f), __line);
+                Fill(S().Poly(true, P(11.2f, 7.0f, 13.0f, 7.0f, 12.1f, 5.6f)), __line);
+                Fill(S().Poly(true, P(11.2f, 9.0f, 13.0f, 9.0f, 12.1f, 10.4f)), __line);
+                Stroke(S().M(3.6f, 8.0f).L(7.6f, 8.0f), __line);
+                break;
+
+            case IconKind.CtlGroupBox:
+                Stroke(S().Poly(false, P(5.8f, 4.5f, 2.2f, 4.5f, 2.2f, 13.0f, 13.8f, 13.0f, 13.8f, 4.5f, 10.2f, 4.5f)), __line);
+                Stroke(S().M(5.8f, 4.5f).L(10.2f, 4.5f), Blue, 1.0f);
+                break;
+
+            case IconKind.CtlLinkLabel:
+                Stroke(S().Poly(false, P(3.5f, 11.0f, 7.5f, 3.0f, 11.5f, 11.0f)), Blue);
+                Stroke(S().M(2.5f, 13.4f).L(13.5f, 13.4f), Blue);
+                break;
+
+            case IconKind.CtlListView:
+                Stroke(S().RRect(1.8f, 2.8f, 12.4f, 10.4f, 1.2f), __line);
+                Fill(S().Rect(2.4f, 3.4f, 11.2f, 2.4f), Blue);
+                Stroke(S().M(6.0f, 3.0f).L(6.0f, 13.0f), __line);
+                Stroke(S().M(2.0f, 8.4f).L(14.0f, 8.4f), __line);
+                Stroke(S().M(2.0f, 10.8f).L(14.0f, 10.8f), __line);
+                break;
+
+            case IconKind.CtlDateTimePicker:
+                Stroke(S().RRect(1.8f, 3.0f, 12.4f, 10.4f, 1.5f), __line);
+                Fill(S().Rect(2.4f, 3.6f, 11.2f, 2.6f), Blue);
+                Fill(S().Rect(4.0f, 8.0f, 1.8f, 1.8f), __line);
+                Fill(S().Rect(7.1f, 8.0f, 1.8f, 1.8f), __line);
+                Fill(S().Rect(10.2f, 8.0f, 1.8f, 1.8f), __line);
+                Fill(S().Rect(4.0f, 10.8f, 1.8f, 1.8f), __line);
+                break;
+
+            case IconKind.CtlMonthCalendar:
+                Stroke(S().RRect(2.0f, 2.5f, 12.0f, 11.0f, 1.5f), __line);
+                Stroke(S().M(2.0f, 5.5f).L(14.0f, 5.5f), __line);
+                Fill(S().Rect(4.0f, 7.2f, 1.6f, 1.6f), __line);
+                Fill(S().Rect(7.2f, 7.2f, 1.6f, 1.6f), Blue);
+                Fill(S().Rect(10.4f, 7.2f, 1.6f, 1.6f), __line);
+                Fill(S().Rect(4.0f, 10.2f, 1.6f, 1.6f), __line);
+                Fill(S().Rect(7.2f, 10.2f, 1.6f, 1.6f), __line);
                 break;
 
             case IconKind.AppLogo:

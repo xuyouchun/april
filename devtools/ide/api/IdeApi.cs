@@ -29,6 +29,10 @@ public interface IIdeHost
     // Opens a file in a kind of editor: "code" is the text, the others are what libraries add ("form.designer", "res.editor").
     void OpenFileAs(String path, String editor);
 
+    // Shows the properties and the events of any object in the Properties window (an object of the plugin: it is edited there). onEvent is told the name of an event
+    // when the user presses its button.
+    void ShowProperties(Object target, String title, Action<String> onEvent);
+
     // A command of the menu "Plugins" (the id is unique: "myplugin.doSomething").
     void AddCommand(String id, String title, Action run);
 }

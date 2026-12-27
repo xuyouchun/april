@@ -16,7 +16,7 @@ public class FormSupport : LanguageSupport
     {
         Extensions = new string[] { ".form" };
         AddKeywords("form namespace true false");
-        AddTypeNames("Window Panel Label Button PictureBox TextBox CheckBox ListBox ComboBox Grid StackPanel TabControl ToolBar MenuBar StatusBar");
+        AddTypeNames("Window Panel Label Button PictureBox TextBox CheckBox ListBox ComboBox Grid StackPanel TabControl ToolBar MenuBar StatusBar RadioButton ProgressBar TrackBar NumericUpDown GroupBox LinkLabel ListView DateTimePicker MonthCalendar SplitContainer TreeView");
         LineComments = new string[] { "//" };
         BlockCommentOpen = "/*";
         BlockCommentClose = "*/";

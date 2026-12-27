@@ -146,6 +146,8 @@ public class TreeNode
 
 public class TreeView : RowsControl
 {
+    public override IconKind DefaultIcon => IconKind.CtlTreeView;
+
     private TreeNode __root = new TreeNode("");
     private List<TreeNode> __rows = new List<TreeNode>();
     private bool __rowsDirty = true;

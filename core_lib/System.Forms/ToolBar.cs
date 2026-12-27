@@ -96,6 +96,8 @@ public class ToolItem
 
 public class ToolBar : Control
 {
+    public override IconKind DefaultIcon => IconKind.CtlToolBar;
+
     private List<ToolItem> __items = new List<ToolItem>();
     private int __hover = -1, __pressed = -1;
     private bool __pressedArrow;

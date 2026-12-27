@@ -19,6 +19,7 @@ public class LoadedForm
     public Control Root = new Panel();
     public string Title = "";
     public int Width = 640, Height = 480;
+    public bool IsWindow;                                           // the root is a window (the designer draws its frame), not a control
     public Dictionary<string, Control> Named = new Dictionary<string, Control>();
     public List<Control> Controls = new List<Control>();            // all of them, the root first
     public List<FormNode> Nodes = new List<FormNode>();             // the node of each of Controls
@@ -119,6 +120,8 @@ public class FormLoader
         }
 
         IdeLog.Write("loader: root made, window " + window);
+        root.DesignMode = true;
+        result.IsWindow = window;
         result.Root = root;
         result.Controls.Add(root);
         result.Nodes.Add(form);
@@ -132,7 +135,7 @@ public class FormLoader
             string key = p.Key.ToLower();
             if (window && key == "title")
                 result.Title = Unquote(p.Value.Source);
-            else if (window && key == "size" && p.Value.Kind == FormValueKind.Size)
+            else if (key == "size" && p.Value.Kind == FormValueKind.Size)
             {
                 int w, h;
                 Dims(p.Value.Source, out w, out h);
@@ -166,6 +169,16 @@ public class FormLoader
             case "Panel": return new Panel();
             case "Label": return new Label();
             case "Button": return new Button();
+            case "RadioButton": return new RadioButton();
+            case "ProgressBar": return new ProgressBar();
+            case "TrackBar": return new TrackBar();
+            case "NumericUpDown": return new NumericUpDown();
+            case "GroupBox": return new GroupBox();
+            case "LinkLabel": return new LinkLabel();
+            case "ListView": return new ListView();
+            case "DateTimePicker": return new DateTimePicker();
+            case "MonthCalendar": return new MonthCalendar();
+            case "ListBox": return new ListBox();
             case "PictureBox": return new PictureBox();
             case "TextBox": return new TextBox();
             case "CheckBox": return new CheckBox();
@@ -437,6 +450,18 @@ public class FormLoader
                 case "selected":
                     key = "selectedindex";
                     break;
+                case "splitterdistance":
+                {
+                    SplitContainer? split = control as SplitContainer;
+                    int[] n = Numbers(v);
+                    if (split != null && n.Length == 1)
+                    {
+                        split.SplitterDistance = n[0];
+                        return;
+                    }
+
+                    break;
+                }
             }
 
             // The text needs no reflection.

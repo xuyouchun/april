@@ -19,6 +19,8 @@ using System.Drawing;
 
 public class Grid : Panel
 {
+    public override IconKind DefaultIcon => IconKind.CtlGrid;
+
     private List<GridLength> __rows = new List<GridLength>();
     private List<GridLength> __columns = new List<GridLength>();
     private int __spacing = -1;           // -1: the one of the theme

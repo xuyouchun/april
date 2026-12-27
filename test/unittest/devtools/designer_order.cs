@@ -53,6 +53,7 @@ class Program
         FormDesignerView view = new FormDesignerView(document);
         view.SetBounds(0, 0, 900, 700);
         view.LayoutChildren();
+        Int32 ox = view.ClientOrigin.X, oy = view.ClientOrigin.Y;
 
         FormNode form = view.File!.Forms[0];
         FormNode first = form.Children[0];
@@ -66,14 +67,17 @@ class Program
         first = view.File!.Forms[0].Children[0];
         Console.WriteLine("can-reorder " + view.CanReorder(first) + " " + view.CanReorder(form));
 
-        // the form is at (12, 12) in the glass; the labels are at y 10, 40, 70 (20 high) in it
-        Console.WriteLine("drop " + view.DropIndex(first, 30, 12 + 25) + " " + view.DropIndex(first, 30, 12 + 52) + " " + view.DropIndex(first, 30, 12 + 90) + " " + (view.DropIndex(first, 30, 12 + 200) + 1));
+        // the form is at ClientOrigin in the glass; the labels are at y 10, 40, 70 (20 high) in it
+        Console.WriteLine("drop " + view.DropIndex(first, ox + 18, oy + 25) + " " + view.DropIndex(first, ox + 18, oy + 52) + " " + view.DropIndex(first, ox + 18, oy + 90) + " " + (view.DropIndex(first, ox + 18, oy + 200) + 1));
 
-        Console.WriteLine("move-last " + view.MoveNode(first, 2) + " " + "a-b-c -> " + Order(view.File!.Forms[0]));
+        bool r1 = view.MoveNode(first, 2);
+        Console.WriteLine("move-last " + r1 + " " + "a-b-c -> " + Order(view.File!.Forms[0]));
         document.Buffer.Undo();
         Console.WriteLine("undo " + Order(view.File!.Forms[0]));
-        Console.WriteLine("move-first " + view.MoveNode(view.File!.Forms[0].Children[2], 0) + " " + Order(view.File!.Forms[0]));
-        Console.WriteLine("same " + view.MoveNode(view.File!.Forms[0].Children[0], 0));
+        bool r2 = view.MoveNode(view.File!.Forms[0].Children[2], 0);
+        Console.WriteLine("move-first " + r2 + " " + Order(view.File!.Forms[0]));
+        bool r3 = view.MoveNode(view.File!.Forms[0].Children[0], 0);
+        Console.WriteLine("same " + r3);
         view.MoveNode(view.File!.Forms[0].Children[0], 1);
         Console.WriteLine("move-middle " + Order(view.File!.Forms[0]));
         Console.WriteLine("selected " + view.Selected!.Name);

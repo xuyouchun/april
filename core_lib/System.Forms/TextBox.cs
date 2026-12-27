@@ -12,6 +12,8 @@ using System.Forms.Text;
 
 public class TextBox : Control
 {
+    public override IconKind DefaultIcon => IconKind.CtlTextBox;
+
     private TextBuffer __buffer = new TextBuffer();
     private int __caret, __anchor;
     private int __desiredX = -1;

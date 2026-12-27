@@ -198,6 +198,8 @@ public class RowsControl : Control
 // A list of texts: one can be selected.
 public class ListBox : RowsControl
 {
+    public override IconKind DefaultIcon => IconKind.CtlListBox;
+
     private List<string> __items = new List<string>();
     private List<int> __icons = new List<int>();
     private int __selected = -1;

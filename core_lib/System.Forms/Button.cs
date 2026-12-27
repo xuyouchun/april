@@ -10,6 +10,8 @@ using System.Forms.Platform;
 
 public class Button : Control
 {
+    public override IconKind DefaultIcon => IconKind.CtlButton;
+
     private bool __hover, __pressed;
     private bool __autoSize = true;
     private bool __default;

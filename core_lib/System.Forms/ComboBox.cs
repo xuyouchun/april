@@ -11,6 +11,8 @@ using System.Forms.Platform;
 
 public class ComboBox : Control
 {
+    public override IconKind DefaultIcon => IconKind.CtlComboBox;
+
     private ListBox __list;
     private Popup __popup;
     private int __selected = -1;

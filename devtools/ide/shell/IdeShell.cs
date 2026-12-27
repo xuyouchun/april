@@ -51,6 +51,7 @@ public partial class IdeShell
     private DockHost __dock;
     private DockPanel __explorerDock;
     private DockPanel __propertiesDock;
+    private Dictionary<string, DockPanel> __toolPanels = new Dictionary<string, DockPanel>();
     private PropertyGrid __properties;
     private WorkspaceModel? __workspace;
     private MenuBar __menu = new MenuBar();
@@ -101,6 +102,7 @@ public partial class IdeShell
         __tabs.PageAdded += OnPageAdded;
         __tabs.ActivePageChanged += OnPageChanged;
         EditorHost.Opener = (string path, string kind, int line) => { OpenFileWith(path, kind, line); };
+        EditorHost.TextEditor = (string path, Func<string, string> change) => EditFileText(path, change);
 
         __output = new OutputPanel();
         __output.LocationActivated += OpenLocation;
@@ -124,6 +126,17 @@ public partial class IdeShell
         __propertiesDock = new DockPanel("properties", "Properties", __properties);
         __propertiesDock.Icon = IconKind.Settings;
         __dock.Register(__propertiesDock);
+
+        // the windows that the libraries added
+        for (int i = 0; i < ToolWindows.Kinds.Count; i++)
+        {
+            ToolWindowKind kind = ToolWindows.Kinds[i];
+            DockPanel tool = new DockPanel(kind.Id, kind.Title, kind.Create());
+            tool.Icon = kind.Icon;
+            __dock.Register(tool);
+            __toolPanels[kind.Id] = tool;
+        }
+
         __output.Attach(__dock);
         __debugPanel.Attach(__dock);
 
@@ -138,6 +151,8 @@ public partial class IdeShell
 
         if (!__dock.Restore(options.DockLayout))
             ResetLayout();
+        else
+            AddNewToolWindows(options.DockLayout);
 
         __dock.LayoutChanged += UpdateCommandStates;
 
@@ -179,6 +194,13 @@ public partial class IdeShell
     public MenuBar Menu => __menu;
     public ToolBar ToolBar => __toolBar;
     public DockHost Docking => __dock;
+
+    // The dock panel that a registered tool window (ToolWindows) has; null: there is none of the id.
+    public DockPanel? ToolPanel(string id)
+    {
+        DockPanel? tool;
+        return __toolPanels.TryGetValue(id, out tool) ? tool : null;
+    }
     public DockPanel ExplorerDock => __explorerDock;
     public DockPanel PropertiesDock => __propertiesDock;
     public PropertyGrid PropertyEditor => __properties;
@@ -225,6 +247,12 @@ public partial class IdeShell
         c.Register("view.explorer", "Explorer", "Ctrl+B", ToggleExplorer);
         c.Register("view.output", "Output", "Ctrl+J", ToggleOutput);
         c.Register("view.properties", "Properties", "F4", ToggleProperties);
+        for (int i = 0; i < ToolWindows.Kinds.Count; i++)
+        {
+            string toolId = ToolWindows.Kinds[i].Id;
+            c.Register("view." + toolId, ToolWindows.Kinds[i].Title, "", () => { ToggleTool(toolId); });
+        }
+
         c.Register("view.problems", "Problems", "", ToggleProblems);
         c.Register("view.search", "Search Results", "", ToggleSearch);
         c.Register("view.resetLayout", "Reset Layout", "", ResetLayout);
@@ -403,6 +431,13 @@ public partial class IdeShell
         AddMenuItem(view, "view.explorer");
         AddMenuItem(view, "view.output");
         AddMenuItem(view, "view.properties");
+        for (int i = 0; i < ToolWindows.Kinds.Count; i++)
+        {
+            // (the icons of the tool windows are not in the static table: the order that statics are made in is not known)
+            AddMenuItem(view, "view." + ToolWindows.Kinds[i].Id);
+            __menuItems[__menuItems.Count - 1].Icon = ToolWindows.Kinds[i].Icon;
+        }
+
         AddMenuItem(view, "view.problems");
         AddMenuItem(view, "view.search");
         AddMenuItem(view, "view.resetLayout");
@@ -582,6 +617,12 @@ public partial class IdeShell
         SetChecked("view.explorer", __dock.IsShown(__explorerDock));
         SetChecked("view.output", __dock.IsShown(__output.OutputDock));
         SetChecked("view.properties", __dock.IsShown(__propertiesDock));
+        for (int i = 0; i < ToolWindows.Kinds.Count; i++)
+        {
+            DockPanel? tool;
+            if (__toolPanels.TryGetValue(ToolWindows.Kinds[i].Id, out tool))
+                SetChecked("view." + ToolWindows.Kinds[i].Id, __dock.IsShown(tool));
+        }
         SetChecked("view.problems", __dock.IsShown(__output.ProblemsDock));
         SetChecked("view.search", __dock.IsShown(__output.SearchDock));
         SetChecked("view.callStack", __dock.IsShown(__debugPanel.CallStackDock));
@@ -774,9 +815,38 @@ public partial class IdeShell
         EditorPage? page = __tabs.ActivePage;
         IPropertyProvider? provider = page == null ? null : page.Content as IPropertyProvider;
         PropertyHub.Show(provider == null ? null : provider.Properties);
+        EditorHost.SetActive(page == null ? null : page.Content);
     }
 
     public DocumentView? ActiveView => __tabs.ActiveView;
+
+    // A change of the text of a file by a library (the designer adds a handler to the code): in the document when it is open, else in the file.
+    private bool EditFileText(string path, Func<string, string> change)
+    {
+        Document? open = __documents.Find(path);
+        if (open != null)
+        {
+            string before = open.Text;
+            string after = change(before);
+            if (after != before)
+            {
+                open.Buffer.BreakUndo();
+                open.Buffer.Replace(0, before.Length, after);
+            }
+
+            return true;
+        }
+
+        if (!System.IO.File.Exists(path))
+            return false;
+
+        string text = System.IO.File.ReadAllText(path);
+        string changed = change(text);
+        if (changed != text)
+            System.IO.File.WriteAllText(path, changed);
+
+        return true;
+    }
 
     // New File: the dialog of the new items (in the project that is current, else in the folder that is open); with no folder open, an empty document.
     private void NewFile()
@@ -1075,6 +1145,29 @@ public partial class IdeShell
         UpdateCommandStates();
     }
 
+    private void ToggleTool(string id)
+    {
+        DockPanel? tool;
+        if (__toolPanels.TryGetValue(id, out tool))
+        {
+            __dock.Toggle(tool);
+            UpdateCommandStates();
+        }
+    }
+
+    // A layout that was saved before a window was known has none of it: the window is put where it is at the start (a window that the layout lists, shown or not, stays).
+    private void AddNewToolWindows(string saved)
+    {
+        DockLayout l = __dock.Layout;
+        for (int i = 0; i < ToolWindows.Kinds.Count; i++)
+        {
+            ToolWindowKind kind = ToolWindows.Kinds[i];
+            DockPanel? tool;
+            if (saved.IndexOf(kind.Id) < 0 && __toolPanels.TryGetValue(kind.Id, out tool))
+                l.AddToEdge(tool, kind.Side, kind.Size);
+        }
+    }
+
     private void ToggleOutput()
     {
         __dock.Toggle(__output.OutputDock);
@@ -1100,6 +1193,12 @@ public partial class IdeShell
         l.Restore("D|", __dock.Panels);
         l.AddToEdge(__explorerDock, DockSide.Left, 0.2f);
         l.AddToEdge(__propertiesDock, DockSide.Right, 0.2f);
+        for (int i = 0; i < ToolWindows.Kinds.Count; i++)
+        {
+            DockPanel? tool;
+            if (__toolPanels.TryGetValue(ToolWindows.Kinds[i].Id, out tool))
+                l.AddToEdge(tool, ToolWindows.Kinds[i].Side, ToolWindows.Kinds[i].Size);
+        }
         l.Dock(__output.OutputDock, l.Documents, DockPosition.Bottom, 0.3f);
         l.Dock(__output.ProblemsDock, l.GroupOf(__output.OutputDock)!, DockPosition.Center, 0.5f);
         l.Dock(__output.SearchDock, l.GroupOf(__output.OutputDock)!, DockPosition.Center, 0.5f);

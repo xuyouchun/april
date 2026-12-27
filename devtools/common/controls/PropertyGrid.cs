@@ -22,6 +22,7 @@ public class PropertyItem
     public string Group = "";                   // "": the group is not told
     public List<string> Choices = new List<string>();       // when there are some, the value is one of them (a list to choose from)
     public bool ReadOnly;
+    public string Button = "";                  // a small button after the editor (its text): it asks for more than the editor says, a dialog (Invoke)
 
     public PropertyItem(string key, string value, string group)
     {
@@ -49,6 +50,9 @@ public abstract class PropertySource
 
     // The value of the item is changed to the text; false when it is not accepted.
     public abstract bool Set(PropertyItem item, string value);
+
+    // The small button of the item was pressed.
+    public virtual void Invoke(PropertyItem item) { }
 
     // Whether the source takes new properties (`key: value`), and how it tells that it has one.
     public virtual bool CanAdd => false;
@@ -80,6 +84,14 @@ public static class PropertyHub
         __current = source;
         if (CurrentChanged != null)
             CurrentChanged();
+    }
+
+    // The public properties and events of the object are the current ones (the owner may listen to EventActivated of the source that it gets back).
+    public static ObjectPropertySource ShowObject(Object target, string title)
+    {
+        ObjectPropertySource source = new ObjectPropertySource(target, title);
+        Show(source);
+        return source;
     }
 
     // The source is not wanted any more: when it is the current one, there is none.
@@ -179,6 +191,25 @@ public class PropertyGrid : Panel
     // The editor of an item: a list when it has choices, else a box of text; the change is given to the source when it is made (Enter, or a choice).
     private Control Editor(PropertySource source, PropertyItem item)
     {
+        if (item.Button.Length > 0)
+        {
+            // the editor and a button that is beside it
+            Panel both = new Panel();
+            Control inner = EditorOf(source, item);
+            Button more = new Button(item.Button);
+            more.AutoSize = false;
+            more.Click += () => { source.Invoke(item); };
+            both.Controls.Add(inner);
+            both.Controls.Add(more);
+            both.Tag = more;
+            return both;
+        }
+
+        return EditorOf(source, item);
+    }
+
+    private Control EditorOf(PropertySource source, PropertyItem item)
+    {
         if (item.Choices.Count > 0)
         {
             ComboBox box = new ComboBox();
@@ -226,6 +257,18 @@ public class PropertyGrid : Panel
         }
     }
 
+    // An editor with a button: the button at the right end, the editor takes the rest.
+    private void LayoutButton(Control both)
+    {
+        Button? more = both.Tag as Button;
+        if (more == null || both.Controls.Count < 2)
+            return;
+
+        int bw = Math.Min(Theme.Px(28), both.Width / 3);
+        both.Controls[0].SetBounds(0, 0, Math.Max(0, both.Width - bw - 2), both.Height);
+        more.SetBounds(both.Width - bw, 0, bw, both.Height);
+    }
+
     public override void LayoutChildren()
     {
         Theme t = Theme;
@@ -247,6 +290,7 @@ public class PropertyGrid : Panel
         {
             __rows[i].SetBounds(pad, y, kw, rowH - 2);
             __rows[i + 1].SetBounds(pad + kw, y, Math.Max(0, width - kw - 2 * pad), rowH - 2);
+            LayoutButton(__rows[i + 1]);
             y += rowH;
         }
 

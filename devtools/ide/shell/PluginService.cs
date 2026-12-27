@@ -11,6 +11,7 @@ using System.IO;
 using System.Reflection;
 using April.DevTools.Processes;
 using April.Ide.Api;
+using April.DevTools.Controls;
 using April.Ide.Core;
 
 public class PluginService : IIdeHost
@@ -131,6 +132,12 @@ public class PluginService : IIdeHost
     public void OpenFileAs(String path, String editor)
     {
         __shell.OpenFileWith(path, editor);
+    }
+
+    public void ShowProperties(Object target, String title, Action<String> onEvent)
+    {
+        ObjectPropertySource source = PropertyHub.ShowObject(target, title);
+        source.EventActivated += onEvent;
     }
 
     public void AddCommand(String id, String title, Action run)

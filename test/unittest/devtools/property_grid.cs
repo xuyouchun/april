@@ -7,7 +7,7 @@ changed Thing 3
 choice True 2
 add True x=1
 released 0
-designer Label name 9
+designer Label name 15
 designer-group Appearance
 designer-set "Changed"
 active True

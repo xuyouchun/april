@@ -36,6 +36,8 @@ public class TabPage : Panel
 
 public class TabControl : Control
 {
+    public override IconKind DefaultIcon => IconKind.CtlTabControl;
+
     private int __selected = -1;
     private int __hover = -1;
     private bool __closeButtons;

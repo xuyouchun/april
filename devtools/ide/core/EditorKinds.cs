@@ -132,4 +132,26 @@ public static class EditorHost
     {
         Opener(path, kind, line);
     }
+
+    // Changes the text of a file through the IDE: when the file is open its document is edited (one step of the undo), else the file is written. The function gets the text
+    // that the file has and gives the new one. The shell sets it; gives false when the file cannot be read.
+    public static Func<bool, string, Func<string, string>> TextEditor = (path, change) => false;
+
+    public static bool EditText(string path, Func<string, string> change)
+    {
+        return TextEditor(path, change);
+    }
+
+    // The tab that is shown changed: the library that has a window beside the tabs (the toolbox) follows it. The shell raises it with the control of the active tab (null: none).
+    public static event Action ActiveChanged;
+    private static Control __active = null;
+
+    public static Control? Active => __active;
+
+    public static void SetActive(Control? content)
+    {
+        __active = content;
+        if (ActiveChanged != null)
+            ActiveChanged();
+    }
 }

@@ -10,6 +10,8 @@ using System.Forms.Platform;
 
 public class Label : Control
 {
+    public override IconKind DefaultIcon => IconKind.CtlLabel;
+
     private TextAlign __align = TextAlign.Left;
     private bool __autoSize = true;
 
@@ -48,6 +50,8 @@ public class Label : Control
     public override string? GetCopyText() => __copyable && Text.Length > 0 ? Text : null;
 
     public Label() { }
+
+    public override bool NeedsDesignFrame => Text.Length == 0;
 
     public Label(string text)
     {

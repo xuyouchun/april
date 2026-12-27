@@ -78,6 +78,9 @@ class Program
         FormDesignerView view = new FormDesignerView(document);
         view.SetBounds(0, 0, 900, 700);
         view.LayoutChildren();
+        view.SnapGrid = 0;
+        view.Guides = false;
+        Int32 ox = view.ClientOrigin.X, oy = view.ClientOrigin.Y;
 
         Console.WriteLine("shown " + (view.Loaded != null) + " " + view.Loaded!.Title + " " + view.File!.Forms[0].Children.Count);
         Console.WriteLine("selected " + (view.Selected == view.File.Forms[0] ? "form" : "other"));
@@ -86,7 +89,7 @@ class Program
         Console.WriteLine("selected-null " + (view.Selected == view.File.Forms[0] ? "form" : "other"));
 
         // a click on the label: the form is at (12, 12) in the glass, the label at (10, 10) in it
-        view.PickAt(12 + 10 + 5, 12 + 10 + 5);
+        view.PickAt(ox + 10 + 5, oy + 10 + 5);
         Console.WriteLine("pick " + view.Selected!.TypeName + " " + view.Selected.Name);
 
         view.Select(view.File!.Forms[0].Children[1]);
@@ -94,13 +97,13 @@ class Program
 
         // the mouse moves and resizes the control: the text has its x, y, width and height
         DesignGlass glass = FindGlass(view)!;
-        glass.OnMouseDown(new MouseEvent(27, 57, MouseButton.Left, 1, Modifiers.None));
-        glass.OnMouseMove(new MouseEvent(32, 64, MouseButton.Left, 1, Modifiers.None));
-        glass.OnMouseUp(new MouseEvent(32, 64, MouseButton.Left, 1, Modifiers.None));
+        glass.OnMouseDown(new MouseEvent(ox + 15, oy + 45, MouseButton.Left, 1, Modifiers.None));
+        glass.OnMouseMove(new MouseEvent(ox + 20, oy + 52, MouseButton.Left, 1, Modifiers.None));
+        glass.OnMouseUp(new MouseEvent(ox + 20, oy + 52, MouseButton.Left, 1, Modifiers.None));
         Console.WriteLine("moved " + document.Text.Substring(document.Text.IndexOf("Button ok"), 55));
-        glass.OnMouseDown(new MouseEvent(107, 83, MouseButton.Left, 1, Modifiers.None));
-        glass.OnMouseMove(new MouseEvent(117, 89, MouseButton.Left, 1, Modifiers.None));
-        glass.OnMouseUp(new MouseEvent(117, 89, MouseButton.Left, 1, Modifiers.None));
+        glass.OnMouseDown(new MouseEvent(ox + 95, oy + 71, MouseButton.Left, 1, Modifiers.None));
+        glass.OnMouseMove(new MouseEvent(ox + 105, oy + 77, MouseButton.Left, 1, Modifiers.None));
+        glass.OnMouseUp(new MouseEvent(ox + 105, oy + 77, MouseButton.Left, 1, Modifiers.None));
         Console.WriteLine("resized " + document.Text.Substring(document.Text.IndexOf("Button ok"), 56));
         Console.WriteLine("handles " + (DesignGlass.Resized(new Rectangle(10, 10, 50, 50), 0, 100, 100).Width) + " " + DesignGlass.Resized(new Rectangle(10, 10, 50, 50), 3, 5, 9));
         view.Select(view.File!.Forms[0]);
@@ -117,7 +120,7 @@ class Program
         // the toolbox: a tool is chosen, a click on the form puts the control there (the form is at 12, 12), it is selected, and one undo takes it back
         view.Arm("Label");
         Console.WriteLine("armed " + view.Armed);
-        glass.OnMouseDown(new MouseEvent(312, 212, MouseButton.Left, 1, Modifiers.None));
+        glass.OnMouseDown(new MouseEvent(ox + 300, oy + 200, MouseButton.Left, 1, Modifiers.None));
         Console.WriteLine("dropped " + view.File!.Forms[0].Children.Count + " " + view.Selected!.TypeName + " " + view.Selected.Property("x")!.Value.Source + " " + view.Selected.Property("y")!.Value.Source + " " + view.Selected.Property("text")!.Value.Source + " armed [" + view.Armed + "]");
         document.Buffer.Undo();
         Console.WriteLine("undo-drop " + view.File!.Forms[0].Children.Count);

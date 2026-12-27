@@ -72,6 +72,21 @@ public class Control
 
     public object? Tag;
 
+    // The picture of the control (a toolbox, a list of controls): a control that comes with a picture of its own sets it, or overrides GetIcon; the others tell the kind of the
+    // drawn icon that they have (DefaultIcon).
+    public Bitmap? IconImage;
+
+    public virtual IconKind DefaultIcon => IconKind.CtlGeneric;
+
+    public virtual Bitmap GetIcon(int size, Color color)
+    {
+        Bitmap? own = IconImage;
+        if (own != null)
+            return own;
+
+        return Icons.Get(DefaultIcon, size, color);
+    }
+
     // The text that a tool tip shows when the mouse stays on the control (null: none).
     public string? ToolTipText;
 
@@ -136,10 +151,80 @@ public class Control
         }
     }
 
+    // A theme that the control and the controls in it use instead of the one of the window (a designer shows a form in the theme that the form will have when it runs).
+    public Theme? ThemeOverride;
+
+    private bool __designMode;
+
+    // The control is being designed, not used: the designer sets it on the root of the form, and it holds for the controls below. A control can show what is not seen at run
+    // time (an empty picture box has a dashed frame), and answer to the mouse in a way that the designer lets through (WantsDesignMouse).
+    public bool DesignMode
+    {
+        get
+        {
+            Control? c = this;
+            while (c != null)
+            {
+                if (c.__designMode)
+                    return true;
+
+                c = c.Parent;
+            }
+
+            return false;
+        }
+        set { __designMode = value; Invalidate(); }
+    }
+
+    // In design mode, whether the control wants the mouse at the point (the coordinates of the control) and not the designer (the bar of a split container).
+    public virtual bool WantsDesignMouse(int x, int y) => false;
+
+    // Whether the control has nothing to be seen, so that the designer draws a dashed frame where it is.
+    public virtual bool NeedsDesignFrame => false;
+
+    // The dashed frame of a control that is not seen.
+    public void DrawDesignFrame(Graphics g)
+    {
+        Pen pen = new Pen(Color.FromArgb(170, Theme.TextDisabled), 1);
+        int dash = 4, gap = 3, w = Width - 1, h = Height - 1;
+        for (int x = 0; x < w; x += dash + gap)
+        {
+            int x2 = Math.Min(w, x + dash);
+            g.DrawLine(pen, x, 0, x2, 0);
+            g.DrawLine(pen, x, h, x2, h);
+        }
+
+        for (int y = 0; y < h; y += dash + gap)
+        {
+            int y2 = Math.Min(h, y + dash);
+            g.DrawLine(pen, 0, y, 0, y2);
+            g.DrawLine(pen, w, y, w, y2);
+        }
+    }
+
+    private Theme? FindThemeOverride()
+    {
+        Control? c = this;
+        while (c != null)
+        {
+            Theme? t = c.ThemeOverride;
+            if (t != null)
+                return t;
+
+            c = c.Parent;
+        }
+
+        return null;
+    }
+
     public Theme Theme
     {
         get
         {
+            Theme? over = FindThemeOverride();
+            if (over != null)
+                return over;
+
             Window? w = Window;
             if (w != null)
                 return w.Theme;
@@ -542,6 +627,9 @@ public class Control
 
         for (int i = 0; i < __children.Count; i++)
             __children[i].PaintTree(g);
+
+        if (NeedsDesignFrame && DesignMode)
+            DrawDesignFrame(g);
 
         OnPaintOverlay(g);
         g.Restore();

@@ -195,6 +195,8 @@ public class ScrollBar : Control
 
 public class ScrollView : Control
 {
+    public override IconKind DefaultIcon => IconKind.CtlScrollView;
+
     private Panel __content;
     private ScrollBar __vertical, __horizontal;
     private Size __contentSize = new Size(0, 0);

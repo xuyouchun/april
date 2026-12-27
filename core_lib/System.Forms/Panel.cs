@@ -9,7 +9,11 @@ using System.Drawing;
 
 public class Panel : Control
 {
+    public override IconKind DefaultIcon => IconKind.CtlPanel;
+
     public bool Border;
+
+    public override bool NeedsDesignFrame => !Border && Controls.Count == 0;
 
     public override void OnPaint(Graphics g)
     {
@@ -23,6 +27,8 @@ public class Panel : Control
 // Children one after another along the Orientation (each has its preferred size on that axis and the whole panel on the other one), with Spacing between them.
 public class StackPanel : Panel
 {
+    public override IconKind DefaultIcon => IconKind.CtlStackPanel;
+
     private Orientation __orientation = Orientation.Vertical;
     private int __spacing = -1;           // -1: the one of the theme
 

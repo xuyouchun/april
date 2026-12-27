@@ -1,0 +1,104 @@
+/*
+ *  April.Ide.Designer.dll
+ *
+ *  FormEvents: the events that the designer lists for a control (the group Events of the property editor): each one is a property `onName: handler` in the form file, and
+ *  the handler is a method of the code of the form. A table, not the reflection of the control: the table does not need the types of the program to be known.
+ */
+
+using System;
+using System.Collections;
+
+public static class FormEvents
+{
+    // The names of the events (Click, TextChanged ...) of a control type, the common ones first.
+    public static List<string> For(string type, bool isForm)
+    {
+        List<string> list = new List<string>();
+        list.Add("Click");
+        list.Add("GotFocus");
+        list.Add("LostFocus");
+        list.Add("TextChanged");
+        list.Add("Resized");
+        if (isForm)
+            list.Add("Closing");
+
+        switch (type)
+        {
+            case "CheckBox":
+            case "RadioButton":
+                list.Add("CheckedChanged");
+                break;
+            case "ComboBox":
+                list.Add("SelectionChanged");
+                break;
+            case "TextBox":
+                list.Add("EnterPressed");
+                list.Add("CaretMoved");
+                break;
+            case "TrackBar":
+            case "NumericUpDown":
+            case "DateTimePicker":
+            case "MonthCalendar":
+                list.Add("ValueChanged");
+                break;
+            case "ListView":
+                list.Add("SelectionChanged");
+                list.Add("ItemActivated");
+                break;
+            case "SplitContainer":
+                list.Add("SplitterMoved");
+                break;
+        }
+
+        return list;
+    }
+
+    // The method that handles an event of a control: `ok_Click` (the name of the form for the form itself).
+    public static string HandlerName(string controlName, string eventName)
+    {
+        return (controlName.Length == 0 ? "Form" : controlName) + "_" + eventName;
+    }
+
+    // The code of a form with the method added (`void ok_Click() { }`); the text is the same when the method is there already. language: "cs" or "vb".
+    public static string AddHandler(string code, string handler, string language)
+    {
+        if (code.IndexOf(handler + "(") >= 0)
+            return code;
+
+        string nl = code.IndexOf("\r\n") >= 0 ? "\r\n" : "\n";
+        if (language == "vb")
+        {
+            int end = code.LastIndexOf("End Class");
+            if (end < 0)
+                return code;
+
+            return code.Substring(0, end) + "    Sub " + handler + "()" + nl + "    End Sub" + nl + code.Substring(end);
+        }
+
+        int close = code.LastIndexOf('}');
+        if (close < 0)
+            return code;
+
+        // the closing bracket of the class: the method goes before it
+        int at = close;
+        while (at > 0 && (code[at - 1] == ' ' || code[at - 1] == '\t'))
+            at--;
+
+        return code.Substring(0, at) + nl + "    void " + handler + "()" + nl + "    {" + nl + "    }" + nl + code.Substring(at);
+    }
+
+    // The line (from 1) of the method in the code; 1 when it is not there.
+    public static int LineOf(string code, string handler)
+    {
+        int at = code.IndexOf(handler + "(");
+        if (at < 0)
+            return 1;
+
+        int line = 1;
+        for (int i = 0; i < at; i++)
+            if (code[i] == '\n')
+                line++;
+
+        return line;
+    }
+}

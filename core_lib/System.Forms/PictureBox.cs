@@ -18,10 +18,14 @@ public enum ImageMode : int
 
 public class PictureBox : Control
 {
+    public override IconKind DefaultIcon => IconKind.CtlPictureBox;
+
     private Bitmap? __image;
     private ImageMode __mode = ImageMode.Zoom;
 
     public PictureBox() { }
+
+    public override bool NeedsDesignFrame => __image == null;
 
     public Bitmap? Image
     {

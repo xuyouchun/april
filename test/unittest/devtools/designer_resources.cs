@@ -56,7 +56,8 @@ class Program
 
         Console.WriteLine("res-none " + File.Exists(view.ResPath));
         view.Select(view.File!.Forms[0].Children[0]);
-        Console.WriteLine("added " + view.AddImage(png));
+        string added = view.AddImage(png);
+        Console.WriteLine("added " + added);
 
         String res = File.ReadAllText(view.ResPath);
         Console.WriteLine("res-text " + res.StartsWith("resources MainForm"));
@@ -72,11 +73,13 @@ class Program
         Console.WriteLine("loaded " + (box.Image != null) + " " + (box.Image == null ? 0 : box.Image.Width) + " " + view.Loaded.Problems.Count);
 
         // a second one has another name
-        Console.WriteLine("again " + "logo2".Substring(0, 0) + view.AddImage(png));
+        string again = view.AddImage(png);
+        Console.WriteLine("again " + again);
         Console.WriteLine("names " + String.Join(" ", view.ReadRes().Names("image")));
 
         Console.WriteLine("remove-missing " + view.RemoveResource("nothing"));
-        Console.WriteLine("remove " + view.RemoveResource("logo2") + " " + view.Loaded!.Problems.Count + " " + (((PictureBox)view.Loaded.Controls[1]).Image == null));
+        bool removedOk = view.RemoveResource("logo2");
+        Console.WriteLine("remove " + removedOk + " " + view.Loaded!.Problems.Count + " " + (((PictureBox)view.Loaded.Controls[1]).Image == null));
         Console.WriteLine("removed " + view.ReadRes().Entries.Count);
         Console.WriteLine("free " + view.ReadRes().FreeName("logo2"));
 

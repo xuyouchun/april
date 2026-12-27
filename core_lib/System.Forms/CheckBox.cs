@@ -10,6 +10,8 @@ using System.Forms.Platform;
 
 public class CheckBox : Control
 {
+    public override IconKind DefaultIcon => IconKind.CtlCheckBox;
+
     private bool __checked;
     private bool __hover;
 
@@ -119,6 +121,8 @@ public class CheckBox : Control
 
 public class RadioButton : CheckBox
 {
+    public override IconKind DefaultIcon => IconKind.CtlRadioButton;
+
     public RadioButton() { }
     public RadioButton(string text) : base(text) { }
 

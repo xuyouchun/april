@@ -12,6 +12,8 @@ using System.Forms.Platform;
 
 public class SplitContainer : Control
 {
+    public override IconKind DefaultIcon => IconKind.CtlSplitContainer;
+
     private Panel __panel1, __panel2;
     private Orientation __orientation = Orientation.Vertical;
     private int __distance = -1;              // device pixels of the first panel; -1: the half
@@ -91,6 +93,12 @@ public class SplitContainer : Control
 
     private bool OnBar(MouseEvent e) => BarRect.Contains(e.X, e.Y);
 
+    // The bar can be dragged while the form is designed.
+    public override bool WantsDesignMouse(int x, int y) => BarRect.Contains(x, y);
+
+    // The bar was moved by the mouse (the new distance).
+    public event Action SplitterMoved;
+
     public override void OnMouseDown(MouseEvent e)
     {
         if (e.Button == MouseButton.Left && OnBar(e))
@@ -119,7 +127,10 @@ public class SplitContainer : Control
 
     public override void OnMouseUp(MouseEvent e)
     {
+        bool was = __dragging;
         __dragging = false;
+        if (was && SplitterMoved != null)
+            SplitterMoved();
     }
 
     public override void OnMouseLeave()
@@ -142,6 +153,8 @@ public class SplitContainer : Control
 
 public class StatusBar : Control
 {
+    public override IconKind DefaultIcon => IconKind.CtlStatusBar;
+
     private List<string> __texts;
     private List<int> __widths;       // device independent pixels; 0: takes what is left
 
