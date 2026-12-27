@@ -1,0 +1,232 @@
+/*
+ *  April.Ide.Designer.dll
+ *
+ *  FormKnown: the properties that the property editor lists for a control even when the form file does not tell them yet (with the value that the control has), what each one
+ *  is (the text under the rows), and the colors of the file. A table, not the reflection of the control (see FormEvents): the controls that the table does not know
+ *  show the properties that they have in the file.
+ */
+
+using System;
+using System.Collections;
+using System.Drawing;
+using System.Forms;
+
+public class KnownProperty
+{
+    public string Key = "";
+    public string Value = "";
+    public List<string> Choices = new List<string>();      // when there are some, the value is one of them
+    public bool IsColor;
+    public bool IsImage;
+
+    public KnownProperty(string key, string value)
+    {
+        Key = key;
+        Value = value;
+    }
+}
+
+public static class FormKnown
+{
+    private static List<string> Bools()
+    {
+        List<string> list = new List<string>();
+        list.Add("true");
+        list.Add("false");
+        return list;
+    }
+
+    private static string Flag(bool value) => value ? "true" : "false";
+
+    private static string Quote(string text) => "\"" + text.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+
+    private static KnownProperty Bool(string key, bool value)
+    {
+        KnownProperty p = new KnownProperty(key, Flag(value));
+        p.Choices = Bools();
+        return p;
+    }
+
+    private static string Two(int v)
+    {
+        string h = "0123456789abcdef";
+        return h.Substring((v >> 4) & 15, 1) + h.Substring(v & 15, 1);
+    }
+
+    public static string Hex(Color c) => "#" + Two(c.R) + Two(c.G) + Two(c.B);
+
+    private static int HexValue(string text)
+    {
+        int v = 0;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char ch = Char.ToLower(text[i]);
+            int d = ch >= '0' && ch <= '9' ? ch - '0' : (ch >= 'a' && ch <= 'f' ? ch - 'a' + 10 : -1);
+            if (d < 0)
+                return -1;
+
+            v = v * 16 + d;
+        }
+
+        return v;
+    }
+
+    // The color of `#rgb`, `#rrggbb` or `#aarrggbb`; false when the text is not one.
+    public static bool TryColor(string source, out Color color)
+    {
+        color = Color.Black;
+        if (source.Length < 4 || source[0] != '#')
+            return false;
+
+        string hex = source.Substring(1);
+        if (hex.Length == 3)
+            hex = hex.Substring(0, 1) + hex.Substring(0, 1) + hex.Substring(1, 1) + hex.Substring(1, 1) + hex.Substring(2, 1) + hex.Substring(2, 1);
+
+        int a = 255, at = 0;
+        if (hex.Length == 8)
+        {
+            a = HexValue(hex.Substring(0, 2));
+            at = 2;
+        }
+        else if (hex.Length != 6)
+            return false;
+
+        int r = HexValue(hex.Substring(at, 2)), g = HexValue(hex.Substring(at + 2, 2)), b = HexValue(hex.Substring(at + 4, 2));
+        if (a < 0 || r < 0 || g < 0 || b < 0)
+            return false;
+
+        color = Color.FromArgb(a, r, g, b);
+        return true;
+    }
+
+    // The properties that the node has to show, with the values that its control has.
+    public static List<KnownProperty> For(FormNode node, Control? control)
+    {
+        List<KnownProperty> list = new List<KnownProperty>();
+        if (node.IsForm)
+        {
+            if (control != null)
+                list.Add(new KnownProperty("size", control.Width + " x " + control.Height));
+
+            return list;
+        }
+
+        if (control == null)
+            return list;
+
+        list.Add(new KnownProperty("x", "" + control.X));
+        list.Add(new KnownProperty("y", "" + control.Y));
+        list.Add(new KnownProperty("width", "" + control.Width));
+        list.Add(new KnownProperty("height", "" + control.Height));
+        KnownProperty dock = new KnownProperty("dock", control.Dock.ToString().ToLower());
+        dock.Choices.Add("none");
+        dock.Choices.Add("top");
+        dock.Choices.Add("bottom");
+        dock.Choices.Add("left");
+        dock.Choices.Add("right");
+        dock.Choices.Add("fill");
+        list.Add(dock);
+        list.Add(Bool("enabled", control.Enabled));
+        list.Add(Bool("visible", control.Visible));
+        KnownProperty back = new KnownProperty("backColor", Hex(control.BackColor));
+        back.IsColor = true;
+        list.Add(back);
+        KnownProperty fore = new KnownProperty("foreColor", Hex(control.ForeColor));
+        fore.IsColor = true;
+        list.Add(fore);
+
+        string type = node.TypeName;
+        switch (type)
+        {
+            case "Label":
+            case "Button":
+            case "CheckBox":
+            case "RadioButton":
+            case "LinkLabel":
+            case "GroupBox":
+                list.Add(new KnownProperty("text", Quote(control.Text)));
+                break;
+        }
+
+        CheckBox? check = control as CheckBox;
+        if (check != null)
+            list.Add(Bool("checked", check.Checked));
+
+        TextBox? box = control as TextBox;
+        if (box != null)
+        {
+            list.Add(new KnownProperty("text", Quote(box.Text)));
+            list.Add(new KnownProperty("placeholder", Quote(box.Placeholder)));
+            list.Add(Bool("readOnly", box.ReadOnly));
+            list.Add(Bool("multiline", box.Multiline));
+        }
+
+        PictureBox? picture = control as PictureBox;
+        if (picture != null)
+        {
+            KnownProperty image = new KnownProperty("image", "");
+            image.IsImage = true;
+            list.Add(image);
+            KnownProperty mode = new KnownProperty("sizeMode", picture.SizeMode.ToString().ToLower());
+            mode.Choices.Add("normal");
+            mode.Choices.Add("center");
+            mode.Choices.Add("stretch");
+            mode.Choices.Add("zoom");
+            list.Add(mode);
+        }
+
+        ProgressBar? progress = control as ProgressBar;
+        if (progress != null)
+        {
+            list.Add(new KnownProperty("minimum", "" + progress.Minimum));
+            list.Add(new KnownProperty("maximum", "" + progress.Maximum));
+            list.Add(new KnownProperty("value", "" + progress.Value));
+        }
+
+        TrackBar? track = control as TrackBar;
+        if (track != null)
+        {
+            list.Add(new KnownProperty("minimum", "" + track.Minimum));
+            list.Add(new KnownProperty("maximum", "" + track.Maximum));
+            list.Add(new KnownProperty("value", "" + track.Value));
+        }
+
+        return list;
+    }
+
+    // What the property is (a line under the rows).
+    public static string Describe(string key)
+    {
+        switch (key.ToLower())
+        {
+            case "x": return "The distance from the left edge of the container to the left edge of the control.";
+            case "y": return "The distance from the top edge of the container to the top edge of the control.";
+            case "width": return "The width of the control, in pixels.";
+            case "height": return "The height of the control, in pixels.";
+            case "size": return "The width and the height of the form or the control: width x height.";
+            case "dock": return "Which edge of the container the control is attached to; fill takes all the room that is left.";
+            case "text": return "The text associated with the control.";
+            case "title": return "The text in the title bar of the form.";
+            case "enabled": return "Whether the control answers to the mouse and the keyboard.";
+            case "visible": return "Whether the control is shown.";
+            case "backcolor": return "The color of the background of the control.";
+            case "forecolor": return "The color of the text of the control.";
+            case "image": return "The image that the control shows (a resource of the .res file of the form, @name).";
+            case "sizemode": return "How the image is put in the control: at its size, in the middle, stretched, or zoomed with its proportions.";
+            case "tag": return "A value that the program keeps with the control.";
+            case "placeholder": return "The text shown in the box while it is empty.";
+            case "readonly": return "Whether the text can only be read.";
+            case "multiline": return "Whether the box has more than one line.";
+            case "checked": return "Whether the box is checked.";
+            case "minimum": return "The smallest value.";
+            case "maximum": return "The largest value.";
+            case "value": return "The current value.";
+            case "splitterdistance": return "The distance of the bar from the start of the container, in pixels.";
+        }
+
+        if (key.Length > 2 && key.StartsWith("on"))
+            return "The handler of the event " + key.Substring(2) + ": a method of the code of the form. The button makes it.";
+
+        return "";
+    }
+}

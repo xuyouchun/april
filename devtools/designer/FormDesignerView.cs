@@ -33,6 +33,8 @@ public class DesignGlass : Control
         if (e.Control && e.Key == Key.C) { View.CopySelected(); e.Handled = true; return; }
         if (e.Control && e.Key == Key.X) { View.CutSelected(); e.Handled = true; return; }
         if (e.Control && e.Key == Key.V) { View.Paste(); e.Handled = true; return; }
+        if (e.Control && e.Key == Key.A) { View.SelectAll(); e.Handled = true; return; }
+        if (e.Control && e.Key == Key.D) { View.Duplicate(); e.Handled = true; return; }
 
         switch (e.Key)
         {
@@ -44,12 +46,16 @@ public class DesignGlass : Control
         }
     }
 
-    // What the mouse does: 0 nothing, 1 moves the selected control, 2 resizes it by a handle, 3 drags it to another place in the order of its container.
+    // What the mouse does: 0 nothing, 1 moves the selected control, 2 resizes it by a handle, 3 drags it to another place in the order of its container, 4 sizes the form, 5 draws a frame that selects.
     private int __dropIndex = -1;
     private FormNode? __dropParent;
     private int __lastX, __lastY;
     private int __mode;
     private int __handle;
+    private List<FormNode> __others = new List<FormNode>();       // the other nodes that move with the selected one
+    private List<Rectangle> __otherStarts = new List<Rectangle>();
+    private FormNode? __scope;                                  // the container of a frame that is drawn (mode 5)
+    private Rectangle __frame;
     private int __startX, __startY;
     private Rectangle __start;
     private Rectangle __now;
@@ -152,6 +158,13 @@ public class DesignGlass : Control
             return;
         }
 
+        // the shift key: the control is added to the selection, or taken out of it
+        if ((e.Modifiers & Modifiers.Shift) != 0)
+        {
+            View.ToggleAt(e.X, e.Y);
+            return;
+        }
+
         // a control that works in the designer (the bar of a split container) gets the mouse
         int lx, ly;
         Control? mouse = View.DesignMouseTarget(e.X, e.Y, out lx, out ly);
@@ -168,6 +181,65 @@ public class DesignGlass : Control
         FormNode? selected = View.Selected;
         Rectangle? r = View.SelectionRect(this);
 
+        // several controls are selected: the mouse over one of them moves them all
+        List<FormNode> many = View.SelectedNodes();
+        if (many.Count > 1)
+        {
+            Rectangle? group = GroupRect();
+            int gh = group == null ? -1 : HandleAt(group.Value, e.X, e.Y);
+            if (gh >= 0)
+            {
+                Begin(6, many[0], gh, e);
+                __others.Clear();
+                __otherStarts.Clear();
+                Rectangle u = new Rectangle(0, 0, 0, 0);
+                for (int k = 0; k < many.Count; k++)
+                {
+                    Rectangle? ob = View.BoundsOf(many[k]);
+                    if (ob == null)
+                        continue;
+
+                    if (__others.Count == 0)
+                        u = ob.Value;
+                    else
+                    {
+                        int l = Math.Min(u.X, ob.Value.X), t = Math.Min(u.Y, ob.Value.Y);
+                        int rr = Math.Max(u.X + u.Width, ob.Value.X + ob.Value.Width), bb = Math.Max(u.Y + u.Height, ob.Value.Y + ob.Value.Height);
+                        u = new Rectangle(l, t, rr - l, bb - t);
+                    }
+
+                    __others.Add(many[k]);
+                    __otherStarts.Add(ob.Value);
+                }
+
+                __start = u;
+                __now = u;
+                return;
+            }
+
+            List<Rectangle> rects = View.SelectionRects(this);
+            for (int i = 0; i < rects.Count; i++)
+            {
+                if (rects[i].Contains(e.X, e.Y))
+                {
+                    Begin(1, many[0], -1, e);
+                    __others.Clear();
+                    __otherStarts.Clear();
+                    for (int k = 1; k < many.Count; k++)
+                    {
+                        Rectangle? ob = View.BoundsOf(many[k]);
+                        if (ob != null)
+                        {
+                            __others.Add(many[k]);
+                            __otherStarts.Add(ob.Value);
+                        }
+                    }
+
+                    return;
+                }
+            }
+        }
+
         // the form has handles on its right, its bottom and its corner: they set its size
         if (selected != null && r != null && selected.IsForm)
         {
@@ -179,7 +251,7 @@ public class DesignGlass : Control
             }
         }
 
-        if (selected != null && r != null && View.CanMove(selected))
+        if (selected != null && r != null && View.CanMove(selected) && many.Count < 2)
         {
             int h = HandleAt(r.Value, e.X, e.Y);
             if (h >= 0)
@@ -191,6 +263,23 @@ public class DesignGlass : Control
 
         View.PickAt(e.X, e.Y);
         selected = View.Selected;
+
+        // a frame drawn on the form (or, with the control key, in the container that is under the mouse) selects the controls that it touches
+        if (selected != null && ((selected.IsForm && View.InClient(e.X, e.Y)) || (e.Modifiers & Modifiers.Control) != 0))
+        {
+            FormNode scope = selected;
+            if (!scope.IsForm && scope.Children.Count == 0 && scope.Parent != null)
+                scope = scope.Parent;
+
+            __mode = 5;
+            __scope = scope;
+            __startX = e.X;
+            __startY = e.Y;
+            __frame = new Rectangle(e.X, e.Y, 0, 0);
+            __node = null;
+            return;
+        }
+
         if (selected != null && View.CanMove(selected))
             Begin(1, selected, -1, e);
         else if (selected != null && View.CanReorder(selected))
@@ -198,6 +287,92 @@ public class DesignGlass : Control
             Begin(3, selected, -1, e);
             __dropIndex = -1;
         }
+    }
+
+    // The rectangle around the selected controls (in the coordinates of the glass); null when there are not several, or one of them cannot be resized by the mouse.
+    private Rectangle? GroupRect()
+    {
+        List<FormNode> nodes = View.SelectedNodes();
+        if (nodes.Count < 2)
+            return null;
+
+        for (int i = 0; i < nodes.Count; i++)
+            if (!View.CanMove(nodes[i]))
+                return null;
+
+        List<Rectangle> rects = View.SelectionRects(this);
+        if (rects.Count != nodes.Count)
+            return null;
+
+        int left = rects[0].X, top = rects[0].Y, right = rects[0].X + rects[0].Width, bottom = rects[0].Y + rects[0].Height;
+        for (int i = 1; i < rects.Count; i++)
+        {
+            left = Math.Min(left, rects[i].X);
+            top = Math.Min(top, rects[i].Y);
+            right = Math.Max(right, rects[i].X + rects[i].Width);
+            bottom = Math.Max(bottom, rects[i].Y + rects[i].Height);
+        }
+
+        return new Rectangle(left, top, right - left, bottom - top);
+    }
+
+    // The controls of a group take their places in the rectangle that the group was made (they were in __start): each one is scaled as the group is.
+    private void ScaleGroup(Rectangle now)
+    {
+        for (int i = 0; i < __others.Count; i++)
+        {
+            Rectangle o = __otherStarts[i];
+            int x = now.X + (o.X - __start.X) * now.Width / Math.Max(1, __start.Width);
+            int y = now.Y + (o.Y - __start.Y) * now.Height / Math.Max(1, __start.Height);
+            int w = Math.Max(4, o.Width * now.Width / Math.Max(1, __start.Width));
+            int h = Math.Max(4, o.Height * now.Height / Math.Max(1, __start.Height));
+            View.Preview(__others[i], new Rectangle(x, y, w, h));
+        }
+    }
+
+    // The pointer over a handle shows the way that it resizes: the form has the handles E, SE and S only.
+    private void ShowHandleCursor(int x, int y)
+    {
+        CursorKind kind = CursorKind.Arrow;
+        FormNode? selected = View.Selected;
+        bool group = View.SelectedNodes().Count > 1;
+        Rectangle? r = group ? GroupRect() : View.SelectionRect(this);
+        if (selected != null && r != null && View.Armed.Length == 0 && (group || selected.IsForm || View.CanMove(selected)))
+        {
+            int h = HandleAt(r.Value, x, y);
+            if (h >= 0 && (group || !selected.IsForm || h == 3 || h == 4 || h == 5))
+            {
+                switch (h)
+                {
+                    case 0:
+                    case 4:
+                        kind = CursorKind.SizeNWSE;
+                        break;
+                    case 2:
+                    case 6:
+                        kind = CursorKind.SizeNESW;
+                        break;
+                    case 1:
+                    case 5:
+                        kind = CursorKind.SizeNS;
+                        break;
+                    default:
+                        kind = CursorKind.SizeWE;
+                        break;
+                }
+            }
+        }
+
+        // over a control of several that are selected: they are moved all
+        if (kind == CursorKind.Arrow && View.SelectedNodes().Count > 1)
+        {
+            List<Rectangle> rects = View.SelectionRects(this);
+            for (int i = 0; i < rects.Count; i++)
+                if (rects[i].Contains(x, y))
+                    kind = CursorKind.SizeAll;
+        }
+
+        Cursor = kind;
     }
 
     private void Begin(int mode, FormNode node, int handle, MouseEvent e)
@@ -221,8 +396,21 @@ public class DesignGlass : Control
             return;
         }
 
-        if (__mode == 0 || __node == null)
+        if (__mode == 5)
+        {
+            int fx = Math.Min(__startX, e.X), fy = Math.Min(__startY, e.Y);
+            __frame = new Rectangle(fx, fy, Math.Abs(e.X - __startX), Math.Abs(e.Y - __startY));
+            Invalidate();
             return;
+        }
+
+        if (__mode == 0 || __node == null)
+        {
+            if (__mode == 0)
+                ShowHandleCursor(e.X, e.Y);
+
+            return;
+        }
 
         int dx = e.X - __startX, dy = e.Y - __startY;
         if (__mode == 3)
@@ -238,6 +426,14 @@ public class DesignGlass : Control
 
         __lastX = e.X;
         __lastY = e.Y;
+        if (__mode == 6)
+        {
+            __now = SnapRect(Resized(__start, __handle, dx, dy), __handle, View.SnapGrid);
+            ScaleGroup(__now);
+            Invalidate();
+            return;
+        }
+
         __now = __mode == 1 ? new Rectangle(__start.X + dx, __start.Y + dy, __start.Width, __start.Height) : Resized(__start, __handle, dx, dy);
         if (__mode == 4)
         {
@@ -254,6 +450,14 @@ public class DesignGlass : Control
                 __now = View.AlignGuides(__node, __now, __mode == 1 ? -1 : __handle, __guideX, __guideY);
         }
         View.Preview(__node, __now);
+        if (__mode == 1)
+        {
+            // the others move by the same way
+            int mx = __now.X - __start.X, my = __now.Y - __start.Y;
+            for (int i = 0; i < __others.Count; i++)
+                View.Preview(__others[i], new Rectangle(__otherStarts[i].X + mx, __otherStarts[i].Y + my, __otherStarts[i].Width, __otherStarts[i].Height));
+        }
+
         Invalidate();
     }
 
@@ -294,6 +498,48 @@ public class DesignGlass : Control
         __dropIndex = -1;
         __guideX.Clear();
         __guideY.Clear();
+        if (mode == 5)
+        {
+            FormNode? scope = __scope;
+            __scope = null;
+            if (scope != null)
+            {
+                List<FormNode> hit = View.NodesIn(scope, __frame, this);
+                if (hit.Count > 0)
+                    View.SelectMany(hit);
+            }
+
+            Invalidate();
+            return;
+        }
+
+        if (mode == 6 && node != null)
+        {
+            List<FormNode> all = new List<FormNode>();
+            all.AddRange(__others);
+            __others.Clear();
+            __otherStarts.Clear();
+            if (__now.X != __start.X || __now.Y != __start.Y || __now.Width != __start.Width || __now.Height != __start.Height)
+                View.CommitMany(all, true);
+
+            return;
+        }
+
+        if (mode == 1 && node != null && __others.Count > 0)
+        {
+            List<FormNode> group = new List<FormNode>();
+            group.Add(node);
+            group.AddRange(__others);
+            __others.Clear();
+            __otherStarts.Clear();
+            if (__now.X != __start.X || __now.Y != __start.Y)
+                View.CommitMany(group);
+            else
+                View.PickAt(__startX, __startY);
+
+            return;
+        }
+
         if (mode == 3 && node != null && drop >= 0 && target != null)
         {
             View.MoveTo(node, target, drop, __lastX, __lastY);
@@ -382,7 +628,7 @@ public class DesignGlass : Control
                     g.FillRectangle(dot, root.X + gx, root.Y + gy, 1, 1);
         }
 
-        if ((__mode == 2 || __mode == 4) && __node != null)
+        if ((__mode == 2 || __mode == 4 || __mode == 6) && __node != null)
         {
             Theme t = Theme;
             string size = __now.Width + " x " + __now.Height;
@@ -397,6 +643,40 @@ public class DesignGlass : Control
             Rectangle? line = View.DropLineIn(__dropParent, __node, __dropIndex);
             if (line != null)
                 g.FillRectangle(Color.FromArgb(0, 120, 212), line.Value.X, line.Value.Y, line.Value.Width, line.Value.Height);
+        }
+
+        if (__mode == 5)
+        {
+            Color frameColor = Color.FromArgb(0, 120, 212);
+            g.FillRectangle(Color.FromArgb(40, 0, 120, 212), __frame.X, __frame.Y, __frame.Width, __frame.Height);
+            g.DrawRectangle(new Pen(frameColor, 1), __frame.X, __frame.Y, __frame.Width, __frame.Height);
+        }
+
+        if (View.SelectedNodes().Count > 1)
+        {
+            // several are selected: each has its frame, the main one is the strong
+            List<Rectangle> rects = View.SelectionRects(this);
+            for (int i = 0; i < rects.Count; i++)
+            {
+                Rectangle q = rects[i];
+                g.DrawRectangle(new Pen(i == 0 ? Color.FromArgb(0, 120, 212) : Color.FromArgb(110, 170, 225), 2), q.X, q.Y, q.Width, q.Height);
+            }
+
+            // the handles around all of them
+            Rectangle? around = GroupRect();
+            if (around != null)
+            {
+                int size = Theme.Px(8);
+                Color accent = Color.FromArgb(0, 120, 212);
+                for (int i = 0; i < HandleCount; i++)
+                {
+                    Rectangle h = HandleRect(around.Value, i, size);
+                    g.FillRectangle(Color.FromArgb(255, 255, 255), h.X, h.Y, h.Width, h.Height);
+                    g.DrawRectangle(new Pen(accent, 1), h.X, h.Y, h.Width, h.Height);
+                }
+            }
+
+            return;
         }
 
         Rectangle? r = View.SelectionRect(this);
@@ -452,11 +732,14 @@ public class FormDesignerView : Panel, IPropertyProvider
     private Panel __bar = new Panel();
     private string __armed = "";                        // the type of the tool that is chosen in the toolbox ("" when there is none)
     private Label __status = new Label("");
+    private ComboBox __themeBox = new ComboBox();
+    private static int __previewDefault;                // Light: the theme that the forms are shown in (the choice is kept while the IDE runs)
     private FormPropertySource __source;
     private Dictionary<string, Bitmap> __images = new Dictionary<string, Bitmap>();     // the decoded images of the res file, by their text
 
     private FormFile? __file;
     private LoadedForm? __loaded;
+    private List<List<int>> __extra = new List<List<int>>();   // the other selected nodes (when a frame selected several): their paths
     private List<int> __path = new List<int>();         // the selected node: the indexes of the children from the form
     private bool __editing;                             // an edit of this view is in the buffer
 
@@ -580,6 +863,7 @@ public class FormDesignerView : Panel, IPropertyProvider
         AddChildText(node, type + " (" + DefaultsOf(type, positioned, 16, 16) + ")");
         path.Add(index);
         __path = path;
+        __extra = new List<List<int>>();
         ShowInspector();
         __surface.Invalidate();
     }
@@ -609,6 +893,12 @@ public class FormDesignerView : Panel, IPropertyProvider
         __glass = new DesignGlass(this);
 
         __bar.Controls.Add(__status);
+        __themeBox.Add("Light");
+        __themeBox.Add("Dark");
+        __themeBox.Add("System");
+        __themeBox.SelectedIndex = __previewDefault;
+        __themeBox.SelectionChanged += OnPreviewThemeChosen;
+        __bar.Controls.Add(__themeBox);
         __glass.ContextMenu = MakeMenu();
 
         __source = new FormPropertySource(this);
@@ -664,12 +954,45 @@ public class FormDesignerView : Panel, IPropertyProvider
         ShowLoaded(loaded);
     }
 
+    // The theme that the form is shown in: light, dark, or the one of the system (the one that it has when it runs on this computer); not the one of the IDE.
+    public int PreviewTheme
+    {
+        get => __themeBox.SelectedIndex;
+        set { __themeBox.SelectedIndex = value; }
+    }
+
+    private void OnPreviewThemeChosen()
+    {
+        int index = __themeBox.SelectedIndex;
+        if (index < 0)
+            return;
+
+        __previewDefault = index;
+        if (__loaded != null)
+        {
+            ApplyPreviewTheme(__loaded);
+            RequestLayout();
+            __surface.Invalidate();
+        }
+    }
+
+    private void ApplyPreviewTheme(LoadedForm loaded)
+    {
+        float scale = this.Theme.Scale;
+        Theme shown;
+        if (__themeBox.SelectedIndex == 1)
+            shown = System.Forms.Theme.Create(true, scale);
+        else if (__themeBox.SelectedIndex == 2)
+            shown = System.Forms.Theme.ForSystem(scale);
+        else
+            shown = System.Forms.Theme.Create(false, scale);
+
+        loaded.Root.ThemeOverride = shown;
+    }
+
     private void ShowLoaded(LoadedForm loaded)
     {
-        // the form is shown in the theme that it will have when it runs (the one of the system), not in the one of the IDE
-        float scale = this.Theme.Scale;
-        Theme systemTheme = System.Forms.Theme.ForSystem(scale);
-        loaded.Root.ThemeOverride = systemTheme;
+        ApplyPreviewTheme(loaded);
         for (int i = 0; i < loaded.Problems.Count; i++)
         {
             string problem = loaded.Problems[i];
@@ -757,8 +1080,182 @@ public class FormDesignerView : Panel, IPropertyProvider
         else
             __path = new List<int>();
 
+        __extra = new List<List<int>>();
         ShowInspector();
         __surface.Invalidate();
+    }
+
+    // The nodes that are selected, the main one first (it is the one that the property editor shows).
+    public List<FormNode> SelectedNodes()
+    {
+        List<FormNode> list = new List<FormNode>();
+        FormNode? main = Selected;
+        if (main != null)
+            list.Add(main);
+
+        for (int i = 0; i < __extra.Count; i++)
+        {
+            FormNode? n = NodeAt(__extra[i]);
+            if (n != null && main != null)
+                list.Add(n);
+        }
+
+        return list;
+    }
+
+    // Several nodes are selected (a frame was drawn around them): the first is the main one.
+    public void SelectMany(List<FormNode> nodes)
+    {
+        if (nodes.Count == 0)
+            return;
+
+        Select(nodes[0]);
+        for (int i = 1; i < nodes.Count; i++)
+        {
+            List<int> path = new List<int>();
+            if (__file != null && __file.Forms.Count > 0 && PathOf(__file.Forms[0], nodes[i], path))
+                __extra.Add(path);
+        }
+
+        __surface.Invalidate();
+    }
+
+    // The rectangles of the selected nodes, in the coordinates of the glass (the main one first).
+    public List<Rectangle> SelectionRects(Control glass)
+    {
+        List<Rectangle> list = new List<Rectangle>();
+        if (__loaded == null)
+            return list;
+
+        List<FormNode> nodes = SelectedNodes();
+        Rectangle g = glass.AbsoluteBounds;
+        for (int i = 0; i < nodes.Count; i++)
+        {
+            Control? c = __loaded.ControlOf(nodes[i]);
+            if (c != null)
+            {
+                Rectangle a = c.AbsoluteBounds;
+                list.Add(new Rectangle(a.X - g.X, a.Y - g.Y, a.Width, a.Height));
+            }
+        }
+
+        return list;
+    }
+
+    // The children of the node that the frame (in the coordinates of the glass) touches, and that can be moved.
+    public List<FormNode> NodesIn(FormNode scope, Rectangle frame, Control glass)
+    {
+        List<FormNode> list = new List<FormNode>();
+        if (__loaded == null)
+            return list;
+
+        Rectangle g = glass.AbsoluteBounds;
+        for (int i = 0; i < scope.Children.Count; i++)
+        {
+            FormNode child = scope.Children[i];
+            Control? c = __loaded.ControlOf(child);
+            if (c == null || !CanMove(child))
+                continue;
+
+            Rectangle a = c.AbsoluteBounds;
+            int ax = a.X - g.X, ay = a.Y - g.Y;
+            if (ax < frame.X + frame.Width && frame.X < ax + a.Width && ay < frame.Y + frame.Height && frame.Y < ay + a.Height)
+                list.Add(child);
+        }
+
+        return list;
+    }
+
+    // Whether the point (of the glass) is in the client area of the form.
+    public bool InClient(int x, int y)
+    {
+        return __loaded != null && __loaded.Root.Bounds.Contains(x, y);
+    }
+
+    // The rectangles of the nodes are written in the text, as one edit.
+    public void CommitMany(List<FormNode> nodes) { CommitMany(nodes, false); }
+
+    public void CommitMany(List<FormNode> nodes, bool resized)
+    {
+        List<TextChange> changes = new List<TextChange>();
+        for (int i = 0; i < nodes.Count; i++)
+        {
+            Control? c = __loaded == null ? null : __loaded.ControlOf(nodes[i]);
+            if (c == null)
+                continue;
+
+            Rectangle b = c.Bounds;
+            if (resized)
+                changes.AddRange(NumberChanges(nodes[i], new string[] { "x", "y", "width", "height" }, new int[] { b.X, b.Y, b.Width, b.Height }));
+            else
+                changes.AddRange(NumberChanges(nodes[i], new string[] { "x", "y" }, new int[] { b.X, b.Y }));
+        }
+
+        Apply(changes);
+    }
+
+    // All the controls of the container of the selected one are selected (the selected one stays the main one); when the form is selected, the controls of the form.
+    public void SelectAll()
+    {
+        FormNode? main = Selected;
+        FormNode? parent = main == null || main.IsForm ? (__file != null && __file.Forms.Count > 0 ? __file.Forms[0] : null) : main.Parent;
+        if (parent == null || __loaded == null)
+            return;
+
+        List<FormNode> nodes = new List<FormNode>();
+        if (main != null && !main.IsForm)
+            nodes.Add(main);
+
+        for (int i = 0; i < parent.Children.Count; i++)
+        {
+            FormNode child = parent.Children[i];
+            if (child != main && __loaded.ControlOf(child) != null)
+                nodes.Add(child);
+        }
+
+        if (nodes.Count > 0)
+            SelectMany(nodes);
+    }
+
+    // The control under the point of the glass is added to the selection, or taken out of it when it is selected (the click with the shift key). The form is not added;
+    // a control that is not in the container of the others starts a new selection.
+    public void ToggleAt(int x, int y)
+    {
+        if (__loaded == null)
+            return;
+
+        Control? hit = __loaded.Root.HitTest(x - __loaded.Root.Bounds.X, y - __loaded.Root.Bounds.Y);
+        FormNode? node = null;
+        while (hit != null && node == null)
+        {
+            node = __loaded.NodeOf(hit);
+            hit = hit.Parent;
+        }
+
+        if (node == null || node.IsForm)
+            return;
+
+        List<FormNode> nodes = SelectedNodes();
+        if (nodes.Count == 0 || nodes[0].IsForm || nodes[0].Parent != node.Parent)
+        {
+            Select(node);
+            return;
+        }
+
+        int at = -1;
+        for (int i = 0; i < nodes.Count; i++)
+            if (nodes[i] == node)
+                at = i;
+
+        if (at >= 0)
+            nodes.RemoveAt(at);
+        else
+            nodes.Add(node);
+
+        if (nodes.Count == 0)
+            Select(node.Parent);
+        else
+            SelectMany(nodes);
     }
 
     // A click on the form: the control under the point (the point is in the coordinates of the glass).
@@ -1056,6 +1553,7 @@ public class FormDesignerView : Panel, IPropertyProvider
         changes.Add(put);
         Apply(changes);
         __path = path;
+        __extra = new List<List<int>>();
         ShowInspector();
         __surface.Invalidate();
         return true;
@@ -1116,6 +1614,7 @@ public class FormDesignerView : Panel, IPropertyProvider
         path.Add(index);
         Edit(editAt, Math.Max(at, cutEnd) - editAt, made);
         __path = path;
+        __extra = new List<List<int>>();
         ShowInspector();
         __surface.Invalidate();
         return true;
@@ -1173,6 +1672,11 @@ public class FormDesignerView : Panel, IPropertyProvider
     // `key: number` of the node, for each key: the value is replaced, or the property is added. It is one edit of the text: one step of the undo.
     public void SetNumbers(FormNode node, string[] keys, int[] values)
     {
+        Apply(NumberChanges(node, keys, values));
+    }
+
+    private List<TextChange> NumberChanges(FormNode node, string[] keys, int[] values)
+    {
         List<TextChange> changes = new List<TextChange>();
         string added = "";
         for (int i = 0; i < keys.Length; i++)
@@ -1192,7 +1696,7 @@ public class FormDesignerView : Panel, IPropertyProvider
                 changes.Add(new TextChange(node.BodyStart + 1, 0, "\n" + IndentOf(node) + "    " + added));
         }
 
-        Apply(changes);
+        return changes;
     }
 
     // The changes (they do not overlap, the offsets are the ones of the text now) are one edit: the text from the first to the last is replaced.
@@ -1362,12 +1866,40 @@ public class FormDesignerView : Panel, IPropertyProvider
 
     public bool CopySelected()
     {
-        FormNode? node = Selected;
-        if (node == null || node.IsForm)
+        string text = SelectedText();
+        if (text.Length == 0)
             return false;
 
-        Host.SetClipboardText(__document.Text.Substring(node.Start, node.End - node.Start));
+        Host.SetClipboardText(text);
         return true;
+    }
+
+    // The text of the selected controls, one after the other (in the order of the file); empty when none is selected or the form is.
+    private string SelectedText()
+    {
+        List<FormNode> nodes = SelectedNodes();
+        nodes.Sort((a, b) => a.Start - b.Start);
+        string text = "";
+        for (int i = 0; i < nodes.Count; i++)
+        {
+            if (nodes[i].IsForm)
+                return "";
+
+            text += (i > 0 ? "\n" : "") + __document.Text.Substring(nodes[i].Start, nodes[i].End - nodes[i].Start);
+        }
+
+        return text;
+    }
+
+    // The selected controls are made again where they are (in their container, a little aside, with new names); the new ones are the selection. The clipboard is not used.
+    public bool Duplicate()
+    {
+        FormNode? main = Selected;
+        string text = SelectedText();
+        if (main == null || main.Parent == null || text.Length == 0)
+            return false;
+
+        return PasteText(text, main.Parent);
     }
 
     public void CutSelected()
@@ -1412,17 +1944,20 @@ public class FormDesignerView : Panel, IPropertyProvider
     // The control of the clipboard is put in the container that is selected (or holds the selected control). Gives false when the clipboard has no control.
     public bool Paste()
     {
-        string? clip = Host.GetClipboardText();
+        return PasteText(Host.GetClipboardText(), null);
+    }
+
+    private bool PasteText(string? clip, FormNode? into)
+    {
         if (clip == null || clip.Trim().Length == 0 || __file == null || __file.Forms.Count == 0)
             return false;
 
         string head = "form P : Window\n{\n";
         FormFile parsed = FormSyntax.Parse(head + clip + "\n}\n");
-        if (!parsed.IsValid || parsed.Forms.Count == 0 || parsed.Forms[0].Children.Count != 1)
+        if (!parsed.IsValid || parsed.Forms.Count == 0 || parsed.Forms[0].Children.Count == 0)
             return false;
 
-        FormNode source = parsed.Forms[0].Children[0];
-        FormNode? target = Selected;
+        FormNode? target = into == null ? Selected : into;
         if (target == null)
             target = __file.Forms[0];
 
@@ -1434,33 +1969,53 @@ public class FormDesignerView : Panel, IPropertyProvider
 
         List<string> used = new List<string>();
         AllNames(__file.Forms[0], used);
-        List<TextChange> edits = new List<TextChange>();
-        RenameEdits(source, source.Start, used, edits);
-
-        // a control that is put by its x and y is put a little aside, not over the one that it was copied from
+        List<int> targetPath = new List<int>();
+        PathOf(__file.Forms[0], target, targetPath);
+        int index = target.Children.Count;
         bool positioned = target.TypeName != "Grid" && target.TypeName != "StackPanel";
-        FormProperty? px = source.Property("x"), py = source.Property("y");
-        if (positioned && px != null && py != null)
+        List<FormNode> sources = parsed.Forms[0].Children;
+        List<string> mades = new List<string>();
+        for (int k = 0; k < sources.Count; k++)
         {
-            int x, y;
-            if (int.TryParse(px.Value.Source, out x) && int.TryParse(py.Value.Source, out y))
+            FormNode source = sources[k];
+            List<TextChange> edits = new List<TextChange>();
+            RenameEdits(source, source.Start, used, edits);
+
+            // a control that is put by its x and y is put a little aside, not over the one that it was copied from
+            FormProperty? px = source.Property("x"), py = source.Property("y");
+            if (positioned && px != null && py != null)
             {
-                edits.Add(new TextChange(px.Value.Start - source.Start, px.Value.End - px.Value.Start, (x + 16).ToString()));
-                edits.Add(new TextChange(py.Value.Start - source.Start, py.Value.End - py.Value.Start, (y + 16).ToString()));
+                int x, y;
+                if (int.TryParse(px.Value.Source, out x) && int.TryParse(py.Value.Source, out y))
+                {
+                    edits.Add(new TextChange(px.Value.Start - source.Start, px.Value.End - px.Value.Start, (x + 16).ToString()));
+                    edits.Add(new TextChange(py.Value.Start - source.Start, py.Value.End - py.Value.Start, (y + 16).ToString()));
+                }
             }
+
+            edits.Sort((a, b) => b.Position - a.Position);
+            string made = parsed.Text.Substring(source.Start, source.End - source.Start);
+            for (int i = 0; i < edits.Count; i++)
+                made = made.Substring(0, edits[i].Position) + edits[i].Text + made.Substring(edits[i].Position + edits[i].Length);
+
+            mades.Add(made);
         }
 
-        edits.Sort((a, b) => b.Position - a.Position);
-        string made = parsed.Text.Substring(source.Start, source.End - source.Start);
-        for (int i = 0; i < edits.Count; i++)
-            made = made.Substring(0, edits[i].Position) + edits[i].Text + made.Substring(edits[i].Position + edits[i].Length);
+        // (one edit for all of them: the text of the controls, one after the other)
+        string all = "";
+        for (int k = 0; k < mades.Count; k++)
+            all += (k > 0 ? "\n" + IndentOf(target) + "    " : "") + mades[k];
 
-        List<int> path = new List<int>();
-        PathOf(__file.Forms[0], target, path);
-        int index = target.Children.Count;
-        AddChildText(target, made);
-        path.Add(index);
-        __path = path;
+        AddChildText(target, all);
+        List<FormNode> pasted = new List<FormNode>();
+        FormNode? now = NodeAt(targetPath);
+        if (now != null)
+            for (int k = 0; k < mades.Count && index + k < now.Children.Count; k++)
+                pasted.Add(now.Children[index + k]);
+
+        if (pasted.Count > 0)
+            SelectMany(pasted);
+
         ShowInspector();
         __surface.Invalidate();
         return true;
@@ -1531,6 +2086,17 @@ public class FormDesignerView : Panel, IPropertyProvider
     // The resources: the res file of the form is `Form.form.res`, beside it
 
     public string ResPath => __document.Path + ".res";
+
+    // The picture of the image that the property tells (@name of the res file), for the small square before the value; null when there is none.
+    public Bitmap? ThumbOf(FormProperty p)
+    {
+        string source = p.Value.Source;
+        if (!source.StartsWith("@"))
+            return null;
+
+        Object? value = ResourceValue(ReadRes(), source.Substring(1));
+        return value as Bitmap;
+    }
 
     public ResFile ReadRes()
     {
@@ -1637,16 +2203,20 @@ public class FormDesignerView : Panel, IPropertyProvider
     // The controls are moved by the arrow keys: one pixel (a step of the grid with Shift).
     public void Nudge(int dx, int dy, bool grid)
     {
-        FormNode? node = Selected;
-        if (node == null || !CanMove(node))
-            return;
-
-        Rectangle? b = BoundsOf(node);
-        if (b == null)
-            return;
-
+        List<FormNode> nodes = SelectedNodes();
         int step = grid && SnapGrid > 1 ? SnapGrid : 1;
-        SetNumbers(node, new string[] { "x", "y" }, new int[] { b.Value.X + dx * step, b.Value.Y + dy * step });
+        List<TextChange> changes = new List<TextChange>();
+        for (int i = 0; i < nodes.Count; i++)
+        {
+            if (!CanMove(nodes[i]))
+                continue;
+
+            Rectangle? b = BoundsOf(nodes[i]);
+            if (b != null)
+                changes.AddRange(NumberChanges(nodes[i], new string[] { "x", "y" }, new int[] { b.Value.X + dx * step, b.Value.Y + dy * step }));
+        }
+
+        Apply(changes);
     }
 
     // The dialog that takes an image into the resources of the form (the button `...` of the property image).
@@ -1800,9 +2370,22 @@ public class FormDesignerView : Panel, IPropertyProvider
 
     public void DeleteSelected()
     {
-        FormNode? node = Selected;
-        if (node != null && !node.IsForm)
-            DeleteNode(node);
+        List<FormNode> nodes = SelectedNodes();
+        if (nodes.Count == 0 || nodes[0].IsForm)
+            return;
+
+        if (nodes.Count == 1)
+        {
+            DeleteNode(nodes[0]);
+            return;
+        }
+
+        List<TextChange> changes = new List<TextChange>();
+        for (int i = 0; i < nodes.Count; i++)
+            changes.Add(DeleteChange(nodes[i]));
+
+        Select(nodes[0].Parent);
+        Apply(changes);
     }
 
     // The text of a new control: `Label ()`; it is the last of the body of the node (the body is made when there is none).
@@ -1891,6 +2474,7 @@ public class FormDesignerView : Panel, IPropertyProvider
         AddChildText(node, type + " (" + DefaultsOf(type, positioned, x - (a.X - g.X), y - (a.Y - g.Y)) + ")");
         path.Add(index);
         __path = path;
+        __extra = new List<List<int>>();
         ShowInspector();
         __surface.Invalidate();
     }
@@ -1917,6 +2501,13 @@ public class FormDesignerView : Panel, IPropertyProvider
     // The node and its line are taken out of the text.
     public void DeleteNode(FormNode node)
     {
+        TextChange change = DeleteChange(node);
+        Select(node.Parent);
+        Edit(change.Position, change.Length, "");
+    }
+
+    private TextChange DeleteChange(FormNode node)
+    {
         string text = __document.Text;
         int start = node.Start, end = node.End;
         while (start > 0 && (text[start - 1] == ' ' || text[start - 1] == '\t'))
@@ -1928,8 +2519,7 @@ public class FormDesignerView : Panel, IPropertyProvider
         if (end < text.Length && text[end] == '\n')
             end++;
 
-        Select(node.Parent);
-        Edit(start, end - start, "");
+        return new TextChange(start, end - start, "");
     }
 
     // The blanks that start the line of the node.
@@ -1972,7 +2562,9 @@ public class FormDesignerView : Panel, IPropertyProvider
         // the ground around the form: dark in a dark theme, and a gray in a light one
         __surface.BackColor = t.Window.R < 128 ? Color.FromArgb(30, 30, 30) : Color.FromArgb(160, 163, 170);
 
-        __status.SetBounds(pad, 0, Math.Max(0, Width - 2 * pad), barH);
+        int boxW = t.Px(90);
+        __themeBox.SetBounds(Math.Max(pad, Width - boxW - pad), 1, boxW, barH - 2);
+        __status.SetBounds(pad, 0, Math.Max(0, Width - boxW - 3 * pad), barH);
     }
 }
 
@@ -1996,34 +2588,145 @@ public class FormPropertySource : PropertySource
         }
     }
 
+    // The form and its controls, one after the other (the list above the rows).
+    private static void Collect(FormNode node, List<FormNode> nodes)
+    {
+        nodes.Add(node);
+        for (int i = 0; i < node.Children.Count; i++)
+            Collect(node.Children[i], nodes);
+    }
+
+    private List<FormNode> AllNodes()
+    {
+        List<FormNode> nodes = new List<FormNode>();
+        FormFile? file = __view.File;
+        if (file != null && file.Forms.Count > 0)
+            Collect(file.Forms[0], nodes);
+
+        return nodes;
+    }
+
+    public override List<string> Targets
+    {
+        get
+        {
+            List<string> names = new List<string>();
+            List<FormNode> nodes = AllNodes();
+            for (int i = 0; i < nodes.Count; i++)
+                names.Add(nodes[i].Name + "  " + (nodes[i].IsForm ? "Form" : nodes[i].TypeName));
+
+            return names;
+        }
+    }
+
+    public override int TargetIndex
+    {
+        get
+        {
+            FormNode? node = __view.Selected;
+            List<FormNode> nodes = AllNodes();
+            for (int i = 0; i < nodes.Count; i++)
+                if (nodes[i] == node)
+                    return i;
+
+            return -1;
+        }
+    }
+
+    public override void SelectTarget(int index)
+    {
+        List<FormNode> nodes = AllNodes();
+        if (index >= 0 && index < nodes.Count)
+            __view.Select(nodes[index]);
+    }
+
+    private static KnownProperty? KnownOf(List<KnownProperty> known, string key)
+    {
+        string k = key.ToLower();
+        for (int i = 0; i < known.Count; i++)
+            if (known[i].Key.ToLower() == k)
+                return known[i];
+
+        return null;
+    }
+
+    private static void ColorOf(PropertyItem item, string source)
+    {
+        Color c;
+        item.HasSwatch = true;
+        if (FormKnown.TryColor(source, out c))
+            item.SwatchColor = c;
+    }
+
     public override List<PropertyItem> GetItems()
     {
-        List<PropertyItem> items = new List<PropertyItem>();
+        List<PropertyItem> unsorted = new List<PropertyItem>();
         __shown = new List<FormProperty>();
         FormNode? node = __view.Selected;
         if (node == null)
-            return items;
+            return unsorted;
 
-        List<string> eventKeys = new List<string>();
+        Control? control = null;
+        if (__view.Loaded != null)
+            control = __view.Loaded.ControlOf(node);
+
+        List<KnownProperty> known = FormKnown.For(node, control);
+        List<string> written = new List<string>();
         List<FormProperty> ordered = FormDesignerView.Grouped(node.Properties);
         for (int i = 0; i < ordered.Count; i++)
         {
             FormProperty p = ordered[i];
             PropertyItem item = new PropertyItem(p.Key, p.Value.Source, FormDesignerView.GroupOf(p.Key));
+            item.Description = FormKnown.Describe(p.Key);
+            written.Add(p.Key.ToLower());
+            KnownProperty? k = KnownOf(known, p.Key);
+            if (k != null && k.Choices.Count > 0)
+                item.Choices = k.Choices;
+
+            if (k != null && k.IsColor)
+                ColorOf(item, p.Value.Source);
+
             if (p.Value.Kind == FormValueKind.Resource || p.Key.ToLower() == "image")
             {
                 item.Choices = __view.ImageChoices();
                 item.Button = "...";
+                item.HasSwatch = true;
+                item.Thumb = __view.ThumbOf(p);
             }
 
             if (item.Group == "Events")
             {
+                item.IsEvent = true;
                 item.Button = "...";
-                eventKeys.Add(p.Key.ToLower());
+            }
+            else
+                item.Modified = true;
+
+            unsorted.Add(item);
+            __shown.Add(p);
+        }
+
+        // what the control has and the file does not tell (the value is the one of the control; it is written in the file when it is changed)
+        for (int i = 0; i < known.Count; i++)
+        {
+            KnownProperty k = known[i];
+            if (written.IndexOf(k.Key.ToLower()) >= 0)
+                continue;
+
+            PropertyItem item = new PropertyItem(k.Key, k.Value, FormDesignerView.GroupOf(k.Key));
+            item.Description = FormKnown.Describe(k.Key);
+            item.Choices = k.Choices;
+            if (k.IsColor)
+                ColorOf(item, k.Value);
+
+            if (k.IsImage)
+            {
+                item.Choices = __view.ImageChoices();
+                item.Button = "...";
+                item.HasSwatch = true;
             }
 
-            items.Add(item);
-            __shown.Add(p);
+            unsorted.Add(item);
         }
 
         // the events that the control has and that are not told yet (they are made when the button or a value is given)
@@ -2031,13 +2734,22 @@ public class FormPropertySource : PropertySource
         for (int i = 0; i < events.Count; i++)
         {
             string key = "on" + events[i];
-            if (eventKeys.IndexOf(key.ToLower()) >= 0)
+            if (written.IndexOf(key.ToLower()) >= 0)
                 continue;
 
             PropertyItem item = new PropertyItem(key, "", "Events");
+            item.IsEvent = true;
+            item.Description = FormKnown.Describe(key);
             item.Button = "...";
-            items.Add(item);
+            unsorted.Add(item);
         }
+
+        // by group
+        List<PropertyItem> items = new List<PropertyItem>();
+        for (int g = 0; g < FormDesignerView.Groups.Length; g++)
+            for (int i = 0; i < unsorted.Count; i++)
+                if (unsorted[i].Group == FormDesignerView.Groups[g])
+                    items.Add(unsorted[i]);
 
         return items;
     }
@@ -2045,7 +2757,7 @@ public class FormPropertySource : PropertySource
     public override bool Set(PropertyItem item, string value)
     {
         FormNode? target = __view.Selected;
-        if (target != null && item.Group == "Events" && target.Property(item.Key) == null)
+        if (target != null && target.Property(item.Key) == null)
         {
             if (value.Trim().Length == 0)
                 return false;
@@ -2067,7 +2779,7 @@ public class FormPropertySource : PropertySource
     public override void Invoke(PropertyItem item)
     {
         FormNode? node = __view.Selected;
-        if (item.Group == "Events" && node != null)
+        if (item.IsEvent && node != null)
         {
             __view.ActivateEvent(node, item.Key.Substring(2));
             return;

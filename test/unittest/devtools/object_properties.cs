@@ -8,7 +8,7 @@ bad False 7
 bool True True
 mode True Slow
 event-button ... Changed
-grid rows 9
+grid rows 7
 */
 
 import System;

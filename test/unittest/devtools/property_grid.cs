@@ -1,13 +1,13 @@
 /* EXPECT
 empty 0 []
 source Thing 3
-rows 5 name Group1
+rows 5 Name Group1
 set True name=old
 changed Thing 3
 choice True 2
 add True x=1
 released 0
-designer Label name 15
+designer Label name 14
 designer-group Appearance
 designer-set "Changed"
 active True

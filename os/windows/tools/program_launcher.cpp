@@ -10,15 +10,22 @@
 // the one that the program was built with, else the one of april.exe that is found in PATH. The assemblies of the program are built over a version of System: an april whose
 // System is older than that one tells it (the check is the loader's).
 //
-// APRIL_LAUNCHER_GUI: the program has windows and no console (project type forms).
+// APRIL_LAUNCHER_GUI: the program has windows and no console (project type forms). Its start can be long (the first start makes native code), so when no window of the
+// program is seen after 3 seconds, a small window of its own shows that it is loading: a ring of dots that goes round, not a bar that fills. It closes itself when
+// the program has a window of its own (any visible top level window of the process), or when the launcher fails. The environment variable APRIL_NO_SPLASH=1 turns it off.
 #include <windows.h>
 #include <shellapi.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
+#include <math.h>
 
 typedef int (*cli_main_t)(int, char **);
+
+#ifdef APRIL_LAUNCHER_GUI
+static void __splash_close();
+#endif
 
 static int __fail(const wchar_t * text, const wchar_t * detail)
 {
@@ -26,6 +33,7 @@ static int __fail(const wchar_t * text, const wchar_t * detail)
     _snwprintf(message, 4096, L"%ls\n%ls", text, detail);
 
 #ifdef APRIL_LAUNCHER_GUI
+    __splash_close();
     MessageBoxW(nullptr, message, L"april", MB_OK | MB_ICONERROR);
 #else
     fwprintf(stderr, L"%ls\n", message);
@@ -296,6 +304,227 @@ static const wchar_t * __find_april(const char * recorded, wchar_t * buffer, siz
     return nullptr;
 }
 
+#ifdef APRIL_LAUNCHER_GUI
+
+static HANDLE __splash_stop = nullptr;
+static HANDLE __splash_thread_handle = nullptr;
+static wchar_t __splash_text[1200];
+static HWND __splash_window = nullptr;
+static int __splash_tick = 0;
+static bool __splash_dark = false;
+static int __splash_dpi = 96;
+
+static int __scaled(int value)
+{
+    return MulDiv(value, __splash_dpi, 96);
+}
+
+// Whether the apps of the user are in the dark theme (the setting of Windows).
+static bool __apps_dark()
+{
+    DWORD value = 1, size = sizeof(value);
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &value, &size) == ERROR_SUCCESS)
+        return value == 0;
+
+    return false;
+}
+
+struct __seek_t
+{
+    DWORD process;
+    HWND ignore;
+    bool found;
+};
+
+static BOOL CALLBACK __seek_window(HWND window, LPARAM param)
+{
+    __seek_t * seek = (__seek_t *)param;
+    DWORD process = 0;
+    GetWindowThreadProcessId(window, &process);
+    if (process == seek->process && window != seek->ignore && IsWindowVisible(window) && GetWindow(window, GW_OWNER) == nullptr)
+    {
+        RECT r;
+        if (GetWindowRect(window, &r) && r.right - r.left > 1 && r.bottom - r.top > 1)
+        {
+            seek->found = true;
+            return FALSE;
+        }
+    }
+
+    return TRUE;
+}
+
+// The program has a window that is seen.
+static bool __program_has_window(HWND ignore)
+{
+    __seek_t seek = { GetCurrentProcessId(), ignore, false };
+    EnumWindows(__seek_window, (LPARAM)&seek);
+    return seek.found;
+}
+
+static COLORREF __mix(COLORREF a, COLORREF b, int percent)
+{
+    int r = GetRValue(a) + (GetRValue(b) - GetRValue(a)) * percent / 100;
+    int g = GetGValue(a) + (GetGValue(b) - GetGValue(a)) * percent / 100;
+    int bl = GetBValue(a) + (GetBValue(b) - GetBValue(a)) * percent / 100;
+    return RGB(r, g, bl);
+}
+
+static void __splash_paint(HWND window)
+{
+    PAINTSTRUCT ps;
+    HDC dc = BeginPaint(window, &ps);
+    RECT area;
+    GetClientRect(window, &area);
+    HDC mem = CreateCompatibleDC(dc);
+    HBITMAP bitmap = CreateCompatibleBitmap(dc, area.right, area.bottom);
+    HGDIOBJ old_bitmap = SelectObject(mem, bitmap);
+
+    COLORREF back = __splash_dark ? RGB(32, 32, 32) : RGB(250, 250, 250);
+    COLORREF text = __splash_dark ? RGB(235, 235, 235) : RGB(30, 30, 30);
+    COLORREF accent = RGB(0, 120, 212);
+    HBRUSH brush = CreateSolidBrush(back);
+    FillRect(mem, &area, brush);
+    DeleteObject(brush);
+
+    // the ring: eight dots, the head is the biggest and the ones behind it fade
+    int cx = __scaled(40), cy = area.bottom / 2, radius = __scaled(15);
+    const double pi = 3.14159265358979;
+    for (int k = 0; k < 8; k++)
+    {
+        int behind = (__splash_tick - k + 80) % 8;
+        int percent = 100 - behind * 12;
+        COLORREF color = __mix(back, accent, percent);
+        int dot = __scaled(behind == 0 ? 5 : 4);
+        double angle = k * pi / 4 - pi / 2;
+        int x = cx + (int)(radius * cos(angle)), y = cy + (int)(radius * sin(angle));
+        HBRUSH dot_brush = CreateSolidBrush(color);
+        HGDIOBJ old_brush = SelectObject(mem, dot_brush);
+        HGDIOBJ old_pen = SelectObject(mem, GetStockObject(NULL_PEN));
+        Ellipse(mem, x - dot, y - dot, x + dot + 1, y + dot + 1);
+        SelectObject(mem, old_pen);
+        SelectObject(mem, old_brush);
+        DeleteObject(dot_brush);
+    }
+
+    HFONT font = CreateFontW(-__scaled(15), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+    HGDIOBJ old_font = SelectObject(mem, font);
+    SetBkMode(mem, TRANSPARENT);
+    SetTextColor(mem, text);
+    RECT label = { __scaled(76), 0, area.right - __scaled(12), area.bottom };
+    DrawTextW(mem, __splash_text, -1, &label, DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_END_ELLIPSIS);
+    SelectObject(mem, old_font);
+    DeleteObject(font);
+
+    BitBlt(dc, 0, 0, area.right, area.bottom, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, old_bitmap);
+    DeleteObject(bitmap);
+    DeleteDC(mem);
+    EndPaint(window, &ps);
+}
+
+static LRESULT CALLBACK __splash_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+{
+    switch (message)
+    {
+        case WM_TIMER:
+            if (WaitForSingleObject(__splash_stop, 0) == WAIT_OBJECT_0 || __program_has_window(window))
+            {
+                DestroyWindow(window);
+                return 0;
+            }
+
+            __splash_tick = (__splash_tick + 1) % 8;
+            InvalidateRect(window, nullptr, FALSE);
+            return 0;
+        case WM_PAINT:
+            __splash_paint(window);
+            return 0;
+        case WM_ERASEBKGND:
+            return 1;
+        case WM_DESTROY:
+            PostQuitMessage(0);
+            return 0;
+    }
+
+    return DefWindowProcW(window, message, wparam, lparam);
+}
+
+// The thread of the splash: it waits three seconds for a window of the program, then shows its own until the program has one.
+static DWORD WINAPI __splash_thread(void *)
+{
+    for (int waited = 0; waited < 3000; waited += 100)
+    {
+        if (WaitForSingleObject(__splash_stop, 100) == WAIT_OBJECT_0)
+            return 0;
+
+        if (__program_has_window(nullptr))
+            return 0;
+    }
+
+    HDC screen = GetDC(nullptr);
+    __splash_dpi = GetDeviceCaps(screen, LOGPIXELSX);
+    ReleaseDC(nullptr, screen);
+    if (__splash_dpi < 96)
+        __splash_dpi = 96;
+
+    __splash_dark = __apps_dark();
+
+    WNDCLASSW cls;
+    memset(&cls, 0, sizeof(cls));
+    cls.lpfnWndProc = __splash_proc;
+    cls.hInstance = GetModuleHandleW(nullptr);
+    cls.hCursor = LoadCursorW(nullptr, (LPCWSTR)IDC_APPSTARTING);
+    cls.lpszClassName = L"AprilLauncherSplash";
+    RegisterClassW(&cls);
+
+    int w = __scaled(340), h = __scaled(92);
+    int x = (GetSystemMetrics(SM_CXSCREEN) - w) / 2, y = (GetSystemMetrics(SM_CYSCREEN) - h) / 3;
+    HWND window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, cls.lpszClassName, L"", WS_POPUP | WS_BORDER, x, y, w, h, nullptr, nullptr, cls.hInstance, nullptr);
+    if (window == nullptr)
+        return 0;
+
+    __splash_window = window;
+    ShowWindow(window, SW_SHOWNOACTIVATE);
+    UpdateWindow(window);
+    SetTimer(window, 1, 90, nullptr);
+
+    MSG message;
+    while (GetMessageW(&message, nullptr, 0, 0) > 0)
+    {
+        TranslateMessage(&message);
+        DispatchMessageW(&message);
+    }
+
+    __splash_window = nullptr;
+    return 0;
+}
+
+// Starts the splash for the program with the name.
+static void __splash_start(const wchar_t * name)
+{
+    wchar_t off[8];
+    if (GetEnvironmentVariableW(L"APRIL_NO_SPLASH", off, 8) > 0)
+        return;
+
+    _snwprintf(__splash_text, 1200, L"Loading %ls...", name);
+    __splash_stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    __splash_thread_handle = CreateThread(nullptr, 0, __splash_thread, nullptr, 0, nullptr);
+}
+
+// Closes it (the program failed to start): waits a little for the window to go.
+static void __splash_close()
+{
+    if (__splash_stop != nullptr)
+    {
+        SetEvent(__splash_stop);
+        if (__splash_thread_handle != nullptr)
+            WaitForSingleObject(__splash_thread_handle, 500);
+    }
+}
+
+#endif
+
 // argv: the arguments of the program (UTF-8), without its name.
 static int __launch(int argc, char ** argv)
 {
@@ -322,6 +551,10 @@ static int __launch(int argc, char ** argv)
 
     memcpy(stem, path + slash, stem_length * sizeof(wchar_t));
     stem[stem_length] = 0;
+
+#ifdef APRIL_LAUNCHER_GUI
+    __splash_start(stem);
+#endif
 
     DWORD resource_size = 0;
     const unsigned char * resource = __resource(L"LAUNCH", &resource_size);

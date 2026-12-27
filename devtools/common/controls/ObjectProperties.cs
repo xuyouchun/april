@@ -110,6 +110,7 @@ public class ObjectPropertySource : PropertySource
                     continue;
 
                 PropertyItem item = new PropertyItem(e.Name, "", "Events");
+                item.IsEvent = true;
                 item.ReadOnly = true;
                 item.Button = "...";
                 items.Add(item);

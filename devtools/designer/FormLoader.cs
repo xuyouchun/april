@@ -391,6 +391,10 @@ public class FormLoader
             if (v.Kind == FormValueKind.Code)
                 return;
 
+            // A control that is not visible is still seen (and can be selected) while the form is designed.
+            if (key == "visible")
+                return;
+
             switch (key)
             {
                 case "width":
