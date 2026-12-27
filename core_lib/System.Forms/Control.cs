@@ -61,6 +61,11 @@ public class Control
     private Color __back, __fore;
     private Dock __dock = Dock.None;
     private Thickness __margin, __padding;
+    private System.Forms.Anchor __anchor = System.Forms.Anchor.Left | System.Forms.Anchor.Top;
+    private bool __anchorKnown, __byLayout;
+    private Rectangle __anchorBounds;           // the bounds of the control, and the size of the area of its parent, when the anchor started to work
+    private Size __anchorArea;
+    private int __gridRow, __gridColumn, __gridRowSpan = 1, __gridColumnSpan = 1;
     private CursorKind __cursor = CursorKind.Arrow;
 
     private static Theme? __defaultTheme;
@@ -164,6 +169,10 @@ public class Control
 
     public void SetBounds(int x, int y, int width, int height)
     {
+        // The place that the program gives is the one that the anchor keeps (not the one that the anchor itself gives).
+        if (!__byLayout)
+            __anchorKnown = false;
+
         width = Math.Max(0, width);
         height = Math.Max(0, height);
 
@@ -232,6 +241,38 @@ public class Control
     {
         get => __dock;
         set { if (__dock != value) { __dock = value; RequestLayout(); } }
+    }
+
+    // The edges of the parent that the control keeps its distance to (when it has no Dock): Left | Top, the default, keeps the control where it is.
+    public System.Forms.Anchor Anchor
+    {
+        get => __anchor;
+        set { if (__anchor != value) { __anchor = value; __anchorKnown = false; RequestLayout(); } }
+    }
+
+    // The place of the control in a Grid (the parent): the row and the column of its first cell, and how many it takes.
+    public int GridRow
+    {
+        get => __gridRow;
+        set { __gridRow = Math.Max(0, value); RequestLayout(); }
+    }
+
+    public int GridColumn
+    {
+        get => __gridColumn;
+        set { __gridColumn = Math.Max(0, value); RequestLayout(); }
+    }
+
+    public int GridRowSpan
+    {
+        get => __gridRowSpan;
+        set { __gridRowSpan = Math.Max(1, value); RequestLayout(); }
+    }
+
+    public int GridColumnSpan
+    {
+        get => __gridColumnSpan;
+        set { __gridColumnSpan = Math.Max(1, value); RequestLayout(); }
     }
 
     public Thickness Margin
@@ -310,6 +351,46 @@ public class Control
             }
 
             c.SetBounds(slot.X + m.Left, slot.Y + m.Top, slot.Width - m.Horizontal, slot.Height - m.Vertical);
+        }
+
+        LayoutAnchored();
+    }
+
+    // The children without a Dock that have an Anchor: they keep their distances to the edges of the area, from the size that it had when they got their place.
+    private void LayoutAnchored()
+    {
+        Rectangle area = ContentRectangle;
+
+        for (int i = 0; i < __children.Count; i++)
+        {
+            Control c = __children[i];
+            if (!c.__visible || c.__dock != Dock.None || c.__anchor == (System.Forms.Anchor.Left | System.Forms.Anchor.Top))
+                continue;
+
+            if (!c.__anchorKnown)
+            {
+                c.__anchorBounds = c.__bounds;
+                c.__anchorArea = new Size(area.Width, area.Height);
+                c.__anchorKnown = true;
+            }
+
+            Rectangle b = c.__anchorBounds;
+            int dw = area.Width - c.__anchorArea.Width, dh = area.Height - c.__anchorArea.Height;
+            bool l = (c.__anchor & System.Forms.Anchor.Left) != System.Forms.Anchor.None, r = (c.__anchor & System.Forms.Anchor.Right) != System.Forms.Anchor.None;
+            bool t = (c.__anchor & System.Forms.Anchor.Top) != System.Forms.Anchor.None, bt = (c.__anchor & System.Forms.Anchor.Bottom) != System.Forms.Anchor.None;
+
+            int x = b.X, w = b.Width, y = b.Y, h = b.Height;
+            if (l && r) w += dw;
+            else if (r) x += dw;
+            else if (!l) x += dw / 2;
+
+            if (t && bt) h += dh;
+            else if (bt) y += dh;
+            else if (!t) y += dh / 2;
+
+            c.__byLayout = true;
+            c.SetBounds(x, y, w, h);
+            c.__byLayout = false;
         }
     }
 

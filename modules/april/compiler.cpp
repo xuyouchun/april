@@ -684,27 +684,27 @@ namespace X_ROOT_NS::modules::april {
         return type;
     }
 
+    // A library of april that a project imports, and the libraries that it refers to (System.Forms refers to System.Drawing: the metadata of the first cannot be
+    // read without the second, and its types are told with the ones of the second), the referred ones first. Only the libraries next to System.apl.
+    void april_xcompiler_t::__collect_imports(const std::string & name, std::set<std::string> & seen, std::vector<std::string> & order)
+    {
+        if (name == "System" || !seen.insert(name).second)
+            return;
+
+        std::filesystem::path apl = find_system_assembly().parent_path() / (name + ".apl");
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(apl, ec))
+            return;
+
+        for (const std::string & ref : __assembly_references(apl))
+            __collect_imports(ref, seen, order);
+
+        order.push_back(name);
+    }
+
     // Reads the kinds of the projects, and records the assemblies that they import (the apl of the same name next to System.apl, when it is not given).
     void april_xcompiler_t::__scan_projects()
     {
-        // A library of april that a project imports, after the libraries that it refers to (System.Forms refers to System.Drawing: an import of the
-        // first alone leaves the second out, and the metadata of the first cannot be read).
-        std::set<std::string> imported;
-        std::function<void(const std::string &)> import_library = [&](const std::string & name) {
-            if (name == "System" || !imported.insert(name).second)
-                return;
-
-            std::filesystem::path apl = find_system_assembly().parent_path() / (name + ".apl");
-            std::error_code ec;
-            if (!std::filesystem::is_regular_file(apl, ec))
-                return;
-
-            for (const std::string & ref : __assembly_references(apl))
-                import_library(ref);
-
-            __record_assembly(lib::path_t(apl.string()));
-        };
-
         auto scan = [&](project_config_t * config) {
             if (config->type == project_type_t::forms)
                 __windows_application = true;
@@ -720,7 +720,14 @@ namespace X_ROOT_NS::modules::april {
                 if (known)
                     continue;
 
-                import_library(string_convert<char_t, char>(name));
+                std::set<std::string> seen;
+                std::vector<std::string> order;
+                __collect_imports(string_convert<char_t, char>(name), seen, order);
+                for (const std::string & library : order)
+                {
+                    std::filesystem::path apl = find_system_assembly().parent_path() / (library + ".apl");
+                    __record_assembly(lib::path_t(apl.string()));
+                }
             }
         };
 
@@ -4305,11 +4312,21 @@ namespace X_ROOT_NS::modules::april {
     }
 
     // The usings of the project, and the assemblies that it imports (as `import X`): they are the defaults of each file.
-    static std::vector<string_t> __usings_of(project_config_t * config)
+    std::vector<string_t> april_xcompiler_t::__usings_of(project_config_t * config)
     {
         std::vector<string_t> list = config->usings;
+        std::set<std::string> seen;
+        std::vector<std::string> order;
         for (const string_t & name : config->imports)
-            list.push_back(_T("import ") + name);
+            __collect_imports(string_convert<char_t, char>(name), seen, order);
+
+        // The libraries that are not next to System.apl (a library of the program) are as the project says.
+        for (const string_t & name : config->imports)
+            if (seen.count(string_convert<char_t, char>(name)) == 0 || std::find(order.begin(), order.end(), string_convert<char_t, char>(name)) == order.end())
+                order.push_back(string_convert<char_t, char>(name));
+
+        for (const std::string & name : order)
+            list.push_back(_T("import ") + string_convert<char, char_t>(name));
 
         return list;
     }

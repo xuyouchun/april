@@ -263,6 +263,8 @@ namespace X_ROOT_NS::modules::april {
 
         // The names of the assemblies that an assembly file refers to (read from its metadata; kept by file and time).
         std::vector<std::string> __assembly_references(const std::filesystem::path & file);
+        void __collect_imports(const std::string & name, std::set<std::string> & seen, std::vector<std::string> & order);
+        std::vector<string_t> __usings_of(project_config_t * config);
         std::map<std::string, std::vector<std::string>> __references_cache;
 
         // The key of a unit of this machine: the compiler, the JIT, its assemblies and the level of optimization. Empty when

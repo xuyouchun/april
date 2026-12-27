@@ -1,0 +1,101 @@
+// The language `form` (files `.form`): the layout of a window or of a control, as a tree of controls. The file makes a part of a class (it is partial: the code
+// of the events and the rest of the class is in a `.cs` or `.vb` file of the same project, FormCode.cs has the helpers that build the C# text).
+//
+//      namespace App;                                  (optional)
+//      form MainForm : Window
+//      {
+//          title: "Settings"                           the properties of the form itself: title and size are the ones of the window
+//          size: 480 x 320
+//
+//          Panel top (dock: top, height: 40, padding: 8 4)          Type [name] ( properties ) { children }
+//          {
+//              Label (text: "Name:", dock: left)
+//              TextBox name (dock: fill, placeholder: "Your name")  a name makes a field of the class: `name`
+//          }
+//          Button ok (text: "OK", dock: bottom, onClick: OkClicked)  onX: the event X, the value is a method (or {= a lambda =})
+//      }
+//
+//      values: "text"  42  8 4 (a Thickness)  480 x 320 (a Size)  #RRGGBB  [a b c]  true  top (an enum of the property)  left | right  Dock.Top  {= C# =}
+//      A node needs `( )` or `{ }` (`Label ()`); the commas and the semicolons are blanks.
+
+import System;
+using System;
+
+dialect System.Forms.FormLanguage
+{
+    name "form";
+    info
+    {
+        summary "The layout of a window as a tree of controls";
+        description "The layout of a window or a control: a tree of controls with their properties and events.";
+        version "1.0";
+        usage "form MainForm : Window { Label (text: \"Hello\") }";
+    }
+
+    tokens
+    {
+        space     skip = [ \t\r\n,;]+ ;
+        comment   skip = "//" [^\n]* ;
+        block     skip = nested("/*", "*/") ;
+        embed          = nested("{=", "=}") ;
+        dims           = [0-9]+ [ \t]* "x" [ \t]* [0-9]+ ;
+        number         = "-"? [0-9]+ ("." [0-9]+)? ;
+        string         = "\"" ([^"\\\n] | "\\" .)* "\"" ;
+        color          = "#" [0-9A-Fa-f]+ ;
+        name           = [A-Za-z_] [A-Za-z0-9_]* ("." [A-Za-z_] [A-Za-z0-9_]*)* ;
+    }
+
+    rule value
+    {
+        s:string => "s\u0001" + s ;
+        c:embed => "c\u0001" + c ;
+        h:color => "h\u0001" + h ;
+        d:dims => "d\u0001" + d ;
+        n:number+ => "n\u0001" + String.Join(" ", n) ;
+        "[" items:value* "]" => "l\u0001" + String.Join("\u0002", items) ;
+        w:name % "|" => "i\u0001" + String.Join("|", w) ;
+    }
+
+    rule prop
+    {
+        k:name ":" v:value => k + "\u0005" + v ;
+    }
+
+    rule attrs
+    {
+        "(" a:prop* ")" => String.Join("\u0006", a) ;
+    }
+
+    rule body
+    {
+        "{" m:member* "}" => String.Join("\u0006", m) ;
+    }
+
+    rule node
+    {
+        t:name n:name a:attrs b:body => Node(context, t, n, a, b) ;
+        t:name n:name a:attrs => Node(context, t, n, a, "") ;
+        t:name n:name b:body => Node(context, t, n, "", b) ;
+        t:name a:attrs b:body => Node(context, t, "", a, b) ;
+        t:name a:attrs => Node(context, t, "", a, "") ;
+        t:name b:body => Node(context, t, "", "", b) ;
+    }
+
+    rule member
+    {
+        p:prop => "P" + p ;
+        x:node => "N" + x ;
+    }
+
+    rule nspace
+    {
+        "namespace" n:name => n ;
+    }
+
+    rule form
+    {
+        ns:nspace? "form" n:name ":" b:name "{" m:member* "}" => Form(ns, n, b, String.Join("\u0006", m)) ;
+    }
+
+    root f:form+ => String.Join("\n", f) ;
+}

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<project>
+
+    <name>FormApp</name>
+
+    <type>console</type>
+
+    <imports>
+        <import>System.Forms</import>
+    </imports>
+
+    <files>
+        <file><path>*.cs</path></file>
+        <file><path>*.form</path></file>
+    </files>
+
+</project>

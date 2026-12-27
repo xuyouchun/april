@@ -1,0 +1,29 @@
+// A window, a panel with a label and a text box, a combo box and a button.
+namespace Demo;
+
+form MainForm : Window
+{
+    title: "Settings"
+    size: 480 x 320
+
+    Panel top (dock: top, height: 40, padding: 8 4, margin: 3, backColor: #336699)
+    {
+        Label (text: "Name:", dock: left)
+        TextBox name (dock: fill, placeholder: "Your name")
+    }
+
+    ComboBox level (dock: top, items: ["Info" "Warn" "Error"], selected: 1)
+    CheckBox check (text: "On", checked: true, anchor: left | right, onCheckedChanged: Changed)
+
+    Grid grid (dock: fill, columns: "auto *", rows: "* auto")
+    {
+        Label (text: "A", gridRow: 0)
+        Button ok (text: "OK", gridRow: 1, gridColumn: 1, onClick: {= () => clicks++ =})
+    }
+}
+
+form Frame : Panel
+{
+    constructor: manual
+    Label inner (text: "in")
+}
