@@ -533,10 +533,12 @@ public partial class IdeShell
             return;
         }
 
+        SaveExpanded();
         __workspace = WorkspaceModel.Open(path, pinned);
         ApplyStartup();
         __symbolsDirty = true;
         __explorer.SolutionView = __options.SolutionView;
+        RestoreExpanded();
         __explorer.Load(__workspace);
         __options.RecentFolders.Add(pinned.Length > 0 ? __workspace.Pinned : __workspace.Root);
         RebuildRecentMenus();
@@ -824,6 +826,7 @@ public partial class IdeShell
         }
 
         __closing = true;
+        SaveExpanded();
 
         // A program that is being debugged (and its reader threads) would keep the IDE and itself alive.
         __debug.Stop();

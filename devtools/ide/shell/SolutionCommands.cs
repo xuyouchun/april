@@ -51,6 +51,7 @@ public partial class IdeShell
         if (__workspace == null)
             return;
 
+        SaveExpanded();
         __workspace = null;
         __symbolsDirty = true;
         __explorer.Clear();
@@ -70,6 +71,39 @@ public partial class IdeShell
         for (int i = 0; i < __workspace.ProjectPaths.Count; i++)
             if (chosen.Length > 0 && string.Equals(__workspace.ProjectPaths[i], chosen, StringComparison.OrdinalIgnoreCase))
                 __workspace.StartupPath = __workspace.ProjectPaths[i];
+    }
+
+    // The key of the open nodes of the explorer: the solution (or the folder) and the view.
+    private string ExpandedKey()
+    {
+        string root = __workspace!.SolutionPath.Length > 0 ? __workspace.SolutionPath : __workspace.Root;
+        return root + (__explorer.SolutionView && __workspace.ProjectPaths.Count > 0 ? "|solution" : "|folder");
+    }
+
+    // The nodes that are open are kept, the next time that the same solution is opened they are open again.
+    private void SaveExpanded()
+    {
+        if (__workspace == null)
+            return;
+
+        List<string> open = __explorer.Tree.OpenPaths();
+        __options.SetExpanded(ExpandedKey(), string.Join("\n", open));
+    }
+
+    private void RestoreExpanded()
+    {
+        if (__workspace == null)
+            return;
+
+        string text = __options.GetExpanded(ExpandedKey());
+        List<string>? open = null;
+        if (text.Length > 0)
+        {
+            open = new List<string>();
+            open.AddRange(text.Split('\n'));
+        }
+
+        __explorer.Tree.InitialOpen = open;
     }
 
     // Run and debug start the project that was chosen when they are about to run the solution.

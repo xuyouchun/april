@@ -48,17 +48,38 @@ public class FileTreeView : TreeView
         }
     }
 
+    // The paths of the nodes that are open now (what a view keeps for the next time).
+    public List<string> OpenPaths()
+    {
+        List<string> open = new List<string>();
+        if (__filter.Length > 0)
+            open.AddRange(__openBeforeFilter);
+        else
+            CollectOpen(Nodes, open);
+
+        return open;
+    }
+
+    // The nodes that the next Load of another root shows open (kept from an earlier session); used once.
+    public List<string>? InitialOpen;
+
     // The tree of the root; the folders that are open now stay open when the path is the same.
     public void Load(FileNode root)
     {
         List<string> open = new List<string>();
-        if (RootPath == root.Path)
+        if (InitialOpen != null)
+        {
+            open = InitialOpen;
+        }
+        else if (RootPath == root.Path)
         {
             if (__filter.Length > 0)
                 open = __openBeforeFilter;
             else
                 CollectOpen(Nodes, open);
         }
+
+        InitialOpen = null;
 
         string? selected = SelectedPath;
         __source = root;

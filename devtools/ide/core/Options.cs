@@ -19,6 +19,10 @@ public class IdeOptions
     public string GetStartup(string solution) => Store.GetString("startup." + solution, "");
     public void SetStartup(string solution, string project) { Store.SetString("startup." + solution, project); }
 
+    // The nodes of the explorer that were open, for each solution or folder (and view); one path in each line.
+    public string GetExpanded(string key) => Store.GetString("expanded." + key, "");
+    public void SetExpanded(string key, string paths) { Store.SetString("expanded." + key, paths); }
+
     public RecentList RecentTemplates = new RecentList(6);      // the ids of the templates of the wizard of a new project
 
     public IdeOptions(SettingsStore store)

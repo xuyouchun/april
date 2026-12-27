@@ -90,6 +90,8 @@ activated [C:/proj/src/a.cs]
 folder [-] dir C:/proj/src
 select none False
 reload True C:/proj/src
+kept C:/proj/src
+restored True
 output 6 1002 8 C:/p/b.cs True
 line activated True 11
 down 2
@@ -563,6 +565,13 @@ class Program
         // loaded again: the open folder stays open and the selection too
         tree.Load(root);
         Console.WriteLine("reload " + tree.Nodes[0].Expanded + " " + tree.SelectedPath);
+
+        // the open nodes are kept and given to another tree of the same root (the next time that the solution is opened)
+        string kept = string.Join("|", tree.OpenPaths().ToArray());
+        FileTreeView again = new FileTreeView();
+        again.InitialOpen = tree.OpenPaths();
+        again.Load(root);
+        Console.WriteLine("kept " + kept + "\nrestored " + again.Nodes[0].Expanded);
 
         // the output view
         OutputView output = new OutputView();

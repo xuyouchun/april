@@ -507,7 +507,7 @@ public class NewProjectWizard : Panel
         __subtitle.Text = t.Name;
 
         if (__location.Text.Length == 0)
-            __location.Text = __input.Location;
+            __location.Text = ForDisplay(__input.Location);
 
         __solution.Clear();
         if (__input.SolutionPath.Length > 0)
@@ -549,7 +549,13 @@ public class NewProjectWizard : Panel
     // The location was chosen (the browse button).
     public void SetLocation(string path)
     {
-        __location.Text = path;
+        __location.Text = ForDisplay(path);
+    }
+
+    // The folder as the system writes it (the wizard keeps "/" inside).
+    private static string ForDisplay(string path)
+    {
+        return System.IO.Path.DirectorySeparatorChar == '\\' ? path.Replace('/', '\\') : path;
     }
 
     private void OnNameChanged()
@@ -662,7 +668,7 @@ public class NewProjectWizard : Panel
 
         Result = r;
         __input.RecentTemplates.Add(t.Id);
-        __input.Location = __location.Text;
+        __input.Location = PathUtil.Normalize(__location.Text);
         Close();
         if (Created != null)
             Created(r);
