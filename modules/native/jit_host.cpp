@@ -41,6 +41,7 @@ namespace X_ROOT_NS::modules::native {
                 { APRIL_NATIVE_SYM_CAST,            (void *)&april_native_cast },
                 { APRIL_NATIVE_SYM_UNHANDLED,       (void *)&april_native_unhandled_exception },
                 { APRIL_NATIVE_SYM_ADD_ROOT,        (void *)&april_native_add_root },
+                { APRIL_NATIVE_SYM_ADD_ASSEMBLY,    (void *)&april_native_add_assembly },
                 { APRIL_NATIVE_SYM_NEW_ARRAY,       (void *)&april_native_new_array },
                 { APRIL_NATIVE_SYM_ARRAY_ELEMENT,   (void *)&april_native_array_element },
                 { APRIL_NATIVE_SYM_ARRAY_TRY,       (void *)&april_native_array_try_element },

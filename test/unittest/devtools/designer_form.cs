@@ -23,7 +23,7 @@ grid [* auto] [auto *] Fill 1,1
 nodes True True 4
 problems 1
   line 21: bogus: the control has no property 'Bogus' to write
-frame Panel 2 1 [line 1: the type 'Nothing' is not known]
+frame System.Forms.Panel 2 1 [line 1: the type 'Nothing' is not known]
 */
 
 import System;

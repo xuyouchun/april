@@ -4,8 +4,8 @@
 /* EXPECT
 
 True True False
-Int32 Int32
-Reflection.Type Int32
+System.Int32 Int32
+System.Reflection.Type System.Int32
 2 True
 True 1
 True False ToString

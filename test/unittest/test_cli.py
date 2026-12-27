@@ -1175,6 +1175,19 @@ def test_assembly_load(tmp_path, mode):
     assert r.stdout.split() == ["Plug", "3", "hello", "me", "from", "plug", "42", "failed"], r.stdout
 
 
+@native
+def test_type_names_native(tmp_path):
+    # Type.GetType(String), the full names with the assembly and Assembly.GetLoaded: the tables of the assemblies of the native program (--jit)
+    path = os.path.join(common.get_test_path(), "core_lib", "System", "reflection_type_names.cs")
+    with open(path, "r", encoding="utf-8") as f:
+        text = f.read()
+
+    expect = text.split("/* EXPECT", 1)[1].split("*/", 1)[0].strip()
+    r = _april_run(["run", "--jit", path], tmp_path / "cache", tmp_path)
+    assert r.returncode == 0, r.stdout
+    assert r.stdout.strip() == expect, r.stdout
+
+
 def test_precompile_makes_units_for_libraries_of_other_directories(tmp_path):
     drawing = os.path.join(common.get_root_path(), "bin", "lib", "System.Drawing.apl")
     cache = tmp_path / "cache"

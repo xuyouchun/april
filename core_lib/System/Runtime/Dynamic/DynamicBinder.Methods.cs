@@ -20,7 +20,7 @@ public static partial class DynamicBinder
     // The methods of a name that the type and its base types declare, the ones of the type first.
     private static List<Method> __MethodsOf(Type type, String name)
     {
-        String key = type.FullName + "|" + name;
+        String key = type.NameInAssembly + "|" + name;
 
         lock (__cacheLock)
         {
@@ -53,7 +53,7 @@ public static partial class DynamicBinder
         if (parameter == null)
             return -1;
 
-        String name = parameter.FullName;
+        String name = parameter.NameInAssembly;
 
         if (arg == null)
             return parameter.IsStruct || parameter.IsEnum || __IsNumberName(name) || name == "Boolean"? -1 : 1;
@@ -66,7 +66,7 @@ public static partial class DynamicBinder
             return 5;
 
         if (__NumberClass(arg) != 0 && __IsNumberName(name))
-            return __Widens(type.FullName).Contains(" " + name + " ")? 2 : -1;
+            return __Widens(type.NameInAssembly).Contains(" " + name + " ")? 2 : -1;
 
         for (Type? t = type.BaseType; t != null; t = t.BaseType)
         {
@@ -137,7 +137,7 @@ public static partial class DynamicBinder
     // The constructors of a class (not the static one).
     private static List<Method> __ConstructorsOf(Type type)
     {
-        String key = type.FullName + "|.ctor";
+        String key = type.NameInAssembly + "|.ctor";
 
         lock (__cacheLock)
         {
@@ -238,7 +238,7 @@ public static partial class DynamicBinder
     private static Object? __InvokeIn(Type type, Object? target, String? name, Array<Object?> args)
     {
         Object? math;
-        if (name != null && type.FullName == "Math" && __TryMath(name, args, out math))
+        if (name != null && type.NameInAssembly == "Math" && __TryMath(name, args, out math))
             return math;
 
         List<Method> candidates = new List<Method>();
@@ -295,7 +295,7 @@ public static partial class DynamicBinder
             }
         }
 
-        throw new RuntimeBinderException("'" + type.FullName + "' does not contain " + (name == null? "a constructor" : "a method '" + name + "'") + " that takes " + args.Length + " arguments");
+        throw new RuntimeBinderException("'" + type.NameInAssembly + "' does not contain " + (name == null? "a constructor" : "a method '" + name + "'") + " that takes " + args.Length + " arguments");
     }
 
     // The methods of the values that every type has.

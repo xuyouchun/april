@@ -33,6 +33,83 @@ public sealed class Type : ReflectionInfo
     public static Type GetType(Object obj) => Internal.Reflection_GetType(obj);
 
     /// <summary>
+    /// Gets a type by its name. The name is looked for in the assemblies that the program has (<see cref="Assembly.GetLoaded"/>), in this order:
+    /// <list type="number">
+    /// <item><c>"PathEditor, MyControls"</c>: the type is in the assembly that the name after the comma says (it can be written <c>MyControls.PathEditor</c> before it too).</item>
+    /// <item><c>"System.Forms.Dock"</c>: the part before each dot, from the last one to the first, is tried as the name of the assembly, and what is after it as the name
+    /// in it (<c>Dock</c> in System.Forms, then <c>Forms.Dock</c> in System).</item>
+    /// <item>the name is the full name of a type of a program (<c>Shapes.Circle</c>, a program has no assembly in its names).</item>
+    /// <item>the name is a name of System (<c>Int32</c> is <c>System.Int32</c>).</item>
+    /// </list>
+    /// The names of generic types are not read.
+    /// </summary>
+    /// <returns>The type, or null if there is none of the name.</returns>
+    public static Type? GetType(String name) => GetType(name, false);
+
+    /// <summary>
+    /// Gets a type by its name (see <see cref="GetType(String)"/>).
+    /// </summary>
+    /// <param name="throwOnError">Whether an <see cref="ArgumentException"/> is thrown when there is no type of the name.</param>
+    public static Type? GetType(String name, Boolean throwOnError)
+    {
+        Type? found = __FindByName(name);
+        if (found == null && throwOnError)
+            throw new ArgumentException("the type '" + name + "' is not found");
+
+        return found;
+    }
+
+    private static Type? __FindByName(String name)
+    {
+        String text = name.Trim();
+        if (text.Length == 0 || text.IndexOf('<') >= 0)
+            return null;
+
+        // "Type, Assembly"
+        Int32 comma = text.IndexOf(',');
+        if (comma >= 0)
+        {
+            String typeName = text.Substring(0, comma).Trim();
+            String rest = text.Substring(comma + 1);
+            Int32 next = rest.IndexOf(',');
+            Assembly? one = Assembly.Find((next >= 0? rest.Substring(0, next) : rest).Trim());
+
+            return one == null? null : one.GetType(typeName);
+        }
+
+        // "Assembly.Name": the assembly is what is before a dot, the longest first
+        for (Int32 dot = text.Length - 1; dot > 0; dot--)
+        {
+            if (text[dot] != '.')
+                continue;
+
+            Assembly? owner = Assembly.Find(text.Substring(0, dot));
+            if (owner != null)
+            {
+                Type? inside = owner.GetType(text.Substring(dot + 1));
+                if (inside != null)
+                    return inside;
+            }
+        }
+
+        // the full name of a type of a program
+        Array<Assembly> all = Assembly.GetLoaded();
+        for (Int32 k = 0; k < all.Length; k++)
+        {
+            Array<Type> types = all[k].GetTypes();
+            for (Int32 i = 0; i < types.Length; i++)
+            {
+                if (types[i].FullName == text)
+                    return types[i];
+            }
+        }
+
+        // a name of System
+        Assembly? core = Assembly.Find("System");
+        return core == null? null : core.GetType(text);
+    }
+
+    /// <summary>
     /// Gets whether a type is this type.
     /// </summary>
     /// <param name="obj">The other type, or null.</param>
@@ -41,10 +118,31 @@ public sealed class Type : ReflectionInfo
 
     /// <summary>
     /// Gets the name of the type with its namespace, its host types and the arguments of a
-    /// generic type: <c>Collections.Dictionary&lt;String,Int32&gt;</c>. The types of the core
-    /// library are not in a namespace (<c>Int32</c>).
+    /// generic type; the name of the assembly is before it when the assembly is a library:
+    /// <c>System.Collections.Dictionary&lt;String,Int32&gt;</c>, <c>System.Forms.Dock</c>, <c>System.Int32</c>.
+    /// The types of a program have no assembly in their names (<c>Shapes.Circle</c>).
     /// </summary>
     public String FullName => Internal.Reflection_GetTypeFullName(this);
+
+    /// <summary>
+    /// Gets the name of the type in its assembly, without the name of the assembly: <c>Collections.Dictionary&lt;String,Int32&gt;</c>, <c>Dock</c>, <c>Int32</c>.
+    /// </summary>
+    public String NameInAssembly
+    {
+        get
+        {
+            String full = FullName;
+            Assembly? owner = this.Assembly;
+            if (owner != null)
+            {
+                String prefix = owner.Name + ".";
+                if (full.StartsWith(prefix))
+                    return full.Substring(prefix.Length);
+            }
+
+            return full;
+        }
+    }
 
     /// <summary>
     /// Gets the base type of a class, or null if it has none (<c>Object</c>, structs, interfaces).

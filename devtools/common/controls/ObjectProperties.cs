@@ -41,7 +41,7 @@ public class ObjectPropertySource : PropertySource
         if (type.IsEnum)
             return true;
 
-        switch (type.FullName)
+        switch (type.NameInAssembly)
         {
             case "Int32": case "Int64": case "Int16": case "Byte": case "Single": case "Double": case "Boolean": case "String": case "Char":
                 return true;
@@ -58,7 +58,7 @@ public class ObjectPropertySource : PropertySource
 
         Type? type = Type.GetType(__target);
         List<Type> chain = new List<Type>();
-        while (type != null && type.FullName != "Object")
+        while (type != null && type.NameInAssembly != "Object")
         {
             chain.Add(type);
             type = type.BaseType;
@@ -87,7 +87,7 @@ public class ObjectPropertySource : PropertySource
 
                 PropertyItem item = new PropertyItem(p.Name, value, "Properties");
                 item.ReadOnly = !p.CanWrite || !Simple(p.PropertyType);
-                if (p.PropertyType != null && p.PropertyType.FullName == "Boolean")
+                if (p.PropertyType != null && p.PropertyType.NameInAssembly == "Boolean")
                 {
                     item.Choices.Add("True");
                     item.Choices.Add("False");
@@ -162,7 +162,7 @@ public class ObjectPropertySource : PropertySource
             return Enum.TryParse(type, text, true, out e) ? e : null;
         }
 
-        switch (type.FullName)
+        switch (type.NameInAssembly)
         {
             case "String": return text;
             case "Boolean": return text == "True" || text == "true" ? true : (text == "False" || text == "false" ? false : null);

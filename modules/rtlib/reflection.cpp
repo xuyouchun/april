@@ -1,6 +1,7 @@
 #include <rtlib.h>
 #include <reflect_index.h>
 #include <mm.h>
+#include <mutex>
 
 namespace X_ROOT_NS::modules::rtlib {
 
@@ -53,15 +54,42 @@ namespace X_ROOT_NS::modules::rtlib {
         ctx.return_<const rt_char_t *>(name.value != nullptr? name.value->s : rt_empty_string());
     }
 
-    // Reflection_GetTypeFullName: the name of the type with its namespace and generic arguments.
+    static rt_reflection_t & __reflection_for(analyzer_env_t & env);
+
+    // Reflection_GetTypeFullName: the name of the type with its namespace and generic arguments; the name of the assembly is before them when the assembly
+    // is a library (System.Forms.Dock, System.Collections.Dictionary<...>); the types of a program have no assembly in their names.
     void reflection_get_type_full_name(rtlib_context_t & ctx)
     {
         __reflection_get_type_name_args_t * args = ctx.args<__reflection_get_type_name_args_t>();
 
+        analyzer_env_t & env = ctx.exec_env != nullptr? *ctx.exec_env : ctx.analyzer.env;
         rt_type_t * type = (rt_type_t *)args->get_object();
-        rt_sid_t name = type->get_full_name(ctx.exec_env != nullptr? *ctx.exec_env : ctx.analyzer.env);
+        rt_sid_t name = type->get_full_name(env);
+        const rt_char_t * full = name.value != nullptr? name.value->s : rt_empty_string();
 
-        ctx.return_<const rt_char_t *>(name.value != nullptr? name.value->s : rt_empty_string());
+        rt_reflect_member_t * member = __reflection_for(env).get_type(type)->assembly;
+        if (member != nullptr && member->name != nullptr)
+        {
+            for (int k = 0; k < env.assemblies.count(); k++)
+            {
+                rt_assembly_t * assembly = env.assemblies.at(k);
+                if (assembly->get_name().ce_str() == member->name && assembly->get_entry_point() == nullptr)
+                {
+                    std::wstring text;
+                    for (const rt_char_t * p = member->name; *p != 0; p++)
+                        text += (wchar_t)*p;
+
+                    text += L".";
+                    for (const rt_char_t * p = full; *p != 0; p++)
+                        text += (wchar_t)*p;
+
+                    ctx.return_<const rt_char_t *>(new_rt_string(text));
+                    return;
+                }
+            }
+        }
+
+        ctx.return_<const rt_char_t *>(full);
     }
 
     ////////// ////////// ////////// ////////// //////////
@@ -207,6 +235,23 @@ namespace X_ROOT_NS::modules::rtlib {
         // Why the last load failed.
         std::wstring __load_error;
 
+        // The tables of the assemblies of a native program (see native_add_assembly): { the assembly, the count, the types }.
+        std::mutex                  __tables_lock;
+        std::vector<void **>        __tables;
+
+        // The table of an assembly (its handle), null when it has none.
+        void ** __table_of(void * handle)
+        {
+            std::lock_guard<std::mutex> guard(__tables_lock);
+            for (void ** table : __tables)
+            {
+                if (table[0] == handle)
+                    return table;
+            }
+
+            return nullptr;
+        }
+
         struct __assembly_load_args_t
         {
             rstring_t               path;
@@ -254,6 +299,21 @@ namespace X_ROOT_NS::modules::rtlib {
     void set_native_assembly_hooks(const native_assembly_hooks_t * hooks)
     {
         __native_hooks = hooks;
+    }
+
+    void native_add_assembly(void * table)
+    {
+        if (table == nullptr || ((void **)table)[0] == nullptr)
+            return;
+
+        std::lock_guard<std::mutex> guard(__tables_lock);
+        for (void ** t : __tables)
+        {
+            if (t == table)
+                return;
+        }
+
+        __tables.push_back((void **)table);
     }
 
     void reflection_assembly_load(rtlib_context_t & ctx)
@@ -316,6 +376,13 @@ namespace X_ROOT_NS::modules::rtlib {
 
         if (ctx.exec_env == nullptr)
         {
+            void ** table = __table_of(handle);
+            if (table != nullptr)
+            {
+                ctx.return_<int32_t>((int32_t)((int64_t *)table)[1]);
+                return;
+            }
+
             ctx.return_<int32_t>(__native_hooks != nullptr && __native_hooks->type_count != nullptr? __native_hooks->type_count(handle) : 0);
             return;
         }
@@ -330,6 +397,13 @@ namespace X_ROOT_NS::modules::rtlib {
 
         if (ctx.exec_env == nullptr)
         {
+            void ** table = __table_of(args->info);
+            if (table != nullptr)
+            {
+                ctx.return_<void *>(args->index >= 0 && args->index < (int64_t)((int64_t *)table)[1]? table[2 + args->index] : nullptr);
+                return;
+            }
+
             ctx.return_<void *>(__native_hooks != nullptr && __native_hooks->type_at != nullptr? __native_hooks->type_at(args->info, args->index) : nullptr);
             return;
         }
@@ -340,6 +414,39 @@ namespace X_ROOT_NS::modules::rtlib {
             types = __types_of(*ctx.exec_env, assembly);
 
         ctx.return_<void *>(args->index >= 0 && (size_t)args->index < types.size()? (void *)types[(size_t)args->index] : nullptr);
+    }
+
+    // Reflection_AssemblyCount: the assemblies that the program has.
+    void reflection_assembly_count(rtlib_context_t & ctx)
+    {
+        if (ctx.exec_env == nullptr)
+        {
+            std::lock_guard<std::mutex> guard(__tables_lock);
+            ctx.return_<int32_t>((int32_t)__tables.size());
+            return;
+        }
+
+        ctx.return_<int32_t>((int32_t)ctx.exec_env->assemblies.count());
+    }
+
+    struct __assembly_index_args_t
+    {
+        rint32_t                index;
+    };
+
+    // Reflection_AssemblyAt.
+    void reflection_assembly_at(rtlib_context_t & ctx)
+    {
+        int index = ctx.args<__assembly_index_args_t>()->index;
+        if (ctx.exec_env == nullptr)
+        {
+            std::lock_guard<std::mutex> guard(__tables_lock);
+            ctx.return_<void *>(index >= 0 && (size_t)index < __tables.size()? __tables[(size_t)index][0] : nullptr);
+            return;
+        }
+
+        analyzer_env_t & env = *ctx.exec_env;
+        ctx.return_<void *>(index >= 0 && index < env.assemblies.count()? reflection_assembly_object(env, env.assemblies.at(index)) : nullptr);
     }
 
     // Reflection_GetInfoName.

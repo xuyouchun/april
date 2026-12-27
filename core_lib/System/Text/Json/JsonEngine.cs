@@ -79,13 +79,13 @@ internal static class JsonEngine
         if (ctor != null)
             return (JsonConverter)Activator.NewInstance(ctor, new Object?[0]);
 
-        throw new InvalidOperationException("The converter " + converterType.FullName + " has no constructor without parameters.");
+        throw new InvalidOperationException("The converter " + converterType.NameInAssembly + " has no constructor without parameters.");
     }
 
     // The properties (and the fields) of the type and of its base types, the base types first.
     private static Void __AddMembers(Type type, JsonSerializerOptions options, JsonTypeInfo info)
     {
-        if (type.BaseType != null && type.BaseType.FullName != "Object" && type.BaseType.FullName != "ValueType")
+        if (type.BaseType != null && type.BaseType.NameInAssembly != "Object" && type.BaseType.NameInAssembly != "ValueType")
             __AddMembers(type.BaseType, options, info);
 
         Array<Property> props = type.GetProperties();
@@ -330,12 +330,12 @@ internal static class JsonEngine
                 break;
 
             case 3:
-                WriteInteger(writer, value, type.FullName, options);
+                WriteInteger(writer, value, type.NameInAssembly, options);
                 break;
 
             case 4:
             case 16:
-                WriteFloating(writer, value, type.FullName, options);
+                WriteFloating(writer, value, type.NameInAssembly, options);
                 break;
 
             case 5:
@@ -666,7 +666,7 @@ internal static class JsonEngine
 
     private static JsonException __Cannot(Type target, String path, String why)
     {
-        return new JsonException("The JSON value could not be converted to " + target.FullName + ". Path: " + path + (why.Length > 0 ? " | " + why : "") + ".", path, null, null);
+        return new JsonException("The JSON value could not be converted to " + target.NameInAssembly + ". Path: " + path + (why.Length > 0 ? " | " + why : "") + ".", path, null, null);
     }
 
     public static Object? Read(JsonElement e, Type target, JsonSerializerOptions options, String path)
@@ -955,14 +955,14 @@ internal static class JsonEngine
         {
             String named = e.GetString();
             Double d = named == "NaN" ? Double.NaN : (named == "Infinity" ? Double.PositiveInfinity : Double.NegativeInfinity);
-            return target.FullName == "Single" ? (Object)(Single)d : (Object)d;
+            return target.NameInAssembly == "Single" ? (Object)(Single)d : (Object)d;
         }
         else
         {
             throw __Cannot(target, path, "");
         }
 
-        Object? n = JsonValues.NumberOf(target.FullName, text);
+        Object? n = JsonValues.NumberOf(target.NameInAssembly, text);
 
         if (n == null)
             throw __Cannot(target, path, "");
@@ -1019,7 +1019,7 @@ internal static class JsonEngine
     private static Object Make(Type type, String path)
     {
         if (type.IsAbstract || type.IsInterface)
-            throw new NotSupportedException("The type " + type.FullName + " is abstract or an interface: it cannot be made (" + path + "); give it derived types (JsonDerivedType).");
+            throw new NotSupportedException("The type " + type.NameInAssembly + " is abstract or an interface: it cannot be made (" + path + "); give it derived types (JsonDerivedType).");
 
         Array<Method> methods = type.GetMethods();
 
@@ -1032,7 +1032,7 @@ internal static class JsonEngine
         if (type.IsStruct)
             return Internal.Reflection_NewObject(type);
 
-        throw new NotSupportedException("The type " + type.FullName + " has no public constructor without parameters (" + path + ").");
+        throw new NotSupportedException("The type " + type.NameInAssembly + " has no public constructor without parameters (" + path + ").");
     }
 
     private static Object ReadCollection(JsonElement e, Type target, JsonSerializerOptions options, String path)
@@ -1100,7 +1100,7 @@ internal static class JsonEngine
 
         if (kind == JsonKinds.IntegerKind || kind == JsonKinds.FloatingKind || kind == JsonKinds.DecimalKind)
         {
-            Object? n = JsonValues.NumberOf(keyType.FullName, name);
+            Object? n = JsonValues.NumberOf(keyType.NameInAssembly, name);
 
             if (n == null)
                 throw __Cannot(keyType, path, "the key '" + name + "' is not a number");
@@ -1128,7 +1128,7 @@ internal static class JsonEngine
             return (Object)g;
         }
 
-        throw new NotSupportedException("The type " + keyType.FullName + " is not supported as the key of a dictionary.");
+        throw new NotSupportedException("The type " + keyType.NameInAssembly + " is not supported as the key of a dictionary.");
     }
 
     private static JsonMember? FindMember(JsonTypeInfo info, String name, Boolean insensitive)

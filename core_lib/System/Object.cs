@@ -149,7 +149,7 @@ public abstract class Enum : ValueType, IStringable
     {
         Object? result = __Parse(enumType, text, ignoreCase);
         if (result == null)
-            throw new ArgumentException("the text is not a value of the enum " + enumType.FullName);
+            throw new ArgumentException("the text is not a value of the enum " + enumType.NameInAssembly);
 
         return result;
     }

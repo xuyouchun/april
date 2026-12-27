@@ -549,6 +549,13 @@ internal static class Internal
     [Internal]
     public static extern Type Reflection_AssemblyTypeAt(Assembly assembly, Int32 index);
 
+    // The assemblies that the program has (the ones that it was made of, and the ones that it loaded).
+    [Internal]
+    public static extern Int32 Reflection_AssemblyCount();
+
+    [Internal]
+    public static extern Assembly Reflection_AssemblyAt(Int32 index);
+
 
     // Delegate
 

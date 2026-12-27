@@ -60,7 +60,7 @@ internal static class Callbacks
         if (type == typeof(Char)) return 'c';
         if (type == typeof(void *)) return 'p';
 
-        throw new ArgumentException("the type " + type.FullName + " cannot be a parameter of a callback");
+        throw new ArgumentException("the type " + type.NameInAssembly + " cannot be a parameter of a callback");
     }
 
     // Reads the argument of a slot as an object of the type.

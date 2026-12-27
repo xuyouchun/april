@@ -45,7 +45,7 @@ public static partial class DynamicBinder
     ////////// ////////// ////////// ////////// //////////
     // The type names.
 
-    private static String __TypeName(Object? value) => value == null? "null" : Type.GetType(value).FullName;
+    private static String __TypeName(Object? value) => value == null? "null" : Type.GetType(value).NameInAssembly;
 
     private static RuntimeBinderException __NoMember(Object? target, String name)
         => new RuntimeBinderException("'" + __TypeName(target) + "' does not contain a definition for '" + name + "'");
@@ -117,7 +117,7 @@ public static partial class DynamicBinder
     // The property or the field of the name that the type or a base type declares (the first one that can be read, or written): null when there is none.
     private static Object? __FindMember(Type type, String name, Boolean write)
     {
-        String key = (write? "w:" : "r:") + type.FullName + "|" + name;
+        String key = (write? "w:" : "r:") + type.NameInAssembly + "|" + name;
 
         lock (__cacheLock)
         {
@@ -155,7 +155,7 @@ public static partial class DynamicBinder
         if (value == null || type == null || __NumberClass(value) == 0)
             return value;
 
-        String name = type.FullName;
+        String name = type.NameInAssembly;
         return __IsNumberName(name)? __BoxNumber(value, name) : value;
     }
 }

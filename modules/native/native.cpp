@@ -6694,7 +6694,24 @@ namespace X_ROOT_NS::modules::native {
                 llb::value_t name_value = __module.add_wstring(__units_of(c.type->get_name(__env).ce_str()), 16, true);
 
                 // The full name of the type.
-                llb::value_t full_name_value = __module.add_wstring(__units_of(c.type->get_full_name(__env).ce_str()), 16, true);
+                // (the name of the assembly is before it when the assembly is a library, as the reflection of the interpreter does)
+                std::u32string full_units = __units_of(c.type->get_full_name(__env).ce_str());
+                if (c.type->get_kind() == rt_type_kind_t::general)
+                {
+                    rt_assembly_t * owner = nullptr;
+                    try
+                    {
+                        owner = c.type->get_assembly();
+                    }
+                    catch (...)
+                    {
+                    }
+
+                    if (owner != nullptr && owner->get_entry_point() == nullptr)
+                        full_units = __units_of(owner->get_name().ce_str()) + U"." + full_units;
+                }
+
+                llb::value_t full_name_value = __module.add_wstring(full_units, 16, true);
 
                 std::string meta = __uses_reflection? __reflect_meta_of(c) : "null";
 
@@ -6886,10 +6903,41 @@ namespace X_ROOT_NS::modules::native {
                 exc_slot.ret(llb::value_t { llb::types::ptr, "@april.exception" });
 
             // The table of an assembly of a unit: the assembly, and the types that it lists. A program that loads the assembly (Assembly.Load)
-            // reads it.
-            if (__unit != nullptr && __unit->make)
+            // reads it. A program has the tables of the assemblies that it has (Assembly.GetLoaded, Assembly.GetTypes): the types that it defines.
+            std::vector<std::string> assembly_tables;
             {
-                for (auto & it : __assembly_types)
+                std::map<std::string, std::vector<rt_type_t *>> listed;
+                if (__unit != nullptr && __unit->make)
+                {
+                    listed = __assembly_types;
+                }
+                else
+                {
+                    for (auto & c : __classes)
+                    {
+                        if (c->alias != nullptr || c->type->get_kind() != rt_type_kind_t::general || __module.is_external(c->name))
+                            continue;
+
+                        rt_general_type_t * general = static_cast<rt_general_type_t *>(c->type);
+                        if (general->generic_param_count() > 0 || general->is_generic_template() || general->get_host_type() != nullptr
+                                || string_t(general->get_name(__env)) == _T("Void"))
+                            continue;
+
+                        rt_assembly_t * owner = nullptr;
+                        try
+                        {
+                            owner = general->get_assembly();
+                        }
+                        catch (...)
+                        {
+                        }
+
+                        if (owner != nullptr)
+                            listed[__narrow(owner->get_name().c_str())].push_back(c->type);
+                    }
+                }
+
+                for (auto & it : listed)
                 {
                     std::string list, assembly = "null";
                     size_t count = 0;
@@ -6910,10 +6958,17 @@ namespace X_ROOT_NS::modules::native {
                         list += std::string(count++ > 0? ", " : "") + "ptr @" + found->second->name;
                     }
 
+                    if (assembly == "null")
+                        continue;
+
                     __module.add_global_line("@april.assembly." + it.first + " = constant { ptr, i64, [" + std::to_string(count) + " x ptr] } { ptr "
                                              + assembly + ", i64 " + std::to_string(count) + ", [" + std::to_string(count) + " x ptr] [" + list + "] }");
+                    assembly_tables.push_back("april.assembly." + it.first);
                 }
             }
+
+            if (!assembly_tables.empty())
+                __module.declare(APRIL_NATIVE_SYM_ADD_ASSEMBLY, "void", { "ptr" });
 
             // A unit starts instead of main: the pointers of its libfuncs, the static data and the static constructors of its assemblies, which
             // the program calls (april.unit.init) before its own.
@@ -6931,6 +6986,9 @@ namespace X_ROOT_NS::modules::native {
 
                 if (__callback_fn != nullptr)
                     unit_init.call("void", APRIL_NATIVE_SYM_SET_CALLBACK, { llb::value_t { llb::types::ptr, "@" + __callback_fn->name } });
+
+                for (const std::string & table : assembly_tables)
+                    unit_init.call("void", APRIL_NATIVE_SYM_ADD_ASSEMBLY, { llb::value_t { llb::types::ptr, "@" + table } });
 
                 for (auto & it : __static_data_map)
                 {
@@ -6978,6 +7036,9 @@ namespace X_ROOT_NS::modules::native {
             main_f.call("void", "april.init_libfuncs", { });
             if (__callback_fn != nullptr)
                 main_f.call("void", APRIL_NATIVE_SYM_SET_CALLBACK, { llb::value_t { llb::types::ptr, "@" + __callback_fn->name } });
+
+            for (const std::string & table : assembly_tables)
+                main_f.call("void", APRIL_NATIVE_SYM_ADD_ASSEMBLY, { llb::value_t { llb::types::ptr, "@" + table } });
 
             // The resources of the assemblies (Resource.GetBytes): they are constants of the program, that the
             // runtime finds by the name. Only a program that reads resources has them.

@@ -45,7 +45,7 @@ public static class LanguageHost
         try
         {
             if (!type.IsClass || type.IsAbstract)
-                throw new InvalidOperationException("the class " + type.FullName + " cannot be a language: it is not a class that can be made");
+                throw new InvalidOperationException("the class " + type.NameInAssembly + " cannot be a language: it is not a class that can be made");
 
             Array<Method> methods = type.GetMethods();
             for (Int32 k = 0; k < methods.Length; k++)
@@ -56,13 +56,13 @@ public static class LanguageHost
                     Object instance = Activator.NewInstance(method, new Object?[0]);
                     Language? language = instance as Language;
                     if (language == null)
-                        throw new InvalidOperationException("the class " + type.FullName + " is not derived from Language");
+                        throw new InvalidOperationException("the class " + type.NameInAssembly + " is not derived from Language");
 
                     return language;
                 }
             }
 
-            throw new InvalidOperationException("the class " + type.FullName + " has no constructor without parameters");
+            throw new InvalidOperationException("the class " + type.NameInAssembly + " has no constructor without parameters");
         }
         catch (Exception e)
         {
@@ -222,12 +222,12 @@ public static class LanguageHost
                 Type type = ((LanguageClassAttribute)marks[k]).Class;
                 Array<Attribute> attributes = type.GetAttributes(typeof(LanguageAttribute));
                 if (attributes.Length != 1)
-                    throw new InvalidOperationException("the class " + type.FullName + " needs one LanguageAttribute");
+                    throw new InvalidOperationException("the class " + type.NameInAssembly + " needs one LanguageAttribute");
 
                 LanguageAttribute attribute = (LanguageAttribute)attributes[0];
                 String? problem = LanguageNames.Check(attribute.Name, attribute.Aliases);
                 if (problem != null)
-                    throw new InvalidOperationException("the language " + type.FullName + ": " + problem);
+                    throw new InvalidOperationException("the language " + type.NameInAssembly + ": " + problem);
 
                 Language? language = Create(type);
                 if (language == null)
@@ -235,7 +235,7 @@ public static class LanguageHost
 
                 __Entry entry = new __Entry();
                 entry.Language = language;
-                entry.ClassName = type.FullName;
+                entry.ClassName = type.NameInAssembly;
                 entry.Name = attribute.Name;
                 entry.Aliases = attribute.Aliases == null? "" : attribute.Aliases;
                 entry.Info = attribute.Info == null? "" : attribute.Info;
@@ -428,5 +428,5 @@ public static class LanguageHost
         __errorColumn = error != null? error.Column : 0;
     }
 
-    private static String __NameOf(Language language) => Type.GetType(language).FullName;
+    private static String __NameOf(Language language) => Type.GetType(language).NameInAssembly;
 }

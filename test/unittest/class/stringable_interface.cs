@@ -12,7 +12,7 @@ helper (1,2) [] 7
 plain Plain
 named Shapes.Circle
 nested Shapes.Circle.Edge
-generic Collections.List<Int32>
+generic System.Collections.List<Int32>
 generic2 Pair<Int32,String>
 done
 

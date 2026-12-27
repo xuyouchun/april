@@ -224,7 +224,7 @@ internal static class JsonValues
 {
     public static Int32 KindOf(Type t)
     {
-        String name = t.FullName;
+        String name = t.NameInAssembly;
 
         switch (name)
         {
@@ -274,7 +274,7 @@ internal static class JsonValues
             return JsonKinds.EnumKind;
 
         if (t.IsArray)
-            return t.GetElementType().FullName == "UInt8" ? JsonKinds.BytesKind : JsonKinds.ArrayKind;
+            return t.GetElementType().NameInAssembly == "UInt8" ? JsonKinds.BytesKind : JsonKinds.ArrayKind;
 
         if (name.StartsWith("Nullable<"))
             return JsonKinds.NullableKind;

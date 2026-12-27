@@ -6,8 +6,8 @@
 name Plain Circle
 full Plain Shapes.Circle
 same True False
-typeof Plain Int32 True
-reflection Reflection.Type
+typeof Plain System.Int32 True
+reflection System.Reflection.Type
 done
 
 */

@@ -42,7 +42,7 @@ type Host.__ap_iterator_0
   method get_Current 1
   property Current 1
 12
-Runtime.CompilerServices.CompilerGeneratedAttribute
+System.Runtime.CompilerServices.CompilerGeneratedAttribute
 True
 
 7

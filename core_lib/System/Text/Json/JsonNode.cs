@@ -340,14 +340,14 @@ public sealed class JsonValue : JsonNode
         Object? converted = __Convert(target);
 
         if (converted == null)
-            throw new InvalidOperationException("The value of the node (" + __kind + ") cannot be converted to " + target.FullName + ".");
+            throw new InvalidOperationException("The value of the node (" + __kind + ") cannot be converted to " + target.NameInAssembly + ".");
 
         return converted;
     }
 
     private Object? __Convert(Type target)
     {
-        String name = target.FullName;
+        String name = target.NameInAssembly;
 
         if (__kind == JsonValueKind.String)
         {

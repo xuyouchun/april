@@ -55,7 +55,7 @@ public static partial class DynamicBinder
         if (value == null)
         {
             if (type.IsStruct || type.IsEnum)
-                throw new RuntimeBinderException("Cannot convert null to '" + type.FullName + "'");
+                throw new RuntimeBinderException("Cannot convert null to '" + type.NameInAssembly + "'");
 
             return default(T);
         }
@@ -63,7 +63,7 @@ public static partial class DynamicBinder
         if (value is T same)
             return same;
 
-        String name = type.FullName;
+        String name = type.NameInAssembly;
         if (__NumberClass(value) != 0 && __IsNumberName(name))
             return (T)__BoxNumber(value, name);
 

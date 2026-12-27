@@ -48,6 +48,7 @@
 #define APRIL_NATIVE_SYM_CAST           "april_native_cast"
 #define APRIL_NATIVE_SYM_UNHANDLED      "april_native_unhandled_exception"
 #define APRIL_NATIVE_SYM_ADD_ROOT       "april_native_add_root"
+#define APRIL_NATIVE_SYM_ADD_ASSEMBLY   "april_native_add_assembly"
 #define APRIL_NATIVE_SYM_NEW_ARRAY      "april_native_new_array"
 #define APRIL_NATIVE_SYM_ARRAY_ELEMENT  "april_native_array_element"
 #define APRIL_NATIVE_SYM_ARRAY_TRY      "april_native_array_try_element"
@@ -82,6 +83,10 @@ extern "C" {
     // Registers a global of the program that holds an object: it is a root of the
     // garbage collector.
     void april_native_add_root(void ** slot);
+
+    // Registers the table of an assembly of the program (or of a unit, or of an assembly that was loaded): { the assembly (rt_reflect_member_t *), the number of
+    // types, the types (descriptors) }. Assembly.GetLoaded and Assembly.GetTypes read the tables.
+    void april_native_add_assembly(void * table);
 
     // Registers a resource of the program (the bytes that are embedded in the assemblies, Resource.GetBytes):
     // `name` is UTF-8, NUL-terminated, `data` has `size` bytes. They are constants of the program, not copied.

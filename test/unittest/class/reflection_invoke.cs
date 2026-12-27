@@ -80,7 +80,7 @@ class Program
         Object?[] strs = new Object?[2];
         strs[0] = "ann";
         strs[1] = "bob";
-        Type str = Type.GetType("");
+        Type str = Type.GetType((Object)"");
         Console.WriteLine("concat " + type.GetMethod("Concat", new Type[] { str, str }).Invoke(null, strs));
 
         Object?[] one = new Object?[1];

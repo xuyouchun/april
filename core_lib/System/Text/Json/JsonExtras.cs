@@ -119,7 +119,7 @@ internal static class JsonPoly
     // The derived types of a type (they are kept by the name of the type); null when it has none.
     public static JsonPolyInfo? Of(Type? t)
     {
-        if (t == null || t.FullName == "Object")
+        if (t == null || t.NameInAssembly == "Object")
             return null;
 
         lock (typeof(JsonPoly))
@@ -128,11 +128,11 @@ internal static class JsonPoly
                 __cache = new Dictionary<String, JsonPolyInfo?>();
 
             JsonPolyInfo? known;
-            if (__cache.TryGetValue(t.FullName, out known))
+            if (__cache.TryGetValue(t.NameInAssembly, out known))
                 return known;
 
             known = __Make(t);
-            __cache[t.FullName] = known;
+            __cache[t.NameInAssembly] = known;
             return known;
         }
     }
@@ -179,7 +179,7 @@ internal static class JsonPoly
         if (declared != null)
             candidates.Add(declared);
 
-        for (Type? b = runtime; b != null && b.FullName != "Object" && b.FullName != "ValueType"; b = b.BaseType)
+        for (Type? b = runtime; b != null && b.NameInAssembly != "Object" && b.NameInAssembly != "ValueType"; b = b.BaseType)
         {
             Boolean listed = false;
             for (Int32 k = 0; k < candidates.Count; k++)
@@ -204,7 +204,7 @@ internal static class JsonPoly
 
             // The declared type lists derived types, and the object is of another one.
             if (candidates[k].Equals(declared) && !runtime.Equals(declared) && info.Unknown == 0)
-                throw new NotSupportedException("The runtime type " + runtime.FullName + " is not supported polymorphically: it is not a derived type of " + declared.FullName + " that is listed.");
+                throw new NotSupportedException("The runtime type " + runtime.NameInAssembly + " is not supported polymorphically: it is not a derived type of " + declared.NameInAssembly + " that is listed.");
         }
 
         return null;

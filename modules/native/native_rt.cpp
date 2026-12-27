@@ -287,6 +287,11 @@ extern "C" {
         april_native_gc::add_root(slot);
     }
 
+    void april_native_add_assembly(void * table)
+    {
+        X_ROOT_NS::modules::rtlib::native_add_assembly(table);
+    }
+
     namespace
     {
         // The resources of the program: name, bytes.

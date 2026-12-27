@@ -81,7 +81,7 @@ public class FormLoader
     {
         while (type != null)
         {
-            if (type.FullName == name)
+            if (type.NameInAssembly == name)
                 return true;
 
             type = type.BaseType;
@@ -200,7 +200,7 @@ public class FormLoader
         Method? ctor = type.GetDefaultConstructor();
         if (ctor == null || type.IsAbstract)
         {
-            result.Problems.Add("'" + type.FullName + "' cannot be made without arguments");
+            result.Problems.Add("'" + type.NameInAssembly + "' cannot be made without arguments");
             return null;
         }
 
@@ -208,13 +208,13 @@ public class FormLoader
         {
             Control? control = Activator.NewInstance(ctor, new Object?[0]) as Control;
             if (control == null)
-                result.Problems.Add("'" + type.FullName + "' is not a control");
+                result.Problems.Add("'" + type.NameInAssembly + "' is not a control");
 
             return control;
         }
         catch (Exception e)
         {
-            result.Problems.Add("'" + type.FullName + "': " + e.Message);
+            result.Problems.Add("'" + type.NameInAssembly + "': " + e.Message);
             return null;
         }
     }
@@ -494,7 +494,7 @@ public class FormLoader
             string name = key == "selectedindex" ? "SelectedIndex" : Pascal(p.Key);
             IdeLog.Write("loader: reflect " + name);
             Type? ctype = Type.GetType(control);
-            IdeLog.Write("loader: type of the control " + (ctype == null ? "none" : ctype.FullName));
+            IdeLog.Write("loader: type of the control " + (ctype == null ? "none" : ctype.NameInAssembly));
             Property? property = FindProperty(ctype, name);
             IdeLog.Write("loader: property " + (property == null ? "not found" : "found"));
             if (property == null || !property.CanWrite)
@@ -506,7 +506,7 @@ public class FormLoader
             Object? value;
             if (!Convert(property.PropertyType!, v, out value))
             {
-                result.Problems.Add(where + ": the value " + v.Source + " is not a " + property.PropertyType!.FullName);
+                result.Problems.Add(where + ": the value " + v.Source + " is not a " + property.PropertyType!.NameInAssembly);
                 return;
             }
 
@@ -542,7 +542,7 @@ public class FormLoader
             return;
         }
 
-        string type = property.PropertyType!.FullName;
+        string type = property.PropertyType!.NameInAssembly;
         if ((type == "Bitmap" && value is Bitmap) || (type == "String" && value is String))
             property.SetValue(control, value);
         else
@@ -553,7 +553,7 @@ public class FormLoader
     private static bool Convert(Type type, FormValue v, out Object? value)
     {
         value = null;
-        string name = type.FullName;
+        string name = type.NameInAssembly;
 
         if (type.IsEnum)
         {

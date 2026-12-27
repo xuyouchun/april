@@ -70,7 +70,7 @@ class Program
         Type holderType = Type.GetType(holder);
         Object?[] text = new Object?[1];
         text[0] = "hello";
-        holderType.GetMethod("Set", new Type[] { Type.GetType("") }).Invoke(holder, text);
+        holderType.GetMethod("Set", new Type[] { Type.GetType((Object)"") }).Invoke(holder, text);
         Console.WriteLine("text " + holderType.GetMethod("Get", new Type[0]).Invoke(holder, null));
 
         Base<Int32> derived = new Derived();

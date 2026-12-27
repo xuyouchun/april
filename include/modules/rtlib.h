@@ -92,6 +92,9 @@ namespace X_ROOT_NS::modules::rtlib {
     // Sets the hooks (null: a native program cannot load assemblies).
     void set_native_assembly_hooks(const native_assembly_hooks_t * hooks);
 
+    // A native program tells the runtime the table of each of its assemblies (see april_native_add_assembly of native_abi.h): { the assembly, the count, the types }.
+    void native_add_assembly(void * table);
+
     ////////// ////////// ////////// ////////// //////////
     // The functions of the dynamic libraries of C: System.Runtime.InteropServices.DllImportAttribute (native_call.cpp).
 
@@ -390,6 +393,8 @@ namespace X_ROOT_NS::modules::rtlib {
     __DefineFunc(reflection_assembly_load_error);
     __DefineFunc(reflection_assembly_type_count);
     __DefineFunc(reflection_assembly_type_at);
+    __DefineFunc(reflection_assembly_count);
+    __DefineFunc(reflection_assembly_at);
     __DefineFunc(reflection_find_member);
     __DefineFunc(reflection_find_default_constructor);
     __DefineFunc(reflection_is_member);

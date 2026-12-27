@@ -21,7 +21,7 @@ nested 7
 tostring p7
 write 11
 compound 13
-print Runtime.Dynamic.ExpandoObject
+print System.Runtime.Dynamic.ExpandoObject
 missing member
 missing method
 bad convert

@@ -2,7 +2,7 @@
 
 /* EXPECT
 
-True Int32 False String
+True System.Int32 False System.String
 3 5 0 7 7
 2 True a a
 2 True 9 9

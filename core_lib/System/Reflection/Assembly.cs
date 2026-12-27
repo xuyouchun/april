@@ -61,11 +61,50 @@ public sealed class Assembly : ReflectionInfo
     public Type? GetType(String fullName)
     {
         Array<Type> types = GetTypes();
+        String prefix = this.Name + ".";
 
         for (Int32 k = 0; k < types.Length; k++)
         {
-            if (types[k].FullName == fullName)
+            String name = types[k].FullName;
+            if (name == fullName)
                 return types[k];
+
+            // (the name inside the assembly: Dock for System.Forms.Dock)
+            if (name.StartsWith(prefix) && name.Substring(prefix.Length) == fullName)
+                return types[k];
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Gets the assemblies that the program has: the ones that it is made of (the libraries that it uses, its own) and the ones that it loaded
+    /// (<see cref="Load"/>).
+    /// </summary>
+    /// <returns>The assemblies; in a program that is trimmed, the ones that have types that it keeps.</returns>
+    public static Array<Assembly> GetLoaded()
+    {
+        Int32 count = Internal.Reflection_AssemblyCount();
+        Assembly[] assemblies = new Assembly[count];
+
+        for (Int32 k = 0; k < count; k++)
+            assemblies[k] = Internal.Reflection_AssemblyAt(k);
+
+        return assemblies;
+    }
+
+    /// <summary>
+    /// Gets a loaded assembly by its name (<c>System.Forms</c>).
+    /// </summary>
+    /// <returns>The assembly, or null if the program has none of the name.</returns>
+    public static Assembly? Find(String name)
+    {
+        Array<Assembly> assemblies = GetLoaded();
+
+        for (Int32 k = 0; k < assemblies.Length; k++)
+        {
+            if (assemblies[k].Name == name)
+                return assemblies[k];
         }
 
         return null;

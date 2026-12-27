@@ -254,7 +254,7 @@ public class JsonStringEnumConverter : JsonConverter
         Object? value = JsonValues.EnumFromName(typeToConvert, name);
 
         if (value == null)
-            throw new JsonException("The JSON value '" + name + "' could not be converted to " + typeToConvert.FullName + ".");
+            throw new JsonException("The JSON value '" + name + "' could not be converted to " + typeToConvert.NameInAssembly + ".");
 
         return value;
     }
