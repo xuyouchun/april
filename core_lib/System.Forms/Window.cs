@@ -289,8 +289,38 @@ public class Window : Control
         g.FillRectangle(BackColor, 0, 0, Width, Height);
     }
 
+    private Rectangle __preview;
+    private bool __hasPreview;
+
+    // A frame over the controls that shows where something that is dragged goes (null: none). The owner of the drag sets it and clears it.
+    public void ShowPreview(Rectangle r)
+    {
+        __preview = r;
+        __hasPreview = true;
+        Invalidate();
+    }
+
+    public bool HasPreview => __hasPreview;
+    public Rectangle PreviewBounds => __preview;
+
+    public void HidePreview()
+    {
+        if (__hasPreview)
+        {
+            __hasPreview = false;
+            Invalidate();
+        }
+    }
+
     public override void OnPaintOverlay(Graphics g)
     {
+        if (__hasPreview)
+        {
+            Theme t = Theme;
+            g.FillRectangle(Color.FromArgb(70, t.Accent), __preview.X, __preview.Y, __preview.Width, __preview.Height);
+            g.DrawRectangle(new Pen(t.Accent, Math.Max(2, t.Px(2))), __preview.X, __preview.Y, __preview.Width, __preview.Height);
+        }
+
         for (int i = 0; i < __popups.Count; i++)
             __popups[i].PaintTree(g);
     }

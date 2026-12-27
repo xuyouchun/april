@@ -13,6 +13,7 @@
 
 using System;
 using System.Collections;
+using April.DevTools.Languages;
 using System.IO;
 using System.Text.Xml;
 
@@ -29,6 +30,7 @@ public class ProjectTemplate
     public string Name = "";
     public string Description = "";
     public string Type = "console";     // console, forms, library
+    public string Kind = "";            // the name of the type of the project (ProjectKinds): the languages that can finish it make its first source; "" is the id
     public string Icon = "";            // console, forms, library, empty: tells the icon
     public List<string> Tags = new List<string>();
     public List<string> Imports = new List<string>();
@@ -47,6 +49,36 @@ public class ProjectTemplate
         for (int i = 0; i < Tags.Count; i++)
             if (Tags[i].ToLower().Contains(t))
                 return true;
+
+        return false;
+    }
+
+    // Whether the template has its own sources for the language (it does not need the language to finish the project).
+    public bool HasFilesFor(string language)
+    {
+        for (int i = 0; i < Files.Count; i++)
+            if (Files[i].Language == language)
+                return true;
+
+        return false;
+    }
+
+    // Whether the wizard offers the language (a key of ProjectLanguage) for the template: the language finishes the type of the project, or the template has sources of its own for it.
+    public static bool Offers(ProjectTemplate template, ProjectLanguage language)
+    {
+        if (!language.Main)
+            return true;
+
+        if (template.HasFilesFor(language.Key))
+            return true;
+
+        string kind = template.Kind.Length > 0 ? template.Kind : template.Id;
+        for (int i = 0; i < Languages.All.Count; i++)
+        {
+            LanguageSupport l = Languages.All[i];
+            if (l.ProjectKey == language.Key && l.GetProjectKinds().Contains(kind))
+                return true;
+        }
 
         return false;
     }
@@ -79,6 +111,7 @@ public class ProjectTemplate
         if (type.Length > 0)
             t.Type = type;
 
+        t.Kind = ProjectFileXml.Text(root, "kind");
         t.Icon = ProjectFileXml.Text(root, "icon");
         t.Tags = ProjectFileXml.List(root, "tags", "tag", "");
         t.Imports = ProjectFileXml.List(root, "imports", "import", "");
@@ -88,6 +121,9 @@ public class ProjectTemplate
 
         if (t.Name.Length == 0)
             t.Name = t.Id;
+
+        if (t.Kind.Length == 0)
+            t.Kind = t.Id;
 
         for (XmlNode? n = root.FirstChild; n != null; n = n.NextSibling)
         {
@@ -163,8 +199,17 @@ public class ProjectLanguage
     public static List<ProjectLanguage> All()
     {
         List<ProjectLanguage> r = new List<ProjectLanguage>();
-        r.Add(new ProjectLanguage("csharp", "C#", "The main language: C# with the words of april", true, "cs"));
-        r.Add(new ProjectLanguage("vb", "Visual Basic", "Visual Basic as a main language (.vb files)", true, "vb"));
+        // The main languages are the ones that say they can make a project (LanguageSupport.ProjectKey): C#, Visual Basic and the ones that a library adds.
+        for (int i = 0; i < Languages.All.Count; i++)
+        {
+            LanguageSupport l = Languages.All[i];
+            if (l.ProjectKey.Length == 0)
+                continue;
+
+            string extension = l.Extensions.Length > 0 ? l.Extensions[0].TrimStart('.') : "";
+            r.Add(new ProjectLanguage(l.ProjectKey, l.ProjectTitle, l.ProjectDescription, true, extension));
+        }
+
         r.Add(new ProjectLanguage("linq", "Linq", "Queries over collections", false, ""));
         r.Add(new ProjectLanguage("loom", "Loom", "Parallel pipelines, groups and reductions", false, ""));
         r.Add(new ProjectLanguage("patterns", "Patterns", "is, switch, positional, list and property patterns", false, ""));

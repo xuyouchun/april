@@ -107,7 +107,7 @@ vb enter Class A\n    | |     Sub F()\n        | |     If x Then y\n    | |     
 vb end Class A\n    Sub F()\n    End Sub\n    | | Class A\n    Sub F()\n        x = 1\n    End Sub\n    | | Class A\n    Sub F()\n        If x Then\n            y\n        End If\n    End Sub\n    |
 vb words Public ByRef Interface
 site 334150
-toolbar Top 3 True 1 | Bottom True | Left True | Top True
+toolbar Top 3 True 1 preview True 426 True | Bottom True | Left True | Top True
 */
 
 import System;
@@ -674,6 +674,10 @@ class Program
             Post(EventKind.MouseMove, t0.X + gx, t0.Y + gy, 0, 0, Modifiers.None);
             Post(EventKind.MouseDown, t0.X + gx, t0.Y + gy, 0, 1, Modifiers.None);
             Post(EventKind.MouseMove, drops[i][0], drops[i][1], 0, 0, Modifiers.None);
+            Application.Step(0);
+            if (i == 0)
+                state += " preview " + W.HasPreview + " " + W.PreviewBounds.Y + " " + (W.PreviewBounds.Width == W.Width);
+
             Post(EventKind.MouseUp, drops[i][0], drops[i][1], 0, 1, Modifiers.None);
             Application.Step(0);
             docked += (docked.Length > 0 ? " | " : "") + tb.Dock + " " + (tb.Dock.ToString() == expect[i]);

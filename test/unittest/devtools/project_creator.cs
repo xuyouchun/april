@@ -17,6 +17,8 @@ mixed files *.cs *.vb entry Program.cs
 sci imports System.ScientificComputing languages csharp linq
 bad no language: [Choose a main language: C# or Visual Basic.]
 not empty: True
+offers True False True | True False
+finished by the language True Main.dm main Dm1 console
 solution new True S1/S1.solution S1/S1/S1.project
 solution list S1 S1/S1.project
 added True 2 [S1/S1.project S2/S2.project]
@@ -30,13 +32,24 @@ loaded 2 a.cs
 
 import System;
 import April.DevTools.Workspace;
+import April.DevTools.Languages;
 
 using System;
 using System.Collections;
 using System.IO;
 using April.DevTools.Workspace;
+using April.DevTools.Languages;
 
 // ProjectCreator: the templates, the names, the files that a new project has, the solution that it makes or joins.
+// A language that finishes the console projects only (a project of the type "game" is not one of its types).
+class DemoLanguage : LanguageSupport
+{
+    public DemoLanguage() : base("demo") { Extensions = new string[] { ".dm" }; }
+    public override string ProjectKey => "demo";
+    public override List<string> GetProjectKinds() { List<string> k = new List<string>(); k.Add("console"); return k; }
+    public override void FinishProject(ProjectFinish p) { p.Add("Main.dm", "main " + p.Name + " " + p.Kind); }
+}
+
 class Program
 {
     static string Names(List<string> l)
@@ -122,6 +135,27 @@ class Program
         File.WriteAllText(root + "/Full/x.txt", "");
         r = ProjectCreator.Create(Make("console", "Full", root, "csharp"));
         Console.WriteLine("not empty: " + (!r.Ok && r.Error.StartsWith("The folder is not empty")));
+
+        // which languages the wizard offers: the ones that finish the type of the project (or that the template has sources for)
+        ProjectLanguage cs = ProjectLanguage.Find("csharp")!;
+        Languages.Register(new DemoLanguage());
+        ProjectLanguage demo = ProjectLanguage.Find("demo")!;
+        ProjectTemplate game = new ProjectTemplate();
+        game.Id = "game";
+        game.Kind = "game";
+        ProjectTemplate own = new ProjectTemplate();
+        own.Id = "own";
+        own.Kind = "game";
+        own.Add("csharp", "Game.cs", "class Game {}");
+        ProjectTemplate con = BuiltinTemplates.All()[0];
+        Console.WriteLine("offers " + ProjectTemplate.Offers(con, cs) + " " + ProjectTemplate.Offers(game, cs) + " " + ProjectTemplate.Offers(own, cs) + " | " + ProjectTemplate.Offers(con, demo) + " " + ProjectTemplate.Offers(game, demo));
+        NewProjectOptions od = new NewProjectOptions();
+        od.Template = con;
+        od.Name = "Dm1";
+        od.Location = root;
+        od.Languages.Add("demo");
+        r = ProjectCreator.Create(od);
+        Console.WriteLine("finished by the language " + r.Ok + " " + Path.GetFileName(r.EntryFile) + " " + File.ReadAllText(r.EntryFile));
 
         // a new solution: Location/S1/S1.solution and Location/S1/S1/S1.project
         NewProjectOptions o1 = Make("console", "S1", root, "csharp");

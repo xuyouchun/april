@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections;
+using April.DevTools.Languages;
 using System.IO;
 
 public class NewProjectOptions
@@ -237,6 +238,25 @@ public static class ProjectCreator
                     imports.Add(l.Import);
             }
 
+            // The last step: the main language of the project finishes it for the type of the project (the first source), unless the template has its own sources for the language.
+            ProjectFinish finish = new ProjectFinish(o.Template.Kind.Length > 0 ? o.Template.Kind : o.Template.Id, o.Name, dir);
+            if (!o.Template.HasFilesFor(primary))
+            {
+                for (int i = 0; i < Languages.All.Count; i++)
+                {
+                    LanguageSupport language = Languages.All[i];
+                    if (language.ProjectKey == primary && language.GetProjectKinds().Contains(finish.Kind))
+                    {
+                        language.FinishProject(finish);
+                        break;
+                    }
+                }
+            }
+
+            for (int i = 0; i < finish.Imports.Count; i++)
+                if (!imports.Contains(finish.Imports[i]))
+                    imports.Add(finish.Imports[i]);
+
             string projectFile = dir + "/" + o.Name + ".project";
             // The compiler takes the main languages from the extensions of the files, and cannot merge them when both are listed: they are written when there is one.
             List<string> written = new List<string>();
@@ -263,6 +283,18 @@ public static class ProjectCreator
                     Directory.CreateDirectory(targetDir);
 
                 File.WriteAllText(target, Fill(f.Content, o.Name));
+                if (result.EntryFile.Length == 0)
+                    result.EntryFile = target;
+            }
+
+            for (int i = 0; i < finish.Files.Count; i++)
+            {
+                string target = dir + "/" + finish.Files[i].Path;
+                string? targetDir = Path.GetDirectoryName(target);
+                if (targetDir != null)
+                    Directory.CreateDirectory(targetDir);
+
+                File.WriteAllText(target, finish.Files[i].Content);
                 if (result.EntryFile.Length == 0)
                     result.EntryFile = target;
             }

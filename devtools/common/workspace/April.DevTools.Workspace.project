@@ -6,6 +6,10 @@
 
     <type>library</type>
 
+    <imports>
+        <import>April.DevTools.Languages</import>
+    </imports>
+
     <languages>
         <language>c</language>
     </languages>

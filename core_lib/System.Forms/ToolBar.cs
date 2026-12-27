@@ -149,17 +149,48 @@ public class ToolBar : Control
 
     private int GripSize => Draggable? Theme.Px(10) : 0;
 
-    public override Size GetPreferredSize()
+    // The thickness of the bar across its direction: the height of a bar on top or bottom, the width of one at a side.
+    private int Across(bool vertical)
     {
-        if (!Vertical)
-            return new Size(Width, ButtonSize + 2 * Theme.Px(3));
+        if (!vertical)
+            return ButtonSize + 2 * Theme.Px(3);
 
         int w = ButtonSize;
         for (int i = 0; i < __items.Count; i++)
             if (!__items[i].Separator)
                 w = Math.Max(w, ItemWidth(i));
 
-        return new Size(w + 2 * Theme.Px(3), Height);
+        return w + 2 * Theme.Px(3);
+    }
+
+    public override Size GetPreferredSize() => Vertical? new Size(Across(true), Height) : new Size(Width, Across(false));
+
+    // The frame that shows where the bar goes at an edge of the window.
+    private void ShowPreviewAt(System.Forms.Dock edge)
+    {
+        Window? w = Window;
+        if (w == null)
+            return;
+
+        bool side = edge == System.Forms.Dock.Left || edge == System.Forms.Dock.Right;
+        int thick = Across(side);
+        Rectangle r;
+        switch (edge)
+        {
+            case System.Forms.Dock.Bottom: r = new Rectangle(0, w.Height - thick, w.Width, thick); break;
+            case System.Forms.Dock.Left: r = new Rectangle(0, 0, thick, w.Height); break;
+            case System.Forms.Dock.Right: r = new Rectangle(w.Width - thick, 0, thick, w.Height); break;
+            default: r = new Rectangle(0, 0, w.Width, thick); break;
+        }
+
+        w.ShowPreview(r);
+    }
+
+    private void HidePreview()
+    {
+        Window? w = Window;
+        if (w != null)
+            w.HidePreview();
     }
 
     // The place of the grip.
@@ -247,6 +278,9 @@ public class ToolBar : Control
             if (Math.Abs(e.X - __dragStartX) > Theme.Px(4) || Math.Abs(e.Y - __dragStartY) > Theme.Px(4))
                 __dragMoved = true;
 
+            if (__dragMoved)
+                ShowPreviewAt(EdgeAt(e.X, e.Y));
+
             return;
         }
 
@@ -330,6 +364,7 @@ public class ToolBar : Control
     public override void OnCaptureLost()
     {
         __dragging = false;
+        HidePreview();
         Invalidate();
     }
 
@@ -338,6 +373,7 @@ public class ToolBar : Control
         if (__dragging && e.Button == MouseButton.Left)
         {
             __dragging = false;
+            HidePreview();
             Invalidate();
             if (__dragMoved)
             {

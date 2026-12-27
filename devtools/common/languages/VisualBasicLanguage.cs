@@ -181,6 +181,40 @@ public class VisualBasicLanguage : LanguageSupport
 
     public override string ItemGroupTitle => "Visual Basic Items";
 
+    public override string ProjectKey => "vb";
+    public override string ProjectTitle => "Visual Basic";
+    public override string ProjectDescription => "Visual Basic as a main language (.vb files)";
+
+    public override List<string> GetProjectKinds()
+    {
+        List<string> kinds = new List<string>();
+        kinds.Add(ProjectKinds.Console);
+        kinds.Add(ProjectKinds.Forms);
+        kinds.Add(ProjectKinds.Library);
+        kinds.Add(ProjectKinds.Empty);
+        return kinds;
+    }
+
+    public override void FinishProject(ProjectFinish project)
+    {
+        switch (project.Kind)
+        {
+            case "console":
+                project.Add("Program.vb", project.Fill("Imports Package System\nImports System\n\nModule Program\n    <EntryPoint>\n    Public Function Main(args As String()) As Integer\n        Console.WriteLine(\"Hello, April!\")\n        Return 0\n    End Function\nEnd Module\n"));
+                break;
+
+            case "forms":
+                project.Imports.Add("System.Forms");
+                project.Add("Program.vb", project.Fill("Imports Package System\nImports Package System.Forms\nImports System\nImports System.Forms\n\nModule Program\n    <EntryPoint>\n    Public Function Main(args As String()) As Integer\n        If Not Application.Initialize(\"$name$\") Then\n            Console.WriteLine(\"$name$: cannot start (no window system)\")\n            Return 1\n        End If\n\n"
+                    + "        Dim window As New Window(\"$name$\", 800, 600)\n        Dim hello As New Label(\"Hello, April!\")\n        hello.Dock = System.Forms.Dock.Top\n        window.Controls.Add(hello)\n\n        Application.Run(window)\n        Return 0\n    End Function\nEnd Module\n"));
+                break;
+
+            case "library":
+                project.Add("Class1.vb", project.Fill("Imports Package System\nImports System\n\nPublic Class Class1\n    Public Function Greeting() As String\n        Return \"Hello from $name$\"\n    End Function\nEnd Class\n"));
+                break;
+        }
+    }
+
     public override List<ItemTemplate> GetItemTemplates(ItemContext context)
     {
         List<ItemTemplate> list = new List<ItemTemplate>();

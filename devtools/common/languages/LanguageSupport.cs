@@ -328,6 +328,27 @@ public class LanguageSupport
         return new List<ItemTemplate>();
     }
 
+    ////////// ////////// ////////// ////////// //////////
+    // New projects
+
+    // What the project file calls the language when it is a main language of the sources ("csharp", "vb"); "" for a language that is not one: it is not offered by the wizard.
+    public virtual string ProjectKey => "";
+
+    // The title and the description of the language in the list of the wizard.
+    public virtual string ProjectTitle => Name;
+    public virtual string ProjectDescription => "";
+
+    // The names of the types of the projects (ProjectKinds) that the language can finish: only a language that has the type of the template in its list is offered by the wizard.
+    public virtual List<string> GetProjectKinds()
+    {
+        return new List<string>();
+    }
+
+    // The last step of a new project: the language adds the files that the type needs (the first source, Program.cs or Program.vb) to the project. The first file is the one that is opened.
+    public virtual void FinishProject(ProjectFinish project)
+    {
+    }
+
     // The files that a template makes (nothing is written to the disk); none when the template is not known.
     public virtual List<ItemFile> CreateItem(ItemRequest request)
     {

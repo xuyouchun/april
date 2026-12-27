@@ -75,6 +75,40 @@ public class CSharpLanguage : LanguageSupport
 
     public override string ItemGroupTitle => "C# Items";
 
+    public override string ProjectKey => "csharp";
+    public override string ProjectTitle => "C#";
+    public override string ProjectDescription => "The main language: C# with the words of april";
+
+    public override List<string> GetProjectKinds()
+    {
+        List<string> kinds = new List<string>();
+        kinds.Add(ProjectKinds.Console);
+        kinds.Add(ProjectKinds.Forms);
+        kinds.Add(ProjectKinds.Library);
+        kinds.Add(ProjectKinds.Empty);
+        return kinds;
+    }
+
+    public override void FinishProject(ProjectFinish project)
+    {
+        switch (project.Kind)
+        {
+            case "console":
+                project.Add("Program.cs", project.Fill("using System;\n\npublic static class Program\n{\n    [EntryPoint]\n    public static int Main(string[] args)\n    {\n        Console.WriteLine(\"Hello, April!\");\n        return 0;\n    }\n}\n"));
+                break;
+
+            case "forms":
+                project.Imports.Add("System.Forms");
+                project.Add("Program.cs", project.Fill("using System;\nusing System.Forms;\n\npublic static class Program\n{\n    [EntryPoint]\n    public static int Main(string[] args)\n    {\n        if (!Application.Initialize(\"$name$\"))\n        {\n            Console.WriteLine(\"$name$: cannot start (no window system)\");\n            return 1;\n        }\n\n"
+                    + "        Window window = new Window(\"$name$\", 800, 600);\n        Label hello = new Label(\"Hello, April!\");\n        hello.Dock = System.Forms.Dock.Top;\n        window.Controls.Add(hello);\n\n        Application.Run(window);\n        return 0;\n    }\n}\n"));
+                break;
+
+            case "library":
+                project.Add("Class1.cs", project.Fill("using System;\n\npublic class Class1\n{\n    public string Greeting()\n    {\n        return \"Hello from $name$\";\n    }\n}\n"));
+                break;
+        }
+    }
+
     public override List<ItemTemplate> GetItemTemplates(ItemContext context)
     {
         List<ItemTemplate> list = new List<ItemTemplate>();

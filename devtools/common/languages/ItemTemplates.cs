@@ -87,6 +87,43 @@ public class ItemFile
     }
 }
 
+// The project that was just made: what the IDE tells to a language that can finish it, and where the language adds what it needs (the first source of the project).
+public class ProjectFinish
+{
+    public string Kind = "";                // the name of the type of the project: console, forms, library, empty (ProjectKinds)
+    public string Name = "";                // the name of the project
+    public string Directory = "";           // the folder of the project
+    public List<ItemFile> Files = new List<ItemFile>();     // the files to write in the folder of the project (paths with "/")
+    public List<string> Imports = new List<string>();       // the assemblies to import besides the ones of the template
+
+    public ProjectFinish(string kind, string name, string directory)
+    {
+        Kind = kind;
+        Name = name;
+        Directory = directory;
+    }
+
+    // The name as an identifier.
+    public string Identifier => ItemText.Identifier(Name);
+
+    public void Add(string path, string content)
+    {
+        Files.Add(new ItemFile(path, content));
+    }
+
+    // The text of a source: $name$ is the name of the project.
+    public string Fill(string text) => text.Replace("$name$", Name).Replace("$identifier$", Identifier);
+}
+
+// The names of the types of the projects that the wizard makes (ProjectTemplate.Kind of its templates). A language says which ones it can finish.
+public static class ProjectKinds
+{
+    public const string Console = "console";
+    public const string Forms = "forms";
+    public const string Library = "library";
+    public const string Empty = "empty";
+}
+
 // The helpers that the languages share when they write an item.
 public static class ItemText
 {

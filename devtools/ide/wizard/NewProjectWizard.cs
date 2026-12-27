@@ -42,6 +42,7 @@ public class NewProjectWizard : Panel
     private ComboBox __main;
     private List<CheckBox> __languages = new List<CheckBox>();
     private List<ProjectLanguage> __mainInfo = new List<ProjectLanguage>();      // the languages of the sources (page 2)
+    private List<ProjectLanguage> __mainAll = new List<ProjectLanguage>();       // every language of the sources; the combo has the ones that can finish the project of the template
     private List<ProjectLanguage> __languageInfo = new List<ProjectLanguage>();  // the small ones (page 3)
     private List<CheckBox> __libraries = new List<CheckBox>();
     private List<string> __libraryNames = new List<string>();
@@ -110,15 +111,12 @@ public class NewProjectWizard : Panel
         for (int i = 0; i < all.Count; i++)
         {
             if (all[i].Main)
-            {
-                __mainInfo.Add(all[i]);
-                __main.Add(all[i].Title);
-            }
+                __mainAll.Add(all[i]);
             else
                 __languageInfo.Add(all[i]);
         }
 
-        __main.SelectedIndex = 0;
+        FillMain(null);
         __more = Add(2, new Button("More options..."));
         __more.Click += OnMore;
         __info = Add(2, new Label(""));
@@ -501,10 +499,35 @@ public class NewProjectWizard : Panel
     ////////// ////////// ////////// ////////// //////////
     // The second page
 
+    // The list of the languages of the sources: the ones that the template offers (the language says which types of project it can finish); the chosen one stays when it is still there.
+    private void FillMain(ProjectTemplate? t)
+    {
+        string chosen = __main.SelectedIndex >= 0 && __main.SelectedIndex < __mainInfo.Count ? __mainInfo[__main.SelectedIndex].Key : "";
+        __mainInfo.Clear();
+        __main.Clear();
+        for (int i = 0; i < __mainAll.Count; i++)
+        {
+            if (t != null && !ProjectTemplate.Offers(t, __mainAll[i]))
+                continue;
+
+            __mainInfo.Add(__mainAll[i]);
+            __main.Add(__mainAll[i].Title);
+        }
+
+        int at = 0;
+        for (int i = 0; i < __mainInfo.Count; i++)
+            if (__mainInfo[i].Key == chosen)
+                at = i;
+
+        if (__mainInfo.Count > 0)
+            __main.SelectedIndex = at;
+    }
+
     private void PrepareConfigure()
     {
         ProjectTemplate t = __list.SelectedTemplate!;
         __subtitle.Text = t.Name;
+        FillMain(t);
 
         if (__location.Text.Length == 0)
             __location.Text = ForDisplay(__input.Location);
@@ -582,6 +605,9 @@ public class NewProjectWizard : Panel
         if (__location.Text.Trim().Length == 0)
             return "The location is empty.";
 
+        if (__mainInfo.Count == 0)
+            return "No language can make this type of project.";
+
         NewProjectOptions o = Options();
         string dir = ProjectCreator.ProjectDirectory(o);
         if (System.IO.Directory.Exists(dir) && (System.IO.Directory.GetFiles(dir).Length > 0 || System.IO.Directory.GetDirectories(dir).Length > 0))
@@ -620,7 +646,8 @@ public class NewProjectWizard : Panel
         else if (choice == 1)
             o.CreateSolution = true;
 
-        o.Languages.Add(__mainInfo[__main.SelectedIndex < 0 ? 0 : __main.SelectedIndex].Key);
+        if (__mainInfo.Count > 0)
+            o.Languages.Add(__mainInfo[__main.SelectedIndex < 0 ? 0 : __main.SelectedIndex].Key);
         for (int i = 0; i < __languages.Count; i++)
             if (__languages[i].Checked)
                 o.Languages.Add(__languageInfo[i].Key);
