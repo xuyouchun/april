@@ -314,6 +314,16 @@ public partial class IdeShell
                 first = path;
         }
 
+        if (__itemProject.Length > 0)
+        {
+            List<string> imports = r.Language.GetItemImports(r.Template.Id);
+            for (int i = 0; i < imports.Count; i++)
+            {
+                string name = imports[i];
+                EditFile(__itemProject, (text) => ProjectEditor.AddImport(text, name));
+            }
+        }
+
         RefreshExplorer();
         if (first.Length > 0)
         {

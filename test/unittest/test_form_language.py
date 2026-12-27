@@ -31,6 +31,12 @@ class TestFormLanguage:
         assert code == 0, output[-3000:]
         assert output == EXPECTED
 
+    def test_resource_reference(self):
+        code, output = _april('lang', 'translate', 'form', 'form A : Window { title: @hello Label l (text: @greeting_text) }')
+        assert code == 0, output
+        assert 'Resources.Hello' in output
+        assert 'l.Text = Resources.Greeting_text;' in output
+
     def test_translate(self):
         code, output = _april('lang', 'translate', 'form', 'form A : Window { title: "x" size: 4 x 5 Label l (text: "x" dock: top) }')
         assert code == 0, output
@@ -46,3 +52,4 @@ class TestFormLanguage:
         code, output = _april('check', str(tmp_path / 'App.project'))
         assert code == 1
         assert 'Textt' in output
+        assert 'A.form:3:' in output.replace('\\', '/').replace('//', '/') or 'A.form:3:' in output

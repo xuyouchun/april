@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<project>
+
+    <name>April.Ide.Designer</name>
+
+    <type>library</type>
+
+    <imports>
+        <import>April.DevTools.Languages</import>
+        <import>System.Drawing</import>
+        <import>System.Forms</import>
+    </imports>
+
+    <files>
+
+        <file>
+            <path>*.cs</path>
+        </file>
+
+    </files>
+
+</project>

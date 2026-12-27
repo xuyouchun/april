@@ -80,6 +80,23 @@ public class DemoSupport : LanguageSupport
 """
 
 
+_DEMO_PLUGIN = """import System;
+import April.Ide.Api;
+using System;
+using April.Ide.Api;
+
+public class DemoPlugin : IdePlugin
+{
+    public override String Name => "demo";
+
+    public override void Start(IIdeHost host)
+    {
+        host.AddCommand("demo.hello", "Hello", () => { host.ShowMessage("hello from the plugin, api " + host.ApiVersion); });
+    }
+}
+"""
+
+
 class TestDevTools:
     """devtools: the programs of test/unittest/devtools run against the libraries built from the solutions (null backend, built-in font)."""
 
@@ -119,6 +136,25 @@ class TestDevTools:
                            stderr=subprocess.STDOUT, universal_newlines=True, errors="replace", timeout=300, env=env)
         assert r.returncode == 0, r.stdout[-4000:]
         assert r.stdout.replace("\r", "").split("\n")[:4] == ["before True", "loaded 1", "demo True False", "demo"], r.stdout
+
+    def test_plugin(self, libraries, tmp_path):
+        """A plugin is an apl in the folder of the plugins with a file `.plugin`: the IDE loads it and gives it the host (PluginService, April.Ide.Api)."""
+        source = tmp_path / "DemoPlugin.cs"
+        source.write_text(_DEMO_PLUGIN)
+        plugins = tmp_path / "plugins"
+        plugins.mkdir()
+        r = subprocess.run([common.get_april_path(), "build", str(source)] + libraries + ["-o", str(plugins) + os.sep], stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, universal_newlines=True, errors="replace", timeout=300)
+        assert r.returncode == 0, r.stdout[-4000:]
+        assert os.path.exists(str(plugins / "DemoPlugin.apl")), r.stdout
+        (plugins / "demo.plugin").write_text("DemoPlugin.apl:DemoPlugin\n")
+
+        loader = os.path.join(_tests_path(), "external", "plugin_loader.cs")
+        env = dict(os.environ, APRIL_EXE=common.get_april_path(), APRIL_IDE_PROCESS="1")
+        r = subprocess.run([common.get_april_path(), "run", "--interpret", loader] + libraries + ["--", str(plugins)], stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, universal_newlines=True, errors="replace", timeout=300, env=env, cwd=str(tmp_path))
+        assert r.returncode == 0, r.stdout[-4000:]
+        assert r.stdout.replace("\r", "").strip("\n").split("\n") == ["before 0 True", "loaded 1 demo", "command Hello", "message [hello from the plugin, api 1]"], r.stdout
 
     def test_session(self):
         """april_session_run: the compiler in the process of the program, one analysis after the other (errors, symbols, members)."""

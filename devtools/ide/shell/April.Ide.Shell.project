@@ -12,6 +12,7 @@
         <import>April.DevTools.Processes</import>
         <import>April.DevTools.Settings</import>
         <import>April.DevTools.Workspace</import>
+        <import>April.Ide.Api</import>
         <import>April.Ide.Core</import>
         <import>April.Ide.Editor</import>
         <import>April.Ide.Explorer</import>

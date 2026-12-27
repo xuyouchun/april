@@ -61,8 +61,13 @@ public static class ExternalLanguages
             if (colon > 1)
             {
                 string dir = path.Length > 0 ? Path.GetDirectoryName(path) : "";
-                path = (dir.Length > 0 ? dir + "/" : "") + support.Substring(0, colon);
+                string file = support.Substring(0, colon);
+                path = (dir.Length > 0 ? dir + "/" : "") + file;
                 className = support.Substring(colon + 1);
+
+                // The support of a language of a library is in the assemblies of the IDE (bin/devtools), which are beside the ones of the libraries (bin/lib).
+                if (!File.Exists(path) && dir.Length > 0 && File.Exists(dir + "/../devtools/" + file))
+                    path = dir + "/../devtools/" + file;
             }
 
             try

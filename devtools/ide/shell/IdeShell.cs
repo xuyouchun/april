@@ -140,12 +140,18 @@ public partial class IdeShell
         __window.Closing += OnClosing;
 
         RegisterCommands();
+        __plugins = new PluginService(this);
+        try { __plugins.Load(PluginService.DefaultFolder()); } catch (Exception e) { IdeLog.Write("plugins", e); }
         BuildMenu();
         BuildToolBar();
         __window.MenuBar = __menu;
         ApplyCommandKeys();
         UpdateAll();
     }
+
+    private PluginService __plugins;
+
+    public PluginService Plugins => __plugins;
 
     public Window Window => __window;
 
@@ -412,6 +418,14 @@ public partial class IdeShell
         debug.AddSeparator();
         AddMenuItem(debug, "view.callStack");
         AddMenuItem(debug, "view.variables");
+
+        // The commands that the plugins added.
+        if (__plugins.CommandIds.Count > 0)
+        {
+            MenuItem plugins = __menu.Add("Plugins");
+            for (int i = 0; i < __plugins.CommandIds.Count; i++)
+                AddMenuItem(plugins, __plugins.CommandIds[i]);
+        }
 
         MenuItem help = __menu.Add("Help");
         AddMenuItem(help, "help.shortcuts");
@@ -1577,9 +1591,26 @@ public partial class IdeShell
         return false;
     }
 
-    public void RenamePath(string path)
+    // Whether the path or a file below it in the solution view is open.
+    private bool HasOpenDocumentInOrBelow(string path)
     {
         if (HasOpenDocumentIn(path))
+            return true;
+
+        if (!__explorer.ShowsSolution)
+            return false;
+
+        List<string> below = SolutionTree.Dependents(path);
+        for (int i = 0; i < below.Count; i++)
+            if (HasOpenDocumentIn(below[i]))
+                return true;
+
+        return false;
+    }
+
+    public void RenamePath(string path)
+    {
+        if (HasOpenDocumentInOrBelow(path))
         {
             __dialogs.ShowMessage(__window, "Close the files that are open in it before renaming.");
             return;
@@ -1588,12 +1619,25 @@ public partial class IdeShell
         FocusAfterPrompt();
         __prompt.Ask("Rename to:", System.IO.Path.GetFileName(path), (name) =>
         {
+            // In the solution view the files that are below the one (A.form.cs of A.form) follow its name.
+            List<string> below = __explorer.ShowsSolution ? SolutionTree.Dependents(path) : new List<string>();
+            string oldName = System.IO.Path.GetFileName(path);
             string moved;
             string? problem = FileOps.Rename(path, name, out moved);
             if (problem != null)
             {
                 __dialogs.ShowMessage(__window, problem);
                 return;
+            }
+
+            string newName = System.IO.Path.GetFileName(moved);
+            for (int i = 0; i < below.Count; i++)
+            {
+                string rest = System.IO.Path.GetFileName(below[i]).Substring(oldName.Length);
+                string ignored;
+                string? failed = FileOps.Rename(below[i], newName + rest, out ignored);
+                if (failed != null)
+                    __dialogs.ShowMessage(__window, failed);
             }
 
             RefreshExplorer();
@@ -1603,14 +1647,26 @@ public partial class IdeShell
 
     public void DeletePath(string path)
     {
-        if (HasOpenDocumentIn(path))
+        if (HasOpenDocumentInOrBelow(path))
         {
             __dialogs.ShowMessage(__window, "Close the files that are open in it before deleting.");
             return;
         }
 
-        if (!__dialogs.Confirm(__window, "Delete " + System.IO.Path.GetFileName(path) + "?"))
+        List<string> below = __explorer.ShowsSolution ? SolutionTree.Dependents(path) : new List<string>();
+        string question = "Delete " + System.IO.Path.GetFileName(path) + "?";
+        if (below.Count > 0)
+            question = "Delete " + System.IO.Path.GetFileName(path) + " and the " + below.Count + " file(s) below it?";
+
+        if (!__dialogs.Confirm(__window, question))
             return;
+
+        for (int i = 0; i < below.Count; i++)
+        {
+            string? failed = FileOps.Delete(below[i]);
+            if (failed != null)
+                __dialogs.ShowMessage(__window, failed);
+        }
 
         string? problem = FileOps.Delete(path);
         if (problem != null)

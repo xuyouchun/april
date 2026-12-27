@@ -163,7 +163,7 @@ public class FileTreeView : TreeView
 
             n.Expanded = n.Count > 0;
         }
-        else if (f.Kind == NodeKind.Solution || (f.IsDirectory && open.Contains(f.Path)))
+        else if (f.Kind == NodeKind.Solution || ((f.IsDirectory || f.Children.Count > 0) && open.Contains(f.Path)))
             n.Expanded = true;
 
         return n;

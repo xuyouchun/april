@@ -572,6 +572,18 @@ namespace X_ROOT_NS::modules::compile {
                 return ((name_expression_t *)expression)->expression_type
                                         == name_expression_type_t::variable;
 
+            case expression_family_t::binary:
+            {
+                // A nested type reached through its owner (Outer.Inner) is a type, not an instance.
+                binary_expression_t * binary = (binary_expression_t *)expression;
+                if (binary->op() == operator_t::member_point && binary->exp2() != nullptr
+                        && binary->exp2()->this_family() == expression_family_t::name
+                        && ((name_expression_t *)binary->exp2())->expression_type != name_expression_type_t::variable)
+                    return false;
+
+                return true;
+            }
+
             default:
                 return true;
         }
@@ -5782,7 +5794,7 @@ namespace X_ROOT_NS::modules::compile {
         // A value that an operator returns (a number) and that is taken as an Object (Object o = a + "x") is boxed, as the
         // value of a method is.
         type_t * operator_type = method->get_type();
-        if (!pop_result && __is_object_target(env) && operator_type != nullptr && !is_generic_param(operator_type)
+        if (__is_object_target(env) && operator_type != nullptr && !is_generic_param(operator_type)
                 && operator_type->this_vtype() != vtype_t::void_
                 && is_system_value_type(operator_type->this_vtype()))
         {
@@ -5992,7 +6004,7 @@ namespace X_ROOT_NS::modules::compile {
         // A value that an operator returns (a number) and that is taken as an Object (Object o = a + "x") is boxed, as the
         // value of a method is.
         type_t * operator_type = method->get_type();
-        if (!pop_result && __is_object_target(env) && operator_type != nullptr && !is_generic_param(operator_type)
+        if (__is_object_target(env) && operator_type != nullptr && !is_generic_param(operator_type)
                 && operator_type->this_vtype() != vtype_t::void_
                 && is_system_value_type(operator_type->this_vtype()))
         {

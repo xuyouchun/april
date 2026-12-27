@@ -83,6 +83,7 @@ public partial class FormLanguage
             case "s": return text;
             case "c": return Code(text);
             case "h": return Color(text);
+            case "r": return "Resources." + text.Substring(1, 1).ToUpper() + text.Substring(2);
             case "d":
             {
                 String[] size = Size(text);
@@ -180,13 +181,13 @@ public partial class FormLanguage
     }
 
     // A node: its fields and the statements that make it, give it its properties, make its children and put it in its parent (\u0003).
-    static String Node(LanguageContext context, String type, String name, String attrs, String body)
+    static String Node(LanguageContext context, String type, String name, String attrs, String body, Int32 line)
     {
         Boolean named = name.Length > 0;
         String v = named ? name : context.NewName("c");
 
-        String fields = named ? "    private " + type + " " + name + ";\n" : "";
-        String code = "        " + (named ? "" : type + " ") + v + " = new " + type + "();\n";
+        String fields = named ? Stmt(0, "private " + type + " " + name + ";") : "";
+        String code = Stmt(line, (named ? "" : type + " ") + v + " = new " + type + "();");
 
         if (attrs.Length > 0)
         {
@@ -194,7 +195,7 @@ public partial class FormLanguage
             for (Int32 i = 0; i < props.Length; i++)
             {
                 String[] p = props[i].Split('\u0005');
-                code += "        " + Assign(v, p[0], p[1]) + "\n";
+                code += Stmt(Int32.Parse(p[2]), Assign(v, p[0], p[1]));
             }
         }
 
@@ -207,7 +208,7 @@ public partial class FormLanguage
                 if (m.StartsWith("P"))
                 {
                     String[] p = m.Substring(1).Split('\u0005');
-                    code += "        " + Assign(v, p[0], p[1]) + "\n";
+                    code += Stmt(Int32.Parse(p[2]), Assign(v, p[0], p[1]));
                 }
                 else
                 {
@@ -218,12 +219,52 @@ public partial class FormLanguage
             }
         }
 
-        code += "        \u0003.Controls.Add(" + v + ");\n";
+        code += Stmt(line, "\u0003.Controls.Add(" + v + ");");
         return fields + "\u0004" + code;
     }
 
+    // A piece of the code that belongs to a line of the file (0: none): Layout puts it there, so an error of C# is told at the line of the form.
+    static String Stmt(Int32 line, String text) => "\u0007" + line + "\u0007" + text + "\u0008";
+
+    // The pieces at their lines: the text has the lines of the file as far as the pieces allow (a piece that is above the line that the text has gone to is put
+    // at the end of that line).
+    static String Layout(String ns, String pieces)
+    {
+        Boolean spaced = ns != null && ns.Length > 0;
+        String text = "using System;using System.Drawing;using System.Forms;" + (spaced ? "namespace " + ns + " { " : "");
+        Int32 line = 1;
+        Int32 pos = 0;
+
+        while (pos < pieces.Length)
+        {
+            Int32 a = pieces.IndexOf('\u0007', pos);
+            if (a < 0)
+                break;
+
+            Int32 b = pieces.IndexOf('\u0007', a + 1);
+            Int32 c = pieces.IndexOf('\u0008', b + 1);
+            Int32 at = Int32.Parse(pieces.Substring(a + 1, b - a - 1));
+            String piece = pieces.Substring(b + 1, c - b - 1);
+
+            while (line < at)
+            {
+                text += "\n";
+                line++;
+            }
+
+            text += piece;
+            for (Int32 i = 0; i < piece.Length; i++)
+                if (piece[i] == '\n')
+                    line++;
+
+            pos = c + 1;
+        }
+
+        return text + (spaced ? "}" : "") + "\n";
+    }
+
     // The part of a class: the fields, the constructor of a window, and InitializeComponent.
-    static String Form(String ns, String name, String baseType, String body)
+    static String Form(String name, String baseType, String body, Int32 line)
     {
         String fields = "", code = "", title = "\"\"", width = "640", height = "480";
         Boolean manual = false;
@@ -238,6 +279,7 @@ public partial class FormLanguage
                 {
                     String[] p = m.Substring(1).Split('\u0005');
                     String key = p[0].ToLower();
+                    Int32 at = Int32.Parse(p[2]);
                     if (key == "title")
                         title = Convert(p[0], p[1]);
                     else if (key == "size" && KindOf(p[1]) == "d")
@@ -249,7 +291,7 @@ public partial class FormLanguage
                     else if (key == "constructor")
                         manual = TextOf(p[1]) == "manual";
                     else
-                        code += "        " + Assign("this", p[0], p[1]) + "\n";
+                        code += Stmt(at, Assign("this", p[0], p[1]));
                 }
                 else
                 {
@@ -260,17 +302,17 @@ public partial class FormLanguage
             }
         }
 
-        String text = (ns != null && ns.Length > 0 ? "namespace " + ns + ";\n" : "") + "using System;\nusing System.Drawing;\nusing System.Forms;\n\n";
-        text += "public partial class " + name + " : " + baseType + "\n{\n" + fields;
+        // The head, with the constructor, is at the line of `form`; the statements are at their lines; the fields and the closing are after them.
+        String text = "public partial class " + name + " : " + baseType + " { ";
 
         if (!manual)
         {
             String last = baseType.Substring(baseType.LastIndexOf('.') + 1);
             String init = last == "Window" ? " : base(" + title + ", " + width + ", " + height + ")" : "";
-            text += "\n    public " + name + "()" + init + "\n    {\n        InitializeComponent();\n    }\n";
+            text += "public " + name + "()" + init + " { InitializeComponent(); } ";
         }
 
-        text += "\n    public void InitializeComponent()\n    {\n" + code + "    }\n}\n";
-        return text;
+        text += "public void InitializeComponent() { ";
+        return Stmt(line, text) + code + Stmt(0, " } ") + fields + Stmt(0, "}\n");
     }
 }

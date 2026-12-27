@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<project>
+
+    <name>System.Resources</name>
+
+    <imports>
+        <import>System.Drawing</import>
+    </imports>
+
+    <files>
+
+        <file>
+            <path>*.cs</path>
+        </file>
+
+        <file>
+            <path>Language/*.cs</path>
+        </file>
+
+        <file>
+            <path>Language/*.dialect</path>
+        </file>
+
+    </files>
+
+    <resources>
+
+        <resource>
+            <path>Language/doc/Res.en.md</path>
+            <name>System.Resources.Res.en.md</name>
+        </resource>
+
+        <resource>
+            <path>Language/doc/Res.zh.md</path>
+            <name>System.Resources.Res.zh.md</name>
+        </resource>
+
+    </resources>
+
+</project>

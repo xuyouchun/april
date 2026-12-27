@@ -1,0 +1,71 @@
+// The language `res` (files `.res`): the resources of a form (or of any class): images, bytes and texts, written as text so a file of the project can have
+// them. The file makes a part of a class: `Form1.form.res` has the resources of `Form1`, and the code reads them as `Resources.Logo`.
+//
+//      namespace App;                                   (optional)
+//      resources Form1
+//      {
+//          logo    image  base64 "iVBORw0KGgo..."       an image: a PNG or a BMP (Bitmap)
+//                                "AAAB..."              (the texts that follow each other are one text)
+//          banner  image  hex    "424D3600"             hex digits
+//          blob    bytes  base64 "AAECAw=="             bytes (byte[]); the encoding is base64 when it is not told
+//          hello   string "Hello"                       a text (String)
+//      }
+//
+//      The code of the class has `Resources.Logo` (a Bitmap, made when it is read the first time and kept), `Resources.Blob`, `Resources.Hello`.
+
+import System;
+using System;
+
+dialect System.Resources.ResLanguage
+{
+    name "res";
+    doc { en "System.Resources.Res.en.md"; zh "System.Resources.Res.zh.md"; }
+    info
+    {
+        support "April.Ide.Designer.apl:ResSupport";
+        summary "Images, bytes and texts of a class, as text";
+        description "The resources of a form or of any class: images, bytes and texts, written as text.";
+        version "1.0";
+        usage "resources Form1 { hello string \"Hello\" }";
+    }
+
+    tokens
+    {
+        space     skip = [ \t\r\n,;]+ ;
+        comment   skip = "//" [^\n]* ;
+        block     skip = nested("/*", "*/") ;
+        text           = "\"" ([^"\\\n] | "\\" .)* "\"" ;
+        name           = [A-Za-z_] [A-Za-z0-9_]* ("." [A-Za-z_] [A-Za-z0-9_]*)* ;
+    }
+
+    rule binary
+    {
+        "image" => "image" ;
+        "bytes" => "bytes" ;
+    }
+
+    rule encoding
+    {
+        "base64" => "base64" ;
+        "hex" => "hex" ;
+    }
+
+    rule item
+    {
+        n:name "string" d:text+ => Entry(line(n), n, "string", "", d) ;
+        n:name k:binary e:encoding d:text+ => Entry(line(n), n, k, e, d) ;
+        n:name k:binary d:text+ => Entry(line(n), n, k, "base64", d) ;
+    }
+
+    rule nspace
+    {
+        "namespace" n:name => n ;
+    }
+
+    rule resources
+    {
+        f:"resources" n:name "{" e:item* "}" => Resources(n, String.Join("", e), line(f)) ;
+    }
+
+    root ns:nspace? r:resources+ => Layout(ns, String.Join("", r)) ;
+}

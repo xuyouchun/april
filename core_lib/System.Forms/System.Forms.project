@@ -42,6 +42,16 @@
             <path>native</path>
         </resource>
 
+        <resource>
+            <path>Language/doc/Form.en.md</path>
+            <name>System.Forms.Form.en.md</name>
+        </resource>
+
+        <resource>
+            <path>Language/doc/Form.zh.md</path>
+            <name>System.Forms.Form.zh.md</name>
+        </resource>
+
     </resources>
 
 </project>

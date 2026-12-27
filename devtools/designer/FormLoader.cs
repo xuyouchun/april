@@ -1,0 +1,524 @@
+/*
+ *  April.Ide.Designer
+ *
+ *  FormLoader: makes the controls of a form of the text (FormSyntax) at run time, with reflection, with no compile: it is what the designer shows. A mistake of one
+ *  property (a name that the control has not, a value that is not of its type) is told in `Problems` and the rest goes on. The events and the codes `{= =}` are not
+ *  run (they are the code of the program).
+ */
+
+using System;
+using System.Collections;
+using System.Drawing;
+using System.Forms;
+using System.Reflection;
+
+public class LoadedForm
+{
+    public FormNode Source = new FormNode();
+    public Control Root = new Panel();
+    public string Title = "";
+    public int Width = 640, Height = 480;
+    public Dictionary<string, Control> Named = new Dictionary<string, Control>();
+    public List<Control> Controls = new List<Control>();            // all of them, the root first
+    public List<FormNode> Nodes = new List<FormNode>();             // the node of each of Controls
+    public List<string> Problems = new List<string>();
+
+    public FormNode? NodeOf(Control control)
+    {
+        int i = Controls.IndexOf(control);
+        return i < 0 ? null : Nodes[i];
+    }
+
+    public Control? ControlOf(FormNode node)
+    {
+        int i = Nodes.IndexOf(node);
+        return i < 0 ? null : Controls[i];
+    }
+}
+
+public class FormLoader
+{
+    // The assemblies where the types of the controls are looked for (System.Forms is always there).
+    public List<Assembly> Assemblies = new List<Assembly>();
+
+    private Dictionary<string, Type?> __types = new Dictionary<string, Type?>();
+
+    public FormLoader()
+    {
+        Assembly? forms = typeof(Control).Assembly;
+        if (forms != null)
+            Assemblies.Add(forms);
+    }
+
+    public Type? FindType(string name)
+    {
+        Type? found;
+        if (__types.TryGetValue(name, out found))
+            return found;
+
+        found = null;
+        for (int i = 0; i < Assemblies.Count && found == null; i++)
+        {
+            found = Assemblies[i].GetType(name);
+
+            // The types of the library have no namespace in their names: System.Forms.Panel is Panel.
+            string prefix = Assemblies[i].Name + ".";
+            if (found == null && name.StartsWith(prefix))
+                found = Assemblies[i].GetType(name.Substring(prefix.Length));
+        }
+
+        __types[name] = found;
+        return found;
+    }
+
+    private static bool Derives(Type? type, string name)
+    {
+        while (type != null)
+        {
+            if (type.FullName == name)
+                return true;
+
+            type = type.BaseType;
+        }
+
+        return false;
+    }
+
+    public LoadedForm Load(FormNode form)
+    {
+        LoadedForm result = new LoadedForm();
+        result.Source = form;
+
+        Type? baseType = FindType(form.TypeName);
+        Control root;
+        bool window = baseType == null || Derives(baseType, "Window");
+        if (baseType == null)
+            result.Problems.Add("the class '" + form.TypeName + "' is not known");
+
+        if (window)
+        {
+            root = new Panel();
+        }
+        else
+        {
+            Control? made = Make(baseType!, result);
+            root = made == null ? new Panel() : made;
+        }
+
+        result.Root = root;
+        result.Controls.Add(root);
+        result.Nodes.Add(form);
+        if (form.Name.Length > 0)
+            result.Named[form.Name] = root;
+
+        // The properties of the form itself: the title and the size are the ones of the window.
+        for (int i = 0; i < form.Properties.Count; i++)
+        {
+            FormProperty p = form.Properties[i];
+            string key = p.Key.ToLower();
+            if (window && key == "title")
+                result.Title = Unquote(p.Value.Source);
+            else if (window && key == "size" && p.Value.Kind == FormValueKind.Size)
+            {
+                int w, h;
+                Dims(p.Value.Source, out w, out h);
+                result.Width = w;
+                result.Height = h;
+            }
+            else if (key != "constructor")
+                Apply(root, p, result);
+        }
+
+        if (window)
+            root.SetBounds(0, 0, result.Width, result.Height);
+
+        for (int i = 0; i < form.Children.Count; i++)
+            AddChild(root, form.Children[i], result);
+
+        return result;
+    }
+
+    private Control? Make(Type type, LoadedForm result)
+    {
+        Method? ctor = type.GetDefaultConstructor();
+        if (ctor == null || type.IsAbstract)
+        {
+            result.Problems.Add("'" + type.FullName + "' cannot be made without arguments");
+            return null;
+        }
+
+        try
+        {
+            Control? control = Activator.NewInstance(ctor, new Object?[0]) as Control;
+            if (control == null)
+                result.Problems.Add("'" + type.FullName + "' is not a control");
+
+            return control;
+        }
+        catch (Exception e)
+        {
+            result.Problems.Add("'" + type.FullName + "': " + e.Message);
+            return null;
+        }
+    }
+
+    private void AddChild(Control parent, FormNode node, LoadedForm result)
+    {
+        Type? type = FindType(node.TypeName);
+        Control? control = null;
+        if (type == null)
+            result.Problems.Add("line " + node.Line + ": the type '" + node.TypeName + "' is not known");
+        else
+            control = Make(type, result);
+
+        // A control that cannot be made is a place holder, so the tree of the nodes is the tree of the controls.
+        if (control == null)
+        {
+            Panel holder = new Panel();
+            holder.Border = true;
+            holder.SetBounds(0, 0, 60, 24);
+            control = holder;
+        }
+
+        result.Controls.Add(control);
+        result.Nodes.Add(node);
+        if (node.Name.Length > 0)
+            result.Named[node.Name] = control;
+
+        control.Name = node.Name;
+        for (int i = 0; i < node.Properties.Count; i++)
+            Apply(control, node.Properties[i], result);
+
+        for (int i = 0; i < node.Children.Count; i++)
+            AddChild(control, node.Children[i], result);
+
+        parent.Controls.Add(control);
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // The properties
+
+    private static string Pascal(string key)
+    {
+        string[] parts = key.Split('.');
+        string name = "";
+        for (int i = 0; i < parts.Length; i++)
+            name += parts[i].Length == 0 ? "" : parts[i].Substring(0, 1).ToUpper() + parts[i].Substring(1);
+
+        return name;
+    }
+
+    private static Property? FindProperty(Type? type, string name)
+    {
+        while (type != null)
+        {
+            Property? p = type.GetProperty(name);
+            if (p != null)
+                return p;
+
+            type = type.BaseType;
+        }
+
+        return null;
+    }
+
+    private static Method? FindMethod(Type? type, string name, int count)
+    {
+        while (type != null)
+        {
+            Array<Method> list = type.GetMethods(name);
+            for (int i = 0; i < list.Length; i++)
+                if (list[i].GetParameters().Length == count)
+                    return list[i];
+
+            type = type.BaseType;
+        }
+
+        return null;
+    }
+
+    private static void Dims(string text, out int width, out int height)
+    {
+        int x = text.IndexOf('x');
+        int.TryParse(text.Substring(0, x).Trim(), out width);
+        int.TryParse(text.Substring(x + 1).Trim(), out height);
+    }
+
+    // The text of a string of the file, with its escapes.
+    public static string Unquote(string text)
+    {
+        if (text.Length < 2 || text[0] != '"')
+            return text;
+
+        string body = text.Substring(1, text.Length - 2);
+        string result = "";
+        for (int i = 0; i < body.Length; i++)
+        {
+            char c = body[i];
+            if (c != '\\' || i + 1 >= body.Length)
+            {
+                result += c;
+                continue;
+            }
+
+            i++;
+            switch (body[i])
+            {
+                case 'n': result += '\n'; break;
+                case 't': result += '\t'; break;
+                case 'r': result += '\r'; break;
+                case '0': result += '\0'; break;
+                case 'u':
+                {
+                    if (i + 4 < body.Length)
+                    {
+                        result += (char)Hex(body.Substring(i + 1, 4));
+                        i += 4;
+                    }
+
+                    break;
+                }
+                default: result += body[i]; break;
+            }
+        }
+
+        return result;
+    }
+
+    private static int Hex(string text)
+    {
+        int n = 0;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            int d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : 0;
+            n = n * 16 + d;
+        }
+
+        return n;
+    }
+
+    private static int[] Numbers(FormValue value)
+    {
+        int[] n = new int[value.Items.Count];
+        for (int i = 0; i < n.Length; i++)
+            int.TryParse(value.Items[i].Source, out n[i]);
+
+        return n;
+    }
+
+    // Gives a property to a control; a mistake is a problem of the result.
+    private void Apply(Control control, FormProperty p, LoadedForm result)
+    {
+        string key = p.Key.ToLower();
+        FormValue v = p.Value;
+        string where = "line " + p.Line + ": " + p.Key;
+
+        try
+        {
+            // The events and the codes are the program's.
+            if (key.Length > 2 && key.StartsWith("on") && p.Key[2] >= 'A' && p.Key[2] <= 'Z')
+                return;
+
+            // A resource is read by the program (Resources.Name): the designer has not the res file of the form loaded.
+            if (v.Kind == FormValueKind.Code || v.Kind == FormValueKind.Resource)
+                return;
+
+            switch (key)
+            {
+                case "width":
+                case "height":
+                case "x":
+                case "y":
+                {
+                    int[] n = Numbers(v);
+                    if (v.Kind != FormValueKind.Number || n.Length != 1)
+                    {
+                        result.Problems.Add(where + ": a number is expected");
+                        return;
+                    }
+
+                    if (key == "width") control.SetSize(n[0], control.Height);
+                    else if (key == "height") control.SetSize(control.Width, n[0]);
+                    else if (key == "x") control.SetLocation(n[0], control.Y);
+                    else control.SetLocation(control.X, n[0]);
+                    return;
+                }
+                case "size":
+                    if (v.Kind == FormValueKind.Size)
+                    {
+                        int w, h;
+                        Dims(v.Source, out w, out h);
+                        control.SetSize(w, h);
+                        return;
+                    }
+
+                    break;
+                case "bounds":
+                {
+                    int[] n = Numbers(v);
+                    if (v.Kind != FormValueKind.Number || n.Length != 4)
+                    {
+                        result.Problems.Add(where + ": four numbers are expected");
+                        return;
+                    }
+
+                    control.SetBounds(n[0], n[1], n[2], n[3]);
+                    return;
+                }
+                case "items":
+                {
+                    Method? add = FindMethod(Type.GetType(control), "Add", 1);
+                    if (add == null || v.Kind != FormValueKind.List)
+                    {
+                        result.Problems.Add(where + ": the control has no Add(item)");
+                        return;
+                    }
+
+                    for (int i = 0; i < v.Items.Count; i++)
+                        add.Invoke(control, new Object?[] { Unquote(v.Items[i].Source) });
+
+                    return;
+                }
+                case "selected":
+                    key = "selectedindex";
+                    break;
+            }
+
+            string name = key == "selectedindex" ? "SelectedIndex" : Pascal(p.Key);
+            Property? property = FindProperty(Type.GetType(control), name);
+            if (property == null || !property.CanWrite)
+            {
+                result.Problems.Add(where + ": the control has no property '" + name + "' to write");
+                return;
+            }
+
+            Object? value;
+            if (!Convert(property.PropertyType!, v, out value))
+            {
+                result.Problems.Add(where + ": the value " + v.Source + " is not a " + property.PropertyType!.FullName);
+                return;
+            }
+
+            property.SetValue(control, value);
+        }
+        catch (Exception e)
+        {
+            result.Problems.Add(where + ": " + e.Message);
+        }
+    }
+
+    // The value of the file as a value of the type (what the compiler of C# does with the text that the language gives).
+    private static bool Convert(Type type, FormValue v, out Object? value)
+    {
+        value = null;
+        string name = type.FullName;
+
+        if (type.IsEnum)
+        {
+            if (v.Kind != FormValueKind.Names)
+                return false;
+
+            string text = "";
+            for (int i = 0; i < v.Items.Count; i++)
+            {
+                string item = v.Items[i].Source;
+                int dot = item.LastIndexOf('.');
+                text += (i > 0 ? ", " : "") + (dot >= 0 ? item.Substring(dot + 1) : item);
+            }
+
+            return Enum.TryParse(type, text, true, out value);
+        }
+
+        switch (name)
+        {
+            case "String":
+                if (v.Kind != FormValueKind.Text)
+                    return false;
+
+                value = Unquote(v.Source);
+                return true;
+            case "Boolean":
+                if (v.Kind != FormValueKind.Names || v.Items.Count != 1 || (v.Source != "true" && v.Source != "false"))
+                    return false;
+
+                Boolean flag = v.Source == "true";
+                value = flag;
+                return true;
+            case "Int32":
+            {
+                int[] n = Numbers(v);
+                if (v.Kind != FormValueKind.Number || n.Length != 1)
+                    return false;
+
+                value = n[0];
+                return true;
+            }
+            case "Single":
+            case "Double":
+            {
+                double d;
+                if (v.Kind != FormValueKind.Number || v.Items.Count != 1 || !double.TryParse(v.Items[0].Source, out d))
+                    return false;
+
+                if (name == "Single")
+                    value = (float)d;
+                else
+                    value = d;
+
+                return true;
+            }
+            case "Thickness":
+            {
+                int[] n = Numbers(v);
+                if (v.Kind != FormValueKind.Number)
+                    return false;
+
+                if (n.Length == 1) value = new Thickness(n[0]);
+                else if (n.Length == 2) value = new Thickness(n[0], n[1]);
+                else if (n.Length == 4) value = new Thickness(n[0], n[1], n[2], n[3]);
+                else return false;
+
+                return true;
+            }
+            case "Size":
+            {
+                if (v.Kind != FormValueKind.Size)
+                    return false;
+
+                int w, h;
+                Dims(v.Source, out w, out h);
+                value = new Size(w, h);
+                return true;
+            }
+            case "Color":
+            {
+                if (v.Kind != FormValueKind.Color)
+                    return false;
+
+                string hex = v.Source.Substring(1);
+                if (hex.Length == 3)
+                    hex = hex.Substring(0, 1) + hex.Substring(0, 1) + hex.Substring(1, 1) + hex.Substring(1, 1) + hex.Substring(2, 1) + hex.Substring(2, 1);
+
+                int r, g, b, a = 255;
+                if (hex.Length != 6 && hex.Length != 8)
+                    return false;
+
+                int at = 0;
+                if (hex.Length == 8)
+                {
+                    a = Hex(hex.Substring(0, 2));
+                    at = 2;
+                }
+
+                r = Hex(hex.Substring(at, 2));
+                g = Hex(hex.Substring(at + 2, 2));
+                b = Hex(hex.Substring(at + 4, 2));
+                value = Color.FromArgb(a, r, g, b);
+                return true;
+            }
+        }
+
+        return false;
+    }
+}

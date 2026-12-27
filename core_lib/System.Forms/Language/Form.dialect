@@ -15,7 +15,7 @@
 //          Button ok (text: "OK", dock: bottom, onClick: OkClicked)  onX: the event X, the value is a method (or {= a lambda =})
 //      }
 //
-//      values: "text"  42  8 4 (a Thickness)  480 x 320 (a Size)  #RRGGBB  [a b c]  true  top (an enum of the property)  left | right  Dock.Top  {= C# =}
+//      values: "text"  42  8 4 (a Thickness)  480 x 320 (a Size)  #RRGGBB  [a b c]  true  top (an enum of the property)  left | right  Dock.Top  {= C# =}  @logo (a resource of the `.res` file: `Resources.Logo`)
 //      A node needs `( )` or `{ }` (`Label ()`); the commas and the semicolons are blanks.
 
 import System;
@@ -24,8 +24,10 @@ using System;
 dialect System.Forms.FormLanguage
 {
     name "form";
+    doc { en "System.Forms.Form.en.md"; zh "System.Forms.Form.zh.md"; }
     info
     {
+        support "April.Ide.Designer.apl:FormSupport";
         summary "The layout of a window as a tree of controls";
         description "The layout of a window or a control: a tree of controls with their properties and events.";
         version "1.0";
@@ -42,6 +44,7 @@ dialect System.Forms.FormLanguage
         number         = "-"? [0-9]+ ("." [0-9]+)? ;
         string         = "\"" ([^"\\\n] | "\\" .)* "\"" ;
         color          = "#" [0-9A-Fa-f]+ ;
+        resref         = "@" [A-Za-z_] [A-Za-z0-9_]* ;
         name           = [A-Za-z_] [A-Za-z0-9_]* ("." [A-Za-z_] [A-Za-z0-9_]*)* ;
     }
 
@@ -50,6 +53,7 @@ dialect System.Forms.FormLanguage
         s:string => "s\u0001" + s ;
         c:embed => "c\u0001" + c ;
         h:color => "h\u0001" + h ;
+        r:resref => "r\u0001" + r ;
         d:dims => "d\u0001" + d ;
         n:number+ => "n\u0001" + String.Join(" ", n) ;
         "[" items:value* "]" => "l\u0001" + String.Join("\u0002", items) ;
@@ -58,7 +62,7 @@ dialect System.Forms.FormLanguage
 
     rule prop
     {
-        k:name ":" v:value => k + "\u0005" + v ;
+        k:name ":" v:value => k + "\u0005" + v + "\u0005" + line(k) ;
     }
 
     rule attrs
@@ -73,12 +77,12 @@ dialect System.Forms.FormLanguage
 
     rule node
     {
-        t:name n:name a:attrs b:body => Node(context, t, n, a, b) ;
-        t:name n:name a:attrs => Node(context, t, n, a, "") ;
-        t:name n:name b:body => Node(context, t, n, "", b) ;
-        t:name a:attrs b:body => Node(context, t, "", a, b) ;
-        t:name a:attrs => Node(context, t, "", a, "") ;
-        t:name b:body => Node(context, t, "", "", b) ;
+        t:name n:name a:attrs b:body => Node(context, t, n, a, b, line(t)) ;
+        t:name n:name a:attrs => Node(context, t, n, a, "", line(t)) ;
+        t:name n:name b:body => Node(context, t, n, "", b, line(t)) ;
+        t:name a:attrs b:body => Node(context, t, "", a, b, line(t)) ;
+        t:name a:attrs => Node(context, t, "", a, "", line(t)) ;
+        t:name b:body => Node(context, t, "", "", b, line(t)) ;
     }
 
     rule member
@@ -94,8 +98,8 @@ dialect System.Forms.FormLanguage
 
     rule form
     {
-        ns:nspace? "form" n:name ":" b:name "{" m:member* "}" => Form(ns, n, b, String.Join("\u0006", m)) ;
+        f:"form" n:name ":" b:name "{" m:member* "}" => Form(n, b, String.Join("\u0006", m), line(f)) ;
     }
 
-    root f:form+ => String.Join("\n", f) ;
+    root ns:nspace? f:form+ => Layout(ns, String.Join("", f)) ;
 }

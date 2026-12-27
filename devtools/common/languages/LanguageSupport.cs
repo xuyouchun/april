@@ -349,6 +349,12 @@ public class LanguageSupport
     {
     }
 
+    // The assemblies that the files of a template need: the shell adds them to the imports of the project when it has not them (System.Forms for a form).
+    public virtual List<string> GetItemImports(string templateId)
+    {
+        return new List<string>();
+    }
+
     // The files that a template makes (nothing is written to the disk); none when the template is not known.
     public virtual List<ItemFile> CreateItem(ItemRequest request)
     {

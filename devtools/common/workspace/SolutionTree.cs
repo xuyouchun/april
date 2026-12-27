@@ -392,6 +392,88 @@ public static class SolutionTree
         files.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
         node.Children.Clear();
         node.Children.AddRange(dirs);
-        node.Children.AddRange(files);
+        node.Children.AddRange(Nest(files));
+    }
+
+    // The name of the file that the file belongs to: the longest name that is one of the files and is the name of this one without some of the segments that
+    // follow its first dot (A.form.cs and A.form.res belong to A.form; A.form.zh.res to A.form too); "" when there is none. Control.cs and Control.Events.cs
+    // are apart: Control is not a file.
+    public static string ParentName(string name, List<string> names)
+    {
+        int at = name.LastIndexOf('.');
+        while (at > 0)
+        {
+            string head = name.Substring(0, at);
+            for (int i = 0; i < names.Count; i++)
+                if (string.Equals(names[i], head, StringComparison.OrdinalIgnoreCase))
+                    return names[i];
+
+            at = head.LastIndexOf('.');
+        }
+
+        return "";
+    }
+
+    // The files that belong to another one of the list are moved below it (the others stay, in order).
+    public static List<FileNode> Nest(List<FileNode> files)
+    {
+        List<string> names = new List<string>();
+        for (int i = 0; i < files.Count; i++)
+            names.Add(files[i].Name);
+
+        List<FileNode> top = new List<FileNode>();
+        for (int i = 0; i < files.Count; i++)
+        {
+            string parent = ParentName(files[i].Name, names);
+            if (parent.Length == 0)
+            {
+                top.Add(files[i]);
+                continue;
+            }
+
+            for (int k = 0; k < files.Count; k++)
+                if (string.Equals(files[k].Name, parent, StringComparison.OrdinalIgnoreCase))
+                    files[k].Children.Add(files[i]);
+        }
+
+        return top;
+    }
+
+    // The files of the folder that are below the file (A.form.cs and A.form.res of A.form), directly or not: the full paths, with "/", in order.
+    public static List<string> Dependents(string path)
+    {
+        List<string> result = new List<string>();
+        string p = PathUtil.Normalize(path);
+        int slash = p.LastIndexOf('/');
+        if (slash < 0 || !File.Exists(p))
+            return result;
+
+        string dir = p.Substring(0, slash);
+        string name = p.Substring(slash + 1);
+        string[] all = Directory.GetFiles(dir);
+        Array.Sort(all);
+        List<string> names = new List<string>();
+        for (int i = 0; i < all.Length; i++)
+            names.Add(Path.GetFileName(all[i]));
+
+        for (int i = 0; i < names.Count; i++)
+            if (Under(names[i], name, names))
+                result.Add(PathUtil.Normalize(all[i]));
+
+        return result;
+    }
+
+    // Whether the file is below the one of the name (directly or below a file that is).
+    private static bool Under(string name, string top, List<string> names)
+    {
+        string at = name;
+        while (at.Length > 0)
+        {
+            at = ParentName(at, names);
+            if (string.Equals(at, top, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
     }
 }

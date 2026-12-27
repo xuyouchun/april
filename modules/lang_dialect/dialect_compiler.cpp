@@ -1340,6 +1340,31 @@ namespace X_ROOT_NS::modules::lang_dialect {
                             continue;
                         }
 
+                        // line(label) is the line of the element of the label (Int32), in the text of the block (the first one of a list).
+                        if (word == _T("line") && labels.count(word) == 0 && k < n && text[k] == _T('('))
+                        {
+                            size_t a = k + 1;
+                            while (a < n && __is_space(text[a]))
+                                a++;
+
+                            size_t b = a;
+                            while (b < n && __is_ident_char(text[b]))
+                                b++;
+
+                            size_t d = b;
+                            while (d < n && __is_space(text[d]))
+                                d++;
+
+                            string_t label = text.substr(a, b - a);
+                            if (b > a && labels.count(label) > 0 && d < n && text[d] == _T(')'))
+                            {
+                                out += _T("(") + label + _T("__e.IsToken? ") + label + _T("__e.Token.Line : ") + label + _T("__e.Node.Line)");
+                                needed.insert(label);
+                                i = d + 1;
+                                continue;
+                            }
+                        }
+
                         out += word;
                         i = j;
                         continue;
@@ -1904,15 +1929,25 @@ namespace X_ROOT_NS::modules::lang_dialect {
                 if (!__aliases.empty())
                     attribute += _T(", Aliases = ") + __cs_literal(__join(__aliases, _T(", ")));
 
-                if (!__info.empty())
+                // `support` is not of the details: it is what the IDE knows of the language (LanguageAttribute.Support, "File.apl:Class").
+                string_t support;
+                for (auto & item : __info)
+                    if (item.first == _T("support"))
+                        support = item.second;
+
+                if (!__info.empty() && !(__info.size() == 1 && !support.empty()))
                 {
                     string_t info = _T("<info>");
                     for (auto & item : __info)
-                        info += _T("<") + item.first + _T(">") + __xml_escape(item.second) + _T("</") + item.first + _T(">");
+                        if (item.first != _T("support"))
+                            info += _T("<") + item.first + _T(">") + __xml_escape(item.second) + _T("</") + item.first + _T(">");
 
                     info += _T("</info>");
                     attribute += _T(", Info = ") + __cs_literal(info);
                 }
+
+                if (!support.empty())
+                    attribute += _T(", Support = ") + __cs_literal(support);
 
                 if (!__docs.empty())
                 {

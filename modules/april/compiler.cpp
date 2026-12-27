@@ -725,6 +725,14 @@ namespace X_ROOT_NS::modules::april {
                 __collect_imports(string_convert<char_t, char>(name), seen, order);
                 for (const std::string & library : order)
                 {
+                    // A library that a project imported before (System.Drawing, then System.Forms that refers to it) is recorded once.
+                    bool recorded = false;
+                    for (auto * cassembly : __cassemblies)
+                        recorded = recorded || cassembly->name == string_convert<char, char_t>(library);
+
+                    if (recorded)
+                        continue;
+
                     std::filesystem::path apl = find_system_assembly().parent_path() / (library + ".apl");
                     __record_assembly(lib::path_t(apl.string()));
                 }
