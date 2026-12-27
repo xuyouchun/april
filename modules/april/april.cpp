@@ -124,10 +124,10 @@ namespace X_ROOT_NS::modules::april {
         X_D(assembly_cannot_executable,         _T("assembly '%1%' cannot executable"))
 
         // Duplicated executable assembly.
-        X_D(duplicated_executable_assembly_,    _T("duplicated assemblies '%1%'"))
+        X_D(duplicated_executable_assembly_,    _T("more than one assembly '%1%' can be run, choose one with --execute <name>"))
 
         // Duplicated executable assembly.
-        X_D(duplicated_executable_assembly,     _T("duplicated assemblies"))
+        X_D(duplicated_executable_assembly,     _T("more than one project of the solution can be run (%1%), choose one with --execute <name>, for example: april run <solution> --execute %2%"))
 
         // No executable assembly.
         X_D(no_executable_assembly, _T("no executable assembly"))

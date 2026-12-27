@@ -4851,7 +4851,22 @@ namespace X_ROOT_NS::modules::april {
 
         __cassembly_t * c1 = cassemblies[0], * c2 = cassemblies[1];
         if (c1->from == c2->from)
-            throw _ED(__e_t::duplicated_executable_assembly);
+        {
+            // Names the programs, so that one can be chosen.
+            string_t names;
+            for (__cassembly_t * c : cassemblies)
+            {
+                if (c->from != c1->from)
+                    continue;
+
+                if (!names.empty())
+                    names += _T(", ");
+
+                names += c->name;
+            }
+
+            throw _ED(__e_t::duplicated_executable_assembly, names, c1->name);
+        }
 
         return c1;
     }

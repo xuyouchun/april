@@ -1444,6 +1444,10 @@ namespace X_ROOT_NS::modules::compile {
         // Walks expression, and keeps what it means for the symbol query.
         void __walk(expression_t * exp)
         {
+            // An incomplete expression of an editor can leave an operand empty.
+            if (exp == nullptr)
+                return;
+
             // An expression of another language inside the code around it (a block of vb in a call of cs) compares its names as its own language does.
             ignore_case_scope_t case_scope(exp->case_mode != 0? exp->case_mode == 2 : ignore_case_now());
 
@@ -1608,8 +1612,10 @@ namespace X_ROOT_NS::modules::compile {
                             // a == default, a + default: the type of the other operand.
                             expression_t * other = parent->expression_at(0) == exp? parent->expression_at(1)
                                                                                   : parent->expression_at(0);
-                            __walk(other);
-                            target = other->get_type();
+                            if (other != nullptr)
+                                __walk(other);
+
+                            target = other != nullptr? other->get_type() : nullptr;
                         }
                         else
                         {

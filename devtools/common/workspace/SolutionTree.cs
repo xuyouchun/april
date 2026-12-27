@@ -303,6 +303,22 @@ public static class SolutionTree
         node.Children.AddRange(projects);
     }
 
+    // The path of the project that is marked as the one that starts ("" when there is none).
+    public static string FindStartup(FileNode root)
+    {
+        if (root.Kind == NodeKind.Project)
+            return root.IsStartup ? root.Path : "";
+
+        for (int i = 0; i < root.Children.Count; i++)
+        {
+            string found = FindStartup(root.Children[i]);
+            if (found.Length > 0)
+                return found;
+        }
+
+        return "";
+    }
+
     // Marks the project of the path as the one that starts (and clears the others); false when it is not in the tree.
     public static bool MarkStartup(FileNode root, string projectPath)
     {

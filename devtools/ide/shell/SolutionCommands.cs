@@ -76,8 +76,16 @@ public partial class IdeShell
     private void UpdateStartupAssembly(string target)
     {
         AprilTool.StartupAssembly = "";
-        if (__workspace != null && __workspace.StartupPath.Length > 0 && target.Length > 0 && target == __workspace.SolutionPath)
-            AprilTool.StartupAssembly = BuildService.ProjectName(__workspace.StartupPath);
+        if (__workspace == null || target.Length == 0 || target != __workspace.SolutionPath)
+            return;
+
+        // The project that is shown in bold: the chosen one, or else the first program of the solution.
+        string startup = __workspace.StartupPath;
+        if (startup.Length == 0)
+            startup = April.DevTools.Workspace.SolutionTree.FindStartup(__workspace.SolutionTree());
+
+        if (startup.Length > 0)
+            AprilTool.StartupAssembly = BuildService.ProjectName(startup);
     }
 
     ////////// ////////// ////////// ////////// //////////
