@@ -354,7 +354,7 @@ public class CodeEditor : TextBox
         {
             CompletionResult r = listed ? ContextCompletion.Build(__language, Text, end - 1, __context!) : CompletionProvider.Complete(__language, Text, end - 1);
             for (int i = 0; i < r.Items.Count && kind < 0; i++)
-                if (r.Items[i].Text == word && (r.Items[i].Kind == CompletionKind.Keyword || r.Items[i].Kind == CompletionKind.TypeName))
+                if ((r.Items[i].Text == word || (__language.CaseInsensitive && r.Items[i].Text.ToLower() == word.ToLower())) && (r.Items[i].Kind == CompletionKind.Keyword || r.Items[i].Kind == CompletionKind.TypeName))
                     kind = (int)r.Items[i].Kind;
         }
 

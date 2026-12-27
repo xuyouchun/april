@@ -135,7 +135,7 @@ public static class ContextCompletion
             if (restricted)
             {
                 if (item.Kind == CompletionKind.Keyword)
-                    keep = tokens.Contains(language.CaseInsensitive ? item.Text.ToLower() : item.Text) && !(inBody && MemberOnly.Contains(item.Text));
+                    keep = tokens.Contains(language.CaseInsensitive ? item.Text.ToLower() : item.Text) && !(inBody && MemberOnly.Contains(language.CaseInsensitive ? item.Text.ToLower() : item.Text));
                 else if (item.Kind == CompletionKind.TypeName)
                     keep = types;
                 else
@@ -145,7 +145,7 @@ public static class ContextCompletion
             if (keep && seen.Add(item.Text))
             {
                 if (item.Kind == CompletionKind.Keyword)
-                    item.Detail = KeywordDetail(item.Text, owners, language);
+                    item.Detail = KeywordDetail(language.CaseInsensitive ? item.Text.ToLower() : item.Text, owners, language);
 
                 items.Add(item);
             }
@@ -153,9 +153,9 @@ public static class ContextCompletion
 
         foreach (string token in tokens)
         {
-            if (token.ToLower().StartsWith(lower) && !(inBody && MemberOnly.Contains(token)) && seen.Add(token))
+            if (token.ToLower().StartsWith(lower) && !(inBody && MemberOnly.Contains(token)) && seen.Add(language.WordText(token)))
             {
-                CompletionItem word = new CompletionItem(token, CompletionKind.Keyword);
+                CompletionItem word = new CompletionItem(language.WordText(token), CompletionKind.Keyword);
                 word.Detail = KeywordDetail(token, owners, language);
                 items.Add(word);
             }

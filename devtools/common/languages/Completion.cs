@@ -82,10 +82,10 @@ public static class CompletionProvider
         List<CompletionItem> items = new List<CompletionItem>();
 
         foreach (string k in language.Keywords)
-            Add(items, seen, k, CompletionKind.Keyword, prefix, lowerPrefix);
+            Add(items, seen, language.WordText(k), CompletionKind.Keyword, prefix, lowerPrefix);
 
         foreach (string t in language.TypeNames)
-            Add(items, seen, t, CompletionKind.TypeName, prefix, lowerPrefix);
+            Add(items, seen, language.WordText(t), CompletionKind.TypeName, prefix, lowerPrefix);
 
         // The words of the text, except the one that is being typed.
         List<Token> tokens = new List<Token>();

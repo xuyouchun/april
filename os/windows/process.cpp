@@ -73,7 +73,10 @@ namespace X_ROOT_NS::os {
             buffer.push_back(0);
 
             // No application name: the executable is searched in PATH (".exe" appended).
-            BOOL ok = CreateProcessA(nullptr, buffer.data(), nullptr, nullptr, TRUE, 0,
+            // A program that has no console (the IDE, that runs the compiler in its process) opens none for the tools that it starts (clang, the linker): they
+            // would show a window for each run.
+            DWORD flags = GetConsoleWindow() == nullptr? CREATE_NO_WINDOW : 0;
+            BOOL ok = CreateProcessA(nullptr, buffer.data(), nullptr, nullptr, TRUE, flags,
                                      nullptr, nullptr, &si, &pi);
             DWORD err = ok? 0 : GetLastError();
 

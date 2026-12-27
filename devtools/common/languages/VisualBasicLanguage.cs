@@ -57,6 +57,26 @@ public class VisualBasicLanguage : LanguageSupport
         return kind == 's' ? "Structure" : (kind == 'i' ? "Interface" : (kind == 'e' ? "Enum" : "Class"));
     }
 
+    // The words of vb as they are written: a capital first, and the capitals inside the words that are two (`ByRef`, `AndAlso`, `ReadOnly`, `UInteger`).
+    private static readonly string[] __spelled = new string[] {
+        "AddHandler", "AndAlso", "ByRef", "ByVal", "ElseIf", "MustInherit", "MustOverride", "MyBase", "MyClass", "NotInheritable", "NotOverridable", "OrElse",
+        "ParamArray", "RaiseEvent", "ReadOnly", "ReDim", "RemoveHandler", "SByte", "SyncLock", "TypeOf", "UInteger", "ULong", "UShort", "WithEvents", "WriteOnly",
+        "IsNot", "DirectCast", "TryCast", "CType", "AddressOf", "GetType", "EndIf" };
+
+    public override string WordText(string word)
+    {
+        if (word.Length == 0)
+            return word;
+
+        for (int i = 0; i < __spelled.Length; i++)
+        {
+            if (__spelled[i].ToLower() == word.ToLower())
+                return __spelled[i];
+        }
+
+        return char.ToUpper(word[0]) + word.Substring(1).ToLower();
+    }
+
     public override string DescribeKeyword(string word, string[] titles)
     {
         return "Keyword " + word + "\n" + (titles.Length == 1 ? "A keyword of " + titles[0] + "." : "A keyword of the languages " + string.Join(", ", titles) + ".");

@@ -102,6 +102,8 @@ add imports first [Imports System.IO\nClass A\nEnd Class]
 enter   if (x) {\n      | |   a {\n      |\n  } | a\n|;
 close     if (x) {\n        a;\n    }| | {\n  "}"\n} | a }
 vb enter Class A\n    | |     Sub F()\n        | |     If x Then y\n    | |     If x Then\n        | | End Sub\n| | Else\n    | |     MustOverride Sub F()\n    |
+vb end Class A\n    Sub F()\n    End Sub\n    | | Class A\n    Sub F()\n        x = 1\n    End Sub\n    | | Class A\n    Sub F()\n        If x Then\n            y\n        End If\n    End Sub\n    |
+vb words Public ByRef Interface
 site 334150
 */
 
@@ -617,6 +619,14 @@ class Program
         Console.WriteLine("close " + Typed(csl, "    if (x) {\n        a;\n        }", 33, "}") + " | " + Typed(csl, "{\n  \"}\"\n}", 9, "}") + " | " + Typed(csl, "a }", 3, "}"));
         Console.WriteLine("vb enter " + Enter(vbl, "Class A", 7, 0) + " | " + Enter(vbl, "    Sub F()", 11, 0) + " | " + Enter(vbl, "    If x Then y", 15, 0) + " | " + Enter(vbl, "    If x Then", 13, 0)
             + " | " + Enter(vbl, "    End Sub", 11, 0) + " | " + Enter(vbl, "    Else", 8, 0) + " | " + Enter(vbl, "    MustOverride Sub F()", 24, 0));
+        // `End Sub` has the indent of its `Sub`: typed in the body's indent it goes back, in its own it stays (each Enter after it does not move it again).
+        string endSub = "Class A\n    Sub F()\n    End Sub";
+        string deepEnd = "Class A\n    Sub F()\n        x = 1\n        End Sub";
+        string nested = "Class A\n    Sub F()\n        If x Then\n            y\n        End If\n    End Sub";
+        Console.WriteLine("vb end " + Enter(vbl, endSub, endSub.Length, 0) + " | " + Enter(vbl, deepEnd, deepEnd.Length, 0) + " | " + Enter(vbl, nested, nested.Length, 0));
+        // The words of vb are offered as vb writes them.
+        CompletionResult vbWords = CompletionProvider.Complete(vbl, "Pu", 2);
+        Console.WriteLine("vb words " + vbWords.Items[0].Text + " " + CompletionProvider.Complete(vbl, "ByR", 3).Items[0].Text + " " + CompletionProvider.Complete(vbl, "Inte", 4).Items[0].Text);
         int siteStart;
         Console.WriteLine("site " + (int)csl.FindSite(new EditRequest("using language ", 15), out siteStart) + (int)vbl.FindSite(new EditRequest("Imports Language ", 17), out siteStart)
             + (int)csl.FindSite(new EditRequest("using ", 6), out siteStart) + (int)vbl.FindSite(new EditRequest("x <%lq", 6), out siteStart) + (int)csl.FindSite(new EditRequest("using static S", 14), out siteStart) + (int)vbl.FindSite(new EditRequest("using ", 6), out siteStart));

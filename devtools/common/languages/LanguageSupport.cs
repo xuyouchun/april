@@ -157,6 +157,9 @@ public class LanguageSupport
         }
     }
 
+    // How a keyword or a type name of the language is written when it is offered (the words are kept in lower case when the language has no case): `Public`, `ByRef`.
+    public virtual string WordText(string word) => word;
+
     public bool IsKeyword(string word) => Keywords.Contains(CaseInsensitive ? word.ToLower() : word);
     public bool IsTypeName(string word) => TypeNames.Contains(CaseInsensitive ? word.ToLower() : word);
 
@@ -181,6 +184,43 @@ public class LanguageSupport
         return false;
     }
 
+    // The indent of the line that opens the block that the line at `lineStart` closes: the lines before it are read from the end, a line that closes one makes the
+    // search go one block further out (a line that opens and closes, `Else`, is not counted). Null when it is not found.
+    private string OpenerIndent(string source, int lineStart)
+    {
+        int depth = 1;
+        int end = lineStart - 1;       // the end of the line before (its "\n")
+        for (int count = 0; end >= 0 && count < 5000; count++)
+        {
+            int start = end == 0 ? 0 : source.LastIndexOf('\n', end - 1) + 1;
+            string line = source.Substring(start, end - start).TrimEnd('\r');
+            string trimmed = line.Trim();
+
+            if (trimmed.Length > 0)
+            {
+                bool closes = ClosesBlock(trimmed);
+                bool opens = OpensBlock(trimmed);
+                if (closes && !opens)
+                    depth++;
+                else if (opens && !closes)
+                    depth--;
+
+                if (depth == 0)
+                {
+                    int k = 0;
+                    while (k < line.Length && (line[k] == ' ' || line[k] == '\t'))
+                        k++;
+
+                    return line.Substring(0, k);
+                }
+            }
+
+            end = start - 1;
+        }
+
+        return null;
+    }
+
     // Enter: the new line has the indent of this one, one level more where a block opens (and the sign that closes it, when it follows, goes to its own line).
     protected EditResult NewLineEdit(EditRequest r)
     {
@@ -199,14 +239,22 @@ public class LanguageSupport
         string before = text.TrimEnd();
         string unit = r.IndentUnit;
 
-        // A line that closes a block goes back one level (the indent of its body was typed).
+        // A line that closes a block has the indent of the line that opens it (when it was typed in the indent of the body it goes back to it; when it is there
+        // already, it stays: every Enter after `End Sub` does not move it again).
         int offset = position;
         string head = "";
-        if (ClosesBlock(before.Trim()) && unit.Length > 0 && indent.EndsWith(unit))
+        if (ClosesBlock(before.Trim()))
         {
-            indent = indent.Substring(0, indent.Length - unit.Length);
-            offset = lineStart;
-            head = indent + text.Substring(n);
+            string opener = OpenerIndent(source, lineStart);
+            if (opener == null && unit.Length > 0 && indent.EndsWith(unit))
+                opener = indent.Substring(0, indent.Length - unit.Length);
+
+            if (opener != null && opener != indent)
+            {
+                indent = opener;
+                offset = lineStart;
+                head = indent + text.Substring(n);
+            }
         }
 
         string next = OpensBlock(before) ? indent + unit : indent;
