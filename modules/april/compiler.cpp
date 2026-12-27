@@ -25,6 +25,7 @@
 #include <map>
 #include <mutex>
 #include <set>
+#include <functional>
 #include <unordered_map>
 #include <iostream>
 
@@ -686,6 +687,24 @@ namespace X_ROOT_NS::modules::april {
     // Reads the kinds of the projects, and records the assemblies that they import (the apl of the same name next to System.apl, when it is not given).
     void april_xcompiler_t::__scan_projects()
     {
+        // A library of april that a project imports, after the libraries that it refers to (System.Forms refers to System.Drawing: an import of the
+        // first alone leaves the second out, and the metadata of the first cannot be read).
+        std::set<std::string> imported;
+        std::function<void(const std::string &)> import_library = [&](const std::string & name) {
+            if (name == "System" || !imported.insert(name).second)
+                return;
+
+            std::filesystem::path apl = find_system_assembly().parent_path() / (name + ".apl");
+            std::error_code ec;
+            if (!std::filesystem::is_regular_file(apl, ec))
+                return;
+
+            for (const std::string & ref : __assembly_references(apl))
+                import_library(ref);
+
+            __record_assembly(lib::path_t(apl.string()));
+        };
+
         auto scan = [&](project_config_t * config) {
             if (config->type == project_type_t::forms)
                 __windows_application = true;
@@ -701,10 +720,7 @@ namespace X_ROOT_NS::modules::april {
                 if (known)
                     continue;
 
-                std::filesystem::path apl = find_system_assembly().parent_path() / (string_convert<char_t, char>(name) + ".apl");
-                std::error_code ec;
-                if (std::filesystem::is_regular_file(apl, ec))
-                    __record_assembly(lib::path_t(apl.string()));
+                import_library(string_convert<char_t, char>(name));
             }
         };
 

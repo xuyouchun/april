@@ -27,6 +27,7 @@ two projects 2 []
 solution True 1 True True
 target True [] True [] True
 outside True inside True
+member True loose True
 defaults light 4 True True True light 0
 reloaded dark dark 16 1 2 C:/b.cs C:/work
 session C:/work 2 C:/work/b.cs C:/work/b.cs
@@ -154,8 +155,14 @@ class Program
         Directory.CreateDirectory(other);
         File.WriteAllText(other + "/o.cs", "class O { }\n");
         Document outside = Document.Open(other + "/o.cs");
-        Console.WriteLine("outside " + (BuildService.ChooseTarget(w, outside) == outside.Path) + " inside " + (BuildService.ChooseTarget(w, cs) == w.SolutionPath));
+        Console.WriteLine("outside " + (BuildService.ChooseTarget(w, outside) == outside.Path) + " inside " + (BuildService.ChooseTarget(w, cs) == cs.Path));
         Directory.Delete(other, true);
+
+        // a file of a project builds the whole solution; a file of the folder that no project has is built by itself
+        Directory.CreateDirectory(dir + "/sub");
+        File.WriteAllText(dir + "/sub/s.cs", "class S { }\n");
+        Document member = Document.Open(dir + "/sub/s.cs");
+        Console.WriteLine("member " + (BuildService.ChooseTarget(w, member) == w.SolutionPath) + " loose " + (BuildService.ChooseTarget(w, cs) == cs.Path));
 
         // the options and the session
         string settings = dir + "/home/settings.json";

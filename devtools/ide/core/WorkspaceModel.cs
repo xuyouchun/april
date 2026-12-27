@@ -105,6 +105,29 @@ public class WorkspaceModel
         return April.DevTools.Workspace.SolutionTree.Build(Name, Root, ProjectPaths);
     }
 
+    // The project of the workspace that has the file in its folder ("" when none has it).
+    public string ProjectOf(string path)
+    {
+        string full = PathUtil.Normalize(Path.GetFullPath(path));
+        string best = "";
+        int bestLength = -1;
+        for (int i = 0; i < ProjectPaths.Count; i++)
+        {
+            string dir = PathUtil.Normalize(Path.GetFullPath(Path.GetDirectoryName(ProjectPaths[i])!));
+            if (!dir.EndsWith("/"))
+                dir += "/";
+
+            // The innermost folder wins (a project can be in the folder of another).
+            if (full.StartsWith(dir, StringComparison.OrdinalIgnoreCase) && dir.Length > bestLength)
+            {
+                best = ProjectPaths[i];
+                bestLength = dir.Length;
+            }
+        }
+
+        return best;
+    }
+
     // What the build and run commands take: the solution, else the only project, else "".
     public string MainTarget
     {

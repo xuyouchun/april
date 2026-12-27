@@ -19,14 +19,32 @@ public class BuildService
     public event Action Started;
     public event Action Finished;
 
-    // What is built for the active document and the workspace: the solution or the project of the workspace; else the file of the document when it is a
-    // source of april ("" when there is nothing to build). The target of the workspace is for the files that are in it (as for the check): a file that is somewhere
-    // else is built and run by itself, with its output in the Output window, and does not start the program of the workspace.
+    // What is built for the active document and the workspace: the whole solution (else the only project) when the file is one of a project of the
+    // workspace, or when there is no file; the project of the file when the workspace has projects but no solution; else the file of the document when it is a
+    // source of april ("" when there is nothing to build). A file that is in no project is built and run by itself, with its output in the Output window,
+    // and does not start the program of the workspace.
     public static string ChooseTarget(WorkspaceModel? workspace, Document? active)
     {
-        if (workspace != null && workspace.MainTarget.Length > 0
-            && (active == null || active.IsUntitled || CheckService.IsUnder(workspace.Root, active.Path)))
-            return workspace.MainTarget;
+        if (workspace != null && (active == null || active.IsUntitled))
+        {
+            if (workspace.MainTarget.Length > 0)
+                return workspace.MainTarget;
+        }
+        else if (workspace != null && active != null)
+        {
+            string ext0 = Path.GetExtension(active.Path).ToLower();
+            string owner = workspace.ProjectOf(active.Path);
+            bool own = owner.Length > 0 || ext0 == ".project" && workspace.ProjectPaths.Contains(PathUtil.Normalize(active.Path))
+                || ext0 == ".solution" && string.Equals(workspace.SolutionPath, PathUtil.Normalize(active.Path), StringComparison.OrdinalIgnoreCase);
+
+            if (own)
+            {
+                if (workspace.MainTarget.Length > 0)
+                    return workspace.MainTarget;
+                if (owner.Length > 0)
+                    return owner;
+            }
+        }
 
         if (active != null && !active.IsUntitled)
         {
