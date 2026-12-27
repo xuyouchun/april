@@ -6730,6 +6730,63 @@ namespace X_ROOT_NS::modules::compile {
     {
         __push(__end_node_key, tag);
         __report_reading_ties();
+        __report_token_notes();
+    }
+
+    lang_id_t main_lang_id_of_file(global_context_t & context, const code_file_t * file);   // compile.cpp
+
+    // The tokens that have the values of more languages (the same characters read by each of them): the language of the value that was taken is asked what it has to
+    // say about the other values (a warning at the token). It is the language that knows where its reading is not the one that the others expect.
+    void __analyzer_t::__report_token_notes()
+    {
+        if (__quiet || __tree->language_names.size() <= 1)
+            return;
+
+        global_context_t & global = __ast_context.compile_context.global_context;
+
+        for (size_t index = 0; index < __reader->size(); index++)
+        {
+            analyze_element_t * element = __reader->element_at(index);
+            if (element == nullptr || element->type != analyze_element_type_t::token || element->token == nullptr)
+                continue;
+
+            token_t * token = element->token;
+            if (token->value == unknown_token_value || token->data == nullptr || token->data->possible_values == nullptr
+                    || __told_token_notes.count(token) > 0)
+                continue;
+
+            // (The values below the first range are the ones of cs: it says nothing about the others.)
+            lang_id_t owner = lang_token_range_t::owner_of((element_value_t)token->value);
+            if (owner == 0 || owner == unknown_lang_id)
+                continue;
+
+            // The language of the file (the one of the extension of the file) is the one that the author wrote it in: its reading of its own tokens is the
+            // expected one, the others are told about.
+            const code_unit_t * unit = element->code_unit();
+            if (unit != nullptr && main_lang_id_of_file(global, unit->file) == owner)
+                continue;
+
+            auto * lang = dynamic_cast<lang_base_t *>(global.lang_of(owner));
+            if (lang == nullptr || lang->get_base_service() == nullptr)
+                continue;
+
+            for (const token_value_t * v = token->data->possible_values; *v != unknown_token_value; v++)
+            {
+                if (*v == token->value || lang_token_range_t::owner_of((element_value_t)*v) == lang_token_range_t::owner_of((element_value_t)token->value))
+                    continue;
+
+                string_t note = lang->get_base_service()->get_ambiguous_token_note(token->value, *v);
+                if (note.empty())
+                    continue;
+
+                __told_token_notes.insert(token);
+
+                xlogger_t logger(__ast_context.logger);
+                logger.log_warning(*element, compile_log_code_t::ambiguous_reading, _F(_desc(compile_log_code_t::ambiguous_reading), note));
+                output_code_description(__ast_context.logger, *element, element->code_unit());
+                break;
+            }
+        }
     }
 
     // Process format error.

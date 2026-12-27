@@ -2782,6 +2782,10 @@ namespace X_ROOT_NS::modules::compile {
         std::set<std::tuple<size_t, int, int>> __told_language_ties;   // (the token where the rule begins, the ranks of the languages).
         void __report_language_ties();
 
+        // Tells what a language says about the tokens that it read where another language could read the characters as another token (`get_ambiguous_token_note`).
+        void __report_token_notes();
+        std::set<const token_t *> __told_token_notes;
+
         // Pushes an ast node.
         void __push_ast_node(ast_node_t * node, __tag_t * tag);
 

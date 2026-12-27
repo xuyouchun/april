@@ -1407,6 +1407,11 @@ namespace X_ROOT_NS::modules::compile {
         // that the reader gives as the reader gives them: cs reads them as the kinds, a language that reads them in its range (vb) gives its values.
         virtual token_value_t read_common_token(token_value_t kind) { return kind; }
 
+        // Merging: what the language tells about a token of it that the grammar took, where the characters could be read as the token `other` of another language
+        // too (the `=` of vb, a comparison, where cs reads an assignment): a text that is a warning at the token, empty when there is nothing to say. Only the
+        // language that has the chosen token is asked.
+        virtual string_t get_ambiguous_token_note(token_value_t chosen, token_value_t other) { return string_t(); }
+
         // Merging: the reader of the language as a member of a file (the readers of the members read the code at the same places): the default is the reader
         // of the language, as it is in a block.
         virtual token_reader_t * create_member_token_reader(token_reader_context_t & context) { return create_token_reader(context); }
@@ -1548,6 +1553,11 @@ namespace X_ROOT_NS::modules::compile {
         virtual token_value_t read_common_token(token_value_t kind) override
         {
             return __base->read_common_token(kind);
+        }
+
+        virtual string_t get_ambiguous_token_note(token_value_t chosen, token_value_t other) override
+        {
+            return __base->get_ambiguous_token_note(chosen, other);
         }
 
         // lang_token_property_service_t

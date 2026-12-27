@@ -43,6 +43,9 @@ namespace X_ROOT_NS::modules::lang_vb {
 
         // lang_token_property_service_t
         virtual token_value_t read_common_token(token_value_t kind) override { return __range.common_value((element_value_t)kind); }
+
+        // The `=` of vb is a comparison in an expression: where the code is a statement of cs, the other languages read an assignment.
+        virtual string_t get_ambiguous_token_note(token_value_t chosen, token_value_t other) override;
         virtual const token_property_t * get_token_property(token_value_t value) override;
 
         virtual const string_t get_token_string(token_value_t value) override;

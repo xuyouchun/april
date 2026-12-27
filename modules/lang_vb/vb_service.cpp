@@ -481,6 +481,15 @@ namespace X_ROOT_NS::modules::lang_vb {
         return context.new_obj<__lines_reader_t>(context, new_lexicon_token_reader(context, *lexicon, __range, true, maker), __range);
     }
 
+    // The `=` of vb is the comparison (the kind `equal`): a language that reads the same character as an assignment says it differently.
+    string_t vb_lang_service_t::get_ambiguous_token_note(token_value_t chosen, token_value_t other)
+    {
+        if (lang_token_range_t::kind_of(chosen) == (int)__cs_token_t::equal && lang_token_range_t::kind_of(other) == (int)__cs_token_t::assign)
+            return _T("\"=\" is read as the comparison of vb, it can be the assignment of the other language of the file");
+
+        return string_t();
+    }
+
     // The service of vb over the services of the languages before it in a file.
     lang_service_base_t * vb_lang_service_t::create_merged_service(global_context_t & context, lang_service_base_t * base, lang_id_t lang_id)
     {

@@ -266,3 +266,12 @@ class TestOrderOfTheLanguages:
         code, output = _april('run', '--interpret', 'cs_vb_cs_first.cs')
         assert code != 0
         assert 'type "Integer" is not defined' in output, output
+
+    def test_the_equals_sign_of_vb_in_a_cs_file_is_told(self):
+        # `x = 3;` is read with the `=` of vb (a comparison) when vb is in the file: the language says it (get_ambiguous_token_note), a warning at the token.
+        code, output = _april('check', 'cs_vb_equals.cs')
+        assert '"=" is read as the comparison of vb' in output, output
+        assert output.count('is read as the comparison of vb') == 1, output
+        # The `=` of a declaration is not told, and a file that is vb alone has no other language to tell.
+        code, output = _april('check', 'cs_vb_vb_first.cs')
+        assert 'comparison of vb' not in output, output

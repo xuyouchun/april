@@ -1188,6 +1188,15 @@ namespace X_ROOT_NS::modules::compile {
         catch (...) { return unknown_lang_id; }
     }
 
+    // The language of the extension of a file (`.vb` is vb): the language that its author wrote it in (unknown_lang_id when the file has none).
+    lang_id_t main_lang_id_of_file(global_context_t & context, const code_file_t * file)
+    {
+        if (file == nullptr)
+            return unknown_lang_id;
+
+        return __lang_id_of_extension(context, string_t(lib::fileext(lib::path_t(file->get_file_path()))));
+    }
+
     // Whether a file of the language says its languages as `Imports Language x`.
     static bool __says_with_imports(global_context_t & context, lang_id_t id)
     {
