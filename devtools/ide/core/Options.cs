@@ -53,6 +53,13 @@ public class IdeOptions
         set { Store.SetString("wizard.location", value); }
     }
 
+    // The edge of the window that the toolbar is docked to: top, bottom, left or right.
+    public string ToolBarDock
+    {
+        get => Store.GetString("toolbar.dock", "top");
+        set { Store.SetString("toolbar.dock", value); }
+    }
+
     // The folder of the templates of the user: .april-ide/templates in the home folder, next to the settings.
     public static string UserTemplatesPath()
     {

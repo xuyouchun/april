@@ -16,6 +16,7 @@ parse True12:1 True4:7 False False False
 find True
 found two 1 of 1
 find closed False
+new file dialog True
 new [april_ide_shell_test - Untitled 1 - April IDE] 2
 save cancelled True
 save as made.json abc [april_ide_shell_test - made.json - April IDE] made.json
@@ -253,7 +254,12 @@ class Program
         Console.WriteLine("find closed " + view.FindBar.Visible);
 
         // untitled and save as
+        // New File asks for the item in the folder that is open (the dialog), it is not an empty document
         Key(Key.N, Modifiers.Control);
+        Console.WriteLine("new file dialog " + (shell.ItemDialog != null && shell.ItemDialog.IsOpen));
+        Key(Key.Escape, Modifiers.None);
+        shell.Documents.New();
+        shell.ActiveView!.FocusEditor();
         Console.WriteLine("new [" + shell.Title + "] " + shell.Documents.Count);
         Type("abc");
         ask.SaveFile = null;

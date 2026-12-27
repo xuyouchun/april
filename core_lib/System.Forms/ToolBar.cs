@@ -20,6 +20,9 @@ public class ToolItem
 
     public object? Tag;
 
+    // The menu of the small arrow at the right of the button (a split button: the button does its action, the arrow opens the menu); none by default.
+    public ContextMenu? DropDown;
+
     public event Action Click;
 
     public ToolItem(IconKind icon, string tip)
@@ -95,6 +98,18 @@ public class ToolBar : Control
 {
     private List<ToolItem> __items = new List<ToolItem>();
     private int __hover = -1, __pressed = -1;
+    private bool __pressedArrow;
+    private bool __gripHover, __dragging;
+    private int __dragStartX, __dragStartY;
+    private bool __dragMoved;
+
+    // A grip at the start of the bar that moves it: it is dragged to the top, the bottom, the left or the right edge of the window, where the bar is docked (the buttons are one under the other at the sides).
+    public bool Draggable;
+
+    // The bar was dragged to another edge.
+    public event Action DockChanged;
+
+    private bool Vertical => Dock == System.Forms.Dock.Left || Dock == System.Forms.Dock.Right;
 
     public ToolBar()
     {
@@ -127,8 +142,38 @@ public class ToolBar : Control
     private int ButtonSize => IconSize + 2 * Theme.Px(5);
     private int Gap => Theme.Px(2);
     private int SeparatorWidth => Theme.Px(9);
+    private int ArrowWidth => Theme.Px(13);
 
-    public override Size GetPreferredSize() => new Size(Width, ButtonSize + 2 * Theme.Px(3));
+    // The width of the part of the item that has the arrow of its menu (0 when it has none).
+    private int ArrowPart(int i) => __items[i].DropDown != null? ArrowWidth : 0;
+
+    private int GripSize => Draggable? Theme.Px(10) : 0;
+
+    public override Size GetPreferredSize()
+    {
+        if (!Vertical)
+            return new Size(Width, ButtonSize + 2 * Theme.Px(3));
+
+        int w = ButtonSize;
+        for (int i = 0; i < __items.Count; i++)
+            if (!__items[i].Separator)
+                w = Math.Max(w, ItemWidth(i));
+
+        return new Size(w + 2 * Theme.Px(3), Height);
+    }
+
+    // The place of the grip.
+    private Rectangle GripBounds()
+    {
+        if (!Draggable)
+            return new Rectangle(0, 0, 0, 0);
+
+        Theme t = Theme;
+        return Vertical? new Rectangle(0, t.Px(2), Width, GripSize) : new Rectangle(t.Px(2), 0, GripSize, Height);
+    }
+
+    // The distance along the bar from its start to the first item.
+    private int Lead => Theme.Px(6) + GripSize;
 
     private int ItemWidth(int i)
     {
@@ -137,20 +182,31 @@ public class ToolBar : Control
             return SeparatorWidth;
 
         if (item.Text.Length == 0)
-            return ButtonSize;
+            return ButtonSize + ArrowPart(i);
 
         int w = Font.MeasureWidth(item.Text) + 2 * Theme.Px(8);
-        return item.ShowIcon ? w + IconSize + Theme.Px(4) : w;
+        return (item.ShowIcon ? w + IconSize + Theme.Px(4) : w) + ArrowPart(i);
     }
 
     // The rectangle of the item, in the coordinates of the control.
     public Rectangle ItemBounds(int index)
     {
         Theme t = Theme;
-        int x = t.Px(6);
+        int x = Lead;
         for (int i = 0; i < __items.Count; i++)
         {
             int w = ItemWidth(i);
+            if (Vertical)
+            {
+                // One under the other: a separator is a line across, a button is as wide as the widest.
+                int h = __items[i].Separator? w : ButtonSize;
+                if (i == index)
+                    return __items[i].Separator? new Rectangle(t.Px(3), x, Width - 2 * t.Px(3), h) : new Rectangle((Width - w) / 2, x, w, h);
+
+                x += h + Gap;
+                continue;
+            }
+
             if (i == index)
                 return new Rectangle(x, (Height - ButtonSize) / 2, w, ButtonSize);
 
@@ -175,8 +231,34 @@ public class ToolBar : Control
         return -1;
     }
 
+    private bool OverGrip(int px, int py)
+    {
+        if (!Draggable)
+            return false;
+
+        Rectangle g = GripBounds();
+        return px >= g.X && py >= g.Y && px < g.X + g.Width && py < g.Y + g.Height;
+    }
+
     public override void OnMouseMove(MouseEvent e)
     {
+        if (__dragging)
+        {
+            if (Math.Abs(e.X - __dragStartX) > Theme.Px(4) || Math.Abs(e.Y - __dragStartY) > Theme.Px(4))
+                __dragMoved = true;
+
+            return;
+        }
+
+        bool grip = OverGrip(e.X, e.Y);
+        if (grip != __gripHover)
+        {
+            __gripHover = grip;
+            Cursor = grip? CursorKind.SizeAll : CursorKind.Arrow;
+            ToolTipText = grip? "Drag to move the toolbar" : null;
+            Invalidate();
+        }
+
         int i = ItemAt(e.X, e.Y);
         if (i != __hover)
         {
@@ -188,6 +270,12 @@ public class ToolBar : Control
 
     public override void OnMouseLeave()
     {
+        if (!__dragging && __gripHover)
+        {
+            __gripHover = false;
+            Cursor = CursorKind.Arrow;
+        }
+
         __hover = -1;
         __pressed = -1;
         ToolTipText = null;
@@ -196,19 +284,77 @@ public class ToolBar : Control
 
     public override void OnMouseDown(MouseEvent e)
     {
+        if (e.Button == MouseButton.Left && OverGrip(e.X, e.Y))
+        {
+            __dragging = true;
+            __dragMoved = false;
+            __dragStartX = e.X;
+            __dragStartY = e.Y;
+            Invalidate();
+            return;
+        }
+
         if (e.Button == MouseButton.Left)
         {
             int i = ItemAt(e.X, e.Y);
             if (i >= 0 && __items[i].Enabled)
             {
                 __pressed = i;
+                Rectangle r = ItemBounds(i);
+                __pressedArrow = ArrowPart(i) > 0 && e.X >= r.X + r.Width - ArrowPart(i);
                 Invalidate();
             }
         }
     }
 
+    // Where the bar goes when it is dropped at the point (x, y) of the bar: the edge of the window that is the nearest.
+    private System.Forms.Dock EdgeAt(int x, int y)
+    {
+        Rectangle b = AbsoluteBounds;
+        Window? w = Window;
+        if (w == null)
+            return Dock;
+
+        int ax = b.X + x, ay = b.Y + y;
+        int top = ay, bottom = w.Height - ay, left = ax, right = w.Width - ax;
+        int best = Math.Min(Math.Min(top, bottom), Math.Min(left, right));
+        if (best == top)
+            return System.Forms.Dock.Top;
+
+        if (best == bottom)
+            return System.Forms.Dock.Bottom;
+
+        return best == left? System.Forms.Dock.Left : System.Forms.Dock.Right;
+    }
+
+    public override void OnCaptureLost()
+    {
+        __dragging = false;
+        Invalidate();
+    }
+
     public override void OnMouseUp(MouseEvent e)
     {
+        if (__dragging && e.Button == MouseButton.Left)
+        {
+            __dragging = false;
+            Invalidate();
+            if (__dragMoved)
+            {
+                System.Forms.Dock edge = EdgeAt(e.X, e.Y);
+                if (edge != Dock)
+                {
+                    Dock = edge;
+                    __gripHover = false;
+                    Cursor = CursorKind.Arrow;
+                    if (DockChanged != null)
+                        DockChanged();
+                }
+            }
+
+            return;
+        }
+
         if (e.Button == MouseButton.Left && __pressed >= 0)
         {
             int p = __pressed;
@@ -216,7 +362,16 @@ public class ToolBar : Control
             Invalidate();
 
             if (ItemAt(e.X, e.Y) == p)
-                __items[p].PerformClick();
+            {
+                Rectangle r = ItemBounds(p);
+                bool arrow = ArrowPart(p) > 0 && e.X >= r.X + r.Width - ArrowPart(p);
+
+                // The arrow opens the menu under the button; the rest of it is the action.
+                if (arrow && __pressedArrow)
+                    __items[p].DropDown!.Show(this, r.X, r.Y + r.Height);
+                else if (!arrow && !__pressedArrow)
+                    __items[p].PerformClick();
+            }
         }
     }
 
@@ -224,7 +379,34 @@ public class ToolBar : Control
     {
         Theme t = Theme;
         g.FillRectangle(t.Panel, 0, 0, Width, Height);
-        g.FillRectangle(t.Border, 0, Height - Math.Max(1, t.BorderWidth), Width, Math.Max(1, t.BorderWidth));
+        int bw = Math.Max(1, t.BorderWidth);
+        switch (Dock)
+        {
+            case System.Forms.Dock.Bottom: g.FillRectangle(t.Border, 0, 0, Width, bw); break;
+            case System.Forms.Dock.Left: g.FillRectangle(t.Border, Width - bw, 0, bw, Height); break;
+            case System.Forms.Dock.Right: g.FillRectangle(t.Border, 0, 0, bw, Height); break;
+            default: g.FillRectangle(t.Border, 0, Height - bw, Width, bw); break;
+        }
+
+        if (Draggable)
+        {
+            Rectangle gb = GripBounds();
+            if (__gripHover || __dragging)
+                g.FillRoundedRectangle(__dragging? t.ButtonPressed : t.ButtonHover, gb.X, gb.Y + (Vertical? 0 : t.Px(4)), gb.Width, Vertical? gb.Height : Height - 2 * t.Px(4), t.Radius);
+
+            // Two columns of three dots (side by side when the bar is vertical).
+            int dot = Math.Max(2, t.Px(2));
+            int gap = t.Px(3);
+            int cx = gb.X + gb.Width / 2, cy = gb.Y + gb.Height / 2;
+            for (int a = 0; a < 2; a++)
+                for (int b = 0; b < 3; b++)
+                {
+                    int side = a == 0? -gap / 2 - dot : gap / 2;
+                    int px = Vertical? cx + (b - 1) * (dot + gap) - dot / 2 : cx + side;
+                    int py = Vertical? cy + side : cy + (b - 1) * (dot + gap) - dot / 2;
+                    g.FillRectangle(__gripHover || __dragging? t.Text : t.TextDisabled, px, py, dot, dot);
+                }
+        }
 
         int size = IconSize;
         for (int i = 0; i < __items.Count; i++)
@@ -234,7 +416,11 @@ public class ToolBar : Control
 
             if (item.Separator)
             {
-                g.FillRectangle(t.Border, r.X + r.Width / 2, r.Y + t.Px(4), Math.Max(1, t.BorderWidth), r.Height - 2 * t.Px(4));
+                if (Vertical)
+                    g.FillRectangle(t.Border, r.X, r.Y + r.Height / 2, r.Width, Math.Max(1, t.BorderWidth));
+                else
+                    g.FillRectangle(t.Border, r.X + r.Width / 2, r.Y + t.Px(4), Math.Max(1, t.BorderWidth), r.Height - 2 * t.Px(4));
+
                 continue;
             }
 
@@ -248,7 +434,8 @@ public class ToolBar : Control
             }
 
             Color fore = item.Enabled ? t.Text : t.TextDisabled;
-            int x = item.Text.Length == 0 ? r.X + (r.Width - size) / 2 : r.X + t.Px(8);
+            int arrowWidth = ArrowPart(i);
+            int x = item.Text.Length == 0 ? r.X + (r.Width - arrowWidth - size) / 2 : r.X + t.Px(8);
 
             // An item that is not available has one color: the icons that have colors (Run, Stop) would look available.
             if (item.ShowIcon)
@@ -263,6 +450,16 @@ public class ToolBar : Control
 
             if (item.Text.Length > 0)
                 g.DrawString(item.Text, Font, fore, x, r.Y + (r.Height - Font.Height) / 2);
+
+            // The small arrow of the menu.
+            if (arrowWidth > 0)
+            {
+                int a = Math.Max(3, t.Px(4));
+                int cx = r.X + r.Width - arrowWidth / 2 - 1, cy = r.Y + r.Height / 2;
+                Pen pen = new Pen(fore, Math.Max(1, t.Px(1)));
+                g.DrawLine(pen, cx - a, cy - a / 2, cx, cy + a / 2, true);
+                g.DrawLine(pen, cx, cy + a / 2, cx + a, cy - a / 2, true);
+            }
         }
     }
 }

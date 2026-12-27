@@ -107,6 +107,7 @@ vb enter Class A\n    | |     Sub F()\n        | |     If x Then y\n    | |     
 vb end Class A\n    Sub F()\n    End Sub\n    | | Class A\n    Sub F()\n        x = 1\n    End Sub\n    | | Class A\n    Sub F()\n        If x Then\n            y\n        End If\n    End Sub\n    |
 vb words Public ByRef Interface
 site 334150
+toolbar Top 3 True 1 | Bottom True | Left True | Top True
 */
 
 import System;
@@ -639,6 +640,46 @@ class Program
         int siteStart;
         Console.WriteLine("site " + (int)csl.FindSite(new EditRequest("using language ", 15), out siteStart) + (int)vbl.FindSite(new EditRequest("Imports Language ", 17), out siteStart)
             + (int)csl.FindSite(new EditRequest("using ", 6), out siteStart) + (int)vbl.FindSite(new EditRequest("x <%lq", 6), out siteStart) + (int)csl.FindSite(new EditRequest("using static S", 14), out siteStart) + (int)vbl.FindSite(new EditRequest("using ", 6), out siteStart));
+
+        // the toolbar: a split button, and a grip that drags it to an edge of the window
+        ToolBar tb = new ToolBar();
+        tb.Dock = System.Forms.Dock.Top;
+        tb.Draggable = true;
+        int clicked = 0, picked = 0;
+        ToolItem split = new ToolItem(IconKind.NewFile, "New", () => { clicked++; });
+        ContextMenu drop = new ContextMenu();
+        drop.Add("Item", () => { picked++; });
+        split.DropDown = drop;
+        tb.Add(split);
+        tb.Add(IconKind.Save, "Save", () => { });
+        tb.Add(IconKind.Find, "Find", () => { });
+        W.Controls.Add(tb);
+        Application.Step(0);
+        Rectangle sb = tb.ItemBounds(0);
+        Click(tb, sb.X + 4, sb.Y + sb.Height / 2, 1);
+        Click(tb, sb.X + sb.Width - 3, sb.Y + sb.Height / 2, 1);
+        string state = "Top " + tb.Count + " " + drop.IsOpen + " " + clicked;
+        drop.Close();
+        Application.Step(0);
+
+        string docked = "";
+        int[][] drops = new int[][] { new int[] { 300, W.Height - 4 }, new int[] { 3, 200 }, new int[] { 400, 2 } };
+        string[] expect = new string[] { "Bottom", "Left", "Top" };
+        for (int i = 0; i < drops.Length; i++)
+        {
+            Rectangle t0 = tb.AbsoluteBounds;
+            Rectangle g0 = tb.ItemBounds(0);
+            int gx = tb.Dock == System.Forms.Dock.Top || tb.Dock == System.Forms.Dock.Bottom ? 8 : tb.Width / 2;
+            int gy = tb.Dock == System.Forms.Dock.Top || tb.Dock == System.Forms.Dock.Bottom ? tb.Height / 2 : 8;
+            Post(EventKind.MouseMove, t0.X + gx, t0.Y + gy, 0, 0, Modifiers.None);
+            Post(EventKind.MouseDown, t0.X + gx, t0.Y + gy, 0, 1, Modifiers.None);
+            Post(EventKind.MouseMove, drops[i][0], drops[i][1], 0, 0, Modifiers.None);
+            Post(EventKind.MouseUp, drops[i][0], drops[i][1], 0, 1, Modifiers.None);
+            Application.Step(0);
+            docked += (docked.Length > 0 ? " | " : "") + tb.Dock + " " + (tb.Dock.ToString() == expect[i]);
+        }
+
+        Console.WriteLine("toolbar " + state + " | " + docked);
 
         W.Close();
     }

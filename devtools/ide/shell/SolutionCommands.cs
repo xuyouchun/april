@@ -268,9 +268,10 @@ public partial class IdeShell
         if (__itemDialog != null && __itemDialog.IsOpen)
             return;
 
+        // projectFile "": the item goes into a folder that has no project.
         __itemProject = projectFile;
-        string projectDir = PathUtil.Normalize(Path.GetDirectoryName(projectFile)!);
-        ItemContext context = new ItemContext(BuildService.ProjectName(projectFile), projectDir, folder);
+        string projectDir = projectFile.Length > 0 ? PathUtil.Normalize(Path.GetDirectoryName(projectFile)!) : folder;
+        ItemContext context = new ItemContext(projectFile.Length > 0 ? BuildService.ProjectName(projectFile) : Path.GetFileName(folder), projectDir, folder);
         AddItemInput input = new AddItemInput(context);
         input.Languages.AddRange(Languages.All);
         AddItemDialog dialog = new AddItemDialog(input);
@@ -307,7 +308,8 @@ public partial class IdeShell
                 return;
             }
 
-            EnsureInProject(__itemProject, path);
+            if (__itemProject.Length > 0)
+                EnsureInProject(__itemProject, path);
             if (first.Length == 0)
                 first = path;
         }

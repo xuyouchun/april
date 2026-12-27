@@ -121,7 +121,9 @@ public partial class IdeShell
         __window.Controls.Add(__status);
         __window.Controls.Add(__goTo);
         __window.Controls.Add(__prompt);
-        __toolBar.Dock = System.Forms.Dock.Top;
+        __toolBar.Draggable = true;
+        __toolBar.Dock = ToolBarEdge(options.ToolBarDock);
+        __toolBar.DockChanged += OnToolBarDocked;
         __window.Controls.Add(__toolBar);
         __window.Controls.Add(__dock);
 
@@ -447,9 +449,58 @@ public partial class IdeShell
         __toolIds.Add(id);
     }
 
+    // An item of a menu that opens from a button of the toolbar: it does the command (the enabled state is not followed).
+    private void AddDropItem(MenuItem parent, string id, string title)
+    {
+        Command? cmd = __commands.Find(id);
+        if (cmd == null)
+            return;
+
+        string commandId = id;
+        MenuItem item = new MenuItem(title, () => { __commands.Execute(commandId); });
+        IconKind icon;
+        if (MenuIcons.TryGetValue(id, out icon))
+            item.Icon = icon;
+
+        parent.Add(item);
+        __menuItems.Add(item);
+        __menuIds.Add(id);
+    }
+
+    private static System.Forms.Dock ToolBarEdge(string name)
+    {
+        switch (name)
+        {
+            case "bottom": return System.Forms.Dock.Bottom;
+            case "left": return System.Forms.Dock.Left;
+            case "right": return System.Forms.Dock.Right;
+        }
+
+        return System.Forms.Dock.Top;
+    }
+
+    // The toolbar was dragged to another edge: it stays there the next time.
+    private void OnToolBarDocked()
+    {
+        switch (__toolBar.Dock)
+        {
+            case System.Forms.Dock.Bottom: __options.ToolBarDock = "bottom"; break;
+            case System.Forms.Dock.Left: __options.ToolBarDock = "left"; break;
+            case System.Forms.Dock.Right: __options.ToolBarDock = "right"; break;
+            default: __options.ToolBarDock = "top"; break;
+        }
+    }
+
     private void BuildToolBar()
     {
         AddTool("file.new", IconKind.NewFile);
+
+        // The button is New File; its arrow opens the items of File > New.
+        ToolItem newItem = __toolItems[__toolItems.Count - 1];
+        ContextMenu newDrop = new ContextMenu();
+        AddDropItem(newDrop.Items, "file.newProject", "Project...");
+        AddDropItem(newDrop.Items, "file.new", "File");
+        newItem.DropDown = newDrop;
         AddTool("file.open", IconKind.OpenFolder);
         AddTool("file.save", IconKind.Save);
         AddTool("file.saveAll", IconKind.SaveAll);
@@ -646,8 +697,25 @@ public partial class IdeShell
 
     public DocumentView? ActiveView => __tabs.ActiveView;
 
+    // New File: the dialog of the new items (in the project that is current, else in the folder that is open); with no folder open, an empty document.
     private void NewFile()
     {
+        if (__workspace != null)
+        {
+            string project = CurrentProject();
+            if (project.Length > 0)
+            {
+                AddNewItem(project);
+                return;
+            }
+
+            if (__workspace.Root.Length > 0)
+            {
+                AddNewItemIn("", __workspace.Root);
+                return;
+            }
+        }
+
         __documents.New();
         DocumentView? v = __tabs.ActiveView;
         if (v != null)
