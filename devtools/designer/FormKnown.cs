@@ -118,13 +118,13 @@ public static class FormKnown
         list.Add(new KnownProperty("y", "" + control.Y));
         list.Add(new KnownProperty("width", "" + control.Width));
         list.Add(new KnownProperty("height", "" + control.Height));
-        KnownProperty dock = new KnownProperty("dock", control.Dock.ToString().ToLower());
-        dock.Choices.Add("none");
-        dock.Choices.Add("top");
-        dock.Choices.Add("bottom");
-        dock.Choices.Add("left");
-        dock.Choices.Add("right");
-        dock.Choices.Add("fill");
+        KnownProperty dock = new KnownProperty("dock", control.Dock.ToString());
+        dock.Choices.Add("None");
+        dock.Choices.Add("Top");
+        dock.Choices.Add("Bottom");
+        dock.Choices.Add("Left");
+        dock.Choices.Add("Right");
+        dock.Choices.Add("Fill");
         list.Add(dock);
         list.Add(Bool("enabled", control.Enabled));
         list.Add(Bool("visible", control.Visible));
@@ -167,11 +167,11 @@ public static class FormKnown
             KnownProperty image = new KnownProperty("image", "");
             image.IsImage = true;
             list.Add(image);
-            KnownProperty mode = new KnownProperty("sizeMode", picture.SizeMode.ToString().ToLower());
-            mode.Choices.Add("normal");
-            mode.Choices.Add("center");
-            mode.Choices.Add("stretch");
-            mode.Choices.Add("zoom");
+            KnownProperty mode = new KnownProperty("sizeMode", picture.SizeMode.ToString());
+            mode.Choices.Add("Normal");
+            mode.Choices.Add("Center");
+            mode.Choices.Add("Stretch");
+            mode.Choices.Add("Zoom");
             list.Add(mode);
         }
 

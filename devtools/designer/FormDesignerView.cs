@@ -333,6 +333,16 @@ public class DesignGlass : Control
     // The pointer over a handle shows the way that it resizes: the form has the handles E, SE and S only.
     private void ShowHandleCursor(int x, int y)
     {
+        // a control that works in the designer (the bar of a split container) shows the cursor that it has over its bar
+        int bx, by;
+        Control? bar = View.DesignMouseTarget(x, y, out bx, out by);
+        if (bar != null)
+        {
+            bar.OnMouseMove(new MouseEvent(bx, by, MouseButton.Left, 0, Modifiers.None));
+            Cursor = bar.Cursor;
+            return;
+        }
+
         CursorKind kind = CursorKind.Arrow;
         FormNode? selected = View.Selected;
         bool group = View.SelectedNodes().Count > 1;
@@ -391,6 +401,7 @@ public class DesignGlass : Control
     {
         if (__forward != null)
         {
+            Cursor = __forward.Cursor;
             __forward.OnMouseMove(new MouseEvent(e.X - __forwardX, e.Y - __forwardY, e.Button, e.Clicks, e.Modifiers));
             Invalidate();
             return;

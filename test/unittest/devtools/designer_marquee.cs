@@ -7,6 +7,7 @@ moved True True 2
 undo True True
 group cursor SizeNWSE
 group resized True True
+group undo True True 2
 shift-out 1 a
 shift-in 2 a b
 shift-main 1 b
@@ -95,6 +96,7 @@ class Program
         glass.OnMouseUp(new MouseEvent(ox + 130, oy + 100, MouseButton.Left, 1, Modifiers.None));
         Console.WriteLine("group resized " + document.Text.Contains("Label a (text: \"A\", x: 10, y: 10, width: 118, height: 31)") + " " + document.Text.Contains("Label b (text: \"B\", x: 10, y: 72, width: 118, height: 31)"));
         document.Buffer.Undo();
+        Console.WriteLine("group undo " + document.Text.Contains("Label a (text: \"A\", x: 10, y: 10, width: 80, height: 20)") + " " + document.Text.Contains("Label b (text: \"B\", x: 10, y: 50, width: 80, height: 20)") + " " + view.SelectedNodes().Count);
 
         // the shift key takes a control out of the selection, and puts it in again
         glass.OnMouseDown(new MouseEvent(ox + 20, oy + 55, MouseButton.Left, 1, Modifiers.Shift));

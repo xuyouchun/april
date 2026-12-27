@@ -610,7 +610,7 @@ public class PropertyGrid : Panel
             for (int i = 0; i < item.Choices.Count; i++)
             {
                 box.Add(item.Choices[i]);
-                if (item.Choices[i] == item.Value)
+                if (item.Choices[i].ToLower() == item.Value.ToLower())
                     selected = i;
             }
 

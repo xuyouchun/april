@@ -1100,6 +1100,13 @@ public partial class IdeShell
         DocumentView? v = __tabs.ActiveView;
         if (v != null)
             v.Editor.Undo();
+        else
+        {
+            // a designer: the edits that it made are in the text of the document
+            EditorPage? page = __tabs.ActivePage;
+            if (page != null)
+                page.Document.Buffer.Undo();
+        }
     }
 
     private void Redo()
@@ -1107,6 +1114,12 @@ public partial class IdeShell
         DocumentView? v = __tabs.ActiveView;
         if (v != null)
             v.Editor.Redo();
+        else
+        {
+            EditorPage? page = __tabs.ActivePage;
+            if (page != null)
+                page.Document.Buffer.Redo();
+        }
     }
 
     private void Find()
