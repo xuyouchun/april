@@ -51,6 +51,29 @@ public static class FormKnown
 
     private static string Flag(bool value) => value ? "true" : "false";
 
+    // The text of a value that is a string of the form file (`"a \"b\""` is `a "b"`), and the string of a text.
+    public static string Unquote(string source)
+    {
+        if (source.Length < 2 || source[0] != '"' || source[source.Length - 1] != '"')
+            return source;
+
+        string inside = source.Substring(1, source.Length - 2);
+        string result = "";
+        for (int i = 0; i < inside.Length; i++)
+        {
+            if (inside[i] == '\\' && i + 1 < inside.Length && (inside[i + 1] == '"' || inside[i + 1] == '\\'))
+                i++;
+
+            result += inside[i];
+        }
+
+        return result;
+    }
+
+    public static string QuoteText(string text) => Quote(text);
+
+    public static bool IsQuoted(string source) => source.Length >= 2 && source[0] == '"' && source[source.Length - 1] == '"';
+
     private static string Quote(string text) => "\"" + text.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
 
     private static KnownProperty Bool(string key, bool value)

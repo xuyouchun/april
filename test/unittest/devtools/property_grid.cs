@@ -8,8 +8,11 @@ choice True 2
 released 0
 designer Label name 17
 designer-group Design
+designer-text True Name
 designer-set "Changed"
 active True
+focus-after-enter True
+focus-after-click True
 */
 
 import System;
@@ -23,6 +26,7 @@ using System;
 using System.Collections;
 using System.Drawing;
 using System.Forms;
+using System.Forms.Platform;
 using April.DevTools.Controls;
 using April.Ide.Core;
 using April.Ide.Designer;
@@ -104,8 +108,31 @@ class Program
             if (shown[i].Key == "text")
                 item = shown[i];
 
-        view.Properties.Set(item, "\"Changed\"");
+        Console.WriteLine("designer-text " + item.IsText + " " + item.Value);
+        view.Properties.Set(item, "Changed");
         Console.WriteLine("designer-set " + document.Text.Substring(document.Text.IndexOf("text: ") + 6, 9));
         Console.WriteLine("active " + (PropertyHub.Current == view.Properties));
+        // Enter in the box of a value ends the typing: the box leaves the focus
+        Window host = new Window("h", 400, 300);
+        host.Controls.Add(grid);
+        grid.SetBounds(0, 0, 300, 300);
+        host.Show();
+        TextBox typed = (TextBox)grid.RowValue(1);
+        host.SetFocus(typed);
+        typed.OnKeyDown(new KeyEvent(Key.Enter, Modifiers.None, false));
+        Console.WriteLine("focus-after-enter " + (host.FocusedControl != typed));
+
+        // a click on a place that takes no focus (the description under the rows) leaves the box too
+        host.SetFocus(typed);
+        PlatformEvent click = new PlatformEvent();
+        click.Kind = EventKind.MouseDown;
+        click.Window = host.Handle;
+        click.A = 150;
+        click.B = 290;
+        click.C = 0;
+        click.D = 1;
+        Host.PostEvent(click);
+        Application.Step(50);
+        Console.WriteLine("focus-after-click " + (host.FocusedControl != typed));
     }
 }

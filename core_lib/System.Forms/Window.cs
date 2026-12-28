@@ -788,6 +788,15 @@ public class Window : Control
 
         if (f != null)
             SetFocus(f);
+        else
+        {
+            Control? r = target;
+            while (r != null && !r.ReleasesFocus)
+                r = r.Parent;
+
+            if (r != null)
+                SetFocus(null);
+        }
 
         if (!target.Enabled)
             return;

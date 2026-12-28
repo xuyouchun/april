@@ -27,6 +27,7 @@ public class PropertyItem
     public List<string> Choices = new List<string>();       // when there are some, the value is one of them (a list to choose from)
     public bool ReadOnly;
     public string Button = "";                  // a small button after the editor (its text): it asks for more than the editor says, a dialog (Invoke)
+    public bool IsText;                         // the value is a text: it is shown and typed without quotes (the source adds them when it writes)
     public bool IsEvent;                        // an event: it is on the page of events, not on the one of properties
     public bool Modified;                       // its value is not the default one: it is drawn in bold
     public string Description = "";             // what the box under the rows says when the item is selected
@@ -302,6 +303,7 @@ public class PropertyGrid : Panel
     public PropertyGrid()
     {
         PropertyEditorDefaults.Register();
+        ReleasesFocus = true;
         Controls.Add(__header);
         Controls.Add(__selector);
         __selector.SelectionChanged += OnTargetChosen;
@@ -864,7 +866,27 @@ public class PropertyGrid : Panel
         if (item.Modified)
             text.Font = BoldFont();
 
-        text.EnterPressed += () => { source.Set(Live(item), text.Text); };
+        string last = item.Value;
+        text.EnterPressed += () =>
+        {
+            Window? window = text.Window;
+            if (text.Text != last)
+            {
+                last = text.Text;
+                source.Set(Live(item), text.Text);
+            }
+
+            if (window != null)
+                window.SetFocus(null);
+        };
+        text.LostFocus += () =>
+        {
+            if (!item.ReadOnly && text.Text != last)
+            {
+                last = text.Text;
+                source.Set(Live(item), text.Text);
+            }
+        };
         return text;
     }
 

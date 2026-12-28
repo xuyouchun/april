@@ -2,7 +2,7 @@
 loaded 2 2 0 openDlg Open 250
 timer (Name) interval enabled onTick!
 name ticker Design 250
-dialog "Open" "All|*.*" True
+dialog Open All|*.* True
 added 6 button1 button2 Timer timer1 True
 components 3
 tray 3

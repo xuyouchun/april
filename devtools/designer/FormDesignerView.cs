@@ -2964,6 +2964,12 @@ public class FormPropertySource : PropertySource
             if (k != null && k.IsColor)
                 ColorOf(item, p.Value.Source);
 
+            if (p.Value.Kind == FormValueKind.Text && FormKnown.IsQuoted(p.Value.Source) && item.Choices.Count == 0)
+            {
+                item.IsText = true;
+                item.Value = FormKnown.Unquote(p.Value.Source);
+            }
+
             if (p.Value.Kind == FormValueKind.Resource || p.Key.ToLower() == "image")
             {
                 item.Choices = __view.ImageChoices();
@@ -3004,6 +3010,11 @@ public class FormPropertySource : PropertySource
                 item.Button = "...";
                 item.HasSwatch = true;
             }
+            else if (FormKnown.IsQuoted(k.Value) && k.Choices.Count == 0)
+            {
+                item.IsText = true;
+                item.Value = FormKnown.Unquote(k.Value);
+            }
 
             unsorted.Add(item);
         }
@@ -3038,6 +3049,18 @@ public class FormPropertySource : PropertySource
         FormNode? target = __view.Selected;
         if (item.Key == "(Name)")
             return target != null && __view.RenameNode(target, value);
+
+        // A text is typed without quotes (a code `{= =}` or a resource `@name` is the program's: it is written as it is).
+        if (item.IsText && target != null)
+        {
+            string t = value.Trim();
+            if (t.StartsWith("{=") || (t.StartsWith("@") && t.IndexOf(' ') < 0))
+                value = t;
+            else if (value.Length == 0 && target.Property(item.Key) == null)
+                return false;
+            else
+                value = FormKnown.QuoteText(value);
+        }
 
         if (target != null && target.Property(item.Key) == null)
         {

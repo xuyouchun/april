@@ -321,8 +321,30 @@ public class TextEditor : IPropertyEditor
         box.SetBounds(0, 0, cell.Width, cell.Height);
         cell.Resized += () => { box.SetBounds(0, 0, cell.Width, cell.Height); };
         cell.ValueChanged += () => { if (box.Text != cell.Value) box.Text = cell.Value; };
-        box.EnterPressed += () => { cell.Commit(box.Text); };
-        box.LostFocus += () => { if (!cell.ReadOnly && box.Text != cell.Value) cell.Commit(box.Text); };
+        string last = cell.Value;
+        cell.ValueChanged += () => { last = cell.Value; };
+
+        // Enter ends the typing: the value is given and the box leaves the focus (what the click on another place does too: the LostFocus gives the value).
+        box.EnterPressed += () =>
+        {
+            Window? window = box.Window;
+            if (!cell.ReadOnly && box.Text != last)
+            {
+                last = box.Text;
+                cell.Commit(box.Text);
+            }
+
+            if (window != null)
+                window.SetFocus(null);
+        };
+        box.LostFocus += () =>
+        {
+            if (!cell.ReadOnly && box.Text != last)
+            {
+                last = box.Text;
+                cell.Commit(box.Text);
+            }
+        };
     }
 }
 

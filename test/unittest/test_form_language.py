@@ -38,6 +38,12 @@ class TestFormLanguage:
         assert 'Resources.Hello' in output
         assert 'l.Text = Resources.Greeting_text;' in output
 
+    def test_image_list(self):
+        code, output = _april('lang', 'translate', 'form', 'form A : Window { ImageList imgs (images: [@logo @save]) TreeView t (imageList: imgs) }')
+        assert code == 0, output
+        assert 'imgs.Add("logo", Resources.Logo); imgs.Add("save", Resources.Save);' in output
+        assert 't.ImageList = imgs;' in output
+
     def test_translate(self):
         code, output = _april('lang', 'translate', 'form', 'form A : Window { title: "x" size: 4 x 5 Label l (text: "x" dock: top) }')
         assert code == 0, output

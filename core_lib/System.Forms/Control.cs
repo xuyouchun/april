@@ -86,6 +86,9 @@ public class Control : Component
         return Icons.Get(DefaultIcon, size, color);
     }
 
+    // A click on this control (or on what is in it) that no focusable control takes clears the focus: the box of a value that was being typed is left (a grid of properties).
+    public bool ReleasesFocus { get; set; }
+
     // The text that a tool tip shows when the mouse stays on the control (null: none).
     public string? ToolTipText { get; set; }
 
