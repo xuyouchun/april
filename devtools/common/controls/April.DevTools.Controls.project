@@ -25,6 +25,10 @@
             <path>*.cs</path>
         </file>
 
+        <file>
+            <path>editors/*.cs</path>
+        </file>
+
     </files>
 
 </project>

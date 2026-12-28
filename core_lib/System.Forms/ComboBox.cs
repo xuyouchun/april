@@ -21,6 +21,9 @@ public class ComboBox : Control
 
     public event Action SelectionChanged;
 
+    // Only the text, without the button and the frame, until the pointer or the focus is on the list (the values of a list of properties).
+    public bool Flat;
+
     public ComboBox()
     {
         Focusable = true;
@@ -170,13 +173,23 @@ public class ComboBox : Control
     {
         Theme t = Theme;
         bool open = __popup.IsOpen;
-        g.FillRoundedRectangle(Enabled ? (__hover ? t.ButtonHover : t.ButtonFace) : t.ButtonDisabled, 0, 0, Width, Height, t.Radius);
-        g.DrawRoundedRectangle(new Pen(Focused || open ? t.BorderFocus : t.ButtonBorder, t.BorderWidth), 0.5f, 0.5f, Width - 1, Height - 1, t.Radius);
+        // A flat list shows only its text until the pointer or the focus is on it.
+        bool flat = Flat && !__hover && !Focused && !open;
+        if (flat)
+            g.FillRectangle(t.Window, 0, 0, Width, Height);
+        else
+        {
+            g.FillRoundedRectangle(Enabled ? (__hover ? t.ButtonHover : t.ButtonFace) : t.ButtonDisabled, 0, 0, Width, Height, t.Radius);
+            g.DrawRoundedRectangle(new Pen(Focused || open ? t.BorderFocus : t.ButtonBorder, t.BorderWidth), 0.5f, 0.5f, Width - 1, Height - 1, t.Radius);
+        }
 
         Font f = Font;
         string? s = SelectedItem;
         if (s != null)
             g.DrawString(s, f, Enabled ? ForeColor : t.TextDisabled, t.Px(8), (Height - f.Height) / 2);
+
+        if (flat)
+            return;
 
         // The arrow.
         int size = Math.Max(4, t.Px(5));

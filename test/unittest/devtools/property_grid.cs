@@ -5,9 +5,8 @@ rows 5 Name Group1
 set True name=old
 changed Thing 3
 choice True 2
-add True x=1
 released 0
-designer Label name 14
+designer Label name 15
 designer-group Appearance
 designer-set "Changed"
 active True
@@ -55,8 +54,6 @@ class Thing : PropertySource
         return true;
     }
 
-    public override bool CanAdd => true;
-    public override bool Add(String text) { Added = text; return true; }
 }
 
 class Program
@@ -86,7 +83,6 @@ class Program
         Console.WriteLine("changed " + grid.Title + " " + 3);
         Console.WriteLine("choice " + (grid.RowValue(2) is ComboBox) + " " + ((ComboBox)grid.RowValue(2)).Count);
 
-        Console.WriteLine("add " + thing.Add("x=1") + " " + thing.Added);
         PropertyHub.Release(thing);
         Console.WriteLine("released " + grid.RowCount);
 

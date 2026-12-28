@@ -2694,6 +2694,9 @@ public class FormPropertySource : PropertySource
             if (k != null && k.Choices.Count > 0)
                 item.Choices = k.Choices;
 
+            if (k != null)
+                item.PropertyType = k.PropertyType;
+
             if (k != null && k.IsColor)
                 ColorOf(item, p.Value.Source);
 
@@ -2727,6 +2730,7 @@ public class FormPropertySource : PropertySource
             PropertyItem item = new PropertyItem(k.Key, k.Value, FormDesignerView.GroupOf(k.Key));
             item.Description = FormKnown.Describe(k.Key);
             item.Choices = k.Choices;
+            item.PropertyType = k.PropertyType;
             if (k.IsColor)
                 ColorOf(item, k.Value);
 
@@ -2800,18 +2804,6 @@ public class FormPropertySource : PropertySource
             __view.BrowseImage();
     }
 
-    public override bool CanAdd => __view.Selected != null;
-    public override string AddHint => "add a property:  key: value";
-
-    public override bool Add(string text)
-    {
-        FormNode? node = __view.Selected;
-        if (node == null)
-            return false;
-
-        __view.AddProperty(node, text);
-        return true;
-    }
 }
 
 public static class FormDesigner

@@ -4672,6 +4672,15 @@ namespace X_ROOT_NS::modules::compile {
                     && ((unitary_expression_t *)p)->op() == operator_t::null_forgiving)
                 continue;
 
+            // The cast and the parentheses pass the value on: ((T)a[i]).F(); (a.F() as T).G();
+            if (p->this_family() == expression_family_t::type_cast
+                    || (p->this_family() == expression_family_t::expressions && p->expression_count() == 1))
+                continue;
+
+            if (p->this_family() == expression_family_t::binary && ((binary_expression_t *)p)->op() == operator_t::as
+                    && ((binary_expression_t *)p)->exp1() == e)
+                continue;
+
             if (!__is_member_expression(p))
                 break;
 

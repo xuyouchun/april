@@ -10,6 +10,9 @@
 
 using System;
 using System.Collections;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Forms;
 using System.Reflection;
 
 public class ObjectPropertySource : PropertySource
@@ -44,10 +47,87 @@ public class ObjectPropertySource : PropertySource
         switch (type.NameInAssembly)
         {
             case "Int32": case "Int64": case "Int16": case "Byte": case "Single": case "Double": case "Boolean": case "String": case "Char":
+            case "Color": case "DateTime": case "Font": case "Size": case "Point": case "Bitmap":
                 return true;
         }
 
         return false;
+    }
+
+    private static bool IsFlags(Type type)
+    {
+        return type.IsEnum && type.GetAttributes(typeof(FlagsAttribute)).Length > 0;
+    }
+
+    // The text of a value, as the editors read it.
+    private static string TextOf(Type? type, Object? v)
+    {
+        if (v == null || type == null)
+            return "";
+
+        switch (type.NameInAssembly)
+        {
+            case "Color": return ColorText.Format((Color)v);
+            case "DateTime": return DateText.Format((DateTime)v);
+            case "Font": return FontText.Format((Font)v);
+            case "Size": { Size z = (Size)v; return z.Width + " x " + z.Height; }
+            case "Point": { Point q = (Point)v; return q.X + ", " + q.Y; }
+            case "Bitmap": return "";
+        }
+
+        string text = "" + v;
+        if (type.IsEnum && IsFlags(type))
+            text = text.Replace(", ", " | ");
+
+        return text;
+    }
+
+    // The parts of a value that has some (a size, a point, a font).
+    private static void AddParts(PropertyItem item, Type? type, Object? v, bool readOnly)
+    {
+        if (type == null || v == null)
+            return;
+
+        switch (type.NameInAssembly)
+        {
+            case "Size":
+            {
+                Size z = (Size)v;
+                Part(item, "Width", "" + z.Width, typeof(int), readOnly);
+                Part(item, "Height", "" + z.Height, typeof(int), readOnly);
+                break;
+            }
+            case "Point":
+            {
+                Point q = (Point)v;
+                Part(item, "X", "" + q.X, typeof(int), readOnly);
+                Part(item, "Y", "" + q.Y, typeof(int), readOnly);
+                break;
+            }
+            case "Font":
+            {
+                Font f = (Font)v;
+                Part(item, "Family", f.Family, typeof(string), readOnly);
+                Part(item, "Size", "" + f.Size, typeof(int), readOnly);
+                Part(item, "Bold", f.Bold ? "true" : "false", typeof(bool), readOnly);
+                Part(item, "Italic", f.Italic ? "true" : "false", typeof(bool), readOnly);
+                break;
+            }
+        }
+    }
+
+    private static void Part(PropertyItem parent, string name, string value, Type type, bool readOnly)
+    {
+        PropertyItem part = new PropertyItem(parent.Key + "." + name, value, parent.Group);
+        part.ReadOnly = readOnly;
+        part.PropertyType = type;
+        if (type == typeof(bool))
+        {
+            part.Choices.Add("true");
+            part.Choices.Add("false");
+        }
+
+        parent.Children.Add(part);
     }
 
     public override List<PropertyItem> GetItems()
@@ -75,10 +155,12 @@ public class ObjectPropertySource : PropertySource
                     continue;
 
                 string value = "";
+                Object? valueObject = null;
                 try
                 {
                     Object? v = p.GetValue(__target);
-                    value = v == null ? "" : "" + v;
+                    value = TextOf(p.PropertyType, v);
+                    valueObject = v;
                 }
                 catch (Exception)
                 {
@@ -87,11 +169,23 @@ public class ObjectPropertySource : PropertySource
 
                 PropertyItem item = new PropertyItem(p.Name, value, "Properties");
                 item.ReadOnly = !p.CanWrite || !Simple(p.PropertyType);
+                item.PropertyType = p.PropertyType;
                 if (p.PropertyType != null && p.PropertyType.NameInAssembly == "Boolean")
                 {
-                    item.Choices.Add("True");
-                    item.Choices.Add("False");
+                    item.Choices.Add("true");
+                    item.Choices.Add("false");
                 }
+                else if (p.PropertyType != null && p.PropertyType.IsEnum)
+                {
+                    String[] names = Enum.GetNames(p.PropertyType);
+                    for (int n = 0; n < names.Length; n++)
+                        item.Choices.Add(names[n]);
+                }
+
+                if (!item.ReadOnly)
+                    item.Editor = PropertyEditors.EditorFor(chain[c], p.Name);
+
+                AddParts(item, p.PropertyType, valueObject, item.ReadOnly);
 
                 items.Add(item);
                 __properties.Add(p);
@@ -122,12 +216,21 @@ public class ObjectPropertySource : PropertySource
 
     public override bool Set(PropertyItem item, string value)
     {
-        int at = __keys.IndexOf(item.Key);
+        string key = item.Key;
+        string part = "";
+        int dot = key.IndexOf('.');
+        if (dot >= 0)
+        {
+            part = key.Substring(dot + 1);
+            key = key.Substring(0, dot);
+        }
+
+        int at = __keys.IndexOf(key);
         if (at < 0 || item.ReadOnly)
             return false;
 
         Property p = __properties[at];
-        Object? parsed = Parse(p.PropertyType, value);
+        Object? parsed = part.Length > 0 ? ParsePart(p, part, value) : Parse(p.PropertyType, value);
         if (parsed == null)
             return false;
 
@@ -150,6 +253,54 @@ public class ObjectPropertySource : PropertySource
             EventActivated(item.Key);
     }
 
+    // The value of the property with one part changed (the width of a size, the family of a font).
+    private Object? ParsePart(Property p, string part, string text)
+    {
+        Object? current = p.GetValue(__target);
+        if (current == null || p.PropertyType == null)
+            return null;
+
+        int n;
+        switch (p.PropertyType.NameInAssembly)
+        {
+            case "Size":
+            {
+                Size z = (Size)current;
+                if (!int.TryParse(text.Trim(), out n))
+                    return null;
+
+                return part == "Width" ? new Size(n, z.Height) : new Size(z.Width, n);
+            }
+            case "Point":
+            {
+                Point q = (Point)current;
+                if (!int.TryParse(text.Trim(), out n))
+                    return null;
+
+                return part == "X" ? new Point(n, q.Y) : new Point(q.X, n);
+            }
+            case "Font":
+            {
+                Font f = (Font)current;
+                string family = f.Family;
+                int size = f.Size;
+                bool bold = f.Bold, italic = f.Italic;
+                string low = text.Trim().ToLower();
+                switch (part)
+                {
+                    case "Family": family = text.Trim(); break;
+                    case "Size": if (!int.TryParse(low, out size) || size <= 0) return null; break;
+                    case "Bold": bold = low == "true"; break;
+                    default: italic = low == "true"; break;
+                }
+
+                return family.Length == 0 ? null : new Font(family, size, bold, italic);
+            }
+        }
+
+        return null;
+    }
+
     // The value that the text tells for the type; null when the text is not one.
     private static Object? Parse(Type? type, string text)
     {
@@ -159,7 +310,7 @@ public class ObjectPropertySource : PropertySource
         if (type.IsEnum)
         {
             Object? e;
-            return Enum.TryParse(type, text, true, out e) ? e : null;
+            return Enum.TryParse(type, text.Replace("|", ","), true, out e) ? e : null;
         }
 
         switch (type.NameInAssembly)
@@ -171,6 +322,39 @@ public class ObjectPropertySource : PropertySource
             case "Single": { float v; return float.TryParse(text, out v) ? (Object?)v : null; }
             case "Double": { double v; return double.TryParse(text, out v) ? (Object?)v : null; }
             case "Char": return text.Length == 1 ? (Object?)text[0] : null;
+            case "Color": { Color c; return ColorText.TryParse(text, out c) ? (Object?)c : null; }
+            case "DateTime": { DateTime d; return DateText.TryParse(text, out d) ? (Object?)d : null; }
+            case "Font":
+            {
+                string family;
+                int size;
+                bool bold, italic;
+                return FontText.TryParse(text, out family, out size, out bold, out italic) ? (Object?)new Font(family, size, bold, italic) : null;
+            }
+            case "Size":
+            {
+                string[] w = text.Replace("x", ",").Split(',');
+                int a, b;
+                return w.Length == 2 && int.TryParse(w[0].Trim(), out a) && int.TryParse(w[1].Trim(), out b) ? (Object?)new Size(a, b) : null;
+            }
+            case "Point":
+            {
+                string[] w = text.Split(',');
+                int a, b;
+                return w.Length == 2 && int.TryParse(w[0].Trim(), out a) && int.TryParse(w[1].Trim(), out b) ? (Object?)new Point(a, b) : null;
+            }
+            case "Bitmap":
+            {
+                string low = text.ToLower();
+                try
+                {
+                    return low.EndsWith(".bmp") ? (Object?)Bmp.Load(text) : (Object?)Png.Load(text);
+                }
+                catch (Exception)
+                {
+                    return null;
+                }
+            }
         }
 
         return null;

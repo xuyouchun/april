@@ -5,10 +5,10 @@
  *  the IDE shows the source that is current (PropertyHub) in the tool window Properties (PropertyGrid).
  *
  *    PropertyItem    one property: its key, the text of its value, its group, and how it is edited (text, or a choice of texts).
- *    PropertySource  what has the properties: a title, the items, and what to do with an edit (Set) and with a new property (Add).
+ *    PropertySource  what has the properties: a title, the items, and and what to do with an edit (Set).
  *    PropertyHub     which source is the current one.
  *    PropertyGrid    the control that shows the current source, as the window of properties of Visual Studio does: a list of the things that the source has, a bar to choose
- *                    categories or an alphabetical list and the page of properties or of events, the items with an editor each (a swatch of color or image, bold when it is not
+ *                    categories or an alphabetical list and the page of properties or of events, the items with an editor each (flat until the pointer or the focus is on them, a swatch of color or image, bold when it is not
  *                    the default), a column of names that is dragged, and a box that says what the selected item is.
  */
 
@@ -17,6 +17,7 @@ using System.Collections;
 using System.Drawing;
 using System.Forms;
 using System.Forms.Platform;
+using System.Reflection;
 
 public class PropertyItem
 {
@@ -32,6 +33,9 @@ public class PropertyItem
     public bool HasSwatch;                      // a small square of the color (SwatchColor) or of the image (Thumb) before the value
     public Color SwatchColor;
     public Bitmap? Thumb;
+    public Type? PropertyType;                  // the type of the property: it tells the editor (PropertyEditors), when Editor is not given
+    public IPropertyEditor? Editor;             // the editor of the value, in the place of a text box or a list
+    public List<PropertyItem> Children = new List<PropertyItem>();     // the parts of the value (Size: Width, Height): the rows under it, shown when it is opened. Their keys are `Parent.Part`
 
     public PropertyItem(string key, string value, string group)
     {
@@ -68,11 +72,6 @@ public abstract class PropertySource
 
     // The small button of the item was pressed.
     public virtual void Invoke(PropertyItem item) { }
-
-    // Whether the source takes new properties (`key: value`), and how it tells that it has one.
-    public virtual bool CanAdd => false;
-    public virtual string AddHint => "";
-    public virtual bool Add(string text) => false;
 
     public void RaiseChanged()
     {
@@ -123,6 +122,8 @@ public class PropertyKeyCell : Label
     public bool Header;
     public bool Collapsed;
     public bool Selected;
+    public bool Expandable, Expanded;       // the item has parts: a box with + or - before the name
+    public int Indent;                      // the level of a part
     public event Action Pressed;
 
     public PropertyKeyCell(string text) : base(text)
@@ -162,7 +163,17 @@ public class PropertyKeyCell : Label
             color = t.SelectionText;
         }
 
-        g.DrawString(Text, f, color, pad + t.Px(10), (Height - f.Height) / 2);
+        if (Expandable)
+        {
+            int box = t.Px(9), bx = pad, by = (Height - box) / 2;
+            Pen pen = new Pen(Selected ? color : t.TextDisabled, 1);
+            g.DrawRectangle(pen, bx, by, box - 1, box - 1);
+            g.DrawLine(pen, bx + 2, by + box / 2, bx + box - 3, by + box / 2);
+            if (!Expanded)
+                g.DrawLine(pen, bx + box / 2, by + 2, bx + box / 2, by + box - 3);
+        }
+
+        g.DrawString(Text, f, color, pad + t.Px(10) + Indent * t.Px(14), (Height - f.Height) / 2);
     }
 }
 
@@ -271,7 +282,7 @@ public class PropertyGrid : Panel
     private List<Control> __rows = new List<Control>();
     private List<PropertyItem?> __rowItems = new List<PropertyItem?>();
     private List<string> __collapsed = new List<string>();
-    private TextBox __add = new TextBox();
+    private List<string> __expanded = new List<string>();
     private ScrollView __view = new ScrollView();
     private PropertySplitter __splitter = new PropertySplitter();
     private Panel __describe = new Panel();
@@ -284,9 +295,13 @@ public class PropertyGrid : Panel
     private int __keyWidth;
     private string __selectedKey = "";
     private Font? __bold;
+    private List<string> __rowSigs = new List<string>();
+    private string __signature = "";
+    private PropertySource? __signatureSource;
 
     public PropertyGrid()
     {
+        PropertyEditorDefaults.Register();
         Controls.Add(__header);
         Controls.Add(__selector);
         __selector.SelectionChanged += OnTargetChosen;
@@ -301,8 +316,6 @@ public class PropertyGrid : Panel
         UpdateTools();
         Controls.Add(__tools);
 
-        __add.EnterPressed += OnAdd;
-        __view.Content.Controls.Add(__add);
         Controls.Add(__view);
 
         __splitter.Dragged += OnSplitterDragged;
@@ -445,6 +458,11 @@ public class PropertyGrid : Panel
         if (item.IsEvent && item.Key.Length > 2 && item.Key.StartsWith("on") && item.Key[2] >= 'A' && item.Key[2] <= 'Z')
             return item.Key.Substring(2);
 
+        // a part of a value: its own name
+        int dot = item.Key.LastIndexOf('.');
+        if (dot >= 0)
+            return item.Key.Substring(dot + 1);
+
         // the name of the property as the class has it: the first letter is a capital
         if (item.Key.Length > 0 && item.Key[0] >= 'a' && item.Key[0] <= 'z')
             return ((char)(item.Key[0] - 32)) + item.Key.Substring(1);
@@ -481,18 +499,67 @@ public class PropertyGrid : Panel
         return page;
     }
 
-    // Shows the items of the source again.
+    // The row that the item has now: the editors keep the item that they were made with, the source makes new ones at each change.
+    private PropertyItem Live(PropertyItem item)
+    {
+        for (int i = 0; i < __rowItems.Count; i++)
+        {
+            PropertyItem? one = __rowItems[i];
+            if (one != null && one.Key == item.Key)
+                return one;
+        }
+
+        return item;
+    }
+
+    private string SignatureOf(PropertyItem item)
+    {
+        string choices = "";
+        for (int i = 0; i < item.Choices.Count; i++)
+            choices += item.Choices[i] + ",";
+
+        return item.Key + "|" + item.Group + "|" + item.IsEvent + "|" + item.Modified + "|" + item.ReadOnly + "|" + item.Button + "|" + item.HasSwatch + "|" + (item.Thumb != null) + "|" + item.Children.Count + (__expanded.IndexOf(item.Key) >= 0 ? "+" : "-") + "|" + (item.Editor != null) + "|" + (item.PropertyType == null ? "" : item.PropertyType.FullName) + "|" + choices;
+    }
+
+    // The rows that are shown for the items: an item, or null for the title of a group (the titles are in `groups`).
+    private List<PropertyItem?> Plan(List<PropertyItem> items, List<string> groups)
+    {
+        List<PropertyItem?> plan = new List<PropertyItem?>();
+        bool grouped = __categorized && !__events;
+        string group = "";
+        bool folded = false;
+        for (int i = 0; i < items.Count; i++)
+        {
+            PropertyItem item = items[i];
+            if (grouped && item.Group.Length > 0 && item.Group != group)
+            {
+                group = item.Group;
+                folded = __collapsed.IndexOf(group) >= 0;
+                plan.Add(null);
+                groups.Add(group + (folded ? "-" : "+"));
+            }
+
+            if (grouped && folded)
+                continue;
+
+            plan.Add(item);
+            groups.Add("");
+            if (item.Children.Count > 0 && __expanded.IndexOf(item.Key) >= 0)
+                for (int k = 0; k < item.Children.Count; k++)
+                {
+                    plan.Add(item.Children[k]);
+                    groups.Add("");
+                }
+        }
+
+        return plan;
+    }
+
+    // Shows the items of the source again. When the rows are the same ones and only the values are others, the rows stay (the open drop-down areas too) and take the values.
     public void Rebuild()
     {
-        for (int i = 0; i < __rows.Count; i++)
-            __view.Content.Controls.Remove(__rows[i]);
-
-        __rows.Clear();
-        __rowItems.Clear();
         PropertySource? source = __source;
         __header.Text = source == null ? "" : source.Title;
-        __add.Visible = source != null && source.CanAdd && !__events;
-        __add.Placeholder = source == null ? "" : source.AddHint;
 
         // the list of the things that the source has (the controls of a form), or the title when there is none
         __filling = true;
@@ -511,33 +578,137 @@ public class PropertyGrid : Panel
         __selector.Visible = __selector.Count > 0;
         __header.Visible = !__selector.Visible;
 
+        List<string> groups = new List<string>();
+        List<PropertyItem?> plan = new List<PropertyItem?>();
         if (source != null)
-        {
-            List<PropertyItem> items = PageItems(source.GetItems());
-            bool grouped = __categorized && !__events;
-            string group = "";
-            bool folded = false;
-            for (int i = 0; i < items.Count; i++)
-            {
-                PropertyItem item = items[i];
-                if (grouped && item.Group.Length > 0 && item.Group != group)
-                {
-                    // the title of a group is a row of its own (the second control of the pair is empty)
-                    group = item.Group;
-                    folded = __collapsed.IndexOf(group) >= 0;
-                    AddGroupRow(group, folded);
-                }
+            plan = Plan(PageItems(source.GetItems()), groups);
 
-                if (grouped && folded)
+        // what each row is made of (the title of a group, or the item with what decides its editor)
+        string mode = (__categorized ? "c" : "a") + (__events ? "e" : "p");
+        List<string> sigs = new List<string>();
+        for (int i = 0; i < plan.Count; i++)
+        {
+            PropertyItem? one = plan[i];
+            sigs.Add(one == null ? "[" + groups[i] : SignatureOf(one));
+        }
+
+        // the same rows (the same keys in the same order): the ones that did not change keep their controls and take the values, the others are made again
+        bool same = source == __signatureSource && mode == __signature && plan.Count == __rowItems.Count;
+        for (int i = 0; same && i < plan.Count; i++)
+        {
+            PropertyItem? old = __rowItems[i];
+            PropertyItem? one = plan[i];
+            if ((old == null) != (one == null) || (old != null && one != null && old.Key != one.Key) || (old == null && sigs[i] != __rowSigs[i]))
+                same = false;
+        }
+
+        if (same)
+        {
+            __filling = true;
+            for (int i = 0; i < plan.Count; i++)
+            {
+                PropertyItem? one = plan[i];
+                if (one == null)
                     continue;
 
-                AddItemRow(source, item);
+                if (sigs[i] == __rowSigs[i])
+                {
+                    __rowItems[i] = one;
+                    UpdateValue(__rows[i * 2 + 1], one);
+                }
+                else
+                    ReplaceRow(i, source!, one);
             }
+
+            __filling = false;
+            __rowSigs = sigs;
+            SelectKey(__selectedKey);
+            RequestLayout();
+            return;
+        }
+
+        for (int i = 0; i < __rows.Count; i++)
+            __view.Content.Controls.Remove(__rows[i]);
+
+        __rows.Clear();
+        __rowItems.Clear();
+        __signature = mode;
+        __rowSigs = sigs;
+        __signatureSource = source;
+        for (int i = 0; i < plan.Count; i++)
+        {
+            PropertyItem? one = plan[i];
+            if (one == null)
+            {
+                string tag = groups[i];
+                AddGroupRow(tag.Substring(0, tag.Length - 1), tag.EndsWith("-"));
+            }
+            else
+                AddItemRow(source!, one);
         }
 
         SelectKey(__selectedKey);
         RequestLayout();
         Invalidate();
+    }
+
+    // The row of an item is made again (its editor changed): it takes the place of the old one.
+    private void ReplaceRow(int index, PropertySource source, PropertyItem item)
+    {
+        __view.Content.Controls.Remove(__rows[index * 2]);
+        __view.Content.Controls.Remove(__rows[index * 2 + 1]);
+        PropertyKeyCell key = KeyOf(item);
+        string name = item.Key;
+        Control editor = Editor(source, item);
+        editor.GotFocus += () => { SelectKey(name); };
+        __view.Content.Controls.Add(key);
+        __view.Content.Controls.Add(editor);
+        __rows[index * 2] = key;
+        __rows[index * 2 + 1] = editor;
+        __rowItems[index] = item;
+    }
+
+    // The editor takes the value of the item (it is the same row).
+    private void UpdateValue(Control row, PropertyItem item)
+    {
+        PropertyCell? cell = row as PropertyCell;
+        if (cell != null)
+        {
+            cell.Value = item.Value;
+            return;
+        }
+
+        PropertyValueCell? both = row as PropertyValueCell;
+        if (both != null)
+        {
+            UpdateValue(both.Editor, item);
+            if (both.Swatch != null)
+            {
+                both.Swatch.Fill = item.SwatchColor;
+                both.Swatch.Image = item.Thumb;
+                both.Swatch.Invalidate();
+            }
+
+            return;
+        }
+
+        ComboBox? box = row as ComboBox;
+        if (box != null)
+        {
+            int selected = -1;
+            for (int i = 0; i < item.Choices.Count; i++)
+                if (item.Choices[i].ToLower() == item.Value.ToLower())
+                    selected = i;
+
+            if (box.SelectedIndex != selected)
+                box.SelectedIndex = selected;
+
+            return;
+        }
+
+        TextBox? text = row as TextBox;
+        if (text != null && text.Text != item.Value)
+            text.Text = item.Value;
     }
 
     private void AddGroupRow(string group, bool folded)
@@ -550,11 +721,39 @@ public class PropertyGrid : Panel
         AddRow(title, blank, null);
     }
 
-    private void AddItemRow(PropertySource source, PropertyItem item)
+    // The name of a row: a click selects it, and opens or closes the parts of the value.
+    private PropertyKeyCell KeyOf(PropertyItem item)
     {
         PropertyKeyCell key = new PropertyKeyCell(DisplayKey(item));
         string name = item.Key;
-        key.Pressed += () => { SelectKey(name); };
+        key.Expandable = item.Children.Count > 0;
+        key.Expanded = key.Expandable && __expanded.IndexOf(name) >= 0;
+        key.Indent = item.Key.IndexOf('.') >= 0 ? 1 : 0;
+        key.Pressed += () =>
+        {
+            SelectKey(name);
+            if (item.Children.Count > 0)
+                ToggleExpanded(name);
+        };
+        return key;
+    }
+
+    // The parts of the value of the key are shown, or hidden.
+    public void ToggleExpanded(string key)
+    {
+        int at = __expanded.IndexOf(key);
+        if (at >= 0)
+            __expanded.RemoveAt(at);
+        else
+            __expanded.Add(key);
+
+        Rebuild();
+    }
+
+    private void AddItemRow(PropertySource source, PropertyItem item)
+    {
+        PropertyKeyCell key = KeyOf(item);
+        string name = item.Key;
         Control editor = Editor(source, item);
         editor.GotFocus += () => { SelectKey(name); };
         AddRow(key, editor, item);
@@ -573,6 +772,13 @@ public class PropertyGrid : Panel
     // or a swatch, the editor is in a cell with them.
     private Control Editor(PropertySource source, PropertyItem item)
     {
+        IPropertyEditor? custom = item.Editor;
+        if (custom == null && item.PropertyType != null)
+            custom = PropertyEditors.EditorForType(item.PropertyType);
+
+        if (custom != null && item.Button.Length == 0)
+            return CellOf(source, item, custom);
+
         Control inner = EditorOf(source, item);
         if (item.Button.Length == 0 && !item.HasSwatch)
             return inner;
@@ -601,11 +807,33 @@ public class PropertyGrid : Panel
         return both;
     }
 
+    // The cell of an editor of System.Forms: it builds what it needs, and tells the new values.
+    private Control CellOf(PropertySource source, PropertyItem item, IPropertyEditor editor)
+    {
+        PropertyCell cell = new PropertyCell();
+        cell.PropertyName = item.Key;
+        cell.PropertyType = item.PropertyType;
+        cell.ReadOnly = item.ReadOnly;
+        cell.Modified = item.Modified;
+        for (int i = 0; i < item.Choices.Count; i++)
+            cell.Choices.Add(item.Choices[i]);
+
+        cell.Value = item.Value;
+        cell.Committed += (string text) =>
+        {
+            if (!__filling)
+                source.Set(Live(item), text);
+        };
+        editor.Build(cell);
+        return cell;
+    }
+
     private Control EditorOf(PropertySource source, PropertyItem item)
     {
         if (item.Choices.Count > 0)
         {
             ComboBox box = new ComboBox();
+            box.Flat = true;
             int selected = -1;
             for (int i = 0; i < item.Choices.Count; i++)
             {
@@ -623,27 +851,21 @@ public class PropertyGrid : Panel
 
             box.SelectionChanged += () =>
             {
-                if (box.SelectedIndex >= 0)
-                    source.Set(item, box[box.SelectedIndex]);
+                if (box.SelectedIndex >= 0 && !__filling)
+                    source.Set(Live(item), box[box.SelectedIndex]);
             };
             return box;
         }
 
         TextBox text = new TextBox();
+        text.Flat = true;
         text.Text = item.Value;
         text.ReadOnly = item.ReadOnly;
         if (item.Modified)
             text.Font = BoldFont();
 
-        text.EnterPressed += () => { source.Set(item, text.Text); };
+        text.EnterPressed += () => { source.Set(Live(item), text.Text); };
         return text;
-    }
-
-    private void OnAdd()
-    {
-        string text = __add.Text.Trim();
-        if (__source != null && text.Length > 0 && __source.Add(text))
-            __add.Text = "";
     }
 
     // The height that the rows need.
@@ -652,7 +874,7 @@ public class PropertyGrid : Panel
         get
         {
             Theme t = Theme;
-            return t.Px(4) + t.Px(26) * (RowCount + 1 + (__add.Visible ? 1 : 0));
+            return t.Px(4) + t.Px(26) * (RowCount + 1);
         }
     }
 
@@ -679,6 +901,7 @@ public class PropertyGrid : Panel
         __tools.SetBounds(0, top, Width, toolH);
         top += toolH;
 
+        __view.Content.BackColor = t.Window;
         __describe.BackColor = t.Panel;
         __describeTitle.Font = BoldFont();
         int descH = t.Px(54);
@@ -690,7 +913,7 @@ public class PropertyGrid : Panel
         // the rows are in a view that scrolls when they are more than it shows
         int viewH = Math.Max(0, __describe.Y - top);
         __view.SetBounds(0, top, Width, viewH);
-        int count = __rows.Count / 2 + (__add.Visible ? 1 : 0);
+        int count = __rows.Count / 2;
         int total = count * rowH + pad;
         int width = Width - (total > viewH ? t.ScrollBarWidth : 0);
         __view.ContentSize = new Size(0, total);
@@ -714,7 +937,6 @@ public class PropertyGrid : Panel
             y += rowH;
         }
 
-        __add.SetBounds(pad, y, Math.Max(0, width - 2 * pad), rowH - 2);
         __splitter.SetBounds(kw - 2, top, 5, viewH);
     }
 }

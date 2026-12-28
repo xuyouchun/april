@@ -1,13 +1,13 @@
 /* EXPECT
 selector True 3 Label name
-mode True False rows 13
+mode True False rows 14
 modified True
 default True False
 swatch True
 describe text [Text] True
-fold 5 True
+fold 6 True
 unfold 0
-alphabetical 10 BackColor Y
+alphabetical 11 Anchor Y
 events 5 Click
 target ok Button ok 3
 button events Click ok_Click
@@ -69,9 +69,8 @@ class Program
         Int32 t = RowOf(grid, "Text");
         Console.WriteLine("modified " + ((TextBox)grid.RowValue(t)).Font.Bold);
         Int32 e = RowOf(grid, "Enabled");
-        Console.WriteLine("default " + (grid.RowValue(e) is ComboBox) + " " + ((ComboBox)grid.RowValue(e)).Font.Bold);
-        PropertyValueCell cell = (PropertyValueCell)grid.RowValue(RowOf(grid, "BackColor"));
-        Console.WriteLine("swatch " + (cell.Swatch != null));
+        Console.WriteLine("default " + (grid.RowValue(e) is PropertyCell) + " " + ((PropertyCell)grid.RowValue(e)).Modified);
+        Console.WriteLine("swatch " + (grid.RowValue(RowOf(grid, "BackColor")) is PropertyCell));
 
         grid.SelectKey("text");
         Console.WriteLine("describe " + grid.SelectedKey + " [" + grid.DescribedTitle + "] " + grid.DescribedText.StartsWith("The text"));

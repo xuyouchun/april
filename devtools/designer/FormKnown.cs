@@ -10,6 +10,7 @@ using System;
 using System.Collections;
 using System.Drawing;
 using System.Forms;
+using System.Reflection;
 
 public class KnownProperty
 {
@@ -18,6 +19,7 @@ public class KnownProperty
     public List<string> Choices = new List<string>();      // when there are some, the value is one of them
     public bool IsColor;
     public bool IsImage;
+    public Type? PropertyType;                             // tells the editor of the value (PropertyEditors)
 
     public KnownProperty(string key, string value)
     {
@@ -36,6 +38,17 @@ public static class FormKnown
         return list;
     }
 
+    // The anchors as the file tells them: `Left | Top`.
+    public static string AnchorText(Anchor anchor)
+    {
+        string text = "";
+        if ((anchor & Anchor.Left) != Anchor.None) text += "Left";
+        if ((anchor & Anchor.Top) != Anchor.None) text += (text.Length > 0 ? " | " : "") + "Top";
+        if ((anchor & Anchor.Right) != Anchor.None) text += (text.Length > 0 ? " | " : "") + "Right";
+        if ((anchor & Anchor.Bottom) != Anchor.None) text += (text.Length > 0 ? " | " : "") + "Bottom";
+        return text.Length == 0 ? "None" : text;
+    }
+
     private static string Flag(bool value) => value ? "true" : "false";
 
     private static string Quote(string text) => "\"" + text.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
@@ -44,6 +57,7 @@ public static class FormKnown
     {
         KnownProperty p = new KnownProperty(key, Flag(value));
         p.Choices = Bools();
+        p.PropertyType = typeof(bool);
         return p;
     }
 
@@ -125,14 +139,24 @@ public static class FormKnown
         dock.Choices.Add("Left");
         dock.Choices.Add("Right");
         dock.Choices.Add("Fill");
+        dock.PropertyType = typeof(Dock);
         list.Add(dock);
+        KnownProperty anchor = new KnownProperty("anchor", AnchorText(control.Anchor));
+        anchor.Choices.Add("Left");
+        anchor.Choices.Add("Top");
+        anchor.Choices.Add("Right");
+        anchor.Choices.Add("Bottom");
+        anchor.PropertyType = typeof(Anchor);
+        list.Add(anchor);
         list.Add(Bool("enabled", control.Enabled));
         list.Add(Bool("visible", control.Visible));
         KnownProperty back = new KnownProperty("backColor", Hex(control.BackColor));
         back.IsColor = true;
+        back.PropertyType = typeof(Color);
         list.Add(back);
         KnownProperty fore = new KnownProperty("foreColor", Hex(control.ForeColor));
         fore.IsColor = true;
+        fore.PropertyType = typeof(Color);
         list.Add(fore);
 
         string type = node.TypeName;
@@ -172,6 +196,7 @@ public static class FormKnown
             mode.Choices.Add("Center");
             mode.Choices.Add("Stretch");
             mode.Choices.Add("Zoom");
+            mode.PropertyType = typeof(ImageMode);
             list.Add(mode);
         }
 
@@ -205,6 +230,7 @@ public static class FormKnown
             case "height": return "The height of the control, in pixels.";
             case "size": return "The width and the height of the form or the control: width x height.";
             case "dock": return "Which edge of the container the control is attached to; fill takes all the room that is left.";
+            case "anchor": return "The edges of the container that the control keeps its distance to when the container is resized.";
             case "text": return "The text associated with the control.";
             case "title": return "The text in the title bar of the form.";
             case "enabled": return "Whether the control answers to the mouse and the keyboard.";

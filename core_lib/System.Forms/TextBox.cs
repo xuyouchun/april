@@ -34,6 +34,9 @@ public class TextBox : Control
     public event Action CaretMoved;
     public event Action EnterPressed;
 
+    // Without the frame and the field of the editors, as the values of the list of properties of Visual Studio, until the box has the focus.
+    public bool Flat;
+
     // The caret blinks (the tests turn it off so that the pictures are the same).
     public static bool CaretBlink = true;
 
@@ -471,7 +474,9 @@ public class TextBox : Control
         Theme t = Theme;
         bool focused = Focused;
 
-        PaintFieldBackground(g, Enabled && !__readOnly ? t.Field : t.FieldDisabled);
+        // A flat box (the rows of a list of properties) shows no frame and no field until it has the focus.
+        bool flat = Flat && !focused;
+        PaintFieldBackground(g, flat ? t.Window : (Enabled && !__readOnly ? t.Field : t.FieldDisabled));
 
         Rectangle area = TextArea;
         g.Save();
@@ -546,7 +551,8 @@ public class TextBox : Control
         if (GutterWidth > 0)
             PaintGutter(g, first, last, top, lh);
 
-        g.DrawRoundedRectangle(new Pen(focused ? t.BorderFocus : t.Border, t.BorderWidth), 0.5f, 0.5f, Width - 1, Height - 1, t.Radius);
+        if (!flat)
+            g.DrawRoundedRectangle(new Pen(focused ? t.BorderFocus : t.Border, t.BorderWidth), 0.5f, 0.5f, Width - 1, Height - 1, t.Radius);
     }
 
     // Fills the whole field (the color is the one of the theme); the editors of code have colors of their own.
