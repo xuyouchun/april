@@ -1019,10 +1019,9 @@ int __build_menu(HMENU menu, const __menu_entry_t * entries, int count, int inde
     return index;
 }
 
-void __window_set_menu(int64_t window, const uint16_t * spec, int32_t length)
+// Makes a menu (the bar, or a popup) of the text of the spec (see forms_window_set_menu); null when the spec has no items.
+HMENU __make_menu(const uint16_t * spec, int32_t length, bool popup)
 {
-    HWND hwnd = __hwnd(window);
-
     // A copy of the spec whose lines and fields are ended by 0.
     int32_t size = spec != nullptr && length > 0 ? length : 0;
     wchar_t * copy = (wchar_t *)LocalAlloc(LPTR, (size + 1) * sizeof(wchar_t));
@@ -1033,7 +1032,7 @@ void __window_set_menu(int64_t window, const uint16_t * spec, int32_t length)
     {
         LocalFree(copy);
         LocalFree(entries);
-        return;
+        return nullptr;
     }
 
     memcpy(copy, spec, size * sizeof(wchar_t));
@@ -1067,16 +1066,27 @@ void __window_set_menu(int64_t window, const uint16_t * spec, int32_t length)
         count++;
     }
 
+    HMENU made = nullptr;
+    if (count > 0)
+    {
+        made = popup ? CreatePopupMenu() : CreateMenu();
+        __build_menu(made, entries, count, 0, 0);
+    }
+
+    LocalFree(copy);
+    LocalFree(entries);
+    return made;
+}
+
+void __window_set_menu(int64_t window, const uint16_t * spec, int32_t length)
+{
+    HWND hwnd = __hwnd(window);
+
     RECT client;
     GetClientRect(hwnd, &client);
 
     HMENU old = GetMenu(hwnd);
-    HMENU bar = nullptr;
-    if (count > 0)
-    {
-        bar = CreateMenu();
-        __build_menu(bar, entries, count, 0, 0);
-    }
+    HMENU bar = __make_menu(spec, length, false);
 
     SetMenu(hwnd, bar);
     if (old != nullptr)
@@ -1096,8 +1106,6 @@ void __window_set_menu(int64_t window, const uint16_t * spec, int32_t length)
         __window_set_size(window, client.right, client.bottom);
 
     DrawMenuBar(hwnd);
-    LocalFree(copy);
-    LocalFree(entries);
 }
 
 void __window_set_menu_icon(int64_t window, int32_t id, const uint32_t * pixels, int32_t width, int32_t height)
@@ -1182,6 +1190,8 @@ LRESULT CALLBACK __tray_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpar
 
     return DefWindowProcW(hwnd, message, wparam, lparam);
 }
+
+HWND __tray_make_window();
 
 HWND __tray_make_window()
 {
@@ -1477,13 +1487,30 @@ int32_t __dialog_file(int64_t owner, int32_t mode, const uint16_t * title, const
     return total;
 }
 
+// The menu at the mouse. The window of the tray owns it and gets the foreground first, else the menu does not close when something else is clicked.
+int32_t __menu_popup(const uint16_t * spec, int32_t length)
+{
+    HMENU menu = __make_menu(spec, length, true);
+    if (menu == nullptr)
+        return 0;
+
+    HWND owner = __tray_make_window();
+    POINT at;
+    GetCursorPos(&at);
+    SetForegroundWindow(owner);
+    int command = (int)TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, at.x, at.y, 0, owner, nullptr);
+    PostMessageW(owner, WM_NULL, 0, 0);
+    DestroyMenu(menu);
+    return command;
+}
+
 const forms_backend_t __windows_backend =
 {
     "windows", __init, __shutdown, __pump, __wake, __timer_start, __timer_cancel, __window_create, __window_destroy, __window_set_title, __window_set_state,
     __window_get_state, __window_set_position, __window_set_size, __window_set_min_size, __window_get_bounds, __window_scale, __window_set_cursor,
     __window_focus, __window_has_focus, __window_capture_mouse, __window_set_ime_rect, __window_invalidate, __window_present, __clipboard_get, __clipboard_set,
     __platform_info, __screen, __window_set_menu, __dialog_message, __dialog_file,
-    __window_set_menu_icon, __tray_set, __tray_remove,
+    __window_set_menu_icon, __tray_set, __tray_remove, __menu_popup,
 };
 
 } // namespace

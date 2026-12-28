@@ -532,6 +532,10 @@ namespace X_ROOT_NS::modules::rt {
     // Sets the type of the strings: the head of the strings that were made before gets it (the empty string).
     void rt_set_string_type(void * type) _NE;
 
+    // The strings that the running thread makes have a type of their own (set by rt_set_string_type after this call) instead of the one of the program: an interpreter that
+    // runs inside a native program does not share its strings with it.
+    void rt_use_local_strings(bool local) _NE;
+
     ////////// ////////// ////////// ////////// //////////
 
     // Rt string.

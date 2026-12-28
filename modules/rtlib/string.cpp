@@ -7,6 +7,8 @@ namespace X_ROOT_NS::modules::rtlib {
     // Memory of the strings made by programs.
 
     static string_allocator_t __string_allocator = nullptr;
+    static thread_local string_allocator_t __local_allocator = nullptr;
+    static thread_local bool __local_allocator_set = false;
 
     // Sets the allocator of the strings.
     void set_string_allocator(string_allocator_t allocator)
@@ -14,9 +16,24 @@ namespace X_ROOT_NS::modules::rtlib {
         __string_allocator = allocator;
     }
 
+    bool has_string_allocator()
+    {
+        return __string_allocator != nullptr;
+    }
+
+    // The allocator of the running thread only (the interpreter in a native program).
+    void set_thread_string_allocator(string_allocator_t allocator)
+    {
+        __local_allocator = allocator;
+        __local_allocator_set = allocator != nullptr;
+    }
+
     // Allocates the memory of a string, it is never freed unless the allocator is managed.
     void * allocate_string_memory(size_t bytes)
     {
+        if (__local_allocator_set)
+            return __local_allocator(bytes);
+
         if (__string_allocator != nullptr)
             return __string_allocator(bytes);
 

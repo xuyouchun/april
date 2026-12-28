@@ -130,6 +130,7 @@ public static class ToolboxCatalog
         KnownComponent("Timer", "Timer: raises Tick every Interval milliseconds");
         KnownComponent("NotifyIcon", "NotifyIcon: an icon in the notification area of the system");
         KnownComponent("ImageList", "ImageList: pictures of one size, by position and by name");
+        KnownComponent("MenuBar", "MenuBar: the menu bar of the window; its items are edited on the form");
         KnownComponent("ContextMenu", "ContextMenu: the menu of the right button; a control uses it with contextMenu: name");
         KnownComponent("ToolTip", "ToolTip: the delay of the tool tips (a control has toolTipText)");
         KnownComponent("BackgroundWorker", "BackgroundWorker: runs DoWork on another thread");
@@ -150,6 +151,7 @@ internal class ToolboxList : Control
     private ToolboxView __owner;
     private List<ToolboxRow> __rows = new List<ToolboxRow>();
     private int __hover = -1;
+    private Font? __bold;
 
     public ToolboxList(ToolboxView owner)
     {
@@ -279,7 +281,11 @@ internal class ToolboxList : Control
                     g.DrawLine(pen, cx + a / 2, cy, cx - a / 2, cy + a, true);
                 }
 
-                g.DrawString(row.Text, t.Font, t.Text, pad * 2 + size, textY);
+                // the title of a group is bold
+                if (__bold == null || __bold.Size != t.Font.Size)
+                    __bold = new Font(t.Font.Family, t.Font.Size, true, false);
+
+                g.DrawString(row.Text, __bold, t.Text, pad * 2 + size, textY);
             }
             else if (row.Kind == 1)
             {

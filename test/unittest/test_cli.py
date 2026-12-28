@@ -1075,6 +1075,26 @@ def test_crash_writes_a_dump_and_crashes_lists_it(tmp_path):
     assert not dumps.exists() or not list(dumps.iterdir())
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="the reports of the failures are written on Windows only")
+def test_native_unhandled_exception_writes_a_failure_report(tmp_path):
+    """A native program that ends by an exception nobody catches leaves a text with the type, the message and the stack in the crash directory."""
+    source = tmp_path / "boom.cs"
+    source.write_text("import System;\nusing System;\nclass P { static void Main() { Console.WriteLine(\"before\"); throw new InvalidOperationException(\"the reason of it\"); } }\n")
+    exe = tmp_path / "boom"
+    r = subprocess.run([_april(), "build", str(source), "--jit", "-o", str(exe)], capture_output=True, text=True, timeout=600)
+    assert r.returncode == 0, (r.stdout, r.stderr)
+
+    dumps = tmp_path / "dumps"
+    env = dict(os.environ, APRIL_CRASH_DIR=str(dumps))
+    r = subprocess.run([str(exe)], capture_output=True, text=True, env=env, timeout=120)
+    assert r.returncode == 70 and "before" in r.stdout, (r.returncode, r.stdout, r.stderr)
+
+    files = [p for p in dumps.iterdir() if p.name.endswith(".failure.txt")]
+    assert len(files) == 1, list(dumps.iterdir())
+    text = files[0].read_text()
+    assert "unhandled exception: InvalidOperationException: the reason of it" in text and "Native stack" in text, text
+
+
 def test_cache_clean_only_the_assemblies(tmp_path):
     """april cache clean --asm <names>: only the builds of these projects go (the IDE rebuilds a project from nothing)."""
     cache = tmp_path / "cache"

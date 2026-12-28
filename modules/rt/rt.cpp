@@ -7,23 +7,35 @@ namespace X_ROOT_NS::modules::rt {
     ////////// ////////// ////////// ////////// //////////
     // The strings of the runtime: the type of their objects, the empty string.
 
+    // A thread can have strings of its own kind (the interpreter that runs inside a native program: its strings are not the ones of the program).
+    static thread_local bool    __local_strings = false;
+    static thread_local void *  __local_type = nullptr;
+
     void *& rt_string_type_slot() _NE
     {
         static void * __type = nullptr;
-        return __type;
+        return __local_strings ? __local_type : __type;
     }
 
-    static struct { void * type; int32_t length; int32_t reserved; rt_char_t end; } __rt_empty_string = { nullptr, 0, 0, 0 };
+    struct __empty_string_t { void * type; int32_t length; int32_t reserved; rt_char_t end; };
+
+    static __empty_string_t __rt_empty_string = { nullptr, 0, 0, 0 };
+    static thread_local __empty_string_t __local_empty_string = { nullptr, 0, 0, 0 };
 
     const rt_char_t * rt_empty_string() _NE
     {
-        return &__rt_empty_string.end;
+        return __local_strings ? &__local_empty_string.end : &__rt_empty_string.end;
     }
 
     void rt_set_string_type(void * type) _NE
     {
         rt_string_type_slot() = type;
-        __rt_empty_string.type = type;
+        (__local_strings ? __local_empty_string : __rt_empty_string).type = type;
+    }
+
+    void rt_use_local_strings(bool local) _NE
+    {
+        __local_strings = local;
     }
 
     typedef rt_error_code_t __e_t;

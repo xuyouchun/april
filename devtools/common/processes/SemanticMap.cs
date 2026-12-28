@@ -71,6 +71,7 @@ public class MemberList
     public int Line;
     public int Column;
     public string Type = "";
+    public bool Scope;                  // not after a point: what the code can name where it is (the members of the type that it is in)
     public List<MemberItem> Items = new List<MemberItem>();
 }
 
@@ -361,9 +362,10 @@ public class SemanticMap
             if (o == null)
                 continue;
 
-            if (Str(o, "kind") == "members")
+            if (Str(o, "kind") == "members" || Str(o, "kind") == "scope")
             {
                 MemberList list = new MemberList();
+                list.Scope = Str(o, "kind") == "scope";
                 list.Path = Str(o, "file");
                 list.Line = Int(o, "line");
                 list.Column = Int(o, "column");
@@ -821,7 +823,19 @@ public class SemanticMap
     {
         for (int i = 0; i < Lists.Count; i++)
         {
-            if (Lists[i].Line == line && Same(Lists[i].Path, path))
+            if (Lists[i].Line == line && !Lists[i].Scope && Same(Lists[i].Path, path))
+                return Lists[i];
+        }
+
+        return null;
+    }
+
+    // What the code can name at the place that has the marker as a name (the members of the type that the code is in, the private ones too).
+    public MemberList? ScopeAt(string path, int line)
+    {
+        for (int i = 0; i < Lists.Count; i++)
+        {
+            if (Lists[i].Line == line && Lists[i].Scope && Same(Lists[i].Path, path))
                 return Lists[i];
         }
 

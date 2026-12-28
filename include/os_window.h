@@ -172,6 +172,10 @@ X_FORMS_API void forms_window_set_menu_icon(int64_t window, int32_t id, const ui
 X_FORMS_API void forms_tray_set(int64_t icon, const uint32_t * pixels, int32_t width, int32_t height, const uint16_t * tip, int32_t visible);
 X_FORMS_API void forms_tray_remove(int64_t icon);
 
+// Shows a menu of the system at the mouse (for the icon of the notification area), waits until it is closed, and returns the command id of the item chosen (0: none, or a backend
+// that has no such menu). The spec is the one of forms_window_set_menu, all the items of depth 0 are the items of the menu.
+X_FORMS_API int32_t forms_menu_popup(const uint16_t * spec, int32_t length);
+
 ////////// ////////// ////////// ////////// //////////
 // Dialogs of the system: they are modal, the function returns when the user ends the dialog (the events of the window wait in the queue).
 
@@ -265,6 +269,7 @@ struct forms_backend_t
     void (*window_set_menu_icon)(int64_t window, int32_t id, const uint32_t * pixels, int32_t width, int32_t height);
     void (*tray_set)(int64_t icon, const uint32_t * pixels, int32_t width, int32_t height, const uint16_t * tip, int32_t visible);
     void (*tray_remove)(int64_t icon);
+    int32_t (*menu_popup)(const uint16_t * spec, int32_t length);
 };
 
 // The backends: the one of the system (null if there is none) and the one without a screen.

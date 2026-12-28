@@ -1915,10 +1915,11 @@ int main(int argc, char ** argv)
 
 
 #ifdef APRIL_CLI_LIBRARY
-// The editors call it from their own process (it is a DllImport in devtools): the answer is kept until the next call. See session_run.
+// The editors call it from their own process (it is a DllImport in devtools): the answer is kept until the next call of the same thread. See session_run.
 extern "C" __declspec(dllexport) const char * april_session_run(const char * request)
 {
-    static std::string answer;
+    // (Of the thread: the editors call it from many threads, and the answer of one must not be changed by the next call of another before it is read.)
+    static thread_local std::string answer;
     answer = __april::session_run(request == nullptr? "" : request);
     return answer.c_str();
 }

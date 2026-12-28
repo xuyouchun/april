@@ -657,7 +657,7 @@ public class Control : Component
     // Input
 
     // The control that is at the point (in the coordinates of this control): the last child that has it, or this one; null if the point is out.
-    public Control? HitTest(int x, int y)
+    public virtual Control? HitTest(int x, int y)
     {
         if (!__visible || x < 0 || y < 0 || x >= __bounds.Width || y >= __bounds.Height)
             return null;

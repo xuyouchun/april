@@ -333,6 +333,8 @@ namespace X_ROOT_NS::modules::rtlib {
     // Without one, the memory is never freed.
     typedef void * (* string_allocator_t)(uint64_t bytes);
     void set_string_allocator(string_allocator_t allocator);
+    bool has_string_allocator();
+    void set_thread_string_allocator(string_allocator_t allocator);
 
     // The resources of a program that has no assemblies (the native ones: the resources are in the program): the
     // function finds the bytes of the resource of a name. Without one, the assemblies that are loaded are searched.

@@ -401,10 +401,22 @@ namespace X_ROOT_NS::modules::exec {
         class __gc_services_scope_t
         {
         public:
-            __gc_services_scope_t(rt_heap_t * heap, executor_env_t & env)
+            // `hosted`: the interpreter runs inside a native program (the compile of an editor): the program has its own collector and its own strings, the threads of the
+            // program do not know this heap, so only the strings of the thread of the interpreter are made here, and nothing else of the program is replaced.
+            __gc_services_scope_t(rt_heap_t * heap, executor_env_t & env, bool hosted = false)
             {
                 __heap = heap;
                 __env = &env;
+                __hosted = hosted;
+
+                if (hosted)
+                {
+                    rtlib::set_thread_string_allocator([](uint64_t bytes) -> void * {
+                        return __heap->new_atomic((size_t)bytes);
+                    });
+
+                    return;
+                }
 
                 rtlib::set_string_allocator([](uint64_t bytes) -> void * {
                     return __heap->new_atomic((size_t)bytes);
@@ -429,6 +441,14 @@ namespace X_ROOT_NS::modules::exec {
 
             ~__gc_services_scope_t()
             {
+                if (__hosted)
+                {
+                    rtlib::set_thread_string_allocator(nullptr);
+                    __heap = nullptr;
+                    __env = nullptr;
+                    return;
+                }
+
                 rtlib::set_safepoint_hook(nullptr);
                 __heap->set_finalizer_notify(nullptr);
                 rtlib::set_gc_services(nullptr);
@@ -441,6 +461,7 @@ namespace X_ROOT_NS::modules::exec {
         private:
             static inline rt_heap_t *       __heap = nullptr;
             static inline executor_env_t *  __env = nullptr;
+            bool                            __hosted = false;
 
             // Runs the destructors of the objects that the collector queued: the destructor of the class, then the ones of its
             // base classes. A destructor runs in a context of its own (a thread host does the same); what it throws is lost.
@@ -927,6 +948,7 @@ namespace X_ROOT_NS::modules::exec {
             int                 __known = 0;
             rtlib::thread_host_t * __previous_host = nullptr;
             bool                __attached = false;     // The thread was made for the host (a thread of the editor), not the one that runs the program.
+            bool                __hosted = false;       // It runs inside a native program: the strings of this thread are its own.
             std::vector<string_t> __owners;     // The name of the assembly of each language that was found.
 
             std::unique_ptr<gc_type_resolver_scope_t>   __gc_resolver_scope;
@@ -970,10 +992,15 @@ namespace X_ROOT_NS::modules::exec {
 
                 rt_general_type_t * string_type = __env.get_core_type(_T(""), _T("String"), 0);
                 string_type->pre_new(__env);
+                // Inside a native program (it has its own allocator of strings) the strings of the interpreter are the ones of this thread only.
+                __hosted = rtlib::has_string_allocator();
+                if (__hosted)
+                    rt_use_local_strings(true);
+
                 rt_set_string_type(string_type);
                 __ctx.spool.set_string_type(string_type);
 
-                __gc_services_scope.reset(new __gc_services_scope_t(__ctx.heap, __env));
+                __gc_services_scope.reset(new __gc_services_scope_t(__ctx.heap, __env, __hosted));
 
                 __env.static_heap = __ctx.heap;
                 __env.static_data_getter = [this](rt_type_t * type) { return __env.static_data_of(type); };
@@ -1000,6 +1027,9 @@ namespace X_ROOT_NS::modules::exec {
                 __thread_host.reset();
                 __gc_services_scope.reset();
                 __gc_resolver_scope.reset();
+
+                if (__hosted)
+                    rt_use_local_strings(false);
 
                 // The thread that runs the analysis holds the global lock of the threads until here: the threads of a program that runs in this process wait for it.
                 if (__attached)

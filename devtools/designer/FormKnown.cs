@@ -147,6 +147,16 @@ public static class FormKnown
             list.Add(Bool("enabled", timer.Enabled));
         }
 
+        MenuItem? menuItem = component as MenuItem;
+        if (menuItem != null)
+        {
+            list.Add(new KnownProperty("text", Quote(menuItem.Text)));
+            list.Add(new KnownProperty("shortcut", Quote(menuItem.Shortcut)));
+            list.Add(Bool("checked", menuItem.Checked));
+            list.Add(Bool("checkOnClick", menuItem.CheckOnClick));
+            list.Add(Bool("enabled", menuItem.Enabled));
+        }
+
         ContextMenu? menu = component as ContextMenu;
         if (menu != null)
         {

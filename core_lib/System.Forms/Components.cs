@@ -141,6 +141,9 @@ public class NotifyIcon : Component
     public event Action RightClick;
     public event Action DoubleClick;
 
+    // The menu that opens when the icon is clicked by the right button (after RightClick, where the program can make its items as they should be).
+    public ContextMenu? ContextMenu;
+
     public NotifyIcon()
     {
         __id = __next++;
@@ -188,11 +191,21 @@ public class NotifyIcon : Component
 
         NotifyIcon n = __all[id];
         if (action == 0 && n.Click != null)
+        {
             n.Click();
-        else if (action == 1 && n.RightClick != null)
-            n.RightClick();
+        }
+        else if (action == 1)
+        {
+            if (n.RightClick != null)
+                n.RightClick();
+
+            if (n.ContextMenu != null)
+                n.ContextMenu.ShowAtCursor();
+        }
         else if (action == 2 && n.DoubleClick != null)
+        {
             n.DoubleClick();
+        }
     }
 
     protected override void OnDispose()

@@ -214,6 +214,13 @@ public static class Host
         NativeForms.FormsTraySet(icon, picture.Pixels, picture.Width, picture.Height, tip, visible ? 1 : 0);
     }
 
+    // A menu of the system at the mouse; the command id of the item that was chosen (0: none). The text is the one of NativeWindow.SetMenu.
+    public static int PopupMenu(string spec)
+    {
+        Require();
+        return NativeForms.FormsMenuPopup(spec, spec.Length);
+    }
+
     public static void TrayRemove(long icon)
     {
         Require();

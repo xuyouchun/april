@@ -642,7 +642,7 @@ namespace X_ROOT_NS::modules::compile {
 
     // Keeps the members that can follow a point (the editor puts the name __april_complete__ there): the members of the type and of its
     // super types, the ones that are static when the object is a type.
-    void symbol_query_members(const code_unit_t * marker, type_t * type, bool is_static)
+    void symbol_query_members(const code_unit_t * marker, type_t * type, bool is_static, type_t * from, bool scope)
     {
         if (!__on() || marker == nullptr || type == nullptr)
             return;
@@ -674,7 +674,8 @@ namespace X_ROOT_NS::modules::compile {
                     continue;       // A constructor.
 
                 access_value_t access = m->get_access_value();
-                if (access == access_value_t::private_)
+                // What the code that asks can reach: inside a type, its private members too (the fields that the form language makes).
+                if (from != nullptr ? !check_access(from, m) : (access == access_value_t::private_))
                     continue;
 
                 member_type_t mt = m->this_type();
@@ -685,7 +686,7 @@ namespace X_ROOT_NS::modules::compile {
                     continue;
 
                 bool member_static = m->is_static() || mt == member_type_t::type;
-                if (member_static != is_static && mt != member_type_t::type)
+                if (!scope && member_static != is_static && mt != member_type_t::type)
                     continue;
 
                 string_t key = string_t(kind) + _T(":") + name + _T(":") + (mt == member_type_t::method? m->to_prototype() : string_t());
@@ -723,7 +724,7 @@ namespace X_ROOT_NS::modules::compile {
 
         // The documents of the members come from the comments of all the files: the line is made when the code has been walked.
         string_t type_text = __type_text(type);
-        symbol_query_defer([marker, type_text, entries]() {
+        symbol_query_defer([marker, type_text, entries, scope]() {
             std::wostringstream items;
             bool first = true;
             for (const auto & entry : entries)
@@ -747,7 +748,7 @@ namespace X_ROOT_NS::modules::compile {
                 return;
 
             std::wostringstream line;
-            line << _T("{\"kind\":\"members\",\"file\":") << __json(p.file) << _T(",\"line\":") << p.line << _T(",\"column\":") << p.col
+            line << _T("{\"kind\":\"") << (scope? _T("scope") : _T("members")) << _T("\",\"file\":") << __json(p.file) << _T(",\"line\":") << p.line << _T(",\"column\":") << p.col
                  << _T(",\"type\":") << __json(type_text) << _T(",\"items\":[") << items.str() << _T("]}");
             __lists.push_back(line.str());
         });

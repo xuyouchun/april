@@ -62,9 +62,31 @@ public static class FormBuilder
     public static void Place(Control parent, Component child)
     {
         Control? control = child as Control;
+        MenuBar? bar = child as MenuBar;
+        Window? window = parent as Window;
         if (control != null)
             parent.Controls.Add(control);
+        else if (bar != null && window != null)
+            window.MenuBar = bar;
         else
             parent.Components.Add(child);
+    }
+
+    // The items of a menu are the children of a menu bar, of a context menu or of another item.
+    public static void Place(Component parent, Component child)
+    {
+        MenuItem? item = child as MenuItem;
+        if (item == null)
+            return;
+
+        MenuBar? bar = parent as MenuBar;
+        ContextMenu? menu = parent as ContextMenu;
+        MenuItem? above = parent as MenuItem;
+        if (bar != null)
+            bar.Add(item);
+        else if (menu != null)
+            menu.Add(item);
+        else if (above != null)
+            above.Add(item);
     }
 }

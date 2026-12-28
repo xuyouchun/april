@@ -7,6 +7,8 @@
  */
 
 using System;
+using System.Collections;
+using System.Text;
 using System.Drawing;
 using System.Forms.Platform;
 
@@ -47,6 +49,39 @@ public class ContextMenu : Component
     public MenuItem AddSeparator() => __root.AddSeparator();
 
     public bool IsOpen => __popup != null && __popup.IsOpen;
+
+    // Shows the menu of the system at the mouse (for an icon of the notification area, that has no window) and runs the item that is chosen.
+    public void ShowAtCursor()
+    {
+        if (Opening != null)
+            Opening();
+
+        if (__root.Count == 0)
+            return;
+
+        List<MenuItem> ids = new List<MenuItem>();
+        StringBuilder sb = new StringBuilder();
+        SpecOf(__root, 0, ids, sb);
+        int id = Host.PopupMenu(sb.ToString());
+        if (id >= 1 && id <= ids.Count)
+            ids[id - 1].PerformClick();
+    }
+
+    private static void SpecOf(MenuItem parent, int depth, List<MenuItem> ids, StringBuilder sb)
+    {
+        for (int i = 0; i < parent.Count; i++)
+        {
+            MenuItem item = parent[i];
+            ids.Add(item);
+            int flags = (item.Enabled ? 0 : 1) | (item.Checked ? 2 : 0) | (item.IsSeparator ? 4 : 0);
+            string text = item.Text.Replace("\n", " ").Replace("\t", " ");
+            if (item.ShortcutKey != Key.None && depth > 0)
+                text += "\t" + item.ShortcutText;
+
+            sb.Append(depth).Append('\t').Append(ids.Count).Append('\t').Append(flags).Append('\t').Append(text).Append('\n');
+            SpecOf(item, depth + 1, ids, sb);
+        }
+    }
 
     // Shows the menu at the point (x, y) of the control.
     public void Show(Control owner, int x, int y)

@@ -214,6 +214,27 @@ namespace
 
 }
 
+// LLVM puts its own handler of the crashes in place of the one of the program (the first time it writes a file, or compiles), so that a crash of the process ends without the
+// dump that the program makes. The one that is in place when a function of this library is called is put back when it returns.
+struct __keep_crash_filter_t
+{
+#ifdef _WIN32
+    LPTOP_LEVEL_EXCEPTION_FILTER saved;
+
+    __keep_crash_filter_t()
+    {
+        saved = SetUnhandledExceptionFilter(nullptr);
+        SetUnhandledExceptionFilter(saved);
+    }
+
+    ~__keep_crash_filter_t()
+    {
+        if (saved != nullptr)
+            SetUnhandledExceptionFilter(saved);
+    }
+#endif
+};
+
 extern "C" {
 
     APRIL_JIT_EXPORT int april_jit_version(void)
@@ -230,6 +251,7 @@ extern "C" {
                     const char * object_path, const char * cache_dir, april_jit_progress_t progress,
                     char * error, size_t error_size)
     {
+        __keep_crash_filter_t keep_crash_filter;
         __init_llvm();
 
         if (optimize < 0) optimize = 0;
@@ -574,6 +596,7 @@ extern "C" {
 
     APRIL_JIT_EXPORT int april_jit_add_objects(const char * object_list, char * error, size_t error_size)
     {
+        __keep_crash_filter_t keep_crash_filter;
         std::lock_guard<std::mutex> guard(__running_lock);
 
         if (__running_jit == nullptr)
@@ -607,6 +630,7 @@ extern "C" {
 
     APRIL_JIT_EXPORT int april_jit_lookup(const char * name, void ** address, char * error, size_t error_size)
     {
+        __keep_crash_filter_t keep_crash_filter;
         LLVMOrcLLJITRef jit;
         {
             std::lock_guard<std::mutex> guard(__running_lock);
@@ -634,6 +658,7 @@ extern "C" {
                     const april_jit_symbol_t * symbols, size_t symbol_count,
                     int argc, char ** argv, int * exit_code, char * error, size_t error_size)
     {
+        __keep_crash_filter_t keep_crash_filter;
         __init_llvm();
 
         LLVMOrcLLJITBuilderRef builder = LLVMOrcCreateLLJITBuilder();

@@ -243,6 +243,8 @@ public class FormLoader
             case "NotifyIcon": return new NotifyIcon();
             case "ImageList": return new ImageList();
             case "BackgroundWorker": return new BackgroundWorker();
+            case "MenuBar": return new MenuBar();
+            case "MenuItem": return new MenuItem();
         }
 
         return null;
@@ -258,7 +260,7 @@ public class FormLoader
     }
 
     // A node that is a component: it is made, named and given its properties; it is not put in the parent (the form owns it).
-    private void AddComponent(FormNode node, Type? type, LoadedForm result)
+    private Component? AddComponent(FormNode node, Type? type, LoadedForm result)
     {
         Component? component = KnownComponent(node.TypeName);
         if (component == null && type != null)
@@ -278,14 +280,39 @@ public class FormLoader
         if (component == null)
         {
             result.Problems.Add("line " + node.Line + ": the component '" + node.TypeName + "' cannot be made");
-            return;
+            return null;
         }
 
         component.Name = node.Name;
         result.Components.Add(component);
         result.ComponentNodes.Add(node);
         for (int i = 0; i < node.Properties.Count; i++)
+        {
             ApplyToComponent(component, node.Properties[i], result);
+        }
+
+        // the items of a menu are the nodes in it
+        for (int i = 0; i < node.Children.Count; i++)
+        {
+            FormNode child = node.Children[i];
+            // the items of a menu are made by the loader itself, no type is looked for (the name may be the one of another type of the program)
+            Component? made = AddComponent(child, child.TypeName == "MenuItem" ? null : FindType(child.TypeName), result);
+            MenuItem? item = made as MenuItem;
+            if (item != null)
+            {
+                MenuBar? bar = component as MenuBar;
+                ContextMenu? menu = component as ContextMenu;
+                MenuItem? above = component as MenuItem;
+                if (bar != null)
+                    bar.Add(item);
+                else if (menu != null)
+                    menu.Add(item);
+                else if (above != null)
+                    above.Add(item);
+            }
+        }
+
+        return component;
     }
 
     // The properties of a component are written by their names (no control keys: the places and the sizes).
@@ -296,8 +323,8 @@ public class FormLoader
         if ((key.Length > 2 && key.StartsWith("on") && p.Key[2] >= 'A' && p.Key[2] <= 'Z') || p.Value.Kind == FormValueKind.Code || p.Value.Kind == FormValueKind.Resource)
             return;
 
-        // The pictures of an ImageList are resources of the res file
-        if (key == "images")
+        // The pictures of an ImageList are resources of the res file; the menu of a tray icon is given by its name in the code
+        if (key == "images" || key == "contextmenu")
             return;
 
         // The items of a menu are texts ("-" is a line between groups).

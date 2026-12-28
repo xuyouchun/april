@@ -18,6 +18,7 @@ public class CompletionContext
 {
     public int Start;                                           // where the word that is completed starts
     public MemberList? Members;                                 // after a point: the members of the type
+    public MemberList? Scope;                                   // in a body: what the code can name (the members of its type)
     public List<ExpectedSet> Expected = new List<ExpectedSet>();    // what the grammar of each language that has the place takes
     public FileTypes? Types;                                    // the types that the code of the file can name
 
@@ -124,6 +125,16 @@ public static class ContextCompletion
                     items.Add(item);
                 }
             }
+        }
+
+        // The members of the type that the code is in (the fields that the form language makes, the private ones) are names that can be written.
+        if (context.Scope != null && (names2 || !restricted))
+        {
+            List<CompletionItem> own = new List<CompletionItem>();
+            MemberDetail.AddItems(context.Scope, lower, CompletionProvider.MaxItems, own, language);
+            for (int i = 0; i < own.Count; i++)
+                if (seen.Add(own[i].Text))
+                    items.Add(own[i]);
         }
 
         // The keywords: all the lexical ones when nothing is said, else the ones that the grammar takes. A token that the lexical list does not have is added (a word of

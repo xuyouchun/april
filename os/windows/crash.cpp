@@ -40,6 +40,7 @@ namespace X_ROOT_NS::os {
         bool        __full = false;
         bool        __installed = false;
         LONG        __crashing = 0;
+        LONG        __first_violation = 0;
         const int   __keep = 20;
 
         struct __job_t
@@ -155,7 +156,40 @@ namespace X_ROOT_NS::os {
             CloseHandle(file);
         }
 
-        // Keeps the newest dumps: the older ones go with their texts.
+        // Keeps the newest dumps: the older ones go with their texts. The texts of the failures are kept by their count.
+        void __prune_failures()
+        {
+            WIN32_FIND_DATAW data;
+            std::wstring pattern = std::wstring(__directory) + L"\\*.failure.txt";
+            HANDLE find = FindFirstFileW(pattern.c_str(), &data);
+            if (find == INVALID_HANDLE_VALUE)
+                return;
+
+            std::vector<std::wstring> names;
+            do
+            {
+                names.push_back(data.cFileName);
+            }
+            while (FindNextFileW(find, &data));
+            FindClose(find);
+
+            // the names start with the program and end with the time and the pid: the order is not by the time, so the old ones are found by the write time
+            if (names.size() <= (size_t)__keep * 2)
+                return;
+
+            std::vector<std::pair<unsigned long long, std::wstring>> by_time;
+            for (const std::wstring & name : names)
+            {
+                WIN32_FILE_ATTRIBUTE_DATA attributes;
+                if (GetFileAttributesExW((std::wstring(__directory) + L"\\" + name).c_str(), GetFileExInfoStandard, &attributes))
+                    by_time.push_back({ ((unsigned long long)attributes.ftLastWriteTime.dwHighDateTime << 32) | attributes.ftLastWriteTime.dwLowDateTime, name });
+            }
+
+            std::sort(by_time.begin(), by_time.end());
+            for (size_t i = 0; i + __keep * 2 < by_time.size(); i++)
+                DeleteFileW((std::wstring(__directory) + L"\\" + by_time[i].second).c_str());
+        }
+
         void __prune()
         {
             std::vector<crash_entry_t> all = list_crashes();
@@ -216,6 +250,14 @@ namespace X_ROOT_NS::os {
             std::fprintf(stderr, "\napril: the process crashed (%s). Dump: %s%s\n", job->reason, __narrow(dump).c_str(), done ? "" : " (not written)");
             std::fflush(stderr);
 
+            if (done)
+            {
+                wchar_t mark[MAX_PATH];
+                _snwprintf(mark, MAX_PATH, L"%ls\\%ls-%lu.crashing", __directory, __program, GetCurrentProcessId());
+                mark[MAX_PATH - 1] = 0;
+                DeleteFileW(mark);
+            }
+
             __prune();
             return 0;
         }
@@ -223,6 +265,23 @@ namespace X_ROOT_NS::os {
         // Runs the writer in a thread of its own and waits for it (the crashed thread may have no stack left).
         void __report(EXCEPTION_POINTERS * pointers, const char * reason)
         {
+            // First of all, with no allocation: a mark that the crash happened (the files that follow can fail when the heap is what is broken).
+            {
+                wchar_t mark[MAX_PATH];
+                _snwprintf(mark, MAX_PATH, L"%ls\\%ls-%lu.crashing", __directory, __program, GetCurrentProcessId());
+                mark[MAX_PATH - 1] = 0;
+                CreateDirectoryW(__directory, nullptr);
+                HANDLE m = CreateFileW(mark, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+                if (m != INVALID_HANDLE_VALUE)
+                {
+                    char line[256];
+                    EXCEPTION_RECORD * r = pointers != nullptr ? pointers->ExceptionRecord : nullptr;
+                    std::snprintf(line, sizeof(line), "%s, code 0x%08lx at 0x%p, thread %lu\r\n", reason, r != nullptr ? r->ExceptionCode : 0, r != nullptr ? r->ExceptionAddress : nullptr, GetCurrentThreadId());
+                    __write(m, line);
+                    CloseHandle(m);
+                }
+            }
+
             if (InterlockedExchange(&__crashing, 1) != 0)
             {
                 // A crash while the dump is written: nothing more is done.
@@ -262,6 +321,50 @@ namespace X_ROOT_NS::os {
         }
     }
 
+    void fail_process(const std::string & reason, int exit_code)
+    {
+        if (__installed && InterlockedExchange(&__crashing, 1) == 0)
+        {
+            CreateDirectoryW(__directory, nullptr);
+
+            SYSTEMTIME st;
+            GetLocalTime(&st);
+
+            wchar_t path[MAX_PATH];
+            swprintf(path, MAX_PATH, L"%ls\\%ls-%04d%02d%02d-%02d%02d%02d-%lu.failure.txt", __directory, __program, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, GetCurrentProcessId());
+
+            HANDLE file = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (file != INVALID_HANDLE_VALUE)
+            {
+                char line[1024], where[MAX_PATH * 3 + 64];
+                std::snprintf(line, sizeof(line), "April failure report\r\ntime: %04d-%02d-%02d %02d:%02d:%02d\r\ninfo: %s\r\npid: %lu, thread: %lu\r\nexit code: %d\r\nreason: ",
+                              st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, __info, GetCurrentProcessId(), GetCurrentThreadId(), exit_code);
+                __write(file, line);
+                __write(file, reason.c_str());
+
+                const wchar_t * command = GetCommandLineW();
+                __write(file, "\r\ncommand line: ");
+                __write(file, __narrow(command == nullptr ? L"" : command).c_str());
+                __write(file, "\r\n\r\nNative stack (the frames of the generated code have no module):\r\n");
+
+                void * frames[48];
+                USHORT count = CaptureStackBackTrace(1, 48, frames, nullptr);
+                for (USHORT i = 0; i < count; i++)
+                {
+                    __describe_address(frames[i], where, sizeof(where));
+                    __write(file, where);
+                    __write(file, "\r\n");
+                }
+
+                CloseHandle(file);
+            }
+
+            __prune_failures();
+        }
+
+        std::exit(exit_code);
+    }
+
     std::string crash_directory()
     {
         wchar_t buffer[MAX_PATH];
@@ -278,6 +381,40 @@ namespace X_ROOT_NS::os {
 
         std::string local = __local_data();
         return local.empty() ? std::string() : local + "\\april\\crashes";
+    }
+
+    namespace
+    {
+        // Whatever replaced the filter of the unhandled exceptions (LLVM does when it compiles, from any thread) is replaced again at the moment that a crash happens: the exception is
+        // offered to this handler before the others, and when nothing takes it the system calls the filter that is in place then.
+        LONG CALLBACK __assert_filter(EXCEPTION_POINTERS * pointers)
+        {
+            switch (pointers->ExceptionRecord->ExceptionCode)
+            {
+                case EXCEPTION_ACCESS_VIOLATION:
+                    // The first access violation is written at once: a process that ends with it (and nobody gets to the filter) leaves its dump anyway. (When something
+                    // handles it the dump is only one more to look at.)
+                    if (InterlockedExchange(&__first_violation, 1) == 0)
+                    {
+                        __report(pointers, "access violation (first chance)");
+                        InterlockedExchange(&__crashing, 0);
+                    }
+
+                    SetUnhandledExceptionFilter(__filter);
+                    break;
+
+                case EXCEPTION_IN_PAGE_ERROR:
+                case EXCEPTION_ILLEGAL_INSTRUCTION:
+                case EXCEPTION_PRIV_INSTRUCTION:
+                case EXCEPTION_STACK_OVERFLOW:
+                case EXCEPTION_INT_DIVIDE_BY_ZERO:
+                case EXCEPTION_ARRAY_BOUNDS_EXCEEDED:
+                    SetUnhandledExceptionFilter(__filter);
+                    break;
+            }
+
+            return EXCEPTION_CONTINUE_SEARCH;
+        }
     }
 
     void install_crash_handler(const std::string & program, const std::string & info)
@@ -316,6 +453,7 @@ namespace X_ROOT_NS::os {
         // The system dialog of the crash does not stop the process: the dump is written, the process ends.
         SetErrorMode(SetErrorMode(0) | SEM_NOGPFAULTERRORBOX);
         SetUnhandledExceptionFilter(__filter);
+        AddVectoredExceptionHandler(0, __assert_filter);
         std::signal(SIGABRT, __on_abort);
         _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
 

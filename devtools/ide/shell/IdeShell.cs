@@ -816,6 +816,15 @@ public partial class IdeShell
         IPropertyProvider? provider = page == null ? null : page.Content as IPropertyProvider;
         PropertyHub.Show(provider == null ? null : provider.Properties);
         EditorHost.SetActive(page == null ? null : page.Content);
+
+        // A tab that is clicked takes the keyboard: the text can be typed at once.
+        if (page != null && Window != null)
+        {
+            if (page.Code != null)
+                page.Code!.FocusEditor();
+            else
+                page.Content.Focus();
+        }
     }
 
     public DocumentView? ActiveView => __tabs.ActiveView;
@@ -1566,6 +1575,10 @@ public partial class IdeShell
         service.Interest = CheckService.OpenPaths(__documents);
         IdeLog.Write("context: asking the compiler, target [" + target + "] marker line " + (line + 1));
 
+        string scopeTarget = "";
+        int scopeLine = 0;
+        List<string[]>? scopeTexts = ContextCompletion.InsideBody(editor.Text, start) ? MarkedTexts(editor, start, out scopeTarget, out scopeLine, SemanticMap.Marker) : null;
+
         Thread t = new Thread(() =>
         {
             CompletionContext? context = null;
@@ -1579,6 +1592,14 @@ public partial class IdeShell
                     context.Members = r.Semantic.MembersAt(path, line + 1);
                     context.Expected = r.Semantic.ExpectedAt(path, line + 1);
                     context.Types = r.Semantic.TypesOf(path);
+                }
+
+                // In a body the names that the code can write are asked too: the marker is a name (not what the grammar takes) in a text of its own.
+                if (context.Members == null && scopeTexts != null)
+                {
+                    ToolResult sr = service.Check(scopeTarget, scopeTexts);
+                    if (sr.Semantic != null)
+                        context.Scope = sr.Semantic.ScopeAt(path, scopeLine + 1);
                 }
             }
             catch (Exception e)

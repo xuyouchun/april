@@ -10,7 +10,7 @@ using System.Collections;
 using System.Text;
 using System.Forms.Platform;
 
-public class MenuItem
+public class MenuItem : Component
 {
     private List<MenuItem> __items = new List<MenuItem>();
     private MenuItem? __parent;
@@ -21,13 +21,19 @@ public class MenuItem
     private Modifiers __mods = Modifiers.None;
     private int __icon = -1;
 
-    public object? Tag;
-
     public event Action Click;
+
+    // An item that a form file makes (`MenuItem open (text: "&Open")`): the properties are given after.
+    public MenuItem()
+    {
+        __text = "";
+    }
 
     public MenuItem(string text)
     {
         __text = text;
+        if (text == "-")
+            __separator = true;
     }
 
     public MenuItem(string text, Action click) : this(text)
@@ -47,7 +53,14 @@ public class MenuItem
     public string Text
     {
         get => __text;
-        set { __text = value; Changed(); }
+        set
+        {
+            __text = value;
+            if (value == "-")
+                __separator = true;
+
+            Changed();
+        }
     }
 
     public bool IsSeparator => __separator;
@@ -88,6 +101,39 @@ public class MenuItem
         __key = key;
         __mods = modifiers;
         Changed();
+    }
+
+    // The shortcut as a text ("Ctrl+Shift+S", "F5"): what a form file gives (`shortcut: "Ctrl+O"`); "" removes it.
+    public string Shortcut
+    {
+        get => ShortcutText;
+        set
+        {
+            Key key = Key.None;
+            Modifiers mods = Modifiers.None;
+            string[] parts = value == null ? new string[0] : value.Split('+');
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string p = parts[i].Trim().ToLower();
+                if (p.Length == 0)
+                    continue;
+
+                if (p == "ctrl" || p == "control")
+                    mods = mods | Modifiers.Control;
+                else if (p == "alt")
+                    mods = mods | Modifiers.Alt;
+                else if (p == "shift")
+                    mods = mods | Modifiers.Shift;
+                else if (p == "meta")
+                    mods = mods | Modifiers.Meta;
+                else
+                    for (int k = 8; k < 256; k++)
+                        if (KeyName((Key)k).ToLower() == p)
+                            key = (Key)k;
+            }
+
+            SetShortcut(key, key == Key.None ? Modifiers.None : mods);
+        }
     }
 
     // "Ctrl+Shift+S"; empty if there is none.
@@ -205,8 +251,10 @@ public class MenuItem
     }
 }
 
-public class MenuBar
+public class MenuBar : Component
 {
+    public override IconKind DefaultIcon => IconKind.CmpMenu;
+
     private MenuItem __root = new MenuItem("");
     private Window? __window;
     private List<MenuItem> __ids = new List<MenuItem>();

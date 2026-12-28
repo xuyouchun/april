@@ -11,7 +11,7 @@ public partial class MainForm
     void Ticked() { }
     void Work() { }
 
-    public string Parts() => Components.Count + " " + openDlg.Name + " " + openDlg.Title + " " + ticker.Name + " " + ticker.Interval + " " + name.Name + " " + (Components[0] == openDlg) + " " + ctx.Items.Count + " " + tips.Delay + " " + name.ToolTipText + " " + (name.ContextMenu == ctx) + " " + worker.IsBusy;
+    public string Parts() => Components.Count + " " + openDlg.Name + " " + openDlg.Title + " " + ticker.Name + " " + ticker.Interval + " " + name.Name + " " + (Components[0] == openDlg) + " " + ctx.Items.Count + " " + tips.Delay + " " + name.ToolTipText + " " + (name.ContextMenu == ctx) + " " + worker.IsBusy + " " + MenuBar.Items.Count + " " + quit.Shortcut + " " + file.Count + " " + (tray.ContextMenu == ctx) + " " + tray.Text;
 
     public string Describe()
     {

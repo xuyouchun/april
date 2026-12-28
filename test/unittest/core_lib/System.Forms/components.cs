@@ -8,7 +8,7 @@ dialog True Open
 control-is-component True True
 menu 2 Cut True 1 Cut
 tip 300 hello
-tray 1 1 1 0 False
+tray 1 1 1 0 False 1 1
 images 2 1 16 Logo True
 worker True 100 done False
 */
@@ -85,6 +85,11 @@ class Program
         tray.Click += () => { clicks1++; };
         tray.RightClick += () => { rights++; };
         tray.DoubleClick += () => { doubles++; };
+        ContextMenu trayMenu = new ContextMenu();
+        Int32 opened = 0;
+        trayMenu.Opening += () => { opened++; };
+        trayMenu.Add("Quit", () => { });
+        tray.ContextMenu = trayMenu;
         tray.Text = "tip";
         tray.Visible = true;
         for (Int32 action = 0; action < 3; action++)
@@ -99,7 +104,7 @@ class Program
         Application.Step(0);
         Application.Step(0);
         tray.Visible = false;
-        Console.WriteLine("tray " + clicks1 + " " + rights + " " + doubles + " " + (tray.Visible ? 1 : 0) + " " + tray.IsDisposed);
+        Console.WriteLine("tray " + clicks1 + " " + rights + " " + doubles + " " + (tray.Visible ? 1 : 0) + " " + tray.IsDisposed + " " + opened + " " + (tray.ContextMenu == trayMenu ? 1 : 0));
 
         ImageList list = new ImageList();
         Bitmap big = new Bitmap(32, 32);

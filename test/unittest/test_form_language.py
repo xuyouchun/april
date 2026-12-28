@@ -10,7 +10,7 @@ import common
 DIRECTORY = os.path.join(common.get_test_path(), 'form_language')
 
 EXPECTED = """4 2 Top 8,4 3 Your name 3 1 True Left, Right * auto|auto *
-parts 5 openDlg Open ticker 250 name True 3 300 Type it True False
+parts 6 openDlg Open ticker 250 name True 3 300 Type it True False 1 Ctrl+Q 1 True tray
 clicks 2
 frame 1"""
 

@@ -743,6 +743,7 @@ public class FormDesignerView : Panel, IPropertyProvider
     private DesignGlass __glass;
     private Panel __bar = new Panel();
     private ComponentTray __tray;
+    private MenuEditor __menus;
     private string __armed = "";                        // the type of the tool that is chosen in the toolbox ("" when there is none)
     private Label __status = new Label("");
     private ComboBox __themeBox = new ComboBox();
@@ -818,7 +819,7 @@ public class FormDesignerView : Panel, IPropertyProvider
         {
             int m = Theme.Px(24);
             if (HasFrame)
-                return new Point(m + 1, m + TitleHeight + 1);
+                return new Point(m + 1, m + TitleHeight + MenuHeight + 1);
 
             return new Point(m + 1, m + 1);
         }
@@ -831,7 +832,7 @@ public class FormDesignerView : Panel, IPropertyProvider
             return null;
 
         Rectangle c = __loaded.Root.Bounds;
-        return HasFrame ? new Rectangle(c.X - 1, c.Y - TitleHeight - 1, c.Width + 2, c.Height + TitleHeight + 2) : new Rectangle(c.X - 1, c.Y - 1, c.Width + 2, c.Height + 2);
+        return HasFrame ? new Rectangle(c.X - 1, c.Y - TitleHeight - MenuHeight - 1, c.Width + 2, c.Height + TitleHeight + MenuHeight + 2) : new Rectangle(c.X - 1, c.Y - 1, c.Width + 2, c.Height + 2);
     }
 
     // The tool that is chosen ("" when there is none): the next click on the form puts a control of its type there.
@@ -910,6 +911,7 @@ public class FormDesignerView : Panel, IPropertyProvider
         __document = document;
         __glass = new DesignGlass(this);
         __tray = new ComponentTray(this);
+        __menus = new MenuEditor(this);
 
         __bar.Controls.Add(__status);
         __themeBox.Add("Light");
@@ -1029,6 +1031,7 @@ public class FormDesignerView : Panel, IPropertyProvider
         loaded.Root.SetBounds(origin.X, origin.Y, loaded.Width, loaded.Height);
         __surface.Controls.Add(loaded.Root);
         __surface.Controls.Add(__glass);
+        __surface.Controls.Add(__menus);
         __tray.Invalidate();
         FormNode? atPath = NodeAt(__path);
         if (atPath == null)
@@ -1102,6 +1105,7 @@ public class FormDesignerView : Panel, IPropertyProvider
             __path = new List<int>();
 
         __extra = new List<List<int>>();
+        __menus.SelectionChanged();
         ShowInspector();
         __surface.Invalidate();
     }
@@ -2525,8 +2529,167 @@ public class FormDesignerView : Panel, IPropertyProvider
 
         string stem = type.Length == 0 ? "item" : type.Substring(0, 1).ToLower() + type.Substring(1);
         for (int n = 1; ; n++)
-            if (names.IndexOf((stem + n).ToLower()) < 0)
+            if (!NameTaken(names, stem + n))
                 return stem + n;
+    }
+
+    // Whether a name is used: by a node of the form, or (when the text has an error and is not read) as a word of the text.
+    private bool NameTaken(List<string> names, string name)
+    {
+        string lower = name.ToLower();
+        if (names.IndexOf(lower) >= 0)
+            return true;
+
+        string text = __document.Text.ToLower();
+        int at = text.IndexOf(lower);
+        while (at >= 0)
+        {
+            int end = at + lower.Length;
+            bool before = at > 0 && (char.IsLetterOrDigit(text[at - 1]) || text[at - 1] == '_');
+            bool after = end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] == '_');
+            if (!before && !after)
+                return true;
+
+            at = text.IndexOf(lower, at + 1);
+        }
+
+        return false;
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // The menus: the menu bar of the form is drawn under its title bar and its items are edited there (MenuEditor)
+
+    // Whether the form has a menu bar (a node MenuBar in it).
+    public bool HasMenuBar
+    {
+        get
+        {
+            if (__loaded == null || !__loaded.IsWindow || __file == null || __file.Forms.Count == 0)
+                return false;
+
+            FormNode form = __file.Forms[0];
+            for (int i = 0; i < form.Children.Count; i++)
+                if (form.Children[i].TypeName == "MenuBar")
+                    return true;
+
+            return false;
+        }
+    }
+
+    // The height of the strip of the menu bar (0 when there is none).
+    public int MenuHeight => HasMenuBar ? Theme.Px(24) : 0;
+
+    public MenuEditor Menus => __menus;
+
+    public FormNode? NodeByPath(List<int> path) => NodeAt(path);
+
+    // The indexes of the children from the form to the node; null when it is not in the form.
+    public List<int>? PathTo(FormNode node)
+    {
+        List<int> path = new List<int>();
+        if (__file != null && __file.Forms.Count > 0 && PathOf(__file.Forms[0], node, path))
+            return path;
+
+        return null;
+    }
+
+    // The name of the variable of a new menu item from its text: `File` is `fileMenuItem`, `Save &As...` is `saveAsMenuItem`, the line between items is `separator1`.
+    public string MenuItemName(string text)
+    {
+        string stem = "";
+        bool upper = false;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))
+            {
+                string one = c.ToString();
+                stem += stem.Length == 0 ? one.ToLower() : (upper ? one.ToUpper() : one);
+                upper = false;
+            }
+            else if (c != '&')
+                upper = stem.Length > 0;
+        }
+
+        if (text == "-")
+            stem = "separator";
+        else if (stem.Length == 0 || (stem[0] >= '0' && stem[0] <= '9'))
+            stem = "item";
+        else
+            stem += "MenuItem";
+
+        List<string> names = new List<string>();
+        if (__file != null && __file.Forms.Count > 0)
+            CollectNames(__file.Forms[0], names);
+
+        if (text != "-" && !NameTaken(names, stem))
+            return stem;
+
+        for (int n = 1; ; n++)
+            if (!NameTaken(names, stem + n))
+                return stem + n;
+    }
+
+    // A node is put in the text before the child at `index` of the parent (at the end when there is no such child).
+    public void InsertChildText(FormNode parent, int index, string control)
+    {
+        if (index >= parent.Children.Count)
+        {
+            AddChildText(parent, control);
+            return;
+        }
+
+        string text = __document.Text;
+        int at = parent.Children[index].Start;
+        while (at > 0 && (text[at - 1] == ' ' || text[at - 1] == '\t'))
+            at--;
+
+        string lead = at > 0 && text[at - 1] == '\n' ? "" : "\n";
+        Edit(at, 0, lead + IndentOf(parent) + "    " + control + "\n");
+    }
+
+    // A menu item with the text is put in the parent (a menu bar, a context menu, or an item) at the index (-1: at the end); gives its name.
+    public string AddMenuItem(FormNode parent, int index, string text)
+    {
+        string name = MenuItemName(text);
+        string node = "MenuItem " + name + " (text: " + FormKnown.QuoteText(text) + ")";
+        InsertChildText(parent, index < 0 ? parent.Children.Count : index, node);
+        return name;
+    }
+
+    // The text of a menu item is changed (written when the item has none).
+    public void SetMenuText(FormNode node, string text)
+    {
+        FormProperty? p = node.Property("text");
+        if (p != null)
+            ChangeValue(p, FormKnown.QuoteText(text));
+        else
+            AddProperty(node, "text: " + FormKnown.QuoteText(text));
+    }
+
+    // The node changes places with the one before it (delta -1) or after it (delta 1) in its parent, as one step of the undo.
+    public bool SwapWithSibling(FormNode node, int delta)
+    {
+        FormNode? parent = node.Parent;
+        if (parent == null)
+            return false;
+
+        int at = parent.Children.IndexOf(node), other = at + delta;
+        if (at < 0 || other < 0 || other >= parent.Children.Count)
+            return false;
+
+        FormNode a = parent.Children[Math.Min(at, other)], b = parent.Children[Math.Max(at, other)];
+        string text = __document.Text;
+        List<TextChange> changes = new List<TextChange>();
+        changes.Add(new TextChange(a.Start, a.End - a.Start, text.Substring(b.Start, b.End - b.Start)));
+        changes.Add(new TextChange(b.Start, b.End - b.Start, text.Substring(a.Start, a.End - a.Start)));
+        List<int>? path = PathTo(parent);
+        Apply(changes);
+        FormNode? now = path == null ? null : NodeAt(path);
+        if (now != null && other < now.Children.Count)
+            Select(now.Children[other]);
+
+        return true;
     }
 
     // `Label label1 (text: "x")`: the text of a new node.
@@ -2826,6 +2989,7 @@ public class FormDesignerView : Panel, IPropertyProvider
         mid -= trayH;
         __surface.SetBounds(0, 0, Width, mid);
         __glass.SetBounds(0, 0, __surface.Width, __surface.Height);
+        __menus.SetBounds(0, 0, __surface.Width, __surface.Height);
 
         // the ground around the form: dark in a dark theme, and a gray in a light one
         __surface.BackColor = t.Window.R < 128 ? Color.FromArgb(30, 30, 30) : Color.FromArgb(160, 163, 170);

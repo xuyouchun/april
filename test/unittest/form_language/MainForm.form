@@ -15,7 +15,15 @@ form MainForm : Window
     OpenFileDialog openDlg (title: "Open", filter: "All|*.*")
     Timer ticker (interval: 250, onTick: Ticked)
     ContextMenu ctx (items: ["Cut" "-" "Paste"])
+    NotifyIcon tray (text: "tray", contextMenu: ctx)
     ToolTip tips (delay: 300)
+    MenuBar mainMenu
+    {
+        MenuItem file (text: "&File")
+        {
+            MenuItem quit (text: "Quit", shortcut: "Ctrl+Q")
+        }
+    }
     BackgroundWorker worker (onDoWork: Work)
 
     ComboBox level (dock: top, items: ["Info" "Warn" "Error"], selected: 1)

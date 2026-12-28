@@ -27,6 +27,15 @@ public static class FormEvents
             return list;
         }
 
+        if (type == "MenuItem")
+        {
+            list.Add("Click");
+            return list;
+        }
+
+        if (type == "MenuBar")
+            return list;
+
         if (type == "NotifyIcon")
         {
             list.Add("Click");

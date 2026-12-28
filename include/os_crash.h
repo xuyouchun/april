@@ -17,6 +17,11 @@ namespace X_ROOT_NS::os {
     // `crashes` in the local data of the user (the cache directory of April is next to it). APRIL_CRASH_DUMP=full writes all the memory, off turns it off. Called once, early.
     void install_crash_handler(const std::string & program, const std::string & info);
 
+    // The program ends by itself with an error that nothing handles (an exception that nobody catches, an invalid cast, an index out of range of native code): it
+    // would end without a trace, so the reason and the stack are written as a text (`<program>-<time>-<pid>.failure.txt`) into the directory of the dumps, then the
+    // process exits with the code. Without the handler (APRIL_CRASH_DUMP=off, Linux) only the exit.
+    void fail_process(const std::string & reason, int exit_code);
+
     // The directory of the dumps.
     std::string crash_directory();
 

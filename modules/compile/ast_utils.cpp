@@ -1458,6 +1458,11 @@ namespace X_ROOT_NS::modules::compile {
             {
                 symbol_query_use(exp);
 
+                // A bare marker name in a body: what the code can name there (the members of the type that the code is in).
+                if (exp->this_family() == expression_family_t::name && ((name_expression_t *)exp)->name == _T("__april_complete__")
+                        && __wctx.current_type() != nullptr)
+                    symbol_query_members(exp->get_code_unit(), __wctx.current_type(), false, __wctx.current_type(), true);
+
                 if (exp->this_family() == expression_family_t::binary
                         && ((binary_expression_t *)exp)->op() == operator_t::member_point)
                 {
@@ -1477,7 +1482,7 @@ namespace X_ROOT_NS::modules::compile {
                                     && ((name_expression_t *)object)->expression_type == name_expression_type_t::type;
 
                         type_t * type = is_type? ((name_expression_t *)object)->type : object->get_type();
-                        symbol_query_members(named->get_code_unit(), type, is_type);
+                        symbol_query_members(named->get_code_unit(), type, is_type, __wctx.current_type());
                     }
                 }
             }

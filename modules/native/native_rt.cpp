@@ -2,6 +2,7 @@
 #include <rtlib.h>
 #include "native_abi.h"
 #include "native_gc.h"
+#include <os_crash.h>
 #include <reflect_index.h>
 
 #include <cmath>
@@ -353,8 +354,11 @@ extern "C" {
         return error;
     }
 
+    static void * __native_string_type = nullptr;
+
     void april_native_set_string_type(void * type)
     {
+        __native_string_type = type;
         X_ROOT_NS::modules::rt::rt_set_string_type(type);
     }
 
@@ -474,13 +478,62 @@ extern "C" {
         return array;
     }
 
+    // The descriptor of the String of this program, as it was given at the start. When an interpreter runs in the same process (the program loads an assembly, the language
+    // plugins run), it sets its own type as the head of the strings that the library functions of C++ make (rt_string_type_slot): such a string holds a type that is not a
+    // descriptor of the program, and the checks of the runtime (casts, reflection, the table of the interfaces) would read nonsense from it.
+
+    // The descriptor of an object: what its head holds, except for the strings that the runtime made, that are the String of the program.
+    static inline void * __type_of(const void * object)
+    {
+        void * type = *(void **)((const char *)object - 8);
+        if (type != nullptr && __native_string_type != nullptr && type == X_ROOT_NS::modules::rt::rt_string_type_slot())
+            return __native_string_type;
+
+        return type;
+    }
+
+    // Ends the program for an error of the runtime; the reason goes to the error output and to the report of the failures (os_crash.h).
+    static void __native_fail(const std::string & reason, int code)
+    {
+        std::fputs(("native: " + reason + "\n").c_str(), stderr);
+        std::fflush(stderr);
+        X_ROOT_NS::os::fail_process("native: " + reason, code);
+    }
+
+    // The text of a string object (null: empty).
+    static std::string __string_text(const void * object)
+    {
+        if (object == nullptr)
+            return std::string();
+
+        const auto * chars = X_ROOT_NS::modules::rt::rt_string_chars_of(object);
+        int32_t length = X_ROOT_NS::modules::rt::rt_string_length(chars);
+        std::string text;
+        for (int32_t i = 0; i < length && i < 600; i++)
+        {
+            uint32_t c = chars[i];
+            if (c >= 0xd800 && c < 0xdc00 && i + 1 < length)
+                c = 0x10000 + ((c - 0xd800) << 10) + (chars[++i] - 0xdc00);
+
+            if (c < 0x80)
+                text += (char)c;
+            else if (c < 0x800)
+                { text += (char)(0xc0 | (c >> 6)); text += (char)(0x80 | (c & 0x3f)); }
+            else if (c < 0x10000)
+                { text += (char)(0xe0 | (c >> 12)); text += (char)(0x80 | ((c >> 6) & 0x3f)); text += (char)(0x80 | (c & 0x3f)); }
+            else
+                { text += (char)(0xf0 | (c >> 18)); text += (char)(0x80 | ((c >> 12) & 0x3f)); text += (char)(0x80 | ((c >> 6) & 0x3f)); text += (char)(0x80 | (c & 0x3f)); }
+        }
+
+        return text;
+    }
+
     void * april_native_array_element(void * array, const int32_t * indices,
                                       int32_t dimension, int64_t element_size)
     {
         if (array == nullptr)
         {
-            std::fputs("native: null reference\n", stderr);
-            std::exit(1);
+            __native_fail("null reference", 1);
         }
 
         // A one dimensional access is by the index among all the elements, also to an
@@ -497,8 +550,7 @@ extern "C" {
         // Only the position is checked, not the index of each dimension (like the interpreter).
         if (index < 0 || index >= *(int32_t *)((char *)array - 16))
         {
-            std::fputs("native: index out of range\n", stderr);
-            std::exit(1);
+            __native_fail("index out of range", 1);
         }
 
         return (char *)array + index * element_size;
@@ -536,14 +588,12 @@ extern "C" {
     {
         if (array == nullptr)
         {
-            std::fputs("native: null reference\n", stderr);
-            std::exit(1);
+            __native_fail("null reference", 1);
         }
 
         if (index < 0 || index >= *(int32_t *)((char *)array - 16))
         {
-            std::fputs("native: index out of range\n", stderr);
-            std::exit(1);
+            __native_fail("index out of range", 1);
         }
 
         return (char *)array + (int64_t)index * element_size;
@@ -564,8 +614,7 @@ extern "C" {
         int32_t rank = april_native_array_rank(array);
         if (dimension < 0 || dimension >= rank)
         {
-            std::fputs("native: dimension out of range\n", stderr);
-            std::exit(1);
+            __native_fail("dimension out of range", 1);
         }
 
         return ((int32_t *)((char *)array - 16 - 4 * (size_t)rank))[dimension];
@@ -576,11 +625,19 @@ extern "C" {
         if (object == nullptr)
             return 0;
 
-        void * type = *(void **)((char *)object - 8);
+        void * type = __type_of(object);
         if (type == nullptr)
             return 0;
         void ** keys = *(void ***)((char *)type + 16);
         int64_t count = *(int64_t *)((char *)type + 24);
+
+        // A descriptor has a few hundred keys at most: the object is not an object of the program (a pointer to something else), so the failure is told, not an access violation far away.
+        if (count < 0 || count > 100000)
+        {
+            char text[200];
+            std::snprintf(text, sizeof(text), "not an object: 0x%p has the descriptor 0x%p with %lld cast keys", object, type, (long long)count);
+            __native_fail(text, 1);
+        }
 
         for (int64_t k = 0; k < count; k++)
         {
@@ -593,16 +650,25 @@ extern "C" {
 
     void april_native_unhandled_exception(void * exception)
     {
-        std::fputs("native: unhandled exception\n", stderr);
-        std::exit(70);
+        // The type and the message of the exception go into the report (the message is the first field of an exception, the name of the type is in its descriptor).
+        std::string reason = "unhandled exception";
+        if (exception != nullptr)
+        {
+            void * type = *(void **)((char *)exception - 8);
+            reason += ": " + __string_text(type == nullptr ? nullptr : *(void **)((char *)type + 32));
+            std::string message = __string_text(*(void **)exception);
+            if (!message.empty())
+                reason += ": " + message;
+        }
+
+        __native_fail(reason, 70);
     }
 
     void * april_native_cast(void * object, void * key)
     {
         if (object != nullptr && !april_native_is_instance(object, key))
         {
-            std::fputs("native: invalid cast\n", stderr);
-            std::exit(1);
+            __native_fail("invalid cast", 1);
         }
 
         return object;
@@ -639,7 +705,7 @@ extern "C" {
         if (mode == 1)
         {
             // The descriptor of an object is before it.
-            void * value_type = value == nullptr? nullptr : *(void **)((uint8_t *)value - 8);
+            void * value_type = value == nullptr? nullptr : __type_of(value);
 
             switch (member->value_kind)
             {
@@ -849,7 +915,7 @@ extern "C" {
             // class of the number (member->declaring).
             if ((member->flags & (1 << 15)) != 0)
             {
-                if (*(void **)((uint8_t *)object - 8) != member->declaring)
+                if (__type_of(object) != member->declaring)
                     return 2;
             }
             else if (member->type_key == nullptr || !april_native_is_instance(object, member->type_key))
@@ -865,7 +931,7 @@ extern "C" {
             void * item = args[k];
 
             // The descriptor of an object is before it.
-            void * item_type = item == nullptr? nullptr : *(void **)((uint8_t *)item - 8);
+            void * item_type = item == nullptr? nullptr : __type_of(item);
 
             switch (p->value_kind)
             {
@@ -930,7 +996,7 @@ extern "C" {
         bool through_interface = function == nullptr && member->offset >= 0 && object != nullptr;
         if (through_interface)
         {
-            function = april_native_find_interface_function(*(void **)((uint8_t *)object - 8),
+            function = april_native_find_interface_function(__type_of(object),
                                                             member->type_key, member->offset);
             if (function == nullptr)
                 return nullptr;
@@ -954,7 +1020,7 @@ extern "C" {
             // the function of the member: the table has a function that takes the box).
             if (member->offset >= 0 && !through_interface && (member->flags & (1 << 15)) == 0)
             {
-                void * descriptor = *(void **)((uint8_t *)object - 8);
+                void * descriptor = __type_of(object);
                 void * found = *(void **)((uint8_t *)descriptor + APRIL_NATIVE_VTABLE_OFFSET + 8 * member->offset);
                 if (found != nullptr)
                     function = found;

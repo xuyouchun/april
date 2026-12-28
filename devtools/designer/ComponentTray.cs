@@ -20,19 +20,31 @@ public class ComponentTray : Control
         __view = view;
     }
 
-    public int Count
+    // The components that the tray shows: the ones of the form (the items of a menu are shown by the editor of the menu).
+    private List<int> Shown()
     {
-        get
+        List<int> list = new List<int>();
+        LoadedForm? loaded = __view.Loaded;
+        if (loaded == null)
+            return list;
+
+        for (int i = 0; i < loaded.ComponentNodes.Count; i++)
         {
-            LoadedForm? loaded = __view.Loaded;
-            return loaded == null ? 0 : loaded.ComponentNodes.Count;
+            FormNode? parent = loaded.ComponentNodes[i].Parent;
+            if (parent == null || parent.IsForm)
+                list.Add(i);
         }
+
+        return list;
     }
+
+    public int Count => Shown().Count;
 
     public FormNode? NodeAt(int index)
     {
         LoadedForm? loaded = __view.Loaded;
-        return loaded == null || index < 0 || index >= loaded.ComponentNodes.Count ? null : loaded.ComponentNodes[index];
+        List<int> shown = Shown();
+        return loaded == null || index < 0 || index >= shown.Count ? null : loaded.ComponentNodes[shown[index]];
     }
 
     public int ItemWidth => Theme.Px(88);
@@ -69,11 +81,13 @@ public class ComponentTray : Control
         FormNode? selected = __view.Selected;
         int w = ItemWidth, icon = t.Px(24);
         Font f = Font;
-        for (int i = 0; i < loaded.ComponentNodes.Count; i++)
+        List<int> shown = Shown();
+        for (int s = 0; s < shown.Count; s++)
         {
+            int i = shown[s];
             FormNode node = loaded.ComponentNodes[i];
             bool on = node == selected;
-            int x = i * w;
+            int x = s * w;
             if (on)
                 g.FillRectangle(t.Selection, x + 2, 3, w - 4, Height - 5);
 

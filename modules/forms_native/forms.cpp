@@ -274,6 +274,14 @@ X_FORMS_API void forms_tray_set(int64_t icon, const uint32_t * pixels, int32_t w
         __backend->tray_set(icon, pixels, width, height, tip, visible);
 }
 
+X_FORMS_API int32_t forms_menu_popup(const uint16_t * spec, int32_t length)
+{
+    if (__started && __backend->menu_popup != nullptr)
+        return __backend->menu_popup(spec, length);
+
+    return 0;
+}
+
 X_FORMS_API void forms_tray_remove(int64_t icon)
 {
     if (__started && __backend->tray_remove != nullptr)
