@@ -163,6 +163,22 @@ public class LanguageSupport
     public bool IsKeyword(string word) => Keywords.Contains(CaseInsensitive ? word.ToLower() : word);
     public bool IsTypeName(string word) => TypeNames.Contains(CaseInsensitive ? word.ToLower() : word);
 
+    // Whether two names are the same name in the language (a language that does not tell `Ok` from `ok` says so here).
+    public virtual bool SameName(string a, string b) => CaseInsensitive ? a.ToLower() == b.ToLower() : a == b;
+
+    // Whether the text can be the name of a variable in the language: an identifier that is not a keyword.
+    public virtual bool IsValidName(string text)
+    {
+        if (text.Length == 0 || !IsIdentifierStart(text[0]) || IsKeyword(text))
+            return false;
+
+        for (int i = 1; i < text.Length; i++)
+            if (!IsIdentifierPart(text[i]))
+                return false;
+
+        return true;
+    }
+
     public bool IsIdentifierStart(char c) => char.IsLetter(c) || c == '_' || c == '$';
     public bool IsIdentifierPart(char c) => char.IsLetterOrDigit(c) || c == '_' || c == '$';
 

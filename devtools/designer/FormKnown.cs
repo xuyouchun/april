@@ -113,6 +113,77 @@ public static class FormKnown
         return true;
     }
 
+    // The properties that a component (a dialog, a timer) has to show, with its values.
+    public static List<KnownProperty> ForComponent(Component? component)
+    {
+        List<KnownProperty> list = new List<KnownProperty>();
+        Timer? timer = component as Timer;
+        if (timer != null)
+        {
+            list.Add(new KnownProperty("interval", "" + timer.Interval));
+            list.Add(Bool("enabled", timer.Enabled));
+        }
+
+        ContextMenu? menu = component as ContextMenu;
+        if (menu != null)
+        {
+            string items = "";
+            for (int i = 0; i < menu.Items.Count; i++)
+                items += (i > 0 ? " " : "") + (menu.Items[i].IsSeparator ? "\"-\"" : Quote(menu.Items[i].Text));
+
+            list.Add(new KnownProperty("items", "[" + items + "]"));
+        }
+
+        ColorDialog? color = component as ColorDialog;
+        if (color != null)
+        {
+            list.Add(new KnownProperty("title", Quote(color.Title)));
+            KnownProperty c = new KnownProperty("color", Hex(color.Color));
+            c.IsColor = true;
+            c.PropertyType = typeof(Color);
+            list.Add(c);
+        }
+
+        FontDialog? font = component as FontDialog;
+        if (font != null)
+        {
+            list.Add(new KnownProperty("title", Quote(font.Title)));
+            list.Add(new KnownProperty("family", Quote(font.Family)));
+            list.Add(new KnownProperty("size", "" + font.Size));
+            list.Add(Bool("bold", font.Bold));
+            list.Add(Bool("italic", font.Italic));
+        }
+
+        NotifyIcon? tray = component as NotifyIcon;
+        if (tray != null)
+        {
+            list.Add(new KnownProperty("text", Quote(tray.Text)));
+            list.Add(Bool("visible", tray.Visible));
+        }
+
+        ImageList? images = component as ImageList;
+        if (images != null)
+        {
+            list.Add(new KnownProperty("imageWidth", "" + images.ImageWidth));
+            list.Add(new KnownProperty("imageHeight", "" + images.ImageHeight));
+        }
+
+        ToolTip? tip = component as ToolTip;
+        if (tip != null)
+            list.Add(new KnownProperty("delay", "" + tip.Delay));
+
+        FileDialog? dialog = component as FileDialog;
+        if (dialog != null)
+        {
+            list.Add(new KnownProperty("title", Quote(dialog.Title)));
+            list.Add(new KnownProperty("filter", Quote(dialog.Filter)));
+            list.Add(new KnownProperty("initialDirectory", Quote(dialog.InitialDirectory)));
+            list.Add(new KnownProperty("fileName", Quote(dialog.FileName)));
+        }
+
+        return list;
+    }
+
     // The properties that the node has to show, with the values that its control has.
     public static List<KnownProperty> For(FormNode node, Control? control)
     {
@@ -232,7 +303,12 @@ public static class FormKnown
             case "dock": return "Which edge of the container the control is attached to; fill takes all the room that is left.";
             case "anchor": return "The edges of the container that the control keeps its distance to when the container is resized.";
             case "text": return "The text associated with the control.";
-            case "title": return "The text in the title bar of the form.";
+            case "title": return "The text in the title bar of the form or of the dialog.";
+            case "interval": return "The time between two Tick events, in milliseconds.";
+            case "filter": return "The kinds of files that the dialog lists: names and patterns, separated by |  (\"Images|*.png;*.bmp|All files|*.*\").";
+            case "initialdirectory": return "The folder that the dialog shows first.";
+            case "filename": return "The file that the dialog has chosen, or shows first.";
+            case "(name)": return "The name of the variable of the control or of the component in the code of the form.";
             case "enabled": return "Whether the control answers to the mouse and the keyboard.";
             case "visible": return "Whether the control is shown.";
             case "backcolor": return "The color of the background of the control.";

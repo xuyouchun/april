@@ -27,6 +27,21 @@ public class Button : Control
         Text = text;
     }
 
+    // The result that the window that has the button gets when it is clicked (the window shown by ShowDialog is closed with it).
+    public DialogResult DialogResult { get; set; } = System.Forms.DialogResult.None;
+
+    public override void OnClick()
+    {
+        base.OnClick();
+
+        if (DialogResult != System.Forms.DialogResult.None)
+        {
+            Window? w = Window;
+            if (w != null)
+                w.DialogResult = DialogResult;
+        }
+    }
+
     public bool AutoSize
     {
         get => __autoSize;

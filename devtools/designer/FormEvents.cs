@@ -14,6 +14,38 @@ public static class FormEvents
     public static List<string> For(string type, bool isForm)
     {
         List<string> list = new List<string>();
+        if (type == "Timer")
+        {
+            list.Add("Tick");
+            return list;
+        }
+
+        if (type == "ContextMenu")
+        {
+            list.Add("Opening");
+            list.Add("ItemClick");
+            return list;
+        }
+
+        if (type == "NotifyIcon")
+        {
+            list.Add("Click");
+            list.Add("DoubleClick");
+            list.Add("RightClick");
+            return list;
+        }
+
+        if (type == "BackgroundWorker")
+        {
+            list.Add("DoWork");
+            list.Add("ProgressChanged");
+            list.Add("RunWorkerCompleted");
+            return list;
+        }
+
+        if (type == "ToolTip" || type == "ImageList" || type.EndsWith("Dialog"))
+            return list;
+
         list.Add("Click");
         list.Add("GotFocus");
         list.Add("LostFocus");

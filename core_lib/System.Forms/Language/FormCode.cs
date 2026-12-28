@@ -161,6 +161,21 @@ public partial class FormLanguage
 
                 return Fail("bounds: x y width height (four numbers)");
             }
+            case "images":
+            {
+                // an ImageList: `images: [@logo @save]` adds the pictures of the res file by their names
+                if (kind == "l")
+                {
+                    String[] pictures = text.Split('\u0002');
+                    String code = "";
+                    for (Int32 i = 0; i < pictures.Length; i++)
+                        code += target + ".Add(\"" + TextOf(pictures[i]).Substring(1) + "\", " + Convert(key, pictures[i]) + ");" + (i + 1 < pictures.Length ? " " : "");
+
+                    return code;
+                }
+
+                break;
+            }
             case "items":
             {
                 if (kind == "l")
@@ -186,8 +201,9 @@ public partial class FormLanguage
         Boolean named = name.Length > 0;
         String v = named ? name : context.NewName("c");
 
-        String fields = named ? Stmt(0, "private " + type + " " + name + ";") : "";
-        String code = Stmt(line, (named ? "" : type + " ") + v + " = new " + type + "();");
+        // A named node is a field that has its value from the start (the nodes can name each other whatever their order is); it knows its name (Component.Name).
+        String fields = named ? Stmt(0, "private " + type + " " + name + " = new " + type + "();") : "";
+        String code = named ? Stmt(line, v + ".Name = \"" + name + "\";") : Stmt(line, type + " " + v + " = new " + type + "();");
 
         if (attrs.Length > 0)
         {
@@ -219,7 +235,7 @@ public partial class FormLanguage
             }
         }
 
-        code += Stmt(line, "\u0003.Controls.Add(" + v + ");");
+        code += Stmt(line, "FormBuilder.Place(\u0003, " + v + ");");
         return fields + "\u0004" + code;
     }
 

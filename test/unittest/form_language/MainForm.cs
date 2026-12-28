@@ -8,6 +8,10 @@ public partial class MainForm
     int clicks;
 
     void Changed() { }
+    void Ticked() { }
+    void Work() { }
+
+    public string Parts() => Components.Count + " " + openDlg.Name + " " + openDlg.Title + " " + ticker.Name + " " + ticker.Interval + " " + name.Name + " " + (Components[0] == openDlg) + " " + ctx.Items.Count + " " + tips.Delay + " " + name.ToolTipText + " " + (name.ContextMenu == ctx) + " " + worker.IsBusy;
 
     public string Describe()
     {
@@ -31,6 +35,7 @@ public static class Program
     {
         MainForm f = new MainForm();
         Console.WriteLine(f.Describe());
+        Console.WriteLine("parts " + f.Parts());
         Console.WriteLine("clicks " + f.ClickTwice());
         Console.WriteLine("frame " + new Frame().Count);
         return 0;

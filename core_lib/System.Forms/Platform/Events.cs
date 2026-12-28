@@ -31,6 +31,7 @@ public enum EventKind : int
     Theme,          // A = 1 if the system uses a dark theme
     Composition,    // reserved
     Menu,           // A = the command id of the item of the menu bar that was chosen
+    Tray,           // the icon of the notification area was used: Id = the icon, A = 0 click, 1 right click, 2 double click
 }
 
 [Flags]

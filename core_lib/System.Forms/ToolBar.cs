@@ -67,6 +67,21 @@ public class ToolItem
     }
 
     private bool __showIcon = true;
+    private int __image = -1;
+    private string __imageKey = "";
+
+    // The picture in the ImageList of the bar (by position, or by the key when it is not empty): it is shown instead of Icon.
+    public int ImageIndex
+    {
+        get => __image;
+        set { __image = value; if (Owner != null) Owner.RequestLayout(); Changed(); }
+    }
+
+    public string ImageKey
+    {
+        get => __imageKey;
+        set { __imageKey = value == null ? "" : value; if (Owner != null) Owner.RequestLayout(); Changed(); }
+    }
 
     public bool ShowIcon
     {
@@ -138,6 +153,15 @@ public class ToolBar : Control
         ToolItem item = new ToolItem(IconKind.Plus, "");
         item.Separator = true;
         return Add(item);
+    }
+
+    private ImageList? __images;
+
+    // The pictures of the items (ToolItem.ImageIndex / ImageKey); an item without one of them has its Icon.
+    public ImageList? ImageList
+    {
+        get => __images;
+        set { __images = value; RequestLayout(); Invalidate(); }
     }
 
     private int IconSize => Icons.RowSize(Theme) + Theme.Px(2);
@@ -478,7 +502,10 @@ public class ToolBar : Control
             // An item that is not available has one color: the icons that have colors (Run, Stop) would look available.
             if (item.ShowIcon)
             {
-                if (item.Enabled)
+                Bitmap? picture = __images != null ? __images.Find(item.ImageIndex, item.ImageKey) : null;
+                if (picture != null)
+                    g.DrawImage(picture, new Rectangle(x, r.Y + (r.Height - size) / 2, size, size), true);
+                else if (item.Enabled)
                     Icons.Draw(g, item.Icon, x, r.Y + (r.Height - size) / 2, size, t.Text);
                 else
                     Icons.DrawMono(g, item.Icon, x, r.Y + (r.Height - size) / 2, size, t.TextDisabled);

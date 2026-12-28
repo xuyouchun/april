@@ -23,11 +23,12 @@ public class ToolboxEntry
     public string TypeName = "";
     public string Title = "";
     public string Tip = "";
-    public Func<Control> Create = () => new Panel();
-    private Control? __sample;
+    public Func<Component> Create = () => new Panel();
+    public bool IsComponent;                // it has no face: it goes to the tray of the form
+    private Component? __sample;
 
     // A control of the kind, made once: the source of the icon.
-    public Control Sample
+    public Component Sample
     {
         get
         {
@@ -44,11 +45,12 @@ public static class ToolboxCatalog
     public const string CommonControls = "Common Controls";
     public const string Containers = "Containers";
     public const string MenusAndToolbars = "Menus & Toolbars";
+    public const string Components = "Components";
 
     public static List<ToolboxEntry> Entries = new List<ToolboxEntry>();
     private static bool __defaults;
 
-    public static void Add(string category, string typeName, string tip, Func<Control> create)
+    public static void Add(string category, string typeName, string tip, Func<Component> create)
     {
         for (int i = 0; i < Entries.Count; i++)
         {
@@ -65,12 +67,28 @@ public static class ToolboxCatalog
         entry.Title = typeName;
         entry.Tip = tip;
         entry.Create = create;
+        entry.IsComponent = category == Components;
         Entries.Add(entry);
     }
 
     private static void Known(string category, string typeName, string tip)
     {
         Add(category, typeName, tip, () => FormLoader.KnownControl(typeName)!);
+    }
+
+    private static void KnownComponent(string typeName, string tip)
+    {
+        Add(Components, typeName, tip, () => FormLoader.KnownComponent(typeName)!);
+    }
+
+    // Whether the type of the toolbox is a component (it has no face).
+    public static bool IsComponent(string typeName)
+    {
+        for (int i = 0; i < Entries.Count; i++)
+            if (Entries[i].TypeName == typeName)
+                return Entries[i].IsComponent;
+
+        return FormLoader.KnownComponent(typeName) != null;
     }
 
     // The controls of System.Forms that the designer can make.
@@ -104,6 +122,17 @@ public static class ToolboxCatalog
         Known(Containers, "TabControl", "TabControl: pages that are chosen by their tabs");
         Known(MenusAndToolbars, "ToolBar", "ToolBar: buttons with icons");
         Known(MenusAndToolbars, "StatusBar", "StatusBar: a line of state at the bottom");
+        KnownComponent("OpenFileDialog", "OpenFileDialog: asks the user for the file to open");
+        KnownComponent("SaveFileDialog", "SaveFileDialog: asks the user for the name of a file to save");
+        KnownComponent("FolderBrowserDialog", "FolderBrowserDialog: asks the user for a folder");
+        KnownComponent("ColorDialog", "ColorDialog: asks the user for a color");
+        KnownComponent("FontDialog", "FontDialog: asks the user for a font");
+        KnownComponent("Timer", "Timer: raises Tick every Interval milliseconds");
+        KnownComponent("NotifyIcon", "NotifyIcon: an icon in the notification area of the system");
+        KnownComponent("ImageList", "ImageList: pictures of one size, by position and by name");
+        KnownComponent("ContextMenu", "ContextMenu: the menu of the right button; a control uses it with contextMenu: name");
+        KnownComponent("ToolTip", "ToolTip: the delay of the tool tips (a control has toolTipText)");
+        KnownComponent("BackgroundWorker", "BackgroundWorker: runs DoWork on another thread");
     }
 }
 

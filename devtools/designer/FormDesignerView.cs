@@ -13,6 +13,7 @@ using System.Drawing;
 using System.Forms;
 using System.Forms.Platform;
 using System.Resources;
+using April.DevTools.Languages;
 using April.DevTools.Controls;
 using April.DevTools.Processes;
 using April.Ide.Core;
@@ -741,6 +742,7 @@ public class FormDesignerView : Panel, IPropertyProvider
     private Panel __surface = new Panel();
     private DesignGlass __glass;
     private Panel __bar = new Panel();
+    private ComponentTray __tray;
     private string __armed = "";                        // the type of the tool that is chosen in the toolbox ("" when there is none)
     private Label __status = new Label("");
     private ComboBox __themeBox = new ComboBox();
@@ -861,6 +863,11 @@ public class FormDesignerView : Panel, IPropertyProvider
         if (node == null)
             node = __file.Forms[0];
 
+        // a component has no place: the form owns it
+        bool component = ToolboxCatalog.IsComponent(type);
+        if (component)
+            node = __file.Forms[0];
+
         while (node != null && !node.IsForm && !IsContainer(node.TypeName))
             node = node.Parent;
 
@@ -871,7 +878,7 @@ public class FormDesignerView : Panel, IPropertyProvider
         List<int> path = new List<int>();
         PathOf(__file.Forms[0], node, path);
         int index = node.Children.Count;
-        AddChildText(node, type + " (" + DefaultsOf(type, positioned, 16, 16) + ")");
+        AddChildText(node, NewNodeText(type, component ? "" : DefaultsOf(type, positioned, 16, 16)));
         path.Add(index);
         __path = path;
         __extra = new List<List<int>>();
@@ -902,6 +909,7 @@ public class FormDesignerView : Panel, IPropertyProvider
         IdeLog.Write("designer: view of " + document.Path);
         __document = document;
         __glass = new DesignGlass(this);
+        __tray = new ComponentTray(this);
 
         __bar.Controls.Add(__status);
         __themeBox.Add("Light");
@@ -916,6 +924,7 @@ public class FormDesignerView : Panel, IPropertyProvider
 
         Controls.Add(__bar);
         Controls.Add(__surface);
+        Controls.Add(__tray);
 
         __document.TextEdited += OnTextEdited;
         IdeLog.Write("designer: parts made, first build");
@@ -1020,6 +1029,7 @@ public class FormDesignerView : Panel, IPropertyProvider
         loaded.Root.SetBounds(origin.X, origin.Y, loaded.Width, loaded.Height);
         __surface.Controls.Add(loaded.Root);
         __surface.Controls.Add(__glass);
+        __tray.Invalidate();
         FormNode? atPath = NodeAt(__path);
         if (atPath == null)
             __path = new List<int>();
@@ -2089,6 +2099,7 @@ public class FormDesignerView : Panel, IPropertyProvider
 
     private void ShowInspector()
     {
+        __tray.Invalidate();
         PropertyHub.Show(__source);
         __source.RaiseChanged();
     }
@@ -2307,7 +2318,7 @@ public class FormDesignerView : Panel, IPropertyProvider
     }
 
     // The groups of the properties in the inspector, in the order that they are shown.
-    public static readonly string[] Groups = new string[] { "Appearance", "Layout", "Behavior", "Events" };
+    public static readonly string[] Groups = new string[] { "Design", "Appearance", "Layout", "Behavior", "Events" };
 
     // The group of a property by its key: the events (onClick), what tells where the control is and how big, what tells how it looks, and the rest.
     public static string GroupOf(string key)
@@ -2435,7 +2446,7 @@ public class FormDesignerView : Panel, IPropertyProvider
         if (__loaded != null)
             frame = FrameRect();
 
-        if (frame != null && frame.Value.Contains(x, y))
+        if (frame != null && frame.Value.Contains(x, y) && !ToolboxCatalog.IsComponent(type))
         {
             int w = 100, h = 24;
             string d = DefaultsOf(type, true, 0, 0);
@@ -2471,6 +2482,11 @@ public class FormDesignerView : Panel, IPropertyProvider
         if (type.Length == 0 || node == null || __loaded == null || __file == null)
             return;
 
+        // a component has no place: the form owns it, wherever it is dropped
+        bool component = ToolboxCatalog.IsComponent(type);
+        if (component)
+            node = __file.Forms[0];
+
         Control? container = __loaded.ControlOf(node);
         if (container == null)
             return;
@@ -2482,12 +2498,247 @@ public class FormDesignerView : Panel, IPropertyProvider
         int index = node.Children.Count;
 
         SetArmed("");
-        AddChildText(node, type + " (" + DefaultsOf(type, positioned, x - (a.X - g.X), y - (a.Y - g.Y)) + ")");
+        AddChildText(node, NewNodeText(type, component ? "" : DefaultsOf(type, positioned, x - (a.X - g.X), y - (a.Y - g.Y))));
         path.Add(index);
         __path = path;
         __extra = new List<List<int>>();
         ShowInspector();
         __surface.Invalidate();
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // The names: each control and each component has one, it is the name of its variable in the code of the form
+
+    private static void CollectNames(FormNode node, List<string> names)
+    {
+        names.Add(node.Name.ToLower());
+        for (int i = 0; i < node.Children.Count; i++)
+            CollectNames(node.Children[i], names);
+    }
+
+    // A name for a new node of the type that no node has: `button1`, `button2` ...
+    public string FreeName(string type)
+    {
+        List<string> names = new List<string>();
+        if (__file != null && __file.Forms.Count > 0)
+            CollectNames(__file.Forms[0], names);
+
+        string stem = type.Length == 0 ? "item" : type.Substring(0, 1).ToLower() + type.Substring(1);
+        for (int n = 1; ; n++)
+            if (names.IndexOf((stem + n).ToLower()) < 0)
+                return stem + n;
+    }
+
+    // `Label label1 (text: "x")`: the text of a new node.
+    private string NewNodeText(string type, string properties)
+    {
+        return type + " " + FreeName(type) + " (" + properties + ")";
+    }
+
+    // The code of the form (`Form.form.cs`, else `.form.vb`) beside the form file; "" when there is none.
+    private string CodeFile()
+    {
+        string cs = __document.Path + ".cs", vb = __document.Path + ".vb";
+        if (System.IO.File.Exists(cs))
+            return cs;
+
+        return System.IO.File.Exists(vb) ? vb : "";
+    }
+
+    // The language that decides what a name is: the language of the code of the form (C# when there is no code yet).
+    private LanguageSupport NameLanguage()
+    {
+        string code = CodeFile();
+        return Languages.ForPath(code.Length > 0 ? code : __document.Path + ".cs");
+    }
+
+    // Whether the name can be given to the node: a name of the language of the code that no other node of the form has (the language tells if `Ok` and `ok` are the same).
+    public bool CanRename(FormNode node, string name)
+    {
+        if (node.IsForm || __file == null || __file.Forms.Count == 0)
+            return false;
+
+        LanguageSupport language = NameLanguage();
+        if (!language.IsValidName(name))
+            return false;
+
+        List<string> names = new List<string>();
+        CollectOthers(__file.Forms[0], node, names);
+        for (int i = 0; i < names.Count; i++)
+            if (language.SameName(names[i], name))
+                return false;
+
+        return true;
+    }
+
+    private static void CollectOthers(FormNode node, FormNode except, List<string> names)
+    {
+        if (node != except)
+            names.Add(node.Name);
+
+        for (int i = 0; i < node.Children.Count; i++)
+            CollectOthers(node.Children[i], except, names);
+    }
+
+    // The places in the code where the node is used (what the compiler says: the uses of the field that the node makes). Empty and `why` set when the code is not
+    // there to ask (does not compile, no compiler).
+    private List<SemanticUse>? FindReferences(FormNode node, string code, out string why)
+    {
+        why = "";
+        string form = __document.Path;
+        string codeText = "";
+        EditorHost.EditText(code, (t) =>
+        {
+            codeText = t;
+            return t;
+        });
+
+        List<string[]> texts = new List<string[]>();
+        texts.Add(new string[] { form, __document.Text });
+        texts.Add(new string[] { code, codeText });
+
+        CheckService service = new CheckService(CheckService.DefaultOverlayDirectory());
+        service.Interest.Add(System.IO.Path.GetFullPath(form));
+        service.Interest.Add(System.IO.Path.GetFullPath(code));
+        string owner = CheckService.FindOwner(code);
+        ToolResult r = service.Check(owner.Length > 0 ? owner : code, texts);
+        if (!r.Started || r.Semantic == null)
+        {
+            why = "the compiler could not be asked, the name is not changed";
+            return null;
+        }
+
+        if (r.ErrorCount > 0)
+        {
+            why = "the code does not compile, the name is not changed (fix the errors first)";
+            return null;
+        }
+
+        LanguageSupport language = NameLanguage();
+        string formKey = SemanticMap.Canonical(form);
+        List<SemanticUse> found = new List<SemanticUse>();
+        for (int i = 0; i < r.Semantic.Uses.Count; i++)
+        {
+            SemanticUse u = r.Semantic.Uses[i];
+            if (u.Kind == "field" && u.HasDefinition && SemanticMap.Canonical(u.DefPath) == formKey && SemanticMap.Canonical(u.Path) != formKey
+                && language.SameName(u.Name, node.Name))
+                found.Add(u);
+        }
+
+        return found;
+    }
+
+    // The offset of the line and the column (both from 1) in the text; -1 when it is not there.
+    private static int OffsetOf(string text, int line, int column)
+    {
+        int at = 0;
+        for (int n = 1; n < line; n++)
+        {
+            at = text.IndexOf('\n', at);
+            if (at < 0)
+                return -1;
+
+            at++;
+        }
+
+        return at + column - 1;
+    }
+
+    // The uses of one file are changed to the name (from the end, so the places stay right). False when a place is not the name any more.
+    private string RenameUses(string text, List<SemanticUse> uses, string oldName, string name, LanguageSupport language, out bool ok)
+    {
+        ok = true;
+        List<SemanticUse> sorted = new List<SemanticUse>();
+        for (int i = 0; i < uses.Count; i++)
+        {
+            int k = sorted.Count;
+            while (k > 0 && (sorted[k - 1].Line < uses[i].Line || (sorted[k - 1].Line == uses[i].Line && sorted[k - 1].Column < uses[i].Column)))
+                k--;
+
+            sorted.Insert(k, uses[i]);
+        }
+
+        // (the list is from the last place in the text to the first)
+        string after = text;
+        for (int i = 0; i < sorted.Count; i++)
+        {
+            SemanticUse u = sorted[i];
+            int at = OffsetOf(after, u.Line, u.Column);
+            if (i > 0 && sorted[i - 1].Line == u.Line && sorted[i - 1].Column == u.Column)
+                continue;
+
+            if (at < 0 || at + u.Length > after.Length || !language.SameName(after.Substring(at, u.Length), oldName))
+            {
+                ok = false;
+                return text;
+            }
+
+            after = after.Substring(0, at) + name + after.Substring(at + u.Length);
+        }
+
+        return after;
+    }
+
+    // The name of the node is changed in the form file and in the code of the form (every place that uses the variable). The code files are changed first and only when
+    // the compiler tells the places (the code compiles); each file is one step of its undo.
+    public bool RenameNode(FormNode node, string name)
+    {
+        name = name.Trim();
+        if (!CanRename(node, name))
+            return false;
+
+        if (name == node.Name)
+            return true;
+
+        string code = CodeFile();
+        if (code.Length > 0 && node.Name.Length > 0)
+        {
+            string why;
+            List<SemanticUse>? uses = FindReferences(node, code, out why);
+            if (uses == null)
+            {
+                __status.Text = why;
+                return false;
+            }
+
+            // the files that have the uses
+            List<string> paths = new List<string>();
+            for (int i = 0; i < uses.Count; i++)
+                if (paths.IndexOf(uses[i].Path) < 0)
+                    paths.Add(uses[i].Path);
+
+            LanguageSupport language = NameLanguage();
+            string oldName = node.Name;
+            for (int p = 0; p < paths.Count; p++)
+            {
+                List<SemanticUse> own = new List<SemanticUse>();
+                for (int i = 0; i < uses.Count; i++)
+                    if (uses[i].Path == paths[p])
+                        own.Add(uses[i]);
+
+                bool allOk = true;
+                EditorHost.EditText(paths[p], (t) =>
+                {
+                    bool ok;
+                    string result = RenameUses(t, own, oldName, name, language, out ok);
+                    allOk = allOk && ok;
+                    return result;
+                });
+
+                if (!allOk)
+                {
+                    __status.Text = "a place in " + paths[p] + " did not match, the name is not changed there";
+                    return false;
+                }
+            }
+        }
+
+        if (node.NameStart >= 0 && node.Name.Length > 0)
+            Edit(node.NameStart, node.Name.Length, name);
+        else
+            Edit(node.Start + node.TypeName.Length, 0, " " + name);
+
+        return true;
     }
 
     // The text of a control (`Label (text: "x")`) is the last of the body of the node (the body is made when there is none).
@@ -2567,6 +2818,12 @@ public class FormDesignerView : Panel, IPropertyProvider
 
         int mid = Math.Max(0, Height - barH);
         __bar.SetBounds(0, mid, Width, barH);
+
+        // the tray of the components (the dialogs, the timers) is under the form, when the form has some
+        int trayH = __tray.Count > 0 ? Math.Min(__tray.PreferredHeight, mid) : 0;
+        __tray.Visible = trayH > 0;
+        __tray.SetBounds(0, mid - trayH, Width, trayH);
+        mid -= trayH;
         __surface.SetBounds(0, 0, Width, mid);
         __glass.SetBounds(0, 0, __surface.Width, __surface.Height);
 
@@ -2681,8 +2938,15 @@ public class FormPropertySource : PropertySource
         if (__view.Loaded != null)
             control = __view.Loaded.ControlOf(node);
 
-        List<KnownProperty> known = FormKnown.For(node, control);
+        Component? component = __view.Loaded == null ? null : __view.Loaded.ComponentOf(node);
+        List<KnownProperty> known = component != null ? FormKnown.ForComponent(component) : FormKnown.For(node, control);
         List<string> written = new List<string>();
+
+        // the name of the variable of the node in the code (the first row, as the one of Visual Studio)
+        PropertyItem nameItem = new PropertyItem("(Name)", node.Name, "Design");
+        nameItem.Description = FormKnown.Describe("(name)");
+        nameItem.ReadOnly = node.IsForm;
+        unsorted.Add(nameItem);
         List<FormProperty> ordered = FormDesignerView.Grouped(node.Properties);
         for (int i = 0; i < ordered.Count; i++)
         {
@@ -2772,6 +3036,9 @@ public class FormPropertySource : PropertySource
     public override bool Set(PropertyItem item, string value)
     {
         FormNode? target = __view.Selected;
+        if (item.Key == "(Name)")
+            return target != null && __view.RenameNode(target, value);
+
         if (target != null && target.Property(item.Key) == null)
         {
             if (value.Trim().Length == 0)

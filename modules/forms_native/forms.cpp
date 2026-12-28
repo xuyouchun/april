@@ -268,6 +268,18 @@ X_FORMS_API void forms_window_set_menu_icon(int64_t window, int32_t id, const ui
         __backend->window_set_menu_icon(window, id, pixels, width, height);
 }
 
+X_FORMS_API void forms_tray_set(int64_t icon, const uint32_t * pixels, int32_t width, int32_t height, const uint16_t * tip, int32_t visible)
+{
+    if (__started && __backend->tray_set != nullptr)
+        __backend->tray_set(icon, pixels, width, height, tip, visible);
+}
+
+X_FORMS_API void forms_tray_remove(int64_t icon)
+{
+    if (__started && __backend->tray_remove != nullptr)
+        __backend->tray_remove(icon);
+}
+
 X_FORMS_API int32_t forms_dialog_file(int64_t owner, int32_t mode, const uint16_t * title, const uint16_t * filter, const uint16_t * initial_dir,
                                       const uint16_t * initial_name, uint16_t * buffer, int32_t capacity)
 {

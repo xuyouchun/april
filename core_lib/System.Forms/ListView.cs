@@ -28,6 +28,10 @@ public class ListViewItem
     public List<string> SubItems = new List<string>();
     public object? Tag;
 
+    // The picture in the ImageList of the list (by position, or by the key when it is not empty) before the text of the first column.
+    public int ImageIndex = -1;
+    public string ImageKey = "";
+
     public ListViewItem(string text)
     {
         Text = text;
@@ -69,7 +73,16 @@ internal class ListViewRows : RowsControl
         {
             g.Save();
             g.IntersectClip(new Rectangle(x, r.Y, __owner.Columns[c].Width, r.Height));
-            g.DrawString(item.Cell(c), Font, color, x + t.Px(6), r.Y + (r.Height - Font.Height) / 2);
+            int textX = x + t.Px(6);
+            Bitmap? picture = c == 0 && __owner.ImageList != null ? __owner.ImageList.Find(item.ImageIndex, item.ImageKey) : null;
+            if (picture != null)
+            {
+                int size = Math.Min(Icons.RowSize(t), r.Height - 2);
+                g.DrawImage(picture, new Rectangle(textX, r.Y + (r.Height - size) / 2, size, size), true);
+                textX += size + t.Px(5);
+            }
+
+            g.DrawString(item.Cell(c), Font, color, textX, r.Y + (r.Height - Font.Height) / 2);
             g.Restore();
             x += __owner.Columns[c].Width;
         }
@@ -119,7 +132,16 @@ public class ListView : Control
     private List<ListViewColumn> __columns = new List<ListViewColumn>();
     private List<ListViewItem> __items = new List<ListViewItem>();
     private ListViewRows __rows;
+    private ImageList? __images;
     private int __selected = -1;
+
+    // The pictures of the items (ListViewItem.ImageIndex / ImageKey).
+    public ImageList? ImageList
+    {
+        get => __images;
+        set { __images = value; __rows.Refresh(); }
+    }
+
     private int __seenScroll;
 
     public event Action SelectionChanged;

@@ -43,6 +43,46 @@ public class Window : Control
     // How long the mouse stays on a control before its tool tip is shown (ms).
     public static int ToolTipDelay = 500;
 
+    private Window? __owner;
+    private DialogResult __result = System.Forms.DialogResult.None;
+    private bool __modal;
+
+    public Window? Owner => __owner;
+
+    // How a modal window was ended (None while it is open). Giving it a value other than None closes the window that is shown with ShowDialog.
+    public DialogResult DialogResult
+    {
+        get => __result;
+        set
+        {
+            __result = value;
+            if (value != System.Forms.DialogResult.None && __modal)
+                Close();
+        }
+    }
+
+    // Shows the window as a modal dialog over its owner (the other windows of the program get no mouse and keys until it is closed) and returns when it is closed: the
+    // result is what the buttons with a DialogResult (or DialogResult itself) said; closing the window by its frame is Cancel.
+    public DialogResult ShowDialog()
+    {
+        __modal = true;
+        __result = System.Forms.DialogResult.None;
+
+        Application.RunModal(this);
+        __modal = false;
+        return __result == System.Forms.DialogResult.None ? System.Forms.DialogResult.Cancel : __result;
+    }
+
+    // The window is put in the middle of the owner.
+    public void CenterOnOwner()
+    {
+        if (__owner == null || __owner.IsClosed)
+            return;
+
+        Rectangle o = __owner.NativeWindow.Bounds, me = __native.Bounds;
+        __native.SetPosition(o.X + (o.Width - me.Width) / 2, o.Y + (o.Height - me.Height) / 2);
+    }
+
     public Button? AcceptButton;
     public Button? CancelButton;
 
@@ -54,11 +94,17 @@ public class Window : Control
     {
     }
 
-    public Window(string title, int width, int height, WindowFlags flags)
+    public Window(string title, int width, int height, WindowFlags flags) : this(title, width, height, flags, null)
+    {
+    }
+
+    // A window that belongs to another one (a dialog): it is over its owner and goes with it.
+    public Window(string title, int width, int height, WindowFlags flags, Window? owner)
     {
         Application.EnsureInitialized();
 
-        __native = new NativeWindow(title, width, height, flags, null);
+        __owner = owner;
+        __native = new NativeWindow(title, width, height, flags, owner == null ? null : owner.NativeWindow);
         float scale = __native.Scale;
         __theme = Application.CreateTheme(scale);
 

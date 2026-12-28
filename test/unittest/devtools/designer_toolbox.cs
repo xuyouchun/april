@@ -1,13 +1,13 @@
 /* EXPECT
 hint False
-rows 28 Pointer|Common Controls|Button
+rows 40 Pointer|Common Controls|Button
 designer True
 icons True
 armed Button
 pointer []
 double 2 Label
 filter 2 Common Controls|TreeView
-close 12
+close 24
 frame True 25 53
 control-frame False
 form-size True 2 400 x 300 -> 416 x 304

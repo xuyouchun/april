@@ -11,6 +11,7 @@
 #include <imm.h>
 #include <commdlg.h>
 #include <shlobj.h>
+#include <shellapi.h>
 #include <os_window.h>
 #include <string.h>
 #include <stdlib.h>
@@ -521,8 +522,11 @@ int __init(const uint16_t *)
     return 1;
 }
 
+void __tray_remove_all();
+
 void __shutdown()
 {
+    __tray_remove_all();
     for (int i = 0; i < 64; i++)
         if (__timers[i].id != 0)
             KillTimer(nullptr, __timers[i].id);
@@ -1136,6 +1140,195 @@ void __window_set_menu_icon(int64_t window, int32_t id, const uint32_t * pixels,
         DeleteObject(bitmap);
 }
 
+// The notification area: a window that only gets the messages of the icons (made when the first icon is), one NOTIFYICONDATA per icon of the program.
+
+const UINT __tray_message = WM_APP + 1;
+HWND __tray_window = nullptr;
+
+struct __tray_icon_t
+{
+    int64_t id;
+    HICON icon;
+    bool added;
+};
+
+__tray_icon_t __tray_icons[64];
+int __tray_count = 0;
+
+LRESULT CALLBACK __tray_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam)
+{
+    if (message == __tray_message)
+    {
+        int action = -1;
+        switch (LOWORD(lparam))
+        {
+            case WM_LBUTTONUP: action = FORMS_TRAY_CLICK; break;
+            case WM_RBUTTONUP: action = FORMS_TRAY_RIGHT_CLICK; break;
+            case WM_LBUTTONDBLCLK: action = FORMS_TRAY_DOUBLE_CLICK; break;
+        }
+
+        if (action >= 0)
+        {
+            forms_event_t e;
+            memset(&e, 0, sizeof(e));
+            e.kind = FORMS_EVENT_TRAY;
+            e.id = (int64_t)wparam;
+            e.a = action;
+            forms_push_event(&e);
+        }
+
+        return 0;
+    }
+
+    return DefWindowProcW(hwnd, message, wparam, lparam);
+}
+
+HWND __tray_make_window()
+{
+    if (__tray_window != nullptr)
+        return __tray_window;
+
+    WNDCLASSEXW wc = {};
+    wc.cbSize = sizeof(wc);
+    wc.lpfnWndProc = __tray_proc;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.lpszClassName = L"AprilFormsTray";
+    if (!RegisterClassExW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
+        return nullptr;
+
+    __tray_window = CreateWindowExW(0, L"AprilFormsTray", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr);
+    return __tray_window;
+}
+
+__tray_icon_t * __tray_find(int64_t id, bool make)
+{
+    for (int i = 0; i < __tray_count; i++)
+        if (__tray_icons[i].id == id)
+            return &__tray_icons[i];
+
+    if (!make || __tray_count >= 64)
+        return nullptr;
+
+    __tray_icon_t * t = &__tray_icons[__tray_count++];
+    t->id = id;
+    t->icon = nullptr;
+    t->added = false;
+    return t;
+}
+
+// An icon of the system from the pixels (premultiplied B G R A): the icons have the alpha as it is, not premultiplied.
+HICON __tray_make_icon(const uint32_t * pixels, int32_t width, int32_t height)
+{
+    BITMAPINFO bi = {};
+    bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bi.bmiHeader.biWidth = width;
+    bi.bmiHeader.biHeight = -height;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    bi.bmiHeader.biCompression = BI_RGB;
+
+    void * bits = nullptr;
+    HBITMAP color = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (color == nullptr || bits == nullptr)
+        return nullptr;
+
+    uint32_t * out = (uint32_t *)bits;
+    for (int32_t i = 0; i < width * height; i++)
+    {
+        uint32_t p = pixels[i];
+        uint32_t a = p >> 24, r = (p >> 16) & 0xFF, g = (p >> 8) & 0xFF, b = p & 0xFF;
+        if (a != 0 && a != 255)
+        {
+            r = r * 255 / a; if (r > 255) r = 255;
+            g = g * 255 / a; if (g > 255) g = 255;
+            b = b * 255 / a; if (b > 255) b = 255;
+        }
+
+        out[i] = (a << 24) | (r << 16) | (g << 8) | b;
+    }
+
+    HBITMAP mask = CreateBitmap(width, height, 1, 1, nullptr);
+    ICONINFO info = {};
+    info.fIcon = TRUE;
+    info.hbmColor = color;
+    info.hbmMask = mask;
+    HICON icon = CreateIconIndirect(&info);
+    DeleteObject(color);
+    DeleteObject(mask);
+    return icon;
+}
+
+void __tray_set(int64_t icon, const uint32_t * pixels, int32_t width, int32_t height, const uint16_t * tip, int32_t visible)
+{
+    HWND window = __tray_make_window();
+    __tray_icon_t * t = __tray_find(icon, visible != 0);
+    if (window == nullptr || t == nullptr)
+        return;
+
+    if (pixels != nullptr && width > 0 && height > 0)
+    {
+        HICON made = __tray_make_icon(pixels, width, height);
+        if (made != nullptr)
+        {
+            if (t->icon != nullptr)
+                DestroyIcon(t->icon);
+
+            t->icon = made;
+        }
+    }
+
+    NOTIFYICONDATAW data = {};
+    data.cbSize = sizeof(data);
+    data.hWnd = window;
+    data.uID = (UINT)icon;
+    data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+    data.uCallbackMessage = __tray_message;
+    data.hIcon = t->icon;
+    if (tip != nullptr)
+        for (int i = 0; i < 127 && tip[i] != 0; i++)
+            data.szTip[i] = (WCHAR)tip[i];
+
+    if (visible != 0)
+    {
+        if (!t->added)
+            t->added = Shell_NotifyIconW(NIM_ADD, &data) != FALSE;
+        else
+            Shell_NotifyIconW(NIM_MODIFY, &data);
+    }
+    else if (t->added)
+    {
+        Shell_NotifyIconW(NIM_DELETE, &data);
+        t->added = false;
+    }
+}
+
+void __tray_remove(int64_t icon)
+{
+    __tray_icon_t * t = __tray_find(icon, false);
+    if (t == nullptr)
+        return;
+
+    if (t->added && __tray_window != nullptr)
+    {
+        NOTIFYICONDATAW data = {};
+        data.cbSize = sizeof(data);
+        data.hWnd = __tray_window;
+        data.uID = (UINT)icon;
+        Shell_NotifyIconW(NIM_DELETE, &data);
+    }
+
+    if (t->icon != nullptr)
+        DestroyIcon(t->icon);
+
+    *t = __tray_icons[--__tray_count];
+}
+
+void __tray_remove_all()
+{
+    while (__tray_count > 0)
+        __tray_remove(__tray_icons[0].id);
+}
+
 // Dialogs.
 
 int32_t __dialog_message(int64_t owner, const uint16_t * title, const uint16_t * text, int32_t buttons, int32_t icon)
@@ -1290,7 +1483,7 @@ const forms_backend_t __windows_backend =
     __window_get_state, __window_set_position, __window_set_size, __window_set_min_size, __window_get_bounds, __window_scale, __window_set_cursor,
     __window_focus, __window_has_focus, __window_capture_mouse, __window_set_ime_rect, __window_invalidate, __window_present, __clipboard_get, __clipboard_set,
     __platform_info, __screen, __window_set_menu, __dialog_message, __dialog_file,
-    __window_set_menu_icon,
+    __window_set_menu_icon, __tray_set, __tray_remove,
 };
 
 } // namespace

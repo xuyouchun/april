@@ -6,6 +6,7 @@
  */
 
 using System;
+using System.Drawing;
 using System.Runtime;
 using System.Runtime.InteropServices;
 
@@ -201,6 +202,22 @@ public static class Host
         void * buffer = Marshal.StringToHGlobalUni(text);
         NativeForms.FormsClipboardSetText(buffer, text.Length);
         Marshal.FreeHGlobal(buffer);
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // The notification area
+
+    // Makes or changes an icon of the notification area (icon: the number the program chose).
+    public static void TraySet(long icon, Bitmap picture, string tip, bool visible)
+    {
+        Require();
+        NativeForms.FormsTraySet(icon, picture.Pixels, picture.Width, picture.Height, tip, visible ? 1 : 0);
+    }
+
+    public static void TrayRemove(long icon)
+    {
+        Require();
+        NativeForms.FormsTrayRemove(icon);
     }
 
     ////////// ////////// ////////// ////////// //////////

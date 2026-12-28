@@ -9,8 +9,14 @@ form MainForm : Window
     Panel top (dock: top, height: 40, padding: 8 4, margin: 3, backColor: #336699)
     {
         Label (text: "Name:", dock: left)
-        TextBox name (dock: fill, placeholder: "Your name")
+        TextBox name (dock: fill, placeholder: "Your name", toolTipText: "Type it", contextMenu: ctx)
     }
+
+    OpenFileDialog openDlg (title: "Open", filter: "All|*.*")
+    Timer ticker (interval: 250, onTick: Ticked)
+    ContextMenu ctx (items: ["Cut" "-" "Paste"])
+    ToolTip tips (delay: 300)
+    BackgroundWorker worker (onDoWork: Work)
 
     ComboBox level (dock: top, items: ["Info" "Warn" "Error"], selected: 1)
     CheckBox check (text: "On", checked: true, anchor: left | right, onCheckedChanged: Changed)

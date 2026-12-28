@@ -57,7 +57,10 @@ enum forms_event_kind_t
     FORMS_EVENT_THEME,          // a = 1 if the system uses a dark theme
     FORMS_EVENT_COMPOSITION,    // the text of an input method that is not yet typed changed: a = the cursor in it, b = its length (0: ended); the text: forms_composition_text
     FORMS_EVENT_MENU,           // an item of the menu bar was chosen: a = its command id
+    FORMS_EVENT_TRAY,           // the icon of the notification area (forms_tray_set) was used: id = the icon, a = forms_tray_action_t
 };
+
+enum forms_tray_action_t { FORMS_TRAY_CLICK = 0, FORMS_TRAY_RIGHT_CLICK = 1, FORMS_TRAY_DOUBLE_CLICK = 2 };
 
 // The modifiers of the keys and of the mouse (a bit set).
 enum forms_mods_t { FORMS_MOD_SHIFT = 1, FORMS_MOD_CTRL = 2, FORMS_MOD_ALT = 4, FORMS_MOD_META = 8 };
@@ -162,6 +165,14 @@ X_FORMS_API void forms_window_set_menu(int64_t window, const uint16_t * spec, in
 X_FORMS_API void forms_window_set_menu_icon(int64_t window, int32_t id, const uint32_t * pixels, int32_t width, int32_t height);
 
 ////////// ////////// ////////// ////////// //////////
+// The notification area (the tray)
+
+// Makes the icon `icon` (a number the program chooses) of the notification area, or changes it: the picture (width x height pixels, B G R A in the memory, premultiplied by
+// the alpha; null: the picture stays), the tip (null: stays) and whether it is shown. The clicks on it come as FORMS_EVENT_TRAY. A backend without a notification area does nothing.
+X_FORMS_API void forms_tray_set(int64_t icon, const uint32_t * pixels, int32_t width, int32_t height, const uint16_t * tip, int32_t visible);
+X_FORMS_API void forms_tray_remove(int64_t icon);
+
+////////// ////////// ////////// ////////// //////////
 // Dialogs of the system: they are modal, the function returns when the user ends the dialog (the events of the window wait in the queue).
 
 enum forms_message_buttons_t { FORMS_BUTTONS_OK = 0, FORMS_BUTTONS_OK_CANCEL = 1, FORMS_BUTTONS_YES_NO = 2, FORMS_BUTTONS_YES_NO_CANCEL = 3, FORMS_BUTTONS_RETRY_CANCEL = 4 };
@@ -252,6 +263,8 @@ struct forms_backend_t
     int32_t (*dialog_file)(int64_t owner, int32_t mode, const uint16_t * title, const uint16_t * filter, const uint16_t * initial_dir, const uint16_t * initial_name,
                            uint16_t * buffer, int32_t capacity);
     void (*window_set_menu_icon)(int64_t window, int32_t id, const uint32_t * pixels, int32_t width, int32_t height);
+    void (*tray_set)(int64_t icon, const uint32_t * pixels, int32_t width, int32_t height, const uint16_t * tip, int32_t visible);
+    void (*tray_remove)(int64_t icon);
 };
 
 // The backends: the one of the system (null if there is none) and the one without a screen.

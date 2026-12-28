@@ -24,6 +24,14 @@ public class LoadedForm
     public List<Control> Controls = new List<Control>();            // all of them, the root first
     public List<FormNode> Nodes = new List<FormNode>();             // the node of each of Controls
     public List<string> Problems = new List<string>();
+    public List<Component> Components = new List<Component>();     // the nodes that have no face (a dialog, a timer): they are not in Controls
+    public List<FormNode> ComponentNodes = new List<FormNode>();   // the node of each of Components
+
+    public Component? ComponentOf(FormNode node)
+    {
+        int i = ComponentNodes.IndexOf(node);
+        return i < 0 ? null : Components[i];
+    }
 
     public FormNode? NodeOf(Control control)
     {
@@ -219,9 +227,122 @@ public class FormLoader
         }
     }
 
+    // The components of the library that are made by name (see KnownControl).
+    public static Component? KnownComponent(string name)
+    {
+        switch (name)
+        {
+            case "OpenFileDialog": return new OpenFileDialog();
+            case "SaveFileDialog": return new SaveFileDialog();
+            case "FolderBrowserDialog": return new FolderBrowserDialog();
+            case "Timer": return new Timer();
+            case "ColorDialog": return new ColorDialog();
+            case "FontDialog": return new FontDialog();
+            case "ContextMenu": return new ContextMenu();
+            case "ToolTip": return new ToolTip();
+            case "NotifyIcon": return new NotifyIcon();
+            case "ImageList": return new ImageList();
+            case "BackgroundWorker": return new BackgroundWorker();
+        }
+
+        return null;
+    }
+
+    // Whether the type is made of a node that has no face: a component that is not a control.
+    private bool IsComponentType(string name, Type? type)
+    {
+        if (KnownComponent(name) != null)
+            return true;
+
+        return type != null && Derives(type, "Component") && !Derives(type, "Control");
+    }
+
+    // A node that is a component: it is made, named and given its properties; it is not put in the parent (the form owns it).
+    private void AddComponent(FormNode node, Type? type, LoadedForm result)
+    {
+        Component? component = KnownComponent(node.TypeName);
+        if (component == null && type != null)
+        {
+            try
+            {
+                Method? ctor = type.GetDefaultConstructor();
+                if (ctor != null && !type.IsAbstract)
+                    component = Activator.NewInstance(ctor, new Object?[0]) as Component;
+            }
+            catch (Exception e)
+            {
+                result.Problems.Add("line " + node.Line + ": '" + node.TypeName + "': " + e.Message);
+            }
+        }
+
+        if (component == null)
+        {
+            result.Problems.Add("line " + node.Line + ": the component '" + node.TypeName + "' cannot be made");
+            return;
+        }
+
+        component.Name = node.Name;
+        result.Components.Add(component);
+        result.ComponentNodes.Add(node);
+        for (int i = 0; i < node.Properties.Count; i++)
+            ApplyToComponent(component, node.Properties[i], result);
+    }
+
+    // The properties of a component are written by their names (no control keys: the places and the sizes).
+    private void ApplyToComponent(Component target, FormProperty p, LoadedForm result)
+    {
+        string key = p.Key.ToLower();
+        string where = "line " + p.Line + ": " + p.Key;
+        if ((key.Length > 2 && key.StartsWith("on") && p.Key[2] >= 'A' && p.Key[2] <= 'Z') || p.Value.Kind == FormValueKind.Code || p.Value.Kind == FormValueKind.Resource)
+            return;
+
+        // The pictures of an ImageList are resources of the res file
+        if (key == "images")
+            return;
+
+        // The items of a menu are texts ("-" is a line between groups).
+        ContextMenu? menu = target as ContextMenu;
+        if (menu != null && key == "items" && p.Value.Kind == FormValueKind.List)
+        {
+            for (int i = 0; i < p.Value.Items.Count; i++)
+                menu.Add(Unquote(p.Value.Items[i].Source));
+
+            return;
+        }
+
+        try
+        {
+            Property? property = FindProperty(Type.GetType(target), Pascal(p.Key));
+            if (property == null || !property.CanWrite)
+            {
+                result.Problems.Add(where + ": the component has no property '" + Pascal(p.Key) + "' to write");
+                return;
+            }
+
+            Object? value;
+            if (!Convert(property.PropertyType!, p.Value, out value))
+            {
+                result.Problems.Add(where + ": the value " + p.Value.Source + " is not a " + property.PropertyType!.NameInAssembly);
+                return;
+            }
+
+            property.SetValue(target, value);
+        }
+        catch (Exception e)
+        {
+            result.Problems.Add(where + ": " + e.Message);
+        }
+    }
+
     private void AddChild(Control parent, FormNode node, LoadedForm result)
     {
         Type? type = FindType(node.TypeName);
+        if (IsComponentType(node.TypeName, type))
+        {
+            AddComponent(node, type, result);
+            return;
+        }
+
         Control? control = null;
         if (type == null)
             control = KnownControl(node.TypeName);
@@ -389,6 +510,10 @@ public class FormLoader
 
             // The code is the program's.
             if (v.Kind == FormValueKind.Code)
+                return;
+
+            // The menu of a control is a component of the form that the code gives it by its name (`contextMenu: ctx`).
+            if (key == "contextmenu" || key == "imagelist")
                 return;
 
             // A control that is not visible is still seen (and can be selected) while the form is designed.

@@ -22,7 +22,51 @@ public class TreeNode
     private int __icon = -1;
 
     // The icon before the text (none by default). A folder shows the open one when it is expanded.
-    public bool HasIcon => __icon >= 0;
+    public bool HasIcon => __icon >= 0 || Picture(false) != null || Picture(true) != null;
+
+    private int __image = -1, __openImage = -1;
+    private string __imageKey = "", __openImageKey = "";
+
+    // The picture of the ImageList of the tree (by position, or by the key when it is not empty); it is used instead of Icon.
+    public int ImageIndex
+    {
+        get => __image;
+        set { __image = value; Changed(); }
+    }
+
+    public string ImageKey
+    {
+        get => __imageKey;
+        set { __imageKey = value == null ? "" : value; Changed(); }
+    }
+
+    // The picture while the node is expanded (the one of ImageIndex when there is none).
+    public int ExpandedImageIndex
+    {
+        get => __openImage;
+        set { __openImage = value; Changed(); }
+    }
+
+    public string ExpandedImageKey
+    {
+        get => __openImageKey;
+        set { __openImageKey = value == null ? "" : value; Changed(); }
+    }
+
+    internal Bitmap? Picture(bool expanded)
+    {
+        if (__tree == null || __tree.ImageList == null)
+            return null;
+
+        if (expanded && (__openImage >= 0 || __openImageKey.Length > 0))
+        {
+            Bitmap? open = __tree.ImageList.Find(__openImage, __openImageKey);
+            if (open != null)
+                return open;
+        }
+
+        return __tree.ImageList.Find(__image, __imageKey);
+    }
 
     public IconKind Icon
     {
@@ -149,9 +193,17 @@ public class TreeView : RowsControl
     public override IconKind DefaultIcon => IconKind.CtlTreeView;
 
     private TreeNode __root = new TreeNode("");
+    private ImageList? __images;
     private List<TreeNode> __rows = new List<TreeNode>();
     private bool __rowsDirty = true;
     private TreeNode? __selected;
+
+    // The pictures of the nodes (TreeNode.ImageIndex / ImageKey); a node without one of them has its Icon.
+    public ImageList? ImageList
+    {
+        get => __images;
+        set { __images = value; RefreshRows(); }
+    }
 
     public event Action SelectionChanged;
     public event Action<TreeNode> NodeActivated;
@@ -317,7 +369,14 @@ public class TreeView : RowsControl
         }
 
         int textX = x + Indent + t.Px(2);
-        if (n.HasIcon)
+        Bitmap? picture = n.Picture(n.Expanded);
+        if (picture != null)
+        {
+            int size = Math.Min(Icons.RowSize(t), r.Height - 2);
+            g.DrawImage(picture, new Rectangle(textX, r.Y + (r.Height - size) / 2, size, size), true);
+            textX += size + t.Px(5);
+        }
+        else if (n.HasIcon)
         {
             int size = Math.Min(Icons.RowSize(t), r.Height - 2);
             IconKind kind = n.Icon;

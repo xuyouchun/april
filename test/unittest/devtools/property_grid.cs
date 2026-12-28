@@ -6,8 +6,8 @@ set True name=old
 changed Thing 3
 choice True 2
 released 0
-designer Label name 15
-designer-group Appearance
+designer Label name 17
+designer-group Design
 designer-set "Changed"
 active True
 */
@@ -98,7 +98,12 @@ class Program
         Console.WriteLine("designer " + grid.Title + " " + grid.RowCount);
         Console.WriteLine("designer-group " + ((Label)grid.RowKey(0)).Text);
         ((TextBox)grid.RowValue(1)).Text = "\"Changed\"";
-        PropertyItem item = view.Properties.GetItems()[0];
+        List<PropertyItem> shown = view.Properties.GetItems();
+        PropertyItem item = shown[0];
+        for (Int32 i = 0; i < shown.Count; i++)
+            if (shown[i].Key == "text")
+                item = shown[i];
+
         view.Properties.Set(item, "\"Changed\"");
         Console.WriteLine("designer-set " + document.Text.Substring(document.Text.IndexOf("text: ") + 6, 9));
         Console.WriteLine("active " + (PropertyHub.Current == view.Properties));

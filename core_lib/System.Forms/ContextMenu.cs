@@ -10,7 +10,7 @@ using System;
 using System.Drawing;
 using System.Forms.Platform;
 
-public class ContextMenu
+public class ContextMenu : Component
 {
     private MenuItem __root = new MenuItem("");
     private MenuPopup? __popup;
@@ -18,10 +18,31 @@ public class ContextMenu
     // The menu is going to be shown: the owner makes the items as they should be (enabled, checked).
     public event Action Opening;
 
+    public override IconKind DefaultIcon => IconKind.CmpMenu;
+
+    // The item that raised ItemClick last (the items that Add(text) made, by the text: "-" is a separator).
+    public string ClickedText = "";
+
+    // An item that was made from a text (a form file gives them as `items: ["Cut" "-" "Paste"]`) is clicked; ClickedText says which.
+    public event Action ItemClick;
+
     public MenuItem Items => __root;
 
     public MenuItem Add(MenuItem item) => __root.Add(item);
-    public MenuItem Add(string text) => __root.Add(text);
+    public MenuItem Add(string text)
+    {
+        if (text == "-")
+            return AddSeparator();
+
+        MenuItem item = __root.Add(text);
+        item.Click += () =>
+        {
+            ClickedText = text;
+            if (ItemClick != null)
+                ItemClick();
+        };
+        return item;
+    }
     public MenuItem Add(string text, Action click) => __root.Add(text, click);
     public MenuItem AddSeparator() => __root.AddSeparator();
 

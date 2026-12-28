@@ -50,15 +50,17 @@ public static class MessageBox
 }
 
 // The base of the dialogs of files.
-public class FileDialog
+public class FileDialog : Component
 {
-    public string Title = "";
+    public override IconKind DefaultIcon => IconKind.CmpDialog;
+
+    public string Title { get; set; } = "";
 
     // "C# files|*.cs|All files|*.*" (names and patterns, separated by |).
-    public string Filter = "";
+    public string Filter { get; set; } = "";
 
-    public string InitialDirectory = "";
-    public string FileName = "";
+    public string InitialDirectory { get; set; } = "";
+    public string FileName { get; set; } = "";
 
     protected virtual int Mode => 0;
 

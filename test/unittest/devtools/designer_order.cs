@@ -1,5 +1,5 @@
 /* EXPECT
-groups Appearance Layout Behavior Events
+groups Design Appearance Layout Behavior Events
 group-of Layout Appearance Behavior Events
 grouped text width x tag onClick
 can-reorder True False

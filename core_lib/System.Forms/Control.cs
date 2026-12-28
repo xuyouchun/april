@@ -48,7 +48,7 @@ public class ControlCollection
     public int IndexOf(Control child) => __items.IndexOf(child);
 }
 
-public class Control
+public class Control : Component
 {
     private Control? __parent;
     private ControlCollection __children;
@@ -70,15 +70,14 @@ public class Control
 
     private static Theme? __defaultTheme;
 
-    public object? Tag;
 
     // The picture of the control (a toolbox, a list of controls): a control that comes with a picture of its own sets it, or overrides GetIcon; the others tell the kind of the
     // drawn icon that they have (DefaultIcon).
     public Bitmap? IconImage;
 
-    public virtual IconKind DefaultIcon => IconKind.CtlGeneric;
+    public override IconKind DefaultIcon => IconKind.CtlGeneric;
 
-    public virtual Bitmap GetIcon(int size, Color color)
+    public override Bitmap GetIcon(int size, Color color)
     {
         Bitmap? own = IconImage;
         if (own != null)
@@ -88,11 +87,24 @@ public class Control
     }
 
     // The text that a tool tip shows when the mouse stays on the control (null: none).
-    public string? ToolTipText;
+    public string? ToolTipText { get; set; }
+
+    // The components that belong to the control (a form owns its dialogs and timers): the form file puts them here.
+    public List<Component> Components
+    {
+        get
+        {
+            if (__components == null)
+                __components = new List<Component>();
+
+            return __components;
+        }
+    }
+
+    private List<Component>? __components;
 
     // The menu that a right click on the control opens.
-    public ContextMenu? ContextMenu;
-    public string Name = "";
+    public ContextMenu? ContextMenu { get; set; }
 
     public event Action TextChanged;
     public event Action GotFocus;

@@ -95,6 +95,51 @@ public static class Application
     public static int WindowCount => __order.Count;
 
     ////////// ////////// ////////// ////////// //////////
+    // The modal windows
+
+    private static List<Window> __modals = new List<Window>();
+    private static bool __exit;
+
+    // The window that has the input now when a modal window is open (null: all the windows have it).
+    public static Window? ModalWindow => __modals.Count > 0 ? __modals[__modals.Count - 1] : null;
+
+    // Shows the window and runs the loop until it is closed (the loop of Run is not the one that goes on: this one is inside the call of the handler that showed the dialog).
+    internal static void RunModal(Window w)
+    {
+        EnsureInitialized();
+        __modals.Add(w);
+        w.CenterOnOwner();
+        w.Show();
+        w.NativeWindow.Focus();
+
+        while (!w.IsClosed && !__exit)
+        {
+            try
+            {
+                Step(-1);
+            }
+            catch (Exception e)
+            {
+                if (!__handlesErrors)
+                {
+                    __modals.Remove(w);
+                    throw;
+                }
+
+                Action<Exception> handler = __errorHandler;
+                handler(e);
+            }
+        }
+
+        if (!w.IsClosed)
+            w.Close();
+
+        __modals.Remove(w);
+        if (!__exit && __order.Count > 0)
+            __quit = false;
+    }
+
+    ////////// ////////// ////////// ////////// //////////
     // The loop
 
     // Shows the window and runs until the last window is closed or Exit is called.
@@ -107,6 +152,7 @@ public static class Application
     public static void Run()
     {
         __quit = false;
+        __exit = false;
 
         while (!__quit && __order.Count > 0)
         {
@@ -142,6 +188,7 @@ public static class Application
     public static void Exit()
     {
         __quit = true;
+        __exit = true;
         Host.Wake();
     }
 
@@ -212,6 +259,33 @@ public static class Application
 
         if (e.Kind == EventKind.Wake)
             return;
+
+        if (e.Kind == EventKind.Tray)
+        {
+            NotifyIcon.Raise(e.Id, e.A);
+            return;
+        }
+
+        // While a modal window is open the other windows get no input (they are still drawn and sized).
+        Window? modal = ModalWindow;
+        if (modal != null && e.Window != modal.Handle)
+        {
+            switch (e.Kind)
+            {
+                case EventKind.MouseDown:
+                    modal.NativeWindow.Focus();
+                    return;
+                case EventKind.Close:
+                case EventKind.KeyDown:
+                case EventKind.KeyUp:
+                case EventKind.Text:
+                case EventKind.MouseMove:
+                case EventKind.MouseUp:
+                case EventKind.MouseWheel:
+                case EventKind.Menu:
+                    return;
+            }
+        }
 
         if (__windows.ContainsKey(e.Window))
             __windows[e.Window].ProcessEvent(e);
@@ -285,8 +359,10 @@ internal class TimerEntry
 }
 
 // A timer that calls Tick every Interval milliseconds while it is enabled.
-public class Timer
+public class Timer : Component
 {
+    public override IconKind DefaultIcon => IconKind.CmpTimer;
+
     private int __interval = 100;
     private bool __enabled;
     private long __id;
@@ -307,7 +383,22 @@ public class Timer
         }
     }
 
-    public bool Enabled => __enabled;
+    public bool Enabled
+    {
+        get => __enabled;
+        set
+        {
+            if (value)
+                Start();
+            else
+                Stop();
+        }
+    }
+
+    protected override void OnDispose()
+    {
+        Stop();
+    }
 
     public void Start()
     {
