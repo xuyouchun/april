@@ -18,6 +18,7 @@ public enum TokenKind : int
     Operator,
     Punctuation,
     Preprocessor,       // a line that starts with # (C, C#)
+    Name,               // the name that a declaration gives (the `ok` of `Button ok (...)` in a .form file); a language says it with ClassifyLine
 }
 
 public struct Token

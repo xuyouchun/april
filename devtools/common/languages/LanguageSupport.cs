@@ -160,6 +160,15 @@ public class LanguageSupport
     // How a keyword or a type name of the language is written when it is offered (the words are kept in lower case when the language has no case): `Public`, `ByRef`.
     public virtual string WordText(string word) => word;
 
+    // Whether the words that the lexer says are keywords are always keywords (the compiler does not say which words of the file are, as it does for C#).
+    public virtual bool TrustLexer => false;
+
+    // A language that tells more of the words than the lexer does (a word is a type or a name by the place it is at in the line) changes the kinds of the tokens of the line
+    // that start at `first` in the list.
+    public virtual void ClassifyLine(string line, List<Token> tokens, int first)
+    {
+    }
+
     public bool IsKeyword(string word) => Keywords.Contains(CaseInsensitive ? word.ToLower() : word);
     public bool IsTypeName(string word) => TypeNames.Contains(CaseInsensitive ? word.ToLower() : word);
 

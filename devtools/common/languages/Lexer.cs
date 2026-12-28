@@ -28,6 +28,14 @@ public static class Lexer
 
     public static int TokenizeLine(LanguageSupport language, string line, int state, List<Token> tokens)
     {
+        int first = tokens.Count;
+        int end = TokenizeWords(language, line, state, tokens);
+        language.ClassifyLine(line, tokens, first);
+        return end;
+    }
+
+    private static int TokenizeWords(LanguageSupport language, string line, int state, List<Token> tokens)
+    {
         int pos = 0;
         int n = line.Length;
 

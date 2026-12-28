@@ -746,6 +746,10 @@ public class FormDesignerView : Panel, IPropertyProvider
     private MenuEditor __menus;
     private string __armed = "";                        // the type of the tool that is chosen in the toolbox ("" when there is none)
     private Label __status = new Label("");
+    private Panel __errorBar = new Panel();             // the red strip at the top: the text has a syntax error, the form that is shown is the last one that was right
+    private Label __errorText = new Label("");
+    private Button __errorGo = new Button("Go to error");
+    private int __errorLine;
     private ComboBox __themeBox = new ComboBox();
     private static int __previewDefault;                // Light: the theme that the forms are shown in (the choice is kept while the IDE runs)
     private FormPropertySource __source;
@@ -913,6 +917,13 @@ public class FormDesignerView : Panel, IPropertyProvider
         __tray = new ComponentTray(this);
         __menus = new MenuEditor(this);
 
+        __errorBar.BackColor = Color.FromArgb(192, 40, 40);
+        __errorText.ForeColor = Color.FromArgb(255, 255, 255);
+        __errorBar.Controls.Add(__errorText);
+        __errorBar.Controls.Add(__errorGo);
+        __errorBar.Visible = false;
+        __errorGo.Click += () => { EditorHost.Open(__document.Path, EditorKinds.Code, Math.Max(1, __errorLine)); };
+
         __bar.Controls.Add(__status);
         __themeBox.Add("Light");
         __themeBox.Add("Dark");
@@ -927,6 +938,7 @@ public class FormDesignerView : Panel, IPropertyProvider
         Controls.Add(__bar);
         Controls.Add(__surface);
         Controls.Add(__tray);
+        Controls.Add(__errorBar);
 
         __document.TextEdited += OnTextEdited;
         IdeLog.Write("designer: parts made, first build");
@@ -957,12 +969,21 @@ public class FormDesignerView : Panel, IPropertyProvider
         {
             __file = null;
             if (file.Errors.Count > 0)
+            {
                 __status.Text = "line " + file.Errors[0].Line + ": " + file.Errors[0].Message;
+                ShowError("Syntax error, line " + file.Errors[0].Line + ": " + file.Errors[0].Message, file.Errors[0].Line);
+            }
             else
+            {
                 __status.Text = "no form";
+                ShowError("There is no form in this file.", 1);
+            }
+
             ShowInspector();
             return;
         }
+
+        ShowError("", 0);
 
         __file = file;
         FormLoader loader = new FormLoader();
@@ -975,6 +996,21 @@ public class FormDesignerView : Panel, IPropertyProvider
         __loaded = loaded;
         ShowLoaded(loaded);
     }
+
+    // The strip of the error is shown (text) or hidden (""): the form under it is not what the text says as long as the text has the error.
+    private void ShowError(string text, int line)
+    {
+        bool was = __errorBar.Visible;
+        __errorLine = line;
+        __errorText.Text = text.Length == 0 ? "" : text + (__loaded != null ? "  (last good form shown)" : "");
+        __errorBar.Visible = text.Length > 0;
+        if (was != __errorBar.Visible)
+            RequestLayout();
+
+        __errorBar.Invalidate();
+    }
+
+    public bool HasError => __errorBar.Visible;
 
     // The theme that the form is shown in: light, dark, or the one of the system (the one that it has when it runs on this computer); not the one of the IDE.
     public int PreviewTheme
@@ -2987,7 +3023,12 @@ public class FormDesignerView : Panel, IPropertyProvider
         __tray.Visible = trayH > 0;
         __tray.SetBounds(0, mid - trayH, Width, trayH);
         mid -= trayH;
-        __surface.SetBounds(0, 0, Width, mid);
+        int errorH = __errorBar.Visible ? Math.Min(t.Px(32), mid) : 0;
+        __errorBar.SetBounds(0, 0, Width, errorH);
+        int goW = t.Px(100);
+        __errorGo.SetBounds(Math.Max(pad, Width - goW - pad), Math.Max(0, (errorH - t.Px(24)) / 2), goW, t.Px(24));
+        __errorText.SetBounds(pad * 2, 0, Math.Max(0, Width - goW - 4 * pad), errorH);
+        __surface.SetBounds(0, errorH, Width, Math.Max(0, mid - errorH));
         __glass.SetBounds(0, 0, __surface.Width, __surface.Height);
         __menus.SetBounds(0, 0, __surface.Width, __surface.Height);
 
@@ -3275,6 +3316,10 @@ public static class FormDesigner
             return;
 
         __registered = true;
+
+        // The words of the languages form and res: the IDE that is built with --jit has this assembly in itself, and the loader of the languages (ExternalLanguages) cannot load it a second time.
+        Languages.Register(new FormSupport());
+        Languages.Register(new ResSupport());
 
         EditorKind designer = new EditorKind(DesignerKind, "Design");
         designer.Icon = IconKind.TemplateForms;

@@ -20,7 +20,7 @@ public class ColorScheme
     public Color CurrentLine;
     public Color Selection;
     public Color Caret;
-    public Color[] Tokens = new Color[10];          // by TokenKind
+    public Color[] Tokens = new Color[11];          // by TokenKind
 
     public Color ForToken(TokenKind kind)
     {
@@ -43,7 +43,8 @@ public class ColorScheme
         s.Selection = Color.FromArgb(173, 214, 255);
         s.Caret = Color.FromArgb(0, 0, 0);
         s.SetTokens(Color.FromArgb(30, 30, 30), Color.FromArgb(0, 0, 255), Color.FromArgb(43, 145, 175), Color.FromArgb(30, 30, 30), Color.FromArgb(9, 134, 88),
-                    Color.FromArgb(163, 21, 21), Color.FromArgb(0, 128, 0), Color.FromArgb(60, 60, 60), Color.FromArgb(60, 60, 60), Color.FromArgb(128, 0, 128));
+                    Color.FromArgb(163, 21, 21), Color.FromArgb(0, 128, 0), Color.FromArgb(60, 60, 60), Color.FromArgb(60, 60, 60), Color.FromArgb(128, 0, 128),
+                    Color.FromArgb(150, 80, 0));
         return s;
     }
 
@@ -59,18 +60,19 @@ public class ColorScheme
         s.Selection = Color.FromArgb(38, 79, 120);
         s.Caret = Color.FromArgb(255, 255, 255);
         s.SetTokens(Color.FromArgb(212, 212, 212), Color.FromArgb(86, 156, 214), Color.FromArgb(78, 201, 176), Color.FromArgb(212, 212, 212), Color.FromArgb(181, 206, 168),
-                    Color.FromArgb(206, 145, 120), Color.FromArgb(106, 153, 85), Color.FromArgb(212, 212, 212), Color.FromArgb(212, 212, 212), Color.FromArgb(197, 134, 192));
+                    Color.FromArgb(206, 145, 120), Color.FromArgb(106, 153, 85), Color.FromArgb(212, 212, 212), Color.FromArgb(212, 212, 212), Color.FromArgb(197, 134, 192),
+                    Color.FromArgb(220, 220, 170));
         return s;
     }
 
     // The scheme of the name ("light", "dark"); the light one for another name.
     public static ColorScheme ByName(string name) => name == "dark" ? Dark() : Light();
 
-    // Text, Keyword, TypeName, Identifier, Number, String, Comment, Operator, Punctuation, Preprocessor.
-    private void SetTokens(Color text, Color keyword, Color type, Color ident, Color number, Color str, Color comment, Color op, Color punct, Color pre)
+    // Text, Keyword, TypeName, Identifier, Number, String, Comment, Operator, Punctuation, Preprocessor, Name.
+    private void SetTokens(Color text, Color keyword, Color type, Color ident, Color number, Color str, Color comment, Color op, Color punct, Color pre, Color name)
     {
         Tokens[0] = text; Tokens[1] = keyword; Tokens[2] = type; Tokens[3] = ident; Tokens[4] = number;
-        Tokens[5] = str; Tokens[6] = comment; Tokens[7] = op; Tokens[8] = punct; Tokens[9] = pre;
+        Tokens[5] = str; Tokens[6] = comment; Tokens[7] = op; Tokens[8] = punct; Tokens[9] = pre; Tokens[10] = name;
     }
 
     // "#RRGGBB"
@@ -181,7 +183,8 @@ public class ColorScheme
             case 6: return "comment";
             case 7: return "operator";
             case 8: return "punctuation";
-            default: return "preprocessor";
+            case 9: return "preprocessor";
+            default: return "declaredName";
         }
     }
 }

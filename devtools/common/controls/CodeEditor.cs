@@ -1003,7 +1003,7 @@ public class CodeEditor : TextBox
                 kind = TokenKind.TypeName;
 
             // Where the compiler has told the keywords of the file, they and only they are keywords (a word like where or get is a name where the grammar takes it so).
-            if (__keywordsKnown && (kind == TokenKind.Keyword || kind == TokenKind.Identifier) && len > 0 && char.IsLetter(text[t.Start]))
+            if (__keywordsKnown && !__language.TrustLexer && (kind == TokenKind.Keyword || kind == TokenKind.Identifier) && len > 0 && char.IsLetter(text[t.Start]))
                 kind = IsKeywordHere(text, t.Start, len, Buffer.LineStart(line) + t.Start) ? TokenKind.Keyword
                        : (t.Kind == TokenKind.TypeName || IsTypeHere(text, t.Start, len, Buffer.LineStart(line) + t.Start)) ? TokenKind.TypeName : TokenKind.Identifier;
 

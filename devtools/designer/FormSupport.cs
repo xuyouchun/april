@@ -27,6 +27,93 @@ public class FormSupport : LanguageSupport
         BlockClose = "}";
     }
 
+    // A line of a .form file: `Type [name] (properties) {`, `key: value`, `form Name : Base`. The words are told by their place: the type of a node, the name that it gets, and
+    // (after the word form) the name of the class and its base type; the key of a property stays a plain word.
+    public override void ClassifyLine(string line, List<Token> tokens, int first)
+    {
+        bool atStart = true;
+        for (int i = first; i < tokens.Count; i++)
+        {
+            Token t = tokens[i];
+            TokenKind kind = t.Kind;
+            if (kind == TokenKind.Text || kind == TokenKind.Comment)
+                continue;
+
+            if (kind == TokenKind.Punctuation)
+            {
+                char c = line[t.Start];
+                if (c == '{' || c == '}')
+                    atStart = true;
+                else if (c == '(' || c == ')')
+                    atStart = false;
+
+                continue;
+            }
+
+            if (kind == TokenKind.Keyword && line.Substring(t.Start, t.Length) == "form")
+            {
+                // form Name : Base
+                int name = FollowingWord(tokens, i + 1);
+                if (name >= 0)
+                {
+                    Retell(tokens, name, TokenKind.Name);
+                    int colon = Following(tokens, name + 1);
+                    if (colon >= 0 && IsSign(tokens[colon], line, ':'))
+                    {
+                        int baseWord = FollowingWord(tokens, colon + 1);
+                        if (baseWord >= 0)
+                            Retell(tokens, baseWord, TokenKind.TypeName);
+                    }
+                }
+
+                return;
+            }
+
+            if (!atStart || (kind != TokenKind.Identifier && kind != TokenKind.TypeName))
+            {
+                atStart = false;
+                continue;
+            }
+
+            atStart = false;
+            int next = Following(tokens, i + 1);
+            if (next >= 0 && IsSign(tokens[next], line, ':'))
+            {
+                Retell(tokens, i, TokenKind.Identifier);       // key: value
+                continue;
+            }
+
+            Retell(tokens, i, TokenKind.TypeName);
+            if (next >= 0 && (tokens[next].Kind == TokenKind.Identifier || tokens[next].Kind == TokenKind.TypeName))
+                Retell(tokens, next, TokenKind.Name);
+        }
+    }
+
+    private static void Retell(List<Token> tokens, int index, TokenKind kind)
+    {
+        tokens[index] = new Token(kind, tokens[index].Start, tokens[index].Length);
+    }
+
+    // The next token that is not a blank (-1 at the end).
+    private static int Following(List<Token> tokens, int start)
+    {
+        for (int i = start; i < tokens.Count; i++)
+            if (tokens[i].Kind != TokenKind.Text)
+                return i;
+
+        return -1;
+    }
+
+    private static int FollowingWord(List<Token> tokens, int start)
+    {
+        int i = Following(tokens, start);
+        return i >= 0 && (tokens[i].Kind == TokenKind.Identifier || tokens[i].Kind == TokenKind.TypeName) ? i : -1;
+    }
+
+    private static bool IsSign(Token t, string line, char c) => t.Kind == TokenKind.Operator && line[t.Start] == c;
+
+    public override bool TrustLexer => true;
+
     public override string ItemGroupTitle => "Forms";
 
     public override List<ItemTemplate> GetItemTemplates(ItemContext context)
