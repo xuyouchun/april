@@ -18,6 +18,7 @@ public class ToolTip : Component
     public override IconKind DefaultIcon => IconKind.CmpTip;
 
     // The milliseconds that the mouse stays on a control before the tip shows (for all the windows).
+    [Property("The time that the mouse stays on a control before its tip is shown, in milliseconds.", Category = "Behavior")]
     public int Delay
     {
         get => Window.ToolTipDelay;
@@ -142,6 +143,7 @@ public class NotifyIcon : Component
     public event Action DoubleClick;
 
     // The menu that opens when the icon is clicked by the right button (after RightClick, where the program can make its items as they should be).
+    [Property("The menu that the right button opens on the icon.", Category = "Behavior")]
     public ContextMenu? ContextMenu;
 
     public NotifyIcon()
@@ -154,6 +156,7 @@ public class NotifyIcon : Component
     public long Id => __id;
 
     // The picture (16 x 16 is the usual size); the logo of April while none is given.
+    [Property("The image of the icon in the tray.", Category = "Appearance")]
     public Bitmap? Icon
     {
         get => __icon;
@@ -168,6 +171,7 @@ public class NotifyIcon : Component
         set { __text = value == null ? "" : value; Update(); }
     }
 
+    [Property("Whether the icon is shown in the tray.", Category = "Behavior")]
     public bool Visible
     {
         get => __visible;
@@ -228,7 +232,9 @@ public class ImageList : Component
     public override IconKind DefaultIcon => IconKind.CmpImages;
 
     // The size that the pictures are shown at (a picture of another size is scaled when it is added).
+    [Property("The width of the images of the list, in pixels.", Category = "Appearance")]
     public int ImageWidth { get; set; } = 16;
+    [Property("The height of the images of the list, in pixels.", Category = "Appearance")]
     public int ImageHeight { get; set; } = 16;
 
     public int Count => __images.Count;

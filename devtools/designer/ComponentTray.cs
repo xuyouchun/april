@@ -15,9 +15,104 @@ public class ComponentTray : Control
 {
     private FormDesignerView __view;
 
+    private MenuInput __box = new MenuInput();
+    private List<int>? __renamePath;
+
     public ComponentTray(FormDesignerView view)
     {
         __view = view;
+        Focusable = true;
+        __box.Flat = false;
+        __box.Visible = false;
+        Controls.Add(__box);
+        __box.EnterPressed += CommitRename;
+        __box.LostFocus += CommitRename;
+        __box.Cancelled += CancelRename;
+
+        // the menu of the right button on a component: the node under the pointer was selected by the press
+        ContextMenu menu = new ContextMenu();
+        menu.Add("Rename", () => { __view.Rename(); });
+        menu.Add("Delete", () => { __view.DeleteSelected(); });
+        menu.Add("View Code", () => { __view.ViewCode(); });
+        ContextMenu = menu;
+    }
+
+    public bool IsRenaming => __renamePath != null;
+
+    public TextBox RenameBox => __box;
+
+    // The index of the node in the strip; -1: it is not shown.
+    public int IndexOf(FormNode node)
+    {
+        int count = Count;
+        for (int i = 0; i < count; i++)
+            if (NodeAt(i) == node)
+                return i;
+
+        return -1;
+    }
+
+    // The name of the component is typed in its place, under its icon (F2, and Rename of its menu).
+    public void BeginRename(FormNode node)
+    {
+        int index = IndexOf(node);
+        List<int>? path = __view.PathTo(node);
+        if (index < 0 || path == null)
+            return;
+
+        Theme t = Theme;
+        int w = ItemWidth;
+        __renamePath = path;
+        __box.Text = node.Name;
+        __box.SetBounds(index * w + 2, Math.Max(0, Height - t.Px(26)), w - 4, t.Px(24));
+        __box.Visible = true;
+        Window? win = Window;
+        if (win != null)
+            win.SetFocus(__box);
+
+        __box.SelectAll();
+    }
+
+    private void EndRename()
+    {
+        __renamePath = null;
+        __box.Visible = false;
+        Window? win = Window;
+        if (win != null && win.FocusedControl == __box)
+            win.SetFocus(this);
+    }
+
+    public void CancelRename()
+    {
+        if (__renamePath != null)
+            EndRename();
+    }
+
+    public void CommitRename()
+    {
+        List<int>? path = __renamePath;
+        if (path == null)
+            return;
+
+        string name = __box.Text.Trim();
+        EndRename();
+        FormNode? node = __view.NodeByPath(path);
+        if (node != null)
+            __view.TryRename(node, name);
+    }
+
+    public override void OnKeyDown(KeyEvent e)
+    {
+        if (e.Key == Key.F2)
+        {
+            __view.Rename();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Delete)
+        {
+            __view.DeleteSelected();
+            e.Handled = true;
+        }
     }
 
     // The components that the tray shows: the ones of the form (the items of a menu are shown by the editor of the menu).
@@ -64,8 +159,13 @@ public class ComponentTray : Control
     {
         int at = IndexAt(e.X, e.Y);
         FormNode? node = NodeAt(at);
-        if (e.Button == MouseButton.Left && node != null)
+        if ((e.Button == MouseButton.Left || e.Button == MouseButton.Right) && node != null)
+        {
             __view.Select(node);
+            Window? win = Window;
+            if (win != null && !IsRenaming)
+                win.SetFocus(this);
+        }
     }
 
     public override void OnPaint(Graphics g)

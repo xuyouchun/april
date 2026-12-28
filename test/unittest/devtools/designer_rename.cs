@@ -1,45 +1,37 @@
 /* EXPECT
-loaded 2
-can ok-> accept True status False 1x False
-refused (no compile) False
-renamed True
-form Button accept|Label status
-code accept.Text + status.Text|ok:false
-same-name after Ok->OK on a case-sensitive language True
-languages True False True False
+menu Rename True
+before a
+start True a
+typed b2
+bad-name False
+status-bad True
+renamed True b2
+file True
+escape False
+none False
+form-no False
+component-start True tick
+component-renamed True tick2
+component-bad False
+component-escape True
 */
 
 import System;
-import System.Drawing;
 import System.Forms;
+import System.Drawing;
 import April.Ide.Core;
 import April.Ide.Designer;
-import April.DevTools.Controls;
-import April.DevTools.Languages;
 
 using System;
 using System.Collections;
-using System.Drawing;
 using System.Forms;
-using System.IO;
+using System.Drawing;
 using April.Ide.Core;
 using April.Ide.Designer;
-using April.DevTools.Controls;
-using April.DevTools.Languages;
 
-// Renaming a node in the property grid changes the code of the form (`F.form.cs`) too: every use of the variable, found by the compiler. A code that does not compile
-// is not touched.
+// The name of a control is changed on the form: F2 or the menu of the right button types it in place.
 class Program
 {
-    static PropertyItem? Find(List<PropertyItem> items, String key)
-    {
-        for (Int32 i = 0; i < items.Count; i++)
-            if (items[i].Key == key)
-                return items[i];
-
-        return null;
-    }
-
     [EntryPoint]
     public static void Main()
     {
@@ -47,44 +39,63 @@ class Program
         Application.SetDarkMode(false);
         Application.Initialize("designer-rename", "null");
 
-        String dir = Path.GetFullPath("april_rename_test");
-        Directory.CreateDirectory(dir);
-        String formPath = dir + "/F.form", codePath = dir + "/F.form.cs";
-        File.WriteAllText(dir + "/F.project", "<?xml version=\"1.0\" encoding=\"utf-8\" ?>\n<project>\n<name>RenameApp</name>\n<type>library</type>\n<imports><import>System.Forms</import></imports>\n<files><file><path>*.cs</path></file><file><path>*.form</path></file></files>\n</project>\n");
-        File.WriteAllText(formPath, "form F : Window\n{\n    size: 400 x 300\n    Button ok (text: \"OK\", x: 10, y: 10, width: 80, height: 26)\n    Label status (text: \"x\", x: 10, y: 50, width: 80, height: 20)\n}\n");
-        String good = "using System;\nusing System.Forms;\n\npublic partial class F\n{\n    public String Info() { return ok.Text + status.Text; }\n    void Poke() { ok.Enabled = false; }\n}\n";
-        File.WriteAllText(codePath, good);
-
-        EditorHost.TextEditor = (String path, Func<String, String> change) =>
-        {
-            if (!File.Exists(path))
-                return false;
-            File.WriteAllText(path, change(File.ReadAllText(path)));
-            return true;
-        };
-
-        Document document = Document.Open(formPath);
+        String text = "form F : Window\n{\n    size: 300 x 200\n    Label a (text: \"A\", x: 10, y: 10, width: 80, height: 20)\n    Label c (text: \"C\", x: 10, y: 40, width: 80, height: 20)\n    Timer tick (interval: 500)\n}\n";
+        Document document = Document.CreateUntitled(1);
+        document.Buffer.Replace(0, 0, text);
         FormDesignerView view = new FormDesignerView(document);
         view.SetBounds(0, 0, 900, 700);
         view.LayoutChildren();
-        Console.WriteLine("loaded " + view.File!.Forms[0].Children.Count);
 
-        FormNode ok = view.File!.Forms[0].Children[0];
-        Console.WriteLine("can ok-> accept " + view.CanRename(ok, "accept") + " status " + view.CanRename(ok, "status") + " 1x " + view.CanRename(ok, "1x"));
+        FormNode form = view.File!.Forms[0];
+        view.Select(form.Children[0]);
+        view.UpdateMenu();
+        Console.WriteLine("menu Rename " + view.IsRenameEnabled);
+        Console.WriteLine("before " + form.Children[0].Name);
 
-        // the code does not compile: nothing is changed
-        File.WriteAllText(codePath, good + "class Broken { void M() { Int32 x = ; } }\n");
-        Console.WriteLine("refused (no compile) " + view.RenameNode(ok, "accept"));
-        File.WriteAllText(codePath, good);
+        view.Rename();
+        Console.WriteLine("start " + view.IsRenaming + " " + view.RenameBox.Text);
+        view.RenameBox.Text = "b2";
+        Console.WriteLine("typed " + view.RenameBox.Text);
 
-        Console.WriteLine("renamed " + view.RenameNode(view.File!.Forms[0].Children[0], "accept"));
-        String form = document.Text;
-        Console.WriteLine("form " + (form.IndexOf("Button accept") >= 0 ? "Button accept" : "?") + "|" + (form.IndexOf("Label status") >= 0 ? "Label status" : "?"));
-        String code = File.ReadAllText(codePath);
-        Console.WriteLine("code " + (code.IndexOf("accept.Text + status.Text") >= 0 ? "accept.Text + status.Text" : "?") + "|ok:" + (code.IndexOf("ok.") >= 0 ? "true" : "false"));
-        Console.WriteLine("same-name after Ok->OK on a case-sensitive language " + view.CanRename(view.File!.Forms[0].Children[0], "Accept"));
-        LanguageSupport vb = Languages.ForExtension(".vb")!, cs = Languages.ForExtension(".cs")!;
-        Console.WriteLine("languages " + vb.SameName("Ok", "ok") + " " + cs.SameName("Ok", "ok") + " " + cs.IsValidName("accept_2") + " " + cs.IsValidName("class"));
-        Directory.Delete(dir, true);
+        // a name that another control has, or that is not a name
+        view.RenameBox.Text = "c";
+        view.CommitRename();
+        Console.WriteLine("bad-name " + (view.File!.Forms[0].Children[0].Name == "c"));
+        Console.WriteLine("status-bad " + (view.StatusText.Length > 0));
+
+        view.Rename();
+        view.RenameBox.Text = "b2";
+        view.CommitRename();
+        Console.WriteLine("renamed " + (view.File!.Forms[0].Children[0].Name == "b2") + " " + view.File!.Forms[0].Children[0].Name);
+        Console.WriteLine("file " + document.Text.Contains("Label b2 ("));
+
+        view.Rename();
+        view.RenameBox.Text = "zzz";
+        view.CancelRename();
+        Console.WriteLine("escape " + document.Text.Contains("zzz"));
+
+        view.Select(null);
+        view.Rename();
+        Console.WriteLine("none " + view.IsRenaming);
+
+        view.Select(view.File!.Forms[0]);
+        view.Rename();
+        Console.WriteLine("form-no " + view.IsRenaming);
+
+        // a component is renamed in the tray
+        view.Select(view.File!.Forms[0].Children[2]);
+        view.Rename();
+        Console.WriteLine("component-start " + view.Tray.IsRenaming + " " + view.Tray.RenameBox.Text);
+        view.Tray.RenameBox.Text = "tick2";
+        view.Tray.CommitRename();
+        Console.WriteLine("component-renamed " + document.Text.Contains("Timer tick2 (") + " " + view.File!.Forms[0].Children[2].Name);
+        view.Rename();
+        view.Tray.RenameBox.Text = "c";
+        view.Tray.CommitRename();
+        Console.WriteLine("component-bad " + document.Text.Contains("Timer c ("));
+        view.Rename();
+        view.Tray.RenameBox.Text = "zzz";
+        view.Tray.CancelRename();
+        Console.WriteLine("component-escape " + !document.Text.Contains("zzz"));
     }
 }

@@ -1,7 +1,5 @@
 /* EXPECT
 groups Design Appearance Layout Behavior Events
-group-of Layout Appearance Behavior Events
-grouped text width x tag onClick
 can-reorder True False
 drop 0 1 2 3
 move-last True a-b-c -> b-c-a
@@ -44,7 +42,6 @@ class Program
         Application.Initialize("designer-order", "null");
 
         Console.WriteLine("groups " + String.Join(" ", FormDesignerView.Groups));
-        Console.WriteLine("group-of " + FormDesignerView.GroupOf("width") + " " + FormDesignerView.GroupOf("Text") + " " + FormDesignerView.GroupOf("tag") + " " + FormDesignerView.GroupOf("onClick"));
 
         String text = "form F : Window\n{\n    size: 300 x 300\n    Label a (text: \"A\", x: 10, y: 10, width: 80, height: 20)\n    Label b (text: \"B\", x: 10, y: 40, width: 80, height: 20)\n    Label c (text: \"C\", x: 10, y: 70, width: 80, height: 20)\n}\n";
         Document document = Document.CreateUntitled(1);
@@ -57,13 +54,6 @@ class Program
 
         FormNode form = view.File!.Forms[0];
         FormNode first = form.Children[0];
-        document.Buffer.Replace(document.Text.IndexOf("}\n"), 0, "    Button d (onClick: go, tag: 1, width: 5, x: 2, text: \"D\")\n");
-        String keys = "";
-        List<FormProperty> grouped = FormDesignerView.Grouped(view.File!.Forms[0].Children[3].Properties);
-        for (Int32 i = 0; i < grouped.Count; i++)
-            keys += (i > 0 ? " " : "") + grouped[i].Key;
-        Console.WriteLine("grouped " + keys);
-        document.Buffer.Undo();
         first = view.File!.Forms[0].Children[0];
         Console.WriteLine("can-reorder " + view.CanReorder(first) + " " + view.CanReorder(form));
 

@@ -31,6 +31,7 @@ public class SplitContainer : Control
     public Panel Panel1 => __panel1;
     public Panel Panel2 => __panel2;
 
+    [Property("Whether the children (or the two parts) are in a row or in a column.", Category = "Layout")]
     public Orientation Orientation
     {
         get => __orientation;

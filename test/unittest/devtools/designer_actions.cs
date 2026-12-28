@@ -1,5 +1,5 @@
 /* EXPECT
-menu Cut|Copy|Paste|Delete|View Code|-|Bring to Front|Send to Back|-|Remove Image Resource
+menu Cut|Copy|Paste|Delete|Rename|View Code|-|Bring to Front|Send to Back|-|Remove Image Resource
 enabled form False | label True
 nudge x: 11, y: 10,
 nudge-grid x: 19

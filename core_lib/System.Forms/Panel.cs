@@ -32,12 +32,14 @@ public class StackPanel : Panel
     private Orientation __orientation = Orientation.Vertical;
     private int __spacing = -1;           // -1: the one of the theme
 
+    [Property("Whether the children (or the two parts) are in a row or in a column.", Category = "Layout")]
     public Orientation Orientation
     {
         get => __orientation;
         set { __orientation = value; RequestLayout(); }
     }
 
+    [Property("The space between the children, in pixels.", Category = "Layout")]
     public int Spacing
     {
         get => __spacing >= 0 ? __spacing : Theme.Spacing;

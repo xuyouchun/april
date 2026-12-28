@@ -69,12 +69,14 @@ public class MenuItem : Component
     // The icon that a context menu shows before the text (the menu bar of the system has none).
     public bool HasIcon => __icon >= 0;
 
+    [Property("The icon that is shown before the text of the item.", Category = "Appearance")]
     public IconKind Icon
     {
         get => (IconKind)__icon;
         set { __icon = (int)value; Changed(); }
     }
 
+    [Property("Whether the item can be chosen.", Category = "Behavior", Default = true)]
     public bool Enabled
     {
         get => __enabled;
@@ -89,6 +91,7 @@ public class MenuItem : Component
     }
 
     // A click changes Checked.
+    [Property("Whether the item is checked or not when it is clicked.", Category = "Behavior", Default = false)]
     public bool CheckOnClick
     {
         get => __checkOnClick;
@@ -106,6 +109,7 @@ public class MenuItem : Component
     }
 
     // The shortcut as a text ("Ctrl+Shift+S", "F5"): what a form file gives (`shortcut: "Ctrl+O"`); "" removes it.
+    [Property("The keys that choose the item from the keyboard (Ctrl+S).", Category = "Behavior")]
     public string Shortcut
     {
         get => ShortcutText;

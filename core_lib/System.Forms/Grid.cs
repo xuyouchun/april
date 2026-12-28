@@ -25,6 +25,7 @@ public class Grid : Panel
     private List<GridLength> __columns = new List<GridLength>();
     private int __spacing = -1;           // -1: the one of the theme
 
+    [Property("The space between the children, in pixels.", Category = "Layout")]
     public int Spacing
     {
         get => __spacing >= 0 ? __spacing : Theme.Spacing;
@@ -41,12 +42,14 @@ public class Grid : Panel
     public void ClearColumns() { __columns.Clear(); RequestLayout(); }
 
     // The rows as a text: "auto 40 *" (a list of lengths separated by spaces or commas); a text that has a wrong length is refused (ArgumentException).
+    [Property("The heights of the rows of the grid: auto, a number of pixels, or * (a share of what is left), separated by spaces.", Category = "Layout")]
     public string Rows
     {
         get => Join(__rows);
         set { __rows = Split(value); RequestLayout(); }
     }
 
+    [Property("The widths of the columns of the grid: auto, a number of pixels, or * (a share of what is left), separated by spaces.", Category = "Layout")]
     public string Columns
     {
         get => Join(__columns);

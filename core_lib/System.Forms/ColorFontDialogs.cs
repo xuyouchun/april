@@ -126,6 +126,7 @@ public class ColorDialog : Component
 
     [Property("The text in the title bar of the form or of the dialog.", Category = "Appearance")]
     public string Title { get; set; } = "Color";
+    [Property("The color that the dialog shows first, and the one that the user chose.", Category = "Appearance")]
     public Color Color { get; set; } = Color.Black;
 
     // Shows the dialog; true if the user pressed OK (Color is the chosen one then).
@@ -256,9 +257,13 @@ public class FontDialog : Component
     public string Title { get; set; } = "Font";
 
     // The font to start with; the font that was chosen after ShowDialog returned true.
+    [Property("The family of the font that the dialog shows first.", Category = "Appearance")]
     public string Family { get; set; } = "";
+    [Property("The size of the font that the dialog shows first.", Category = "Appearance")]
     public int Size { get; set; } = 14;
+    [Property("Whether the font that the dialog shows first is bold.", Category = "Appearance", Default = false)]
     public bool Bold { get; set; }
+    [Property("Whether the font that the dialog shows first is italic.", Category = "Appearance", Default = false)]
     public bool Italic { get; set; }
 
     public bool ShowDialog(Window? owner)

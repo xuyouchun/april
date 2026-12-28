@@ -384,6 +384,7 @@ public class Timer : Component
         }
     }
 
+    [Property("Whether the timer raises Tick.", Category = "Behavior", Default = false)]
     public bool Enabled
     {
         get => __enabled;

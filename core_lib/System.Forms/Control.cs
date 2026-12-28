@@ -90,6 +90,7 @@ public class Control : Component
     public bool ReleasesFocus { get; set; }
 
     // The text that a tool tip shows when the mouse stays on the control (null: none).
+    [Property("The tip that is shown when the mouse stays on the control.", Category = "Behavior")]
     public string? ToolTipText { get; set; }
 
     // The components that belong to the control (a form owns its dialogs and timers): the form file puts them here.
@@ -107,6 +108,7 @@ public class Control : Component
     private List<Component>? __components;
 
     // The menu that a right click on the control opens.
+    [Property("The menu that the right button opens on the control.", Category = "Behavior")]
     public ContextMenu? ContextMenu { get; set; }
 
     public event Action TextChanged;
@@ -254,6 +256,7 @@ public class Control : Component
     ////////// ////////// ////////// ////////// //////////
     // Geometry
 
+    [Property("The place and the size of the control in its container: x, y, width and height.", Category = "Layout")]
     public Rectangle Bounds
     {
         get => __bounds;
@@ -363,36 +366,42 @@ public class Control : Component
     }
 
     // The place of the control in a Grid (the parent): the row and the column of its first cell, and how many it takes.
+    [Property("The row of the cell of a grid that has the control.", Category = "Layout")]
     public int GridRow
     {
         get => __gridRow;
         set { __gridRow = Math.Max(0, value); RequestLayout(); }
     }
 
+    [Property("The column of the cell of a grid that has the control.", Category = "Layout")]
     public int GridColumn
     {
         get => __gridColumn;
         set { __gridColumn = Math.Max(0, value); RequestLayout(); }
     }
 
+    [Property("The number of rows that the control takes in a grid.", Category = "Layout")]
     public int GridRowSpan
     {
         get => __gridRowSpan;
         set { __gridRowSpan = Math.Max(1, value); RequestLayout(); }
     }
 
+    [Property("The number of columns that the control takes in a grid.", Category = "Layout")]
     public int GridColumnSpan
     {
         get => __gridColumnSpan;
         set { __gridColumnSpan = Math.Max(1, value); RequestLayout(); }
     }
 
+    [Property("The space that the control keeps around it, in pixels.", Category = "Layout")]
     public Thickness Margin
     {
         get => __margin;
         set { __margin = value; RequestLayout(); }
     }
 
+    [Property("The space between the edge of the control and what is inside it, in pixels.", Category = "Layout")]
     public Thickness Padding
     {
         get => __padding;
@@ -621,6 +630,7 @@ public class Control : Component
     public void ResetBackColor() { __hasBack = false; Invalidate(); }
     public void ResetForeColor() { __hasFore = false; Invalidate(); }
 
+    [Property("The shape of the mouse pointer over the control.", Category = "Appearance")]
     public CursorKind Cursor
     {
         get => __cursor;
@@ -739,6 +749,7 @@ public class Control : Component
         set { __focusable = value; }
     }
 
+    [Property("Whether the Tab key goes to the control.", Category = "Behavior")]
     public bool TabStop
     {
         get => __tabStop;
@@ -748,9 +759,11 @@ public class Control : Component
     public bool CanFocus => __focusable && __enabled && IsShown;
 
     // Does the control use the Tab key itself (an editor that types it)?
+    [Property("Whether the Tab key is typed in the control (it does not go to the next control).", Category = "Behavior")]
     public virtual bool AcceptsTab => false;
 
     // Does the control use the Enter key itself?
+    [Property("Whether the Enter key is typed in the control (it does not choose the default button).", Category = "Behavior")]
     public virtual bool AcceptsEnter => false;
 
     public void Focus()

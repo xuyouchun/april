@@ -41,6 +41,7 @@ public class DesignGlass : Control
         switch (e.Key)
         {
             case Key.Delete: View.DeleteSelected(); e.Handled = true; break;
+            case Key.F2: View.Rename(); e.Handled = true; break;
             case Key.Left: View.Nudge(-1, 0, e.Shift); e.Handled = true; break;
             case Key.Right: View.Nudge(1, 0, e.Shift); e.Handled = true; break;
             case Key.Up: View.Nudge(0, -1, e.Shift); e.Handled = true; break;
@@ -2206,6 +2207,7 @@ public class FormDesignerView : Panel, IPropertyProvider
         MenuItem copy = menu.Add("Copy", () => { CopySelected(); });
         MenuItem paste = menu.Add("Paste", () => { Paste(); });
         MenuItem delete = menu.Add("Delete", DeleteSelected);
+        MenuItem rename = menu.Add("Rename", Rename);
         MenuItem code = menu.Add("View Code", ViewCode);
         menu.AddSeparator();
         MenuItem front = menu.Add("Bring to Front", BringToFront);
@@ -2215,6 +2217,7 @@ public class FormDesignerView : Panel, IPropertyProvider
         __menuCut = cut;
         __menuCopy = copy;
         __menuDelete = delete;
+        __menuRename = rename;
         __menuFront = front;
         __menuBack = back;
         __menuRemove = remove;
@@ -2222,7 +2225,7 @@ public class FormDesignerView : Panel, IPropertyProvider
         return menu;
     }
 
-    private MenuItem? __menuDelete, __menuFront, __menuBack, __menuRemove, __menuCut, __menuCopy;
+    private MenuItem? __menuRename, __menuDelete, __menuFront, __menuBack, __menuRemove, __menuCut, __menuCopy;
 
     // The items of the menu are enabled for what is selected.
     public void UpdateMenu()
@@ -2232,6 +2235,7 @@ public class FormDesignerView : Panel, IPropertyProvider
             return;
 
         __menuDelete.Enabled = node != null && !node.IsForm;
+        __menuRename!.Enabled = node != null && !node.IsForm && SelectedNodes().Count == 1;
         __menuCut!.Enabled = node != null && !node.IsForm;
         __menuCopy!.Enabled = node != null && !node.IsForm;
         __menuFront!.Enabled = node != null && CanReorder(node);
@@ -2247,6 +2251,116 @@ public class FormDesignerView : Panel, IPropertyProvider
 
         return false;
     }
+
+    // The name of the selected control (or component) is typed in its place, on the form: Enter changes it in the form file and in the code (RenameNode), Escape and a click
+    // elsewhere leave it. The menu of the right button and F2 start it.
+    private MenuInput __renameBox = new MenuInput();
+    private List<int>? __renamePath;
+
+    public bool IsRenaming => __renamePath != null;
+
+    // Whether the menu lets the selection be renamed (UpdateMenu tells it).
+    public bool IsRenameEnabled => __menuRename != null && __menuRename.Enabled;
+
+    // What the status line says.
+    public string StatusText => __status.Text;
+
+    public TextBox RenameBox => __renameBox;
+
+    public void Rename()
+    {
+        FormNode? node = Selected;
+        if (node == null || node.IsForm || SelectedNodes().Count != 1)
+            return;
+
+        // a component is renamed in the tray, under its icon
+        if (__loaded != null && __loaded.ComponentOf(node) != null)
+        {
+            __tray.BeginRename(node);
+            return;
+        }
+
+        List<int>? path = PathTo(node);
+        if (path == null)
+            return;
+
+        if (__renameBox.Parent == null)
+        {
+            __renameBox.Flat = false;
+            __renameBox.Visible = false;
+            __glass.Controls.Add(__renameBox);
+            __renameBox.EnterPressed += CommitRename;
+            __renameBox.LostFocus += CommitRename;
+            __renameBox.Cancelled += CancelRename;
+        }
+
+        // over the control (a component of the tray has no place on the form: the corner)
+        Theme t = Theme;
+        Control? c = __loaded == null ? null : __loaded.ControlOf(node);
+        Rectangle at = new Rectangle(t.Px(8), t.Px(8), t.Px(140), t.Px(24));
+        if (c != null)
+        {
+            Rectangle a = c.AbsoluteBounds, g = __glass.AbsoluteBounds;
+            at = new Rectangle(a.X - g.X, a.Y - g.Y, Math.Max(a.Width, t.Px(120)), Math.Max(a.Height, t.Px(24)));
+        }
+
+        __renamePath = path;
+        __renameBox.Text = node.Name;
+        __renameBox.SetBounds(at.X, at.Y, at.Width, at.Height);
+        __renameBox.Visible = true;
+        Window? w = Window;
+        if (w != null)
+            w.SetFocus(__renameBox);
+
+        __renameBox.SelectAll();
+    }
+
+    private void EndRename()
+    {
+        __renamePath = null;
+        __renameBox.Visible = false;
+        Window? w = Window;
+        if (w != null && w.FocusedControl == __renameBox)
+            w.SetFocus(__glass);
+    }
+
+    public void CancelRename()
+    {
+        if (__renamePath != null)
+            EndRename();
+    }
+
+    // The name that was typed: it is the new one of the node when it is a good name that no other node has, else the status says why not.
+    public void CommitRename()
+    {
+        List<int>? path = __renamePath;
+        if (path == null)
+            return;
+
+        string name = __renameBox.Text.Trim();
+        EndRename();
+        FormNode? node = NodeByPath(path);
+        if (node != null)
+            TryRename(node, name);
+    }
+
+    // The name is the new one of the node when it is a good name that no other node has, else the status says why not.
+    public bool TryRename(FormNode node, string name)
+    {
+        name = name.Trim();
+        if (name == node.Name)
+            return true;
+
+        if (!CanRename(node, name))
+        {
+            __status.Text = "\"" + name + "\" is not a name that can be used here (it is not a name, or another control has it)";
+            return false;
+        }
+
+        return RenameNode(node, name);
+    }
+
+    public ComponentTray Tray => __tray;
 
     // The control goes to the end of its container (it is drawn over the others), or to the start (under them).
     public void BringToFront()
@@ -2361,56 +2475,15 @@ public class FormDesignerView : Panel, IPropertyProvider
     // The groups of the properties in the inspector, in the order that they are shown.
     public static readonly string[] Groups = new string[] { "Design", "Appearance", "Layout", "Behavior", "Events" };
 
-    // The group of a property by its key: the events (onClick), what tells where the control is and how big, what tells how it looks, and the rest.
-    public static string GroupOf(string key)
+    // A key that is an event (onClick): its group is Events, and its text says what the handler is. The other keys are told by the [Property] of the control.
+    public static bool IsEventKey(string key)
     {
-        string k = key.ToLower();
-        if (key.Length > 2 && k.StartsWith("on") && key[2] >= 'A' && key[2] <= 'Z')
-            return "Events";
-
-        switch (k)
-        {
-            case "x":
-            case "y":
-            case "width":
-            case "height":
-            case "size":
-            case "bounds":
-            case "dock":
-            case "margin":
-            case "padding":
-            case "anchor":
-            case "row":
-            case "column":
-            case "rowspan":
-            case "columnspan":
-                return "Layout";
-            case "text":
-            case "title":
-            case "color":
-            case "backcolor":
-            case "forecolor":
-            case "font":
-            case "image":
-            case "sizemode":
-            case "textalign":
-            case "placeholder":
-                return "Appearance";
-        }
-
-        return "Behavior";
+        return key.Length > 2 && key.ToLower().StartsWith("on") && key[2] >= 'A' && key[2] <= 'Z';
     }
 
-    // The properties by group (the order of the text stays in a group).
-    public static List<FormProperty> Grouped(List<FormProperty> properties)
+    public static string EventHint(string key)
     {
-        List<FormProperty> result = new List<FormProperty>();
-        for (int g = 0; g < Groups.Length; g++)
-            for (int i = 0; i < properties.Count; i++)
-                if (GroupOf(properties[i].Key) == Groups[g])
-                    result.Add(properties[i]);
-
-        return result;
+        return "The handler of the event " + key.Substring(2) + ": a method of the code of the form. The button makes it.";
     }
 
     // The value of a property is written in the text in place of the old one.
@@ -3183,15 +3256,15 @@ public class FormPropertySource : PropertySource
 
         // the name of the variable of the node in the code (the first row, as the one of Visual Studio)
         PropertyItem nameItem = new PropertyItem("(Name)", node.Name, "Design");
-        nameItem.Description = FormKnown.Describe("(name)");
+        nameItem.Description = "The name of the variable of the control or of the component in the code of the form. F2 on the form changes it in place.";
         nameItem.ReadOnly = node.IsForm;
         unsorted.Add(nameItem);
-        List<FormProperty> ordered = FormDesignerView.Grouped(node.Properties);
+        List<FormProperty> ordered = node.Properties;
         for (int i = 0; i < ordered.Count; i++)
         {
             FormProperty p = ordered[i];
-            PropertyItem item = new PropertyItem(p.Key, p.Value.Source, FormDesignerView.GroupOf(p.Key));
-            item.Description = FormKnown.Describe(p.Key);
+            PropertyItem item = new PropertyItem(p.Key, p.Value.Source, FormDesignerView.IsEventKey(p.Key) ? "Events" : "Misc");
+            item.Description = FormDesignerView.IsEventKey(p.Key) ? FormDesignerView.EventHint(p.Key) : "";
             written.Add(p.Key.ToLower());
             KnownProperty? k = KnownOf(known, p.Key);
             if (k != null && k.Choices.Count > 0)
@@ -3239,8 +3312,7 @@ public class FormPropertySource : PropertySource
             if (written.IndexOf(k.Key.ToLower()) >= 0)
                 continue;
 
-            PropertyItem item = new PropertyItem(k.Key, k.Value, FormDesignerView.GroupOf(k.Key));
-            item.Description = FormKnown.Describe(k.Key);
+            PropertyItem item = new PropertyItem(k.Key, k.Value, "Misc");
             item.Choices = k.Choices;
             item.PropertyType = k.PropertyType;
             if (k.IsColor)
@@ -3274,7 +3346,7 @@ public class FormPropertySource : PropertySource
 
             PropertyItem item = new PropertyItem(key, "", "Events");
             item.IsEvent = true;
-            item.Description = FormKnown.Describe(key);
+            item.Description = FormDesignerView.EventHint(key);
             item.Button = "...";
             unsorted.Add(item);
         }
