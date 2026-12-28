@@ -54,12 +54,16 @@ public class FileDialog : Component
 {
     public override IconKind DefaultIcon => IconKind.CmpDialog;
 
+    [Property("The text in the title bar of the form or of the dialog.", Category = "Appearance")]
     public string Title { get; set; } = "";
 
     // "C# files|*.cs|All files|*.*" (names and patterns, separated by |).
+    [Property("The kinds of files that the dialog lists: names and patterns, separated by |  (\"Images|*.png;*.bmp|All files|*.*\").", Category = "Behavior")]
     public string Filter { get; set; } = "";
 
+    [Property("The folder that the dialog shows first.", Category = "Behavior")]
     public string InitialDirectory { get; set; } = "";
+    [Property("The file that the dialog has chosen, or shows first.", Category = "Behavior")]
     public string FileName { get; set; } = "";
 
     protected virtual int Mode => 0;

@@ -9517,6 +9517,10 @@ namespace X_ROOT_NS::modules::compile {
                 if (argument->name_type != argument_name_type_t::field)
                     positional->push_back(argument);
             }
+
+            // Only named arguments ([Prop(Visible = false)]): the constructor has no arguments.
+            if (positional->empty())
+                positional = nullptr;
         }
 
         method_t * method = find_constructor(this->__context, type, positional);
@@ -9527,6 +9531,31 @@ namespace X_ROOT_NS::modules::compile {
             );
 
             return true;
+        }
+
+        // The params that the attribute leaves out have their default values ([Prop] for Prop(String? text = null)): the assembly keeps all
+        // the arguments of the constructor, so the reflection can call it.
+        {
+            size_t given = positional == nullptr? 0 : positional->size();
+            size_t param_count = method->param_count();
+
+            if (given < param_count)
+            {
+                if (this->arguments == nullptr)
+                    this->arguments = __new_obj<arguments_t>();
+
+                for (size_t index = given; index < param_count; index++)
+                {
+                    param_t * param = method->param_object_at(index);
+                    if (param == nullptr || param->default_value == nullptr)
+                        break;
+
+                    argument_t * argument = __new_obj<argument_t>();
+                    argument->expression = param->default_value;
+                    argument->is_default = true;
+                    this->arguments->push_back(argument);
+                }
+            }
         }
 
         // The named arguments are fields or properties of the attribute.

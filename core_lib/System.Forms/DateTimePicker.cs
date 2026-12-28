@@ -28,6 +28,7 @@ public class MonthCalendar : Control
         __month = __value.Month;
     }
 
+    [Property("The current value.", Category = "Behavior")]
     public DateTime Value
     {
         get => __value;
@@ -172,6 +173,7 @@ public class DateTimePicker : Control
         __popup.Controls.Add(__calendar);
     }
 
+    [Property("The current value.", Category = "Behavior")]
     public DateTime Value
     {
         get => __value;

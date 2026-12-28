@@ -31,6 +31,7 @@ public class PropertyItem
     public bool IsEvent;                        // an event: it is on the page of events, not on the one of properties
     public bool Modified;                       // its value is not the default one: it is drawn in bold
     public string Description = "";             // what the box under the rows says when the item is selected
+    public string DisplayName = "";             // the name that the row shows, when it is not the key
     public bool HasSwatch;                      // a small square of the color (SwatchColor) or of the image (Thumb) before the value
     public Color SwatchColor;
     public Bitmap? Thumb;
@@ -124,6 +125,7 @@ public class PropertyKeyCell : Label
     public bool Collapsed;
     public bool Selected;
     public bool Expandable, Expanded;       // the item has parts: a box with + or - before the name
+    public bool Dim;                        // the value cannot be edited (a read only property): the name is drawn disabled
     public int Indent;                      // the level of a part
     public event Action Pressed;
 
@@ -157,11 +159,11 @@ public class PropertyKeyCell : Label
             return;
         }
 
-        Color color = t.Text;
+        Color color = Dim ? t.TextDisabled : t.Text;
         if (Selected)
         {
             g.FillRectangle(t.Selection, 0, 0, Width, Height);
-            color = t.SelectionText;
+            color = Dim ? t.TextDisabled : t.SelectionText;
         }
 
         if (Expandable)
@@ -457,6 +459,9 @@ public class PropertyGrid : Panel
 
     private static string DisplayKey(PropertyItem item)
     {
+        if (item.DisplayName.Length > 0)
+            return item.DisplayName;
+
         if (item.IsEvent && item.Key.Length > 2 && item.Key.StartsWith("on") && item.Key[2] >= 'A' && item.Key[2] <= 'Z')
             return item.Key.Substring(2);
 
@@ -731,6 +736,7 @@ public class PropertyGrid : Panel
         key.Expandable = item.Children.Count > 0;
         key.Expanded = key.Expandable && __expanded.IndexOf(name) >= 0;
         key.Indent = item.Key.IndexOf('.') >= 0 ? 1 : 0;
+        key.Dim = item.ReadOnly && !item.IsEvent;
         key.Pressed += () =>
         {
             SelectKey(name);
@@ -790,6 +796,7 @@ public class PropertyGrid : Panel
         {
             Button more = new Button(item.Button);
             more.AutoSize = false;
+            more.Enabled = !item.ReadOnly || item.IsEvent;
             more.Click += () => { source.Invoke(item); };
             both.Controls.Add(more);
             both.More = more;
@@ -863,6 +870,7 @@ public class PropertyGrid : Panel
         text.Flat = true;
         text.Text = item.Value;
         text.ReadOnly = item.ReadOnly;
+        text.Enabled = !item.ReadOnly || item.IsEvent;
         if (item.Modified)
             text.Font = BoldFont();
 

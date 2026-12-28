@@ -27,12 +27,14 @@ public class NumericUpDown : Control
         Controls.Add(__box);
     }
 
+    [Property("The smallest value.", Category = "Behavior")]
     public double Minimum
     {
         get => __min;
         set { __min = value; if (__max < __min) __max = __min; Value = __value; }
     }
 
+    [Property("The largest value.", Category = "Behavior")]
     public double Maximum
     {
         get => __max;
@@ -52,6 +54,7 @@ public class NumericUpDown : Control
         set { __places = Math.Max(0, value); ShowValue(); }
     }
 
+    [Property("The current value.", Category = "Behavior")]
     public double Value
     {
         get => __value;

@@ -260,10 +260,20 @@ public class Control : Component
         set { SetBounds(value.X, value.Y, value.Width, value.Height); }
     }
 
+    // The form file sets these with the bounds: they have no setter, but they are edited in the property editor (ReadOnly = No).
+    [Property("The distance from the left edge of the container to the left edge of the control.", Category = "Layout", ReadOnly = ReadOnlyMode.No)]
     public int X => __bounds.X;
+
+    [Property("The distance from the top edge of the container to the top edge of the control.", Category = "Layout", ReadOnly = ReadOnlyMode.No)]
     public int Y => __bounds.Y;
+
+    [Property("The width of the control, in pixels.", Category = "Layout", ReadOnly = ReadOnlyMode.No)]
     public int Width => __bounds.Width;
+
+    [Property("The height of the control, in pixels.", Category = "Layout", ReadOnly = ReadOnlyMode.No)]
     public int Height => __bounds.Height;
+
+    [Property("The width and the height of the control: width x height.", Category = "Layout", ReadOnly = ReadOnlyMode.No)]
     public Size Size => new Size(__bounds.Width, __bounds.Height);
     public Rectangle ClientRectangle => new Rectangle(0, 0, __bounds.Width, __bounds.Height);
 
@@ -337,6 +347,7 @@ public class Control : Component
         return new Point(b.X + p.X, b.Y + p.Y);
     }
 
+    [Property("Which edge of the container the control is attached to; fill takes all the room that is left.", Category = "Layout", Default = "None")]
     public Dock Dock
     {
         get => __dock;
@@ -344,6 +355,7 @@ public class Control : Component
     }
 
     // The edges of the parent that the control keeps its distance to (when it has no Dock): Left | Top, the default, keeps the control where it is.
+    [Property("The edges of the container that the control keeps its distance to when the container is resized.", Category = "Layout")]
     public System.Forms.Anchor Anchor
     {
         get => __anchor;
@@ -512,6 +524,7 @@ public class Control : Component
     ////////// ////////// ////////// ////////// //////////
     // State and look
 
+    [Property("Whether the control is shown.", Category = "Behavior", Default = true)]
     public bool Visible
     {
         get => __visible;
@@ -534,6 +547,7 @@ public class Control : Component
         }
     }
 
+    [Property("Whether the control answers to the mouse and the keyboard.", Category = "Behavior", Default = true)]
     public bool Enabled
     {
         get => __enabled;
@@ -558,6 +572,7 @@ public class Control : Component
         }
     }
 
+    [Property("The text associated with the control.", Category = "Appearance")]
     public virtual string Text
     {
         get => __text;
@@ -580,18 +595,21 @@ public class Control : Component
             TextChanged();
     }
 
+    [Property("The font of the text of the control.", Category = "Appearance")]
     public Font Font
     {
         get => __font != null ? __font : Theme.Font;
         set { __font = value; Invalidate(); RequestLayout(); }
     }
 
+    [Property("The color of the background of the control.", Category = "Appearance")]
     public Color BackColor
     {
         get => __hasBack ? __back : Theme.Window;
         set { __back = value; __hasBack = true; Invalidate(); }
     }
 
+    [Property("The color of the text of the control.", Category = "Appearance")]
     public Color ForeColor
     {
         get => __hasFore ? __fore : Theme.Text;

@@ -124,6 +124,7 @@ public class ColorDialog : Component
 {
     public override IconKind DefaultIcon => IconKind.CmpDialog;
 
+    [Property("The text in the title bar of the form or of the dialog.", Category = "Appearance")]
     public string Title { get; set; } = "Color";
     public Color Color { get; set; } = Color.Black;
 
@@ -251,6 +252,7 @@ public class FontDialog : Component
 {
     public override IconKind DefaultIcon => IconKind.CmpDialog;
 
+    [Property("The text in the title bar of the form or of the dialog.", Category = "Appearance")]
     public string Title { get; set; } = "Font";
 
     // The font to start with; the font that was chosen after ShowDialog returned true.

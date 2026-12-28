@@ -15,6 +15,7 @@ public class Label : Control
     private TextAlign __align = TextAlign.Left;
     private bool __autoSize = true;
 
+    [Property("How the text is placed in the control.", Category = "Appearance")]
     public TextAlign TextAlign
     {
         get => __align;

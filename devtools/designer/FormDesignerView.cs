@@ -11,6 +11,7 @@ using System;
 using System.Collections;
 using System.Drawing;
 using System.Forms;
+using System.Reflection;
 using System.Forms.Platform;
 using System.Resources;
 using April.DevTools.Languages;
@@ -3131,6 +3132,39 @@ public class FormPropertySource : PropertySource
             item.SwatchColor = c;
     }
 
+    // What [Property] of the control (or of the component) says of the key: its text, its group, its name, whether it is read only, whether it is not the default value.
+    // False when the attribute says that the editor must not list it.
+    private static bool ApplyMeta(PropertyItem item, object? live, bool written)
+    {
+        if (live == null)
+            return true;
+
+        PropertyMeta meta = PropertyMeta.Of(Type.GetType(live), item.Key);
+        if (!meta.Visible)
+            return false;
+
+        if (meta.Description.Length > 0)
+            item.Description = meta.Description;
+
+        if (meta.Category.Length > 0)
+            item.Group = meta.Category;
+
+        if (meta.DisplayName.Length > 0)
+            item.DisplayName = meta.DisplayName;
+
+        // a form file sets the properties by its own ways: a property that has no setter (Width) is read only only when its attribute says so
+        if (meta.ReadOnly == ReadOnlyMode.Yes || (meta.Found && meta.IsReadOnly))
+        {
+            item.ReadOnly = true;
+            item.Description = (written ? "Read only: it is set in the form file, change it in the text.  " : "Read only.  ") + item.Description;
+        }
+
+        if (meta.Found && meta.Default != null)
+            item.Modified = meta.IsModified(item.Value);
+
+        return true;
+    }
+
     public override List<PropertyItem> GetItems()
     {
         List<PropertyItem> unsorted = new List<PropertyItem>();
@@ -3191,6 +3225,9 @@ public class FormPropertySource : PropertySource
             else
                 item.Modified = true;
 
+            if (item.Group != "Events" && !ApplyMeta(item, (object?)control ?? component, true))
+                continue;
+
             unsorted.Add(item);
             __shown.Add(p);
         }
@@ -3221,6 +3258,9 @@ public class FormPropertySource : PropertySource
                 item.Value = FormKnown.Unquote(k.Value);
             }
 
+            if (!ApplyMeta(item, (object?)control ?? component, false))
+                continue;
+
             unsorted.Add(item);
         }
 
@@ -3239,11 +3279,21 @@ public class FormPropertySource : PropertySource
             unsorted.Add(item);
         }
 
-        // by group
+        // by group, then the groups that a [Property] made, in the order that they came
         List<PropertyItem> items = new List<PropertyItem>();
         for (int g = 0; g < FormDesignerView.Groups.Length; g++)
             for (int i = 0; i < unsorted.Count; i++)
                 if (unsorted[i].Group == FormDesignerView.Groups[g])
+                    items.Add(unsorted[i]);
+
+        List<string> extra = new List<string>();
+        for (int i = 0; i < unsorted.Count; i++)
+            if (Array.IndexOf(FormDesignerView.Groups, unsorted[i].Group) < 0 && extra.IndexOf(unsorted[i].Group) < 0)
+                extra.Add(unsorted[i].Group);
+
+        for (int g = 0; g < extra.Count; g++)
+            for (int i = 0; i < unsorted.Count; i++)
+                if (unsorted[i].Group == extra[g])
                     items.Add(unsorted[i]);
 
         return items;

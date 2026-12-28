@@ -50,6 +50,7 @@ public class MenuItem : Component
     }
 
     // The text; & marks the letter that the keys of the system select.
+    [Property("The text associated with the control.", Category = "Appearance")]
     public string Text
     {
         get => __text;
@@ -80,6 +81,7 @@ public class MenuItem : Component
         set { if (__enabled != value) { __enabled = value; Changed(); } }
     }
 
+    [Property("Whether the box is checked.", Category = "Behavior", Default = false)]
     public bool Checked
     {
         get => __checked;

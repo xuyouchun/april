@@ -51,6 +51,7 @@ public class ScrollBar : Control
         Invalidate();
     }
 
+    [Property("The current value.", Category = "Behavior")]
     public int Value
     {
         get => __value;

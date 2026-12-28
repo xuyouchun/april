@@ -17,6 +17,7 @@ public class Component : IDisposable
     private bool __disposed;
 
     // The value that the program keeps with the component.
+    [Property("A value that the program keeps with the control.", Category = "Behavior")]
     public object? Tag;
 
     // Raised when the component is disposed.

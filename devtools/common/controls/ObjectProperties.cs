@@ -167,8 +167,16 @@ public class ObjectPropertySource : PropertySource
                     continue;                   // an indexer, or what cannot be read
                 }
 
-                PropertyItem item = new PropertyItem(p.Name, value, "Properties");
-                item.ReadOnly = !p.CanWrite || !Simple(p.PropertyType);
+                // what [Property] says: not listed, its group, its text, its name, whether it can be edited, whether it is not the default value
+                PropertyMeta meta = PropertyMeta.Of(Type.GetType(__target), p.Name);
+                if (!meta.Visible)
+                    continue;
+
+                PropertyItem item = new PropertyItem(p.Name, value, meta.Category.Length > 0 ? meta.Category : "Properties");
+                item.Description = meta.Description;
+                item.DisplayName = meta.DisplayName;
+                item.Modified = meta.IsModified(valueObject);
+                item.ReadOnly = meta.IsReadOnly || (meta.ReadOnly == ReadOnlyMode.Auto && !p.CanWrite) || !Simple(p.PropertyType);
                 item.PropertyType = p.PropertyType;
                 if (p.PropertyType != null && p.PropertyType.NameInAssembly == "Boolean")
                 {
@@ -203,7 +211,12 @@ public class ObjectPropertySource : PropertySource
                 if (!e.IsPublic || e.IsStatic)
                     continue;
 
+                PropertyMeta meta = PropertyMeta.Of(Type.GetType(__target), e.Name);
+                if (!meta.Visible)
+                    continue;
+
                 PropertyItem item = new PropertyItem(e.Name, "", "Events");
+                item.Description = meta.Description;
                 item.IsEvent = true;
                 item.ReadOnly = true;
                 item.Button = "...";

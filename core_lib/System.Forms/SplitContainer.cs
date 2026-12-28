@@ -40,6 +40,7 @@ public class SplitContainer : Control
     public int SplitterWidth => Math.Max(3, Theme.Px(5));
 
     // The size of the first panel along the Orientation (device pixels).
+    [Property("The distance of the bar from the start of the container, in pixels.", Category = "Behavior")]
     public int SplitterDistance
     {
         get => Clamp(__distance >= 0 ? __distance : (Total - SplitterWidth) / 2);
@@ -187,6 +188,7 @@ public class StatusBar : Control
     public string GetSection(int index) => __texts[index];
 
     // The text of the first section (the one that fills).
+    [Property("The text associated with the control.", Category = "Appearance")]
     public override string Text
     {
         get => __texts[0];

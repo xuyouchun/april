@@ -161,6 +161,7 @@ public class NotifyIcon : Component
     }
 
     // The tip that the system shows when the mouse stays on the icon.
+    [Property("The text associated with the control.", Category = "Appearance")]
     public string Text
     {
         get => __text;

@@ -27,6 +27,7 @@ public class CheckBox : Control
         Text = text;
     }
 
+    [Property("Whether the box is checked.", Category = "Behavior", Default = false)]
     public bool Checked
     {
         get => __checked;

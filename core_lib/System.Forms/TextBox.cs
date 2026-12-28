@@ -97,6 +97,7 @@ public class TextBox : Control
         __miPaste.Enabled = !__readOnly;
     }
 
+    [Property("Whether the box has more than one line.", Category = "Behavior", Default = false)]
     public bool Multiline
     {
         get => __multiline;
@@ -119,6 +120,7 @@ public class TextBox : Control
         }
     }
 
+    [Property("Whether the text can only be read.", Category = "Behavior", Default = false)]
     public bool ReadOnly
     {
         get => __readOnly;
@@ -143,6 +145,7 @@ public class TextBox : Control
     public override bool AcceptsTab => __multiline;
     public override bool AcceptsEnter => __multiline;
 
+    [Property("The text associated with the control.", Category = "Appearance")]
     public override string Text
     {
         get => __buffer.GetText();
@@ -162,6 +165,7 @@ public class TextBox : Control
     private string __placeholder = "";
 
     // A text that is shown in gray while the field is empty.
+    [Property("The text shown in the box while it is empty.", Category = "Appearance")]
     public string Placeholder
     {
         get => __placeholder;

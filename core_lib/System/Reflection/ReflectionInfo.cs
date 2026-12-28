@@ -68,6 +68,11 @@ public abstract class ReflectionInfo : IStringable
                                 : Internal.Reflection_GetTypeAttributeArgument(this, k, i);
             }
 
+            // A param of a nullable value type (Boolean?) gets the box of Nullable<Boolean>: the argument is the value.
+            Array<Parameter> parameters = constructor.GetParameters();
+            for (Int32 i = 0; i < length && i < parameters.Length; i++)
+                args[i] = __ToNullable(parameters[i].ParameterType, args[i]);
+
             Attribute attribute = (Attribute)Activator.NewInstance(constructor, args);
 
             // The named arguments assign the fields and the properties.
@@ -98,18 +103,64 @@ public abstract class ReflectionInfo : IStringable
             Field? field = t.GetField(name);
             if (field != null)
             {
-                field.SetValue(obj, value);
+                if (value == null && __IsNullable(field.FieldType))
+                    return;
+
+                field.SetValue(obj, __ToNullable(field.FieldType, value));
                 return;
             }
 
             Property? property = t.GetProperty(name);
             if (property != null)
             {
-                property.SetValue(obj, value);
+                if (value == null && __IsNullable(property.PropertyType))
+                    return;
+
+                property.SetValue(obj, __ToNullable(property.PropertyType, value));
                 return;
             }
         }
     }
+
+    // Whether the name is that of a Nullable<T> (the program that is built to native has no namespace in it).
+    private static Boolean __IsNullableName(String name)
+    {
+        return name.StartsWith("System.Nullable<") || name.StartsWith("Nullable<");
+    }
+
+    // Whether the type is Nullable<T> (Boolean?).
+    private static Boolean __IsNullable(Type? type)
+    {
+        return type != null && type.IsStruct && __IsNullableName(type.FullName);
+    }
+
+    // The value of an argument of an attribute for a Nullable<T> (Boolean?) member or param: the box of the argument is T, not Nullable<T>.
+    private static Object? __ToNullable(Type? type, Object? value)
+    {
+        if (!__IsNullable(type) || (value != null && __IsNullableName(Type.GetType(value).FullName)))
+            return value;
+
+        // The box of the struct is made by its constructor without params, then its fields are written: null is the one without value.
+        Object? box = null;
+        Array<Method> methods = type.GetMethods();
+        for (Int32 k = 0; k < methods.Length && box == null; k++)
+        {
+            if (methods[k].IsConstructor && methods[k].GetParameters().Length == 0)
+                box = Activator.NewInstance(methods[k], new Object?[0]);
+        }
+
+        if (box == null)
+            return value;
+
+        if (value != null)
+        {
+            type.GetField("__hasValue").SetValue(box, true);
+            type.GetField("__value").SetValue(box, value);
+        }
+
+        return box;
+    }
+
 
     /// <summary>
     /// Gets the attributes of the object that are of a type (or of a type that is derived from it).

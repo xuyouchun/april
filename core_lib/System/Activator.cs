@@ -41,18 +41,18 @@ public static class Activator
     }
 
     /// <summary>
-    /// Makes an object of the class that has the constructor, and runs the constructor.
+    /// Makes an object of the class (or the box of the struct) that has the constructor, and runs the constructor.
     /// </summary>
     /// <param name="constructor">The constructor of a class.</param>
     /// <param name="args">The arguments of the constructor, as <see cref="Method.Invoke"/> says.</param>
     /// <returns>The new object.</returns>
-    /// <exception cref="InvalidOperationException">The method is not a constructor of a class.</exception>
+    /// <exception cref="InvalidOperationException">The method is not a constructor of a class or of a struct.</exception>
     /// <exception cref="ArgumentException">The count of the arguments is not that of the parameters.</exception>
     /// <exception cref="InvalidCastException">An argument is not of the type of its parameter.</exception>
     public static Object NewInstance(Method constructor, Array<Object?> args)
     {
-        if (!constructor.IsConstructor || !constructor.DeclaringType.IsClass)
-            throw new InvalidOperationException("The method is not the constructor of a class.");
+        if (!constructor.IsConstructor || !(constructor.DeclaringType.IsClass || constructor.DeclaringType.IsStruct))
+            throw new InvalidOperationException("The method is not the constructor of a class or of a struct.");
 
         Object obj = Internal.Reflection_NewObject(constructor.DeclaringType);
         constructor.Invoke(obj, args);

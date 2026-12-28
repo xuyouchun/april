@@ -15,18 +15,21 @@ public class ProgressBar : Control
 
     private int __min, __max = 100, __value;
 
+    [Property("The smallest value.", Category = "Behavior")]
     public int Minimum
     {
         get => __min;
         set { __min = value; if (__max < __min) __max = __min; Value = __value; Invalidate(); }
     }
 
+    [Property("The largest value.", Category = "Behavior")]
     public int Maximum
     {
         get => __max;
         set { __max = value; if (__min > __max) __min = __max; Value = __value; Invalidate(); }
     }
 
+    [Property("The current value.", Category = "Behavior")]
     public int Value
     {
         get => __value;
@@ -62,12 +65,14 @@ public class TrackBar : Control
         Focusable = true;
     }
 
+    [Property("The smallest value.", Category = "Behavior")]
     public int Minimum
     {
         get => __min;
         set { __min = value; if (__max < __min) __max = __min; Value = __value; Invalidate(); }
     }
 
+    [Property("The largest value.", Category = "Behavior")]
     public int Maximum
     {
         get => __max;
@@ -81,6 +86,7 @@ public class TrackBar : Control
         set { __step = Math.Max(1, value); }
     }
 
+    [Property("The current value.", Category = "Behavior")]
     public int Value
     {
         get => __value;

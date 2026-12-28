@@ -369,6 +369,7 @@ public class Timer : Component
 
     public event Action Tick;
 
+    [Property("The time between two Tick events, in milliseconds.", Category = "Behavior")]
     public int Interval
     {
         get => __interval;

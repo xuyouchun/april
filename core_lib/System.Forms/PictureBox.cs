@@ -27,12 +27,14 @@ public class PictureBox : Control
 
     public override bool NeedsDesignFrame => __image == null;
 
+    [Property("The image that the control shows (a resource of the .res file of the form, @name).", Category = "Appearance")]
     public Bitmap? Image
     {
         get => __image;
         set { __image = value; RequestLayout(); Invalidate(); }
     }
 
+    [Property("How the image is put in the control: at its size, in the middle, stretched, or zoomed with its proportions.", Category = "Appearance")]
     public ImageMode SizeMode
     {
         get => __mode;

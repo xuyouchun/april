@@ -135,6 +135,7 @@ public class Window : Control
     public bool IsClosed => __closed;
     public long Handle => __native.Handle;
 
+    [Property("The text in the title bar of the form or of the dialog.", Category = "Appearance")]
     public string Title
     {
         set { __native.Title = value; }

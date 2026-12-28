@@ -37,6 +37,7 @@ public class DockPanel : Panel
     }
 
     // The title (the text of the control): the tab and the caption show it.
+    [Property("The text in the title bar of the form or of the dialog.", Category = "Appearance")]
     public string Title
     {
         get => Text;
