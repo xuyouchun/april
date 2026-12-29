@@ -2048,6 +2048,60 @@ namespace X_ROOT_NS::modules::compile {
         return true;
     }
 
+    bool is_struct_member_object(expression_t * exp)
+    {
+        type_t * type = exp == nullptr? nullptr : exp->get_type();
+        if (type == nullptr || !is_custom_struct(type))
+            return false;
+
+        // the parentheses: (c ? a : b) is an expression list of one
+        expression_t * top = exp;
+        while (top->parent != nullptr && top->parent->this_family() == expression_family_t::expressions)
+            top = top->parent;
+
+        return __is_left_member(top);
+    }
+
+    void compile_struct_member_object(__cctx_t & ctx, xil_pool_t & pool, expression_t * exp, type_t * type)
+    {
+        // a local variable or a param is its own place: the address of it is the object
+        name_expression_t * name = dynamic_cast<name_expression_t *>(exp);
+        if (name != nullptr && name->expression_type == name_expression_type_t::variable && name->variable != nullptr
+                && (name->variable->this_type() == variable_type_t::local || name->variable->this_type() == variable_type_t::param)
+                && name->variable->get_type() == type && !__is_addr(name->variable))
+        {
+            exp->compile(ctx, pool);
+            return;
+        }
+
+        // a field or an element of an array: its address
+        expression_t * r_exp = __is_member_expression(exp)? ((binary_expression_t *)exp)->exp2() : exp;
+        variable_expression_t * var_exp = as_variable_expression(r_exp);
+        if (var_exp != nullptr && var_exp->is_variable_expression() && exp->get_type() == type
+                && var_exp->get_variable() != nullptr && var_exp->get_variable()->is_lvalue())
+        {
+            compile_ref_operand(ctx, pool, exp, false);
+            return;
+        }
+
+        // the others (a call, new, the null) are made in a local variable of the type of the whole
+        local_variable_t * temp = ctx.define_temp_local(type);
+        if (get_nullable_underlying(type) != nullptr && get_nullable_underlying(exp->get_type()) == nullptr)
+        {
+            __push_variable_address(ctx, pool, temp);
+            __try_compile_nullable_value(ctx, pool, type, exp);
+        }
+        else
+            compile_assign(ctx, pool, temp, exp);
+
+        __push_variable_address(ctx, pool, temp);
+    }
+
+    bool compile_nullable_value(__cctx_t & ctx, xil_pool_t & pool, type_t * to, expression_t * exp)
+    {
+        return __try_compile_nullable_value(ctx, pool, to, exp);
+    }
+
     // The call of a method that returns ref T (System.Ref<T>) whose address is wanted, not its value: the result is left in the
     // stack as it is. (ref M(), M() = 1, M()++, F(ref M()).)
     static const expression_t * __address_call = nullptr;

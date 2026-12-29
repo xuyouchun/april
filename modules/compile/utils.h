@@ -202,6 +202,19 @@ namespace X_ROOT_NS::modules::compile {
     void compile_assign(__cctx_t & ctx, xil_pool_t & pool, local_variable_t * var,
                                                            expression_t * exp);
 
+    // Whether the value of the expression (a struct) is the object that a member is taken of: `(c ? a : b).X`, `(c ? a : b).M()`, the parentheses are seen through. Such
+    // a value has no destination below it (the expression that makes it holds it in a local variable, and gives its address).
+    bool is_struct_member_object(expression_t * exp);
+
+    // The address of the struct that a branch of `(c ? a : b).X` is is left in the stack: the one of a variable (a local, a field, an element), or the one of a local variable that
+    // the value (a call, new) is assigned to.
+    // The type is the one of the whole expression (a nullable when a branch is the null).
+    void compile_struct_member_object(__cctx_t & ctx, xil_pool_t & pool, expression_t * exp, type_t * type);
+
+    // A value, or null, as a nullable: the address of the destination is on the top of the stack, and it is consumed (a branch of `c ? x : null`).
+    // Returns false (and compiles nothing) when the type is not a nullable one or the expression is one already.
+    bool compile_nullable_value(__cctx_t & ctx, xil_pool_t & pool, type_t * to, expression_t * exp);
+
     // Pre append custom struct for return.
     void __do_custom_struct_return(expression_compile_context_t & ctx, xil_pool_t & pool,
         expression_t * expression, const __environment_t & env = __environment_t::empty);

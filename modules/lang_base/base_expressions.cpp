@@ -2,6 +2,7 @@
 #include <modules/lang_base/services.h>
 #include <modules/lang_base.h>
 #include "base_expressions.h"
+#include <modules/compile/utils.h>
 
 namespace X_ROOT_NS::modules::lang_base {
 
@@ -42,9 +43,45 @@ namespace X_ROOT_NS::modules::lang_base {
         return type != nullptr && type->this_gtype() == gtype_t::null;
     }
 
+    // The nullable type (Int32?) that a condition expression has when one of its branches is the null and the other is a value (`c ? 5 : null`), or when one is a
+    // nullable and the other its value or the null; null when it has no such type.
+    static type_t * __nullable_result_type(expression_t * value1, expression_t * value2)
+    {
+        type_t * type1 = value1->get_type(), * type2 = value2->get_type();
+        if (type1 == nullptr || type2 == nullptr)
+            return nullptr;
+
+        bool nullable1 = get_nullable_underlying(type1) != nullptr, nullable2 = get_nullable_underlying(type2) != nullptr;
+        if (nullable1 && !nullable2)
+            return type1;
+
+        if (nullable2 && !nullable1)
+            return type2;
+
+        // the null and a value of a struct or of a number: the value that may be missing
+        if (nullable1 || nullable2)
+            return nullptr;
+
+        bool null1 = type1->this_gtype() == gtype_t::null, null2 = type2->this_gtype() == gtype_t::null;
+        if (null1 == null2)
+            return nullptr;
+
+        type_t * value = null1 ? type2 : type1;
+        if (value->this_gtype() != gtype_t::general || is_enum(value) || is_generic_param(value) || is_ref_type(value)
+                || !(is_system_value_type(value->this_vtype()) || is_custom_struct(value)))
+            return nullptr;
+
+        type_collection_t types = { typex_t(value) };
+        xtype_collection_t xtypes(types);
+        return __XPool.new_generic_type(__XPool.get_nullable_type(), xtypes, nullptr);
+    }
+
     // Returns vtype of cs_condition_expression.
     vtype_t base_condition_expression_t::get_vtype() const
     {
+        if (type_t * nullable = __nullable_result_type(value1(), value2()); nullable != nullptr)
+            return nullable->this_vtype();
+
         if (type_t * type = __numeric_result_type(value1(), value2()); type != nullptr)
             return type->this_vtype();
 
@@ -58,6 +95,8 @@ namespace X_ROOT_NS::modules::lang_base {
     // Returns type of cs_condigion_expression.
     type_t * base_condition_expression_t::get_type() const
     {
+        if (type_t * nullable = __nullable_result_type(value1(), value2()); nullable != nullptr)
+            return nullable;
         if (type_t * type = __numeric_result_type(value1(), value2()); type != nullptr)
             return type;
 
@@ -100,28 +139,66 @@ namespace X_ROOT_NS::modules::lang_base {
         __environment_t branch_env = generic_value? __environment_t(generic_type, false)
                                    : result_type != nullptr? __environment_t(result_type) : env;
 
+        // A nullable struct (R?): the destination is below, each branch writes its value there; the null, and a value that is not nullable, are written as a nullable.
+        type_t * nullable_type = this->get_type();
+        if (nullable_type != nullptr && get_nullable_underlying(nullable_type) == nullptr)
+            nullable_type = nullptr;
+
+        auto compile_branch = [&](expression_t * branch) {
+            if (nullable_type != nullptr && get_nullable_underlying(branch->get_type()) == nullptr
+                                                   && compile_nullable_value(ctx, pool, nullable_type, branch))
+                return;
+
+            branch->compile(ctx, pool, branch_env);
+        };
+
+        // A struct that a member is taken of ((c ? a : b).X): each branch is assigned to a local variable, and its address is the object of the member.
+        if ((value1_effective || value2_effective) && is_struct_member_object(this))
+        {
+            if (condition_value == true)
+                compile_struct_member_object(ctx, pool, value1(), this->get_type());
+            else if (condition_value == false)
+                compile_struct_member_object(ctx, pool, value2(), this->get_type());
+            else
+            {
+                condition()->compile(ctx, pool);
+                jmp_xil_t * false_jmp_xil = xil::append_jmp_xil(pool, xil_jmp_model_t::false_);
+
+                compile_struct_member_object(ctx, pool, value1(), this->get_type());
+                jmp_xil_t * finally_jmp_xil = xil::append_jmp_xil(pool, xil_jmp_model_t::none);
+
+                if (false_jmp_xil != nullptr)
+                    xil::append_label_xil(sctx, pool, false_jmp_xil);
+
+                compile_struct_member_object(ctx, pool, value2(), this->get_type());
+                xil::append_label_xil(sctx, pool, finally_jmp_xil);
+            }
+
+            return;
+        }
+
         if (value1_effective || value2_effective)
         {
             if (condition_value == true)
             {
-                value1()->compile(ctx, pool, branch_env);
+                compile_branch(value1());
             }
             else if (condition_value == false)
             {
-                value2()->compile(ctx, pool, branch_env);
+                compile_branch(value2());
             }
             else
             {
                 condition()->compile(ctx, pool);
                 jmp_xil_t * false_jmp_xil = xil::append_jmp_xil(pool, xil_jmp_model_t::false_);
 
-                value1()->compile(ctx, pool, branch_env);
+                compile_branch(value1());
                 jmp_xil_t * finally_jmp_xil = xil::append_jmp_xil(pool, xil_jmp_model_t::none);
 
                 if (false_jmp_xil != nullptr)
                     xil::append_label_xil(sctx, pool, false_jmp_xil);
 
-                value2()->compile(ctx, pool, branch_env);
+                compile_branch(value2());
 
                 xil::append_label_xil(sctx, pool, finally_jmp_xil);
             }

@@ -7,7 +7,7 @@ moved Ln 3:120|Ready:0
 deleted 1 Ready:0
 plus 2 Ready:0|:120
 double statusSection1 True
-item text width
+item (Name) text width
 */
 
 import System;

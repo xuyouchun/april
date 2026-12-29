@@ -768,6 +768,7 @@ public class MenuEditor : Control
             return;
 
         __menu.Add("Edit Text", () => { BeginEdit(node); });
+        __menu.Add("Rename", () => { __view.Select(node); __view.Rename(); });
         __menu.Add("Add Item After", () => { BeginNew(node.Parent!); });
         __menu.Add("Insert Line", () => { InsertLine(node); });
         __menu.AddSeparator();

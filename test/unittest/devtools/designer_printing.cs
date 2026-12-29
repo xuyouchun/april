@@ -2,7 +2,7 @@
 loaded 0 Report 150 True 4
 dialog Print it
 control 2 300
-items documentName landscape resolution onBeginPrint onEndPrint onPrintPage
+items (Name) documentName landscape resolution onBeginPrint onEndPrint onPrintPage
 toolbox PrintPreviewControl:Common Controls PrintDialog:Dialogs PageSetupDialog:Dialogs PrintPreviewDialog:Dialogs PrintDocument:Components
 events BeginPrint,PrintPage,EndPrint
 */

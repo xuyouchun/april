@@ -285,6 +285,25 @@ public class ToolStripEditor : Control
             }
         }
 
+        // the name of the item under the pointer (and of the selected one) is a small tag under it, as the name of a variable (F2 on the form, or Rename, changes it)
+        if (!__dragging)
+            for (int i = 0; i < cells.Count; i++)
+            {
+                StripCell c = cells[i];
+                if (c.Node == null || (c.Node != __hover && c.Node != selected) || c.Node.Name.Length == 0)
+                    continue;
+
+                if (c.Node == selected && c.Node != __hover && selected!.Children.Count > 0)
+                    continue;
+
+                Font f = Font;
+                int w = f.MeasureWidth(c.Node.Name) + 2 * t.Px(6), h = f.Height + t.Px(4);
+                Rectangle tag = new Rectangle(c.Bounds.X, c.Bounds.Bottom + t.Px(2), w, h);
+                g.FillRectangle(Color.FromArgb(255, 250, 205), tag.X, tag.Y, tag.Width, tag.Height);
+                g.DrawRectangle(new Pen(Color.FromArgb(160, 150, 90), 1), tag.X, tag.Y, tag.Width - 1, tag.Height - 1);
+                g.DrawString(c.Node.Name, f, Color.FromArgb(40, 40, 40), tag.X + t.Px(6), tag.Y + (tag.Height - f.Height) / 2);
+            }
+
         // while an item is dragged: the line where it goes
         if (__dragging && __dropAt >= 0)
         {
@@ -606,6 +625,7 @@ public class ToolStripEditor : Control
         if (node != null)
         {
             __menu.Add("Edit Text", () => { BeginEdit(node); });
+            __menu.Add("Rename", () => { __view.Select(node); __view.Rename(); });
             __menu.Add("Insert Button Before", () => { __view.AddToolItem(strip, strip.Children.IndexOf(node), "Button"); });
             __menu.Add("Insert Separator Before", () => { __view.AddToolItem(strip, strip.Children.IndexOf(node), "Separator"); });
             __menu.AddSeparator();

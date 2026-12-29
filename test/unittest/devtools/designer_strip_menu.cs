@@ -6,6 +6,11 @@ added 3 byeMenuItem byeMenuItem
 sub True True
 created ToolItem True
 typing True
+renaming True True plain
+renamed openButton
+row (Name) openButton
+set saveButton
+menu item True hi
 count 3
 */
 
@@ -81,6 +86,23 @@ class Program
         editor.OnKeyDown(new KeyEvent(Key.Enter, Modifiers.None, false));
         Console.WriteLine("typing " + editor.IsTyping);
         editor.Cancel();
+
+        // the name of a button is changed in place (F2 on the form, Rename of the menu of the button) and in the properties
+        view.Select(view.File!.Forms[0].Children[0].Children[0]);
+        view.Rename();
+        Console.WriteLine("renaming " + view.IsRenaming + " " + view.RenameBox.Visible + " " + view.RenameBox.Text);
+        view.RenameBox.Text = "openButton";
+        view.CommitRename();
+        Console.WriteLine("renamed " + view.File!.Forms[0].Children[0].Children[0].Name);
+        FormPropertySource source = new FormPropertySource(view);
+        PropertyItem first = source.GetItems()[0];
+        Console.WriteLine("row " + first.Key + " " + first.Value);
+        source.Set(first, "saveButton");
+        Console.WriteLine("set " + view.File!.Forms[0].Children[0].Children[0].Name);
+        view.Select(view.File!.Forms[0].Children[0].Children[1].Children[0]);
+        view.Rename();
+        Console.WriteLine("menu item " + view.IsRenaming + " " + view.RenameBox.Text);
+        view.CancelRename();
 
         // the loader: the compiled code puts the items in the menu of the button
         Console.WriteLine("count " + ((ToolStrip)view.Loaded!.ControlOf(view.File!.Forms[0].Children[0])!)[1].DropDown!.Items.Count);

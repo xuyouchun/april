@@ -1,7 +1,7 @@
 /* EXPECT
 loaded 0 Bar Sales 3 2
 series 2025 3 9.5 True Line False
-series-items kind markers ownKind title values xValues [6 8 9.5]
+series-items (Name) kind markers ownKind title values xValues [6 8 9.5]
 chart-items True True
 pie Pie True
 drawn True

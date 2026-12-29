@@ -1,7 +1,7 @@
 /* EXPECT
 loaded 2 2 0 openDlg Open 250
-timer enabled interval onTick!
-name True 250
+timer (Name) enabled interval onTick!
+name False 250
 dialog Open All|*.* True
 added 6 button1 button2 Timer timer1 True
 components 3

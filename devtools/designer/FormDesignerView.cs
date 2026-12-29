@@ -2727,7 +2727,7 @@ public class FormDesignerView : Panel, IPropertyProvider
             return;
 
         // a component is renamed in the tray, under its icon
-        if (__loaded != null && __loaded.ComponentOf(node) != null)
+        if (__loaded != null && __loaded.ComponentOf(node) != null && __tray.IndexOf(node) >= 0)
         {
             __tray.BeginRename(node);
             return;
@@ -2751,7 +2751,16 @@ public class FormDesignerView : Panel, IPropertyProvider
         Theme t = Theme;
         Control? c = __loaded == null ? null : __loaded.ControlOf(node);
         Rectangle at = new Rectangle(t.Px(8), t.Px(8), t.Px(140), t.Px(24));
-        if (c != null)
+
+        // an item of a tool strip or of a menu is renamed over its place in the editor of the strip or of the menu (they have the size of the glass)
+        Rectangle? part = node.TypeName == "ToolItem" ? __strips.BoundsOf(node) : (node.TypeName == "MenuItem" ? __menus.BoundsOf(node) : null);
+
+        if (part != null)
+        {
+            Rectangle pr = part.Value;
+            at = new Rectangle(pr.X, pr.Y, Math.Max(pr.Width, t.Px(120)), Math.Max(pr.Height, t.Px(24)));
+        }
+        else if (c != null)
         {
             Rectangle a = c.AbsoluteBounds, g = __glass.AbsoluteBounds;
             at = new Rectangle(a.X - g.X, a.Y - g.Y, Math.Max(a.Width, t.Px(120)), Math.Max(a.Height, t.Px(24)));
@@ -4020,6 +4029,11 @@ public class FormPropertySource : PropertySource
         List<KnownProperty> known = component != null ? FormKnown.ForComponent(component) : FormKnown.For(node, control);
         List<string> written = new List<string>();
 
+        // the name of the variable of the node in the code (as the one of Visual Studio)
+        PropertyItem nameItem = new PropertyItem("(Name)", node.Name, "Design");
+        nameItem.Description = "The name of the variable of the control or of the component in the code of the form. F2 on the form changes it in place.";
+        nameItem.ReadOnly = node.IsForm;
+        unsorted.Add(nameItem);
         List<FormProperty> ordered = node.Properties;
         for (int i = 0; i < ordered.Count; i++)
         {
@@ -4142,6 +4156,9 @@ public class FormPropertySource : PropertySource
     public override bool Set(PropertyItem item, string value)
     {
         FormNode? target = __view.Selected;
+        if (item.Key == "(Name)")
+            return target != null && __view.TryRename(target, value);
+
         // A text is typed without quotes (a code `{= =}` or a resource `@name` is the program's: it is written as it is).
         if (item.IsText && target != null)
         {

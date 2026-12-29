@@ -31,7 +31,7 @@ order treeNode1 b
 child 1 treeNode2
 brother 2 treeNode3
 deleted 2 0
-item bold checked expanded imageIndex text
+item (Name) bold checked expanded imageIndex text
 tree True True
 */
 

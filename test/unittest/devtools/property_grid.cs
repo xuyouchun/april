@@ -6,8 +6,8 @@ set True name=old
 changed Thing 3
 choice True 2
 released 0
-designer Label name 15
-designer-group Appearance
+designer Label name 17
+designer-group Design
 designer-text True Name
 designer-set "Changed"
 active True
@@ -101,7 +101,7 @@ class Program
         view.Select(view.File!.Forms[0].Children[0]);
         Console.WriteLine("designer " + grid.Title + " " + grid.RowCount);
         Console.WriteLine("designer-group " + ((Label)grid.RowKey(0)).Text);
-        ((TextBox)grid.RowValue(3)).Text = "\"Changed\"";
+        ((TextBox)grid.RowValue(5)).Text = "\"Changed\"";
         List<PropertyItem> shown = view.Properties.GetItems();
         PropertyItem item = shown[0];
         for (Int32 i = 0; i < shown.Count; i++)
@@ -117,7 +117,7 @@ class Program
         host.Controls.Add(grid);
         grid.SetBounds(0, 0, 300, 300);
         host.Show();
-        TextBox typed = (TextBox)grid.RowValue(3);
+        TextBox typed = (TextBox)grid.RowValue(5);
         host.SetFocus(typed);
         typed.OnKeyDown(new KeyEvent(Key.Enter, Modifiers.None, false));
         Console.WriteLine("focus-after-enter " + (host.FocusedControl != typed));

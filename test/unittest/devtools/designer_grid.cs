@@ -21,7 +21,7 @@ shown True True True
 added 3 dataGridColumn1
 title dataGridColumn1 True
 deleted 2
-item kind title width readOnly dataProperty
+item (Name) kind title width readOnly dataProperty
 toolbox True
 */
 

@@ -14,7 +14,7 @@ dock top fill True
 kinds 0 Label SplitButton DropDownButton ComboBox* TextBox* ProgressBar*
 hosted True True True 3
 unhosted True 2
-item icon image kind showIcon showText text tip width checked enabled onClick!
+item (Name) icon image kind showIcon showText text tip width checked enabled onClick!
 */
 
 import System;

@@ -2,7 +2,7 @@
 sorted True
 same True True
 misc []
-[Appearance] backColor foreColor text [Layout] anchor dock height width x y [Behavior] enabled visible [Events] onClick onGotFocus onLostFocus onResized onTextChanged
+[Design] (Name) [Appearance] backColor foreColor text [Layout] anchor dock height width x y [Behavior] enabled visible [Events] onClick onGotFocus onLostFocus onResized onTextChanged
 */
 
 import System;
