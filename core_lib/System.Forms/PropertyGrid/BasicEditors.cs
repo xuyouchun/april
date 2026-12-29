@@ -1,5 +1,5 @@
 /*
- *  April.DevTools.Controls.dll
+ *  System.Forms.dll
  *
  *  The editors of the property editor of the IDE (see PropertyEditors of System.Forms): bool and enum (a list), Flags (a drop-down area of check boxes), Dock and Anchor
  *  (a drop-down area with the edges to choose). PropertyEditorDefaults.Register() tells which type has which one.

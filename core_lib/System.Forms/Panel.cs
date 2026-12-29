@@ -100,3 +100,95 @@ public class StackPanel : Panel
         return __orientation == Orientation.Vertical ? new Size(across + pad.Horizontal, along + pad.Vertical) : new Size(along + pad.Horizontal, across + pad.Vertical);
     }
 }
+
+// Children one after another that wrap: in a row (Orientation Horizontal, the default) from the left, to the next row when the next child does not fit; or in a column from the
+// top, to the next column. A child keeps its own size (the preferred one when it has none). WrapContents false puts all in one line.
+public class FlowPanel : Panel
+{
+    public override IconKind DefaultIcon => IconKind.CtlFlowPanel;
+
+    private Orientation __orientation = Orientation.Horizontal;
+    private int __spacing = -1;
+    private bool __wrap = true;
+
+    [Property("Whether the children go along a row (and wrap to the next row) or along a column.", Category = "Layout", Default = "Horizontal")]
+    public Orientation Orientation
+    {
+        get => __orientation;
+        set { __orientation = value; RequestLayout(); }
+    }
+
+    [Property("The space between the children, in pixels.", Category = "Layout")]
+    public int Spacing
+    {
+        get => __spacing >= 0 ? __spacing : Theme.Spacing;
+        set { __spacing = value; RequestLayout(); }
+    }
+
+    [Property("Whether a child that does not fit goes to the next row (column); off puts all in one line.", Category = "Layout", Default = true)]
+    public bool WrapContents
+    {
+        get => __wrap;
+        set { __wrap = value; RequestLayout(); }
+    }
+
+    // The size of the child in the flow: its own, or the preferred one when it has none.
+    private Size SizeOf(Control c)
+    {
+        Size pref = c.GetPreferredSize();
+        return new Size(c.Width > 0 ? c.Width : pref.Width, c.Height > 0 ? c.Height : pref.Height);
+    }
+
+    // The places of the children (with their margins) in an area of the size; gives the size that is used.
+    private Size Flow(int limit, bool place, Rectangle area)
+    {
+        bool horizontal = __orientation == Orientation.Horizontal;
+        int along = 0, lineAcross = 0, across = 0, maxAlong = 0, lineStart = 0, count = 0;
+        for (int i = 0; i < Controls.Count; i++)
+        {
+            Control c = Controls[i];
+            if (!c.Visible)
+                continue;
+
+            Size s = SizeOf(c);
+            Thickness m = c.Margin;
+            int a = (horizontal ? s.Width + m.Horizontal : s.Height + m.Vertical);
+            int b = (horizontal ? s.Height + m.Vertical : s.Width + m.Horizontal);
+            if (__wrap && count > 0 && along > 0 && along + a > limit)
+            {
+                lineStart += lineAcross + Spacing;
+                along = 0;
+                lineAcross = 0;
+            }
+
+            if (place)
+            {
+                int x = horizontal ? area.X + along + m.Left : area.X + lineStart + m.Left;
+                int y = horizontal ? area.Y + lineStart + m.Top : area.Y + along + m.Top;
+                c.SetBounds(x, y, s.Width, s.Height);
+            }
+
+            along += a + Spacing;
+            maxAlong = Math.Max(maxAlong, along - Spacing);
+            lineAcross = Math.Max(lineAcross, b);
+            across = lineStart + lineAcross;
+            count++;
+        }
+
+        return horizontal ? new Size(maxAlong, across) : new Size(across, maxAlong);
+    }
+
+    public override void LayoutChildren()
+    {
+        Rectangle area = ContentRectangle;
+        Flow(__orientation == Orientation.Horizontal ? area.Width : area.Height, true, area);
+    }
+
+    public override Size GetPreferredSize()
+    {
+        Thickness pad = Padding;
+        int limit = __orientation == Orientation.Horizontal ? Width - pad.Horizontal : Height - pad.Vertical;
+        Size used = Flow(limit > 0 ? limit : 100000, false, new Rectangle(0, 0, 0, 0));
+        return new Size(used.Width + pad.Horizontal, used.Height + pad.Vertical);
+    }
+}

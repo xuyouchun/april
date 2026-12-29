@@ -154,6 +154,12 @@ public class TabControl : Control
             TabCloseRequested(index);
     }
 
+    // The place of the tab, in the coordinates of the control.
+    public Rectangle TabBounds(int index)
+    {
+        return new Rectangle(TabStart(index), 0, TabWidth(index), StripHeight);
+    }
+
     private int TabAt(int x, int y)
     {
         if (y < 0 || y >= StripHeight)

@@ -1,5 +1,5 @@
 /*
- *  April.DevTools.Controls.dll
+ *  System.Forms.dll
  *
  *  ObjectPropertySource: the property editor of the IDE for any object. Its public properties (the ones that the types above it have too) are the items, with their values as
  *  text, edited when they are of a simple kind (numbers, text, true/false, the items of an enum); its events are listed beside them, each with a small button that tells

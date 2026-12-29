@@ -82,8 +82,10 @@ public class DebugSession
 
         __process = process;
         Thread o = new Thread(() => { ReadLines(process.StandardOutput); });
+        o.IsBackground = true;
         o.Start();
         Thread er = new Thread(() => { ReadLines(process.StandardError); });
+        er.IsBackground = true;
         er.Start();
 
         // The program compiles first: the port is open when it has.
@@ -118,6 +120,7 @@ public class DebugSession
 
         StreamReader reader = new StreamReader(stream);
         Thread t = new Thread(() => { ReadMessages(reader); });
+        t.IsBackground = true;
         t.Start();
         return true;
     }

@@ -672,7 +672,7 @@ public class TextBox : Control
     }
 
     // Types text: it replaces the selection.
-    public void InsertText(string text)
+    public virtual void InsertText(string text)
     {
         if (!__multiline)
             text = text.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ');
@@ -680,7 +680,7 @@ public class TextBox : Control
         ReplaceRange(SelectionStart, SelectionLength, text);
     }
 
-    public void Cut()
+    public virtual void Cut()
     {
         if (HasSelection)
         {
@@ -706,7 +706,7 @@ public class TextBox : Control
         }
     }
 
-    public void Undo()
+    public virtual void Undo()
     {
         int pos = __buffer.Undo();
         if (pos >= 0)
@@ -716,7 +716,7 @@ public class TextBox : Control
         }
     }
 
-    public void Redo()
+    public virtual void Redo()
     {
         int pos = __buffer.Redo();
         if (pos >= 0)

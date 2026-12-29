@@ -89,6 +89,15 @@ public static class FormKnown
         return h.Substring((v >> 4) & 15, 1) + h.Substring(v & 15, 1);
     }
 
+    private static string Numbers(List<double> values)
+    {
+        string text = "";
+        for (int i = 0; i < values.Count; i++)
+            text += (i > 0 ? " " : "") + values[i];
+
+        return text;
+    }
+
     public static string Hex(Color c) => "#" + Two(c.R) + Two(c.G) + Two(c.B);
 
     private static int HexValue(string text)
@@ -156,14 +165,71 @@ public static class FormKnown
             list.Add(Bool("enabled", menuItem.Enabled));
         }
 
+        DataGridColumn? gridColumn = component as DataGridColumn;
+        if (gridColumn != null)
+        {
+            list.Add(new KnownProperty("title", Quote(gridColumn.Title)));
+            list.Add(new KnownProperty("width", "" + gridColumn.Width));
+            list.Add(new KnownProperty("dataProperty", Quote(gridColumn.DataProperty)));
+            KnownProperty kind = new KnownProperty("kind", gridColumn.Kind.ToString());
+            kind.PropertyType = typeof(DataGridColumnKind);
+            list.Add(kind);
+            list.Add(Bool("readOnly", gridColumn.ReadOnly));
+        }
+
+        ChartSeries? chartSeries = component as ChartSeries;
+        if (chartSeries != null)
+        {
+            list.Add(new KnownProperty("title", Quote(chartSeries.Title)));
+            list.Add(new KnownProperty("values", "[" + Numbers(chartSeries.Values) + "]"));
+            list.Add(new KnownProperty("xValues", "[" + Numbers(chartSeries.XValues) + "]"));
+            list.Add(Bool("ownKind", chartSeries.OwnKind));
+            KnownProperty kind = new KnownProperty("kind", chartSeries.Kind.ToString());
+            kind.Choices.Add("Line");
+            kind.Choices.Add("Bar");
+            kind.Choices.Add("Area");
+            kind.Choices.Add("Scatter");
+            kind.PropertyType = typeof(ChartType);
+            list.Add(kind);
+            list.Add(Bool("markers", chartSeries.Markers));
+        }
+
+        TreeNode? treeNode = component as TreeNode;
+        if (treeNode != null)
+        {
+            list.Add(new KnownProperty("text", Quote(treeNode.Text)));
+            list.Add(Bool("expanded", treeNode.Expanded));
+            list.Add(Bool("checked", treeNode.Checked));
+            list.Add(Bool("bold", treeNode.Bold));
+            list.Add(new KnownProperty("imageIndex", "" + treeNode.ImageIndex));
+        }
+
+        ListViewColumn? listColumn = component as ListViewColumn;
+        if (listColumn != null)
+        {
+            list.Add(new KnownProperty("title", Quote(listColumn.Title)));
+            list.Add(new KnownProperty("width", "" + listColumn.Width));
+        }
+
+        StatusSection? section = component as StatusSection;
+        if (section != null)
+        {
+            list.Add(new KnownProperty("text", Quote(section.Text)));
+            list.Add(new KnownProperty("width", "" + section.Width));
+        }
+
         ToolItem? toolItem = component as ToolItem;
         if (toolItem != null)
         {
+            KnownProperty kind = new KnownProperty("kind", toolItem.Kind.ToString());
+            kind.PropertyType = typeof(ToolItemKind);
+            list.Add(kind);
             list.Add(new KnownProperty("text", Quote(toolItem.Text)));
             list.Add(new KnownProperty("tip", Quote(toolItem.Tip)));
             KnownProperty icon = new KnownProperty("icon", toolItem.Icon.ToString());
             icon.PropertyType = typeof(IconKind);
             list.Add(icon);
+            list.Add(new KnownProperty("width", "" + toolItem.Width));
             list.Add(Bool("showIcon", toolItem.ShowIcon));
             list.Add(Bool("checked", toolItem.Checked));
             list.Add(Bool("enabled", toolItem.Enabled));
@@ -199,11 +265,39 @@ public static class FormKnown
             list.Add(Bool("italic", font.Italic));
         }
 
+        PrintDocument? document = component as PrintDocument;
+        if (document != null)
+        {
+            list.Add(new KnownProperty("documentName", Quote(document.DocumentName)));
+            list.Add(new KnownProperty("resolution", "" + document.Resolution));
+            list.Add(Bool("landscape", document.Landscape));
+        }
+
+        PrintDialog? printDialog = component as PrintDialog;
+        if (printDialog != null)
+            list.Add(new KnownProperty("title", Quote(printDialog.Title)));
+
+        PageSetupDialog? setupDialog = component as PageSetupDialog;
+        if (setupDialog != null)
+            list.Add(new KnownProperty("title", Quote(setupDialog.Title)));
+
+        PrintPreviewDialog? previewDialog = component as PrintPreviewDialog;
+        if (previewDialog != null)
+            list.Add(new KnownProperty("title", Quote(previewDialog.Title)));
+
         NotifyIcon? tray = component as NotifyIcon;
         if (tray != null)
         {
             list.Add(new KnownProperty("text", Quote(tray.Text)));
             list.Add(Bool("visible", tray.Visible));
+        }
+
+        BindingSource? source = component as BindingSource;
+        if (source != null)
+        {
+            list.Add(new KnownProperty("sort", Quote(source.Sort)));
+            list.Add(new KnownProperty("filterProperty", Quote(source.FilterProperty)));
+            list.Add(new KnownProperty("filterText", Quote(source.FilterText)));
         }
 
         ImageList? images = component as ImageList;
@@ -314,6 +408,55 @@ public static class FormKnown
             mode.Choices.Add("Zoom");
             mode.PropertyType = typeof(ImageMode);
             list.Add(mode);
+        }
+
+        Chart? chart = control as Chart;
+        if (chart != null)
+        {
+            KnownProperty type = new KnownProperty("chartType", chart.ChartType.ToString());
+            type.Choices.Add("Line");
+            type.Choices.Add("Bar");
+            type.Choices.Add("Area");
+            type.Choices.Add("Scatter");
+            type.Choices.Add("Pie");
+            type.PropertyType = typeof(ChartType);
+            list.Add(type);
+            list.Add(new KnownProperty("title", Quote(chart.Title)));
+            list.Add(new KnownProperty("xTitle", Quote(chart.XTitle)));
+            list.Add(new KnownProperty("yTitle", Quote(chart.YTitle)));
+            list.Add(Bool("showLegend", chart.ShowLegend));
+            list.Add(Bool("showGrid", chart.ShowGrid));
+        }
+
+        PropertyGrid? propertyGrid = control as PropertyGrid;
+        if (propertyGrid != null)
+        {
+            list.Add(Bool("toolbarVisible", propertyGrid.ToolbarVisible));
+            list.Add(Bool("helpVisible", propertyGrid.HelpVisible));
+        }
+
+        TreeView? treeView = control as TreeView;
+        if (treeView != null)
+        {
+            list.Add(Bool("checkBoxes", treeView.CheckBoxes));
+            list.Add(Bool("cascadeChecks", treeView.CascadeChecks));
+            list.Add(Bool("labelEdit", treeView.LabelEdit));
+            list.Add(Bool("allowDrag", treeView.AllowDrag));
+        }
+
+        ListView? listView = control as ListView;
+        if (listView != null)
+        {
+            KnownProperty view = new KnownProperty("view", listView.View.ToString());
+            view.Choices.Add("Details");
+            view.Choices.Add("List");
+            view.Choices.Add("SmallIcon");
+            view.Choices.Add("LargeIcon");
+            view.Choices.Add("Tile");
+            view.PropertyType = typeof(ListViewMode);
+            list.Add(view);
+            list.Add(Bool("checkBoxes", listView.CheckBoxes));
+            list.Add(Bool("showGroups", listView.ShowGroups));
         }
 
         ProgressBar? progress = control as ProgressBar;

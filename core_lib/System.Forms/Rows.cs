@@ -246,13 +246,13 @@ public class ListBox : RowsControl
         set { __hotTrack = value; }
     }
 
-    public void Add(string item) { __items.Add(item); __icons.Add(-1); RefreshRows(); }
+    public virtual void Add(string item) { __items.Add(item); __icons.Add(-1); RefreshRows(); }
 
     // An item with an icon before the text.
-    public void Add(string item, IconKind icon) { __items.Add(item); __icons.Add((int)icon); RefreshRows(); }
-    public void Insert(int index, string item) { __items.Insert(index, item); __icons.Insert(index, -1); RefreshRows(); }
+    public virtual void Add(string item, IconKind icon) { __items.Add(item); __icons.Add((int)icon); RefreshRows(); }
+    public virtual void Insert(int index, string item) { __items.Insert(index, item); __icons.Insert(index, -1); RefreshRows(); }
 
-    public void RemoveAt(int index)
+    public virtual void RemoveAt(int index)
     {
         __items.RemoveAt(index);
         __icons.RemoveAt(index);
@@ -262,7 +262,7 @@ public class ListBox : RowsControl
         RefreshRows();
     }
 
-    public void Clear()
+    public virtual void Clear()
     {
         __items.Clear();
         __icons.Clear();
@@ -291,7 +291,7 @@ public class ListBox : RowsControl
 
     public override string? GetCopyText() => SelectedItem;
 
-    private void RaiseSelectionChanged()
+    protected void RaiseSelectionChanged()
     {
         if (SelectionChanged != null)
             SelectionChanged();

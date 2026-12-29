@@ -1,8 +1,13 @@
 /*
- *  April.DevTools.Controls.dll
+ *  System.Forms.dll
  *
- *  The property editor of the IDE. It is not the one of a kind of document: whatever has properties to edit (the designer of forms, a plugin) gives a PropertySource, and
- *  the IDE shows the source that is current (PropertyHub) in the tool window Properties (PropertyGrid).
+ *  The property editor: a PropertyGrid shows the properties of something and lets the user edit them, as the window of properties of Visual Studio does.
+ *
+ *    grid.SelectedObject = something;     // the public properties and events of an object (the [Property] attribute tells the group, the text, the default...)
+ *    grid.ValueChanged += (key) => ...;   // the user changed a value
+ *
+ *  What has the properties is not always an object: whatever has properties to edit (the designer of forms, a plugin) gives a PropertySource (grid.Source = ...). A grid that has
+ *  neither of them shows the source that is current in PropertyHub (the tool window Properties of the IDE works so).
  *
  *    PropertyItem    one property: its key, the text of its value, its group, and how it is edited (text, or a choice of texts).
  *    PropertySource  what has the properties: a title, the items, and and what to do with an edit (Set).
@@ -301,6 +306,12 @@ public class PropertyGrid : Panel
     private List<string> __rowSigs = new List<string>();
     private string __signature = "";
     private PropertySource? __signatureSource;
+    private bool __ownSource;
+    private object? __selectedObject;
+    private bool __toolbar = true, __help = true;
+
+    // Raised when the user changed the value of a property (its key).
+    public event Action<string> ValueChanged;
 
     public PropertyGrid()
     {
@@ -333,7 +344,58 @@ public class PropertyGrid : Panel
         Attach(PropertyHub.Current);
     }
 
-    public PropertySource? Source => __source;
+    // What the grid shows. A source that is given here is the grid's own: the grid does not follow PropertyHub any more (null: it does again).
+    public PropertySource? Source
+    {
+        get => __source;
+        set
+        {
+            __ownSource = value != null;
+            __selectedObject = null;
+            Attach(value != null ? value : PropertyHub.Current);
+        }
+    }
+
+    // The public properties and events of the object are shown (null: nothing, or what PropertyHub has).
+    public object? SelectedObject
+    {
+        get => __selectedObject;
+        set
+        {
+            if (value == null)
+            {
+                Source = null;
+                return;
+            }
+
+            ObjectPropertySource source = new ObjectPropertySource(value, "" + Type.GetType(value).Name);
+            Source = source;
+            __selectedObject = value;
+        }
+    }
+
+    // The bar of the pages (categories, A-Z, properties, events) and the box under the rows that says what the selected row is.
+    public bool ToolbarVisible
+    {
+        get => __toolbar;
+        set { __toolbar = value; __tools.Visible = value; RequestLayout(); Invalidate(); }
+    }
+
+    public bool HelpVisible
+    {
+        get => __help;
+        set { __help = value; __describe.Visible = value; RequestLayout(); Invalidate(); }
+    }
+
+    // The value of a row is written (the grid tells ValueChanged when it was taken).
+    private bool Write(PropertySource source, PropertyItem item, string text)
+    {
+        bool ok = source.Set(item, text);
+        if (ok && ValueChanged != null)
+            ValueChanged(item.Key);
+
+        return ok;
+    }
 
     // The text of the title, and the count of the rows (the titles of the groups are rows).
     public string Title => __header.Text;
@@ -433,7 +495,8 @@ public class PropertyGrid : Panel
 
     private void OnCurrentChanged()
     {
-        Attach(PropertyHub.Current);
+        if (!__ownSource)
+            Attach(PropertyHub.Current);
     }
 
     private void Attach(PropertySource? source)
@@ -831,7 +894,7 @@ public class PropertyGrid : Panel
         cell.Committed += (string text) =>
         {
             if (!__filling)
-                source.Set(Live(item), text);
+                Write(source, Live(item), text);
         };
         editor.Build(cell);
         return cell;
@@ -861,7 +924,7 @@ public class PropertyGrid : Panel
             box.SelectionChanged += () =>
             {
                 if (box.SelectedIndex >= 0 && !__filling)
-                    source.Set(Live(item), box[box.SelectedIndex]);
+                    Write(source, Live(item), box[box.SelectedIndex]);
             };
             return box;
         }
@@ -881,7 +944,7 @@ public class PropertyGrid : Panel
             if (text.Text != last)
             {
                 last = text.Text;
-                source.Set(Live(item), text.Text);
+                Write(source, Live(item), text.Text);
             }
 
             if (window != null)
@@ -892,7 +955,7 @@ public class PropertyGrid : Panel
             if (!item.ReadOnly && text.Text != last)
             {
                 last = text.Text;
-                source.Set(Live(item), text.Text);
+                Write(source, Live(item), text.Text);
             }
         };
         return text;
@@ -927,14 +990,14 @@ public class PropertyGrid : Panel
         __selector.SetBounds(pad, top, Math.Max(0, Width - 2 * pad), rowH);
         top += rowH + t.Px(2);
 
-        int toolH = Math.Max(rowH, __tools.GetPreferredSize().Height);
+        int toolH = __toolbar ? Math.Max(rowH, __tools.GetPreferredSize().Height) : 0;
         __tools.SetBounds(0, top, Width, toolH);
         top += toolH;
 
         __view.Content.BackColor = t.Window;
         __describe.BackColor = t.Panel;
         __describeTitle.Font = BoldFont();
-        int descH = t.Px(54);
+        int descH = __help ? t.Px(54) : 0;
         __describe.SetBounds(0, Math.Max(top, Height - descH), Width, Math.Min(descH, Math.Max(0, Height - top)));
         int tw = Math.Max(0, Width - 2 * pad);
         __describeTitle.SetBounds(pad, t.Px(3), tw, t.Px(18));

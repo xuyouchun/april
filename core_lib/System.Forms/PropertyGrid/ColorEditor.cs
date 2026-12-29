@@ -1,5 +1,5 @@
 /*
- *  April.DevTools.Controls.dll
+ *  System.Forms.dll
  *
  *  ColorEditor: the editor of the colors. The field shows a swatch and the value; the drop-down area has three pages as the one of Visual Studio: Custom (a palette and the
  *  text `#rrggbb`), Web (the named colors) and System (the colors of the theme). The values are written as `#rrggbb` (`#aarrggbb` when the color is not opaque); a name of

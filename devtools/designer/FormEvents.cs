@@ -14,6 +14,14 @@ public static class FormEvents
     public static List<string> For(string type, bool isForm)
     {
         List<string> list = new List<string>();
+        if (type == "PrintDocument")
+        {
+            list.Add("BeginPrint");
+            list.Add("PrintPage");
+            list.Add("EndPrint");
+            return list;
+        }
+
         if (type == "Timer")
         {
             list.Add("Tick");
@@ -33,7 +41,7 @@ public static class FormEvents
             return list;
         }
 
-        if (type == "MenuBar")
+        if (type == "MenuBar" || type == "StatusSection" || type == "DataGridColumn" || type == "ListViewColumn" || type == "TreeNode" || type == "ChartSeries")
             return list;
 
         if (type == "NotifyIcon")
@@ -52,7 +60,7 @@ public static class FormEvents
             return list;
         }
 
-        if (type == "ToolTip" || type == "ImageList" || type.EndsWith("Dialog"))
+        if (type == "ToolTip" || type == "ImageList" || type == "BindingSource" || type.EndsWith("Dialog"))
             return list;
 
         list.Add("Click");
@@ -76,11 +84,40 @@ public static class FormEvents
                 list.Add("EnterPressed");
                 list.Add("CaretMoved");
                 break;
+            case "Chart":
+                list.Add("PointClicked");
+                break;
+            case "PropertyGrid":
+                list.Add("ValueChanged");
+                break;
+            case "DataGrid":
+                list.Add("SelectionChanged");
+                list.Add("CellValueChanged");
+                list.Add("ColumnClick");
+                list.Add("Sorted");
+                break;
+            case "RichTextBox":
+                list.Add("CaretMoved");
+                break;
+            case "MaskedTextBox":
+                list.Add("EnterPressed");
+                list.Add("CaretMoved");
+                list.Add("MaskCompletedChanged");
+                break;
             case "TrackBar":
             case "NumericUpDown":
             case "DateTimePicker":
             case "MonthCalendar":
                 list.Add("ValueChanged");
+                break;
+            case "ListBox":
+                list.Add("SelectionChanged");
+                list.Add("ItemActivated");
+                break;
+            case "CheckedListBox":
+                list.Add("SelectionChanged");
+                list.Add("ItemActivated");
+                list.Add("ItemCheck");
                 break;
             case "ListView":
                 list.Add("SelectionChanged");

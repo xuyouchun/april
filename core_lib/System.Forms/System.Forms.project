@@ -23,6 +23,14 @@
         </file>
 
         <file>
+            <path>PropertyGrid/*.cs</path>
+        </file>
+
+        <file>
+            <path>Printing/*.cs</path>
+        </file>
+
+        <file>
             <path>Language/*.cs</path>
         </file>
 

@@ -177,6 +177,37 @@ public class StatusBar : Control
 
     public int SectionCount => __texts.Count;
 
+    // The parts are made again (a form file lists them).
+    public void ClearSections()
+    {
+        __texts.Clear();
+        __widths.Clear();
+        Invalidate();
+    }
+
+    public int GetSectionWidth(int index) => __widths[index];
+
+    // The place of a part, in the coordinates of the bar.
+    public Rectangle SectionBounds(int index)
+    {
+        Theme t = Theme;
+        int fixedWidth = 0;
+        for (int i = 0; i < __widths.Count; i++)
+            fixedWidth += t.Px(__widths[i]);
+
+        int x = 0;
+        for (int i = 0; i < __texts.Count; i++)
+        {
+            int w = __widths[i] == 0 ? Math.Max(0, Width - fixedWidth) : t.Px(__widths[i]);
+            if (i == index)
+                return new Rectangle(x, 0, w, Height);
+
+            x += w;
+        }
+
+        return new Rectangle(0, 0, 0, 0);
+    }
+
     public void SetSection(int index, string text)
     {
         if (__texts[index] != text)

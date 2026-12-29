@@ -748,6 +748,12 @@ public class FormDesignerView : Panel, IPropertyProvider
     private ComponentTray __tray;
     private MenuEditor __menus;
     private ToolStripEditor __strips;
+    private StatusBarEditor __status2;
+    private TabEditor __tabs;
+    private DataGridEditor __grids;
+    private ListViewColumnEditor __lists;
+    private ChartSeriesEditor __series;
+    private TreeNodeEditor __trees;
     private string __armed = "";                        // the type of the tool that is chosen in the toolbox ("" when there is none)
     private Label __status = new Label("");
     private Panel __errorBar = new Panel();             // the red strip at the top: the text has a syntax error, the form that is shown is the last one that was right
@@ -794,6 +800,13 @@ public class FormDesignerView : Panel, IPropertyProvider
             case "MonthCalendar": w = 224; h = 200; break;
             case "ListView": w = 240; h = 140; break;
             case "ListBox": w = 120; h = 100; break;
+            case "CheckedListBox": w = 140; h = 100; break;
+            case "RichTextBox": w = 200; h = 100; break;
+            case "DataGrid": w = 300; h = 150; break;
+            case "PropertyGrid": w = 240; h = 300; break;
+            case "Chart": w = 360; h = 240; break;
+            case "PrintPreviewControl": w = 300; h = 220; break;
+            case "MaskedTextBox": text = "mask: \"000-0000\""; w = 120; h = 26; break;
             case "TreeView": w = 120; h = 100; break;
             case "SplitContainer": w = 200; h = 120; break;
             case "TabControl": w = 200; h = 120; break;
@@ -804,6 +817,7 @@ public class FormDesignerView : Panel, IPropertyProvider
             case "Panel": w = 120; h = 80; break;
             case "Grid": w = 160; h = 100; break;
             case "StackPanel": w = 120; h = 80; break;
+            case "FlowPanel": w = 200; h = 100; break;
         }
 
         if (!positioned)
@@ -814,12 +828,22 @@ public class FormDesignerView : Panel, IPropertyProvider
     }
 
     // Whether the controls of the type hold others.
-    public static bool IsContainer(string type) => type == "Panel" || type == "Grid" || type == "StackPanel" || type == "GroupBox" || type == "ToolStripContainer";
+    public static bool IsContainer(string type) => type == "Panel" || type == "Grid" || type == "StackPanel" || type == "FlowPanel" || type == "GroupBox" || type == "ToolStripContainer" || type == "TabPage";
 
     // The properties of a new control in a container: where the container puts the children by itself, no place is given (a container of strips docks them).
     public static string DefaultsIn(string parentType, string type, int x, int y)
     {
-        bool positioned = parentType != "Grid" && parentType != "StackPanel" && parentType != "ToolStripContainer";
+        bool positioned = parentType != "Grid" && parentType != "StackPanel" && parentType != "FlowPanel" && parentType != "ToolStripContainer";
+        if (parentType == "FlowPanel")
+        {
+            // the children of a flow keep their sizes, and have no place
+            string sized = DefaultsOf(type, true, x, y);
+            return sized.Replace("x: " + x + ", y: " + y + ", ", "");
+        }
+
+        if (parentType == "TabControl" && type == "TabPage")
+            return "text: \"Page\"";
+
         string text = DefaultsOf(type, positioned, x, y);
         if (parentType != "ToolStripContainer")
             return text;
@@ -936,6 +960,12 @@ public class FormDesignerView : Panel, IPropertyProvider
         __tray = new ComponentTray(this);
         __menus = new MenuEditor(this);
         __strips = new ToolStripEditor(this);
+        __status2 = new StatusBarEditor(this);
+        __tabs = new TabEditor(this);
+        __grids = new DataGridEditor(this);
+        __lists = new ListViewColumnEditor(this);
+        __series = new ChartSeriesEditor(this);
+        __trees = new TreeNodeEditor(this);
 
         __errorBar.BackColor = Color.FromArgb(192, 40, 40);
         __errorText.ForeColor = Color.FromArgb(255, 255, 255);
@@ -1089,6 +1119,13 @@ public class FormDesignerView : Panel, IPropertyProvider
         __surface.Controls.Add(__glass);
         __surface.Controls.Add(__menus);
         __surface.Controls.Add(__strips);
+        __surface.Controls.Add(__status2);
+        __surface.Controls.Add(__tabs);
+        __surface.Controls.Add(__grids);
+        __surface.Controls.Add(__lists);
+        __surface.Controls.Add(__series);
+        __surface.Controls.Add(__trees);
+        ShowSelectedTab();
         __tray.Invalidate();
         FormNode? atPath = NodeAt(__path);
         if (atPath == null)
@@ -1164,6 +1201,14 @@ public class FormDesignerView : Panel, IPropertyProvider
         __extra = new List<List<int>>();
         __menus.SelectionChanged();
         __strips.SelectionChanged();
+        __status2.SelectionChanged();
+        __tabs.SelectionChanged();
+        __grids.SelectionChanged();
+        __lists.SelectionChanged();
+        __series.SelectionChanged();
+        __trees.SelectionChanged();
+        ShowSelectedTreeNode();
+        ShowSelectedTab();
         ShowInspector();
         __surface.Invalidate();
     }
@@ -1386,7 +1431,7 @@ public class FormDesignerView : Panel, IPropertyProvider
             return false;
 
         string parent = node.Parent.TypeName;
-        return parent != "Grid" && parent != "StackPanel" && parent != "ToolStrip" && parent != "ToolStripContainer";
+        return parent != "Grid" && parent != "StackPanel" && parent != "FlowPanel" && parent != "ToolStrip" && parent != "ToolStripContainer" && parent != "TabControl";
     }
 
     ////////// ////////// ////////// ////////// //////////
@@ -1556,7 +1601,7 @@ public class FormDesignerView : Panel, IPropertyProvider
         // x and y: the point, in the coordinates of the new container
         Control? box = __loaded.ControlOf(parent);
         FormProperty? fx = node.Property("x"), fy = node.Property("y");
-        bool positioned = parent.TypeName != "Grid" && parent.TypeName != "StackPanel" && parent.TypeName != "ToolStrip" && parent.TypeName != "ToolStripContainer";
+        bool positioned = parent.TypeName != "Grid" && parent.TypeName != "StackPanel" && parent.TypeName != "FlowPanel" && parent.TypeName != "ToolStrip" && parent.TypeName != "ToolStripContainer" && parent.TypeName != "TabControl";
         if (px >= 0 && box != null && positioned && fx != null && fy != null && node.Property("dock") == null)
         {
             Rectangle a = box.AbsoluteBounds, g = __glass.AbsoluteBounds;
@@ -2712,11 +2757,189 @@ public class FormDesignerView : Panel, IPropertyProvider
 
     public ToolStripEditor Strips => __strips;
 
-    // A new item is put in the tool strip before the child at `index` (-1: at the end): a button with an icon, or a separator. It is the selected one; gives its node.
-    public FormNode? AddToolItem(FormNode strip, int index, bool separator)
+    public StatusBarEditor StatusParts => __status2;
+
+    public TabEditor Tabs => __tabs;
+
+    public DataGridEditor GridColumns => __grids;
+
+    public ListViewColumnEditor ListColumns => __lists;
+    public ChartSeriesEditor SeriesBar => __series;
+
+    public TreeNodeEditor TreeNodes => __trees;
+
+    // A property of a node is given a text (written when the node has none).
+    public void SetNodeText(FormNode node, string key, string text)
+    {
+        FormProperty? p = node.Property(key);
+        if (p != null)
+            ChangeValue(p, FormKnown.QuoteText(text));
+        else
+            AddProperty(node, key + ": " + FormKnown.QuoteText(text));
+    }
+
+    // A new column is put in the data grid before the child at `index` (-1: at the end); it is the selected one.
+    public FormNode? AddDataGridColumn(FormNode grid, int index)
+    {
+        List<int>? path = PathTo(grid);
+        string node = "DataGridColumn " + FreeName("DataGridColumn") + " (title: \"Column\", width: 100)";
+        int at = index < 0 ? grid.Children.Count : index;
+        InsertChildText(grid, at, node);
+        FormNode? now = path == null ? null : NodeAt(path);
+        if (now != null && at < now.Children.Count)
+            Select(now.Children[at]);
+
+        return Selected;
+    }
+
+    // The nodes of a tree that the selected node is in are opened, as the form is read again after each change.
+    private void ShowSelectedTreeNode()
+    {
+        FormNode? n = Selected;
+        if (n == null || n.TypeName != "TreeNode" || __loaded == null)
+            return;
+
+        TreeNode? node = __loaded.ComponentOf(n) as TreeNode;
+        TreeNode? p = node == null ? null : node.Parent;
+        while (p != null)
+        {
+            p.Expanded = true;
+            p = p.Parent;
+        }
+    }
+
+    // A new node is put in the tree view, or in a node, before the child at `index` (-1: at the end); it is the selected one.
+    public FormNode? AddTreeNode(FormNode parent, int index)
+    {
+        List<int>? path = PathTo(parent);
+        string node = "TreeNode " + FreeName("TreeNode") + " (text: \"Node\")";
+        int at = index < 0 ? parent.Children.Count : index;
+        InsertChildText(parent, at, node);
+        FormNode? now = path == null ? null : NodeAt(path);
+        if (now != null && at < now.Children.Count)
+            Select(now.Children[at]);
+
+        return Selected;
+    }
+
+    // A new series is put in the chart before the child at `index` (-1: at the end); it is the selected one.
+    public FormNode? AddChartSeries(FormNode chart, int index)
+    {
+        List<int>? path = PathTo(chart);
+        string node = "ChartSeries " + FreeName("ChartSeries") + " (title: \"Series\", values: [1 2 3])";
+        int at = index < 0 ? chart.Children.Count : index;
+        InsertChildText(chart, at, node);
+        FormNode? now = path == null ? null : NodeAt(path);
+        if (now != null && at < now.Children.Count)
+            Select(now.Children[at]);
+
+        return Selected;
+    }
+
+    // A new column is put in the list view before the child at `index` (-1: at the end); it is the selected one.
+    public FormNode? AddListViewColumn(FormNode list, int index)
+    {
+        List<int>? path = PathTo(list);
+        string node = "ListViewColumn " + FreeName("ListViewColumn") + " (title: \"Column\", width: 100)";
+        int at = index < 0 ? list.Children.Count : index;
+        InsertChildText(list, at, node);
+        FormNode? now = path == null ? null : NodeAt(path);
+        if (now != null && at < now.Children.Count)
+            Select(now.Children[at]);
+
+        return Selected;
+    }
+
+    // The page that has the selected node (or is it) is the shown one of its tab control, as the form is read again after each change.
+    private void ShowSelectedTab()
+    {
+        FormNode? n = Selected;
+        while (n != null && __loaded != null)
+        {
+            FormNode? parent = n.Parent;
+            if (n.TypeName == "TabPage" && parent != null && parent.TypeName == "TabControl")
+            {
+                TabControl? tabs = __loaded.ControlOf(parent) as TabControl;
+                if (tabs != null)
+                {
+                    int at = parent.Children.IndexOf(n);
+                    if (at >= 0 && at < tabs.PageCount && tabs.SelectedIndex != at)
+                        tabs.SelectedIndex = at;
+                }
+            }
+
+            n = parent;
+        }
+    }
+
+    // A new page is put in the tab control before the child at `index` (-1: at the end); it is the selected one.
+    public FormNode? AddTabPage(FormNode tabs, int index)
+    {
+        List<int>? path = PathTo(tabs);
+        string node = "TabPage " + FreeName("TabPage") + " (text: \"Page\")";
+        int at = index < 0 ? tabs.Children.Count : index;
+        InsertChildText(tabs, at, node);
+        FormNode? now = path == null ? null : NodeAt(path);
+        if (now != null && at < now.Children.Count)
+            Select(now.Children[at]);
+
+        return Selected;
+    }
+
+    // A new part is put in the status bar before the child at `index` (-1: at the end). A bar that has no parts listed has one (its own text): it is listed first, so nothing is lost.
+    public FormNode? AddStatusSection(FormNode bar, int index)
+    {
+        List<int>? path = PathTo(bar);
+        int count = 0;
+        for (int i = 0; i < bar.Children.Count; i++)
+            if (bar.Children[i].TypeName == "StatusSection")
+                count++;
+
+        if (count == 0)
+        {
+            FormProperty? own = bar.Property("text");
+            string first = "StatusSection " + FreeName("StatusSection") + " (text: " + (own == null ? "\"\"" : own.Value.Source) + ")";
+            InsertChildText(bar, bar.Children.Count, first);
+            FormNode? again = path == null ? null : NodeAt(path);
+            if (again == null)
+                return null;
+
+            bar = again;
+            index = -1;
+        }
+
+        string node = "StatusSection " + FreeName("StatusSection") + " (text: \"\", width: 120)";
+        int at = index < 0 ? bar.Children.Count : index;
+        InsertChildText(bar, at, node);
+        FormNode? now = path == null ? null : NodeAt(path);
+        if (now != null && at < now.Children.Count)
+            Select(now.Children[at]);
+
+        return Selected;
+    }
+
+    // The kinds of the items that a tool strip can have, in the order of the menu of the editor.
+    public static string[] ToolItemKinds = new string[] { "Button", "Label", "SplitButton", "DropDownButton", "Separator", "ComboBox", "TextBox", "ProgressBar" };
+
+    // A new item is put in the tool strip before the child at `index` (-1: at the end): of the kind (Button, Label, SplitButton, DropDownButton, Separator, ComboBox, TextBox,
+    // ProgressBar). It is the selected one; gives its node.
+    public FormNode? AddToolItem(FormNode strip, int index, string kind)
     {
         string name = FreeName("ToolItem");
-        string node = "ToolItem " + name + " (" + (separator ? "text: \"-\"" : "icon: Plus, tip: \"Button\"") + ")";
+        string props;
+        switch (kind)
+        {
+            case "Separator": props = "text: \"-\""; break;
+            case "Label": props = "kind: Label, text: \"Label\""; break;
+            case "SplitButton":
+            case "DropDownButton": props = "kind: " + kind + ", icon: Plus, tip: \"" + kind + "\""; break;
+            case "ComboBox":
+            case "TextBox":
+            case "ProgressBar": props = "kind: " + kind + ", width: 100"; break;
+            default: props = "icon: Plus, tip: \"Button\""; break;
+        }
+
+        string node = "ToolItem " + name + " (" + props + ")";
         List<int>? path = PathTo(strip);
         int at = index < 0 ? strip.Children.Count : index;
         InsertChildText(strip, at, node);
@@ -3118,6 +3341,10 @@ public class FormDesignerView : Panel, IPropertyProvider
     ////////// ////////// ////////// ////////// //////////
     // Layout
 
+    // The ground around the form: dark in a dark theme, and a gray in a light one. The tray of the components and the bar under it have it too, so that they are seen as a part of
+    // the designer (not of the panels that are under it).
+    public Color GroundColor => Theme.Window.R < 128 ? Color.FromArgb(30, 30, 30) : Color.FromArgb(160, 163, 170);
+
     public override void LayoutChildren()
     {
         Theme t = Theme;
@@ -3142,9 +3369,17 @@ public class FormDesignerView : Panel, IPropertyProvider
         __glass.SetBounds(0, 0, __surface.Width, __surface.Height);
         __menus.SetBounds(0, 0, __surface.Width, __surface.Height);
         __strips.SetBounds(0, 0, __surface.Width, __surface.Height);
+        __status2.SetBounds(0, 0, __surface.Width, __surface.Height);
+        __tabs.SetBounds(0, 0, __surface.Width, __surface.Height);
+        __grids.SetBounds(0, 0, __surface.Width, __surface.Height);
+        __lists.SetBounds(0, 0, __surface.Width, __surface.Height);
+        __series.SetBounds(0, 0, __surface.Width, __surface.Height);
+        __trees.SetBounds(0, 0, __surface.Width, __surface.Height);
 
         // the ground around the form: dark in a dark theme, and a gray in a light one
-        __surface.BackColor = t.Window.R < 128 ? Color.FromArgb(30, 30, 30) : Color.FromArgb(160, 163, 170);
+        __surface.BackColor = GroundColor;
+        __bar.BackColor = GroundColor;
+        __status.ForeColor = t.Window.R < 128 ? Color.FromArgb(220, 220, 220) : Color.FromArgb(20, 20, 20);
 
         int boxW = t.Px(90);
         __themeBox.SetBounds(Math.Max(pad, Width - boxW - pad), 1, boxW, barH - 2);

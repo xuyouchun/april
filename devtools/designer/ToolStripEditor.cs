@@ -33,6 +33,9 @@ public class ToolStripEditor : Control
     private List<int> __typingPath = new List<int>();
     private ContextMenu __menu = new ContextMenu();
     private StripCell? __rightCell;
+    private ContextMenu __kinds = new ContextMenu();        // the kinds of item, under the plus
+    private FormNode? __kindsStrip;
+    private int __kindsIndex = -1;
 
     public ToolStripEditor(FormDesignerView view)
     {
@@ -46,7 +49,53 @@ public class ToolStripEditor : Control
         __box.Cancelled += Cancel;
         ContextMenu = __menu;
         __menu.Opening += FillMenu;
+        for (int i = 0; i < FormDesignerView.ToolItemKinds.Length; i++)
+        {
+            string kind = FormDesignerView.ToolItemKinds[i];
+            MenuItem entry = __kinds.Add(kind, () => { AddKind(kind); });
+            entry.Icon = KindIcon(kind);
+        }
     }
+
+    private static IconKind KindIcon(string kind)
+    {
+        switch (kind)
+        {
+            case "Label": return IconKind.CtlLabel;
+            case "ComboBox": return IconKind.CtlComboBox;
+            case "TextBox": return IconKind.CtlTextBox;
+            case "ProgressBar": return IconKind.CtlProgressBar;
+            case "Separator": return IconKind.CtlSplitContainer;
+            default: return IconKind.CtlButton;
+        }
+    }
+
+    // The item of the kind is put where the menu of the plus was asked for.
+    private void AddKind(string kind)
+    {
+        if (__kindsStrip != null)
+        {
+            FormNode? strip = __view.NodeByPath(__kindsPath);
+            if (strip != null)
+                __view.AddToolItem(strip, __kindsIndex, kind);
+        }
+    }
+
+    private List<int> __kindsPath = new List<int>();
+
+    // The menu of the kinds is shown at the point (of the editor): an item of the kind goes to the end of the strip, or before the item at `index`.
+    public void ShowKinds(FormNode strip, int index, int x, int y)
+    {
+        List<int>? path = __view.PathTo(strip);
+        if (path == null)
+            return;
+
+        __kindsStrip = strip;
+        __kindsPath = path;
+        __kindsIndex = index;
+        __kinds.Show(this, x, y);
+    }
+
 
     public TextBox Box => __box;
     public bool IsTyping => __typing;
@@ -305,7 +354,7 @@ public class ToolStripEditor : Control
 
         if (c.Node == null)
         {
-            __view.AddToolItem(strip, -1, false);
+            ShowKinds(strip, -1, c.Bounds.X, c.Bounds.Bottom);
             return;
         }
 
@@ -331,7 +380,7 @@ public class ToolStripEditor : Control
                 if (item)
                     BeginEdit(node);
                 else
-                    __view.AddToolItem(strip, -1, false);
+                    __view.AddToolItem(strip, -1, "Button");
 
                 e.Handled = true;
                 break;
@@ -344,7 +393,7 @@ public class ToolStripEditor : Control
                 break;
 
             case Key.Insert:
-                __view.AddToolItem(strip, item ? strip.Children.IndexOf(node) : -1, true);
+                __view.AddToolItem(strip, item ? strip.Children.IndexOf(node) : -1, "Separator");
                 e.Handled = true;
                 break;
 
@@ -404,8 +453,8 @@ public class ToolStripEditor : Control
         if (node != null)
         {
             __menu.Add("Edit Text", () => { BeginEdit(node); });
-            __menu.Add("Insert Button Before", () => { __view.AddToolItem(strip, strip.Children.IndexOf(node), false); });
-            __menu.Add("Insert Separator Before", () => { __view.AddToolItem(strip, strip.Children.IndexOf(node), true); });
+            __menu.Add("Insert Button Before", () => { __view.AddToolItem(strip, strip.Children.IndexOf(node), "Button"); });
+            __menu.Add("Insert Separator Before", () => { __view.AddToolItem(strip, strip.Children.IndexOf(node), "Separator"); });
             __menu.AddSeparator();
             __menu.Add("Move Left", () => { __view.SwapWithSibling(node, -1); });
             __menu.Add("Move Right", () => { __view.SwapWithSibling(node, 1); });
@@ -414,7 +463,11 @@ public class ToolStripEditor : Control
             return;
         }
 
-        __menu.Add("Add Button", () => { __view.AddToolItem(strip, -1, false); });
-        __menu.Add("Add Separator", () => { __view.AddToolItem(strip, -1, true); });
+        for (int i = 0; i < FormDesignerView.ToolItemKinds.Length; i++)
+        {
+            string kind = FormDesignerView.ToolItemKinds[i];
+            MenuItem entry = __menu.Add("Add " + kind, () => { __view.AddToolItem(strip, -1, kind); });
+            entry.Icon = KindIcon(kind);
+        }
     }
 }

@@ -1,6 +1,6 @@
 /* EXPECT
 hint False
-rows 43 Pointer|Common Controls|Button
+rows 56 Pointer|Common Controls|Button
 designer True
 icons True
 armed Button
@@ -8,10 +8,10 @@ pointer []
 escape Button [] 
 double 2 Label
 filter 2 Common Controls|TreeView
-close 27
-closed-kept 1 Common Controls 27
+close 33
+closed-kept 1 Common Controls 33
 menus MenuBar|ContextMenu|ToolStrip|ToolStripContainer|StatusBar True
-dialogs OpenFileDialog|SaveFileDialog|FolderBrowserDialog|ColorDialog|FontDialog True
+dialogs OpenFileDialog|SaveFileDialog|FolderBrowserDialog|ColorDialog|FontDialog|PrintDialog|PageSetupDialog|PrintPreviewDialog True
 frame True 25 53
 control-frame False
 form-size True 2 400 x 300 -> 416 x 304
@@ -98,7 +98,7 @@ class Program
         Console.WriteLine("escape " + before + " [" + view.Armed + "] ");
 
         // a double click puts the control in the form
-        toolbox.Clicked(6, 2);
+        toolbox.Clicked(8, 2);
         Console.WriteLine("double " + view.File!.Forms[0].Children.Count + " " + view.Selected!.TypeName);
 
         toolbox.Filter = "tree";

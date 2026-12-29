@@ -1,5 +1,5 @@
 /*
- *  April.DevTools.Controls.dll
+ *  System.Forms.dll
  *
  *  PropertyMeta: what the [Property] attribute (System.Forms) says of a property, a field or an event of a type, for the property editor: its text, its group, whether it is
  *  listed, whether it can be edited, its name, and its default value. The attribute is searched in the type and in the types that it derives from: a property that overrides

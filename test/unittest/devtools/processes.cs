@@ -10,6 +10,7 @@ missing False
 run True True 0 1 hello 2
 bad True False True True True 3
 build True 0 True
+flood 0 6000
 */
 
 import System;
@@ -54,6 +55,14 @@ class Program
 
         ToolResult good = AprilTool.Build(dir + "/good.cs", dir + "/out", false, null);
         Console.WriteLine("build " + good.Succeeded + " " + good.ErrorCount + " " + File.Exists(dir + "/out/good.apl"));
+
+        // A child that fills the error pipe before it writes the output does not block the reader (both pipes are read at once)
+        string cmd = "C:\\Windows\\System32\\cmd.exe";
+        if (File.Exists(cmd))
+        {
+            ToolResult flood = ToolRunner.Run(cmd, "/c \"for /L %i in (1,1,3000) do @echo 0123456789012345678901234567890123456789012345678901234567890123456789 1>&2 & echo done\"", "", null);
+            Console.WriteLine("flood " + flood.ExitCode + " " + flood.Lines.Count);
+        }
 
         Directory.Delete(dir, true);
     }

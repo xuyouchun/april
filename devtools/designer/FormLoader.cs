@@ -187,14 +187,23 @@ public class FormLoader
             case "DateTimePicker": return new DateTimePicker();
             case "MonthCalendar": return new MonthCalendar();
             case "ListBox": return new ListBox();
+            case "CheckedListBox": return new CheckedListBox();
             case "PictureBox": return new PictureBox();
             case "TextBox": return new TextBox();
+            case "MaskedTextBox": return new MaskedTextBox();
+            case "RichTextBox": return new RichTextBox();
+            case "DataGrid": return new DataGrid();
+            case "PropertyGrid": return new PropertyGrid();
+            case "Chart": return new Chart();
+            case "PrintPreviewControl": return new PrintPreviewControl();
             case "CheckBox": return new CheckBox();
             case "ComboBox": return new ComboBox();
             case "Grid": return new Grid();
             case "StackPanel": return new StackPanel();
+            case "FlowPanel": return new FlowPanel();
             case "SplitContainer": return new SplitContainer();
             case "TabControl": return new TabControl();
+            case "TabPage": return new TabPage();
             case "TreeView": return new TreeView();
             case "ToolStrip": return new ToolStrip();
             case "ToolStripContainer": return new ToolStripContainer();
@@ -239,14 +248,24 @@ public class FormLoader
             case "Timer": return new Timer();
             case "ColorDialog": return new ColorDialog();
             case "FontDialog": return new FontDialog();
+            case "PrintDocument": return new PrintDocument();
+            case "PrintDialog": return new PrintDialog();
+            case "PageSetupDialog": return new PageSetupDialog();
+            case "PrintPreviewDialog": return new PrintPreviewDialog();
             case "ContextMenu": return new ContextMenu();
             case "ToolTip": return new ToolTip();
             case "NotifyIcon": return new NotifyIcon();
             case "ImageList": return new ImageList();
+            case "BindingSource": return new BindingSource();
             case "BackgroundWorker": return new BackgroundWorker();
             case "MenuBar": return new MenuBar();
             case "MenuItem": return new MenuItem();
             case "ToolItem": return new ToolItem();
+            case "StatusSection": return new StatusSection();
+            case "DataGridColumn": return new DataGridColumn();
+            case "ListViewColumn": return new ListViewColumn();
+            case "TreeNode": return new TreeNode();
+            case "ChartSeries": return new ChartSeries();
         }
 
         return null;
@@ -299,6 +318,11 @@ public class FormLoader
             FormNode child = node.Children[i];
             // the items of a menu are made by the loader itself, no type is looked for (the name may be the one of another type of the program)
             Component? made = AddComponent(child, child.TypeName == "MenuItem" ? null : FindType(child.TypeName), result);
+            TreeNode? treeNode = made as TreeNode;
+            TreeNode? treeAbove = component as TreeNode;
+            if (treeNode != null && treeAbove != null)
+                treeAbove.Add(treeNode);
+
             MenuItem? item = made as MenuItem;
             if (item != null)
             {
@@ -317,6 +341,32 @@ public class FormLoader
         return component;
     }
 
+    // The numbers of a list value (`[4 7 5]`, which may come as one number that has the others in it).
+    public static List<double> NumberList(FormValue v)
+    {
+        List<double> list = new List<double>();
+        List<FormValue> leaves = new List<FormValue>();
+        if (v.Items.Count == 0)
+            leaves.Add(v);
+
+        for (int i = 0; i < v.Items.Count; i++)
+        {
+            if (v.Items[i].Items.Count > 0)
+                leaves.AddRange(v.Items[i].Items);
+            else
+                leaves.Add(v.Items[i]);
+        }
+
+        for (int i = 0; i < leaves.Count; i++)
+        {
+            double d;
+            if (Double.TryParse(leaves[i].Source.Trim(), out d))
+                list.Add(d);
+        }
+
+        return list;
+    }
+
     // The properties of a component are written by their names (no control keys: the places and the sizes).
     private void ApplyToComponent(Component target, FormProperty p, LoadedForm result)
     {
@@ -328,6 +378,19 @@ public class FormLoader
         // The pictures of an ImageList are resources of the res file; the menu of a tray icon is given by its name in the code
         if (key == "images" || key == "contextmenu")
             return;
+
+        // The numbers of a series
+        ChartSeries? series = target as ChartSeries;
+        if (series != null && (key == "values" || key == "xvalues"))
+        {
+            List<double> numbers = NumberList(p.Value);
+            if (key == "values")
+                series.SetValues(numbers.ToArray());
+            else
+                series.SetXValues(numbers.ToArray());
+
+            return;
+        }
 
         // The items of a menu are texts ("-" is a line between groups).
         ContextMenu? menu = target as ContextMenu;
@@ -369,10 +432,42 @@ public class FormLoader
         if (IsComponentType(node.TypeName, type))
         {
             // the items of a tool strip are the nodes in it
-            ToolItem? tool = AddComponent(node, type, result) as ToolItem;
+            Component? made = AddComponent(node, type, result);
+            ToolItem? tool = made as ToolItem;
             ToolStrip? strip = parent as ToolStrip;
             if (tool != null && strip != null)
                 strip.Add(tool);
+
+            // the parts of a status bar: the first one that is listed takes the place of the one that the bar has
+            DataGridColumn? gridColumn = made as DataGridColumn;
+            DataGrid? grid = parent as DataGrid;
+            if (gridColumn != null && grid != null)
+                grid.AddColumn(gridColumn);
+
+            ChartSeries? chartSeries = made as ChartSeries;
+            Chart? chart = parent as Chart;
+            if (chartSeries != null && chart != null)
+                chart.AddSeries(chartSeries);
+
+            TreeNode? rootNode = made as TreeNode;
+            TreeView? tree = parent as TreeView;
+            if (rootNode != null && tree != null)
+                tree.Nodes.Add(rootNode);
+
+            ListViewColumn? listColumn = made as ListViewColumn;
+            ListView? list = parent as ListView;
+            if (listColumn != null && list != null)
+                list.AddColumn(listColumn);
+
+            StatusSection? section = made as StatusSection;
+            StatusBar? bar = parent as StatusBar;
+            if (section != null && bar != null)
+            {
+                if (node.Parent != null && node.Parent.Children.IndexOf(node) == 0)
+                    bar.ClearSections();
+
+                bar.AddSection(section.Text, section.Width);
+            }
 
             return;
         }
@@ -547,7 +642,7 @@ public class FormLoader
                 return;
 
             // The menu of a control is a component of the form that the code gives it by its name (`contextMenu: ctx`).
-            if (key == "contextmenu" || key == "imagelist")
+            if (key == "contextmenu" || key == "imagelist" || key == "datasource")
                 return;
 
             // A control that is not visible is still seen (and can be selected) while the form is designed.
@@ -596,6 +691,22 @@ public class FormLoader
                     control.SetBounds(n[0], n[1], n[2], n[3]);
                     return;
                 }
+                case "categories":
+                {
+                    Chart? chart = control as Chart;
+                    if (chart == null || v.Kind != FormValueKind.List)
+                    {
+                        result.Problems.Add(where + ": the control has no categories");
+                        return;
+                    }
+
+                    string[] names = new string[v.Items.Count];
+                    for (int i = 0; i < names.Length; i++)
+                        names[i] = Unquote(v.Items[i].Source);
+
+                    chart.SetCategories(names);
+                    return;
+                }
                 case "items":
                 {
                     Method? add = FindMethod(Type.GetType(control), "Add", 1);
@@ -609,6 +720,37 @@ public class FormLoader
                         add.Invoke(control, new Object?[] { Unquote(v.Items[i].Source) });
 
                     return;
+                }
+                case "checked":
+                {
+                    // the rows of a CheckedListBox that are checked at the start (the items come before, in the file)
+                    CheckedListBox? list = control as CheckedListBox;
+                    if (list != null && (v.Kind == FormValueKind.List || v.Kind == FormValueKind.Number))
+                    {
+                        // a list of numbers is one value that has the numbers in it
+                        List<FormValue> numbers = new List<FormValue>();
+                        for (int i = 0; i < v.Items.Count; i++)
+                        {
+                            if (v.Items[i].Items.Count > 0)
+                                numbers.AddRange(v.Items[i].Items);
+                            else
+                                numbers.Add(v.Items[i]);
+                        }
+
+                        if (v.Kind == FormValueKind.Number && v.Items.Count == 0)
+                            numbers.Add(v);
+
+                        for (int i = 0; i < numbers.Count; i++)
+                        {
+                            int row;
+                            if (int.TryParse(numbers[i].Source, out row))
+                                list.SetItemChecked(row, true);
+                        }
+
+                        return;
+                    }
+
+                    break;
                 }
                 case "selected":
                     key = "selectedindex";

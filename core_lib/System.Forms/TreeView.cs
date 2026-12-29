@@ -3,6 +3,12 @@
  *
  *  TreeView: nodes that have nodes, shown as rows (an expanded node shows its nodes below it). Keys: Up, Down, Home, End, PageUp, PageDown, Right (expand, then go to the
  *  first child), Left (collapse, then go to the parent), Enter (activates). A click on the arrow expands or collapses, a double click activates.
+ *
+ *  More: CheckBoxes puts a box before each node (Checked, NodeChecked, Space; CascadeChecks gives the nodes under a node the check of it); LabelEdit lets F2 (or BeginEdit) rename the
+ *  selected node in place (Enter keeps the text, Esc throws it away; NodeRenamed); AllowDrag lets a node be dragged to another place (on a node: it becomes the last child; at the
+ *  top or the bottom of a row: before or after it; CanDrop can refuse, NodeDropped tells).
+ *
+ *  The nodes are components, so a form file lists them, each node with its own nodes inside: `TreeView t (...) { TreeNode a (text: "A") { TreeNode b (text: "B") } }`.
  */
 
 using System;
@@ -10,7 +16,7 @@ using System.Collections;
 using System.Drawing;
 using System.Forms.Platform;
 
-public class TreeNode
+public class TreeNode : Component
 {
     private List<TreeNode> __nodes = new List<TreeNode>();
     private TreeNode? __parent;
@@ -18,8 +24,8 @@ public class TreeNode
     private bool __expanded;
     private string __text;
 
-    public object? Tag;
     private int __icon = -1;
+    private bool __checked;
 
     // The icon before the text (none by default). A folder shows the open one when it is expanded.
     public bool HasIcon => __icon >= 0 || Picture(false) != null || Picture(true) != null;
@@ -74,9 +80,31 @@ public class TreeNode
         set { __icon = (int)value; Changed(); }
     }
 
+    public TreeNode()
+    {
+        __text = "";
+    }
+
     public TreeNode(string text)
     {
         __text = text;
+    }
+
+    // Whether the box of the node is checked (TreeView.CheckBoxes).
+    public bool Checked
+    {
+        get => __checked;
+        set
+        {
+            if (__checked == value)
+                return;
+
+            __checked = value;
+            if (__tree != null)
+                __tree.NodeCheckedChanged(this);
+
+            Changed();
+        }
     }
 
     public TreeNode(string text, object? tag) : this(text)
@@ -144,6 +172,34 @@ public class TreeNode
 
     public TreeNode Add(string text) => Add(new TreeNode(text));
 
+    // The node is put among the nodes of this one, at the index.
+    public TreeNode Insert(int index, TreeNode node)
+    {
+        if (node.__parent != null)
+            node.__parent.Remove(node);
+
+        node.__parent = this;
+        node.Tree = __tree;
+        __nodes.Insert(Math.Max(0, Math.Min(index, __nodes.Count)), node);
+        Changed();
+        return node;
+    }
+
+    // Is the node this one, or under it?
+    public bool Contains(TreeNode node)
+    {
+        TreeNode? p = node;
+        while (p != null)
+        {
+            if (p == this)
+                return true;
+
+            p = p.__parent;
+        }
+
+        return false;
+    }
+
     public void Remove(TreeNode node)
     {
         if (__nodes.Remove(node))
@@ -209,11 +265,312 @@ public class TreeView : RowsControl
     public event Action<TreeNode> NodeActivated;
     public event Action<TreeNode> NodeExpanded;
     public event Action<TreeNode> NodeCollapsed;
+    public event Action<TreeNode> NodeChecked;
+    public event Action<TreeNode> NodeRenamed;
+    public event Action<TreeNode> NodeDropped;
+
+    // Gives whether a node may be dropped on another one (the node that is dragged, the target); the default says yes.
+    public Func<bool, TreeNode, TreeNode> CanDrop = (node, target) => true;
+
+    private bool __checkBoxes, __cascade, __labelEdit, __allowDrag;
+    private TreeEditBox __box;
+    private TreeNode? __editing;
+
+    private TreeNode? __dragNode;
+    private bool __dragging;
+    private int __downX, __downY;
+    private TreeNode? __dropNode;
+    private int __dropMode;
 
     public TreeView()
     {
         __root.Tree = this;
         __root.Expanded = true;
+        __box = new TreeEditBox();
+        __box.Visible = false;
+        __box.Flat = false;
+        Controls.Add(__box);
+        __box.EnterPressed += CommitEdit;
+        __box.LostFocus += CommitEdit;
+        __box.Cancelled += CancelEdit;
+    }
+
+    [Property("Whether every node has a box.", Category = "Appearance")]
+    public bool CheckBoxes
+    {
+        get => __checkBoxes;
+        set { __checkBoxes = value; __rowsDirty = true; RefreshRows(); }
+    }
+
+    [Property("Whether checking a node gives the same check to the nodes under it.", Category = "Behavior")]
+    public bool CascadeChecks
+    {
+        get => __cascade;
+        set { __cascade = value; }
+    }
+
+    [Property("Whether F2 renames the selected node in place.", Category = "Behavior")]
+    public bool LabelEdit
+    {
+        get => __labelEdit;
+        set { __labelEdit = value; }
+    }
+
+    [Property("Whether a node can be dragged to another place of the tree.", Category = "Behavior")]
+    public bool AllowDrag
+    {
+        get => __allowDrag;
+        set { __allowDrag = value; }
+    }
+
+    internal void NodeCheckedChanged(TreeNode node)
+    {
+        if (__cascade)
+        {
+            for (int i = 0; i < node.Count; i++)
+                node[i].Checked = node.Checked;
+        }
+
+        if (NodeChecked != null)
+            NodeChecked(node);
+    }
+
+    // The nodes that are checked, in the order that the tree shows them (also the ones that are hidden under a node that is not expanded).
+    public List<TreeNode> CheckedNodes
+    {
+        get
+        {
+            List<TreeNode> list = new List<TreeNode>();
+            CollectChecked(__root, list);
+            return list;
+        }
+    }
+
+    private void CollectChecked(TreeNode parent, List<TreeNode> list)
+    {
+        for (int i = 0; i < parent.Count; i++)
+        {
+            if (parent[i].Checked)
+                list.Add(parent[i]);
+
+            CollectChecked(parent[i], list);
+        }
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // Places
+
+    private int BoxSize => Math.Max(12, Theme.Px(14));
+
+    // The x (in the content) where the box, the picture, the text of a node begin.
+    private int BoxLeft(TreeNode n) => Theme.Px(4) + n.Depth * Indent + Indent + Theme.Px(2);
+    private int PictureLeft(TreeNode n) => BoxLeft(n) + (__checkBoxes ? BoxSize + Theme.Px(6) : 0);
+
+    private int TextLeft(TreeNode n)
+    {
+        int x = PictureLeft(n);
+        if (n.Picture(n.Expanded) != null || n.HasIcon)
+            x += Icons.RowSize(Theme) + Theme.Px(5);
+
+        return x;
+    }
+
+    // The row of a node among the shown ones (-1: it is not shown).
+    public int RowOf(TreeNode node)
+    {
+        Rebuild();
+        return __rows.IndexOf(node);
+    }
+
+    // The place of the row of a node in the coordinates of the control (empty when it is not shown).
+    public Rectangle NodeBounds(TreeNode node)
+    {
+        int row = RowOf(node);
+        if (row < 0)
+            return new Rectangle(0, 0, 0, 0);
+
+        return new Rectangle(0, row * RowHeight - ScrollOffset, ViewWidth, RowHeight);
+    }
+
+    // The place of the box of a node, and of its text, in the coordinates of the control.
+    public Rectangle BoxBounds(TreeNode node)
+    {
+        Rectangle r = NodeBounds(node);
+        if (!__checkBoxes || r.Width == 0)
+            return new Rectangle(0, 0, 0, 0);
+
+        return new Rectangle(BoxLeft(node) - ScrollX, r.Y + (r.Height - BoxSize) / 2, BoxSize, BoxSize);
+    }
+
+    public Rectangle TextBounds(TreeNode node)
+    {
+        Rectangle r = NodeBounds(node);
+        if (r.Width == 0)
+            return r;
+
+        int x = TextLeft(node) - ScrollX;
+        return new Rectangle(x, r.Y, Math.Max(0, ViewWidth - x), r.Height);
+    }
+
+    // The node at a point of the control (null: none).
+    public TreeNode? NodeAt(int x, int y)
+    {
+        int row = RowAt(y);
+        if (row < 0)
+            return null;
+
+        Rebuild();
+        return __rows[row];
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // The rename in place
+
+    public bool IsEditing => __box.Visible;
+    public TextBox EditBox => __box;
+    public TreeNode? EditedNode => __editing;
+
+    public bool BeginEdit()
+    {
+        return __selected != null && BeginEdit(__selected);
+    }
+
+    public bool BeginEdit(TreeNode node)
+    {
+        if (!__labelEdit)
+            return false;
+
+        EndEdit(true);
+        Rebuild();
+        int row = __rows.IndexOf(node);
+        if (row < 0)
+            return false;
+
+        EnsureVisible(row);
+        Rectangle r = TextBounds(node);
+        if (r.Y < 0 || r.Y + r.Height > ViewHeight)
+            return false;
+
+        __editing = node;
+        __box.Text = node.Text;
+        int x = Math.Max(0, r.X - Theme.Px(3));
+        __box.SetBounds(x, r.Y, Math.Max(Theme.Px(80), ViewWidth - x), r.Height);
+        __box.Visible = true;
+        Window? w = Window;
+        if (w != null)
+            w.SetFocus(__box);
+
+        __box.SelectAll();
+        return true;
+    }
+
+    private void CommitEdit() { EndEdit(true); }
+    private void CancelEdit() { EndEdit(false); }
+
+    // The edit ends: the text is the one of the node (commit; an empty text is not taken) or is thrown away.
+    public void EndEdit(bool commit)
+    {
+        if (!__box.Visible)
+            return;
+
+        TreeNode? node = __editing;
+        string text = __box.Text;
+        __box.Visible = false;
+        __editing = null;
+        Window? w = Window;
+        if (w != null && w.FocusedControl == __box)
+            w.SetFocus(this);
+
+        if (commit && node != null && text.Length > 0 && text != node.Text)
+        {
+            node.Text = text;
+            if (NodeRenamed != null)
+                NodeRenamed(node);
+        }
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // Drag and drop of nodes
+
+    public bool IsDragging => __dragging;
+    public TreeNode? DropTarget => __dropNode;
+    // Where the node goes: 0 under the target (as its last node), -1 before it, 1 after it.
+    public int DropMode => __dropMode;
+
+    private void UpdateDrop(int y)
+    {
+        __dropNode = null;
+        __dropMode = 0;
+        TreeNode? target = NodeAt(2, y);
+        if (target == null || __dragNode == null || __dragNode.Contains(target) || !CanDrop(__dragNode, target))
+            return;
+
+        int row = RowAt(y);
+        int inside = y + ScrollOffset - row * RowHeight;
+        __dropNode = target;
+        __dropMode = inside < RowHeight / 4 ? -1 : (inside >= RowHeight - RowHeight / 4 ? 1 : 0);
+    }
+
+    // The dragged node goes to the place of the drop.
+    public bool MoveNode(TreeNode node, TreeNode target, int mode)
+    {
+        if (node.Contains(target))
+            return false;
+
+        if (mode == 0)
+        {
+            target.Add(node);
+            target.Expanded = true;
+        }
+        else
+        {
+            TreeNode? parent = target.Parent;
+            if (parent == null)
+                return false;
+
+            parent.Remove(node);
+            parent.Insert(parent.IndexOf(target) + (mode > 0 ? 1 : 0), node);
+        }
+
+        SelectedNode = node;
+        return true;
+    }
+
+    public override void OnMouseMove(MouseEvent e)
+    {
+        if (__dragNode == null)
+            return;
+
+        if (!__dragging && Math.Abs(e.X - __downX) + Math.Abs(e.Y - __downY) > Theme.Px(5))
+            __dragging = true;
+
+        if (__dragging)
+        {
+            UpdateDrop(e.Y);
+            Invalidate();
+        }
+    }
+
+    public override void OnMouseUp(MouseEvent e)
+    {
+        TreeNode? node = __dragNode;
+        TreeNode? target = __dropNode;
+        int mode = __dropMode;
+        bool was = __dragging;
+        __dragNode = null;
+        __dragging = false;
+        __dropNode = null;
+        Invalidate();
+        if (was && node != null && target != null && MoveNode(node, target, mode) && NodeDropped != null)
+            NodeDropped(node);
+    }
+
+    public override void OnCaptureLost()
+    {
+        __dragNode = null;
+        __dragging = false;
+        __dropNode = null;
+        Invalidate();
     }
 
     // The node that has the top level nodes (it is not shown).
@@ -278,7 +635,7 @@ public class TreeView : RowsControl
                 for (int i = 0; i < __rows.Count; i++)
                 {
                     TreeNode n = __rows[i];
-                    int x = t.Px(4) + n.Depth * Indent + Indent + t.Px(2) + (n.HasIcon ? Icons.RowSize(t) + t.Px(5) : 0);
+                    int x = t.Px(4) + n.Depth * Indent + Indent + t.Px(2) + (__checkBoxes ? BoxSize + t.Px(6) : 0) + (n.HasIcon ? Icons.RowSize(t) + t.Px(5) : 0);
                     w = Math.Max(w, x + (n.Bold ? BoldFont(f) : f).MeasureWidth(n.Text) + t.Px(8));
                 }
 
@@ -369,6 +726,13 @@ public class TreeView : RowsControl
         }
 
         int textX = x + Indent + t.Px(2);
+        if (__checkBoxes)
+        {
+            int box = BoxSize;
+            ListView.DrawBox(g, t, textX, r.Y + (r.Height - box) / 2, box, n.Checked, Enabled);
+            textX += box + t.Px(6);
+        }
+
         Bitmap? picture = n.Picture(n.Expanded);
         if (picture != null)
         {
@@ -391,6 +755,17 @@ public class TreeView : RowsControl
             f = BoldFont(f);
 
         g.DrawString(n.Text, f, fore, textX, r.Y + (r.Height - f.Height) / 2);
+
+        if (__dragging && n == __dropNode)
+        {
+            Pen mark = new Pen(t.Accent, Math.Max(2, t.Px(2)));
+            if (__dropMode == 0)
+                g.DrawRectangle(mark, r.X, r.Y, Math.Max(r.Width, ViewWidth) - 1, r.Height - 1);
+            else if (__dropMode < 0)
+                g.DrawLine(mark, r.X, r.Y + 1, r.X + Math.Max(r.Width, ViewWidth), r.Y + 1);
+            else
+                g.DrawLine(mark, r.X, r.Y + r.Height - 1, r.X + Math.Max(r.Width, ViewWidth), r.Y + r.Height - 1);
+        }
     }
 
     private Font? __bold;
@@ -423,6 +798,7 @@ public class TreeView : RowsControl
         if (e.Button != MouseButton.Left && e.Button != MouseButton.Right)
             return;
 
+        EndEdit(true);
         int row = RowAt(e.Y);
         if (row < 0)
             return;
@@ -446,7 +822,24 @@ public class TreeView : RowsControl
             return;
         }
 
+        if (__checkBoxes)
+        {
+            Rectangle b = BoxBounds(n);
+            if (e.X >= b.X && e.X < b.X + b.Width + Theme.Px(2) && e.Y >= b.Y && e.Y < b.Y + b.Height)
+            {
+                SelectedNode = n;
+                n.Checked = !n.Checked;
+                return;
+            }
+        }
+
         SelectedNode = n;
+        if (__allowDrag && e.Clicks < 2)
+        {
+            __dragNode = n;
+            __downX = e.X;
+            __downY = e.Y;
+        }
 
         if (e.Clicks >= 2)
         {
@@ -498,10 +891,38 @@ public class TreeView : RowsControl
                 if (__selected != null)
                     ActivateNode(__selected);
                 break;
+            case Key.F2:
+                BeginEdit();
+                break;
+            case Key.Space:
+                if (!__checkBoxes || __selected == null)
+                    return;
+
+                __selected.Checked = !__selected.Checked;
+                break;
             default:
                 return;
         }
 
         e.Handled = true;
+    }
+}
+
+internal class TreeEditBox : TextBox
+{
+    public event Action Cancelled;
+
+    public override void OnKeyDown(KeyEvent e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            if (Cancelled != null)
+                Cancelled();
+
+            return;
+        }
+
+        base.OnKeyDown(e);
     }
 }

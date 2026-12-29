@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections;
+using System.Forms;
 using System.IO;
 using System.Reflection;
 using April.DevTools.Processes;

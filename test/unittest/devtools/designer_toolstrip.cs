@@ -2,6 +2,7 @@
 loaded 0 3 3 True Save FolderOpen True
 hidden True True
 shown True True True True
+kinds-menu 8
 added 4 toolItem1 True
 text True False
 moved toolItem1 b
@@ -10,7 +11,10 @@ separator 5 toolItem2 toolItem2
 deleted 4
 again 0 4 Cut
 dock top fill True
-item icon tip text showIcon checked enabled onClick!
+kinds 0 Label SplitButton DropDownButton ComboBox* TextBox* ProgressBar*
+hosted True True True 3
+unhosted True 2
+item icon tip kind text showIcon width checked enabled onClick!
 */
 
 import System;
@@ -77,6 +81,8 @@ class Program
         Rectangle? slotN = editor.SlotBounds;
         Rectangle slot = slotN.Value;
         editor.OnMouseDown(new MouseEvent(slot.X + 2, slot.Y + 2, MouseButton.Left, 1, Modifiers.None));
+        Console.WriteLine("kinds-menu " + FormDesignerView.ToolItemKinds.Length);
+        view.AddToolItem(Strip(view), -1, "Button");
         Console.WriteLine("added " + Strip(view).Children.Count + " " + view.Selected!.Name + " " + (document.Text.IndexOf("ToolItem toolItem1 (icon: Plus, tip: \"Button\")") >= 0));
 
         // its text
@@ -110,6 +116,22 @@ class Program
         view.AddToSelection("Button");
         FormNode box = Find(view.File!.Forms[0], "box");
         Console.WriteLine("dock " + box.Children[box.Children.Count - 2].Property("dock")!.Value.Source + " " + box.Children[box.Children.Count - 1].Property("dock")!.Value.Source + " " + (box.Children[box.Children.Count - 1].Property("x") == null));
+
+        // the other kinds of item
+        String[] kinds = new String[] { "Label", "SplitButton", "DropDownButton", "ComboBox", "TextBox", "ProgressBar" };
+        for (Int32 i = 0; i < kinds.Length; i++)
+            view.AddToolItem(Strip(view), -1, kinds[i]);
+
+        ts = (ToolStrip)view.Loaded!.ControlOf(Strip(view))!;
+        String made = "";
+        for (Int32 i = ts.Count - 6; i < ts.Count; i++)
+            made += ts[i].Kind + (ts[i].HostControl != null ? "*" : "") + " ";
+
+        Console.WriteLine("kinds " + view.Loaded!.Problems.Count + " " + made.Trim());
+        ToolItem combo = ts[ts.Count - 3];
+        Console.WriteLine("hosted " + (combo.HostControl is ComboBox) + " " + (ts[ts.Count - 2].HostControl is TextBox) + " " + (ts[ts.Count - 1].HostControl is ProgressBar) + " " + ts.Controls.Count);
+        combo.Kind = ToolItemKind.Button;
+        Console.WriteLine("unhosted " + (combo.HostControl == null) + " " + ts.Controls.Count);
 
         // the properties of an item
         view.Select(Find(Strip(view), "a"));

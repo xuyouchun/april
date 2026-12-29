@@ -9,6 +9,7 @@ using System;
 using System.Collections;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
 
 public class ToolResult
 {
@@ -37,6 +38,31 @@ public class ToolResult
 
 public static class ToolRunner
 {
+    private static object __lock = new object();
+    private static List<Process> __running = new List<Process>();
+
+    // The programs that are running now are ended (with what they started): the IDE does it when its window closes, as they would keep it alive.
+    public static void KillAll()
+    {
+        List<Process> list;
+        lock (__lock)
+        {
+            list = new List<Process>(__running);
+        }
+
+        for (int i = 0; i < list.Count; i++)
+        {
+            try
+            {
+                if (!list[i].HasExited)
+                    list[i].Kill(true);
+            }
+            catch (Exception)
+            {
+            }
+        }
+    }
+
     // Runs the program and waits for it. onLine is called for every line while it runs (can be null); the standard error is read after the standard output.
     public static ToolResult Run(string fileName, string arguments, string workingDirectory, Action<string> onLine)
     {
@@ -109,9 +135,30 @@ public static class ToolRunner
         }
 
         result.Started = true;
+        lock (__lock)
+        {
+            __running.Add(process);
+        }
+
+        // Both pipes are read at once: a child that fills one of them while this reads the other would wait for ever (and the IDE with it).
+        ToolResult errors = new ToolResult();
+        Thread errorThread = new Thread(() => { Read(process.StandardError, errors, null); });
+        errorThread.IsBackground = true;
+        errorThread.Start();
         Read(process.StandardOutput, result, onLine);
-        Read(process.StandardError, result, onLine);
+        errorThread.Join();
+        for (int i = 0; i < errors.Lines.Count; i++)
+        {
+            result.Lines.Add(errors.Lines[i]);
+            if (onLine != null)
+                onLine(errors.Lines[i]);
+        }
         process.WaitForExit();
+        lock (__lock)
+        {
+            __running.Remove(process);
+        }
+
         result.ExitCode = process.ExitCode;
         process.Dispose();
 

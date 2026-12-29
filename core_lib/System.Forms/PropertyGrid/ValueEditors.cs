@@ -1,5 +1,5 @@
 /*
- *  April.DevTools.Controls.dll
+ *  System.Forms.dll
  *
  *  The editors of the types of the libraries, for the property editor of the objects (ObjectPropertySource): DateTime (a calendar), Font (family, size, bold, italic), and
  *  Bitmap (a file chosen in a dialog). FontText and DateText are the texts that they read and write: `Segoe UI, 14, bold` and `2024-05-17 08:30:00`.

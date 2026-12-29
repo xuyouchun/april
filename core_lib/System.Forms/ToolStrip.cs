@@ -10,6 +10,10 @@ using System.Collections;
 using System.Drawing;
 using System.Forms.Platform;
 
+// What an item of a tool strip is: a button (the default), a text, a button with a menu (one part with the action and an arrow, or all of it opening the menu), a line, or a
+// control that is in the strip (a combo box, a text box, a bar of progress).
+public enum ToolItemKind { Button, Label, SplitButton, DropDownButton, Separator, ComboBox, TextBox, ProgressBar }
+
 public class ToolItem : Component
 {
     internal ToolStrip? Owner;
@@ -66,8 +70,49 @@ public class ToolItem : Component
     public bool IsSeparator
     {
         get => Separator;
-        set { Separator = value; if (Owner != null) Owner.RequestLayout(); Changed(); }
+        set { Separator = value; if (value) __kind = ToolItemKind.Separator; if (Owner != null) Owner.RequestLayout(); Changed(); }
     }
+
+    private ToolItemKind __kind = ToolItemKind.Button;
+    private int __width;
+
+    [Property("What the item is: a button, a text, a button with a menu, a line, or a combo box, a text box or a bar of progress that is in the strip.", Category = "Appearance", Default = "Button")]
+    public ToolItemKind Kind
+    {
+        get => __kind;
+        set
+        {
+            __kind = value;
+            Separator = value == ToolItemKind.Separator;
+            if (Owner != null)
+            {
+                Owner.SyncHost(this);
+                Owner.RequestLayout();
+            }
+
+            Changed();
+        }
+    }
+
+    [Property("The width of a combo box, a text box or a bar of progress in the strip, in pixels (0: the usual one).", Category = "Layout", Default = 0)]
+    public int Width
+    {
+        get => __width;
+        set { __width = value; if (Owner != null) Owner.RequestLayout(); Changed(); }
+    }
+
+    internal Control? Host;             // the control of a ComboBox, TextBox or ProgressBar item
+
+    // The control that the strip has for the item of the kinds that are controls (null for the others).
+    public Control? HostControl => Host;
+
+    internal bool IsHosted => __kind == ToolItemKind.ComboBox || __kind == ToolItemKind.TextBox || __kind == ToolItemKind.ProgressBar;
+
+    // Whether the item has the small arrow of a menu.
+    internal bool HasArrow => DropDown != null || __kind == ToolItemKind.SplitButton || __kind == ToolItemKind.DropDownButton;
+
+    // Whether the mouse does something on the item.
+    internal bool Interactive => !Separator && !IsHosted && __kind != ToolItemKind.Label;
 
     private string __text = "";
     private bool __checked;
@@ -77,7 +122,7 @@ public class ToolItem : Component
     public string Text
     {
         get => __text;
-        set { __text = value; if (value == "-") Separator = true; if (Owner != null) Owner.RequestLayout(); Changed(); }
+        set { __text = value; if (value == "-") { Separator = true; __kind = ToolItemKind.Separator; } if (Owner != null) Owner.RequestLayout(); Changed(); }
     }
 
     private bool __showIcon = true;
@@ -159,6 +204,7 @@ public class ToolStrip : Control
     {
         item.Owner = this;
         __items.Add(item);
+        SyncHost(item);
         RequestLayout();
         Invalidate();
         return item;
@@ -171,6 +217,46 @@ public class ToolStrip : Control
         ToolItem item = new ToolItem(IconKind.Plus, "");
         item.Separator = true;
         return Add(item);
+    }
+
+    // The control of an item that is one (a combo box, a text box, a bar of progress) is made when the item has that kind, and taken away when it has another.
+    internal void SyncHost(ToolItem item)
+    {
+        if (item.Host != null && !item.IsHosted)
+        {
+            Controls.Remove(item.Host);
+            item.Host = null;
+        }
+
+        if (item.Host == null && item.IsHosted)
+        {
+            switch (item.Kind)
+            {
+                case ToolItemKind.ComboBox: item.Host = new ComboBox(); break;
+                case ToolItemKind.TextBox: item.Host = new TextBox(); break;
+                default: item.Host = new ProgressBar(); break;
+            }
+
+            Controls.Add(item.Host);
+        }
+    }
+
+    // The controls of the items are put where the items are.
+    public override void LayoutChildren()
+    {
+        Theme t = Theme;
+        for (int i = 0; i < __items.Count; i++)
+        {
+            Control? host = __items[i].Host;
+            if (host == null)
+                continue;
+
+            Rectangle r = ItemBounds(i);
+            int h = Math.Min(r.Height, ButtonSize - t.Px(2));
+            host.SetBounds(r.X, r.Y + (r.Height - h) / 2, r.Width, h);
+        }
+
+        base.LayoutChildren();
     }
 
     private ImageList? __images;
@@ -189,7 +275,7 @@ public class ToolStrip : Control
     private int ArrowWidth => Theme.Px(13);
 
     // The width of the part of the item that has the arrow of its menu (0 when it has none).
-    private int ArrowPart(int i) => __items[i].DropDown != null? ArrowWidth : 0;
+    private int ArrowPart(int i) => __items[i].HasArrow ? ArrowWidth : 0;
 
     private int GripSize => Draggable? Theme.Px(10) : 0;
 
@@ -265,6 +351,12 @@ public class ToolStrip : Control
         if (item.Separator)
             return SeparatorWidth;
 
+        if (item.IsHosted)
+            return item.Width > 0 ? item.Width : Theme.Px(item.Kind == ToolItemKind.ComboBox ? 120 : 100);
+
+        if (item.Kind == ToolItemKind.Label)
+            return item.Text.Length == 0 ? Theme.Px(24) : Font.MeasureWidth(item.Text) + 2 * Theme.Px(6);
+
         if (item.Text.Length == 0)
             return ButtonSize + ArrowPart(i);
 
@@ -304,7 +396,7 @@ public class ToolStrip : Control
     {
         for (int i = 0; i < __items.Count; i++)
         {
-            if (__items[i].Separator)
+            if (!__items[i].Interactive)
                 continue;
 
             Rectangle r = ItemBounds(i);
@@ -457,8 +549,18 @@ public class ToolStrip : Control
                 bool arrow = ArrowPart(p) > 0 && e.X >= r.X + r.Width - ArrowPart(p);
 
                 // The arrow opens the menu under the button; the rest of it is the action.
-                if (arrow && __pressedArrow)
-                    __items[p].DropDown!.Show(this, r.X, r.Y + r.Height);
+                ContextMenu? menu = __items[p].DropDown;
+                if (__items[p].Kind == ToolItemKind.DropDownButton)
+                {
+                    // all of it opens the menu
+                    if (menu != null)
+                        menu.Show(this, r.X, r.Y + r.Height);
+                }
+                else if (arrow && __pressedArrow)
+                {
+                    if (menu != null)
+                        menu.Show(this, r.X, r.Y + r.Height);
+                }
                 else if (!arrow && !__pressedArrow)
                     __items[p].PerformClick();
             }
@@ -503,6 +605,15 @@ public class ToolStrip : Control
         {
             ToolItem item = __items[i];
             Rectangle r = ItemBounds(i);
+
+            if (item.IsHosted)
+                continue;
+
+            if (item.Kind == ToolItemKind.Label)
+            {
+                g.DrawString(item.Text, Font, item.Enabled ? t.Text : t.TextDisabled, r.X + t.Px(6), r.Y + (r.Height - Font.Height) / 2);
+                continue;
+            }
 
             if (item.Separator)
             {

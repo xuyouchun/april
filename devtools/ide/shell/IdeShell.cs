@@ -1063,6 +1063,7 @@ public partial class IdeShell
 
         // A program that is being debugged (and its reader threads) would keep the IDE and itself alive.
         __debug.Stop();
+        ToolRunner.KillAll();
         __options.SaveDockLayout(__dock.Serialize());
         __options.SaveSession(__workspace == null ? "" : __workspace.Root, files.ToArray(), active);
         try
@@ -1553,6 +1554,7 @@ public partial class IdeShell
                 editor.ProvideMembers(list, start);
             });
         });
+        t.IsBackground = true;
         t.Start();
     }
 
@@ -1612,6 +1614,7 @@ public partial class IdeShell
                 editor.ProvideContext(context, start);
             });
         });
+        t.IsBackground = true;
         t.Start();
     }
 
@@ -1702,6 +1705,7 @@ public partial class IdeShell
 
             Application.Invoke(() => { CheckFinished(r, report); });
         });
+        t.IsBackground = true;
         t.Start();
     }
 
@@ -2110,6 +2114,7 @@ public partial class IdeShell
             bool ok = __debug.Start(target, "", "", false);
             Application.Invoke(() => { DebugFinishedStart(ok); });
         });
+        t.IsBackground = true;
         t.Start();
     }
 
@@ -2251,6 +2256,7 @@ public partial class IdeShell
             ToolResult r = run ? __build.Run(target, "", AddOutputLineFromThread) : rebuild ? __build.Rebuild(target, AddOutputLineFromThread) : __build.Build(target, AddOutputLineFromThread);
             Application.Invoke(() => { ToolFinished(r, run); });
         });
+        t.IsBackground = true;
         t.Start();
     }
 

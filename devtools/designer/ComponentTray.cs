@@ -171,8 +171,9 @@ public class ComponentTray : Control
     public override void OnPaint(Graphics g)
     {
         Theme t = Theme;
-        g.FillRectangle(t.Panel, 0, 0, Width, Height);
-        g.DrawLine(new Pen(t.Border, 1), 0, 0, Width, 0, false);
+        bool dark = t.Window.R < 128;
+        g.FillRectangle(__view.GroundColor, 0, 0, Width, Height);
+        g.DrawLine(new Pen(dark ? Color.FromArgb(70, 70, 70) : Color.FromArgb(120, 123, 130), 1), 0, 0, Width, 0, false);
 
         LoadedForm? loaded = __view.Loaded;
         if (loaded == null)

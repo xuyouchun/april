@@ -34,10 +34,10 @@ public enum IconKind
     // The controls (the toolbox of a designer shows them): the icon of a control that has none of its own is CtlGeneric.
     CtlPointer, CtlGeneric, CtlButton, CtlCheckBox, CtlRadioButton, CtlComboBox, CtlLabel, CtlPictureBox, CtlTextBox, CtlTreeView, CtlListBox,
     CtlPanel, CtlGrid, CtlStackPanel, CtlSplitContainer, CtlTabControl, CtlToolStrip, CtlStatusBar, CtlScrollView,
-    CtlProgressBar, CtlTrackBar, CtlNumericUpDown, CtlGroupBox, CtlLinkLabel, CtlListView, CtlDateTimePicker, CtlMonthCalendar, CtlToolStripContainer,
+    CtlProgressBar, CtlTrackBar, CtlNumericUpDown, CtlGroupBox, CtlLinkLabel, CtlListView, CtlDateTimePicker, CtlMonthCalendar, CtlToolStripContainer, CtlCheckedListBox, CtlMaskedTextBox, CtlFlowPanel, CtlRichTextBox, CtlDataGrid, CtlPropertyGrid, CtlChart, CtlPrintPreview,
 
     // The components, that have no face (the tray of a designer shows them): the icon of a component that has none of its own is CmpGeneric.
-    CmpGeneric, CmpDialog, CmpTimer, CmpMenu, CmpTip, CmpWorker, CmpTray, CmpImages,
+    CmpGeneric, CmpDialog, CmpTimer, CmpMenu, CmpTip, CmpWorker, CmpTray, CmpImages, CmpBindingSource, CmpPrint,
 
     // The panels, and the program.
     Output, Problems, Search, Pin, Unpin, AppLogo,
@@ -742,6 +742,67 @@ internal class IconCanvas
                 Stroke(S().M(4.0f, 11.2f).L(12.0f, 11.2f), __line);
                 break;
 
+            case IconKind.CtlDataGrid:
+                Stroke(S().RRect(1.8f, 2.8f, 12.4f, 10.4f, 1.2f), __line);
+                Fill(S().Rect(2.4f, 3.4f, 11.2f, 2.4f), Blue);
+                Stroke(S().M(1.8f, 8.0f).L(14.2f, 8.0f), __line);
+                Stroke(S().M(1.8f, 10.6f).L(14.2f, 10.6f), __line);
+                Stroke(S().M(6.0f, 3.4f).L(6.0f, 13.2f), __line);
+                Stroke(S().M(10.0f, 3.4f).L(10.0f, 13.2f), __line);
+                break;
+
+            case IconKind.CtlPropertyGrid:
+                Stroke(S().RRect(1.8f, 2.8f, 12.4f, 10.4f, 1.2f), __line);
+                Stroke(S().M(1.8f, 6.2f).L(14.2f, 6.2f), __line);
+                Stroke(S().M(1.8f, 9.6f).L(14.2f, 9.6f), __line);
+                Stroke(S().M(7.0f, 2.8f).L(7.0f, 13.2f), __line);
+                Fill(S().Rect(8.4f, 7.2f, 4.2f, 1.4f), Blue);
+                break;
+
+            case IconKind.CtlChart:
+                Stroke(S().M(2.4f, 2.4f).L(2.4f, 13.2f).L(14.0f, 13.2f), __line);
+                Fill(S().Rect(4.4f, 8.4f, 2.2f, 4.4f), Blue);
+                Fill(S().Rect(7.6f, 5.0f, 2.2f, 7.8f), Blue);
+                Fill(S().Rect(10.8f, 7.0f, 2.2f, 5.8f), Blue);
+                break;
+
+            case IconKind.CtlPrintPreview:
+                Stroke(S().RRect(3.4f, 1.8f, 9.2f, 12.4f, 1.0f), __line);
+                Stroke(S().M(5.2f, 5.0f).L(10.8f, 5.0f), Blue, 1.4f);
+                Stroke(S().M(5.2f, 7.6f).L(10.8f, 7.6f), __line);
+                Stroke(S().M(5.2f, 10.2f).L(8.6f, 10.2f), __line);
+                break;
+
+            case IconKind.CtlRichTextBox:
+                Stroke(S().RRect(2.0f, 2.5f, 12.0f, 11.0f, 1.5f), __line);
+                Stroke(S().M(4.2f, 5.6f).L(8.4f, 5.6f), Blue, 1.8f);
+                Stroke(S().M(4.2f, 8.2f).L(11.8f, 8.2f), __line);
+                Stroke(S().M(4.2f, 10.6f).L(9.6f, 10.6f), __line);
+                break;
+
+            case IconKind.CtlFlowPanel:
+                Stroke(S().RRect(2.0f, 2.5f, 12.0f, 11.0f, 1.5f), __line);
+                Fill(S().Rect(3.6f, 4.2f, 3.0f, 2.4f), Blue);
+                Fill(S().Rect(7.4f, 4.2f, 3.0f, 2.4f), Blue);
+                Fill(S().Rect(3.6f, 8.2f, 4.6f, 2.4f), Blue);
+                break;
+
+            case IconKind.CtlMaskedTextBox:
+                Stroke(S().RRect(1.8f, 4.5f, 12.4f, 7.0f, 1.2f), __line);
+                Fill(S().Rect(3.4f, 9.6f, 2.0f, 0.9f), Blue);
+                Fill(S().Rect(6.2f, 9.6f, 2.0f, 0.9f), Blue);
+                Fill(S().Rect(9.0f, 9.6f, 2.0f, 0.9f), Blue);
+                Stroke(S().M(4.4f, 6.2f).L(4.4f, 8.2f), __line);
+                break;
+
+            case IconKind.CtlCheckedListBox:
+                Stroke(S().RRect(2.0f, 2.5f, 12.0f, 11.0f, 1.5f), __line);
+                Fill(S().Rect(3.6f, 4.2f, 2.2f, 2.2f), Blue);
+                Stroke(S().M(7.4f, 5.3f).L(12.2f, 5.3f), __line);
+                Stroke(S().RRect(3.6f, 9.0f, 2.2f, 2.2f, 0.4f), __line);
+                Stroke(S().M(7.4f, 10.1f).L(12.2f, 10.1f), __line);
+                break;
+
             case IconKind.CtlPanel:
                 Stroke(S().RRect(2.0f, 3.0f, 12.0f, 10.0f, 1.5f), __line);
                 Fill(S().Rect(3.6f, 4.6f, 2.4f, 2.4f), Blue);
@@ -898,6 +959,18 @@ internal class IconCanvas
                 Stroke(S().RRect(2.0f, 2.5f, 12.0f, 11.0f, 1.5f), __line);
                 Fill(S().Circle(5.6f, 6.0f, 1.3f), Blue);
                 Stroke(S().Poly(false, P(3.0f, 12.0f, 7.0f, 8.0f, 9.5f, 10.5f, 11.0f, 9.0f, 13.0f, 11.5f)), Blue, 1.4f);
+                break;
+
+            case IconKind.CmpBindingSource:
+                Stroke(S().RRect(2.0f, 2.5f, 12.0f, 3.2f, 1.0f), __line);
+                Stroke(S().RRect(2.0f, 7.0f, 12.0f, 3.2f, 1.0f), __line);
+                Fill(S().RRect(2.0f, 11.5f, 12.0f, 2.6f, 1.0f), Blue);
+                break;
+
+            case IconKind.CmpPrint:
+                Stroke(S().RRect(2.0f, 6.0f, 12.0f, 5.4f, 1.2f), __line);
+                Stroke(S().RRect(4.4f, 2.0f, 7.2f, 4.0f, 0.6f), __line);
+                Fill(S().Rect(4.4f, 9.4f, 7.2f, 4.4f), Blue);
                 break;
 
             case IconKind.AppLogo:
