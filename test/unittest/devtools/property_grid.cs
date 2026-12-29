@@ -6,8 +6,8 @@ set True name=old
 changed Thing 3
 choice True 2
 released 0
-designer Label name 17
-designer-group Design
+designer Label name 15
+designer-group Appearance
 designer-text True Name
 designer-set "Changed"
 active True

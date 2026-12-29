@@ -1,7 +1,7 @@
 /*
  *  System.Forms.dll
  *
- *  ToolBar: a row of icon buttons (and separators) that is docked at the top of a window. A button has an icon (Icons), a tip (shown by the tool tip of the window) and an action;
+ *  ToolStrip: a row of icon buttons (and separators) that is docked at the top of a window (or of a ToolStripContainer: the edges that it can be dragged to are the ones of the container). A button has an icon (Icons), a tip (shown by the tool tip of the window) and an action;
  *  a disabled button is drawn in the color of disabled text. The buttons are not focused: the keys stay where they are.
  */
 
@@ -10,20 +10,25 @@ using System.Collections;
 using System.Drawing;
 using System.Forms.Platform;
 
-public class ToolItem
+public class ToolItem : Component
 {
-    internal ToolBar? Owner;
+    internal ToolStrip? Owner;
     internal bool Separator;
     private IconKind __icon;
     private string __tip;
     private bool __enabled = true;
 
-    public object? Tag;
-
     // The menu of the small arrow at the right of the button (a split button: the button does its action, the arrow opens the menu); none by default.
     public ContextMenu? DropDown;
 
     public event Action Click;
+
+    // An item of a form file: its icon, tip and text are written there (a text "-" is a separator).
+    public ToolItem()
+    {
+        __icon = IconKind.Plus;
+        __tip = "";
+    }
 
     public ToolItem(IconKind icon, string tip)
     {
@@ -36,34 +41,43 @@ public class ToolItem
         Click += click;
     }
 
+    [Property("The icon of the item (the one of its ImageList is shown instead when it has an ImageIndex or ImageKey).", Category = "Appearance")]
     public IconKind Icon
     {
         get => __icon;
         set { __icon = value; Changed(); }
     }
 
+    [Property("The text that a tool tip shows over the item.", Category = "Appearance")]
     public string Tip
     {
         get => __tip;
         set { __tip = value; }
     }
 
+    [Property("Whether the item can be clicked.", Category = "Behavior", Default = true)]
     public bool Enabled
     {
         get => __enabled;
         set { if (__enabled != value) { __enabled = value; Changed(); } }
     }
 
-    public bool IsSeparator => Separator;
+    // A line between the groups of items (it has no action).
+    public bool IsSeparator
+    {
+        get => Separator;
+        set { Separator = value; if (Owner != null) Owner.RequestLayout(); Changed(); }
+    }
 
     private string __text = "";
     private bool __checked;
 
     // A text after the icon (none by default; an item with a text and no icon is made with IconKind.Plus and ShowIcon = false).
+    [Property("The text after the icon; \"-\" makes the item a line between groups.", Category = "Appearance")]
     public string Text
     {
         get => __text;
-        set { __text = value; if (Owner != null) Owner.RequestLayout(); Changed(); }
+        set { __text = value; if (value == "-") Separator = true; if (Owner != null) Owner.RequestLayout(); Changed(); }
     }
 
     private bool __showIcon = true;
@@ -71,18 +85,21 @@ public class ToolItem
     private string __imageKey = "";
 
     // The picture in the ImageList of the bar (by position, or by the key when it is not empty): it is shown instead of Icon.
+    [Property("The position of the picture in the ImageList of the strip (-1: none).", Category = "Appearance", Default = -1)]
     public int ImageIndex
     {
         get => __image;
         set { __image = value; if (Owner != null) Owner.RequestLayout(); Changed(); }
     }
 
+    [Property("The key of the picture in the ImageList of the strip (it wins over ImageIndex).", Category = "Appearance")]
     public string ImageKey
     {
         get => __imageKey;
         set { __imageKey = value == null ? "" : value; if (Owner != null) Owner.RequestLayout(); Changed(); }
     }
 
+    [Property("Whether the icon is shown before the text.", Category = "Appearance", Default = true)]
     public bool ShowIcon
     {
         get => __showIcon;
@@ -90,6 +107,7 @@ public class ToolItem
     }
 
     // The item is on (drawn with a frame): one of a group of views.
+    [Property("Whether the item is on (drawn with a frame).", Category = "Behavior", Default = false)]
     public bool Checked
     {
         get => __checked;
@@ -109,9 +127,9 @@ public class ToolItem
     }
 }
 
-public class ToolBar : Control
+public class ToolStrip : Control
 {
-    public override IconKind DefaultIcon => IconKind.CtlToolBar;
+    public override IconKind DefaultIcon => IconKind.CtlToolStrip;
 
     private List<ToolItem> __items = new List<ToolItem>();
     private int __hover = -1, __pressed = -1;
@@ -128,7 +146,7 @@ public class ToolBar : Control
 
     private bool Vertical => Dock == System.Forms.Dock.Left || Dock == System.Forms.Dock.Right;
 
-    public ToolBar()
+    public ToolStrip()
     {
         Focusable = false;
         Cursor = CursorKind.Arrow;
@@ -198,18 +216,27 @@ public class ToolBar : Control
         if (w == null)
             return;
 
+        // The area that the bar is docked in: the container that has it, else the window.
+        Rectangle area = DockArea(w);
         bool side = edge == System.Forms.Dock.Left || edge == System.Forms.Dock.Right;
         int thick = Across(side);
         Rectangle r;
         switch (edge)
         {
-            case System.Forms.Dock.Bottom: r = new Rectangle(0, w.Height - thick, w.Width, thick); break;
-            case System.Forms.Dock.Left: r = new Rectangle(0, 0, thick, w.Height); break;
-            case System.Forms.Dock.Right: r = new Rectangle(w.Width - thick, 0, thick, w.Height); break;
-            default: r = new Rectangle(0, 0, w.Width, thick); break;
+            case System.Forms.Dock.Bottom: r = new Rectangle(area.X, area.Y + area.Height - thick, area.Width, thick); break;
+            case System.Forms.Dock.Left: r = new Rectangle(area.X, area.Y, thick, area.Height); break;
+            case System.Forms.Dock.Right: r = new Rectangle(area.X + area.Width - thick, area.Y, thick, area.Height); break;
+            default: r = new Rectangle(area.X, area.Y, area.Width, thick); break;
         }
 
         w.ShowPreview(r);
+    }
+
+    // The place (in the coordinates of the window) of what the bar is docked in.
+    private Rectangle DockArea(Window w)
+    {
+        ToolStripContainer? container = Parent as ToolStripContainer;
+        return container != null ? container.AbsoluteBounds : new Rectangle(0, 0, w.Width, w.Height);
     }
 
     private void HidePreview()
@@ -375,8 +402,9 @@ public class ToolBar : Control
         if (w == null)
             return Dock;
 
-        int ax = b.X + x, ay = b.Y + y;
-        int top = ay, bottom = w.Height - ay, left = ax, right = w.Width - ax;
+        Rectangle area = DockArea(w);
+        int ax = b.X + x - area.X, ay = b.Y + y - area.Y;
+        int top = ay, bottom = area.Height - ay, left = ax, right = area.Width - ax;
         int best = Math.Min(Math.Min(top, bottom), Math.Min(left, right));
         if (best == top)
             return System.Forms.Dock.Top;

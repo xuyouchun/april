@@ -63,7 +63,7 @@ class Program
         List<Control> all = new List<Control>();
         all.Add(new Button()); all.Add(new CheckBox()); all.Add(new RadioButton()); all.Add(new ComboBox()); all.Add(new Label());
         all.Add(new PictureBox()); all.Add(new TextBox()); all.Add(new TreeView()); all.Add(new ListBox()); all.Add(new Panel());
-        all.Add(new Grid()); all.Add(new StackPanel()); all.Add(new SplitContainer()); all.Add(new TabControl()); all.Add(new ToolBar());
+        all.Add(new Grid()); all.Add(new StackPanel()); all.Add(new SplitContainer()); all.Add(new TabControl()); all.Add(new ToolStrip());
         all.Add(new StatusBar()); all.Add(new ScrollView());
         all.Add(new ProgressBar()); all.Add(new TrackBar()); all.Add(new NumericUpDown()); all.Add(new GroupBox()); all.Add(new LinkLabel());
         all.Add(new ListView()); all.Add(new DateTimePicker()); all.Add(new MonthCalendar());

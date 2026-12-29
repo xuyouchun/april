@@ -280,7 +280,7 @@ public class PropertyGrid : Panel
 {
     private Label __header = new Label("");
     private ComboBox __selector = new ComboBox();
-    private ToolBar __tools = new ToolBar();
+    private ToolStrip __tools = new ToolStrip();
     private ToolItem __categorizedItem, __alphabeticalItem, __propertiesItem, __eventsItem;
     private List<Control> __rows = new List<Control>();
     private List<PropertyItem?> __rowItems = new List<PropertyItem?>();

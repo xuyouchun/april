@@ -156,6 +156,19 @@ public static class FormKnown
             list.Add(Bool("enabled", menuItem.Enabled));
         }
 
+        ToolItem? toolItem = component as ToolItem;
+        if (toolItem != null)
+        {
+            list.Add(new KnownProperty("text", Quote(toolItem.Text)));
+            list.Add(new KnownProperty("tip", Quote(toolItem.Tip)));
+            KnownProperty icon = new KnownProperty("icon", toolItem.Icon.ToString());
+            icon.PropertyType = typeof(IconKind);
+            list.Add(icon);
+            list.Add(Bool("showIcon", toolItem.ShowIcon));
+            list.Add(Bool("checked", toolItem.Checked));
+            list.Add(Bool("enabled", toolItem.Enabled));
+        }
+
         ContextMenu? menu = component as ContextMenu;
         if (menu != null)
         {

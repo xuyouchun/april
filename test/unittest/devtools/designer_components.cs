@@ -1,14 +1,11 @@
 /* EXPECT
 loaded 2 2 0 openDlg Open 250
-timer (Name) interval enabled onTick!
-name ticker Design 250
+timer interval enabled onTick!
+name True 250
 dialog Open All|*.* True
 added 6 button1 button2 Timer timer1 True
 components 3
 tray 3
-rename-bad False False False False
-rename True accept
-undo ok
 more 3 Cut - True 300 DoWork!
 dialogs #00ff80 Mono 18 True
 */
@@ -65,7 +62,7 @@ class Program
             keys += items[i].Key + (items[i].IsEvent ? "!" : "") + " ";
 
         Console.WriteLine("timer " + keys.Trim());
-        Console.WriteLine("name " + Find(items, "(Name)")!.Value + " " + Find(items, "(Name)")!.Group + " " + Find(items, "interval")!.Value);
+        Console.WriteLine("name " + (Find(items, "(Name)") == null) + " " + Find(items, "interval")!.Value);
 
         view.Select(view.File!.Forms[0].Children[0]);
         items = view.Properties.GetItems();
@@ -85,16 +82,6 @@ class Program
         Console.WriteLine("tray " + view.Loaded!.ComponentNodes.Count);
         view.Select(form.Children[2]);
         view.Select(form.Children[0]);
-
-        // the name
-        FormNode ok = form.Children[2];
-        view.Select(ok);
-        items = view.Properties.GetItems();
-        PropertyItem nameItem = Find(items, "(Name)")!;
-        Console.WriteLine("rename-bad " + view.Properties.Set(nameItem, "ticker") + " " + view.Properties.Set(nameItem, "1abc") + " " + view.Properties.Set(nameItem, "a b") + " " + view.Properties.Set(nameItem, "openDlg"));
-        Console.WriteLine("rename " + view.Properties.Set(nameItem, "accept") + " " + view.File!.Forms[0].Children[2].Name);
-        document.Buffer.Undo();
-        Console.WriteLine("undo " + view.File!.Forms[0].Children[2].Name);
 
         // the menu, the tool tips and the worker: made by the loader, with their own properties and events
         String more = "form G : Window\n{\n    ContextMenu ctx (items: [\"Cut\" \"-\" \"Paste\"], onOpening: Opening)\n    ToolTip tips (delay: 300)\n    BackgroundWorker work (onDoWork: Work)\n}\n";

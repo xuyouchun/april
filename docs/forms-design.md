@@ -163,7 +163,7 @@ the tests (on a bitmap, with the built-in font). No dependency on Forms.
 System.Forms.Platform   Platform (info, capabilities), Clipboard, Dialogs (File/Folder/Message), Screen        <- facade over os_window.h
 System.Forms.Input      Key, Keys, MouseButton, KeyEvent, TextEvent, MouseEvent, WheelEvent, CompositionEvent, KeyBinding, Shortcut
 System.Forms            Application, Window, Control, Panel, Label, Button, CheckBox, RadioButton, TextBox, ListBox, ComboBox, TreeView, TabControl,
-                        ScrollBar, ScrollView, Splitter, StatusBar, ToolBar, MenuBar/Menu/MenuItem, ToolTip, Popup, Timer
+                        ScrollBar, ScrollView, Splitter, StatusBar, ToolStrip, MenuBar/Menu/MenuItem, ToolTip, Popup, Timer
 System.Forms.Layout     Dock, Anchor, StackPanel, Grid, WrapPanel; Measure/Arrange
 System.Forms.Themes     Theme (colors, metrics, fonts, per control state), the themes of Windows, GNOME, macOS and the dark ones; the system picks the default
 System.Forms.Text       TextBuffer (gap buffer + line index), TextView (selection, caret, scroll), Undo; used by TextBox and by the editor of the IDE

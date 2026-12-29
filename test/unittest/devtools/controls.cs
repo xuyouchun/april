@@ -108,6 +108,7 @@ vb end Class A\n    Sub F()\n    End Sub\n    | | Class A\n    Sub F()\n        
 vb words Public ByRef Interface
 site 334150
 toolbar Top 3 True 1 preview True 426 True | Bottom True | Left True | Top True
+container 1 True preview True True 400 Bottom
 */
 
 import System;
@@ -642,7 +643,7 @@ class Program
             + (int)csl.FindSite(new EditRequest("using ", 6), out siteStart) + (int)vbl.FindSite(new EditRequest("x <%lq", 6), out siteStart) + (int)csl.FindSite(new EditRequest("using static S", 14), out siteStart) + (int)vbl.FindSite(new EditRequest("using ", 6), out siteStart));
 
         // the toolbar: a split button, and a grip that drags it to an edge of the window
-        ToolBar tb = new ToolBar();
+        ToolStrip tb = new ToolStrip();
         tb.Dock = System.Forms.Dock.Top;
         tb.Draggable = true;
         int clicked = 0, picked = 0;
@@ -684,6 +685,29 @@ class Program
         }
 
         Console.WriteLine("toolbar " + state + " | " + docked);
+
+        // a strip in a ToolStripContainer is dragged to the edges of the container
+        W.Controls.Remove(tb);
+        ToolStripContainer box = new ToolStripContainer();
+        box.SetBounds(100, 100, 400, 200);
+        ToolStrip strip = new ToolStrip();
+        strip.Dock = System.Forms.Dock.Top;
+        strip.Add(IconKind.Save, "Save", () => { });
+        box.Controls.Add(strip);
+        W.Controls.Add(box);
+        W.LayoutChildren();
+        Application.Step(0);
+        string inBox = "" + box.StripCount + " " + strip.Draggable;
+        Rectangle s0 = strip.AbsoluteBounds;
+        Post(EventKind.MouseMove, s0.X + 8, s0.Y + strip.Height / 2, 0, 0, Modifiers.None);
+        Post(EventKind.MouseDown, s0.X + 8, s0.Y + strip.Height / 2, 0, 1, Modifiers.None);
+        Post(EventKind.MouseMove, 300, 100 + 200 - 3, 0, 0, Modifiers.None);
+        Application.Step(0);
+        inBox += " preview " + W.HasPreview + " " + (W.PreviewBounds.Y > 250) + " " + W.PreviewBounds.Width;
+        Post(EventKind.MouseUp, 300, 100 + 200 - 3, 0, 1, Modifiers.None);
+        Application.Step(0);
+        inBox += " " + strip.Dock;
+        Console.WriteLine("container " + inBox);
 
         W.Close();
     }

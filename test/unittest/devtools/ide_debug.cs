@@ -78,12 +78,12 @@ class Program
     static string Tools(IdeShell shell)
     {
         bool start = false, stop = false;
-        for (int i = 0; i < shell.ToolBar.Count; i++)
+        for (int i = 0; i < shell.ToolStrip.Count; i++)
         {
-            if (shell.ToolBar[i].Tip == "Start Debugging")
-                start = shell.ToolBar[i].Enabled;
-            else if (shell.ToolBar[i].Tip == "Stop Debugging")
-                stop = shell.ToolBar[i].Enabled;
+            if (shell.ToolStrip[i].Tip == "Start Debugging")
+                start = shell.ToolStrip[i].Enabled;
+            else if (shell.ToolStrip[i].Tip == "Stop Debugging")
+                stop = shell.ToolStrip[i].Enabled;
         }
 
         return "start " + start + " stop " + stop;

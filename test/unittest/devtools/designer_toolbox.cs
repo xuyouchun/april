@@ -1,13 +1,17 @@
 /* EXPECT
 hint False
-rows 41 Pointer|Common Controls|Button
+rows 43 Pointer|Common Controls|Button
 designer True
 icons True
 armed Button
 pointer []
+escape Button [] 
 double 2 Label
 filter 2 Common Controls|TreeView
-close 25
+close 27
+closed-kept 1 Common Controls 27
+menus MenuBar|ContextMenu|ToolStrip|ToolStripContainer|StatusBar True
+dialogs OpenFileDialog|SaveFileDialog|FolderBrowserDialog|ColorDialog|FontDialog True
 frame True 25 53
 control-frame False
 form-size True 2 400 x 300 -> 416 x 304
@@ -61,6 +65,7 @@ class Program
         Application.SetDarkMode(false);
         Application.Initialize("designer-toolbox", "null");
         ToolboxCatalog.RegisterDefaults();
+        ToolboxState.Path = "toolbox-test.json";
 
         ToolboxView toolbox = new ToolboxView();
         toolbox.SetBounds(0, 0, 220, 500);
@@ -86,6 +91,12 @@ class Program
         toolbox.Clicked(0, 1);
         Console.WriteLine("pointer [" + view.Armed + "]");
 
+        // Escape takes the tool away
+        toolbox.Clicked(2, 1);
+        String before = view.Armed;
+        toolbox.OnKeyDown(new KeyEvent(Key.Escape, Modifiers.None, false));
+        Console.WriteLine("escape " + before + " [" + view.Armed + "] ");
+
         // a double click puts the control in the form
         toolbox.Clicked(6, 2);
         Console.WriteLine("double " + view.File!.Forms[0].Children.Count + " " + view.Selected!.TypeName);
@@ -95,6 +106,24 @@ class Program
         toolbox.Filter = "";
         toolbox.Clicked(1, 1);
         Console.WriteLine("close " + toolbox.RowCount);
+
+        // the closed categories are kept for the next run
+        ToolboxView again = new ToolboxView();
+        again.SetBounds(0, 0, 220, 500);
+        again.LayoutChildren();
+        Console.WriteLine("closed-kept " + again.Closed.Count + " " + again.Closed[0] + " " + again.RowCount);
+
+        String menus = "", dialogs = "";
+        Boolean mc = true, dc = true;
+        for (Int32 i = 0; i < ToolboxCatalog.Entries.Count; i++)
+        {
+            ToolboxEntry e = ToolboxCatalog.Entries[i];
+            if (e.Category == ToolboxCatalog.MenusAndToolbars) { menus += (menus.Length > 0 ? "|" : "") + e.TypeName; }
+            if (e.Category == ToolboxCatalog.Dialogs) { dialogs += (dialogs.Length > 0 ? "|" : "") + e.TypeName; dc = dc && e.IsComponent; }
+            if (e.TypeName == "MenuBar" || e.TypeName == "ContextMenu") mc = mc && e.IsComponent;
+        }
+        Console.WriteLine("menus " + menus + " " + mc);
+        Console.WriteLine("dialogs " + dialogs + " " + dc);
 
         // the frame of a window
         Console.WriteLine("frame " + view.HasFrame + " " + view.ClientOrigin.X + " " + view.ClientOrigin.Y);

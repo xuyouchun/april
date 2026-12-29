@@ -196,7 +196,8 @@ public class FormLoader
             case "SplitContainer": return new SplitContainer();
             case "TabControl": return new TabControl();
             case "TreeView": return new TreeView();
-            case "ToolBar": return new ToolBar();
+            case "ToolStrip": return new ToolStrip();
+            case "ToolStripContainer": return new ToolStripContainer();
             case "StatusBar": return new StatusBar();
         }
 
@@ -245,6 +246,7 @@ public class FormLoader
             case "BackgroundWorker": return new BackgroundWorker();
             case "MenuBar": return new MenuBar();
             case "MenuItem": return new MenuItem();
+            case "ToolItem": return new ToolItem();
         }
 
         return null;
@@ -366,7 +368,12 @@ public class FormLoader
         Type? type = FindType(node.TypeName);
         if (IsComponentType(node.TypeName, type))
         {
-            AddComponent(node, type, result);
+            // the items of a tool strip are the nodes in it
+            ToolItem? tool = AddComponent(node, type, result) as ToolItem;
+            ToolStrip? strip = parent as ToolStrip;
+            if (tool != null && strip != null)
+                strip.Add(tool);
+
             return;
         }
 

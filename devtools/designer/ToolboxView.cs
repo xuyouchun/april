@@ -15,6 +15,7 @@ using System.Collections;
 using System.Drawing;
 using System.Forms;
 using System.Forms.Platform;
+using April.DevTools.Settings;
 using April.Ide.Core;
 
 public class ToolboxEntry
@@ -45,6 +46,7 @@ public static class ToolboxCatalog
     public const string CommonControls = "Common Controls";
     public const string Containers = "Containers";
     public const string MenusAndToolbars = "Menus & Toolbars";
+    public const string Dialogs = "Dialogs";
     public const string Components = "Components";
 
     public static List<ToolboxEntry> Entries = new List<ToolboxEntry>();
@@ -67,7 +69,7 @@ public static class ToolboxCatalog
         entry.Title = typeName;
         entry.Tip = tip;
         entry.Create = create;
-        entry.IsComponent = category == Components;
+        entry.IsComponent = category == Components;      // KnownComponent sets it for the others
         Entries.Add(entry);
     }
 
@@ -76,9 +78,10 @@ public static class ToolboxCatalog
         Add(category, typeName, tip, () => FormLoader.KnownControl(typeName)!);
     }
 
-    private static void KnownComponent(string typeName, string tip)
+    private static void KnownComponent(string category, string typeName, string tip)
     {
-        Add(Components, typeName, tip, () => FormLoader.KnownComponent(typeName)!);
+        Add(category, typeName, tip, () => FormLoader.KnownComponent(typeName)!);
+        Entries[Entries.Count - 1].IsComponent = true;
     }
 
     // Whether the type of the toolbox is a component (it has no face).
@@ -120,20 +123,21 @@ public static class ToolboxCatalog
         Known(Containers, "StackPanel", "StackPanel: puts the controls one after another");
         Known(Containers, "SplitContainer", "SplitContainer: two panels with a bar between them");
         Known(Containers, "TabControl", "TabControl: pages that are chosen by their tabs");
-        Known(MenusAndToolbars, "ToolBar", "ToolBar: buttons with icons");
+        KnownComponent(MenusAndToolbars, "MenuBar", "MenuBar: the menu bar of the window; its items are edited on the form");
+        KnownComponent(MenusAndToolbars, "ContextMenu", "ContextMenu: the menu of the right button; a control uses it with contextMenu: name");
+        Known(MenusAndToolbars, "ToolStrip", "ToolStrip: buttons with icons, that are edited on the form");
+        Known(MenusAndToolbars, "ToolStripContainer", "ToolStripContainer: a place for the tool strips at the edges and the content in the middle");
         Known(MenusAndToolbars, "StatusBar", "StatusBar: a line of state at the bottom");
-        KnownComponent("OpenFileDialog", "OpenFileDialog: asks the user for the file to open");
-        KnownComponent("SaveFileDialog", "SaveFileDialog: asks the user for the name of a file to save");
-        KnownComponent("FolderBrowserDialog", "FolderBrowserDialog: asks the user for a folder");
-        KnownComponent("ColorDialog", "ColorDialog: asks the user for a color");
-        KnownComponent("FontDialog", "FontDialog: asks the user for a font");
-        KnownComponent("Timer", "Timer: raises Tick every Interval milliseconds");
-        KnownComponent("NotifyIcon", "NotifyIcon: an icon in the notification area of the system");
-        KnownComponent("ImageList", "ImageList: pictures of one size, by position and by name");
-        KnownComponent("MenuBar", "MenuBar: the menu bar of the window; its items are edited on the form");
-        KnownComponent("ContextMenu", "ContextMenu: the menu of the right button; a control uses it with contextMenu: name");
-        KnownComponent("ToolTip", "ToolTip: the delay of the tool tips (a control has toolTipText)");
-        KnownComponent("BackgroundWorker", "BackgroundWorker: runs DoWork on another thread");
+        KnownComponent(Dialogs, "OpenFileDialog", "OpenFileDialog: asks the user for the file to open");
+        KnownComponent(Dialogs, "SaveFileDialog", "SaveFileDialog: asks the user for the name of a file to save");
+        KnownComponent(Dialogs, "FolderBrowserDialog", "FolderBrowserDialog: asks the user for a folder");
+        KnownComponent(Dialogs, "ColorDialog", "ColorDialog: asks the user for a color");
+        KnownComponent(Dialogs, "FontDialog", "FontDialog: asks the user for a font");
+        KnownComponent(Components, "Timer", "Timer: raises Tick every Interval milliseconds");
+        KnownComponent(Components, "NotifyIcon", "NotifyIcon: an icon in the notification area of the system");
+        KnownComponent(Components, "ImageList", "ImageList: pictures of one size, by position and by name");
+        KnownComponent(Components, "ToolTip", "ToolTip: the delay of the tool tips (a control has toolTipText)");
+        KnownComponent(Components, "BackgroundWorker", "BackgroundWorker: runs DoWork on another thread");
     }
 }
 
@@ -301,6 +305,44 @@ internal class ToolboxList : Control
     }
 }
 
+// What the toolbox keeps between two runs of the IDE (the categories that the user closed), in .april-ide/toolbox.json beside the settings.
+public static class ToolboxState
+{
+    public static string Path = "";             // "": the file of the user (tests give another)
+    private static SettingsStore? __store;
+    private static string __loadedFrom = "";
+
+    private static SettingsStore Store
+    {
+        get
+        {
+            string path = Path.Length > 0 ? Path : IdeOptions.DefaultPath().Replace("settings.json", "toolbox.json");
+            if (__store == null || __loadedFrom != path)
+            {
+                __store = SettingsStore.Load(path);
+                __loadedFrom = path;
+            }
+
+            return __store;
+        }
+    }
+
+    public static string[] Closed
+    {
+        get
+        {
+            string text = Store.GetString("closed", "");
+            return text.Length == 0 ? new string[0] : text.Split('\n');
+        }
+    }
+
+    public static void SaveClosed(List<string> closed)
+    {
+        Store.SetString("closed", string.Join("\n", closed));
+        Store.Save();
+    }
+}
+
 public class ToolboxView : Panel
 {
     private TextBox __filter = new TextBox();
@@ -321,6 +363,8 @@ public class ToolboxView : Panel
         Controls.Add(__view);
         Controls.Add(__hint);
         EditorHost.ActiveChanged += OnActiveChanged;
+        __closed.AddRange(ToolboxState.Closed);
+        Focusable = true;
         ToolboxCatalog.RegisterDefaults();
         OnActiveChanged();
     }
@@ -360,6 +404,18 @@ public class ToolboxView : Panel
         Refill();
         RequestLayout();
     }
+
+    // Escape: the tool is taken away, the pointer is the tool again.
+    public override void OnKeyDown(KeyEvent e)
+    {
+        if (e.Key == Key.Escape && __designer != null)
+        {
+            __designer.SetArmed("");
+            e.Handled = true;
+        }
+    }
+
+    public List<string> Closed => __closed;
 
     private void OnArmedChanged()
     {
@@ -448,6 +504,7 @@ public class ToolboxView : Panel
             else
                 __closed.Add(r.Text);
 
+            ToolboxState.SaveClosed(__closed);
             Refill();
             return;
         }

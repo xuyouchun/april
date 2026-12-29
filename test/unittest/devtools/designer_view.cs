@@ -16,8 +16,7 @@ undo-drop 3
 defaults |text: "Button", x: 3, y: 4, width: 80, height: 26
 changed Label name (text: "Changed", 
 title Changed
-property Label name (text: "Changed", x: 10, y: 10, width: 80, height: 20 tag: 1)
-
+property Label name (text: "Changed", x: 10, y: 10, width: 80, height: 20, tag: 1)
 added 4 Label Button TextBox Button
 deleted 3 Label Button TextBox
 body 1

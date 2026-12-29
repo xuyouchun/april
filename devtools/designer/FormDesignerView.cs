@@ -42,6 +42,7 @@ public class DesignGlass : Control
         {
             case Key.Delete: View.DeleteSelected(); e.Handled = true; break;
             case Key.F2: View.Rename(); e.Handled = true; break;
+            case Key.Escape: if (View.Armed.Length > 0) { View.SetArmed(""); e.Handled = true; } break;
             case Key.Left: View.Nudge(-1, 0, e.Shift); e.Handled = true; break;
             case Key.Right: View.Nudge(1, 0, e.Shift); e.Handled = true; break;
             case Key.Up: View.Nudge(0, -1, e.Shift); e.Handled = true; break;
@@ -746,6 +747,7 @@ public class FormDesignerView : Panel, IPropertyProvider
     private Panel __bar = new Panel();
     private ComponentTray __tray;
     private MenuEditor __menus;
+    private ToolStripEditor __strips;
     private string __armed = "";                        // the type of the tool that is chosen in the toolbox ("" when there is none)
     private Label __status = new Label("");
     private Panel __errorBar = new Panel();             // the red strip at the top: the text has a syntax error, the form that is shown is the last one that was right
@@ -795,7 +797,8 @@ public class FormDesignerView : Panel, IPropertyProvider
             case "TreeView": w = 120; h = 100; break;
             case "SplitContainer": w = 200; h = 120; break;
             case "TabControl": w = 200; h = 120; break;
-            case "ToolBar": w = 200; h = 28; break;
+            case "ToolStrip": w = 200; h = 28; break;
+            case "ToolStripContainer": w = 300; h = 200; break;
             case "StatusBar": w = 200; h = 22; break;
             case "PictureBox": w = 100; h = 80; break;
             case "Panel": w = 120; h = 80; break;
@@ -811,7 +814,22 @@ public class FormDesignerView : Panel, IPropertyProvider
     }
 
     // Whether the controls of the type hold others.
-    public static bool IsContainer(string type) => type == "Panel" || type == "Grid" || type == "StackPanel" || type == "GroupBox";
+    public static bool IsContainer(string type) => type == "Panel" || type == "Grid" || type == "StackPanel" || type == "GroupBox" || type == "ToolStripContainer";
+
+    // The properties of a new control in a container: where the container puts the children by itself, no place is given (a container of strips docks them).
+    public static string DefaultsIn(string parentType, string type, int x, int y)
+    {
+        bool positioned = parentType != "Grid" && parentType != "StackPanel" && parentType != "ToolStripContainer";
+        string text = DefaultsOf(type, positioned, x, y);
+        if (parentType != "ToolStripContainer")
+            return text;
+
+        if (type == "ToolStripContainer")
+            text = "";
+
+        string dock = type == "ToolStrip" ? "dock: top" : "dock: fill";
+        return text.Length > 0 ? text + ", " + dock : dock;
+    }
 
     // ---- the frame of the form: a window has a title bar, a control has its border only; the form is at ClientOrigin of the surface, the dark ground is around it
 
@@ -881,11 +899,10 @@ public class FormDesignerView : Panel, IPropertyProvider
         if (node == null)
             return;
 
-        bool positioned = node.TypeName != "Grid" && node.TypeName != "StackPanel";
         List<int> path = new List<int>();
         PathOf(__file.Forms[0], node, path);
         int index = node.Children.Count;
-        AddChildText(node, NewNodeText(type, component ? "" : DefaultsOf(type, positioned, 16, 16)));
+        AddChildText(node, NewNodeText(type, component ? "" : DefaultsIn(node.TypeName, type, 16, 16)));
         path.Add(index);
         __path = path;
         __extra = new List<List<int>>();
@@ -918,6 +935,7 @@ public class FormDesignerView : Panel, IPropertyProvider
         __glass = new DesignGlass(this);
         __tray = new ComponentTray(this);
         __menus = new MenuEditor(this);
+        __strips = new ToolStripEditor(this);
 
         __errorBar.BackColor = Color.FromArgb(192, 40, 40);
         __errorText.ForeColor = Color.FromArgb(255, 255, 255);
@@ -1070,6 +1088,7 @@ public class FormDesignerView : Panel, IPropertyProvider
         __surface.Controls.Add(loaded.Root);
         __surface.Controls.Add(__glass);
         __surface.Controls.Add(__menus);
+        __surface.Controls.Add(__strips);
         __tray.Invalidate();
         FormNode? atPath = NodeAt(__path);
         if (atPath == null)
@@ -1144,6 +1163,7 @@ public class FormDesignerView : Panel, IPropertyProvider
 
         __extra = new List<List<int>>();
         __menus.SelectionChanged();
+        __strips.SelectionChanged();
         ShowInspector();
         __surface.Invalidate();
     }
@@ -1366,7 +1386,7 @@ public class FormDesignerView : Panel, IPropertyProvider
             return false;
 
         string parent = node.Parent.TypeName;
-        return parent != "Grid" && parent != "StackPanel" && parent != "ToolBar";
+        return parent != "Grid" && parent != "StackPanel" && parent != "ToolStrip" && parent != "ToolStripContainer";
     }
 
     ////////// ////////// ////////// ////////// //////////
@@ -1536,7 +1556,7 @@ public class FormDesignerView : Panel, IPropertyProvider
         // x and y: the point, in the coordinates of the new container
         Control? box = __loaded.ControlOf(parent);
         FormProperty? fx = node.Property("x"), fy = node.Property("y");
-        bool positioned = parent.TypeName != "Grid" && parent.TypeName != "StackPanel" && parent.TypeName != "ToolBar";
+        bool positioned = parent.TypeName != "Grid" && parent.TypeName != "StackPanel" && parent.TypeName != "ToolStrip" && parent.TypeName != "ToolStripContainer";
         if (px >= 0 && box != null && positioned && fx != null && fy != null && node.Property("dock") == null)
         {
             Rectangle a = box.AbsoluteBounds, g = __glass.AbsoluteBounds;
@@ -2496,7 +2516,7 @@ public class FormDesignerView : Panel, IPropertyProvider
     public void AddProperty(FormNode node, string property)
     {
         if (node.AttrsEnd > 0)
-            Edit(node.AttrsEnd - 1, 0, (node.Properties.Count > 0 ? " " : "") + property);
+            Edit(node.AttrsEnd - 1, 0, (node.Properties.Count > 0 ? ", " : "") + property);
         else if (node.BodyStart >= 0)
             Edit(node.BodyStart + 1, 0, "\n" + IndentOf(node) + "    " + property);
     }
@@ -2606,13 +2626,12 @@ public class FormDesignerView : Panel, IPropertyProvider
             return;
 
         Rectangle a = container.AbsoluteBounds, g = __glass.AbsoluteBounds;
-        bool positioned = node.TypeName != "Grid" && node.TypeName != "StackPanel";
         List<int> path = new List<int>();
         PathOf(__file.Forms[0], node, path);
         int index = node.Children.Count;
 
         SetArmed("");
-        AddChildText(node, NewNodeText(type, component ? "" : DefaultsOf(type, positioned, x - (a.X - g.X), y - (a.Y - g.Y))));
+        AddChildText(node, NewNodeText(type, component ? "" : DefaultsIn(node.TypeName, type, x - (a.X - g.X), y - (a.Y - g.Y))));
         path.Add(index);
         __path = path;
         __extra = new List<List<int>>();
@@ -2690,6 +2709,23 @@ public class FormDesignerView : Panel, IPropertyProvider
     public int MenuHeight => HasMenuBar ? Theme.Px(24) : 0;
 
     public MenuEditor Menus => __menus;
+
+    public ToolStripEditor Strips => __strips;
+
+    // A new item is put in the tool strip before the child at `index` (-1: at the end): a button with an icon, or a separator. It is the selected one; gives its node.
+    public FormNode? AddToolItem(FormNode strip, int index, bool separator)
+    {
+        string name = FreeName("ToolItem");
+        string node = "ToolItem " + name + " (" + (separator ? "text: \"-\"" : "icon: Plus, tip: \"Button\"") + ")";
+        List<int>? path = PathTo(strip);
+        int at = index < 0 ? strip.Children.Count : index;
+        InsertChildText(strip, at, node);
+        FormNode? now = path == null ? null : NodeAt(path);
+        if (now != null && at < now.Children.Count)
+            Select(now.Children[at]);
+
+        return Selected;
+    }
 
     public FormNode? NodeByPath(List<int> path) => NodeAt(path);
 
@@ -3105,6 +3141,7 @@ public class FormDesignerView : Panel, IPropertyProvider
         __surface.SetBounds(0, errorH, Width, Math.Max(0, mid - errorH));
         __glass.SetBounds(0, 0, __surface.Width, __surface.Height);
         __menus.SetBounds(0, 0, __surface.Width, __surface.Height);
+        __strips.SetBounds(0, 0, __surface.Width, __surface.Height);
 
         // the ground around the form: dark in a dark theme, and a gray in a light one
         __surface.BackColor = t.Window.R < 128 ? Color.FromArgb(30, 30, 30) : Color.FromArgb(160, 163, 170);
@@ -3254,11 +3291,6 @@ public class FormPropertySource : PropertySource
         List<KnownProperty> known = component != null ? FormKnown.ForComponent(component) : FormKnown.For(node, control);
         List<string> written = new List<string>();
 
-        // the name of the variable of the node in the code (the first row, as the one of Visual Studio)
-        PropertyItem nameItem = new PropertyItem("(Name)", node.Name, "Design");
-        nameItem.Description = "The name of the variable of the control or of the component in the code of the form. F2 on the form changes it in place.";
-        nameItem.ReadOnly = node.IsForm;
-        unsorted.Add(nameItem);
         List<FormProperty> ordered = node.Properties;
         for (int i = 0; i < ordered.Count; i++)
         {
@@ -3374,9 +3406,6 @@ public class FormPropertySource : PropertySource
     public override bool Set(PropertyItem item, string value)
     {
         FormNode? target = __view.Selected;
-        if (item.Key == "(Name)")
-            return target != null && __view.RenameNode(target, value);
-
         // A text is typed without quotes (a code `{= =}` or a resource `@name` is the program's: it is written as it is).
         if (item.IsText && target != null)
         {

@@ -57,7 +57,7 @@ public partial class IdeShell
     private MenuBar __menu = new MenuBar();
     private List<MenuItem> __menuItems = new List<MenuItem>();
     private List<string> __menuIds = new List<string>();
-    private ToolBar __toolBar = new ToolBar();
+    private ToolStrip __toolBar = new ToolStrip();
     private List<ToolItem> __toolItems = new List<ToolItem>();
     private List<string> __toolIds = new List<string>();
     private bool __closing;
@@ -192,7 +192,7 @@ public partial class IdeShell
     public PromptBar Prompt => __prompt;
     public BuildService Build => __build;
     public MenuBar Menu => __menu;
-    public ToolBar ToolBar => __toolBar;
+    public ToolStrip ToolStrip => __toolBar;
     public DockHost Docking => __dock;
 
     // The dock panel that a registered tool window (ToolWindows) has; null: there is none of the id.

@@ -14,7 +14,7 @@ using April.Ide.Core;
 public class ExplorerPanel : Panel
 {
     private Label __title;
-    private ToolBar __bar;
+    private ToolStrip __bar;
     private ToolItem __solutionItem, __folderItem;
     private TextBox __search;
     private FileTreeView __tree;
@@ -42,7 +42,7 @@ public class ExplorerPanel : Panel
         __title.Dock = System.Forms.Dock.Top;
 
         // The bar: the two views, then the commands (the title is not shown: the tab of the panel tells what it is).
-        __bar = new ToolBar();
+        __bar = new ToolStrip();
         __bar.Dock = System.Forms.Dock.Top;
         __solutionItem = __bar.Add(new ToolItem(IconKind.Solution, "Solution view: the projects and their files", () => { SetViewByUser(true); }));
         __solutionItem.Text = "Solution";

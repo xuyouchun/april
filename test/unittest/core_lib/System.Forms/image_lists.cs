@@ -14,7 +14,7 @@ using System;
 using System.Drawing;
 using System.Forms;
 
-// An ImageList gives its pictures to the nodes of a TreeView, the items of a ListView and the buttons of a ToolBar (by position or by key); what is drawn has the color of the picture.
+// An ImageList gives its pictures to the nodes of a TreeView, the items of a ListView and the buttons of a ToolStrip (by position or by key); what is drawn has the color of the picture.
 class Program
 {
     static Boolean HasColor(Bitmap buffer, Rectangle area, Color c)
@@ -52,7 +52,7 @@ class Program
         item.ImageKey = "pink";
         list.Items.Add(item);
         list.SetBounds(0, 110, 200, 100);
-        ToolBar bar = new ToolBar();
+        ToolStrip bar = new ToolStrip();
         bar.SetBounds(0, 220, 200, 32);
         ToolItem tool = new ToolItem(IconKind.Plus, "tip");
         tool.ImageIndex = 1;

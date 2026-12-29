@@ -27,7 +27,7 @@ public static class FormEvents
             return list;
         }
 
-        if (type == "MenuItem")
+        if (type == "MenuItem" || type == "ToolItem")
         {
             list.Add("Click");
             return list;

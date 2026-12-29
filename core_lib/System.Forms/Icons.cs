@@ -33,8 +33,8 @@ public enum IconKind
 
     // The controls (the toolbox of a designer shows them): the icon of a control that has none of its own is CtlGeneric.
     CtlPointer, CtlGeneric, CtlButton, CtlCheckBox, CtlRadioButton, CtlComboBox, CtlLabel, CtlPictureBox, CtlTextBox, CtlTreeView, CtlListBox,
-    CtlPanel, CtlGrid, CtlStackPanel, CtlSplitContainer, CtlTabControl, CtlToolBar, CtlStatusBar, CtlScrollView,
-    CtlProgressBar, CtlTrackBar, CtlNumericUpDown, CtlGroupBox, CtlLinkLabel, CtlListView, CtlDateTimePicker, CtlMonthCalendar,
+    CtlPanel, CtlGrid, CtlStackPanel, CtlSplitContainer, CtlTabControl, CtlToolStrip, CtlStatusBar, CtlScrollView,
+    CtlProgressBar, CtlTrackBar, CtlNumericUpDown, CtlGroupBox, CtlLinkLabel, CtlListView, CtlDateTimePicker, CtlMonthCalendar, CtlToolStripContainer,
 
     // The components, that have no face (the tray of a designer shows them): the icon of a component that has none of its own is CmpGeneric.
     CmpGeneric, CmpDialog, CmpTimer, CmpMenu, CmpTip, CmpWorker, CmpTray, CmpImages,
@@ -769,11 +769,17 @@ internal class IconCanvas
                 Stroke(S().RRect(2.0f, 6.0f, 12.0f, 7.5f, 1.2f), __line);
                 break;
 
-            case IconKind.CtlToolBar:
+            case IconKind.CtlToolStrip:
                 Stroke(S().RRect(1.8f, 4.8f, 12.4f, 6.4f, 1.2f), __line);
                 Fill(S().Rect(3.6f, 6.6f, 2.0f, 2.8f), Blue);
                 Fill(S().Rect(7.0f, 6.6f, 2.0f, 2.8f), Blue);
                 Fill(S().Rect(10.4f, 6.6f, 2.0f, 2.8f), Blue);
+                break;
+
+            case IconKind.CtlToolStripContainer:
+                Stroke(S().RRect(2.0f, 2.5f, 12.0f, 11.0f, 1.2f), __line);
+                Fill(S().Rect(3.4f, 4.0f, 9.2f, 2.2f), Blue);
+                Stroke(S().M(2.0f, 7.4f).L(14.0f, 7.4f), __line);
                 break;
 
             case IconKind.CtlStatusBar:
