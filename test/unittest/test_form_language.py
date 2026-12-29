@@ -44,6 +44,33 @@ class TestFormLanguage:
         assert 'imgs.Add("logo", Resources.Logo); imgs.Add("save", Resources.Save);' in output
         assert 't.ImageList = imgs;' in output
 
+    def test_enum_values_are_qualified(self):
+        code, output = _april('lang', 'translate', 'form', 'form A : Window { ToolStrip t (dock: top) { ToolItem i (icon: Tool, kind: SplitButton) } Chart c (chartType: Bar) { ChartSeries s (kind: Line) } ListView l (view: Tile) }')
+        assert code == 0, output
+        assert 'i.Icon = System.Forms.IconKind.Tool;' in output
+        assert 'i.Kind = System.Forms.ToolItemKind.SplitButton;' in output
+        assert 'c.ChartType = System.Forms.ChartType.Bar;' in output
+        assert 's.Kind = System.Forms.ChartType.Line;' in output
+        assert 'l.View = System.Forms.ListViewMode.Tile;' in output
+
+    def test_tool_item_width_has_no_height(self):
+        code, output = _april('lang', 'translate', 'form', 'form A : Window { ToolStrip t { ToolItem i (kind: TextBox, width: 100) } Button b (width: 50) }')
+        assert code == 0, output
+        assert 'i.Width = 100;' in output
+        assert 'i.Height' not in output
+        assert 'b.SetSize(50, b.Height);' in output
+
+    def test_tool_item_menu(self):
+        code, output = _april('lang', 'translate', 'form', 'form A : Window { ToolStrip t { ToolItem i (kind: SplitButton) { MenuItem m (text: "Hi") } } }')
+        assert code == 0, output
+        assert 'FormBuilder.Place(i, m);' in output
+
+    def test_project_resource_reference(self):
+        code, output = _april('lang', 'translate', 'form', 'form A : Window { ToolStrip t { ToolItem i (image: @AppResources.save) } PictureBox p (image: @logo) }')
+        assert code == 0, output
+        assert 'i.Image = AppResources.Resources.Save;' in output
+        assert 'p.Image = Resources.Logo;' in output
+
     def test_translate(self):
         code, output = _april('lang', 'translate', 'form', 'form A : Window { title: "x" size: 4 x 5 Label l (text: "x" dock: top) }')
         assert code == 0, output

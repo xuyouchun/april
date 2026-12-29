@@ -552,13 +552,14 @@ public class Window : Control
                 break;
 
             case EventKind.Paint:
-                // The picture is there: it is only shown again.
-                if (!NeedsFlush)
-                {
-                    Rectangle r = Rectangle.Intersect(new Rectangle(e.A, e.B, e.C, e.D), new Rectangle(0, 0, __buffer.Width, __buffer.Height));
-                    if (!r.IsEmpty)
-                        __native.Present(__buffer, r);
-                }
+                // The picture is there: it is only shown again. What has changed is drawn first; the uncovered part is shown in any case (after the window was minimized
+                // the whole of it is uncovered, and the changes that wait cover only a part).
+                if (NeedsFlush)
+                    Flush();
+
+                Rectangle r = Rectangle.Intersect(new Rectangle(e.A, e.B, e.C, e.D), new Rectangle(0, 0, __buffer.Width, __buffer.Height));
+                if (!r.IsEmpty)
+                    __native.Present(__buffer, r);
                 break;
 
             case EventKind.Menu:

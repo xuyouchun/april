@@ -17,8 +17,9 @@ namespace System.Forms;
 
 public partial class FormLanguage
 {
-    // The enums of the properties that have one: `dock: top` is System.Forms.Dock.Top.
-    static String EnumOf(String key)
+    // The enum of a property that has one, by the type of the control (or of the component) and the key: `dock: top` is System.Forms.Dock.Top, `kind: SplitButton` of a
+    // ToolItem is System.Forms.ToolItemKind.SplitButton. "": the property has none.
+    static String EnumOf(String owner, String key)
     {
         switch (key.ToLower())
         {
@@ -26,6 +27,22 @@ public partial class FormLanguage
             case "anchor": return "Anchor";
             case "orientation": return "Orientation";
             case "textalign": return "TextAlign";
+            case "icon": return "IconKind";
+            case "charttype": return "ChartType";
+            case "view": return "ListViewMode";
+            case "sizemode": return "ImageMode";
+            case "state": return "WindowState";
+            case "cursor": return "CursorKind";
+            case "dialogresult": return "DialogResult";
+            case "kind":
+                switch (owner)
+                {
+                    case "ToolItem": return "ToolItemKind";
+                    case "DataGridColumn": return "DataGridColumnKind";
+                    case "ChartSeries": return "ChartType";
+                }
+
+                return "";
             default: return "";
         }
     }
@@ -75,7 +92,7 @@ public partial class FormLanguage
     }
 
     // A value as a C# expression, for the property `key`.
-    static String Convert(String key, String value)
+    static String Convert(String owner, String key, String value)
     {
         String text = TextOf(value);
         switch (KindOf(value))
@@ -83,7 +100,16 @@ public partial class FormLanguage
             case "s": return text;
             case "c": return Code(text);
             case "h": return Color(text);
-            case "r": return "Resources." + text.Substring(1, 1).ToUpper() + text.Substring(2);
+            case "r":
+            {
+                // @logo is Resources.Logo; @Shared.logo is the resource of the class Shared (the res file of the project): Shared.Resources.Logo
+                String body = text.Substring(1);
+                Int32 dot = body.IndexOf('.');
+                if (dot > 0)
+                    return body.Substring(0, dot) + ".Resources." + Pascal(body.Substring(dot + 1));
+
+                return "Resources." + Pascal(body);
+            }
             case "d":
             {
                 String[] size = Size(text);
@@ -105,21 +131,21 @@ public partial class FormLanguage
                 String[] items = text.Split('\u0002');
                 String[] code = new String[items.Length];
                 for (Int32 i = 0; i < items.Length; i++)
-                    code[i] = Convert(key, items[i]);
+                    code[i] = Convert(owner, key, items[i]);
 
                 return "new[] { " + String.Join(", ", code) + " }";
             }
             default:
             {
                 // names: an enum of the property (Top), or a name of the code (true, a constant, Dock.Top)
-                String type = EnumOf(key);
+                String enumType = EnumOf(owner, key);
                 String[] names = text.Split('|');
                 String[] code = new String[names.Length];
                 for (Int32 i = 0; i < names.Length; i++)
                 {
                     String n = names[i];
-                    bool plain = type.Length > 0 && n.IndexOf('.') < 0 && n != "true" && n != "false" && n != "null";
-                    code[i] = plain ? "System.Forms." + type + "." + Pascal(n) : n;
+                    bool plain = enumType.Length > 0 && n.IndexOf('.') < 0 && n != "true" && n != "false" && n != "null";
+                    code[i] = plain ? "System.Forms." + enumType + "." + Pascal(n) : n;
                 }
 
                 return String.Join(" | ", code);
@@ -128,7 +154,7 @@ public partial class FormLanguage
     }
 
     // The statement that gives a property to the control `target`.
-    static String Assign(String target, String key, String value)
+    static String Assign(String owner, String target, String key, String value)
     {
         String k = key.ToLower();
         String text = TextOf(value);
@@ -138,12 +164,16 @@ public partial class FormLanguage
         if (k.Length > 2 && k.StartsWith("on") && key[2] >= 'A' && key[2] <= 'Z')
             return target + "." + key.Substring(2) + " += " + (kind == "c" ? Code(text) : text) + ";";
 
+        // a tool item is not a control: it has only a Width
+        if (owner == "ToolItem" && k == "width")
+            return target + ".Width = " + Convert(owner, key, value) + ";";
+
         switch (k)
         {
-            case "width": return target + ".SetSize(" + Convert(key, value) + ", " + target + ".Height);";
-            case "height": return target + ".SetSize(" + target + ".Width, " + Convert(key, value) + ");";
-            case "x": return target + ".SetLocation(" + Convert(key, value) + ", " + target + ".Y);";
-            case "y": return target + ".SetLocation(" + target + ".X, " + Convert(key, value) + ");";
+            case "width": return target + ".SetSize(" + Convert(owner, key, value) + ", " + target + ".Height);";
+            case "height": return target + ".SetSize(" + target + ".Width, " + Convert(owner, key, value) + ");";
+            case "x": return target + ".SetLocation(" + Convert(owner, key, value) + ", " + target + ".Y);";
+            case "y": return target + ".SetLocation(" + target + ".X, " + Convert(owner, key, value) + ");";
             case "size":
             {
                 if (kind == "d")
@@ -169,7 +199,7 @@ public partial class FormLanguage
                     String[] pictures = text.Split('\u0002');
                     String code = "";
                     for (Int32 i = 0; i < pictures.Length; i++)
-                        code += target + ".Add(\"" + TextOf(pictures[i]).Substring(1) + "\", " + Convert(key, pictures[i]) + ");" + (i + 1 < pictures.Length ? " " : "");
+                        code += target + ".Add(\"" + TextOf(pictures[i]).Substring(1) + "\", " + Convert(owner, key, pictures[i]) + ");" + (i + 1 < pictures.Length ? " " : "");
 
                     return code;
                 }
@@ -183,7 +213,7 @@ public partial class FormLanguage
                     String[] items = text.Split('\u0002');
                     String code = "";
                     for (Int32 i = 0; i < items.Length; i++)
-                        code += target + ".Add(" + Convert(key, items[i]) + ");" + (i + 1 < items.Length ? " " : "");
+                        code += target + ".Add(" + Convert(owner, key, items[i]) + ");" + (i + 1 < items.Length ? " " : "");
 
                     return code;
                 }
@@ -192,7 +222,7 @@ public partial class FormLanguage
             }
         }
 
-        return target + "." + Property(key) + " = " + Convert(key, value) + ";";
+        return target + "." + Property(key) + " = " + Convert(owner, key, value) + ";";
     }
 
     // A node: its fields and the statements that make it, give it its properties, make its children and put it in its parent (\u0003).
@@ -211,7 +241,7 @@ public partial class FormLanguage
             for (Int32 i = 0; i < props.Length; i++)
             {
                 String[] p = props[i].Split('\u0005');
-                code += Stmt(Int32.Parse(p[2]), Assign(v, p[0], p[1]));
+                code += Stmt(Int32.Parse(p[2]), Assign(type, v, p[0], p[1]));
             }
         }
 
@@ -224,7 +254,7 @@ public partial class FormLanguage
                 if (m.StartsWith("P"))
                 {
                     String[] p = m.Substring(1).Split('\u0005');
-                    code += Stmt(Int32.Parse(p[2]), Assign(v, p[0], p[1]));
+                    code += Stmt(Int32.Parse(p[2]), Assign(type, v, p[0], p[1]));
                 }
                 else
                 {
@@ -297,7 +327,7 @@ public partial class FormLanguage
                     String key = p[0].ToLower();
                     Int32 at = Int32.Parse(p[2]);
                     if (key == "title")
-                        title = Convert(p[0], p[1]);
+                        title = Convert("Window", p[0], p[1]);
                     else if (key == "size" && KindOf(p[1]) == "d")
                     {
                         String[] s = Size(TextOf(p[1]));
@@ -307,7 +337,7 @@ public partial class FormLanguage
                     else if (key == "constructor")
                         manual = TextOf(p[1]) == "manual";
                     else
-                        code += Stmt(at, Assign("this", p[0], p[1]));
+                        code += Stmt(at, Assign("Window", "this", p[0], p[1]));
                 }
                 else
                 {

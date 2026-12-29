@@ -47,7 +47,7 @@ A control is "done" when: it has `[Property]` attributes, an icon (`IconKind.Ctl
 
 - **TabControl editor**: pages are child nodes `TabPage` (they are already `Panel`s): add the in-place tabs strip (text of a tab by typing, plus to add), as MenuEditor/ToolStripEditor do.
 - **SplitContainer**: drop into Panel1/Panel2 (today the two panels are not targets of a drop).
-- **ToolStripContainer**: several strips on one row (today they stack one under the other); remembering the place of each strip (`ToolStripManager`-like save/restore of the positions).
+- **ToolStripContainer** (done: strips of an edge flow in rows and wrap, a strip is docked at the top by default, dragged to another edge in the designer, items dragged to reorder, add cell with the menu of kinds; open: remembering the place of each strip (`ToolStripManager`-like), dragging a strip to a given row).
 - **ToolStripPanel / ToolStripDropDown / ToolStripComboBox / ToolStripTextBox**: items that are not buttons (combo, text box, label, progress bar, drop-down button with a menu). Plan: `ToolItem.Kind` (Button, Label, ComboBox, TextBox, ProgressBar, DropDownButton, SplitButton, Separator) with the editor choosing the kind from the plus (as the "Add" drop-down of Visual Studio).
 - **StatusBar editor**: panels (`StatusItem` child nodes) edited the same way as ToolStrip.
 - **MenuBar as ToolStrip item**: MenuStrip = ToolStrip whose items are menus; today MenuBar is a component with its own editor, kept.

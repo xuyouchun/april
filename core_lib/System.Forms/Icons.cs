@@ -23,7 +23,7 @@ public enum IconKind
     TemplateConsole, TemplateForms, TemplateLibrary, TemplateEmpty,
 
     // The commands.
-    NewFile, OpenFolder, Save, SaveAll, Undo, Redo, Cut, Copy, Paste, Find, Replace, FindInFiles, Run, Stop, Build, Check, Settings, Close, Refresh, CollapseAll, Plus, Debug, Locate,
+    NewFile, OpenFolder, Save, SaveAll, Undo, Redo, Cut, Copy, Paste, Find, Replace, FindInFiles, Run, Stop, Build, Check, Settings, Close, Refresh, CollapseAll, Plus, Debug, Locate, Tool,
 
     // The state of a check.
     Error, Warning, Info, Success,
@@ -556,6 +556,14 @@ internal class IconCanvas
             case IconKind.CollapseAll:
                 Stroke(S().Poly(false, P(4.0f, 3.2f, 8.0f, 6.8f, 12.0f, 3.2f)), __line);
                 Stroke(S().Poly(false, P(4.0f, 12.8f, 8.0f, 9.2f, 12.0f, 12.8f)), __line);
+                break;
+
+            // A button that has no meaning of its own yet: a small picture (a sky, a hill and a sun), as the one of the tool strips of Visual Studio.
+            case IconKind.Tool:
+                Fill(S().RRect(1.5f, 2.5f, 13.0f, 11.0f, 1.2f), Color.FromArgb(94, 170, 232));
+                Fill(S().Poly(true, P(1.5f, 13.5f, 1.5f, 10.5f, 5.0f, 7.0f, 8.0f, 10.0f, 10.5f, 8.0f, 14.5f, 11.5f, 14.5f, 13.5f)), Green);
+                Fill(S().Circle(11.3f, 5.6f, 1.5f), Color.FromArgb(255, 238, 150));
+                Stroke(S().RRect(1.5f, 2.5f, 13.0f, 11.0f, 1.2f), Blue, 1.0f);
                 break;
 
             case IconKind.Plus:

@@ -15,7 +15,7 @@
 //          Button ok (text: "OK", dock: bottom, onClick: OkClicked)  onX: the event X, the value is a method (or {= a lambda =})
 //      }
 //
-//      values: "text"  42  8 4 (a Thickness)  480 x 320 (a Size)  #RRGGBB  [a b c]  true  top (an enum of the property)  left | right  Dock.Top  {= C# =}  @logo (a resource of the `.res` file: `Resources.Logo`)
+//      values: "text"  42  8 4 (a Thickness)  480 x 320 (a Size)  #RRGGBB  [a b c]  true  top (an enum of the property)  left | right  Dock.Top  {= C# =}  @logo (a resource of the `.res` file: `Resources.Logo`)  @Shared.logo (a resource of the class Shared of the project: `Shared.Resources.Logo`)
 //      A node needs `( )` or `{ }` (`Label ()`); the commas and the semicolons are blanks.
 
 import System;
@@ -44,7 +44,7 @@ dialect System.Forms.FormLanguage
         number         = "-"? [0-9]+ ("." [0-9]+)? ;
         string         = "\"" ([^"\\\n] | "\\" .)* "\"" ;
         color          = "#" [0-9A-Fa-f]+ ;
-        resref         = "@" [A-Za-z_] [A-Za-z0-9_]* ;
+        resref         = "@" [A-Za-z_] [A-Za-z0-9_]* ("." [A-Za-z_] [A-Za-z0-9_]*)? ;
         name           = [A-Za-z_] [A-Za-z0-9_]* ("." [A-Za-z_] [A-Za-z0-9_]*)* ;
     }
 

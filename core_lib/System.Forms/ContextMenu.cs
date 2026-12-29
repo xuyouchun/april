@@ -28,6 +28,7 @@ public class ContextMenu : Component
     // An item that was made from a text (a form file gives them as `items: ["Cut" "-" "Paste"]`) is clicked; ClickedText says which.
     public event Action ItemClick;
 
+    [Property("The entries of the menu.", Category = "Behavior")]
     public MenuItem Items => __root;
 
     public MenuItem Add(MenuItem item) => __root.Add(item);

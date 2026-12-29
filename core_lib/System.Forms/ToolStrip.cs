@@ -30,7 +30,7 @@ public class ToolItem : Component
     // An item of a form file: its icon, tip and text are written there (a text "-" is a separator).
     public ToolItem()
     {
-        __icon = IconKind.Plus;
+        __icon = IconKind.Tool;
         __tip = "";
     }
 
@@ -117,7 +117,7 @@ public class ToolItem : Component
     private string __text = "";
     private bool __checked;
 
-    // A text after the icon (none by default; an item with a text and no icon is made with IconKind.Plus and ShowIcon = false).
+    // A text after the icon (none by default; an item with a text and no icon is made with ShowIcon = false).
     [Property("The text after the icon; \"-\" makes the item a line between groups.", Category = "Appearance")]
     public string Text
     {
@@ -150,6 +150,29 @@ public class ToolItem : Component
         get => __showIcon;
         set { __showIcon = value; if (Owner != null) Owner.RequestLayout(); Changed(); }
     }
+
+    private Bitmap? __picture;
+
+    // A picture of its own (a resource of the form or of the project, `image: @logo`): it is shown in place of Icon.
+    [Property("The picture of the item (a resource, @name); it is shown in place of the icon.", Category = "Appearance")]
+    public Bitmap? Image
+    {
+        get => __picture;
+        set { __picture = value; if (Owner != null) Owner.RequestLayout(); Changed(); }
+    }
+
+    private bool __showText;
+
+    // The text is shown after the icon (a button shows its icon only, as in Visual Studio); an item without an icon, and a label, show it always.
+    [Property("Whether the text is shown after the icon (an item that has no icon shows it always).", Category = "Appearance", Default = false)]
+    public bool ShowText
+    {
+        get => __showText;
+        set { __showText = value; if (Owner != null) Owner.RequestLayout(); Changed(); }
+    }
+
+    // The text that is drawn in the strip.
+    internal string ShownText => Kind == ToolItemKind.Label || !__showIcon || __showText ? __text : "";
 
     // The item is on (drawn with a frame): one of a group of views.
     [Property("Whether the item is on (drawn with a frame).", Category = "Behavior", Default = false)]
@@ -214,7 +237,7 @@ public class ToolStrip : Control
 
     public ToolItem AddSeparator()
     {
-        ToolItem item = new ToolItem(IconKind.Plus, "");
+        ToolItem item = new ToolItem(IconKind.Tool, "");
         item.Separator = true;
         return Add(item);
     }
@@ -293,6 +316,22 @@ public class ToolStrip : Control
         return w + 2 * Theme.Px(3);
     }
 
+    // The length of the bar along its direction that its items need (a container puts several bars in a row when they fit).
+    public int ContentLength
+    {
+        get
+        {
+            int n = Lead + Theme.Px(6);
+            for (int i = 0; i < __items.Count; i++)
+            {
+                int w = ItemWidth(i);
+                n += (Vertical && !__items[i].Separator ? ButtonSize : w) + Gap;
+            }
+
+            return n;
+        }
+    }
+
     public override Size GetPreferredSize() => Vertical? new Size(Across(true), Height) : new Size(Width, Across(false));
 
     // The frame that shows where the bar goes at an edge of the window.
@@ -357,10 +396,10 @@ public class ToolStrip : Control
         if (item.Kind == ToolItemKind.Label)
             return item.Text.Length == 0 ? Theme.Px(24) : Font.MeasureWidth(item.Text) + 2 * Theme.Px(6);
 
-        if (item.Text.Length == 0)
+        if (item.ShownText.Length == 0)
             return ButtonSize + ArrowPart(i);
 
-        int w = Font.MeasureWidth(item.Text) + 2 * Theme.Px(8);
+        int w = Font.MeasureWidth(item.ShownText) + 2 * Theme.Px(8);
         return (item.ShowIcon ? w + IconSize + Theme.Px(4) : w) + ArrowPart(i);
     }
 
@@ -636,12 +675,12 @@ public class ToolStrip : Control
 
             Color fore = item.Enabled ? t.Text : t.TextDisabled;
             int arrowWidth = ArrowPart(i);
-            int x = item.Text.Length == 0 ? r.X + (r.Width - arrowWidth - size) / 2 : r.X + t.Px(8);
+            int x = item.ShownText.Length == 0 ? r.X + (r.Width - arrowWidth - size) / 2 : r.X + t.Px(8);
 
             // An item that is not available has one color: the icons that have colors (Run, Stop) would look available.
             if (item.ShowIcon)
             {
-                Bitmap? picture = __images != null ? __images.Find(item.ImageIndex, item.ImageKey) : null;
+                Bitmap? picture = item.Image != null ? item.Image : (__images != null ? __images.Find(item.ImageIndex, item.ImageKey) : null);
                 if (picture != null)
                     g.DrawImage(picture, new Rectangle(x, r.Y + (r.Height - size) / 2, size, size), true);
                 else if (item.Enabled)
@@ -652,8 +691,8 @@ public class ToolStrip : Control
                 x += size + t.Px(4);
             }
 
-            if (item.Text.Length > 0)
-                g.DrawString(item.Text, Font, fore, x, r.Y + (r.Height - Font.Height) / 2);
+            if (item.ShownText.Length > 0)
+                g.DrawString(item.ShownText, Font, fore, x, r.Y + (r.Height - Font.Height) / 2);
 
             // The small arrow of the menu.
             if (arrowWidth > 0)

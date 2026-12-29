@@ -101,7 +101,21 @@ public class MenuEditor : Control
         while (n != null && n.TypeName == "MenuItem")
             n = n.Parent;
 
+        if (n != null && n.TypeName == "ToolItem")
+            return HasDropDown(n) ? n : null;
+
         return n != null && (n.TypeName == "MenuBar" || n.TypeName == "ContextMenu") ? n : null;
+    }
+
+    // A button of a tool strip that has a menu under it (a split button or a drop-down button) is a menu root as well.
+    private static bool HasDropDown(FormNode item)
+    {
+        FormProperty? p = item.Property("kind");
+        if (p == null)
+            return false;
+
+        string kind = FormKnown.Unquote(p.Value.Source);
+        return kind == "SplitButton" || kind == "DropDownButton";
     }
 
     // The menu that is shown: the one that is selected (or has the selected item); else the menu bar of the form.
@@ -234,8 +248,29 @@ public class MenuEditor : Control
             if (!active)
                 return cells;
 
-            listX = client.X + t.Px(12);
-            listY = client.Y + t.Px(12);
+            if (root.TypeName == "ToolItem")
+            {
+                // the list is under the button of the strip (beside it when the strip is vertical)
+                Rectangle? at = __view.Strips.BoundsOf(root);
+                if (at == null)
+                    return cells;
+
+                FormNode? strip = root.Parent;
+                bool vertical = false;
+                if (strip != null)
+                {
+                    ToolStrip? shown = loaded.ControlOf(strip) as ToolStrip;
+                    vertical = shown != null && (shown.Dock == System.Forms.Dock.Left || shown.Dock == System.Forms.Dock.Right);
+                }
+
+                listX = vertical ? at.Value.Right : at.Value.X;
+                listY = vertical ? at.Value.Y : at.Value.Bottom;
+            }
+            else
+            {
+                listX = client.X + t.Px(12);
+                listY = client.Y + t.Px(12);
+            }
         }
 
         // the lists: the one of the root (a context menu) or of the first item, then the one of every item of the chain
@@ -630,7 +665,7 @@ public class MenuEditor : Control
     public override void OnKeyDown(KeyEvent e)
     {
         FormNode? node = __view.Selected;
-        if (node == null || (node.TypeName != "MenuItem" && node.TypeName != "MenuBar" && node.TypeName != "ContextMenu"))
+        if (node == null || (node.TypeName != "MenuItem" && node.TypeName != "MenuBar" && node.TypeName != "ContextMenu" && !(node.TypeName == "ToolItem" && HasDropDown(node))))
             return;
 
         switch (e.Key)

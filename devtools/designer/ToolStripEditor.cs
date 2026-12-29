@@ -8,7 +8,7 @@
  *  Keys: Left Right (Up Down in a strip at a side) move, Ctrl with them moves the item, F2 or Enter types the text, Delete removes the item, Insert puts a separator before it.
  *  The right button has the menu of these.
  *
- *  As in the menu editor, nothing is drawn from a state of its own: what is selected is the node of the designer, and every change is a change of the text of the form (one step
+ *  As in the menu editor, nothing is drawn start a state of its own: what is selected is the node of the designer, and every change is a change of the text of the form (one step
  *  of the undo).
  */
 
@@ -36,6 +36,12 @@ public class ToolStripEditor : Control
     private ContextMenu __kinds = new ContextMenu();        // the kinds of item, under the plus
     private FormNode? __kindsStrip;
     private int __kindsIndex = -1;
+    private FormNode? __hover;                                      // the item under the pointer
+    private bool __overSlot;
+    private FormNode? __pressed;                                    // the item that the left button went down on (it can be dragged to another place)
+    private int __pressX, __pressY;
+    private bool __dragging;
+    private int __dropAt = -1;                                      // the place in the strip (the index among its items) where the dragged item goes
 
     public ToolStripEditor(FormDesignerView view)
     {
@@ -114,6 +120,10 @@ public class ToolStripEditor : Control
         get
         {
             FormNode? node = __view.Selected;
+            // an item of the drop-down menu of a button belongs to the strip of the button
+            while (node != null && node.TypeName == "MenuItem" && node.Parent != null && (node.Parent.TypeName == "MenuItem" || node.Parent.TypeName == "ToolItem"))
+                node = node.Parent;
+
             if (node != null && node.TypeName == "ToolItem")
                 node = node.Parent;
 
@@ -168,12 +178,12 @@ public class ToolStripEditor : Control
         }
 
         Theme t = Theme;
-        int side = t.Px(22);
+        int side = t.Px(22), wide = t.Px(36);
         StripCell add = new StripCell();
         if (Vertical(strip))
-            add.Bounds = new Rectangle(ox + (strip.Width - side) / 2, oy + Math.Max(bottom, t.Px(6)) + t.Px(2), side, side);
+            add.Bounds = new Rectangle(ox + Math.Max(t.Px(2), (strip.Width - wide) / 2), oy + Math.Max(bottom, t.Px(6)) + t.Px(2), Math.Min(wide, strip.Width - t.Px(4)), side);
         else
-            add.Bounds = new Rectangle(ox + Math.Max(right, t.Px(6)) + t.Px(2), oy + (strip.Height - side) / 2, side, side);
+            add.Bounds = new Rectangle(ox + Math.Max(right, t.Px(6)) + t.Px(2), oy + (strip.Height - side) / 2, wide, side);
 
         cells.Add(add);
         return cells;
@@ -238,29 +248,89 @@ public class ToolStripEditor : Control
 
         Theme t = Theme;
         FormNode? selected = __view.Selected;
+        Color accent = Color.FromArgb(0, 120, 212);
         for (int i = 0; i < cells.Count; i++)
         {
             StripCell c = cells[i];
             Rectangle r = c.Bounds;
             if (c.Node == null)
             {
-                // the plus
-                Pen frame = new Pen(t.TextDisabled, 1);
-                g.DrawRoundedRectangle(frame, r.X, r.Y, r.Width - 1, r.Height - 1, t.Radius);
-                int cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2, a = Math.Max(3, t.Px(5));
-                Pen plus = new Pen(t.Accent, Math.Max(1, t.Px(2)));
-                g.DrawLine(plus, cx - a, cy, cx + a, cy, false);
-                g.DrawLine(plus, cx, cy - a, cx, cy + a, false);
+                // the place of the next item: a faint cell with the plus and the arrow of the menu of the kinds
+                if (__overSlot)
+                    g.FillRoundedRectangle(Color.FromArgb(40, accent.R, accent.G, accent.B), r.X, r.Y, r.Width, r.Height, t.Radius);
+
+                g.DrawRoundedRectangle(new Pen(__overSlot ? accent : t.TextDisabled, 1), r.X, r.Y, r.Width - 1, r.Height - 1, t.Radius);
+                int cy = r.Y + r.Height / 2, a = Math.Max(3, t.Px(4));
+                int px = r.X + t.Px(8);
+                Pen plus = new Pen(accent, Math.Max(1, t.Px(2)));
+                g.DrawLine(plus, px - a, cy, px + a, cy, false);
+                g.DrawLine(plus, px, cy - a, px, cy + a, false);
+                int ax = r.Right - t.Px(9);
+                Pen arrow = new Pen(t.TextDisabled, 1);
+                g.DrawLine(arrow, ax - a, cy - 1, ax, cy + a - 1, false);
+                g.DrawLine(arrow, ax, cy + a - 1, ax + a, cy - 1, false);
                 continue;
             }
 
-            // every item has a thin frame, so the user sees what can be selected
-            g.DrawRectangle(new Pen(Color.FromArgb(70, t.Border.R, t.Border.G, t.Border.B), 1), r.X, r.Y, r.Width - 1, r.Height - 1);
+            // the item under the pointer is lit, the selected one has its fill and its frame
             if (c.Node == selected)
             {
-                g.DrawRectangle(new Pen(Color.FromArgb(0, 120, 212), 2), r.X, r.Y, r.Width - 1, r.Height - 1);
+                g.FillRectangle(Color.FromArgb(46, accent.R, accent.G, accent.B), r.X, r.Y, r.Width, r.Height);
+                g.DrawRectangle(new Pen(accent, 1), r.X, r.Y, r.Width - 1, r.Height - 1);
+            }
+            else if (c.Node == __hover)
+            {
+                g.FillRectangle(Color.FromArgb(34, accent.R, accent.G, accent.B), r.X, r.Y, r.Width, r.Height);
+                g.DrawRectangle(new Pen(Color.FromArgb(120, accent.R, accent.G, accent.B), 1), r.X, r.Y, r.Width - 1, r.Height - 1);
             }
         }
+
+        // while an item is dragged: the line where it goes
+        if (__dragging && __dropAt >= 0)
+        {
+            Rectangle? line = DropLine(cells);
+            if (line != null)
+                g.FillRectangle(accent, line.Value.X, line.Value.Y, line.Value.Width, line.Value.Height);
+        }
+    }
+
+    // The thin line at the place where the dragged item goes (between two items, or at the end).
+    private Rectangle? DropLine(List<StripCell> cells)
+    {
+        FormNode? node = ShownStrip;
+        ToolStrip? strip = node == null || __view.Loaded == null ? null : __view.Loaded.ControlOf(node) as ToolStrip;
+        int count = cells.Count - 1;
+        if (strip == null || count < 0)
+            return null;
+
+        bool vertical = Vertical(strip);
+        Rectangle at = __dropAt >= count ? cells[count - 1].Bounds : cells[__dropAt].Bounds;
+        bool after = __dropAt >= count;
+        if (count == 0)
+            return null;
+
+        if (vertical)
+            return new Rectangle(at.X, after ? at.Bottom : at.Y - 1, at.Width, 3);
+
+        return new Rectangle(after ? at.Right : at.X - 1, at.Y, 3, at.Height);
+    }
+
+    // The index (among the items) where the point is: before the first item whose middle is after it.
+    private int DropIndexAt(List<StripCell> cells, int x, int y)
+    {
+        FormNode? node = ShownStrip;
+        ToolStrip? strip = node == null || __view.Loaded == null ? null : __view.Loaded.ControlOf(node) as ToolStrip;
+        bool vertical = strip != null && Vertical(strip);
+        int count = cells.Count - 1;
+        for (int i = 0; i < count; i++)
+        {
+            Rectangle r = cells[i].Bounds;
+            int middle = vertical ? r.Y + r.Height / 2 : r.X + r.Width / 2;
+            if ((vertical ? y : x) < middle)
+                return i;
+        }
+
+        return count;
     }
 
     ////////// ////////// ////////// ////////// //////////
@@ -324,7 +394,15 @@ public class ToolStripEditor : Control
         EndBox();
         FormNode? node = __view.NodeByPath(path);
         if (node != null && text != TextOf(node))
+        {
             __view.SetMenuText(node, text);
+
+            // the user typed a text to see it: a button that shows its icon only shows the text too
+            FormNode? typed = __view.NodeByPath(path);
+            FormProperty? showText = typed == null ? null : typed.Property("showText");
+            if (typed != null && text.Length > 0 && text != "-" && (showText == null || showText.Value.Source.Trim() != "true"))
+                __view.SetNodeFlag(typed, "showText", true);
+        }
 
         Invalidate();
     }
@@ -360,7 +438,82 @@ public class ToolStripEditor : Control
 
         __view.Select(c.Node);
         if (e.Clicks >= 2)
+        {
+            __pressed = null;
             BeginEdit(c.Node);
+            return;
+        }
+
+        // the item can be dragged to another place of the strip
+        __pressed = c.Node;
+        __pressX = e.X;
+        __pressY = e.Y;
+        __dragging = false;
+    }
+
+    public override void OnMouseMove(MouseEvent e)
+    {
+        List<StripCell> cells = Cells();
+        if (__pressed != null)
+        {
+            if (!__dragging && Math.Abs(e.X - __pressX) + Math.Abs(e.Y - __pressY) >= Theme.Px(5))
+                __dragging = true;
+
+            if (__dragging)
+            {
+                __dropAt = DropIndexAt(cells, e.X, e.Y);
+                Invalidate();
+            }
+
+            return;
+        }
+
+        StripCell? c = CellAt(cells, e.X, e.Y);
+        FormNode? now = c == null ? null : c.Node;
+        bool slot = c != null && c.Node == null;
+        if (now != __hover || slot != __overSlot)
+        {
+            __hover = now;
+            __overSlot = slot;
+            Invalidate();
+        }
+    }
+
+    public override void OnMouseLeave()
+    {
+        __hover = null;
+        __overSlot = false;
+        Invalidate();
+    }
+
+    public override void OnMouseUp(MouseEvent e)
+    {
+        FormNode? item = __pressed;
+        bool dragged = __dragging;
+        int at = __dropAt;
+        __pressed = null;
+        __dragging = false;
+        __dropAt = -1;
+        Invalidate();
+        if (item == null || !dragged || item.Parent == null || at < 0)
+            return;
+
+        // the item goes to the place: one step of the order after the other, as the keys do it
+        List<FormNode> items = ItemsOf(item.Parent);
+        int start = items.IndexOf(item);
+        int to = at > start ? at - 1 : at;
+        FormNode current = item;
+        while (start != to && start >= 0)
+        {
+            __view.SwapWithSibling(current, to > start ? 1 : -1);
+            start += to > start ? 1 : -1;
+            FormNode? strip = ShownStrip;
+            List<FormNode> now = strip == null ? new List<FormNode>() : ItemsOf(strip);
+            if (start < 0 || start >= now.Count)
+                break;
+
+            current = now[start];
+        }
     }
 
     public override void OnKeyDown(KeyEvent e)

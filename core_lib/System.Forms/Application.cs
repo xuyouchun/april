@@ -22,8 +22,8 @@ public static class Application
 
     public static string Name = "April";
 
-    // The windows get the theme of the system and follow it when it changes.
-    public static bool FollowSystemTheme = true;
+    // True: the windows get the theme of the system and follow it when it changes. By default a program has the light theme (SetDarkMode(true) makes it dark).
+    public static bool FollowSystemTheme = false;
 
     public static bool Initialize(string name, string? backend)
     {

@@ -375,12 +375,14 @@ public class PropertyGrid : Panel
     }
 
     // The bar of the pages (categories, A-Z, properties, events) and the box under the rows that says what the selected row is.
+    [Property("The bar with the buttons that group and sort the rows is shown.", Category = "Appearance")]
     public bool ToolbarVisible
     {
         get => __toolbar;
         set { __toolbar = value; __tools.Visible = value; RequestLayout(); Invalidate(); }
     }
 
+    [Property("The box under the rows that describes the selected row is shown.", Category = "Appearance")]
     public bool HelpVisible
     {
         get => __help;

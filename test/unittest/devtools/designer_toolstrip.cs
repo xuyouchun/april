@@ -14,7 +14,7 @@ dock top fill True
 kinds 0 Label SplitButton DropDownButton ComboBox* TextBox* ProgressBar*
 hosted True True True 3
 unhosted True 2
-item icon tip kind text showIcon width checked enabled onClick!
+item icon image kind showIcon showText text tip width checked enabled onClick!
 */
 
 import System;
@@ -83,13 +83,13 @@ class Program
         editor.OnMouseDown(new MouseEvent(slot.X + 2, slot.Y + 2, MouseButton.Left, 1, Modifiers.None));
         Console.WriteLine("kinds-menu " + FormDesignerView.ToolItemKinds.Length);
         view.AddToolItem(Strip(view), -1, "Button");
-        Console.WriteLine("added " + Strip(view).Children.Count + " " + view.Selected!.Name + " " + (document.Text.IndexOf("ToolItem toolItem1 (icon: Plus, tip: \"Button\")") >= 0));
+        Console.WriteLine("added " + Strip(view).Children.Count + " " + view.Selected!.Name + " " + (document.Text.IndexOf("ToolItem toolItem1 (icon: Tool, tip: \"Button\")") >= 0));
 
         // its text
         editor.OnKeyDown(new KeyEvent(Key.F2, Modifiers.None, false));
         editor.TypedText = "Cut";
         editor.Commit();
-        Console.WriteLine("text " + (document.Text.IndexOf("toolItem1 (icon: Plus, tip: \"Button\", text: \"Cut\")") >= 0) + " " + editor.IsTyping);
+        Console.WriteLine("text " + (document.Text.IndexOf("toolItem1 (icon: Tool, tip: \"Button\", text: \"Cut\", showText: true)") >= 0) + " " + editor.IsTyping);
 
         // the order, with the keys
         view.Select(Find(Strip(view), "toolItem1"));

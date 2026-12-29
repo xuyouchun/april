@@ -258,6 +258,14 @@ public class FormSyntax
                 while (i < n && IsNameChar(s[i]))
                     i++;
 
+                // @Class.name: a resource of the res file of the project
+                if (i + 1 < n && s[i] == '.' && IsNameStart(s[i + 1]))
+                {
+                    i++;
+                    while (i < n && IsNameChar(s[i]))
+                        i++;
+                }
+
                 Add(FormTokenKind.Resource, start, i);
                 continue;
             }

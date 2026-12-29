@@ -329,7 +329,15 @@ public class FormLoader
                 MenuBar? bar = component as MenuBar;
                 ContextMenu? menu = component as ContextMenu;
                 MenuItem? above = component as MenuItem;
-                if (bar != null)
+                ToolItem? tool = component as ToolItem;
+                if (tool != null)
+                {
+                    if (tool.DropDown == null)
+                        tool.DropDown = new ContextMenu();
+
+                    tool.DropDown.Add(item);
+                }
+                else if (bar != null)
                     bar.Add(item);
                 else if (menu != null)
                     menu.Add(item);
@@ -372,7 +380,14 @@ public class FormLoader
     {
         string key = p.Key.ToLower();
         string where = "line " + p.Line + ": " + p.Key;
-        if ((key.Length > 2 && key.StartsWith("on") && p.Key[2] >= 'A' && p.Key[2] <= 'Z') || p.Value.Kind == FormValueKind.Code || p.Value.Kind == FormValueKind.Resource)
+        if (p.Value.Kind == FormValueKind.Resource)
+        {
+            // a picture of a component (the image of a tool item)
+            ApplyResource(target, p, result);
+            return;
+        }
+
+        if ((key.Length > 2 && key.StartsWith("on") && p.Key[2] >= 'A' && p.Key[2] <= 'Z') || p.Value.Kind == FormValueKind.Code)
             return;
 
         // The pictures of an ImageList are resources of the res file; the menu of a tray icon is given by its name in the code
@@ -822,7 +837,7 @@ public class FormLoader
     }
 
     // `image: @logo`: the resource of the res file (if the designer has it) is the value of the property.
-    private void ApplyResource(Control control, FormProperty p, LoadedForm result)
+    private void ApplyResource(Object control, FormProperty p, LoadedForm result)
     {
         if (!ResourcesKnown)
             return;

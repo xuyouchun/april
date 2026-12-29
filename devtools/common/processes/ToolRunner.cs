@@ -47,7 +47,9 @@ public static class ToolRunner
         List<Process> list;
         lock (__lock)
         {
-            list = new List<Process>(__running);
+            list = new List<Process>();
+            for (int i = 0; i < __running.Count; i++)
+                list.Add(__running[i]);
         }
 
         for (int i = 0; i < list.Count; i++)

@@ -229,8 +229,12 @@ public static class FormKnown
             KnownProperty icon = new KnownProperty("icon", toolItem.Icon.ToString());
             icon.PropertyType = typeof(IconKind);
             list.Add(icon);
+            KnownProperty picture = new KnownProperty("image", "");
+            picture.IsImage = true;
+            list.Add(picture);
             list.Add(new KnownProperty("width", "" + toolItem.Width));
             list.Add(Bool("showIcon", toolItem.ShowIcon));
+            list.Add(Bool("showText", toolItem.ShowText));
             list.Add(Bool("checked", toolItem.Checked));
             list.Add(Bool("enabled", toolItem.Enabled));
         }

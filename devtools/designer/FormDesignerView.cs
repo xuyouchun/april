@@ -52,6 +52,7 @@ public class DesignGlass : Control
 
     // What the mouse does: 0 nothing, 1 moves the selected control, 2 resizes it by a handle, 3 drags it to another place in the order of its container, 4 sizes the form, 5 draws a frame that selects.
     private int __dropIndex = -1;
+    private string __dockEdge = "";                         // the edge that a tool strip that is dragged goes to
     private FormNode? __dropParent;
     private int __lastX, __lastY;
     private int __mode;
@@ -431,7 +432,11 @@ public class DesignGlass : Control
         if (__mode == 3)
         {
             // (the drag begins after a few pixels, so that a click does not move the control)
-            __dropParent = Math.Abs(dx) + Math.Abs(dy) < 4 ? null : View.DropParent(__node, e.X, e.Y);
+            __dockEdge = Math.Abs(dx) + Math.Abs(dy) < 4 || __node.TypeName != "ToolStrip" ? "" : View.StripEdgeAt(__node, e.X, e.Y);
+            if (__dockEdge == View.DockOf(__node))
+                __dockEdge = "";
+
+            __dropParent = Math.Abs(dx) + Math.Abs(dy) < 4 || __dockEdge.Length > 0 ? null : View.DropParent(__node, e.X, e.Y);
             __dropIndex = __dropParent == null ? -1 : View.DropIndexIn(__dropParent, __node, e.X, e.Y);
             __lastX = e.X;
             __lastY = e.Y;
@@ -508,6 +513,8 @@ public class DesignGlass : Control
         int drop = __dropIndex;
         FormNode? target = __dropParent;
         __dropParent = null;
+        string edge = __dockEdge;
+        __dockEdge = "";
         __mode = 0;
         __node = null;
         __dropIndex = -1;
@@ -552,6 +559,13 @@ public class DesignGlass : Control
             else
                 View.PickAt(__startX, __startY);
 
+            return;
+        }
+
+        if (mode == 3 && node != null && edge.Length > 0)
+        {
+            View.SetDock(node, edge);
+            Invalidate();
             return;
         }
 
@@ -651,6 +665,16 @@ public class DesignGlass : Control
             g.FillRectangle(t.ButtonFace, __lastX + t.Px(12), __lastY + t.Px(12), w, h);
             g.DrawRectangle(new Pen(t.Border, 1), __lastX + t.Px(12), __lastY + t.Px(12), w, h);
             g.DrawString(size, t.Font, t.Text, __lastX + t.Px(17), __lastY + t.Px(15));
+        }
+
+        if (__mode == 3 && __node != null && __dockEdge.Length > 0)
+        {
+            Rectangle? band = View.StripEdgeRect(__node, __dockEdge);
+            if (band != null)
+            {
+                g.FillRectangle(Color.FromArgb(50, 0, 120, 212), band.Value.X, band.Value.Y, band.Value.Width, band.Value.Height);
+                g.DrawRectangle(new Pen(Color.FromArgb(0, 120, 212), 2), band.Value.X, band.Value.Y, band.Value.Width, band.Value.Height);
+            }
         }
 
         if (__mode == 3 && __node != null && __dropIndex >= 0 && __dropParent != null)
@@ -843,6 +867,12 @@ public class FormDesignerView : Panel, IPropertyProvider
 
         if (parentType == "TabControl" && type == "TabPage")
             return "text: \"Page\"";
+
+        // a tool strip is docked at the top of what it is put in (a form, a panel), and a container of strips fills it, as in Visual Studio
+        if (type == "ToolStrip" && parentType != "ToolStripContainer")
+            return "dock: top";
+        if (type == "ToolStripContainer" && parentType != "ToolStripContainer")
+            return "dock: fill";
 
         string text = DefaultsOf(type, positioned, x, y);
         if (parentType != "ToolStripContainer")
@@ -1038,7 +1068,8 @@ public class FormDesignerView : Panel, IPropertyProvider
         __file = file;
         FormLoader loader = new FormLoader();
         ResFile res = ReadRes();
-        loader.Resources = (name) => ResourceValue(res, name);
+        ResFile shared = ReadProjectRes();
+        loader.Resources = (name) => name.IndexOf('.') >= 0 ? ProjectResourceValue(shared, name) : ResourceValue(res, name);
         loader.ResourcesKnown = true;
         IdeLog.Write("designer: load of " + file.Forms[0].TypeName);
         LoadedForm loaded = loader.Load(file.Forms[0]);
@@ -2216,15 +2247,218 @@ public class FormDesignerView : Panel, IPropertyProvider
 
     public string ResPath => __document.Path + ".res";
 
-    // The picture of the image that the property tells (@name of the res file), for the small square before the value; null when there is none.
+    // The picture of the image that the property tells (@name of the res file, or @Class.name of the one of the project), for the small square before the value; null when
+    // there is none.
     public Bitmap? ThumbOf(FormProperty p)
     {
         string source = p.Value.Source;
         if (!source.StartsWith("@"))
             return null;
 
-        Object? value = ResourceValue(ReadRes(), source.Substring(1));
+        string name = source.Substring(1);
+        Object? value = name.IndexOf('.') >= 0 ? ProjectResourceValue(ReadProjectRes(), name) : ResourceValue(ReadRes(), name);
         return value as Bitmap;
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // The resources of the project: `Properties/Resources.res` in the folder of the project, a class of its own (`@AppResources.logo` is AppResources.Resources.Logo)
+
+    public const string ProjectResourceClass = "AppResources";
+
+    // The folder of the project that has the form: the nearest folder above it that has a file `.project`; "" when there is none.
+    public string ProjectDirectory()
+    {
+        string dir = System.IO.Path.GetDirectoryName(__document.Path);
+        for (int i = 0; i < 8 && dir != null && dir.Length > 0; i++)
+        {
+            string[] projects = System.IO.Directory.GetFiles(dir, "*.project");
+            if (projects.Length > 0)
+                return dir;
+
+            dir = System.IO.Path.GetDirectoryName(dir);
+        }
+
+        return "";
+    }
+
+    public string ProjectResPath
+    {
+        get
+        {
+            string dir = ProjectDirectory();
+            return dir.Length == 0 ? "" : System.IO.Path.Combine(System.IO.Path.Combine(dir, "Properties"), "Resources.res");
+        }
+    }
+
+    public ResFile ReadProjectRes()
+    {
+        string path = ProjectResPath;
+        return ResFile.Parse(path.Length > 0 && System.IO.File.Exists(path) ? System.IO.File.ReadAllText(path) : "");
+    }
+
+    // The resource of the project that `Class.name` tells; null when the class is not the one of the file, or the file has no such resource.
+    private Object? ProjectResourceValue(ResFile res, string name)
+    {
+        int dot = name.IndexOf('.');
+        string cls = res.ClassName.Length > 0 ? res.ClassName : ProjectResourceClass;
+        if (dot <= 0 || name.Substring(0, dot) != cls)
+            return null;
+
+        return ResourceValue(res, name.Substring(dot + 1));
+    }
+
+    // The images of the form (@name) and of the project (@Class.name), as the value of a property tells them.
+    public List<string> ProjectImageChoices()
+    {
+        ResFile res = ReadProjectRes();
+        List<string> names = res.Names("image");
+        List<string> choices = new List<string>();
+        string cls = res.ClassName.Length > 0 ? res.ClassName : ProjectResourceClass;
+        for (int i = 0; i < names.Count; i++)
+            choices.Add("@" + cls + "." + names[i]);
+
+        return choices;
+    }
+
+    // The file of an image is put in the res file of the form (project false) or of the project: the file is made when it is not there (the project file gets it in its files).
+    // Gives what a property says to use it (`@name`, `@Class.name`); "" when the file is not an image (or there is no project).
+    public string ImportImage(string path, bool project)
+    {
+        byte[] data = System.IO.File.ReadAllBytes(path);
+        if (ResourceData.ImageFormat(data).Length == 0)
+        {
+            __status.Text = "the file is not a PNG or a BMP image";
+            return "";
+        }
+
+        string target = project ? ProjectResPath : ResPath;
+        if (target.Length == 0)
+        {
+            __status.Text = "the form is not in a project";
+            return "";
+        }
+
+        ResFile res = ResFile.Parse(System.IO.File.Exists(target) ? System.IO.File.ReadAllText(target) : "");
+        if (res.ClassName.Length == 0)
+        {
+            string cls = project ? ProjectResourceClass : (__file != null && __file.Forms.Count > 0 ? __file.Forms[0].Name : "Resources");
+            res = ResFile.Parse(ResFile.NewText(cls));
+            if (project)
+            {
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target));
+                IncludeProjectResources();
+            }
+        }
+
+        string name = res.FreeName(ResFile.NameOf(path));
+        System.IO.File.WriteAllText(target, res.AddBytes(name, "image", data));
+        return project ? "@" + res.ClassName + "." + name : "@" + name;
+    }
+
+    // The project file lists `Properties/*.res`, so that the resources of the project are in the program.
+    private void IncludeProjectResources()
+    {
+        string dir = ProjectDirectory();
+        if (dir.Length == 0)
+            return;
+
+        string[] projects = System.IO.Directory.GetFiles(dir, "*.project");
+        if (projects.Length == 0)
+            return;
+
+        string text = System.IO.File.ReadAllText(projects[0]);
+        if (text.IndexOf("Properties/*.res") >= 0 || text.IndexOf("Properties\\*.res") >= 0)
+            return;
+
+        int end = text.LastIndexOf("</files>");
+        if (end < 0)
+            return;
+
+        string entry = "    <file>\n            <path>Properties/*.res</path>\n        </file>\n\n    ";
+        System.IO.File.WriteAllText(projects[0], text.Substring(0, end) + entry + text.Substring(end));
+    }
+
+    // The picture that a node uses: the reference of a resource is the property `image`; the icon of the library is its property `icon` (the image is taken away).
+    public void UseImage(FormNode node, string reference)
+    {
+        FormProperty? image = node.Property("image");
+        if (image != null)
+            ChangeValue(image, reference);
+        else
+            AddProperty(node, "image: " + reference);
+    }
+
+    public void UseIcon(FormNode node, string icon)
+    {
+        FormProperty? image = node.Property("image");
+        FormProperty? current;
+        List<int>? path = PathTo(node);
+        if (image != null)
+            RemoveProperty(node, image);
+
+        FormNode? again = image == null ? node : (path == null ? null : NodeAt(path));
+        if (again == null)
+            return;
+
+        current = again.Property("icon");
+        if (current != null)
+            ChangeValue(current, icon);
+        else
+            AddProperty(again, "icon: " + icon);
+    }
+
+    // The property `key: value` is taken out of the text of the node, with the comma that separates it (or its line, when it has a line of its own).
+    public void RemoveProperty(FormNode node, FormProperty p)
+    {
+        string text = __document.Text;
+        int start = p.Start, end = p.End;
+        int back = start;
+        while (back > 0 && (text[back - 1] == ' ' || text[back - 1] == '\t'))
+            back--;
+
+        if (back > 0 && text[back - 1] == ',')
+        {
+            Edit(back - 1, end - (back - 1), "");
+            return;
+        }
+
+        int ahead = end;
+        while (ahead < text.Length && (text[ahead] == ' ' || text[ahead] == '\t'))
+            ahead++;
+
+        if (ahead < text.Length && text[ahead] == ',')
+        {
+            ahead++;
+            while (ahead < text.Length && (text[ahead] == ' ' || text[ahead] == '\t'))
+                ahead++;
+
+            Edit(start, ahead - start, "");
+            return;
+        }
+
+        // alone in its line: the line goes
+        if (back == 0 || text[back - 1] == '\n')
+        {
+            int lineEnd = ahead;
+            if (lineEnd < text.Length && text[lineEnd] == '\r')
+                lineEnd++;
+
+            if (lineEnd < text.Length && text[lineEnd] == '\n')
+                lineEnd++;
+
+            Edit(back, lineEnd - back, "");
+            return;
+        }
+
+        Edit(start, end - start, "");
+    }
+
+    // The picture is taken away from the node (its image; the icon of the library stays).
+    public void ClearImage(FormNode node)
+    {
+        FormProperty? image = node.Property("image");
+        if (image != null)
+            RemoveProperty(node, image);
     }
 
     public ResFile ReadRes()
@@ -2261,7 +2495,161 @@ public class FormDesignerView : Panel, IPropertyProvider
         for (int i = 0; i < names.Count; i++)
             choices.Add("@" + names[i]);
 
+        choices.AddRange(ProjectImageChoices());
         return choices;
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // The dialog that chooses a picture (the button `...` of the icon and of the image)
+
+    // Whether the property of the node is the picture of a control: the dialog chooses it.
+    public static bool IsPictureKey(string key)
+    {
+        string k = key.ToLower();
+        return k == "image" || k == "icon";
+    }
+
+    public const int GroupFile = 0, GroupForm = 1, GroupProject = 2, GroupIcons = 3;
+
+    // The dialog for the node: the groups in the order file, the form, the project, the icons of the library; the one of what the node uses is shown first.
+    public ImageChooserWindow MakeChooser(FormNode node, Window? owner)
+    {
+        ResFile form = ReadRes();
+        ResFile shared = ReadProjectRes();
+        List<ImageChoiceGroup> groups = new List<ImageChoiceGroup>();
+
+        ImageChoiceGroup file = new ImageChoiceGroup("From a file");
+        file.FromFile = true;
+        groups.Add(file);
+
+        ImageChoiceGroup mine = new ImageChoiceGroup("Resources of this form");
+        mine.Names = form.Names("image");
+        mine.Load = (name) => ResourceValue(form, name) as Bitmap;
+        groups.Add(mine);
+
+        ImageChoiceGroup project = new ImageChoiceGroup("Resources of the project");
+        project.Names = shared.Names("image");
+        project.Load = (name) => ResourceValue(shared, name) as Bitmap;
+        groups.Add(project);
+
+        ImageChoiceGroup icons = new ImageChoiceGroup("Icons of the library");
+        String[] iconNames = Enum.GetNames(typeof(IconKind));
+        for (int i = 0; i < iconNames.Length; i++)
+            icons.Names.Add(iconNames[i]);
+        Color ink = Theme.Text;
+        icons.Load = (name) => Icons.Get((IconKind)Enum.Parse(typeof(IconKind), name), 48, ink);
+        groups.Add(icons);
+
+        List<string> places = new List<string>();
+        places.Add("the resources of this form");
+        places.Add("the resources of the project");
+        ImageChooserWindow window = new ImageChooserWindow("Select Resource", groups, places, owner);
+        window.FileLoader = (path) => ImageOfFile(path);
+        window.FileAsker = () => AskImageFile();
+
+        // what the node uses now
+        FormProperty? image = node.Property("image");
+        FormProperty? icon = node.Property("icon");
+        if (image != null && image.Value.Source.StartsWith("@"))
+        {
+            bool shared2 = image.Value.Source.IndexOf('.') > 0;
+            window.ChooseGroup(shared2 ? GroupProject : GroupForm);
+            string name = image.Value.Source.Substring(image.Value.Source.IndexOf('.') + 1).TrimStart('@');
+            ListBox names = window.Names;
+            for (int i = 0; i < names.Count; i++)
+                if (names[i] == name)
+                    window.ChooseName(i);
+        }
+        else if (icon != null)
+        {
+            window.ChooseGroup(GroupIcons);
+            string name = icon.Value.Source.Trim();
+            ListBox names = window.Names;
+            for (int i = 0; i < names.Count; i++)
+                if (names[i] == name)
+                    window.ChooseName(i);
+        }
+
+        return window;
+    }
+
+    private Bitmap? ImageOfFile(string path)
+    {
+        try
+        {
+            byte[] data = System.IO.File.ReadAllBytes(path);
+            return ResourceData.ImageFormat(data).Length == 0 ? null : ResourceData.Image(data);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private string AskImageFile()
+    {
+        OpenFileDialog dialog = new OpenFileDialog();
+        dialog.Title = "Choose a picture";
+        dialog.Filter = "Images|*.png;*.bmp|All files|*.*";
+        return dialog.ShowDialog() ? dialog.FileName : "";
+    }
+
+    // The choice of the dialog is written in the form: a picture of a file goes to the resources (of the form or of the project, made when they are not there), and the node uses it.
+    // False when there was nothing to do.
+    public bool ApplyChoice(FormNode node, ImageChooserWindow window)
+    {
+        if (window.Cleared)
+        {
+            ClearImage(node);
+            return true;
+        }
+
+        if (!window.HasChoice)
+            return false;
+
+        string reference = "";
+        switch (window.SelectedGroup)
+        {
+            case GroupFile:
+                reference = ImportImage(window.FilePath, window.Place == 1);
+                if (reference.Length == 0)
+                    return false;
+
+                break;
+            case GroupForm:
+                reference = "@" + window.SelectedName;
+                break;
+            case GroupProject:
+            {
+                ResFile shared = ReadProjectRes();
+                reference = "@" + (shared.ClassName.Length > 0 ? shared.ClassName : ProjectResourceClass) + "." + window.SelectedName;
+                break;
+            }
+            default:
+                UseIcon(node, window.SelectedName);
+                return true;
+        }
+
+        List<int>? path = PathTo(node);
+        UseImage(node, reference);
+        Rebuild();
+        FormNode? again = path == null ? null : NodeAt(path);
+        if (again != null)
+            Select(again);
+
+        return true;
+    }
+
+    // The button `...` of the icon or of the image of the selected node: the dialog.
+    public void ChooseImage()
+    {
+        FormNode? node = Selected;
+        if (node == null)
+            return;
+
+        ImageChooserWindow window = MakeChooser(node, null);
+        if (window.ShowDialog() == System.Forms.DialogResult.OK)
+            ApplyChoice(node, window);
     }
 
     // The menu of the right button on the form: what the buttons of the bar did, and the order of the controls.
@@ -2768,6 +3156,89 @@ public class FormDesignerView : Panel, IPropertyProvider
 
     public TreeNodeEditor TreeNodes => __trees;
 
+    // ---- the edges of a tool strip: a strip that is dragged near an edge of what holds it is docked there
+
+    // The edge (top, bottom, left, right) of the container of the strip that the point (of the glass) is near, "" when it is not near one (or the strip is not docked in a container).
+    public string StripEdgeAt(FormNode strip, int x, int y)
+    {
+        Rectangle? area = StripArea(strip);
+        if (area == null)
+            return "";
+
+        Rectangle a = area.Value;
+        if (!a.Contains(x, y))
+            return "";
+
+        int bandX = Math.Min(Theme.Px(48), a.Width / 4), bandY = Math.Min(Theme.Px(48), a.Height / 4);
+        int left = x - a.X, right = a.Right - x, top = y - a.Y, bottom = a.Bottom - y;
+        string best = "";
+        int distance = int.MaxValue;
+        if (top < bandY && top < distance) { best = "top"; distance = top; }
+        if (bottom < bandY && bottom < distance) { best = "bottom"; distance = bottom; }
+        if (left < bandX && left < distance) { best = "left"; distance = left; }
+        if (right < bandX && right < distance) { best = "right"; distance = right; }
+        return best;
+    }
+
+    private Rectangle? StripArea(FormNode strip)
+    {
+        if (strip.Parent == null || __loaded == null || strip.Property("dock") == null)
+            return null;
+
+        Control? box = __loaded.ControlOf(strip.Parent);
+        if (box == null)
+            return null;
+
+        Rectangle a = box.AbsoluteBounds, g = __glass.AbsoluteBounds;
+        return new Rectangle(a.X - g.X, a.Y - g.Y, a.Width, a.Height);
+    }
+
+    // The band that shows where a strip goes at the edge (the glass).
+    public Rectangle? StripEdgeRect(FormNode strip, string edge)
+    {
+        Rectangle? area = StripArea(strip);
+        if (area == null || edge.Length == 0)
+            return null;
+
+        Rectangle a = area.Value;
+        int thick = Theme.Px(30);
+        switch (edge)
+        {
+            case "bottom": return new Rectangle(a.X, a.Bottom - thick, a.Width, thick);
+            case "left": return new Rectangle(a.X, a.Y, thick, a.Height);
+            case "right": return new Rectangle(a.Right - thick, a.Y, thick, a.Height);
+        }
+
+        return new Rectangle(a.X, a.Y, a.Width, thick);
+    }
+
+    // The edge that the strip is docked at ("" when it has none).
+    public string DockOf(FormNode node)
+    {
+        FormProperty? p = node.Property("dock");
+        return p == null ? "" : p.Value.Source.Trim().ToLower();
+    }
+
+    // The strip is docked at the edge: it goes to the end of the strips that are there.
+    public void SetDock(FormNode node, string edge)
+    {
+        FormProperty? p = node.Property("dock");
+        if (p != null)
+            ChangeValue(p, edge);
+        else
+            AddProperty(node, "dock: " + edge);
+    }
+
+    // A property of a node is given the value `true` or `false` (written when the node has none).
+    public void SetNodeFlag(FormNode node, string key, bool value)
+    {
+        FormProperty? p = node.Property(key);
+        if (p != null)
+            ChangeValue(p, value ? "true" : "false");
+        else
+            AddProperty(node, key + ": " + (value ? "true" : "false"));
+    }
+
     // A property of a node is given a text (written when the node has none).
     public void SetNodeText(FormNode node, string key, string text)
     {
@@ -2932,11 +3403,11 @@ public class FormDesignerView : Panel, IPropertyProvider
             case "Separator": props = "text: \"-\""; break;
             case "Label": props = "kind: Label, text: \"Label\""; break;
             case "SplitButton":
-            case "DropDownButton": props = "kind: " + kind + ", icon: Plus, tip: \"" + kind + "\""; break;
+            case "DropDownButton": props = "kind: " + kind + ", icon: Tool, tip: \"" + kind + "\""; break;
             case "ComboBox":
             case "TextBox":
             case "ProgressBar": props = "kind: " + kind + ", width: 100"; break;
-            default: props = "icon: Plus, tip: \"Button\""; break;
+            default: props = "icon: Tool, tip: \"Button\""; break;
         }
 
         string node = "ToolItem " + name + " (" + props + ")";
@@ -3510,6 +3981,29 @@ public class FormPropertySource : PropertySource
         return true;
     }
 
+    // The items by the text that is shown (the name of the property, or its display name), the case does not matter; the ones that are equal keep their order.
+    private static List<PropertyItem> SortedByName(List<PropertyItem> list)
+    {
+        List<PropertyItem> sorted = new List<PropertyItem>();
+        for (int i = 0; i < list.Count; i++)
+        {
+            string name = list[i].DisplayName.Length > 0 ? list[i].DisplayName.ToLower() : list[i].Key.ToLower();
+            int at = sorted.Count;
+            while (at > 0)
+            {
+                string other = sorted[at - 1].DisplayName.Length > 0 ? sorted[at - 1].DisplayName.ToLower() : sorted[at - 1].Key.ToLower();
+                if (string.CompareOrdinal(other, name) <= 0)
+                    break;
+
+                at--;
+            }
+
+            sorted.Insert(at, list[i]);
+        }
+
+        return sorted;
+    }
+
     public override List<PropertyItem> GetItems()
     {
         List<PropertyItem> unsorted = new List<PropertyItem>();
@@ -3568,6 +4062,9 @@ public class FormPropertySource : PropertySource
             if (item.Group != "Events" && !ApplyMeta(item, (object?)control ?? component, true))
                 continue;
 
+            if (item.Key.ToLower() == "icon")
+                item.Button = "...";
+
             unsorted.Add(item);
             __shown.Add(p);
         }
@@ -3600,6 +4097,9 @@ public class FormPropertySource : PropertySource
             if (!ApplyMeta(item, (object?)control ?? component, false))
                 continue;
 
+            if (item.Key.ToLower() == "icon")
+                item.Button = "...";
+
             unsorted.Add(item);
         }
 
@@ -3618,7 +4118,8 @@ public class FormPropertySource : PropertySource
             unsorted.Add(item);
         }
 
-        // by group, then the groups that a [Property] made, in the order that they came
+        // by group, then the groups that a [Property] made, in the order that they came; in a group by name, so a property does not move when it is written in the file
+        unsorted = SortedByName(unsorted);
         List<PropertyItem> items = new List<PropertyItem>();
         for (int g = 0; g < FormDesignerView.Groups.Length; g++)
             for (int i = 0; i < unsorted.Count; i++)
@@ -3681,8 +4182,8 @@ public class FormPropertySource : PropertySource
             return;
         }
 
-        if (item.Key.ToLower() == "image")
-            __view.BrowseImage();
+        if (FormDesignerView.IsPictureKey(item.Key))
+            __view.ChooseImage();
     }
 
 }
