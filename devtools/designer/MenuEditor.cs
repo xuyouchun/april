@@ -32,9 +32,29 @@ internal class MenuCell
 internal class MenuInput : TextBox
 {
     public event Action Cancelled;
+    public event Action<int> Moved;             // Up (-1) or Down (1): the text ends and the cursor goes to the item before or after
+    public event Action<int> Left;              // Left (-1) or Right (1) when the text is empty
 
     public override void OnKeyDown(KeyEvent e)
     {
+        if ((e.Key == Key.Up || e.Key == Key.Down) && !e.Control)
+        {
+            e.Handled = true;
+            if (Moved != null)
+                Moved(e.Key == Key.Up ? -1 : 1);
+
+            return;
+        }
+
+        if ((e.Key == Key.Left || e.Key == Key.Right) && Text.Length == 0)
+        {
+            e.Handled = true;
+            if (Left != null)
+                Left(e.Key == Key.Left ? -1 : 1);
+
+            return;
+        }
+
         if (e.Key == Key.Escape)
         {
             e.Handled = true;
@@ -64,9 +84,11 @@ public class MenuEditor : Control
         __box.Flat = false;
         __box.Visible = false;
         Controls.Add(__box);
-        __box.EnterPressed += Commit;
+        __box.EnterPressed += () => { Commit(); TakeFocus(); };
         __box.LostFocus += Commit;
         __box.Cancelled += Cancel;
+        __box.Moved += BoxMoved;
+        __box.Left += BoxSide;
         ContextMenu = __menu;
         __menu.Opening += FillMenu;
     }
@@ -101,22 +123,13 @@ public class MenuEditor : Control
         while (n != null && n.TypeName == "MenuItem")
             n = n.Parent;
 
-        if (n != null && n.TypeName == "ToolItem")
-            return HasDropDown(n) ? n : null;
+        if (n != null && FormKnown.IsToolItem(n.TypeName))
+            return FormKnown.HasDropDown(n) ? n : null;
 
         return n != null && (n.TypeName == "MenuBar" || n.TypeName == "ContextMenu") ? n : null;
     }
 
-    // A button of a tool strip that has a menu under it (a split button or a drop-down button) is a menu root as well.
-    private static bool HasDropDown(FormNode item)
-    {
-        FormProperty? p = item.Property("kind");
-        if (p == null)
-            return false;
-
-        string kind = FormKnown.Unquote(p.Value.Source);
-        return kind == "SplitButton" || kind == "DropDownButton";
-    }
+    // A button of a tool strip that has a menu under it (a split button or a drop-down button) is a menu root as well (FormKnown.HasDropDown).
 
     // The menu that is shown: the one that is selected (or has the selected item); else the menu bar of the form.
     private FormNode? ShownRoot(out bool active)
@@ -248,7 +261,7 @@ public class MenuEditor : Control
             if (!active)
                 return cells;
 
-            if (root.TypeName == "ToolItem")
+            if (FormKnown.IsToolItem(root.TypeName))
             {
                 // the list is under the button of the strip (beside it when the strip is vertical)
                 Rectangle? at = __view.Strips.BoundsOf(root);
@@ -573,7 +586,7 @@ public class MenuEditor : Control
         Invalidate();
     }
 
-    // Enter or a click elsewhere: the text is what the item says, or a new item is made of it; the next place to type goes on.
+    // Enter or a click elsewhere: the text is what the item says, or a new item is made of it; the editing ends (it does not go on to the next place).
     public void Commit()
     {
         if (__mode == 0)
@@ -599,7 +612,7 @@ public class MenuEditor : Control
             return;
         }
 
-        // a new item at the end of the list; it is selected, and the next one can be typed after it
+        // a new item at the end of the list; it is selected
         __view.AddMenuItem(node, -1, text);
         FormNode? owner = __view.NodeByPath(path);
         if (owner == null)
@@ -608,10 +621,6 @@ public class MenuEditor : Control
         List<FormNode> items = ItemsOf(owner);
         if (items.Count > 0)
             __view.Select(items[items.Count - 1]);
-
-        FormNode? now = __view.NodeByPath(path);
-        if (now != null)
-            BeginNew(now);
     }
 
     ////////// ////////// ////////// ////////// //////////
@@ -665,7 +674,7 @@ public class MenuEditor : Control
     public override void OnKeyDown(KeyEvent e)
     {
         FormNode? node = __view.Selected;
-        if (node == null || (node.TypeName != "MenuItem" && node.TypeName != "MenuBar" && node.TypeName != "ContextMenu" && !(node.TypeName == "ToolItem" && HasDropDown(node))))
+        if (node == null || (node.TypeName != "MenuItem" && node.TypeName != "MenuBar" && node.TypeName != "ContextMenu" && !(FormKnown.IsToolItem(node.TypeName) && FormKnown.HasDropDown(node))))
             return;
 
         switch (e.Key)
@@ -676,6 +685,14 @@ public class MenuEditor : Control
                     BeginEdit(node);
                 else if (node.TypeName != "MenuItem")
                     BeginNew(node);
+
+                e.Handled = true;
+                break;
+
+            case Key.Escape:
+                // back to the item that has the list; from an item of the strip the menu is closed (the menu bar is selected)
+                if (node.TypeName == "MenuItem" && node.Parent != null)
+                    __view.Select(node.Parent);
 
                 e.Handled = true;
                 break;
@@ -699,8 +716,12 @@ public class MenuEditor : Control
                     if (e.Control)
                         __view.SwapWithSibling(node, e.Key == Key.Up ? -1 : 1);
                     else
-                        Neighbour(node, e.Key == Key.Up ? -1 : 1);
+                        Step(node, e.Key == Key.Up ? -1 : 1);
                 }
+                else if (e.Key == Key.Down && ItemsOf(node).Count > 0)
+                    __view.Select(ItemsOf(node)[0]);
+                else if (e.Key == Key.Down)
+                    BeginNew(node);
 
                 e.Handled = true;
                 break;
@@ -725,6 +746,108 @@ public class MenuEditor : Control
                 e.Handled = true;
                 break;
         }
+    }
+
+    // Up or Down on an item: the item before or after in its list; after the last one the place of a new item (it is typed at once); the first item of the list
+    // of the menu bar goes up to the item of the bar; an item of the bar goes down into its list.
+    private void Step(FormNode node, int delta)
+    {
+        FormNode? parent = node.Parent;
+        if (parent == null)
+            return;
+
+        if (parent.TypeName == "MenuBar")
+        {
+            if (delta > 0)
+            {
+                if (ItemsOf(node).Count > 0)
+                    __view.Select(ItemsOf(node)[0]);
+                else
+                    BeginNew(node);
+            }
+
+            return;
+        }
+
+        List<FormNode> items = ItemsOf(parent);
+        int at = items.IndexOf(node) + delta;
+        if (at >= 0 && at < items.Count)
+            __view.Select(items[at]);
+        else if (at >= items.Count)
+            BeginNew(parent);
+        else if (parent.TypeName == "MenuItem" && parent.Parent != null && parent.Parent.TypeName == "MenuBar")
+            __view.Select(parent);
+    }
+
+    // Up or Down in the text of the item or of the new one: the text ends (it is kept), and the cursor goes to the item before or after.
+    private void BoxMoved(int delta)
+    {
+        if (__mode == 0)
+            return;
+
+        List<int> path = new List<int>();
+        for (int i = 0; i < __typingPath.Count; i++)
+            path.Add(__typingPath[i]);
+
+        int mode = __mode;
+        bool typed = __box.Text.Trim().Length > 0;
+        Commit();
+        TakeFocus();
+        FormNode? node = __view.NodeByPath(path);
+        if (node == null)
+            return;
+
+        if (mode == 1)
+        {
+            Step(node, delta);
+            return;
+        }
+
+        // the place of a new item: the one that was made is the last item of the list
+        List<FormNode> items = ItemsOf(node);
+        if (delta > 0)
+        {
+            if (typed)
+                BeginNew(node);
+        }
+        else if (items.Count > 0)
+        {
+            if (!typed)
+                __view.Select(items[items.Count - 1]);
+        }
+        else if (node.TypeName == "MenuItem" || FormKnown.IsToolItem(node.TypeName))
+            __view.Select(node);
+    }
+
+    // The keys go to the editor again (the form is read again when a text is changed, and the focus may have gone).
+    private void TakeFocus()
+    {
+        Window? w = Window;
+        if (w != null && w.FocusedControl != this)
+            w.SetFocus(this);
+    }
+
+    // Left or Right in an empty text: Left closes the list (the item that has it is selected); Right does nothing.
+    private void BoxSide(int delta)
+    {
+        if (__mode == 0 || delta > 0)
+            return;
+
+        List<int> path = new List<int>();
+        for (int i = 0; i < __typingPath.Count; i++)
+            path.Add(__typingPath[i]);
+
+        int mode = __mode;
+        Cancel();
+        TakeFocus();
+        FormNode? node = __view.NodeByPath(path);
+        if (node == null)
+            return;
+
+        if (mode == 1)
+            __view.Select(node);
+        else if (node.TypeName == "MenuItem")
+            __view.Select(node);
     }
 
     // The item before or after in its list becomes the selected one.

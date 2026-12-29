@@ -144,6 +144,11 @@ namespace X_ROOT_NS::modules::lang_base {
         if (nullable_type != nullptr && get_nullable_underlying(nullable_type) == nullptr)
             nullable_type = nullptr;
 
+        // The value is taken as an Object (return c ? true : null; in a method that returns Object): each branch is an object (a value is boxed,
+        // the null is the null), there is no nullable.
+        if (nullable_type != nullptr && env.type != nullptr && env.dtype == xil_type_t::object && !is_value_type(env.type) && !is_enum(env.type))
+            nullable_type = nullptr;
+
         auto compile_branch = [&](expression_t * branch) {
             if (nullable_type != nullptr && get_nullable_underlying(branch->get_type()) == nullptr
                                                    && compile_nullable_value(ctx, pool, nullable_type, branch))

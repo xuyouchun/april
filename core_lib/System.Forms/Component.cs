@@ -10,6 +10,7 @@
 using System;
 using System.Collections;
 using System.Drawing;
+using System.Forms.ToolItems;
 
 public class Component : IDisposable
 {
@@ -135,7 +136,7 @@ public static class FormBuilder
         MenuBar? bar = parent as MenuBar;
         ContextMenu? menu = parent as ContextMenu;
         MenuItem? above = parent as MenuItem;
-        ToolItem? tool = parent as ToolItem;
+        ToolMenuButton? tool = parent as ToolMenuButton;
         if (bar != null)
             bar.Add(item);
         else if (menu != null)
@@ -144,11 +145,8 @@ public static class FormBuilder
             above.Add(item);
         else if (tool != null)
         {
-            // the items of a tool item are its drop-down menu
-            if (tool.DropDown == null)
-                tool.DropDown = new ContextMenu();
-
-            tool.DropDown.Add(item);
+            // the items of a button that has a menu are its drop-down menu
+            tool.Menu.Add(item);
         }
     }
 }

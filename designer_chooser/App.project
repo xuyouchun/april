@@ -1,0 +1,12 @@
+<project>
+    <name>App</name>
+    <files>
+        <file>
+            <path>*.form</path>
+        </file>
+        <file>
+            <path>Properties/*.res</path>
+        </file>
+
+    </files>
+</project>

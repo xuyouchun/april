@@ -9,6 +9,7 @@ using System;
 using System.Collections;
 using System.Drawing;
 using System.Forms;
+using System.Forms.ToolItems;
 using System.Reflection;
 
 public class KnownProperty
@@ -70,6 +71,42 @@ public static class FormKnown
     }
 
     public static string QuoteText(string text) => Quote(text);
+
+    // The nodes that are the items of a tool strip: the classes of System.Forms.ToolItems, and the old `ToolItem (kind: X)`.
+    public static bool IsToolItem(string type)
+    {
+        switch (type)
+        {
+            case "ToolItem":
+            case "ToolButton":
+            case "ToolSplitButton":
+            case "ToolDropDownButton":
+            case "ToolLabel":
+            case "ToolSeparator":
+            case "ToolComboBox":
+            case "ToolTextBox":
+            case "ToolProgressBar":
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    // The class of the item of a kind (Button, Label, SplitButton, DropDownButton, Separator, ComboBox, TextBox, ProgressBar).
+    public static string ToolItemType(string kind) => "Tool" + kind;
+
+    // Whether the node is an item that has a menu under it (a split button or a drop-down button).
+    public static bool HasDropDown(FormNode node)
+    {
+        if (node.TypeName == "ToolSplitButton" || node.TypeName == "ToolDropDownButton")
+            return true;
+
+        if (node.TypeName != "ToolItem")
+            return false;
+
+        FormProperty? p = node.Property("kind");
+        return p != null && (p.Value.Source.Trim() == "SplitButton" || p.Value.Source.Trim() == "DropDownButton");
+    }
 
     public static bool IsQuoted(string source) => source.Length >= 2 && source[0] == '"' && source[source.Length - 1] == '"';
 
@@ -221,9 +258,6 @@ public static class FormKnown
         ToolItem? toolItem = component as ToolItem;
         if (toolItem != null)
         {
-            KnownProperty kind = new KnownProperty("kind", toolItem.Kind.ToString());
-            kind.PropertyType = typeof(ToolItemKind);
-            list.Add(kind);
             list.Add(new KnownProperty("text", Quote(toolItem.Text)));
             list.Add(new KnownProperty("tip", Quote(toolItem.Tip)));
             KnownProperty icon = new KnownProperty("icon", toolItem.Icon.ToString());
@@ -232,7 +266,10 @@ public static class FormKnown
             KnownProperty picture = new KnownProperty("image", "");
             picture.IsImage = true;
             list.Add(picture);
-            list.Add(new KnownProperty("width", "" + toolItem.Width));
+            ToolHostItem? hosted = toolItem as ToolHostItem;
+            if (hosted != null)
+                list.Add(new KnownProperty("width", "" + hosted.Width));
+
             list.Add(Bool("showIcon", toolItem.ShowIcon));
             list.Add(Bool("showText", toolItem.ShowText));
             list.Add(Bool("checked", toolItem.Checked));

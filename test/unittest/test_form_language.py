@@ -45,25 +45,37 @@ class TestFormLanguage:
         assert 't.ImageList = imgs;' in output
 
     def test_enum_values_are_qualified(self):
-        code, output = _april('lang', 'translate', 'form', 'form A : Window { ToolStrip t (dock: top) { ToolItem i (icon: Tool, kind: SplitButton) } Chart c (chartType: Bar) { ChartSeries s (kind: Line) } ListView l (view: Tile) }')
+        code, output = _april('lang', 'translate', 'form', 'form A : Window { ToolStrip t (dock: top) { ToolSplitButton i (icon: Tool) } Chart c (chartType: Bar) { ChartSeries s (kind: Line) } ListView l (view: Tile) }')
         assert code == 0, output
         assert 'i.Icon = System.Forms.IconKind.Tool;' in output
-        assert 'i.Kind = System.Forms.ToolItemKind.SplitButton;' in output
+        assert 'private ToolSplitButton i = new ToolSplitButton();' in output
         assert 'c.ChartType = System.Forms.ChartType.Bar;' in output
         assert 's.Kind = System.Forms.ChartType.Line;' in output
         assert 'l.View = System.Forms.ListViewMode.Tile;' in output
 
     def test_tool_item_width_has_no_height(self):
-        code, output = _april('lang', 'translate', 'form', 'form A : Window { ToolStrip t { ToolItem i (kind: TextBox, width: 100) } Button b (width: 50) }')
+        code, output = _april('lang', 'translate', 'form', 'form A : Window { ToolStrip t { ToolTextBox i (width: 100) } Button b (width: 50) }')
         assert code == 0, output
         assert 'i.Width = 100;' in output
         assert 'i.Height' not in output
         assert 'b.SetSize(50, b.Height);' in output
 
     def test_tool_item_menu(self):
-        code, output = _april('lang', 'translate', 'form', 'form A : Window { ToolStrip t { ToolItem i (kind: SplitButton) { MenuItem m (text: "Hi") } } }')
+        code, output = _april('lang', 'translate', 'form', 'form A : Window { ToolStrip t { ToolSplitButton i () { MenuItem m (text: "Hi") } } }')
         assert code == 0, output
         assert 'FormBuilder.Place(i, m);' in output
+
+    def test_tool_item_classes(self):
+        # the old way of writing an item (kind:, a text "-") makes the class of the kind
+        code, output = _april('lang', 'translate', 'form', 'form A : Window { ToolStrip t { ToolItem a (kind: ComboBox, width: 90) ToolItem b (text: "-") ToolItem c (icon: Run) ToolSeparator d () } }')
+        assert code == 0, output
+        assert 'private ToolComboBox a = new ToolComboBox();' in output
+        assert 'private ToolSeparator b = new ToolSeparator();' in output
+        assert 'private ToolButton c = new ToolButton();' in output
+        assert 'private ToolSeparator d = new ToolSeparator();' in output
+        assert 'a.Width = 90;' in output
+        assert 'ToolItemKind' not in output
+        assert 'using System.Forms.ToolItems;' in output
 
     def test_project_resource_reference(self):
         code, output = _april('lang', 'translate', 'form', 'form A : Window { ToolStrip t { ToolItem i (image: @AppResources.save) } PictureBox p (image: @logo) }')

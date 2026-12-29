@@ -16,7 +16,7 @@ public class FormSupport : LanguageSupport
     {
         Extensions = new string[] { ".form" };
         AddKeywords("form namespace true false");
-        AddTypeNames("Window Panel Label Button PictureBox TextBox MaskedTextBox RichTextBox DataGrid PropertyGrid PrintPreviewControl Chart ChartSeries DataGridColumn ListViewColumn TreeNode BindingSource CheckBox ListBox CheckedListBox ComboBox Grid StackPanel FlowPanel TabControl TabPage ToolStrip ToolStripContainer ToolItem StatusSection MenuBar StatusBar RadioButton ProgressBar TrackBar NumericUpDown GroupBox LinkLabel ListView DateTimePicker MonthCalendar SplitContainer TreeView");
+        AddTypeNames("Window Panel Label Button PictureBox TextBox MaskedTextBox RichTextBox DataGrid PropertyGrid PrintPreviewControl Chart ChartSeries DataGridColumn ListViewColumn TreeNode BindingSource CheckBox ListBox CheckedListBox ComboBox Grid StackPanel FlowPanel TabControl TabPage ToolStrip ToolStripContainer ToolItem ToolButton ToolSplitButton ToolDropDownButton ToolLabel ToolSeparator ToolComboBox ToolTextBox ToolProgressBar StatusSection MenuBar StatusBar RadioButton ProgressBar TrackBar NumericUpDown GroupBox LinkLabel ListView DateTimePicker MonthCalendar SplitContainer TreeView");
         LineComments = new string[] { "//" };
         BlockCommentOpen = "/*";
         BlockCommentClose = "*/";

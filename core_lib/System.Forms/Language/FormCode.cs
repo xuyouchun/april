@@ -37,7 +37,6 @@ public partial class FormLanguage
             case "kind":
                 switch (owner)
                 {
-                    case "ToolItem": return "ToolItemKind";
                     case "DataGridColumn": return "DataGridColumnKind";
                     case "ChartSeries": return "ChartType";
                 }
@@ -45,6 +44,48 @@ public partial class FormLanguage
                 return "";
             default: return "";
         }
+    }
+
+    // The classes of the items of a tool strip (System.Forms.ToolItems).
+    static Boolean IsToolItem(String type)
+    {
+        switch (type)
+        {
+            case "ToolItem":
+            case "ToolButton":
+            case "ToolSplitButton":
+            case "ToolDropDownButton":
+            case "ToolLabel":
+            case "ToolSeparator":
+            case "ToolComboBox":
+            case "ToolTextBox":
+            case "ToolProgressBar":
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    // The old way of writing an item, `ToolItem x (kind: SplitButton)` (a text "-" is a line): the class that it is now.
+    static String ToolItemClass(String attrs, String body)
+    {
+        String[] all = (attrs + "\u0006" + body).Split('\u0006');
+        String kind = "Button";
+        for (Int32 i = 0; i < all.Length; i++)
+        {
+            String m = all[i].StartsWith("P") ? all[i].Substring(1) : all[i];
+            String[] p = m.Split('\u0005');
+            if (p.Length < 2 || p[1].Length < 2)
+                continue;
+
+            String key = p[0].ToLower();
+            if (key == "kind")
+                kind = TextOf(p[1]);
+            else if (key == "text" && TextOf(p[1]).Trim('"') == "-" && kind == "Button")
+                kind = "Separator";
+        }
+
+        return "Tool" + kind;
     }
 
     // The name of a property of the code: `text` is Text, `grid.row` is GridRow, `selected` is SelectedIndex.
@@ -165,7 +206,7 @@ public partial class FormLanguage
             return target + "." + key.Substring(2) + " += " + (kind == "c" ? Code(text) : text) + ";";
 
         // a tool item is not a control: it has only a Width
-        if (owner == "ToolItem" && k == "width")
+        if (IsToolItem(owner) && k == "width")
             return target + ".Width = " + Convert(owner, key, value) + ";";
 
         switch (k)
@@ -228,6 +269,10 @@ public partial class FormLanguage
     // A node: its fields and the statements that make it, give it its properties, make its children and put it in its parent (\u0003).
     static String Node(LanguageContext context, String type, String name, String attrs, String body, Int32 line)
     {
+        Boolean legacyItem = type == "ToolItem";
+        if (legacyItem)
+            type = ToolItemClass(attrs, body);
+
         Boolean named = name.Length > 0;
         String v = named ? name : context.NewName("c");
 
@@ -241,6 +286,9 @@ public partial class FormLanguage
             for (Int32 i = 0; i < props.Length; i++)
             {
                 String[] p = props[i].Split('\u0005');
+                if (legacyItem && p[0].ToLower() == "kind")
+                    continue;
+
                 code += Stmt(Int32.Parse(p[2]), Assign(type, v, p[0], p[1]));
             }
         }
@@ -254,6 +302,9 @@ public partial class FormLanguage
                 if (m.StartsWith("P"))
                 {
                     String[] p = m.Substring(1).Split('\u0005');
+                    if (legacyItem && p[0].ToLower() == "kind")
+                        continue;
+
                     code += Stmt(Int32.Parse(p[2]), Assign(type, v, p[0], p[1]));
                 }
                 else
@@ -277,7 +328,7 @@ public partial class FormLanguage
     static String Layout(String ns, String pieces)
     {
         Boolean spaced = ns != null && ns.Length > 0;
-        String text = "using System;using System.Drawing;using System.Forms;" + (spaced ? "namespace " + ns + " { " : "");
+        String text = "using System;using System.Drawing;using System.Forms;using System.Forms.ToolItems;" + (spaced ? "namespace " + ns + " { " : "");
         Int32 line = 1;
         Int32 pos = 0;
 

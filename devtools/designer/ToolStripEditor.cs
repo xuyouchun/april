@@ -121,10 +121,10 @@ public class ToolStripEditor : Control
         {
             FormNode? node = __view.Selected;
             // an item of the drop-down menu of a button belongs to the strip of the button
-            while (node != null && node.TypeName == "MenuItem" && node.Parent != null && (node.Parent.TypeName == "MenuItem" || node.Parent.TypeName == "ToolItem"))
+            while (node != null && node.TypeName == "MenuItem" && node.Parent != null && (node.Parent.TypeName == "MenuItem" || FormKnown.IsToolItem(node.Parent.TypeName)))
                 node = node.Parent;
 
-            if (node != null && node.TypeName == "ToolItem")
+            if (node != null && FormKnown.IsToolItem(node.TypeName))
                 node = node.Parent;
 
             return node != null && node.TypeName == "ToolStrip" ? node : null;
@@ -135,7 +135,7 @@ public class ToolStripEditor : Control
     {
         List<FormNode> list = new List<FormNode>();
         for (int i = 0; i < strip.Children.Count; i++)
-            if (strip.Children[i].TypeName == "ToolItem")
+            if (FormKnown.IsToolItem(strip.Children[i].TypeName))
                 list.Add(strip.Children[i]);
 
         return list;
@@ -368,7 +368,7 @@ public class ToolStripEditor : Control
     {
         Rectangle? at = BoundsOf(item);
         List<int>? path = __view.PathTo(item);
-        if (at == null || path == null || item.TypeName != "ToolItem")
+        if (at == null || path == null || !FormKnown.IsToolItem(item.TypeName))
             return;
 
         __typing = true;
@@ -544,7 +544,7 @@ public class ToolStripEditor : Control
 
         ToolStrip? control = __view.Loaded == null ? null : __view.Loaded.ControlOf(strip) as ToolStrip;
         bool vertical = control != null && Vertical(control);
-        bool item = node.TypeName == "ToolItem";
+        bool item = FormKnown.IsToolItem(node.TypeName);
         switch (e.Key)
         {
             case Key.F2:

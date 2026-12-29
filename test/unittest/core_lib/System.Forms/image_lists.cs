@@ -13,6 +13,7 @@ import System.Forms;
 using System;
 using System.Drawing;
 using System.Forms;
+using System.Forms.ToolItems;
 
 // An ImageList gives its pictures to the nodes of a TreeView, the items of a ListView and the buttons of a ToolStrip (by position or by key); what is drawn has the color of the picture.
 class Program
@@ -54,7 +55,7 @@ class Program
         list.SetBounds(0, 110, 200, 100);
         ToolStrip bar = new ToolStrip();
         bar.SetBounds(0, 220, 200, 32);
-        ToolItem tool = new ToolItem(IconKind.Plus, "tip");
+        ToolItem tool = new ToolButton(IconKind.Plus, "tip");
         tool.ImageIndex = 1;
         bar.Add(tool);
         w.Controls.Add(tree);

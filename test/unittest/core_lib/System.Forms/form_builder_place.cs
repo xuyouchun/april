@@ -1,5 +1,5 @@
 /* EXPECT
-strip 2 Two True
+strip 2 Two False
 menu 2 1
 grid 2
 tree 1
@@ -14,6 +14,7 @@ import System.Forms;
 using System;
 using System.Drawing;
 using System.Forms;
+using System.Forms.ToolItems;
 
 // FormBuilder.Place (what the code of a form file calls) gives the parts to the control that shows them: the items to their tool strip, the columns to their grid, and so on.
 class Program
@@ -22,17 +23,17 @@ class Program
     public static void Main()
     {
         ToolStrip strip = new ToolStrip();
-        ToolItem a = new ToolItem(), b = new ToolItem();
+        ToolItem a = new ToolButton();
+        ToolSplitButton b = new ToolSplitButton();
         a.Text = "One";
         b.Text = "Two";
-        b.Kind = ToolItemKind.SplitButton;
         MenuItem m1 = new MenuItem(), m2 = new MenuItem();
         FormBuilder.Place(b, m1);
         FormBuilder.Place(b, m2);
         FormBuilder.Place(strip, a);
         FormBuilder.Place(strip, b);
-        Console.WriteLine("strip " + strip.Count + " " + strip[1].Text + " " + (strip[0].DropDown == null));
-        Console.WriteLine("menu " + strip[1].DropDown!.Items.Count + " " + 1);
+        Console.WriteLine("strip " + strip.Count + " " + strip[1].Text + " " + (strip[0] is ToolSplitButton));
+        Console.WriteLine("menu " + b.DropDown!.Items.Count + " " + 1);
 
         DataGrid grid = new DataGrid();
         FormBuilder.Place(grid, new DataGridColumn());

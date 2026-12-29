@@ -35,7 +35,7 @@ public static class FormEvents
             return list;
         }
 
-        if (type == "MenuItem" || type == "ToolItem")
+        if (type == "MenuItem" || FormKnown.IsToolItem(type))
         {
             list.Add("Click");
             return list;

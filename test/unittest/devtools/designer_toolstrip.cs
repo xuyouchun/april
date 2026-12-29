@@ -13,8 +13,8 @@ again 0 4 Cut
 dock top fill True
 kinds 0 Label SplitButton DropDownButton ComboBox* TextBox* ProgressBar*
 hosted True True True 3
-unhosted True 2
-item (Name) icon image kind showIcon showText text tip width checked enabled onClick!
+classes True True True True True
+item (Name) icon image showIcon showText text tip checked enabled onClick!
 */
 
 import System;
@@ -29,6 +29,7 @@ using System.Collections;
 using System.Drawing;
 using System.Forms;
 using System.Forms.Platform;
+using System.Forms.ToolItems;
 using April.Ide.Core;
 using April.Ide.Designer;
 using April.DevTools.Controls;
@@ -83,7 +84,7 @@ class Program
         editor.OnMouseDown(new MouseEvent(slot.X + 2, slot.Y + 2, MouseButton.Left, 1, Modifiers.None));
         Console.WriteLine("kinds-menu " + FormDesignerView.ToolItemKinds.Length);
         view.AddToolItem(Strip(view), -1, "Button");
-        Console.WriteLine("added " + Strip(view).Children.Count + " " + view.Selected!.Name + " " + (document.Text.IndexOf("ToolItem toolItem1 (icon: Tool, tip: \"Button\")") >= 0));
+        Console.WriteLine("added " + Strip(view).Children.Count + " " + view.Selected!.Name + " " + (document.Text.IndexOf("ToolButton toolItem1 (icon: Tool, tip: \"Button\")") >= 0));
 
         // its text
         editor.OnKeyDown(new KeyEvent(Key.F2, Modifiers.None, false));
@@ -130,8 +131,9 @@ class Program
         Console.WriteLine("kinds " + view.Loaded!.Problems.Count + " " + made.Trim());
         ToolItem combo = ts[ts.Count - 3];
         Console.WriteLine("hosted " + (combo.HostControl is ComboBox) + " " + (ts[ts.Count - 2].HostControl is TextBox) + " " + (ts[ts.Count - 1].HostControl is ProgressBar) + " " + ts.Controls.Count);
-        combo.Kind = ToolItemKind.Button;
-        Console.WriteLine("unhosted " + (combo.HostControl == null) + " " + ts.Controls.Count);
+
+        // the old way of writing the items (ToolItem a (...), text "-" is a line) makes the classes of System.Forms.ToolItems
+        Console.WriteLine("classes " + (ts[0] is ToolButton) + " " + (ts[1] is ToolSeparator) + " " + (ts[2] is ToolButton) + " " + (ts[ts.Count - 5] is ToolSplitButton) + " " + (ts[ts.Count - 4] is ToolMenuButton));
 
         // the properties of an item
         view.Select(Find(Strip(view), "a"));

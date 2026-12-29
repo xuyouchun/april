@@ -10,6 +10,7 @@ using System;
 using System.Collections;
 using System.Drawing;
 using System.Forms;
+using System.Forms.ToolItems;
 using System.Reflection;
 using April.DevTools.Processes;
 
@@ -260,7 +261,14 @@ public class FormLoader
             case "BackgroundWorker": return new BackgroundWorker();
             case "MenuBar": return new MenuBar();
             case "MenuItem": return new MenuItem();
-            case "ToolItem": return new ToolItem();
+            case "ToolButton": return new ToolButton();
+            case "ToolSplitButton": return new ToolSplitButton();
+            case "ToolDropDownButton": return new ToolDropDownButton();
+            case "ToolLabel": return new ToolLabel();
+            case "ToolSeparator": return new ToolSeparator();
+            case "ToolComboBox": return new ToolComboBox();
+            case "ToolTextBox": return new ToolTextBox();
+            case "ToolProgressBar": return new ToolProgressBar();
             case "StatusSection": return new StatusSection();
             case "DataGridColumn": return new DataGridColumn();
             case "ListViewColumn": return new ListViewColumn();
@@ -274,16 +282,28 @@ public class FormLoader
     // Whether the type is made of a node that has no face: a component that is not a control.
     private bool IsComponentType(string name, Type? type)
     {
-        if (KnownComponent(name) != null)
+        if (name == "ToolItem" || KnownComponent(name) != null)
             return true;
 
         return type != null && Derives(type, "Component") && !Derives(type, "Control");
     }
 
+    // The old way of writing an item of a tool strip, `ToolItem x (kind: SplitButton)` (a text "-" is a line): the item of the class that it means.
+    public static ToolItem LegacyToolItem(FormNode node)
+    {
+        FormProperty? kind = node.Property("kind");
+        string name = kind == null ? "Button" : kind.Value.Source.Trim();
+        FormProperty? text = node.Property("text");
+        if (kind == null && text != null && Unquote(text.Value.Source) == "-")
+            name = "Separator";
+
+        return (ToolItem)KnownComponent("Tool" + name) ?? new ToolButton();
+    }
+
     // A node that is a component: it is made, named and given its properties; it is not put in the parent (the form owns it).
     private Component? AddComponent(FormNode node, Type? type, LoadedForm result)
     {
-        Component? component = KnownComponent(node.TypeName);
+        Component? component = node.TypeName == "ToolItem" ? LegacyToolItem(node) : KnownComponent(node.TypeName);
         if (component == null && type != null)
         {
             try
@@ -329,14 +349,9 @@ public class FormLoader
                 MenuBar? bar = component as MenuBar;
                 ContextMenu? menu = component as ContextMenu;
                 MenuItem? above = component as MenuItem;
-                ToolItem? tool = component as ToolItem;
+                ToolMenuButton? tool = component as ToolMenuButton;
                 if (tool != null)
-                {
-                    if (tool.DropDown == null)
-                        tool.DropDown = new ContextMenu();
-
-                    tool.DropDown.Add(item);
-                }
+                    tool.Menu.Add(item);
                 else if (bar != null)
                     bar.Add(item);
                 else if (menu != null)
@@ -392,6 +407,10 @@ public class FormLoader
 
         // The pictures of an ImageList are resources of the res file; the menu of a tray icon is given by its name in the code
         if (key == "images" || key == "contextmenu")
+            return;
+
+        // the kind of an item of a tool strip is its class now (the old `kind:` is read when the item is made)
+        if (key == "kind" && target is ToolItem)
             return;
 
         // The numbers of a series

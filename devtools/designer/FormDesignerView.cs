@@ -2753,7 +2753,7 @@ public class FormDesignerView : Panel, IPropertyProvider
         Rectangle at = new Rectangle(t.Px(8), t.Px(8), t.Px(140), t.Px(24));
 
         // an item of a tool strip or of a menu is renamed over its place in the editor of the strip or of the menu (they have the size of the glass)
-        Rectangle? part = node.TypeName == "ToolItem" ? __strips.BoundsOf(node) : (node.TypeName == "MenuItem" ? __menus.BoundsOf(node) : null);
+        Rectangle? part = FormKnown.IsToolItem(node.TypeName) ? __strips.BoundsOf(node) : (node.TypeName == "MenuItem" ? __menus.BoundsOf(node) : null);
 
         if (part != null)
         {
@@ -3409,17 +3409,17 @@ public class FormDesignerView : Panel, IPropertyProvider
         string props;
         switch (kind)
         {
-            case "Separator": props = "text: \"-\""; break;
-            case "Label": props = "kind: Label, text: \"Label\""; break;
+            case "Separator": props = ""; break;
+            case "Label": props = "text: \"Label\""; break;
             case "SplitButton":
-            case "DropDownButton": props = "kind: " + kind + ", icon: Tool, tip: \"" + kind + "\""; break;
+            case "DropDownButton": props = "icon: Tool, tip: \"" + kind + "\""; break;
             case "ComboBox":
             case "TextBox":
-            case "ProgressBar": props = "kind: " + kind + ", width: 100"; break;
+            case "ProgressBar": props = "width: 100"; break;
             default: props = "icon: Tool, tip: \"Button\""; break;
         }
 
-        string node = "ToolItem " + name + " (" + props + ")";
+        string node = FormKnown.ToolItemType(kind) + " " + name + (props.Length > 0 ? " (" + props + ")" : " ()");
         List<int>? path = PathTo(strip);
         int at = index < 0 ? strip.Children.Count : index;
         InsertChildText(strip, at, node);

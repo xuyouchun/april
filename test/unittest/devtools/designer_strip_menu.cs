@@ -4,7 +4,7 @@ shown True True True True
 plain True
 added 3 byeMenuItem byeMenuItem
 sub True True
-created ToolItem True
+created ToolDropDownButton True
 typing True
 renaming True True plain
 renamed openButton
@@ -25,6 +25,7 @@ using System.Collections;
 using System.Drawing;
 using System.Forms;
 using System.Forms.Platform;
+using System.Forms.ToolItems;
 using April.Ide.Core;
 using April.Ide.Designer;
 
@@ -38,7 +39,7 @@ class Program
         Application.SetDarkMode(false);
         Application.Initialize("designer-strip-menu", "null");
 
-        String text = "form F : Window\n{\n    size: 500 x 400\n    ToolStrip bar (dock: top)\n    {\n        ToolItem plain (icon: Tool)\n        ToolItem split (kind: SplitButton, icon: Tool)\n        {\n            MenuItem hi (text: \"Hi\")\n            MenuItem hello (text: \"Hello\")\n            {\n                MenuItem sub (text: \"Sub\")\n            }\n        }\n    }\n}\n";
+        String text = "form F : Window\n{\n    size: 500 x 400\n    ToolStrip bar (dock: top)\n    {\n        ToolButton plain (icon: Tool)\n        ToolSplitButton split (icon: Tool)\n        {\n            MenuItem hi (text: \"Hi\")\n            MenuItem hello (text: \"Hello\")\n            {\n                MenuItem sub (text: \"Sub\")\n            }\n        }\n    }\n}\n";
         Document document = Document.CreateUntitled(1);
         document.Buffer.Replace(0, 0, text);
         FormDesignerView view = new FormDesignerView(document);
@@ -48,8 +49,8 @@ class Program
         FormNode strip = view.File!.Forms[0].Children[0];
         FormNode split = strip.Children[1];
         ToolStrip bar = (ToolStrip)loaded.ControlOf(strip)!;
-        ToolItem item = bar[1];
-        Console.WriteLine("loaded " + loaded.Problems.Count + " " + (item.DropDown != null) + " " + item.DropDown!.Items.Count + " " + item.DropDown!.Items[1].Count + " " + (bar[0].DropDown == null));
+        ToolSplitButton item = (ToolSplitButton)bar[1];
+        Console.WriteLine("loaded " + loaded.Problems.Count + " " + (item.DropDown != null) + " " + item.DropDown!.Items.Count + " " + item.DropDown!.Items[1].Count + " " + (bar[0] is ToolButton));
 
         // the menu is shown under the button while it, or one of its items, is selected
         MenuEditor editor = view.Menus;
@@ -105,6 +106,6 @@ class Program
         view.CancelRename();
 
         // the loader: the compiled code puts the items in the menu of the button
-        Console.WriteLine("count " + ((ToolStrip)view.Loaded!.ControlOf(view.File!.Forms[0].Children[0])!)[1].DropDown!.Items.Count);
+        Console.WriteLine("count " + ((ToolSplitButton)((ToolStrip)view.Loaded!.ControlOf(view.File!.Forms[0].Children[0])!)[1]).DropDown!.Items.Count);
     }
 }

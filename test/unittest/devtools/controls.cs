@@ -124,6 +124,7 @@ using System;
 using System.Collections;
 using System.Drawing;
 using System.Forms;
+using System.Forms.ToolItems;
 using System.Forms.Platform;
 using April.DevTools.Languages;
 using April.DevTools.Workspace;
@@ -647,7 +648,8 @@ class Program
         tb.Dock = System.Forms.Dock.Top;
         tb.Draggable = true;
         int clicked = 0, picked = 0;
-        ToolItem split = new ToolItem(IconKind.NewFile, "New", () => { clicked++; });
+        ToolSplitButton split = new ToolSplitButton(IconKind.NewFile, "New");
+        split.Click += () => { clicked++; };
         ContextMenu drop = new ContextMenu();
         drop.Add("Item", () => { picked++; });
         split.DropDown = drop;

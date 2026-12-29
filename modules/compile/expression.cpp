@@ -7353,6 +7353,12 @@ namespace X_ROOT_NS::modules::compile {
                     pool.append<x_push_duplicate_xil_t>();
                     exp->compile(ctx, pool, type);
                 }
+                else if (exp->is_condition() && get_nullable_underlying(exp_type) != nullptr)
+                {
+                    // c ? 5 : null taken as an Object: the nullable is made in a local variable, then boxed (the null boxes as the null).
+                    compile_struct_member_object(ctx, pool, exp, exp_type);
+                    pool.append<x_push_box_xil_t>(__ref_of(ctx, exp_type));
+                }
                 else
                 {
                     exp->compile(ctx, pool);

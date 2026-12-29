@@ -10,6 +10,7 @@ using System.Collections;
 using System.Drawing;
 using System.Forms;
 using System.Forms.Platform;
+using System.Forms.ToolItems;
 using System.IO;
 using System.Threading;
 using April.DevTools.Controls;
@@ -499,14 +500,15 @@ public partial class IdeShell
         __dialogs.ShowMessage(__window, "April IDE\nAn editor, build tools and a debugger for the April language, written in April.");
     }
 
-    private void AddTool(string id, IconKind icon)
+    private void AddTool(string id, IconKind icon, bool split = false)
     {
         Command? cmd = __commands.Find(id);
         if (cmd == null)
             return;
 
         string commandId = id;
-        ToolItem item = new ToolItem(icon, cmd.Title, () => { __commands.Execute(commandId); });
+        ToolItem item = split ? (ToolItem)new ToolSplitButton(icon, cmd.Title) : new ToolButton(icon, cmd.Title);
+        item.Click += () => { __commands.Execute(commandId); };
         __toolBar.Add(item);
         __toolItems.Add(item);
         __toolIds.Add(id);
@@ -556,10 +558,10 @@ public partial class IdeShell
 
     private void BuildToolBar()
     {
-        AddTool("file.new", IconKind.NewFile);
+        AddTool("file.new", IconKind.NewFile, true);
 
         // The button is New File; its arrow opens the items of File > New.
-        ToolItem newItem = __toolItems[__toolItems.Count - 1];
+        ToolSplitButton newItem = (ToolSplitButton)__toolItems[__toolItems.Count - 1];
         ContextMenu newDrop = new ContextMenu();
         AddDropItem(newDrop.Items, "file.newProject", "Project...");
         AddDropItem(newDrop.Items, "file.new", "File");

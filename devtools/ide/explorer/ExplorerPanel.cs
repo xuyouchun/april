@@ -7,6 +7,7 @@
 using System;
 using System.Collections;
 using System.Forms;
+using System.Forms.ToolItems;
 using April.DevTools.Controls;
 using April.DevTools.Workspace;
 using April.Ide.Core;
@@ -44,10 +45,10 @@ public class ExplorerPanel : Panel
         // The bar: the two views, then the commands (the title is not shown: the tab of the panel tells what it is).
         __bar = new ToolStrip();
         __bar.Dock = System.Forms.Dock.Top;
-        __solutionItem = __bar.Add(new ToolItem(IconKind.Solution, "Solution view: the projects and their files", () => { SetViewByUser(true); }));
+        __solutionItem = __bar.Add(new ToolButton(IconKind.Solution, "Solution view: the projects and their files", () => { SetViewByUser(true); }));
         __solutionItem.Text = "Solution";
         __solutionItem.ShowIcon = false;
-        __folderItem = __bar.Add(new ToolItem(IconKind.Folder, "Folder view: the files as they are on the disk", () => { SetViewByUser(false); }));
+        __folderItem = __bar.Add(new ToolButton(IconKind.Folder, "Folder view: the files as they are on the disk", () => { SetViewByUser(false); }));
         __folderItem.Text = "File System";
         __folderItem.ShowIcon = false;
         __bar.AddSeparator();
