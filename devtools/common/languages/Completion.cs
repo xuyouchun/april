@@ -87,11 +87,11 @@ public static class CompletionProvider
         foreach (string t in language.TypeNames)
             Add(items, seen, language.WordText(t), CompletionKind.TypeName, prefix, lowerPrefix);
 
-        // The words of the text, except the one that is being typed.
+        // The words of the text, except the one that is being typed (a language whose names are new ones does not offer them).
         List<Token> tokens = new List<Token>();
         int state = Lexer.StateNormal;
         int offset = 0;
-        while (offset <= text.Length)
+        while (language.OffersWords && offset <= text.Length)
         {
             int end = text.IndexOf('\n', offset);
             if (end < 0)

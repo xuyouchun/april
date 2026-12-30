@@ -21,7 +21,7 @@ identifiers a|a_1|_1x|class_|Resources_|my_name|my_name_1|a_1_1
 set-value True 7
 export 3 True
 tool True 11
-columns 4 3
+columns 3 2
 big-add True 3 True
 big-text-lines True
 multi 1 True 1
@@ -35,6 +35,16 @@ split True True
 column-drag True
 column-fit True True
 owner True
+icons string bytes
+multi-select True 2 2 2
+ctrl-click 3 True
+shift-click True True
+select-all True
+multi-menu 2
+remove-many 2 True
+undo-many True
+res words False True True
+string list 3 a "b" 2 ["x" "y z"]
 */
 
 import System;
@@ -43,6 +53,7 @@ import System.Forms;
 import System.Resources;
 import April.Ide.Core;
 import April.Ide.Designer;
+import April.DevTools.Languages;
 
 using System;
 using System.Collections;
@@ -53,6 +64,7 @@ using System.Forms.Platform;
 using System.Resources;
 using April.Ide.Core;
 using April.Ide.Designer;
+using April.DevTools.Languages;
 
 // The editor of resources of a .res file: the list, the preview, and the edits (one step of the undo each) of the text of the document.
 class Program
@@ -199,5 +211,50 @@ class Program
         Window host = new Window("host", 600, 400);
         ResNameWindow owned = new ResNameWindow("Add", "", true, host);
         Console.WriteLine("owner " + (owned.Owner == host));
+
+        // an icon for each type (the kind is not a column)
+        String iconKinds = "";
+        for (int i = 0; i < list.Items.Count; i++)
+        {
+            String key = list.Items[i].ImageKey;
+            if (iconKinds.IndexOf(key) < 0 && iconKinds.Length < 20)
+                iconKinds += (iconKinds.Length > 0 ? " " : "") + key;
+        }
+        Console.WriteLine("icons " + iconKinds);
+
+        // more than one item is selected: the list has MultiSelect, the editor knows the names, and the menu is the one of many
+        list.SelectedIndex = 0;
+        list.SetSelected(1, true);
+        Console.WriteLine("multi-select " + list.MultiSelect + " " + list.SelectedCount + " " + view.SelectedNames().Count + " " + list.SelectedIndices.Count);
+
+        // Ctrl+click turns an item, Shift+click takes a range, Ctrl+A all of them
+        list.ItemClick(2, System.Forms.Platform.Modifiers.Control, false);
+        Console.WriteLine("ctrl-click " + list.SelectedCount + " " + (list.IsSelected(0) && list.IsSelected(1) && list.IsSelected(2)));
+        list.ItemClick(1, none, false);
+        list.ItemClick(list.Items.Count - 1, System.Forms.Platform.Modifiers.Shift, false);
+        Console.WriteLine("shift-click " + (list.SelectedCount == list.Items.Count - 1) + " " + (list.IsSelected(1) && !list.IsSelected(0)));
+        list.SelectAll();
+        Console.WriteLine("select-all " + (list.SelectedCount == list.Items.Count));
+
+        // Delete takes out all the selected ones in one change
+        list.SelectedIndex = 0;
+        list.SetSelected(1, true);
+        Int32 entries = view.File.Entries.Count;
+        Int32 removed = view.RemoveSelected();
+        Console.WriteLine("multi-menu " + removed);
+        Console.WriteLine("remove-many " + removed + " " + (view.File.Entries.Count == entries - removed));
+        view.Document.Buffer.Undo();
+        view.Rebuild();
+        Console.WriteLine("undo-many " + (view.File.Entries.Count == entries));
+
+        // a name of a resource is a new one: the words of the text are not offered, the keywords are, and the lexer's words stay colored
+        LanguageSupport resl = new ResSupport();
+        String resText = "resources A { Text1 string \"x\" Te";
+        CompletionResult resWords = CompletionProvider.Complete(resl, resText, resText.Length);
+        CompletionResult resKeys = CompletionProvider.Complete(resl, "resources A { Text1 st", 22);
+        Console.WriteLine("res words " + (resWords.Items.Count > 0 && resWords.Items[0].Text == "Text1") + " " + (resKeys.Items.Count > 0 && resKeys.Items[0].Text == "string") + " " + resl.TrustLexer);
+        List<string> tx = StringLists.FromSource("[\"a\" \"a \\\"b\\\"\" \"\"]");
+        List<string> again = StringLists.FromLines("x\ny z\n\n");
+        Console.WriteLine("string list " + tx.Count + " " + tx[0] + " " + tx[1].Substring(2) + " " + again.Count + " " + StringLists.ToSource(again));
     }
 }

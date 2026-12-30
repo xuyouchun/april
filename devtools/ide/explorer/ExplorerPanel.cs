@@ -26,6 +26,8 @@ public class ExplorerPanel : Panel
 
     // The items of the menu of the right button: the folder where a new file or folder goes, or the path of the file or folder that the item is about.
     public event Action<string> NewFileRequested;
+    public event Action<string> NewItemRequested;           // a new item (from a template) in the folder
+    public event Action<string> ExistingItemRequested;      // files that are chosen are put in the folder
     public event Action<string> NewFolderRequested;
     public event Action<string> RenameRequested;
     public event Action<string> DeleteRequested;
@@ -106,6 +108,10 @@ public class ExplorerPanel : Panel
     {
         MenuItem root = __menu.Items;
         root.Clear();
+
+        // the menu is about a node: the empty part of the tree has none
+        if (!__tree.RightClickOnNode)
+            return;
 
         FileNode? node = __tree.SelectedFileNode;
         NodeKind kind = node == null ? NodeKind.Plain : node.Kind;
@@ -195,13 +201,22 @@ public class ExplorerPanel : Panel
                 root.AddSeparator();
         }
 
-        MenuItem newFile = root.Add("New File...", OnNewFile);
-        newFile.Icon = IconKind.NewFile;
-        newFile.Enabled = folder;
-        MenuItem newFolder = root.Add("New Folder...", OnNewFolder);
-        newFolder.Icon = IconKind.Folder;
-        newFolder.Enabled = folder;
-        root.AddSeparator();
+        // New File and New Folder are for a folder (or the empty part of the tree), not for a file
+        bool onFile = selected != null && System.IO.File.Exists(selected);
+        if (!onFile)
+        {
+            MenuItem newItem = root.Add("New Item...", OnNewItem);
+            newItem.Icon = IconKind.NewFile;
+            newItem.Enabled = folder;
+            MenuItem existing = root.Add("Existing Item...", OnExistingItem);
+            existing.Icon = IconKind.File;
+            existing.Enabled = folder;
+            MenuItem newFolder = root.Add("New Folder...", OnNewFolder);
+            newFolder.Icon = IconKind.Folder;
+            newFolder.Enabled = folder;
+            root.AddSeparator();
+        }
+
         MenuItem rename = root.Add("Rename...", OnRename);
         rename.Icon = IconKind.Replace;
         rename.Enabled = item;
@@ -242,6 +257,18 @@ public class ExplorerPanel : Panel
         Command(add, "Existing Project...", "addExistingProject", node, IconKind.OpenFolder);
         add.AddSeparator();
         Command(add, "New Solution Folder", "addSolutionFolder", node, IconKind.Folder);
+    }
+
+    private void OnNewItem()
+    {
+        if (NewItemRequested != null)
+            NewItemRequested(__tree.SelectedDirectory);
+    }
+
+    private void OnExistingItem()
+    {
+        if (ExistingItemRequested != null)
+            ExistingItemRequested(__tree.SelectedDirectory);
     }
 
     private void OnNewFile()

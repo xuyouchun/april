@@ -57,6 +57,7 @@ explorer menu True selected True
 prompt True [New file in proj:]
 new file True fresh.cs prompt False
 tab-follow True
+bad folder name False
 new folder True
 messages 'fresh.cs' exists al|Close the files that| prompt False
 renamed True False True
@@ -107,12 +108,14 @@ class Scripted : ShellDialogs
     public string Messages = "";
     public int Asked;
     public bool Yes = true;
+    public string? Name;
 
     public override string? ChooseOpenFile(Window owner, string directory) => OpenFile;
     public override string? ChooseSaveFile(Window owner, string directory, string name) => SaveFile;
     public override string? ChooseFolder(Window owner, string directory) => Folder;
     public override DialogResult AskSave(Window owner, string name) { Asked++; return Save; }
     public override bool Confirm(Window owner, string text) => Yes;
+    public override string? AskName(Window owner, string title, string label, string initial, Func<string, string?> check) { string? bad = Name == null ? null : check(Name); return bad == null ? Name : null; }
     public override void ShowMessage(Window owner, string text) { Messages += text.Substring(0, Math.Min(20, text.Length)) + "|"; }
 }
 
@@ -430,9 +433,11 @@ class Program
 
         Console.WriteLine("tab-follow " + (shell.Explorer.Tree.SelectedPath == proj + "/fresh.cs"));
 
+        ask.Name = "bad:name";
         shell.NewFolderIn(proj);
-        shell.Prompt.Value = "subdir";
-        shell.Prompt.Accept();
+        Console.WriteLine("bad folder name " + Directory.Exists(proj + "/bad:name"));
+        ask.Name = "subdir";
+        shell.NewFolderIn(proj);
         Console.WriteLine("new folder " + Directory.Exists(proj + "/subdir"));
 
         ask.Messages = "";

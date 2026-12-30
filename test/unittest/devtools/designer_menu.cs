@@ -1,7 +1,7 @@
 /* EXPECT
 form Open Form Designer|View Code|Add Code File|-
 res Open Resource Editor|View Code|Add Code File|-
-code New File...
+code Rename...
 click form.designer 0
 click code 0
 click res.editor 0

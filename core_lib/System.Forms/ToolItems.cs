@@ -214,6 +214,13 @@ public class ToolComboBox : ToolHostItem
 
     // The control of the strip.
     public ComboBox ComboBox => (ComboBox)HostControl!;
+
+    // The items of the list (the ones of the combo box).
+    public void Add(Object item) { ComboBox.Add(item); }
+    public void Clear() { ComboBox.Clear(); }
+    public int Count => ComboBox.Count;
+    public Object this[int index] => ComboBox[index];
+    public string TextAt(int index) => ComboBox.TextAt(index);
 }
 
 public class ToolTextBox : ToolHostItem

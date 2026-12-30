@@ -105,7 +105,7 @@ internal class ListViewRows : RowsControl
             return;
         }
 
-        bool selected = e == __owner.SelectedIndex;
+        bool selected = __owner.IsSelected(e);
         if (selected)
             g.FillRectangle(Focused ? t.Selection : t.SelectionInactive, r.X, r.Y, r.Width, r.Height);
 
@@ -144,7 +144,11 @@ internal class ListViewRows : RowsControl
         if (e.Button == MouseButton.Right)
         {
             int rightRow = RowAt(e.Y);
-            __owner.SelectedIndex = rightRow >= 0 ? __owner.EntryAt(rightRow) : -1;
+            int rightItem = rightRow >= 0 ? __owner.EntryAt(rightRow) : -1;
+            if (rightItem >= 0)
+                __owner.ItemClick(rightItem, e.Modifiers, true);
+            else
+                __owner.SelectedIndex = -1;
         }
 
         if (e.Button == MouseButton.Left)
@@ -156,7 +160,7 @@ internal class ListViewRows : RowsControl
 
             if (item >= 0)
             {
-                __owner.SelectedIndex = item;
+                __owner.ItemClick(item, e.Modifiers, false);
                 if (__owner.CheckBoxes && e.X + ScrollX < Lead + Theme.Px(2))
                     __owner.SetItemChecked(item, !__owner.Items[item].Checked);
             }
@@ -168,7 +172,7 @@ internal class ListViewRows : RowsControl
 
     public override void OnKeyDown(KeyEvent e)
     {
-        e.Handled = __owner.HandleKey(e.Key, PageRows);
+        e.Handled = __owner.HandleKey(e.Key, PageRows, e.Modifiers);
         if (e.Handled && __owner.SelectedIndex >= 0)
             EnsureVisible(__owner.EntryOf(__owner.SelectedIndex));
     }
@@ -389,7 +393,7 @@ internal class ListViewCells : Control
 
     public override void OnMouseDown(MouseEvent e)
     {
-        if (e.Button != MouseButton.Left)
+        if (e.Button != MouseButton.Left && e.Button != MouseButton.Right)
             return;
 
         int entry = EntryAtPoint(e.X, e.Y);
@@ -400,7 +404,10 @@ internal class ListViewCells : Control
         if (item < 0)
             return;
 
-        __owner.SelectedIndex = item;
+        __owner.ItemClick(item, e.Modifiers, e.Button == MouseButton.Right);
+        if (e.Button != MouseButton.Left)
+            return;
+
         if (__owner.CheckBoxes)
         {
             Rectangle b = BoxRect(EntryBounds(entry));
@@ -441,7 +448,7 @@ internal class ListViewCells : Control
             e.Handled = true;
         }
         else
-            e.Handled = __owner.HandleKey(e.Key, 1);
+            e.Handled = __owner.HandleKey(e.Key, 1, e.Modifiers);
 
         if (e.Handled && __owner.SelectedIndex >= 0)
             EnsureVisible(__owner.EntryOf(__owner.SelectedIndex));
@@ -472,7 +479,7 @@ internal class ListViewCells : Control
             }
 
             ListViewItem item = __owner.Items[e];
-            bool selected = e == __owner.SelectedIndex;
+            bool selected = __owner.IsSelected(e);
             if (selected)
                 g.FillRectangle(Focused ? t.Selection : t.SelectionInactive, r.X, r.Y, r.Width, r.Height);
 
@@ -534,7 +541,10 @@ public class ListView : Control
     private ListViewRows __rows;
     private ListViewCells __cells;
     private ImageList? __images;
-    private int __selected = -1;
+    private int __selected = -1;                          // the item that has the focus (the one that the keys move); with MultiSelect the others are in __marked
+    private int __anchor = -1;                           // where a range (Shift) starts
+    private List<int> __marked = new List<int>();         // the items that are selected besides... all of them, the focus one included (only with MultiSelect)
+    private bool __multi;
     private ListViewMode __view = ListViewMode.Details;
     private bool __checkBoxes;
     private bool __showGroups;
@@ -631,6 +641,8 @@ public class ListView : Control
     {
         __items.Clear();
         __selected = -1;
+        __anchor = -1;
+        __marked.Clear();
         Changed();
     }
 
@@ -639,6 +651,13 @@ public class ListView : Control
     {
         if (__selected >= __items.Count)
             __selected = __items.Count - 1;
+
+        for (int i = __marked.Count - 1; i >= 0; i--)
+            if (__marked[i] >= __items.Count)
+                __marked.RemoveAt(i);
+
+        if (__anchor >= __items.Count)
+            __anchor = __selected;
 
         BuildEntries();
         bool details = __view == ListViewMode.Details;
@@ -717,24 +736,199 @@ public class ListView : Control
     ////////// ////////// ////////// ////////// //////////
     // Selection and boxes
 
+    // More than one item can be selected: Ctrl+click turns an item, Shift+click (or Shift and the arrows) takes a range, Ctrl+A takes all. SelectedIndex is the item that has
+    // the focus then (the one that was clicked last); SelectedIndices has all the selected ones.
+    public bool MultiSelect
+    {
+        get => __multi;
+        set
+        {
+            if (__multi == value)
+                return;
+
+            __multi = value;
+            if (!value && __marked.Count > 1)
+            {
+                __marked.Clear();
+                if (__selected >= 0)
+                    __marked.Add(__selected);
+
+                RaiseSelection();
+            }
+
+            Invalidate();
+        }
+    }
+
+    // The item that has the focus: the only selected item without MultiSelect, the one that was taken last with it. Setting it selects that item alone.
     public int SelectedIndex
     {
         get => __selected;
         set
         {
             int v = value < 0 || value >= __items.Count ? -1 : value;
-            if (v == __selected)
+            if (v == __selected && __marked.Count == (v < 0 ? 0 : 1))
                 return;
 
             __selected = v;
-            __rows.Invalidate();
-            __cells.Invalidate();
-            if (SelectionChanged != null)
-                SelectionChanged();
+            __anchor = v;
+            __marked.Clear();
+            if (v >= 0)
+                __marked.Add(v);
+
+            RaiseSelection();
         }
     }
 
     public ListViewItem? SelectedItem => __selected >= 0 ? __items[__selected] : null;
+
+    // The selected items (in the order of the list).
+    public List<int> SelectedIndices
+    {
+        get
+        {
+            List<int> list = new List<int>();
+            for (int i = 0; i < __items.Count; i++)
+                if (__marked.Contains(i))
+                    list.Add(i);
+
+            return list;
+        }
+    }
+
+    public List<ListViewItem> SelectedItems
+    {
+        get
+        {
+            List<ListViewItem> list = new List<ListViewItem>();
+            for (int i = 0; i < __items.Count; i++)
+                if (__marked.Contains(i))
+                    list.Add(__items[i]);
+
+            return list;
+        }
+    }
+
+    public int SelectedCount => __marked.Count;
+
+    public bool IsSelected(int index) => __marked.Contains(index);
+
+    // Turns an item of the selection (MultiSelect); the item becomes the one that has the focus when it is selected.
+    public void SetSelected(int index, bool on)
+    {
+        if (index < 0 || index >= __items.Count)
+            return;
+
+        if (!__multi)
+        {
+            if (on)
+                SelectedIndex = index;
+            else if (__selected == index)
+                SelectedIndex = -1;
+
+            return;
+        }
+
+        if (on == __marked.Contains(index))
+            return;
+
+        if (on)
+        {
+            __marked.Add(index);
+            __selected = index;
+            __anchor = index;
+        }
+        else
+        {
+            __marked.Remove(index);
+            if (__selected == index)
+                __selected = __marked.Count > 0 ? __marked[__marked.Count - 1] : -1;
+        }
+
+        RaiseSelection();
+    }
+
+    // Selects the items from the anchor (where the last plain click or Ctrl+click was) to the item, in the order that they are shown; the item has the focus.
+    public void SelectRange(int index)
+    {
+        if (!__multi || index < 0 || index >= __items.Count)
+        {
+            SelectedIndex = index;
+            return;
+        }
+
+        int start = __anchor >= 0 ? EntryOf(__anchor) : EntryOf(index);
+        int stop = EntryOf(index);
+        if (start < 0)
+            start = stop;
+
+        int low = Math.Min(start, stop), high = Math.Max(start, stop);
+        __marked.Clear();
+        for (int e = low; e <= high; e++)
+            if (__entries[e] >= 0)
+                __marked.Add(__entries[e]);
+
+        __selected = index;
+        RaiseSelection();
+    }
+
+    public void SelectAll()
+    {
+        if (!__multi)
+            return;
+
+        __marked.Clear();
+        for (int i = 0; i < __items.Count; i++)
+            __marked.Add(i);
+
+        if (__selected < 0 && __items.Count > 0)
+            __selected = 0;
+
+        RaiseSelection();
+    }
+
+    public void ClearSelection()
+    {
+        SelectedIndex = -1;
+    }
+
+    // The click of the mouse on an item: with Ctrl the item is turned, with Shift a range is taken, else it is the only one. A click on a selected item that is one of
+    // many keeps the others when the button is the right one (the menu is for all of them).
+    public void ItemClick(int index, Modifiers modifiers, bool rightButton)
+    {
+        bool ctrl = (modifiers & Modifiers.Control) != 0, shift = (modifiers & Modifiers.Shift) != 0;
+        if (!__multi)
+        {
+            SelectedIndex = index;
+            return;
+        }
+
+        if (rightButton && __marked.Contains(index))
+        {
+            if (__selected != index)
+            {
+                __selected = index;
+                RaiseSelection();
+            }
+
+            return;
+        }
+
+        if (shift)
+            SelectRange(index);
+        else if (ctrl)
+            SetSelected(index, !__marked.Contains(index));
+        else
+            SelectedIndex = index;
+    }
+
+    private void RaiseSelection()
+    {
+        __rows.Invalidate();
+        __cells.Invalidate();
+        if (SelectionChanged != null)
+            SelectionChanged();
+    }
 
     public bool GetItemChecked(int index) => index >= 0 && index < __items.Count && __items[index].Checked;
 
@@ -766,6 +960,18 @@ public class ListView : Control
     // The keys that all the views share (Home, End, Enter, Space, and the arrows along the entries). Gives whether it was one of them.
     internal bool HandleKey(Key key, int page)
     {
+        return HandleKey(key, page, Modifiers.None);
+    }
+
+    public bool HandleKey(Key key, int page, Modifiers modifiers)
+    {
+        __extend = __multi && (modifiers & Modifiers.Shift) != 0;
+        if (__multi && key == Key.A && (modifiers & Modifiers.Control) != 0)
+        {
+            SelectAll();
+            return true;
+        }
+
         int at = __selected >= 0 ? EntryOf(__selected) : -1;
         switch (key)
         {
@@ -779,6 +985,13 @@ public class ListView : Control
             case Key.End: Step(__entries.Count, -1); return true;
             case Key.Enter: Activate(); return true;
             case Key.Space:
+                if (__multi && !__checkBoxes && __selected >= 0)
+                {
+                    if ((modifiers & Modifiers.Control) != 0)
+                        SetSelected(__selected, !__marked.Contains(__selected));
+                    return (modifiers & Modifiers.Control) != 0;
+                }
+
                 if (__checkBoxes && __selected >= 0)
                 {
                     SetItemChecked(__selected, !__items[__selected].Checked);
@@ -813,8 +1026,15 @@ public class ListView : Control
         }
 
         if (found >= 0)
-            SelectedIndex = __entries[found];
+        {
+            if (__extend)
+                SelectRange(__entries[found]);
+            else
+                SelectedIndex = __entries[found];
+        }
     }
+
+    private bool __extend;
 
     public int HeaderHeight => Font.Height + 2 * Theme.Px(4);
 

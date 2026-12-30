@@ -121,6 +121,13 @@ public class EditorTabs : TabControl
 
     private void OnTabMenuOpening()
     {
+        // the menu is for a tab: the page under the tabs has none
+        __tabMenu.Items.Clear();
+        if (ContextTab < 0 || TabAtPointer() < 0)
+            return;
+
+        __tabMenu.Items.Add(__miReveal);
+        __tabMenu.Items.Add(__miCopyPath);
         bool file = MenuDocument() != null;
         __miReveal.Enabled = file;
         __miCopyPath.Enabled = file;

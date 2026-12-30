@@ -163,6 +163,9 @@ public class LanguageSupport
     // Whether the words that the lexer says are keywords are always keywords (the compiler does not say which words of the file are, as it does for C#).
     public virtual bool TrustLexer => false;
 
+    // Whether the words of the text are offered when a name is written (false: the names are new ones, only the keywords help; the language `res`).
+    public virtual bool OffersWords => true;
+
     // A language that tells more of the words than the lexer does (a word is a type or a name by the place it is at in the line) changes the kinds of the tokens of the line
     // that start at `first` in the list.
     public virtual void ClassifyLine(string line, List<Token> tokens, int first)

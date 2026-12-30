@@ -135,7 +135,7 @@ public partial class IdeShell
         for (int i = 0; i < __options.RecentFiles.Count; i++)
         {
             string path = __options.RecentFiles[i];
-            MenuItem item = new MenuItem(path, () => { OpenFile(path); });
+            MenuItem item = new MenuItem(NativePath(path), () => { OpenFile(path); });
             item.Icon = Icons.ForPath(path, false);
             __recentFilesMenu.Add(item);
         }
@@ -147,13 +147,20 @@ public partial class IdeShell
         for (int i = 0; i < __options.RecentFolders.Count; i++)
         {
             string path = __options.RecentFolders[i];
-            MenuItem item = new MenuItem(path, () => { OpenPath(path); });
+            MenuItem item = new MenuItem(NativePath(path), () => { OpenPath(path); });
             item.Icon = Icons.ForPath(path, true);
             __recentProjectsMenu.Add(item);
         }
 
         if (__options.RecentFolders.Count == 0)
             __recentProjectsMenu.Add(DisabledItem("(none)"));
+    }
+
+    // A path as the system writes it (the IDE keeps "/"): "\\" on Windows.
+    private static string NativePath(string path)
+    {
+        char sep = Path.DirectorySeparatorChar;
+        return sep == '/' ? path : path.Replace('/', sep);
     }
 
     private static MenuItem DisabledItem(string text)
@@ -266,11 +273,37 @@ public partial class IdeShell
             string relative = PathUtil.Relative(dir, normal);
             try
             {
-                EditFile(project, (text) => ProjectEditor.RemoveFile(text, relative));
+                EditFile(project, (text) => ProjectEditor.RemoveDirectory(ProjectEditor.RemoveFile(text, relative)!, relative));
             }
             catch (Exception e)
             {
                 __dialogs.ShowMessage(__window, "Cannot take the file out of the project: " + e.Message);
+            }
+        }
+    }
+
+    // A folder that was made is a folder of the projects that it is in: the project names it, so that it is shown while it is empty.
+    private void AddFolderToProjects(string path)
+    {
+        if (__workspace == null)
+            return;
+
+        string normal = PathUtil.Normalize(path);
+        for (int i = 0; i < __workspace.ProjectPaths.Count; i++)
+        {
+            string project = __workspace.ProjectPaths[i];
+            string dir = PathUtil.Normalize(Path.GetDirectoryName(project)!);
+            if (!normal.StartsWith(dir + "/", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            string relative = PathUtil.Relative(dir, normal);
+            try
+            {
+                EditFile(project, (text) => ProjectEditor.AddDirectory(text, relative));
+            }
+            catch (Exception e)
+            {
+                __dialogs.ShowMessage(__window, "Cannot add the folder to the project: " + e.Message);
             }
         }
     }
@@ -584,7 +617,40 @@ public partial class IdeShell
     // The file is copied into the folder of the project (the patterns of the project take it).
     private void AddExistingItem(string projectFile)
     {
-        string directory = PathUtil.Normalize(Path.GetDirectoryName(projectFile)!);
+        AddExistingItemIn(projectFile, PathUtil.Normalize(Path.GetDirectoryName(projectFile)!));
+    }
+
+    // The project (file) that a folder is in; "" when none.
+    private string ProjectOfFolder(string folder)
+    {
+        if (__workspace == null)
+            return "";
+
+        string normal = PathUtil.Normalize(folder);
+        string best = "";
+        for (int i = 0; i < __workspace.ProjectPaths.Count; i++)
+        {
+            string dir = PathUtil.Normalize(Path.GetDirectoryName(__workspace.ProjectPaths[i])!);
+            if ((string.Equals(normal, dir, StringComparison.OrdinalIgnoreCase) || normal.StartsWith(dir + "/", StringComparison.OrdinalIgnoreCase)) && (best.Length == 0 || dir.Length > Path.GetDirectoryName(best)!.Length))
+                best = __workspace.ProjectPaths[i];
+        }
+
+        return best;
+    }
+
+    // The menu of a folder: a new item (the dialog of the templates) and existing files go in the folder, and in its project.
+    public void NewItemInFolder(string folder)
+    {
+        AddNewItemIn(ProjectOfFolder(folder), PathUtil.Normalize(folder));
+    }
+
+    public void ExistingItemInFolder(string folder)
+    {
+        AddExistingItemIn(ProjectOfFolder(folder), PathUtil.Normalize(folder));
+    }
+
+    private void AddExistingItemIn(string projectFile, string directory)
+    {
         string[] chosen = __dialogs.ChooseOpenFiles(__window, directory);
         if (chosen.Length == 0)
             return;
@@ -614,7 +680,9 @@ public partial class IdeShell
                 continue;
             }
 
-            EnsureInProject(projectFile, target);
+            if (projectFile.Length > 0)
+                EnsureInProject(projectFile, target);
+
             last = target;
         }
 

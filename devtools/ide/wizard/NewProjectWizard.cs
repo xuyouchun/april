@@ -404,7 +404,7 @@ public class NewProjectWizard : Panel
 
     private void ApplyFilter()
     {
-        string type = __type.SelectedIndex <= 0 ? "" : __type.SelectedItem!.ToLower();
+        string type = __type.SelectedIndex <= 0 ? "" : __type.SelectedText!.ToLower();
         List<ProjectTemplate> shown = new List<ProjectTemplate>();
         for (int i = 0; i < __input.Templates.Count; i++)
         {

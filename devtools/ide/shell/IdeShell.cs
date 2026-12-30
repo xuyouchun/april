@@ -91,6 +91,8 @@ public partial class IdeShell
         __explorer.FileOpenRequested += OpenFileRequested;
         __explorer.NewFileRequested += NewFileIn;
         __explorer.NewFolderRequested += NewFolderIn;
+        __explorer.NewItemRequested += NewItemInFolder;
+        __explorer.ExistingItemRequested += ExistingItemInFolder;
         __explorer.RenameRequested += RenamePath;
         __explorer.DeleteRequested += DeletePath;
         __explorer.RefreshRequested += RefreshExplorer;
@@ -1791,20 +1793,21 @@ public partial class IdeShell
 
     public void NewFolderIn(string directory)
     {
-        FocusAfterPrompt();
-        __prompt.Ask("New folder in " + System.IO.Path.GetFileName(directory) + ":", "", (name) =>
-        {
-            string path;
-            string? problem = FileOps.CreateFolder(directory, name, out path);
-            if (problem != null)
-            {
-                __dialogs.ShowMessage(__window, problem);
-                return;
-            }
+        string? entered = __dialogs.AskName(__window, "New Folder", "Name of the new folder in " + System.IO.Path.GetFileName(directory) + ":", "", (string text) => FileOps.CheckFolderName(directory, text));
+        if (entered == null)
+            return;
 
-            RefreshExplorer();
-            __explorer.Tree.Select(path);
-        });
+        string path;
+        string? problem = FileOps.CreateFolder(directory, entered, out path);
+        if (problem != null)
+        {
+            __dialogs.ShowMessage(__window, problem);
+            return;
+        }
+
+        AddFolderToProjects(path);
+        RefreshExplorer();
+        __explorer.Tree.Select(path);
     }
 
     // Whether a document is open for the path, or for a file in it (when it is a folder).
@@ -1910,6 +1913,10 @@ public partial class IdeShell
         string question = "Delete " + System.IO.Path.GetFileName(path) + "?";
         if (below.Count > 0)
             question = "Delete " + System.IO.Path.GetFileName(path) + " and the " + below.Count + " file(s) below it?";
+        else if (System.IO.Directory.Exists(path))
+        {
+            question = "Delete the folder " + System.IO.Path.GetFileName(path) + " and everything in it? It is also taken out of the projects.";
+        }
 
         if (open.Count > 0)
             question += "\n" + (open.Count == 1 ? "It is open: it is closed" : open.Count + " of them are open: they are closed") + (unsaved > 0 ? ", and the changes that are not saved (" + unsaved + ") are lost." : ".");

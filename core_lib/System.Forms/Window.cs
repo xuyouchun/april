@@ -721,6 +721,10 @@ public class Window : Control
         while (c != null && c.ToolTipText == null)
             c = c.Parent;
 
+        // a control that is being designed shows no tip: it would cover what is edited
+        if (target != null && target.DesignMode)
+            c = null;
+
         if (c != null && __tipTimer == 0)
         {
             __tipTarget = c;
@@ -742,6 +746,8 @@ public class Window : Control
         if (c == null || c.ToolTipText == null || __closed)
             return;
 
+        // the tip that is shown goes before the next one comes
+        HideTip();
         ToolTipPopup tip = new ToolTipPopup();
         tip.Message = c.ToolTipText;
         Font f = Font;

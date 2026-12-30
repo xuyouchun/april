@@ -22,6 +22,7 @@ combo up 1
 tip before True
 tip shown [a tool tip]
 tip hidden True popup False
+tip suppressed True
 tab click 1 A shown False B shown True
 tab left 0
 tab right 1
@@ -228,6 +229,16 @@ class Program
         Post(EventKind.MouseMove, 1, 1, 0, 0, Modifiers.None);
         Application.Step(0);
         Console.WriteLine("tip hidden " + (W.ToolTipShown == null) + " popup " + W.HasPopup);
+
+        // a control that is being designed: no tip is shown over it
+        tipped.DesignMode = true;
+        Post(EventKind.MouseMove, 1, 1, 0, 0, Modifiers.None);
+        Application.Step(0);
+        Post(EventKind.MouseMove, tb.X + 5, tb.Y + 5, 0, 0, Modifiers.None);
+        Application.Step(900);
+        Application.Step(0);
+        Console.WriteLine("tip suppressed " + (W.ToolTipShown == null));
+        tipped.DesignMode = false;
 
         // the tabs, the tree and the splitter
         Click(tabs, 100, 5, 1);

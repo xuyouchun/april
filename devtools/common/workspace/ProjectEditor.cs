@@ -687,6 +687,54 @@ public static class ProjectEditor
         return XmlText.AppendTo(text, files, item);
     }
 
+    // Adds <folder><path>relativePath</path></folder> to <folders> (made when the project has none): a folder that the project names is in its tree also when it is empty.
+    public static string? AddDirectory(string text, string relativePath)
+    {
+        XmlSpan? root = XmlText.Root(text, "project");
+        if (root == null)
+            return null;
+
+        string path = Norm(relativePath).TrimEnd('/');
+        string[] item = new string[] { "<folder>", "    <path>" + XmlText.Escape(path) + "</path>", "</folder>" };
+        XmlSpan? folders = XmlText.Child(text, root, "folders");
+        if (folders == null)
+            return XmlText.AppendTo(text, root, new string[] { "<folders>", "    " + item[0], "        " + item[1], "    " + item[2], "</folders>" });
+
+        List<XmlSpan> list = XmlText.Children(text, folders, "folder");
+        for (int i = 0; i < list.Count; i++)
+        {
+            XmlSpan? p = XmlText.Child(text, list[i], "path");
+            if (p != null && string.Equals(Norm(XmlText.TextOf(text, p)).TrimEnd('/'), path, StringComparison.OrdinalIgnoreCase))
+                return text;
+        }
+
+        return XmlText.AppendTo(text, folders, item);
+    }
+
+    // Takes the <folder> elements out that name the folder or one below it.
+    public static string? RemoveDirectory(string text, string relativePath)
+    {
+        XmlSpan? root = XmlText.Root(text, "project");
+        XmlSpan? folders = root == null ? null : XmlText.Child(text, root, "folders");
+        if (folders == null)
+            return text;
+
+        string path = Norm(relativePath).TrimEnd('/');
+        List<XmlSpan> list = XmlText.Children(text, folders, "folder");
+        for (int i = list.Count - 1; i >= 0; i--)
+        {
+            XmlSpan? p = XmlText.Child(text, list[i], "path");
+            if (p == null)
+                continue;
+
+            string named = Norm(XmlText.TextOf(text, p)).TrimEnd('/');
+            if (string.Equals(named, path, StringComparison.OrdinalIgnoreCase) || named.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase))
+                text = XmlText.Remove(text, list[i]);
+        }
+
+        return text;
+    }
+
     // Takes the <file> elements out that name the file (or a folder: the files below it); a file that only a pattern selects ("*.cs") has no element, so the text is the same (also when the project has no <files>).
     public static string? RemoveFile(string text, string relativePath)
     {

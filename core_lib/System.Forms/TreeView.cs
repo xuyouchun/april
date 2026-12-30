@@ -793,6 +793,9 @@ public class TreeView : RowsControl
             NodeActivated(node);
     }
 
+    // Whether the last right click was on a node (false: on the empty part): the menu of the control is only for a node.
+    public bool RightClickOnNode = true;
+
     public override void OnMouseDown(MouseEvent e)
     {
         if (e.Button != MouseButton.Left && e.Button != MouseButton.Right)
@@ -800,6 +803,9 @@ public class TreeView : RowsControl
 
         EndEdit(true);
         int row = RowAt(e.Y);
+        if (e.Button == MouseButton.Right)
+            RightClickOnNode = row >= 0;
+
         if (row < 0)
             return;
 

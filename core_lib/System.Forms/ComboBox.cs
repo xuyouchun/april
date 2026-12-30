@@ -6,6 +6,7 @@
  */
 
 using System;
+using System.Collections;
 using System.Drawing;
 using System.Forms.Platform;
 
@@ -39,10 +40,36 @@ public class ComboBox : Control
         __popup.Closed += PopupClosed;
     }
 
-    public void Add(string item) { __list.Add(item); }
-    public void Clear() { __list.Clear(); __selected = -1; Invalidate(); }
+    // The items are objects; the list shows their text (ToString). The editor of the strings gives strings.
+    private List<Object> __objects = new List<Object>();
+
+    private static string TextOfItem(Object? item) => item == null ? "" : "" + item;
+
+    // A text is taken as it is (a text that was just made, as "a" + b, is not boxed on the way).
+    public void Add(string item) { string text = item; __objects.Add(text); __list.Add(text); Invalidate(); }
+
+    public void Add(Object item) { __objects.Add(item); __list.Add(TextOfItem(item)); Invalidate(); }
+    public void Insert(int index, Object item) { __objects.Insert(index, item); __list.Insert(index, TextOfItem(item)); Invalidate(); }
+
+    public void RemoveAt(int index)
+    {
+        __objects.RemoveAt(index);
+        __list.RemoveAt(index);
+        if (__selected >= __list.Count)
+            __selected = __list.Count - 1;
+
+        Invalidate();
+    }
+
+    public void Clear() { __objects.Clear(); __list.Clear(); __selected = -1; Invalidate(); }
+
+    // The text of an item.
+    public string TextAt(int index) => __list[index];
+
+    // The height is the one of the text and the frame; it is not changed (the designer keeps it too).
+    public override int FixedHeight => Flat ? 0 : Font.Height + 2 * Theme.Px(6);
     public int Count => __list.Count;
-    public string this[int index] => __list[index];
+    public Object this[int index] => __objects[index];
 
     public int MaxDropDownRows
     {
@@ -66,7 +93,10 @@ public class ComboBox : Control
         }
     }
 
-    public string? SelectedItem => __selected >= 0 ? __list[__selected] : null;
+    public Object? SelectedItem => __selected >= 0 ? __objects[__selected] : null;
+
+    // The text of the chosen item.
+    public string? SelectedText => __selected >= 0 ? __list[__selected] : null;
 
     public bool IsDroppedDown => __popup.IsOpen;
 
@@ -184,7 +214,7 @@ public class ComboBox : Control
         }
 
         Font f = Font;
-        string? s = SelectedItem;
+        string? s = SelectedText;
         if (s != null)
             g.DrawString(s, f, Enabled ? ForeColor : t.TextDisabled, t.Px(8), (Height - f.Height) / 2);
 

@@ -25,6 +25,7 @@ public class OutputLine
     public string Text = "";
     public OutputKind Kind;
     public Diagnostic? Diagnostic;          // the place that an error or a warning has
+    public bool Selected;                   // the line is one of the selected ones (the view allows more than one)
 
     public OutputLine(string text, OutputKind kind)
     {
@@ -36,7 +37,8 @@ public class OutputLine
 public class OutputView : RowsControl
 {
     private List<OutputLine> __lines = new List<OutputLine>();
-    private int __selected = -1;
+    private int __selected = -1;                // the line that has the focus (the last one that was chosen)
+    private int __anchor = -1;                  // where a range (Shift) starts
     private bool __autoScroll = true;
 
     public event Action<OutputLine> LineActivated;
@@ -49,9 +51,9 @@ public class OutputView : RowsControl
     {
         // The right button: copy the line that it is on, or everything.
         ContextMenu menu = new ContextMenu();
-        MenuItem copy = menu.Add("Copy", () => { if (__selected >= 0) Host.SetClipboardText(__lines[__selected].Text); });
+        MenuItem copy = menu.Add("Copy", () => { if (SelectedCount > 0) Host.SetClipboardText(GetSelectedText()); });
         MenuItem all = menu.Add("Copy All", () => { Host.SetClipboardText(GetText()); });
-        menu.Opening += () => { copy.Enabled = __selected >= 0; all.Enabled = __lines.Count > 0; };
+        menu.Opening += () => { copy.Enabled = SelectedCount > 0; all.Enabled = __lines.Count > 0; };
         ContextMenu = menu;
     }
 
@@ -83,6 +85,99 @@ public class OutputView : RowsControl
         set { __autoScroll = value; }
     }
 
+    // The number of the selected lines, and their text (a line each).
+    public int SelectedCount
+    {
+        get
+        {
+            int n = 0;
+            for (int i = 0; i < __lines.Count; i++)
+                if (__lines[i].Selected)
+                    n++;
+            return n;
+        }
+    }
+
+    public string GetSelectedText()
+    {
+        string s = "";
+        for (int i = 0; i < __lines.Count; i++)
+            if (__lines[i].Selected)
+                s += (s.Length > 0 ? "\n" : "") + __lines[i].Text;
+        return s;
+    }
+
+    public List<int> SelectedIndices
+    {
+        get
+        {
+            List<int> r = new List<int>();
+            for (int i = 0; i < __lines.Count; i++)
+                if (__lines[i].Selected)
+                    r.Add(i);
+            return r;
+        }
+    }
+
+    public bool IsSelected(int index) => index >= 0 && index < __lines.Count && __lines[index].Selected;
+
+    public void SelectAll()
+    {
+        for (int i = 0; i < __lines.Count; i++)
+            __lines[i].Selected = true;
+        Invalidate();
+    }
+
+    public void ClearSelection()
+    {
+        for (int i = 0; i < __lines.Count; i++)
+            __lines[i].Selected = false;
+        Invalidate();
+    }
+
+    // Selects the lines from `a` to `b` (and only them).
+    public void SelectRange(int a, int b)
+    {
+        int lo = Math.Min(a, b), hi = Math.Max(a, b);
+        for (int i = 0; i < __lines.Count; i++)
+            __lines[i].Selected = i >= lo && i <= hi;
+        Invalidate();
+    }
+
+    // The click of the mouse: Ctrl turns the line, Shift takes a range from the anchor, else the line is the only one. A right click on a selected line keeps the selection.
+    public void LineClick(int index, Modifiers modifiers, bool rightButton)
+    {
+        if (index < 0 || index >= __lines.Count)
+            return;
+
+        bool ctrl = (modifiers & Modifiers.Control) != 0, shift = (modifiers & Modifiers.Shift) != 0;
+        if (rightButton && __lines[index].Selected)
+        {
+            __selected = index;
+            Invalidate();
+            return;
+        }
+
+        if (shift && __anchor >= 0 && !rightButton)
+        {
+            SelectRange(__anchor, index);
+            __selected = index;
+            EnsureVisible(index);
+            return;
+        }
+
+        if (ctrl && !rightButton)
+        {
+            __lines[index].Selected = !__lines[index].Selected;
+            __anchor = index;
+            __selected = index;
+            Invalidate();
+            return;
+        }
+
+        SelectedIndex = index;
+    }
+
     public OutputLine? SelectedLine => __selected >= 0 ? __lines[__selected] : null;
 
     public int SelectedIndex
@@ -91,9 +186,12 @@ public class OutputView : RowsControl
         set
         {
             int v = value < 0 || value >= __lines.Count ? -1 : value;
-            if (v != __selected)
+            if (v != __selected || SelectedCount != (v >= 0 ? 1 : 0))
             {
+                for (int i = 0; i < __lines.Count; i++)
+                    __lines[i].Selected = i == v;
                 __selected = v;
+                __anchor = v;
                 EnsureVisible(v);
                 Invalidate();
             }
@@ -140,6 +238,7 @@ public class OutputView : RowsControl
     {
         __lines.Clear();
         __selected = -1;
+        __anchor = -1;
         __textWidth = 0;
         RefreshRows();
     }
@@ -160,7 +259,7 @@ public class OutputView : RowsControl
     {
         Theme t = Theme;
         OutputLine line = __lines[index];
-        bool selected = index == __selected;
+        bool selected = line.Selected;
 
         if (selected)
             g.FillRectangle(Focused ? t.Selection : t.SelectionInactive, r.X, r.Y, r.Width, r.Height);
@@ -200,7 +299,7 @@ public class OutputView : RowsControl
         if (row < 0)
             return;
 
-        SelectedIndex = row;
+        LineClick(row, e.Modifiers, e.Button == MouseButton.Right);
         if (e.Button == MouseButton.Left && e.Clicks >= 2)
             Activate();
     }
@@ -211,7 +310,7 @@ public class OutputView : RowsControl
         if (__lines.Count == 0)
             return null;
 
-        return __selected >= 0 ? __lines[__selected].Text : GetText();
+        return SelectedCount > 0 ? GetSelectedText() : GetText();
     }
 
     public override void OnKeyDown(KeyEvent e)
@@ -220,17 +319,35 @@ public class OutputView : RowsControl
         if (n == 0)
             return;
 
+        if (e.Key == Key.A && (e.Modifiers & Modifiers.Control) != 0)
+        {
+            SelectAll();
+            e.Handled = true;
+            return;
+        }
+
+        int to = __selected;
         switch (e.Key)
         {
-            case Key.Up: SelectedIndex = Math.Max(0, __selected - 1); break;
-            case Key.Down: SelectedIndex = Math.Min(n - 1, __selected + 1); break;
-            case Key.PageUp: SelectedIndex = Math.Max(0, __selected - PageRows); break;
-            case Key.PageDown: SelectedIndex = Math.Min(n - 1, __selected + PageRows); break;
-            case Key.Home: SelectedIndex = 0; break;
-            case Key.End: SelectedIndex = n - 1; break;
-            case Key.Enter: Activate(); break;
+            case Key.Up: to = Math.Max(0, __selected - 1); break;
+            case Key.Down: to = Math.Min(n - 1, __selected + 1); break;
+            case Key.PageUp: to = Math.Max(0, __selected - PageRows); break;
+            case Key.PageDown: to = Math.Min(n - 1, __selected + PageRows); break;
+            case Key.Home: to = 0; break;
+            case Key.End: to = n - 1; break;
+            case Key.Enter: Activate(); e.Handled = true; return;
             default: return;
         }
+
+        // With Shift the selection grows from the anchor, else the line is the only one.
+        if ((e.Modifiers & Modifiers.Shift) != 0 && __anchor >= 0)
+        {
+            SelectRange(__anchor, to);
+            __selected = to;
+            EnsureVisible(to);
+        }
+        else
+            SelectedIndex = to;
 
         e.Handled = true;
     }

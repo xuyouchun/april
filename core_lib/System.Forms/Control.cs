@@ -296,8 +296,14 @@ public class Control : Component
     public Size Size => new Size(__bounds.Width, __bounds.Height);
     public Rectangle ClientRectangle => new Rectangle(0, 0, __bounds.Width, __bounds.Height);
 
+    // The height that the control keeps whatever is asked (0: it can have any); a combo box has the one of its text.
+    public virtual int FixedHeight => 0;
+
     public void SetBounds(int x, int y, int width, int height)
     {
+        if (FixedHeight > 0)
+            height = FixedHeight;
+
         // The place that the program gives is the one that the anchor keeps (not the one that the anchor itself gives).
         if (!__byLayout)
             __anchorKnown = false;

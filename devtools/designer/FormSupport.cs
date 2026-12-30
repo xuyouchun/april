@@ -196,6 +196,12 @@ public class ResSupport : LanguageSupport
         BlockClose = "}";
     }
 
+    // A name in a resource file is a new one: the words of the text are of no use there.
+    public override bool OffersWords => false;
+
+    // The words of the language are a few and fixed: the lexer says them, whatever the compiler answered (it says none when the file has a mistake it stops at).
+    public override bool TrustLexer => true;
+
     public override string ItemGroupTitle => "Forms";
 
     // Form1.form.res: the code beside it is a part of the class Form1 and of its class Resources (the namespace is the one of the file).

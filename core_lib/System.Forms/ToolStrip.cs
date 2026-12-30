@@ -492,7 +492,7 @@ public class ToolStrip : Control
         {
             __gripHover = grip;
             Cursor = grip? CursorKind.SizeAll : CursorKind.Arrow;
-            ToolTipText = grip? "Drag to move the toolbar" : null;
+            ToolTipText = grip && ShowTips && !DesignMode ? "Drag to move the toolbar" : null;
             Invalidate();
         }
 
@@ -500,10 +500,13 @@ public class ToolStrip : Control
         if (i != __hover)
         {
             __hover = i;
-            ToolTipText = i >= 0 && __items[i].Tip.Length > 0 ? __items[i].Tip : null;
+            ToolTipText = ShowTips && !DesignMode && i >= 0 && __items[i].Tip.Length > 0 ? __items[i].Tip : null;
             Invalidate();
         }
     }
+
+    // Whether the items show their tips (false in a designer: the tip covers the items below).
+    public bool ShowTips = true;
 
     public override void OnMouseLeave()
     {

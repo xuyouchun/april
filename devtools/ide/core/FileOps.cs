@@ -35,6 +35,32 @@ public static class FileOps
         return PathUtil.Normalize(directory + "/" + name.Trim());
     }
 
+    // What is wrong with the name of a new folder in `directory` (null: it can be made): the name rules of CheckName, a name that Windows keeps (CON, NUL ...) or that ends
+    // with a dot or a space, and a name that is taken.
+    public static string? CheckFolderName(string directory, string name)
+    {
+        string? problem = CheckName(name);
+        if (problem != null)
+            return problem;
+
+        string trimmed = name.Trim();
+        if (trimmed.EndsWith("."))
+            return "The name cannot end with a dot.";
+
+        string stem = trimmed.IndexOf('.') >= 0 ? trimmed.Substring(0, trimmed.IndexOf('.')) : trimmed;
+        string upper = stem.ToUpper();
+        string[] reserved = new string[] { "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9" };
+        for (int i = 0; i < reserved.Length; i++)
+            if (reserved[i] == upper)
+                return "'" + stem + "' is a name that the system keeps.";
+
+        string path = Join(directory, name);
+        if (File.Exists(path) || Directory.Exists(path))
+            return "'" + trimmed + "' exists already.";
+
+        return null;
+    }
+
     public static string? CreateFile(string directory, string name, out string path)
     {
         path = "";

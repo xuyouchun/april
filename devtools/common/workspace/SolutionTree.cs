@@ -191,6 +191,11 @@ public static class SolutionTree
             for (int k = 0; k < files.Count; k++)
                 AddFile(node, baseDir, files[k]);
 
+            // the folders that the project names (they are there when they are empty)
+            for (int k = 0; k < p.Folders.Count; k++)
+                if (Directory.Exists(baseDir + "/" + p.Folders[k].Replace("\\", "/")))
+                    AddFolderNode(node, baseDir, p.Folders[k].Replace("\\", "/").TrimEnd('/'));
+
             SortNode(node);
         }
 
@@ -369,6 +374,30 @@ public static class SolutionTree
         }
 
         parent.Children.Add(new FileNode(parts[parts.Length - 1], file, false));
+    }
+
+    // The nodes of a folder (and of the ones above it) below the project.
+    private static void AddFolderNode(FileNode project, string baseDir, string relative)
+    {
+        string[] parts = relative.Split('/');
+        FileNode parent = project;
+        string path = baseDir;
+        for (int i = 0; i < parts.Length; i++)
+        {
+            path = path + "/" + parts[i];
+            FileNode? next = null;
+            for (int k = 0; k < parent.Children.Count; k++)
+                if (parent.Children[k].IsDirectory && parent.Children[k].Name == parts[i])
+                    next = parent.Children[k];
+
+            if (next == null)
+            {
+                next = new FileNode(parts[i], path, true);
+                parent.Children.Add(next);
+            }
+
+            parent = next;
+        }
     }
 
     // Folders first, then the files, both by name.

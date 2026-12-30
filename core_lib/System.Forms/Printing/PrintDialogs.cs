@@ -106,7 +106,7 @@ internal class PrintDialogWindow : DialogWindow
         get
         {
             PrinterSettings s = __settings.Clone();
-            s.PrinterName = __printer.SelectedIndex >= 0 ? __printer[__printer.SelectedIndex] : s.PrinterName;
+            s.PrinterName = __printer.SelectedIndex >= 0 ? __printer.TextAt(__printer.SelectedIndex) : s.PrinterName;
             s.Copies = (int)__copies.Value;
             s.FromPage = __range.Checked ? (int)__first.Value : 0;
             s.ToPage = __range.Checked ? (int)__last.Value : 0;

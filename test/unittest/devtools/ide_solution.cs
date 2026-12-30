@@ -3,7 +3,7 @@ file (New>(Project...,File),Open>(Project/Solution...,Folder...,File...),Add>(Ne
 add enabled before False close False
 opened /sol/S.solution 2 recent 1
 add enabled after True close True
-recent menu (D/sol/S.solution)
+recent menu (D/sol/S.solution) True
 solution menu Build Solution,Rebuild Solution,-,Add>(New Project...,Existing Project...,-,New Solution Folder),-,Open Folder in File Explorer,Copy Full Path,-,Rename...
 folder True
 folder menu Add>(New Project...,Existing Project...,-,New Solution Folder),-,Remove,Rename...
@@ -35,6 +35,7 @@ item in project True True selected True shown True
 item general 3 JSON File JsonFile1.json
 item cancel True
 mouse: item dialog False popup False
+new folder True True True
 reference True
 reference unknown [There is no project or library|]
 deps menu Add Reference...,Add Language...
@@ -95,6 +96,8 @@ class Scripted : ShellDialogs
     public override string? ChooseOpenFile(Window owner, string directory) => OpenFile;
     public override string[] ChooseOpenFiles(Window owner, string directory) => Files != null ? Files : (OpenFile == null ? new string[0] : new string[] { OpenFile });
     public override bool Confirm(Window owner, string text) => Yes;
+    public string? Name;
+    public override string? AskName(Window owner, string title, string label, string initial, Func<string, string?> check) => Name != null && check(Name) == null ? Name : null;
     public override void ShowMessage(Window owner, string text) { Messages += text.Substring(0, Math.Min(30, text.Length)) + "|"; }
 }
 
@@ -132,6 +135,7 @@ class Program
     static string Open(string path)
     {
         shell.Explorer.Tree.Select(path);
+        shell.Explorer.Tree.RightClickOnNode = true;
         shell.Explorer.Menu.Show(shell.Explorer.Tree, 4, 4);
         return Names(shell.Explorer.Menu.Items);
     }
@@ -218,7 +222,7 @@ class Program
         shell.OpenSolution(sol);
         Console.WriteLine("opened " + shell.Workspace!.SolutionPath.Substring(dir.Length) + " " + shell.Workspace!.ProjectPaths.Count + " recent " + options.RecentFolders.Count);
         Console.WriteLine("add enabled after " + Find(file, "New Solution Folder")!.Enabled + " close " + Find(file, "Close Solution")!.Enabled);
-        Console.WriteLine("recent menu " + Names(file[file.Count - 3]).Replace(dir, "D"));
+        Console.WriteLine("recent menu " + Names(file[file.Count - 3]).Replace(dir.Replace("/", Path.DirectorySeparatorChar.ToString()), "D").Replace(Path.DirectorySeparatorChar.ToString(), "/") + " " + Names(file[file.Count - 3]).Contains(Path.DirectorySeparatorChar.ToString()));
 
         // the menus of the right button
         Console.WriteLine("solution menu " + Open(sol));
@@ -372,6 +376,13 @@ class Program
         Application.Step(0);
         Console.WriteLine("mouse: item dialog " + (shell.ItemDialog != null && shell.ItemDialog.IsOpen) + " popup " + shell.Window.HasPopup);
         Tap(shell.ItemDialog!.CancelButton);
+
+        // a new folder is made in the folder of the project, and the project names it (it is empty: only so the tree shows it)
+        ask.Name = "Empty";
+        Click(projA, "New Folder");
+        ask.Name = null;
+        FileNode? projNode = shell.Explorer.Tree.SelectedFileNode;
+        Console.WriteLine("new folder " + Directory.Exists(dir + "/sol/A/Empty") + " " + Text(projA).Contains("<path>Empty</path>") + " " + SolutionTree.Build(dir + "/sol/S.solution").Children.Exists(n => n.Children.Exists(c => c.IsDirectory && c.Name == "Empty") || n.Name == "Empty"));
 
         Click(projA, "Reference...");
         Answer("B");

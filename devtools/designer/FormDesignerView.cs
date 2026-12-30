@@ -430,6 +430,11 @@ public class DesignGlass : Control
         }
 
         int dx = e.X - __startX, dy = e.Y - __startY;
+
+        // a control that has a fixed height (a combo box) is not made higher or lower
+        Control? sized = __mode == 2 && View.Loaded != null ? View.Loaded.ControlOf(__node) : null;
+        if (sized != null && sized.FixedHeight > 0)
+            dy = 0;
         if (__mode == 3)
         {
             // (the drag begins after a few pixels, so that a click does not move the control)
@@ -4036,6 +4041,7 @@ public class FormPropertySource : PropertySource
             control = __view.Loaded.ControlOf(node);
 
         Component? component = __view.Loaded == null ? null : __view.Loaded.ComponentOf(node);
+        StringLists.Register();
         List<KnownProperty> known = component != null ? FormKnown.ForComponent(component) : FormKnown.For(node, control);
         List<string> written = new List<string>();
 

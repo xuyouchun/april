@@ -300,7 +300,8 @@ public class CodeEditor : TextBox
         __verdicts = new Dictionary<int, KeywordVerdict>();
         __pending = new Dictionary<int, string>();
         FileKeywords? keywords = Semantic != null ? Semantic.KeywordsOf(SemanticPath) : null;
-        __keywordsKnown = keywords != null;
+        // An answer without any keyword is the one of a compile that stopped early (a mistake in the file): the lexer's words stay, else the text would lose its colors.
+        __keywordsKnown = keywords != null && (keywords.Items.Count > 0 || keywords.Pending.Count > 0);
         if (keywords == null)
             return;
 

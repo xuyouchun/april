@@ -206,7 +206,7 @@ public class FormLoader
             case "TabControl": return new TabControl();
             case "TabPage": return new TabPage();
             case "TreeView": return new TreeView();
-            case "ToolStrip": return new ToolStrip();
+            case "ToolStrip": { ToolStrip strip = new ToolStrip(); strip.ShowTips = false; return strip; }
             case "ToolStripContainer": return new ToolStripContainer();
             case "StatusBar": return new StatusBar();
         }
@@ -436,6 +436,16 @@ public class FormLoader
             return;
         }
 
+        // The items of the list of a tool strip are texts
+        ToolComboBox? toolCombo = target as ToolComboBox;
+        if (toolCombo != null && key == "items" && p.Value.Kind == FormValueKind.List)
+        {
+            for (int i = 0; i < p.Value.Items.Count; i++)
+                toolCombo.Add(Unquote(p.Value.Items[i].Source));
+
+            return;
+        }
+
         try
         {
             Property? property = FindProperty(Type.GetType(target), Pascal(p.Key));
@@ -531,7 +541,13 @@ public class FormLoader
 
         control.Name = node.Name;
         for (int i = 0; i < node.Properties.Count; i++)
-            Apply(control, node.Properties[i], result);
+            if (node.Properties[i].Key.ToLower() != "selectedindex")
+                Apply(control, node.Properties[i], result);
+
+        // the chosen item of a list is told after the items (whatever the order of the file is)
+        for (int i = 0; i < node.Properties.Count; i++)
+            if (node.Properties[i].Key.ToLower() == "selectedindex")
+                Apply(control, node.Properties[i], result);
 
         for (int i = 0; i < node.Children.Count; i++)
             AddChild(control, node.Children[i], result);

@@ -24,6 +24,7 @@ public class ProjectInfo
     public List<string> Languages = new List<string>();
     public List<string> Files = new List<string>();             // the patterns of the files: "*.cs", "Text/*.cs"
     public List<string> Imports = new List<string>();           // the names of the projects and assemblies that it uses
+    public List<string> Folders = new List<string>();           // the folders that the project names (empty ones are shown in the tree too): "Text", "Text/Sub"
     public string Type = "";                                    // "library", "exe" ...; "" when it is not told
 
     public string Directory => Path.Length == 0 ? "" : (System.IO.Path.GetDirectoryName(Path) ?? "");
@@ -44,6 +45,7 @@ public class ProjectInfo
         p.Languages = ProjectFileXml.List(root, "languages", "language", "");
         p.Files = ProjectFileXml.List(root, "files", "file", "path");
         p.Imports = ProjectFileXml.List(root, "imports", "import", "");
+        p.Folders = ProjectFileXml.List(root, "folders", "folder", "path");
         p.Type = ProjectFileXml.Text(root, "type");
         return p;
     }
@@ -69,6 +71,8 @@ public class ProjectInfo
 
         ProjectFileXml.AddList(doc, root, "languages", "language", "", Languages);
         ProjectFileXml.AddList(doc, root, "files", "file", "path", Files);
+        if (Folders.Count > 0)
+            ProjectFileXml.AddList(doc, root, "folders", "folder", "path", Folders);
 
         File.WriteAllText(path, ProjectFileXml.Format(doc));
         Path = PathUtil.Normalize(System.IO.Path.GetFullPath(path));

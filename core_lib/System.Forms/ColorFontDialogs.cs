@@ -293,7 +293,7 @@ internal class FontDialogWindow : DialogWindow
     private Label __sample = new Label("AaBbYyZz 0123");
     private Panel __box = new Panel();
 
-    public string FamilyName => __family.SelectedIndex >= 0 ? __family[__family.SelectedIndex] : "";
+    public string FamilyName => __family.SelectedIndex >= 0 ? __family.TextAt(__family.SelectedIndex) : "";
     public int SizeValue => (int)__size.Value;
     public bool IsBold => __bold.Checked;
     public bool IsItalic => __italic.Checked;
@@ -323,7 +323,7 @@ internal class FontDialogWindow : DialogWindow
 
         int at = 0;
         for (int i = 0; i < __family.Count; i++)
-            if (__family[i] == family)
+            if (__family.TextAt(i) == family)
                 at = i;
 
         __family.SelectedIndex = at;

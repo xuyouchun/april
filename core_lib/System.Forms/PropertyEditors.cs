@@ -389,7 +389,7 @@ public class ChoiceEditor : IPropertyEditor
         box.SelectionChanged += () =>
         {
             if (!updating && box.SelectedIndex >= 0)
-                cell.Commit(box[box.SelectedIndex]);
+                cell.Commit(box.TextAt(box.SelectedIndex));
         };
     }
 }

@@ -68,6 +68,13 @@ public class ShellDialogs
         return MessageBox.Show(owner, text, "April IDE", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
     }
 
+    // A window that asks for a name; `check` says what is wrong with it (null: good) and the window stays open until the name is good. null: cancelled.
+    public virtual string? AskName(Window owner, string title, string label, string initial, Func<string, string?> check)
+    {
+        NameDialog d = new NameDialog(owner, title, label, initial, check);
+        return d.ShowDialog() == DialogResult.OK ? d.NameText : null;
+    }
+
     public virtual void ShowMessage(Window owner, string text)
     {
         MessageBox.Show(owner, text, "April IDE", MessageBoxButtons.OK, MessageBoxIcon.Information);

@@ -97,6 +97,7 @@ line activated True 11
 down 2
 text lines 7
 colored 1 * error AP9: colored
+output multi 3 3 3 1
 cleared 0 -1
 add using [// head\nusing System;\nusing System.IO;\nusing static X.Y;\n\nclass A {}] caret True
 add imports [' head\nImports System\nImports System.IO\n\nClass A\nEnd Class]
@@ -604,6 +605,14 @@ class Program
         Console.WriteLine("text lines " + output.GetText().Split('\n').Length);
         output.AddToolLine("\u001b[31m* error\u001b[0m AP9: colored");
         Console.WriteLine("colored " + (int)output[output.Count - 1].Kind + " " + output[output.Count - 1].Text);
+        // more than one line: Ctrl+click turns a line, Shift+click takes a range, Ctrl+A all of them; Ctrl+C copies the selected ones
+        output.AddToolLine("a"); output.AddToolLine("b"); output.AddToolLine("c"); output.AddToolLine("d");
+        int r0 = output.Count - 4;
+        output.LineClick(r0, Modifiers.None, false);
+        output.LineClick(r0 + 2, Modifiers.Control, false);
+        output.LineClick(r0 + 3, Modifiers.Shift, false);
+        output.LineClick(r0 + 1, Modifiers.Control, false);
+        Console.WriteLine("output multi " + output.SelectedCount + " " + output.GetSelectedText().Split('\n').Length + " " + output.SelectedIndices.Count + " " + (output.IsSelected(r0 + 1) ? 1 : 0));
         output.Clear();
         Console.WriteLine("cleared " + output.Count + " " + output.SelectedIndex);
 

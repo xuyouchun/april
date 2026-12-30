@@ -190,6 +190,7 @@ public class ResEditorView : Panel
     private bool __parsedOnce;
     private ContextMenu __itemMenu = new ContextMenu();
     private ContextMenu __blankMenu = new ContextMenu();
+    private ContextMenu __manyMenu = new ContextMenu();
     private ToolItem __itemRemove;
     private ToolItem __itemRename;
     private ToolItem __itemExport;
@@ -204,7 +205,7 @@ public class ResEditorView : Panel
         __tool.Add(IconKind.FileData, "Add File...", OnAddFile);
         __tool.AddSeparator();
         __itemRename = __tool.Add(IconKind.Replace, "Rename (F2)", OnRename);
-        __itemRemove = __tool.Add(IconKind.Close, "Remove (Delete)", () => { Remove(__selected); });
+        __itemRemove = __tool.Add(IconKind.Close, "Remove (Delete)", () => { RemoveSelected(); });
         __tool.AddSeparator();
         __itemExport = __tool.Add(IconKind.Export, "Export to File...", OnExport);
         __itemCopy = __tool.Add(IconKind.Copy, "Copy Name", CopyName);
@@ -213,20 +214,30 @@ public class ResEditorView : Panel
 
         // the menu of an item (the one under the pointer is selected by the right button), and the one of the empty part of the list
         __itemMenu.Add("Rename", OnRename).Shortcut = "F2";
-        __itemMenu.Add("Delete", () => { Remove(__selected); }).Shortcut = "Delete";
+        __itemMenu.Add("Delete", () => { RemoveSelected(); }).Shortcut = "Delete";
         __itemMenu.Add("Export...", OnExport).Icon = IconKind.Export;
         __itemMenu.Add("Copy Name", CopyName).Icon = IconKind.Copy;
         __itemMenu.Add("Copy Value", () => { CopyValue(); });
         __itemMenu.AddSeparator();
+        __itemMenu.Add("View Code", () => { EditorHost.Open(__document.Path, EditorKinds.Code, 0); });
         AddAddItems(__itemMenu);
+        __blankMenu.Add("View Code", () => { EditorHost.Open(__document.Path, EditorKinds.Code, 0); });
+        __blankMenu.AddSeparator();
         AddAddItems(__blankMenu);
+
+        // the menu of more than one selected item: what is good for all of them
+        __manyMenu.Add("Delete", () => { RemoveSelected(); }).Shortcut = "Delete";
+        __manyMenu.Add("Copy Names", () => { CopyNames(); }).Icon = IconKind.Copy;
+        __manyMenu.AddSeparator();
+        __manyMenu.Add("View Code", () => { EditorHost.Open(__document.Path, EditorKinds.Code, 0); });
+        AddAddItems(__manyMenu);
         __list.ContextMenu = __blankMenu;
 
         __list.AddColumn("Name", 150);
         __list.AddColumn("Variable", 130);
-        __list.AddColumn("Type", 70);
         __list.AddColumn("Size", 90);
         __list.ImageList = __icons;
+        __list.MultiSelect = true;
         __list.SelectionChanged += OnSelection;
         __list.ItemActivated += OnActivated;
 
@@ -330,7 +341,7 @@ public class ResEditorView : Panel
         for (int i = 0; i < __file.Entries.Count; i++)
         {
             ResEntry e = __file.Entries[i];
-            ListViewItem item = __list.AddItem(e.Name, variables[i], e.Kind, SizeText(e));
+            ListViewItem item = __list.AddItem(e.Name, variables[i], SizeText(e));
             item.ImageKey = e.Kind == "image" ? "image" : (e.Kind == "string" ? "string" : "bytes");
             item.Tag = e.Name;
             if (e.Name == keep)
@@ -361,8 +372,36 @@ public class ResEditorView : Panel
 
     private void OnSelection()
     {
+        if (__list.SelectedCount > 1)
+        {
+            ShowMany();
+            return;
+        }
+
         ListViewItem? item = __list.SelectedItem;
         Show(item == null ? "" : (string)item.Tag!);
+    }
+
+    // The names of the selected resources, in the order of the list.
+    public List<string> SelectedNames()
+    {
+        List<string> names = new List<string>();
+        List<ListViewItem> items = __list.SelectedItems;
+        for (int i = 0; i < items.Count; i++)
+            names.Add((string)items[i].Tag!);
+
+        return names;
+    }
+
+    // More than one resource is selected: nothing is shown on the right but how many, and the menu has what applies to all of them.
+    private void ShowMany()
+    {
+        Show("");
+        List<string> names = SelectedNames();
+        __info.Text = names.Count + " resources are selected";
+        __list.ContextMenu = __manyMenu;
+        __itemRemove.Enabled = true;
+        SetStatus(names.Count + " of " + __file.Entries.Count + " resources are selected");
     }
 
     // The resource is shown on the right: the image is drawn (with its size under it), a text is written (and can be edited), other data show their first bytes.
@@ -409,6 +448,7 @@ public class ResEditorView : Panel
         }
 
         __list.ContextMenu = e != null ? __itemMenu : __blankMenu;
+        __itemRemove.Enabled = e != null;
         __itemRemove.Enabled = e != null;
         __itemRename.Enabled = e != null;
         __itemExport.Enabled = e != null;
@@ -626,7 +666,7 @@ public class ResEditorView : Panel
 
         if (e.Key == Key.Delete)
         {
-            Remove(__selected);
+            RemoveSelected();
             e.Handled = true;
         }
         else if (e.Key == Key.F2)
@@ -756,6 +796,61 @@ public class ResEditorView : Panel
 
         SetStatus("exported " + name + " to " + path);
         return true;
+    }
+
+    // The names of the selected resources, one in a line, are copied.
+    public string CopyNames()
+    {
+        string text = "";
+        List<string> names = SelectedNames();
+        for (int i = 0; i < names.Count; i++)
+            text += (i > 0 ? "\n" : "") + names[i];
+
+        if (text.Length > 0)
+            Host.SetClipboardText(text);
+
+        return text;
+    }
+
+    // The selected resources are taken out (one step of the undo). Gives how many.
+    public int RemoveSelected()
+    {
+        List<string> names = SelectedNames();
+        if (names.Count == 0 && __selected.Length > 0)
+            names.Add(__selected);
+
+        return RemoveMany(names);
+    }
+
+    // Takes the resources out of the file in one change. Gives how many were there.
+    public int RemoveMany(List<string> names)
+    {
+        string path = __document.Path;
+        string text = __document.Text;
+        int count = 0;
+        for (int i = 0; i < names.Count; i++)
+        {
+            ResFile current = ResFile.Parse(text);
+            ResEntry? removed = current.Find(names[i]);
+            if (removed == null)
+                continue;
+
+            text = current.Remove(names[i]);
+            count++;
+
+            // the form of the file (`F.form` for `F.form.res`) does not keep naming the resource
+            if (path.EndsWith(".form.res"))
+            {
+                string name = names[i];
+                string className = current.ClassName;
+                EditorHost.EditText(path.Substring(0, path.Length - 4), (formText) => FormRefs.ClearResource(formText, name, className));
+            }
+        }
+
+        if (count > 0)
+            SetText(text);
+
+        return count;
     }
 
     // The resource is taken out of the file; false when there is none of the name.

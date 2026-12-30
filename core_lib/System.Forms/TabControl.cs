@@ -160,6 +160,18 @@ public class TabControl : Control
         return new Rectangle(TabStart(index), 0, TabWidth(index), StripHeight);
     }
 
+    // The tab under the pointer of the window (-1: the pointer is not on a tab, or the control has no window).
+    public int TabAtPointer()
+    {
+        Window? window = Window;
+        if (window == null)
+            return -1;
+
+        Point p = window.MousePosition;
+        Rectangle b = AbsoluteBounds;
+        return TabAt(p.X - b.X, p.Y - b.Y);
+    }
+
     private int TabAt(int x, int y)
     {
         if (y < 0 || y >= StripHeight)

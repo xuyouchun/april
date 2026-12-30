@@ -270,6 +270,18 @@ public static class FormKnown
             if (hosted != null)
                 list.Add(new KnownProperty("width", "" + hosted.Width));
 
+            ToolComboBox? toolCombo = toolItem as ToolComboBox;
+            if (toolCombo != null)
+            {
+                List<string> texts = new List<string>();
+                for (int i = 0; i < toolCombo.Count; i++)
+                    texts.Add(toolCombo.TextAt(i));
+
+                KnownProperty comboItems = new KnownProperty("items", StringLists.ToSource(texts));
+                comboItems.PropertyType = typeof(StringListValue);
+                list.Add(comboItems);
+            }
+
             list.Add(Bool("showIcon", toolItem.ShowIcon));
             list.Add(Bool("showText", toolItem.ShowText));
             list.Add(Bool("checked", toolItem.Checked));
@@ -410,6 +422,30 @@ public static class FormKnown
         fore.IsColor = true;
         fore.PropertyType = typeof(Color);
         list.Add(fore);
+
+        // the items of a list: a collection, edited in a window
+        ListBox? listBox = control as ListBox;
+        ComboBox? comboBox = control as ComboBox;
+        if (listBox != null || comboBox != null)
+        {
+            List<string> texts = new List<string>();
+            int n = listBox != null ? listBox.Count : comboBox!.Count;
+            for (int i = 0; i < n; i++)
+                texts.Add(listBox != null ? listBox[i] : comboBox!.TextAt(i));
+
+            KnownProperty itemsProperty = new KnownProperty("items", StringLists.ToSource(texts));
+            itemsProperty.PropertyType = typeof(StringListValue);
+            list.Add(itemsProperty);
+
+            // the item that is chosen at the start (-1: none)
+            KnownProperty chosen = new KnownProperty("selectedIndex", "" + (listBox != null ? listBox.SelectedIndex : comboBox!.SelectedIndex));
+            chosen.Choices.Add("-1");
+            for (int i = 0; i < n; i++)
+                chosen.Choices.Add("" + i);
+
+            chosen.PropertyType = typeof(int);
+            list.Add(chosen);
+        }
 
         string type = node.TypeName;
         switch (type)

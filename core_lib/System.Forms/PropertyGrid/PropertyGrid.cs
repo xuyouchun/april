@@ -926,7 +926,7 @@ public class PropertyGrid : Panel
             box.SelectionChanged += () =>
             {
                 if (box.SelectedIndex >= 0 && !__filling)
-                    Write(source, Live(item), box[box.SelectedIndex]);
+                    Write(source, Live(item), box.TextAt(box.SelectedIndex));
             };
             return box;
         }
