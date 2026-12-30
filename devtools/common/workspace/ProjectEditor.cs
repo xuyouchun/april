@@ -724,7 +724,7 @@ public static class ProjectEditor
             return false;
 
         if (r != text)
-            File.WriteAllText(path, r);
+            SourceText.Rewrite(path, r);
 
         return true;
     }

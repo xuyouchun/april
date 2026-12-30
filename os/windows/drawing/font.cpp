@@ -19,7 +19,22 @@ namespace
         HDC     dc;
         HFONT   font;
         HGDIOBJ previous;
+
+        // The fonts for the characters that the family does not have (Chinese, Japanese, Korean, symbols), made when they are needed.
+        int32_t pixels, weight, italic;
+        HFONT   fallback[4];
+        bool    fallback_tried[4];
     };
+
+    // The families that are tried, in order, for a character that the font does not have.
+    const wchar_t * const __fallback_families[4] = { L"Microsoft YaHei UI", L"Yu Gothic UI", L"Malgun Gothic", L"Segoe UI Symbol" };
+
+    bool __has_glyph(HDC dc, uint32_t code_point)
+    {
+        wchar_t c = (wchar_t)code_point;
+        WORD index = 0xFFFF;
+        return GetGlyphIndicesW(dc, &c, 1, &index, GGI_MARK_NONEXISTING_GLYPHS) != GDI_ERROR && index != 0xFFFF;
+    }
 
     // The default family of the user interface when the family is not given.
     const wchar_t * __default_family()
@@ -53,6 +68,9 @@ void * os_font_open(const uint16_t * family, int32_t pixels, int32_t weight, int
     }
 
     font->previous = SelectObject(font->dc, font->font);
+    font->pixels = pixels;
+    font->weight = weight;
+    font->italic = italic;
     return font;
 }
 
@@ -64,6 +82,12 @@ void os_font_close(void * handle)
 
     SelectObject(font->dc, font->previous);
     DeleteObject(font->font);
+    for (int k = 0; k < 4; k++)
+    {
+        if (font->fallback[k] != nullptr)
+            DeleteObject(font->fallback[k]);
+    }
+
     DeleteDC(font->dc);
     free(font);
 }
@@ -96,6 +120,53 @@ bool os_font_glyph(void * handle, uint32_t code_point, os_glyph_t * out)
 
     static const MAT2 identity = { { 0, 1 }, { 0, 0 }, { 0, 0 }, { 0, 1 } };
     GLYPHMETRICS gm;
+
+    // A character that the font does not have is drawn with the first of the fallback fonts that has it.
+    HGDIOBJ restore = nullptr;
+    struct __restore_t
+    {
+        HDC dc; HGDIOBJ saved;
+        ~__restore_t() { if (saved != nullptr) SelectObject(dc, saved); }
+    } guard = { font->dc, nullptr };
+
+    if (code_point >= 0x80 && !__has_glyph(font->dc, code_point))
+    {
+        for (int k = 0; k < 4; k++)
+        {
+            if (!font->fallback_tried[k])
+            {
+                font->fallback_tried[k] = true;
+                HFONT made = CreateFontW(-font->pixels, 0, 0, 0, font->weight <= 0? FW_NORMAL : font->weight, font->italic != 0, FALSE, FALSE, DEFAULT_CHARSET,
+                                         OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, __fallback_families[k]);
+                if (made != nullptr)
+                {
+                    // CreateFont gives some font for a family that is not installed: it is kept only when the family is the one.
+                    HGDIOBJ old = SelectObject(font->dc, made);
+                    wchar_t face[LF_FACESIZE] = {};
+                    GetTextFaceW(font->dc, LF_FACESIZE, face);
+                    SelectObject(font->dc, old);
+
+                    if (_wcsicmp(face, __fallback_families[k]) == 0)
+                        font->fallback[k] = made;
+                    else
+                        DeleteObject(made);
+                }
+            }
+
+            if (font->fallback[k] == nullptr)
+                continue;
+
+            HGDIOBJ old = SelectObject(font->dc, font->fallback[k]);
+            if (__has_glyph(font->dc, code_point))
+            {
+                guard.saved = old;
+                break;
+            }
+
+            SelectObject(font->dc, old);
+        }
+    }
+    (void)restore;
 
     DWORD size = GetGlyphOutlineW(font->dc, code_point, GGO_GRAY8_BITMAP, &gm, 0, nullptr, &identity);
     if (size == GDI_ERROR)

@@ -148,16 +148,32 @@ namespace X_ROOT_NS::algorithm {
         return (uint_t)digit_value(c) < radix;
     }
 
-    // Returns wheather a character is a word.
+    // Whether a character that is not ASCII can start an identifier (a letter of Unicode: Lu Ll Lt Lm Lo Nl). When the characters have 16 bits, the
+    // units of a pair of surrogates (a character of the supplementary planes) are accepted: the pair is not looked at.
+    bool is_unicode_ident_start(char_t c);
+
+    // Whether a character that is not ASCII can be in an identifier (a letter, and Mn Mc Nd Pc Cf).
+    bool is_unicode_ident_part(char_t c);
+
+    // The simple lower case of a character of Unicode (the character itself when it has none): ASCII and the basic plane.
+    char_t unicode_to_lower(char_t c);
+
+    // Returns wheather a character is a word (a letter, a digit or the underscore, of Unicode).
     X_INLINE bool is_word(char_t c)
     {
-        return __char_has_flag(c, __char_flag_t::word);
+        return (size_t)c < 128? __char_has_flag(c, __char_flag_t::word) : is_unicode_ident_part(c);
     }
 
     // Returns wheather a character is a word or digit.
     X_INLINE bool is_word_or_digit(char_t c)
     {
-        return __char_has_flag(c, bit_or(__char_flag_t::word, __char_flag_t::digit));
+        return is_word(c);
+    }
+
+    // Returns wheather a character can start a name: a letter of Unicode or the underscore.
+    X_INLINE bool is_name_start(char_t c)
+    {
+        return (size_t)c < 128? (c == _T('_') || __char_has_flag(c, __char_flag_t::letter)) : is_unicode_ident_start(c);
     }
 
     // Returns wheather a character is a line end.

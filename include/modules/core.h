@@ -254,7 +254,7 @@ namespace X_ROOT_NS::modules::core {
         bool __saved;
     };
 
-    // The text without the case (the letters of ASCII).
+    // The text without the case (the simple lower case of Unicode; no normalization).
     inline string_t fold_case(const string_t & s)
     {
         string_t r = s;
@@ -262,6 +262,8 @@ namespace X_ROOT_NS::modules::core {
         {
             if (c >= 'A' && c <= 'Z')
                 c = (char_t)(c + ('a' - 'A'));
+            else if ((size_t)c >= 0x80)
+                c = al::unicode_to_lower(c);
         }
 
         return r;

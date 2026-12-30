@@ -38,7 +38,7 @@ dialect System.ScientificComputing.Scientific
         comment skip = "#" [^\n]* ;
         number       = [0-9]+ ("." [0-9]+)? ([eE] [+\-]? [0-9]+)? ;
         imaginary    = [0-9]+ ("." [0-9]+)? ([eE] [+\-]? [0-9]+)? "i" ;
-        name         = "@"? [A-Za-z_] [A-Za-z0-9_]* ;
+        name         = "@"? [A-Za-z_\p{L}] [A-Za-z0-9_\p{W}]* ;
     }
 
     // From the lowest priority: the booleans, the comparisons, a range, a sum, a product, the sign, a power, the transpose.

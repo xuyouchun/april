@@ -122,12 +122,12 @@ namespace X_ROOT_NS::modules::lang_dialect {
 
         bool __is_ident_start(char_t c)
         {
-            return (c >= _T('a') && c <= _T('z')) || (c >= _T('A') && c <= _T('Z')) || c == _T('_');
+            return (c >= _T('a') && c <= _T('z')) || (c >= _T('A') && c <= _T('Z')) || c == _T('_') || ((size_t)c >= 128 && al::is_unicode_ident_start(c));
         }
 
         bool __is_ident_char(char_t c)
         {
-            return __is_ident_start(c) || (c >= _T('0') && c <= _T('9'));
+            return __is_ident_start(c) || (c >= _T('0') && c <= _T('9')) || ((size_t)c >= 128 && al::is_unicode_ident_part(c));
         }
 
         bool __is_space(char_t c)

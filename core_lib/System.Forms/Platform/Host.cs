@@ -38,6 +38,9 @@ public static class Host
     public static Action LiveStep;
     private static void * __liveCode;
 
+    // For the tests: the native side runs the live step like the loop of the system for a size does.
+    public static Void TestRunLive() => NativeForms.FormsTestRunLive();
+
     private static Void RunLive()
     {
         if (!LiveStep.IsNull)

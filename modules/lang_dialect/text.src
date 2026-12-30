@@ -77,7 +77,7 @@ space    skip = [ \t\r\n]+ ;
 comment  skip = "//" [^\n]* ;
 block    skip = nested("/*", "*/") ;
 
-ident words = [A-Za-z_] [A-Za-z0-9_]* ;
+ident words = [A-Za-z_\p{L}] [A-Za-z0-9_\p{W}]* ;
 
 # A text with escapes, and a character: they are inside the actions too, where a `;` or a quote must not end the action.
 str      fragment = "\"" ([^"\\\n] | "\\" .)* "\"" ;

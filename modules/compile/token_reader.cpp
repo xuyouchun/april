@@ -760,8 +760,8 @@ namespace X_ROOT_NS::modules::compile {
             X_TO_STRING_IMPL(_T("keyword_probe_t"))
 
         private:
-            static bool __is_name_start(char_t c) { return (c >= _T('a') && c <= _T('z')) || (c >= _T('A') && c <= _T('Z')) || c == _T('_'); }
-            static bool __is_name_char(char_t c) { return __is_name_start(c) || (c >= _T('0') && c <= _T('9')); }
+            static bool __is_name_start(char_t c) { return al::is_name_start(c); }
+            static bool __is_name_char(char_t c) { return al::is_word(c); }
 
             token_reader_context_t &        __context;
             const contextual_keywords_t &   __keywords;

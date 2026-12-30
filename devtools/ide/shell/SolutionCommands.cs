@@ -348,7 +348,7 @@ public partial class IdeShell
                 if (dir != null && dir.Length > 0)
                     Directory.CreateDirectory(dir);
 
-                File.WriteAllText(path, r.Files[i].Content);
+                SourceText.WriteNew(path, r.Files[i].Content);
             }
             catch (Exception e)
             {

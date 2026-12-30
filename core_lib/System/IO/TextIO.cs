@@ -224,6 +224,26 @@ public class StreamReader : TextReader
         for (Int32 k = 0; k < n; k++)
             data[__rest.Length + k] = chunk[k];
 
+        // The mark of UTF-16 or UTF-32 at the beginning of a text that is read as UTF-8: the text is in that encoding, and it is read to its end.
+        if (!__started && __encoding is UTF8Encoding)
+        {
+            Encoding? marked = __MarkedEncoding(data, out Int32 markLength);
+            if (marked != null)
+            {
+                MemoryStream all = new MemoryStream();
+                all.Write(data, markLength, data.Length - markLength);
+                __stream.CopyTo(all);
+
+                __encoding = marked;
+                __incremental = false;
+                __started = true;
+                __rest = new UInt8[0];
+
+                __Decode(all.ToArray(), true);
+                return;
+            }
+        }
+
         // The last whole character: a sequence of UTF-8 that is not finished waits for the next bytes.
         Int32 keep = __IncompleteTail(data);
         UInt8[] whole = new UInt8[data.Length - keep];
@@ -235,6 +255,32 @@ public class StreamReader : TextReader
             __rest[k] = data[whole.Length + k];
 
         __Decode(whole, false);
+    }
+
+    // The encoding that the byte order mark at the beginning of the data tells (UTF-16, UTF-32), null if it is not one of them; length is the size of the mark.
+    private static Encoding? __MarkedEncoding(UInt8[] data, out Int32 length)
+    {
+        length = 0;
+
+        if (data.Length >= 4 && data[0] == 255 && data[1] == 254 && data[2] == 0 && data[3] == 0)
+        {
+            length = 4;
+            return new UTF32Encoding(false);
+        }
+
+        if (data.Length >= 2 && data[0] == 255 && data[1] == 254)
+        {
+            length = 2;
+            return new UnicodeEncoding(false);
+        }
+
+        if (data.Length >= 2 && data[0] == 254 && data[1] == 255)
+        {
+            length = 2;
+            return new UnicodeEncoding(true);
+        }
+
+        return null;
     }
 
     // The number of bytes at the end that start a sequence of UTF-8 that is not complete.

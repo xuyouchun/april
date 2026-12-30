@@ -47,7 +47,7 @@ namespace X_ROOT_NS::modules::compile {
 
     X_INLINE bool is_name_prefix(char_t c)
     {
-        return __char_has_flag(c, __code_char_flag_t::name_prefix);
+        return (size_t)c < 128? __char_has_flag(c, __code_char_flag_t::name_prefix) : al::is_unicode_ident_start(c);
     }
 
     X_INLINE bool is_numeric_prefix(char_t c)

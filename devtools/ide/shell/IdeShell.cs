@@ -859,7 +859,7 @@ public partial class IdeShell
         string text = System.IO.File.ReadAllText(path);
         string changed = change(text);
         if (changed != text)
-            System.IO.File.WriteAllText(path, changed);
+            SourceText.Rewrite(path, changed);
 
         return true;
     }

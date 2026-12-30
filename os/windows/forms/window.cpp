@@ -31,6 +31,9 @@ struct __window_data_t
     int32_t min_width, min_height;      // of the client area
     int32_t tracking;                   // the mouse is inside (TrackMouseEvent is on)
     int32_t sizing;                     // the system is in its loop that changes the size by the mouse
+    int32_t drag_hit;                   // the window follows the mouse to change its size (the program has its own loop: the part of the border that was taken, HTLEFT ...), else 0
+    POINT   drag_start;                 // the mouse on the screen, and the rectangle of the window, when it was taken
+    RECT    drag_rect;
     uint16_t high_surrogate;
     HBITMAP menu_icons[256];            // the pictures of the items of the menu bar (the menu holds them: freed when the menu is made again)
     int32_t menu_icon_count;
@@ -226,6 +229,58 @@ void __mouse_button(HWND hwnd, int kind, int button, int clicks, LPARAM lparam)
     __emit(hwnd, kind, GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam), button, clicks);
 }
 
+// The change of the size by the mouse is done by the program: the loop that the system has for it (it runs inside of one call of the program) does not let the program
+// draw the controls while the mouse moves. The window follows the mouse here (the mouse is captured) and the messages of the size are handled by the loop of the program.
+void __drag_begin(HWND hwnd, __window_data_t * data, int hit)
+{
+    GetCursorPos(&data->drag_start);
+    GetWindowRect(hwnd, &data->drag_rect);
+    data->drag_hit = hit;
+    SetCapture(hwnd);
+}
+
+void __drag_end(HWND hwnd, __window_data_t * data)
+{
+    if (data->drag_hit != 0)
+    {
+        data->drag_hit = 0;
+        if (GetCapture() == hwnd)
+            ReleaseCapture();
+    }
+}
+
+void __drag_move(HWND hwnd, __window_data_t * data)
+{
+    POINT now;
+    GetCursorPos(&now);
+    int dx = now.x - data->drag_start.x, dy = now.y - data->drag_start.y;
+
+    MINMAXINFO info = {};
+    info.ptMinTrackSize.x = GetSystemMetrics(SM_CXMINTRACK);
+    info.ptMinTrackSize.y = GetSystemMetrics(SM_CYMINTRACK);
+    info.ptMaxTrackSize.x = info.ptMaxTrackSize.y = 1 << 20;
+    SendMessageW(hwnd, WM_GETMINMAXINFO, 0, (LPARAM)&info);
+
+    RECT r = data->drag_rect;
+    bool left = data->drag_hit == HTLEFT || data->drag_hit == HTTOPLEFT || data->drag_hit == HTBOTTOMLEFT;
+    bool right = data->drag_hit == HTRIGHT || data->drag_hit == HTTOPRIGHT || data->drag_hit == HTBOTTOMRIGHT;
+    bool top = data->drag_hit == HTTOP || data->drag_hit == HTTOPLEFT || data->drag_hit == HTTOPRIGHT;
+    bool bottom = data->drag_hit == HTBOTTOM || data->drag_hit == HTBOTTOMLEFT || data->drag_hit == HTBOTTOMRIGHT;
+
+    if (left)   r.left += dx;
+    if (right)  r.right += dx;
+    if (top)    r.top += dy;
+    if (bottom) r.bottom += dy;
+
+    LONG minw = info.ptMinTrackSize.x, minh = info.ptMinTrackSize.y, maxw = info.ptMaxTrackSize.x, maxh = info.ptMaxTrackSize.y;
+    if (r.right - r.left < minw) { if (left) r.left = r.right - minw; else r.right = r.left + minw; }
+    if (r.right - r.left > maxw) { if (left) r.left = r.right - maxw; else r.right = r.left + maxw; }
+    if (r.bottom - r.top < minh) { if (top) r.top = r.bottom - minh; else r.bottom = r.top + minh; }
+    if (r.bottom - r.top > maxh) { if (top) r.top = r.bottom - maxh; else r.bottom = r.top + maxh; }
+
+    SetWindowPos(hwnd, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
 LRESULT CALLBACK __wndproc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam)
 {
     __window_data_t * data = __data(hwnd);
@@ -337,6 +392,15 @@ LRESULT CALLBACK __wndproc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
 
         case WM_KEYDOWN:
         case WM_SYSKEYDOWN:
+            // Escape ends the change of the size by the mouse and gives the size back
+            if (data != nullptr && data->drag_hit != 0 && wparam == VK_ESCAPE)
+            {
+                SetWindowPos(hwnd, nullptr, data->drag_rect.left, data->drag_rect.top, data->drag_rect.right - data->drag_rect.left,
+                             data->drag_rect.bottom - data->drag_rect.top, SWP_NOZORDER | SWP_NOACTIVATE);
+                __drag_end(hwnd, data);
+                return 0;
+            }
+
         {
             int key = (int)wparam;
 
@@ -446,7 +510,27 @@ LRESULT CALLBACK __wndproc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
             return 0;
         }
 
+        case WM_NCLBUTTONDOWN:
+            // a border or a corner: the program changes the size (see __drag_begin); the system does it for the rest
+            if (data != nullptr && wparam >= HTLEFT && wparam <= HTBOTTOMRIGHT && !IsZoomed(hwnd))
+            {
+                __drag_begin(hwnd, data, (int)wparam);
+                return 0;
+            }
+            break;
+
+        case WM_CAPTURECHANGED:
+            if (data != nullptr)
+                data->drag_hit = 0;
+            break;
+
         case WM_MOUSEMOVE:
+            if (data != nullptr && data->drag_hit != 0)
+            {
+                __drag_move(hwnd, data);
+                return 0;
+            }
+
             if (data != nullptr && !data->tracking)
             {
                 TRACKMOUSEEVENT t = { sizeof(t), TME_LEAVE, hwnd, 0 };
@@ -467,7 +551,12 @@ LRESULT CALLBACK __wndproc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
 
         case WM_LBUTTONDOWN:   __mouse_button(hwnd, FORMS_EVENT_MOUSE_DOWN, FORMS_BUTTON_LEFT, 1, lparam); return 0;
         case WM_LBUTTONDBLCLK: __mouse_button(hwnd, FORMS_EVENT_MOUSE_DOWN, FORMS_BUTTON_LEFT, 2, lparam); return 0;
-        case WM_LBUTTONUP:     __mouse_button(hwnd, FORMS_EVENT_MOUSE_UP, FORMS_BUTTON_LEFT, 1, lparam); return 0;
+        case WM_LBUTTONUP:
+            if (data != nullptr && data->drag_hit != 0)
+                __drag_end(hwnd, data);
+
+            __mouse_button(hwnd, FORMS_EVENT_MOUSE_UP, FORMS_BUTTON_LEFT, 1, lparam);
+            return 0;
         case WM_RBUTTONDOWN:   __mouse_button(hwnd, FORMS_EVENT_MOUSE_DOWN, FORMS_BUTTON_RIGHT, 1, lparam); return 0;
         case WM_RBUTTONDBLCLK: __mouse_button(hwnd, FORMS_EVENT_MOUSE_DOWN, FORMS_BUTTON_RIGHT, 2, lparam); return 0;
         case WM_RBUTTONUP:     __mouse_button(hwnd, FORMS_EVENT_MOUSE_UP, FORMS_BUTTON_RIGHT, 1, lparam); return 0;
@@ -610,8 +699,9 @@ void __pump(int32_t timeout_ms)
 void __window_begin_resize(int64_t window)
 {
     HWND hwnd = (HWND)(intptr_t)window;
-    ReleaseCapture();
-    PostMessageW(hwnd, WM_SYSCOMMAND, SC_SIZE | 8, 0);      // 8: the lower right corner
+    __window_data_t * data = __data(hwnd);
+    if (data != nullptr && !IsZoomed(hwnd))
+        __drag_begin(hwnd, data, HTBOTTOMRIGHT);
 }
 
 void __wake() { PostThreadMessageW(__ui_thread, WM_FORMS_WAKE, 0, 0); }

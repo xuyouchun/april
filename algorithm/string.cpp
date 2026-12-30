@@ -5,6 +5,65 @@ namespace X_ROOT_NS::algorithm {
 
     ////////// ////////// ////////// ////////// //////////
 
+    #include "unicode_ident.inc"
+
+    namespace
+    {
+        template<size_t _n>
+        bool __in_ranges(const uint32_t (&table)[_n][2], uint32_t c)
+        {
+            size_t low = 0, high = _n;
+            while (low < high)
+            {
+                size_t mid = (low + high) / 2;
+                if (c < table[mid][0])
+                    high = mid;
+                else if (c > table[mid][1])
+                    low = mid + 1;
+                else
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
+    bool is_unicode_ident_start(char_t c)
+    {
+        if (sizeof(char_t) == 2 && (uint32_t)c >= 0xD800 && (uint32_t)c <= 0xDFFF)
+            return true;
+
+        return __in_ranges(__unicode_ident_start, (uint32_t)c);
+    }
+
+    bool is_unicode_ident_part(char_t c)
+    {
+        if (sizeof(char_t) == 2 && (uint32_t)c >= 0xD800 && (uint32_t)c <= 0xDFFF)
+            return true;
+
+        return __in_ranges(__unicode_ident_part, (uint32_t)c);
+    }
+
+    char_t unicode_to_lower(char_t c)
+    {
+        if ((uint32_t)c < 0x80 || (uint32_t)c >= 0x10000)
+            return c;
+
+        size_t low = 0, high = sizeof(__unicode_lower) / sizeof(__unicode_lower[0]);
+        while (low < high)
+        {
+            size_t mid = (low + high) / 2;
+            if ((uint32_t)c < __unicode_lower[mid][0])
+                high = mid;
+            else if ((uint32_t)c > __unicode_lower[mid][0])
+                low = mid + 1;
+            else
+                return (char_t)__unicode_lower[mid][1];
+        }
+
+        return c;
+    }
+
     // Initializes the character properties.
     void __char_property_t::init(enumerator_t & e)
     {

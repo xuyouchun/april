@@ -1,6 +1,8 @@
 // april_forms: the exported functions of include/os_window.h. They send the work to the backend (the one of the system or the null one) and keep the queue of the
 // events. No STL, no exceptions: the library has no dependency but the system (docs/forms-design.md).
 
+#include <stdio.h>
+#include <stdlib.h>
 #include <os_window.h>
 #include <string.h>
 
@@ -141,6 +143,8 @@ X_FORMS_API void forms_shutdown(void)
 
 static void (*__live_callback)(void) = nullptr;
 static int32_t __live = 0;
+
+X_FORMS_API void forms_test_run_live(void) { forms_run_live_callback(); }
 
 X_FORMS_API void forms_set_live_callback(void (*callback)(void)) { __live_callback = callback; }
 

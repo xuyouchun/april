@@ -291,7 +291,7 @@ public static class ProjectCreator
                 if (targetDir != null)
                     Directory.CreateDirectory(targetDir);
 
-                File.WriteAllText(target, Fill(f.Content, o.Name));
+                SourceText.WriteNew(target, Fill(f.Content, o.Name));
                 if (result.EntryFile.Length == 0)
                     result.EntryFile = target;
             }
@@ -303,7 +303,7 @@ public static class ProjectCreator
                 if (targetDir != null)
                     Directory.CreateDirectory(targetDir);
 
-                File.WriteAllText(target, finish.Files[i].Content);
+                SourceText.WriteNew(target, finish.Files[i].Content);
                 if (result.EntryFile.Length == 0)
                     result.EntryFile = target;
             }

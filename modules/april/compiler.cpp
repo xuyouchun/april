@@ -218,6 +218,7 @@ namespace X_ROOT_NS::modules::april {
         std::map<std::string, std::string> overlay = __read_overlay();
 
         std::vector<string_t> texts(list.size());
+        std::vector<char> invalid_names(list.size(), 0);
         parallel_for(list.size(), parallel_jobs(), [&](size_t k) {
             __path_t source = list[k].path;
 
@@ -237,8 +238,20 @@ namespace X_ROOT_NS::modules::april {
                 }
             }
 
-            texts[k] = lib::read_all_text(source);
+            lib::text_info_t info;
+            texts[k] = lib::read_all_text(source, &info);
+
+            // A file without a byte order mark is read as UTF-8: bytes that are not UTF-8 (a text in GBK for example) become garbage.
+            if (info.invalid)
+                invalid_names[k] = true;
         });
+
+        for (size_t k = 0; k < list.size(); k++)
+        {
+            if (invalid_names[k])
+                std::cerr << "warning AP4010: " << string_convert<char_t, char>(lib::to_str(list[k].path)) << ": the file is not valid UTF-8 and has no byte order mark: "
+                          << "characters that cannot be read are replaced by U+FFFD (save the file as UTF-8, or with a byte order mark)" << std::endl;
+        }
 
         delete scope;
         scope = new phase_scope_t("    code of the files");

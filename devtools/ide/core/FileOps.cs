@@ -48,7 +48,7 @@ public static class FileOps
 
         try
         {
-            File.WriteAllText(path, "");
+            SourceText.WriteNew(path, "");
         }
         catch (Exception e)
         {

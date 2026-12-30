@@ -176,7 +176,7 @@ namespace X_ROOT_NS::modules::lang_vb {
             + _T("xml                = \"<\" [A-Za-z_] [^\\r\\n]* \">\" when prev in (\"=\", \"(\", \",\", \"Return\", \"&\", \"Then\", \"Else\", \"+\") ;\n")
             + _T("string             = \"\\\"\" ([^\"\\r\\n] | \"\\\"\\\"\")* \"\\\"\" ;\n")
             + _T("char               = \"\\\"\" ([^\"\\r\\n] | \"\\\"\\\"\")* \"\\\"\" [Cc] ;\n")
-            + _T("name words nocase  = [A-Za-z_] [A-Za-z0-9_]* ;\n");
+            + _T("name words nocase  = [A-Za-z_\\p{L}] [A-Za-z0-9_\\p{W}]* ;\n");
 
         return text;
     }

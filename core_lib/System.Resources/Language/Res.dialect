@@ -38,7 +38,7 @@ dialect System.Resources.ResLanguage
         block     skip = nested("/*", "*/") ;
         text           = "\"" ([^"\\\n] | "\\" .)* "\"" ;
         qname          = "`" ([^`\\\n] | "\\" .)* "`" ;
-        name           = [A-Za-z_] [A-Za-z0-9_]* ("." [A-Za-z_] [A-Za-z0-9_]*)* ;
+        name           = [A-Za-z_\p{L}] [A-Za-z0-9_\p{W}]* ("." [A-Za-z_\p{L}] [A-Za-z0-9_\p{W}]*)* ;
     }
 
     rule binary

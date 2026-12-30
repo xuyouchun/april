@@ -145,23 +145,112 @@ namespace X_ROOT_NS::lib {
     //-------- ---------- ---------- ---------- ----------
     // text file
 
-    // Reads all text from a text file: the file is UTF-8 (a byte order mark is skipped), a character that
-    // is not in the basic plane is a character of the host (a pair of surrogates when it is 16 bits).
-    string_t read_all_text(const path_t & file)
+    // Whether the bytes are valid UTF-8 (no overlong form, no surrogate, nothing above U+10FFFF).
+    static bool __is_valid_utf8(const unsigned char * p, size_t n)
+    {
+        size_t k = 0;
+        while (k < n)
+        {
+            unsigned c = p[k];
+            size_t extra;
+            unsigned min;
+            if (c < 0x80)           { k++; continue; }
+            else if (c >= 0xF0 && c < 0xF5) { extra = 3; c &= 0x07; min = 0x10000; }
+            else if (c >= 0xE0 && c < 0xF0) { extra = 2; c &= 0x0F; min = 0x800; }
+            else if (c >= 0xC2 && c < 0xE0) { extra = 1; c &= 0x1F; min = 0x80; }
+            else return false;
+
+            if (k + extra >= n)
+                return false;
+
+            for (size_t e = 1; e <= extra; e++)
+            {
+                if ((p[k + e] & 0xC0) != 0x80)
+                    return false;
+
+                c = (c << 6) | (p[k + e] & 0x3F);
+            }
+
+            if (c < min || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF))
+                return false;
+
+            k += extra + 1;
+        }
+
+        return true;
+    }
+
+    // Reads all text from a text file. The encoding is told by the byte order mark: UTF-8 (EF BB BF), UTF-16 (FF FE little endian, FE FF big endian) or UTF-32 (FF FE 00 00,
+    // 00 00 FE FF); a file without one is UTF-8. A character that is not in the basic plane is a character of the host (a pair of surrogates when it is 16 bits).
+    // info (when it is given) tells the encoding that was used, and whether the bytes of a UTF-8 text were not valid UTF-8 (they are the replacement character U+FFFD then).
+    string_t read_all_text(const path_t & file, text_info_t * info)
     {
         // The file is read as a text (on Windows CRLF is LF): the source codes are read so.
         bytes_t bytes = __read_all<__bifstream_t, byte_t>(file);
 
-        const char * p = (const char *)bytes.c_str();
+        const unsigned char * p = (const unsigned char *)bytes.c_str();
         size_t length = bytes.length();
 
-        if (length >= 3 && (uint8_t)p[0] == 0xEF && (uint8_t)p[1] == 0xBB && (uint8_t)p[2] == 0xBF)
+        text_info_t local;
+        text_info_t & result = info != nullptr ? *info : local;
+        result = text_info_t();
+
+        auto word = [&](size_t at, bool big) -> uint32_t {
+            return big ? (uint32_t)((p[at] << 8) | p[at + 1]) : (uint32_t)((p[at + 1] << 8) | p[at]);
+        };
+
+        if (length >= 4 && p[0] == 0xFF && p[1] == 0xFE && p[2] == 0 && p[3] == 0)
         {
+            result.encoding = "utf-32le";
+            result.bom = true;
+            ustring_t text;
+            for (size_t k = 4; k + 3 < length; k += 4)
+            {
+                uint32_t c = (uint32_t)p[k] | ((uint32_t)p[k + 1] << 8) | ((uint32_t)p[k + 2] << 16) | ((uint32_t)p[k + 3] << 24);
+                if (c >= 0x10000 && c <= 0x10FFFF) { c -= 0x10000; text.push_back((rt_char_t)(0xD800 + (c >> 10))); text.push_back((rt_char_t)(0xDC00 + (c & 0x3FF))); }
+                else text.push_back((rt_char_t)(c > 0x10FFFF ? 0xFFFD : c));
+            }
+
+            return to_host_string(text);
+        }
+
+        if (length >= 4 && p[0] == 0 && p[1] == 0 && p[2] == 0xFE && p[3] == 0xFF)
+        {
+            result.encoding = "utf-32be";
+            result.bom = true;
+            ustring_t text;
+            for (size_t k = 4; k + 3 < length; k += 4)
+            {
+                uint32_t c = ((uint32_t)p[k] << 24) | ((uint32_t)p[k + 1] << 16) | ((uint32_t)p[k + 2] << 8) | (uint32_t)p[k + 3];
+                if (c >= 0x10000 && c <= 0x10FFFF) { c -= 0x10000; text.push_back((rt_char_t)(0xD800 + (c >> 10))); text.push_back((rt_char_t)(0xDC00 + (c & 0x3FF))); }
+                else text.push_back((rt_char_t)(c > 0x10FFFF ? 0xFFFD : c));
+            }
+
+            return to_host_string(text);
+        }
+
+        if (length >= 2 && ((p[0] == 0xFF && p[1] == 0xFE) || (p[0] == 0xFE && p[1] == 0xFF)))
+        {
+            bool big = p[0] == 0xFE;
+            result.encoding = big ? "utf-16be" : "utf-16le";
+            result.bom = true;
+            ustring_t text;
+            for (size_t k = 2; k + 1 < length; k += 2)
+                text.push_back((rt_char_t)word(k, big));
+
+            return to_host_string(text);
+        }
+
+        result.encoding = "utf-8";
+        if (length >= 3 && p[0] == 0xEF && p[1] == 0xBB && p[2] == 0xBF)
+        {
+            result.bom = true;
             p += 3;
             length -= 3;
         }
 
-        return to_host_string(utf8_to_ustring(p, length));
+        result.invalid = !__is_valid_utf8(p, length);
+        return to_host_string(utf8_to_ustring((const char *)p, length));
     }
 
     // Writes text to a file: UTF-8.

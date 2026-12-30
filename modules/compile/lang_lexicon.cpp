@@ -17,9 +17,13 @@ namespace X_ROOT_NS::modules::compile {
             bool negated = false;
             std::vector<std::pair<char_t, char_t>> ranges;
 
+            // \p{L}: a letter of Unicode that is not ASCII (it starts a name); \p{W}: a character that is not ASCII and can be in a name (a letter, a digit, a mark...).
+            bool letters = false;
+            bool words = false;
+
             bool contains(char_t c) const
             {
-                bool found = false;
+                bool found = (letters && (size_t)c >= 128 && al::is_unicode_ident_start(c)) || (words && (size_t)c >= 128 && al::is_unicode_ident_part(c));
                 for (auto & r : ranges)
                 {
                     if (c >= r.first && c <= r.second)
@@ -338,7 +342,8 @@ namespace X_ROOT_NS::modules::compile {
 
         bool __is_word_char(char_t c)
         {
-            return (c >= _T('a') && c <= _T('z')) || (c >= _T('A') && c <= _T('Z')) || (c >= _T('0') && c <= _T('9')) || c == _T('_');
+            return (c >= _T('a') && c <= _T('z')) || (c >= _T('A') && c <= _T('Z')) || (c >= _T('0') && c <= _T('9')) || c == _T('_')
+                    || ((size_t)c >= 128 && al::is_unicode_ident_part(c));
         }
 
         bool __is_word(const string_t & s)
@@ -1053,6 +1058,18 @@ namespace X_ROOT_NS::modules::compile {
                         if (e == _T('w')) { __p++; ranges.push_back({ _T('a'), _T('z') }); ranges.push_back({ _T('A'), _T('Z') });
                                             ranges.push_back({ _T('0'), _T('9') }); ranges.push_back({ _T('_'), _T('_') }); continue; }
                         if (e == _T('s')) { __p++; ranges.push_back({ _T(' '), _T(' ') }); ranges.push_back({ _T('\t'), _T('\r') }); continue; }
+                        if (e == _T('p'))
+                        {
+                            __p++;
+                            if (__peek() == _T('{') && (__peek(1) == _T('L') || __peek(1) == _T('W')) && __peek(2) == _T('}'))
+                            {
+                                (__peek(1) == _T('L')? out->char_class.letters : out->char_class.words) = true;
+                                __p += 3;
+                                continue;
+                            }
+
+                            return __fail_at(start, _T("\\p is followed by {L} (a letter of Unicode) or {W} (a character of a name)"));
+                        }
 
                         if (!__escape(c))
                             return false;

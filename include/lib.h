@@ -33,8 +33,17 @@ namespace X_ROOT_NS::lib {
     ////////// ////////// ////////// ////////// //////////
     // text file
 
-    // Reads all text from a text file.
-    string_t read_all_text(const path_t & file);
+    // What read_all_text found: the encoding ("utf-8", "utf-16le", "utf-16be", "utf-32le", "utf-32be"), whether the file had a byte order mark, and whether the text of a
+    // UTF-8 file had bytes that are not valid UTF-8 (they became the replacement character).
+    struct text_info_t
+    {
+        std::string encoding = "utf-8";
+        bool bom = false;
+        bool invalid = false;
+    };
+
+    // Reads all text from a text file: UTF-8 (a byte order mark of UTF-16 or UTF-32 tells that encoding).
+    string_t read_all_text(const path_t & file, text_info_t * info = nullptr);
 
     // Writes text to a file.
     void write_all_text(const path_t & file, const char_t * s, size_t length=__empty_length);

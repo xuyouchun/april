@@ -17,6 +17,7 @@ using System.Resources;
 using April.DevTools.Languages;
 using April.DevTools.Controls;
 using April.DevTools.Processes;
+using April.DevTools.Workspace;
 using April.Ide.Core;
 
 // Over the form: it takes the mouse, so that the controls of the form do not work, and draws the selection.
@@ -106,7 +107,7 @@ public class DesignGlass : Control
     }
 
     // The new rectangle when the handle is moved by (dx, dy); the width and the height are not less than 8.
-    public static Rectangle Resized(Rectangle r, int handle, int dx, int dy)
+    public static new Rectangle Resized(Rectangle r, int handle, int dx, int dy)
     {
         int left = r.X, top = r.Y, right = r.X + r.Width, bottom = r.Y + r.Height;
         if (handle == 0 || handle == 6 || handle == 7) left += dx;
@@ -2362,7 +2363,7 @@ public class FormDesignerView : Panel, IPropertyProvider
         }
 
         string name = res.FreeName(ResFile.NameOf(path));
-        System.IO.File.WriteAllText(target, res.AddBytes(name, "image", data));
+        SourceText.Rewrite(target, res.AddBytes(name, "image", data));
         return project ? "@" + res.ClassName + "." + name : "@" + name;
     }
 
@@ -2865,7 +2866,7 @@ public class FormDesignerView : Panel, IPropertyProvider
         if (res.Find(name) == null)
             return false;
 
-        System.IO.File.WriteAllText(ResPath, res.Remove(name));
+        SourceText.Rewrite(ResPath, res.Remove(name));
         Rebuild();
         return true;
     }
@@ -2886,7 +2887,7 @@ public class FormDesignerView : Panel, IPropertyProvider
             res = ResFile.Parse(ResFile.NewText(__file != null && __file.Forms.Count > 0 ? __file.Forms[0].Name : "Resources"));
 
         string name = res.FreeName(ResFile.NameOf(path));
-        System.IO.File.WriteAllText(ResPath, res.AddBytes(name, "image", data));
+        SourceText.Rewrite(ResPath, res.AddBytes(name, "image", data));
 
         FormNode? node = Selected;
         if (node != null)
@@ -4330,7 +4331,7 @@ public static class FormDesigner
             return;
         }
 
-        System.IO.File.WriteAllText(file, code.Text);
+        SourceText.WriteNew(file, code.Text);
         EditorHost.CreateFile(file, path);
         EditorHost.Open(file, EditorKinds.Code, 1);
     }

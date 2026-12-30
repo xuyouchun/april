@@ -17,6 +17,7 @@ public class Document
     private bool __modified;
     private bool __loading;
     private string __eol = "\n";
+    private SourceEncoding __encoding = SourceText.NewFile;        // the encoding of the file (a new document is saved as UTF-8 with a byte order mark)
     private DateTime __lastWrite;
     private LanguageSupport __language = Languages.PlainText;
 
@@ -93,7 +94,8 @@ public class Document
     private void Load(string path)
     {
         string full = PathUtil.Normalize(System.IO.Path.GetFullPath(path));
-        string raw = File.ReadAllText(full);
+        string raw = SourceText.Read(full, out SourceEncoding encoding);
+        __encoding = encoding;
 
         __loading = true;
         Buffer.Delete(0, Buffer.Length);
@@ -151,7 +153,7 @@ public class Document
         if (__eol == "\r\n")
             text = text.Replace("\n", "\r\n");
 
-        File.WriteAllText(full, text);
+        SourceText.Write(full, text, __encoding);
         __lastWrite = File.GetLastWriteTimeUtc(full);
         __modified = false;
         RaiseChanged();

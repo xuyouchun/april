@@ -52,8 +52,10 @@ namespace X_ROOT_NS
         const unsigned long __max_code = 0x10ffff;
 
         // String converter of utf8
+        // The units of 16 bits are UTF-16 (a character of the supplementary planes is a pair of surrogates), else a unit is the character.
         template<typename c_t>
-        using __codecvt_utf8 = std::codecvt_utf8<c_t, __max_code, __codecvt_mode>;
+        using __codecvt_utf8 = std::conditional_t<sizeof(c_t) == 2,
+                std::codecvt_utf8_utf16<c_t, __max_code, __codecvt_mode>, std::codecvt_utf8<c_t, __max_code, __codecvt_mode>>;
 
         // String converter of utf16
         template<typename c_t>
