@@ -863,6 +863,8 @@ namespace X_ROOT_NS::modules::rtlib {
     namespace
     {
         callback_dispatcher_t __dispatcher = nullptr;
+        void *                __dispatcher_context = nullptr;
+        thread_local void *   __current_context = nullptr;
 
         struct __callback_t
         {
@@ -870,6 +872,8 @@ namespace X_ROOT_NS::modules::rtlib {
             ffi_closure *           closure = nullptr;
             void *                  code = nullptr;
             int32_t                 id = 0;
+            void *                  context = nullptr;
+            callback_dispatcher_t   dispatcher = nullptr;   // the engine that made it: its id is only known by it (the ids of two engines in a process are the same numbers)
             kind_t                  ret = kind_t::void_;
             std::vector<kind_t>     kinds;
             std::vector<ffi_type *> types;
@@ -886,12 +890,18 @@ namespace X_ROOT_NS::modules::rtlib {
             for (size_t k = 0; k < callback->kinds.size(); k++)
                 std::memcpy(&slots[k + 1], args[k], __ffi_type_of(callback->kinds[k])->size);
 
-            if (__dispatcher != nullptr)
+            // (the engine that made the callback runs it: a program that is native has the interpreter of a language in its process, for the compiler of an editor,
+            // and its dispatcher is the current one then)
+            callback_dispatcher_t dispatcher = callback->dispatcher != nullptr? callback->dispatcher : __dispatcher;
+            if (dispatcher != nullptr)
             {
                 thread_manager_t & threads = thread_manager_t::instance();
                 bool entered = threads.callback_enter();
 
-                __dispatcher(callback->id, slots.data());
+                void * saved = __current_context;
+                __current_context = callback->dispatcher != nullptr? callback->context : nullptr;
+                dispatcher(callback->id, slots.data());
+                __current_context = saved;
 
                 threads.callback_leave(entered);
             }
@@ -916,9 +926,15 @@ namespace X_ROOT_NS::modules::rtlib {
         }
     }
 
-    void set_callback_dispatcher(callback_dispatcher_t dispatcher)
+    void set_callback_dispatcher(callback_dispatcher_t dispatcher, void * context)
     {
         __dispatcher = dispatcher;
+        __dispatcher_context = context;
+    }
+
+    void * callback_context()
+    {
+        return __current_context;
     }
 
     void * callback_create(int32_t id, const std::string & signature)
@@ -929,6 +945,8 @@ namespace X_ROOT_NS::modules::rtlib {
 
         std::unique_ptr<__callback_t> callback(new __callback_t());
         callback->id = id;
+        callback->dispatcher = __dispatcher;
+        callback->context = __dispatcher_context;
         callback->ret = __kind_of_letter(signature[arrow + 1]);
         if (callback->ret == kind_t::unsupported || callback->ret == kind_t::string || callback->ret == kind_t::string_array)
             return nullptr;

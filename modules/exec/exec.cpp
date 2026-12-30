@@ -525,11 +525,15 @@ namespace X_ROOT_NS::modules::exec {
             __thread_host_t(executor_env_t & env, rt_heap_t * heap) : __env(env), __heap(heap)
             {
                 __callback_owner = this;
-                rtlib::set_callback_dispatcher(&__dispatch_callback);
+                __live_hosts().push_back(this);
+                rtlib::set_callback_dispatcher(&__dispatch_callback, this);
             }
 
             ~__thread_host_t()
             {
+                auto & hosts = __live_hosts();
+                hosts.erase(std::remove(hosts.begin(), hosts.end(), this), hosts.end());
+
                 if (__callback_owner == this)
                 {
                     rtlib::set_callback_dispatcher(nullptr);
@@ -616,10 +620,23 @@ namespace X_ROOT_NS::modules::exec {
 
             static __thread_host_t * __callback_owner;
 
+            // The instances that are alive (a callback of one that ended is ignored).
+            static std::vector<__thread_host_t *> & __live_hosts()
+            {
+                static std::vector<__thread_host_t *> hosts;
+                return hosts;
+            }
+
             static void __dispatch_callback(int32_t id, void * slots)
             {
-                if (__callback_owner != nullptr)
-                    __callback_owner->callback(id, slots);
+                // the instance that made the callback runs it (the one that was made last is the owner of the callbacks that have no context)
+                __thread_host_t * host = (__thread_host_t *)rtlib::callback_context();
+                if (host == nullptr)
+                    host = __callback_owner;
+
+                auto & hosts = __live_hosts();
+                if (host != nullptr && std::find(hosts.begin(), hosts.end(), host) != hosts.end())
+                    host->callback(id, slots);
             }
         };
 

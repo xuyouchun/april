@@ -134,7 +134,10 @@ namespace X_ROOT_NS::modules::rtlib {
     // slots[1..] the arguments), and asks the dispatcher of the engine to run Callbacks.__Dispatch(id, slots).
     typedef void (*callback_dispatcher_t)(int32_t id, void * slots);
 
-    void set_callback_dispatcher(callback_dispatcher_t dispatcher);
+    // The context is given back by callback_context() while a callback that was made after this call runs (an engine tells with it which of its instances made the callback:
+    // a process can have more than one, for example the interpreter of the compiler of an editor in a program that is native).
+    void set_callback_dispatcher(callback_dispatcher_t dispatcher, void * context = nullptr);
+    void * callback_context();
 
     // Makes the thunk, `signature` is like the one of a call ("ip>i"); returns the code address (null on error).
     void * callback_create(int32_t id, const std::string & signature);
