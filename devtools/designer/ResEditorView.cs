@@ -62,7 +62,12 @@ public class ResNameWindow : Window
     private Label __warning = new Label("");
     private bool __withText;
 
-    public ResNameWindow(string title, string name, bool withText) : base(title, 420, withText ? 280 : 130, WindowFlags.Resizable | WindowFlags.NoMinimize, null)
+    public ResNameWindow(string title, string name, bool withText) : this(title, name, withText, null)
+    {
+    }
+
+    // The window belongs to the window of the editor: it is over it, it has no button of its own in the task bar, and it takes the place of the editor in the focus.
+    public ResNameWindow(string title, string name, bool withText, Window? owner) : base(title, 420, withText ? 280 : 130, WindowFlags.Resizable | WindowFlags.NoMinimize, owner)
     {
         __withText = withText;
         MinimumSize = new Size(320, withText ? 200 : 110);
@@ -126,6 +131,26 @@ public class ResNameWindow : Window
     }
 }
 
+// The right part of the editor: the picture (or the text, or the bytes) with a line of details under it.
+internal class ResPreview : Panel
+{
+    public PictureBox Picture;
+    public TextBox Value;
+    public Label Info;
+
+    public override void LayoutChildren()
+    {
+        Theme t = Theme;
+        int pad = t.Px(4);
+        int infoH = Font.Height + 2 * pad;
+        int inner = Math.Max(0, Height - 3 * pad - infoH);
+        int w = Math.Max(0, Width - 2 * pad);
+        Picture.SetBounds(pad, pad, w, inner);
+        Value.SetBounds(pad, pad, w, inner);
+        Info.SetBounds(pad, 2 * pad + inner, w, infoH);
+    }
+}
+
 public class ResEditorView : Panel
 {
     // A file bigger than this (bytes) is asked about before it is added: the text of the file grows by a third, and the code tab shows all of it.
@@ -136,7 +161,9 @@ public class ResEditorView : Panel
     private ListView __list = new ListView();
     private ImageList __icons = new ImageList();
     private StatusBar __statusBar = new StatusBar();
-    private Panel __preview = new Panel();
+    private SplitContainer __split = new SplitContainer();
+    private ResPreview __preview = new ResPreview();
+    private bool __splitSet;
     private PictureBox __picture = new PictureBox();
     private Label __info = new Label("");
     private ResValueBox __value = new ResValueBox();
@@ -191,13 +218,23 @@ public class ResEditorView : Panel
         __value.ReadOnly = true;
         __value.Commit += CommitValue;
         __value.Revert += () => { Show(__selected); };
+        __preview.Picture = __picture;
+        __preview.Value = __value;
+        __preview.Info = __info;
         __preview.Controls.Add(__picture);
         __preview.Controls.Add(__info);
         __preview.Controls.Add(__value);
 
+        // the list and the preview are the two parts of a container: the bar between them is dragged
+        __list.Dock = System.Forms.Dock.Fill;
+        __preview.Dock = System.Forms.Dock.Fill;
+        __split.Panel1.Controls.Add(__list);
+        __split.Panel2.Controls.Add(__preview);
+        __split.Panel1MinSize = 120;
+        __split.Panel2MinSize = 120;
+
         Controls.Add(__tool);
-        Controls.Add(__list);
-        Controls.Add(__preview);
+        Controls.Add(__split);
         Controls.Add(__statusBar);
 
         __document.TextEdited += Rebuild;
@@ -220,6 +257,7 @@ public class ResEditorView : Panel
     public string Value => __value.Text;
     public string Info => __info.Text;
     public ToolStrip Tool => __tool;
+    public SplitContainer Split => __split;
     public string MenuKind => __list.ContextMenu == __itemMenu ? "item" : "blank";
     public ListView List => __list;
 
@@ -464,7 +502,7 @@ public class ResEditorView : Panel
 
     private void OnAddText()
     {
-        ResNameWindow window = new ResNameWindow("Add a text", "", true);
+        ResNameWindow window = new ResNameWindow("Add a text", "", true, Window);
         if (window.ShowDialog() == System.Forms.DialogResult.OK)
             AddText(window.NameText, window.TextValue);
     }
@@ -474,7 +512,7 @@ public class ResEditorView : Panel
         if (__selected.Length == 0)
             return;
 
-        ResNameWindow window = new ResNameWindow("Rename", __selected, false);
+        ResNameWindow window = new ResNameWindow("Rename", __selected, false, Window);
         if (window.ShowDialog() == System.Forms.DialogResult.OK)
             Rename(__selected, window.NameText);
     }
@@ -711,14 +749,12 @@ public class ResEditorView : Panel
         __statusBar.SetBounds(0, Math.Max(toolH, Height - statusH), Width, statusH);
 
         int bodyH = Math.Max(0, Height - toolH - statusH);
-        int listW = Math.Max(t.Px(260), Width / 3);
-        __list.SetBounds(0, toolH, listW, bodyH);
-        __preview.SetBounds(listW, toolH, Math.Max(0, Width - listW), bodyH);
-
-        int infoH = Font.Height + 2 * pad;
-        int inner = Math.Max(0, __preview.Height - 3 * pad - infoH);
-        __picture.SetBounds(pad, pad, Math.Max(0, __preview.Width - 2 * pad), inner);
-        __value.SetBounds(pad, pad, Math.Max(0, __preview.Width - 2 * pad), inner);
-        __info.SetBounds(pad, 2 * pad + inner, Math.Max(0, __preview.Width - 2 * pad), infoH);
+        __split.SetBounds(0, toolH, Width, bodyH);
+        if (!__splitSet && Width > 0)
+        {
+            // the list has a third of the width at first
+            __splitSet = true;
+            __split.SplitterDistance = Math.Max(t.Px(260), Width / 3);
+        }
     }
 }

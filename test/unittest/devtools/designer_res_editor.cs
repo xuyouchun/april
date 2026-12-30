@@ -29,6 +29,10 @@ menus item blank
 clear-resource 2 True
 copy-value True True
 blank-click -1
+split True True
+column-drag True
+column-fit True True
+owner True
 */
 
 import System;
@@ -152,5 +156,31 @@ class Program
         Control rowsView = view.List.Controls[0];
         rowsView.OnMouseDown(new MouseEvent(20, rowsView.Height - 5, System.Forms.Platform.MouseButton.Left, 1, System.Forms.Platform.Modifiers.None));
         Console.WriteLine("blank-click " + view.List.SelectedIndex);
+
+        // the bar between the list and the preview: the list is the first part of the container
+        Console.WriteLine("split " + (view.Split.SplitterDistance > 0) + " " + (view.Split.Panel1.Controls.Count == 1 && view.Split.Panel2.Controls.Count == 1));
+
+        // the edge between two headers is dragged: the column gets wider by what the pointer moved
+        ListView list = view.List;
+        list.LayoutChildren();
+        Int32 before = list.Columns[0].Width;
+        Rectangle h0 = list.ColumnBounds(0);
+        Int32 edge = h0.X + h0.Width;
+        System.Forms.Platform.MouseButton left = System.Forms.Platform.MouseButton.Left;
+        System.Forms.Platform.Modifiers none = System.Forms.Platform.Modifiers.None;
+        list.OnMouseDown(new MouseEvent(edge, 3, left, 1, none));
+        list.OnMouseMove(new MouseEvent(edge + 30, 3, left, 1, none));
+        list.OnMouseUp(new MouseEvent(edge + 30, 3, left, 1, none));
+        Console.WriteLine("column-drag " + (list.Columns[0].Width == before + 30));
+
+        // a double click on the edge fits the column to its text
+        Rectangle h1 = list.ColumnBounds(0);
+        list.OnMouseDown(new MouseEvent(h1.X + h1.Width, 3, left, 2, none));
+        Console.WriteLine("column-fit " + (list.Columns[0].Width == list.FitWidth(0)) + " " + (list.Columns[0].Width < before + 30));
+
+        // the windows that the editor opens belong to its window
+        Window host = new Window("host", 600, 400);
+        ResNameWindow owned = new ResNameWindow("Add", "", true, host);
+        Console.WriteLine("owner " + (owned.Owner == host));
     }
 }

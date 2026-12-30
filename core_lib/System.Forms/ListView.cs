@@ -552,6 +552,11 @@ public class ListView : Control
 
     public event Action SelectionChanged;
     public event Action ItemActivated;
+    // Raised when the width of a column was changed with the mouse (the column) or by AutoSizeColumn.
+    public event Action<int> ColumnWidthChanged;
+
+    private int __resizing = -1;          // the column whose edge is dragged
+    private int __resizeStartX, __resizeStartWidth;
     // Raised when the box of an item was turned.
     public event Action<int> ItemChecked;
 
@@ -896,6 +901,113 @@ public class ListView : Control
             __seenScroll = x;
             Invalidate();
         }
+    }
+
+    ////////// ////////// ////////// ////////// //////////
+    // The widths of the columns: the edge between two headers is dragged, a double click on it fits the column to its content
+
+    // The column whose right edge is at the point of the header (-1: none).
+    public int ColumnEdgeAt(int x, int y)
+    {
+        if (__view != ListViewMode.Details || y < 0 || y >= HeaderHeight)
+            return -1;
+
+        int grip = Math.Max(3, Theme.Px(4));
+        for (int c = 0; c < __columns.Count; c++)
+        {
+            Rectangle r = ColumnBounds(c);
+            if (Math.Abs(x - (r.X + r.Width)) <= grip)
+                return c;
+        }
+
+        return -1;
+    }
+
+    // The width that the column needs for its header and for the text of all its items.
+    public int FitWidth(int column)
+    {
+        if (column < 0 || column >= __columns.Count)
+            return 0;
+
+        Theme t = Theme;
+        int w = Font.MeasureWidth(__columns[column].Title);
+        for (int i = 0; i < __items.Count; i++)
+        {
+            int cell = Font.MeasureWidth(__items[i].Cell(column));
+            if (column == 0)
+            {
+                if (__checkBoxes)
+                    cell += BoxSize(t) + t.Px(8);
+
+                if (__images != null && __images.Find(__items[i].ImageIndex, __items[i].ImageKey) != null)
+                    cell += Math.Min(Icons.RowSize(t), HeaderHeight) + t.Px(5);
+            }
+
+            w = Math.Max(w, cell);
+        }
+
+        return w + 2 * t.Px(6);
+    }
+
+    // The column is made as wide as its content needs.
+    public void AutoSizeColumn(int column)
+    {
+        if (column < 0 || column >= __columns.Count)
+            return;
+
+        __columns[column].Width = FitWidth(column);
+        ColumnsResized(column);
+    }
+
+    private void ColumnsResized(int column)
+    {
+        __rows.Refresh();
+        Invalidate();
+        if (ColumnWidthChanged != null)
+            ColumnWidthChanged(column);
+    }
+
+    public override void OnMouseDown(MouseEvent e)
+    {
+        int c = e.Button == MouseButton.Left ? ColumnEdgeAt(e.X, e.Y) : -1;
+        if (c < 0)
+        {
+            base.OnMouseDown(e);
+            return;
+        }
+
+        if (e.Clicks >= 2)
+        {
+            __resizing = -1;
+            AutoSizeColumn(c);
+            return;
+        }
+
+        __resizing = c;
+        __resizeStartX = e.X;
+        __resizeStartWidth = __columns[c].Width;
+    }
+
+    public override void OnMouseMove(MouseEvent e)
+    {
+        if (__resizing >= 0)
+        {
+            __columns[__resizing].Width = Math.Max(Theme.Px(24), __resizeStartWidth + e.X - __resizeStartX);
+            ColumnsResized(__resizing);
+            return;
+        }
+
+        Cursor = ColumnEdgeAt(e.X, e.Y) >= 0 ? CursorKind.SizeWE : CursorKind.Arrow;
+    }
+
+    public override void OnMouseUp(MouseEvent e)
+    {
+        __resizing = -1;
+    }
+
+    public override void OnCaptureLost()
+    {
+        __resizing = -1;
     }
 
     public override Size GetPreferredSize() => new Size(Theme.Px(300), Theme.Px(150));
