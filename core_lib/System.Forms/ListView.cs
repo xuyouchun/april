@@ -140,10 +140,20 @@ internal class ListViewRows : RowsControl
 
     public override void OnMouseDown(MouseEvent e)
     {
+        // The right button selects the item under the pointer before the menu of the list opens (on the empty part of the list nothing is selected).
+        if (e.Button == MouseButton.Right)
+        {
+            int rightRow = RowAt(e.Y);
+            __owner.SelectedIndex = rightRow >= 0 ? __owner.EntryAt(rightRow) : -1;
+        }
+
         if (e.Button == MouseButton.Left)
         {
             int row = RowAt(e.Y);
             int item = row >= 0 ? __owner.EntryAt(row) : -1;
+            if (item < 0)
+                __owner.SelectedIndex = -1;     // a click on the empty part takes the selection away
+
             if (item >= 0)
             {
                 __owner.SelectedIndex = item;

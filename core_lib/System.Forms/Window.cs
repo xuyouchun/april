@@ -117,6 +117,18 @@ public class Window : Control
         Application.Register(this);
     }
 
+    // The frame of the window keeps the client area from getting smaller than MinimumSize.
+    public override void OnMinimumSizeChanged()
+    {
+        ApplyMinimumSize();
+    }
+
+    private void ApplyMinimumSize()
+    {
+        Size m = MinimumSize;
+        __native.SetMinClientSize(__theme.Px(m.Width), __theme.Px(m.Height));
+    }
+
     public new Theme Theme
     {
         get => __theme;
@@ -541,6 +553,7 @@ public class Window : Control
             case EventKind.Scale:
                 __theme = Application.CreateTheme(e.A / 100.0f);
                 ThemeChanged();
+                ApplyMinimumSize();
                 break;
 
             case EventKind.Theme:

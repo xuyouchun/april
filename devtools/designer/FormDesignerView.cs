@@ -2410,47 +2410,8 @@ public class FormDesignerView : Panel, IPropertyProvider
     // The property `key: value` is taken out of the text of the node, with the comma that separates it (or its line, when it has a line of its own).
     public void RemoveProperty(FormNode node, FormProperty p)
     {
-        string text = __document.Text;
-        int start = p.Start, end = p.End;
-        int back = start;
-        while (back > 0 && (text[back - 1] == ' ' || text[back - 1] == '\t'))
-            back--;
-
-        if (back > 0 && text[back - 1] == ',')
-        {
-            Edit(back - 1, end - (back - 1), "");
-            return;
-        }
-
-        int ahead = end;
-        while (ahead < text.Length && (text[ahead] == ' ' || text[ahead] == '\t'))
-            ahead++;
-
-        if (ahead < text.Length && text[ahead] == ',')
-        {
-            ahead++;
-            while (ahead < text.Length && (text[ahead] == ' ' || text[ahead] == '\t'))
-                ahead++;
-
-            Edit(start, ahead - start, "");
-            return;
-        }
-
-        // alone in its line: the line goes
-        if (back == 0 || text[back - 1] == '\n')
-        {
-            int lineEnd = ahead;
-            if (lineEnd < text.Length && text[lineEnd] == '\r')
-                lineEnd++;
-
-            if (lineEnd < text.Length && text[lineEnd] == '\n')
-                lineEnd++;
-
-            Edit(back, lineEnd - back, "");
-            return;
-        }
-
-        Edit(start, end - start, "");
+        TextChange change = FormRefs.RemovalOf(__document.Text, p);
+        Edit(change.Position, change.Length, "");
     }
 
     // The picture is taken away from the node (its image; the icon of the library stays).
@@ -2982,6 +2943,7 @@ public class FormDesignerView : Panel, IPropertyProvider
         for (int i = 0; i < nodes.Count; i++)
             changes.Add(DeleteChange(nodes[i]));
 
+        AddClearRefs(nodes, changes);
         Select(nodes[0].Parent);
         Apply(changes);
     }
@@ -3775,9 +3737,45 @@ public class FormDesignerView : Panel, IPropertyProvider
     // The node and its line are taken out of the text.
     public void DeleteNode(FormNode node)
     {
-        TextChange change = DeleteChange(node);
+        List<TextChange> changes = new List<TextChange>();
+        changes.Add(DeleteChange(node));
+        AddClearRefs(MakeList(node), changes);
         Select(node.Parent);
-        Edit(change.Position, change.Length, "");
+        Apply(changes);
+    }
+
+    private static List<FormNode> MakeList(FormNode node)
+    {
+        List<FormNode> list = new List<FormNode>();
+        list.Add(node);
+        return list;
+    }
+
+    // What named the nodes that go (a contextMenu, an imageList, a dataSource of the nodes that stay) goes too.
+    private void AddClearRefs(List<FormNode> going, List<TextChange> changes)
+    {
+        if (__file != null && __file.Forms.Count > 0)
+            FormRefs.ClearComponents(__file.Forms[0], going, __document.Text, changes);
+    }
+
+    // The names of the components of the type that the form has (the choices of a property that names one): "(none)" first.
+    public List<string> ComponentChoices(string type)
+    {
+        List<string> list = new List<string>();
+        list.Add(FormRefs.None);
+        if (__file != null && __file.Forms.Count > 0)
+            CollectComponents(__file.Forms[0], type, list);
+
+        return list;
+    }
+
+    private static void CollectComponents(FormNode node, string type, List<string> list)
+    {
+        if (!node.IsForm && node.TypeName == type && node.Name.Length > 0)
+            list.Add(node.Name);
+
+        for (int i = 0; i < node.Children.Count; i++)
+            CollectComponents(node.Children[i], type, list);
     }
 
     private TextChange DeleteChange(FormNode node)
@@ -4048,6 +4046,9 @@ public class FormPropertySource : PropertySource
             if (k != null)
                 item.PropertyType = k.PropertyType;
 
+            if (FormRefs.ComponentTypeOf(p.Key).Length > 0)
+                item.Choices = __view.ComponentChoices(FormRefs.ComponentTypeOf(p.Key));
+
             if (k != null && k.IsColor)
                 ColorOf(item, p.Value.Source);
 
@@ -4091,7 +4092,7 @@ public class FormPropertySource : PropertySource
                 continue;
 
             PropertyItem item = new PropertyItem(k.Key, k.Value, "Misc");
-            item.Choices = k.Choices;
+            item.Choices = FormRefs.ComponentTypeOf(k.Key).Length > 0 ? __view.ComponentChoices(FormRefs.ComponentTypeOf(k.Key)) : k.Choices;
             item.PropertyType = k.PropertyType;
             if (k.IsColor)
                 ColorOf(item, k.Value);
@@ -4158,6 +4159,16 @@ public class FormPropertySource : PropertySource
         FormNode? target = __view.Selected;
         if (item.Key == "(Name)")
             return target != null && __view.TryRename(target, value);
+
+        // The choice "(none)" of a property that names a component takes the property away.
+        if (target != null && value == FormRefs.None && FormRefs.ComponentTypeOf(item.Key).Length > 0)
+        {
+            FormProperty? named = target.Property(item.Key);
+            if (named != null)
+                __view.RemoveProperty(target, named);
+
+            return true;
+        }
 
         // A text is typed without quotes (a code `{= =}` or a resource `@name` is the program's: it is written as it is).
         if (item.IsText && target != null)

@@ -288,8 +288,9 @@ internal class MenuPopup : Popup
             return;
         }
 
+        // the menu is closed (and drawn as gone) first, then the action is done: a dialog that it opens does not stand over the picture of the menu
         CloseAll();
-        item.PerformClick();
+        Application.InvokeAfterPaint(item.PerformClick);
     }
 
     public override void OnMouseMove(MouseEvent e)

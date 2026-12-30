@@ -6,7 +6,7 @@ set True name=old
 changed Thing 3
 choice True 2
 released 0
-designer Label name 17
+designer Label name 18
 designer-group Design
 designer-text True Name
 designer-set "Changed"

@@ -394,6 +394,36 @@ public class ChoiceEditor : IPropertyEditor
     }
 }
 
+// Where the editor of an existing item finds the things of a type that the program has (the controls, the components and the resources of a form): the designer gives it
+// the function; it answers the names of the things of the type (a type name, `ContextMenu`).
+public static class ExistingItems
+{
+    public static Func<List<string>, string> Provider = (type) => new List<string>();
+
+    public const string None = "(none)";
+
+    public static List<string> Names(string type)
+    {
+        List<string> names = new List<string>();
+        names.Add(None);
+        List<string> found = Provider(type);
+        for (int i = 0; i < found.Count; i++)
+            names.Add(found[i]);
+
+        return names;
+    }
+}
+
+// A list of the things of a type that are already there (cell.Parameter is the type: `ContextMenu`, `ImageList`): a property that names a control, a component or a
+// resource of the form is chosen from them, "(none)" first. The things are given by ExistingItems.Provider.
+public class ExistingItemEditor : ChoiceEditor
+{
+    public override List<string> Choices(PropertyCell cell)
+    {
+        return ExistingItems.Names(cell.Parameter);
+    }
+}
+
 // The field that the editors with a drop-down area or a dialog show: the value drawn by the editor, as a text with something before it (a color), and an arrow or a
 // button. It is made by the editors (DropDownEditor, DialogEditor), not by the programs.
 internal class PropertyField : Control

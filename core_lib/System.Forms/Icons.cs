@@ -23,7 +23,7 @@ public enum IconKind
     TemplateConsole, TemplateForms, TemplateLibrary, TemplateEmpty,
 
     // The commands.
-    NewFile, OpenFolder, Save, SaveAll, Undo, Redo, Cut, Copy, Paste, Find, Replace, FindInFiles, Run, Stop, Build, Check, Settings, Close, Refresh, CollapseAll, Plus, Debug, Locate, Tool,
+    NewFile, OpenFolder, Save, SaveAll, Undo, Redo, Cut, Copy, Paste, Find, Replace, FindInFiles, Run, Stop, Build, Check, Settings, Close, Refresh, CollapseAll, Plus, Debug, Locate, Tool, Export,
 
     // The state of a check.
     Error, Warning, Info, Success,
@@ -540,6 +540,12 @@ internal class IconCanvas
                 Stroke(S().M(1.5f, 8.0f).L(4.0f, 8.0f), __line);
                 Stroke(S().M(12.0f, 8.0f).L(14.5f, 8.0f), __line);
                 Fill(S().Circle(8.0f, 8.0f, 1.3f), Blue);
+                break;
+
+            case IconKind.Export:
+                Stroke(S().Poly(false, P(2.5f, 9.0f, 2.5f, 13.5f, 13.5f, 13.5f, 13.5f, 9.0f)), __line);
+                Stroke(S().M(8.0f, 10.0f).L(8.0f, 2.5f), Blue, 1.4f);
+                Stroke(S().Poly(false, P(5.0f, 5.3f, 8.0f, 2.3f, 11.0f, 5.3f)), Blue, 1.4f);
                 break;
 
             case IconKind.Refresh:

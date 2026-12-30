@@ -1,13 +1,13 @@
 /* EXPECT
 selector True 3 Label name
-mode True False rows 16
+mode True False rows 17
 modified True
 default True False
 swatch True
 describe text [Text] True
 fold 6 True
 unfold 0
-alphabetical 12 (Name) Y
+alphabetical 13 (Name) Y
 events 5 Click
 target ok Button ok 3
 button events Click ok_Click

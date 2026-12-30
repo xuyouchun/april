@@ -53,7 +53,7 @@ public class ImageChooserWindow : Window
     // The dialog that asks for the path of a file: the caller gives it (the library has the file dialogs of the system).
     public Func<string> FileAsker = () => "";
 
-    public ImageChooserWindow(string title, List<ImageChoiceGroup> groups, List<string> places, Window? owner) : base(title, 640, 420, WindowFlags.None, owner)
+    public ImageChooserWindow(string title, List<ImageChoiceGroup> groups, List<string> places, Window? owner) : base(title, 640, 420, WindowFlags.NoMinimize, owner)
     {
         __groups = groups;
         Theme t = Theme;

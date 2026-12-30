@@ -1,130 +1,318 @@
 /*
  *  April.Ide.Designer.dll
  *
- *  ResEditorView: the editor of a `.res` file (the resources of a form), a tab of its own beside the code. It lists the resources, shows the selected one (an image is
- *  drawn, a text is shown), and adds images and texts and takes them away. The text of the file is the document: every edit is one step of the undo, and the code of the
- *  file (the other tab) shows it at once.
+ *  ResEditorView: the editor of a `.res` file (the resources of a form), a tab of its own beside the code. A tool strip on top (add an image, a text, a file; remove,
+ *  rename, export, copy the name, view the code), the list of the resources on the left (name, type, size; a double click edits), the preview on the right (an image is
+ *  drawn with its size, a text is edited in place, other data show their first bytes), and a status bar. The text of the file is the document: every edit is one step
+ *  of the undo, and the code of the file (the other tab) shows it at once. The bytes of a file are read as bytes (File.ReadAllBytes) and written once as base64.
  */
 
 using System;
 using System.Collections;
 using System.Drawing;
 using System.Forms;
+using System.Forms.Platform;
 using System.Resources;
+using System.Text;
 using April.Ide.Core;
+
+// The box of a text of a resource: Ctrl+Enter keeps the text, Escape takes the old one back, and so does a click outside (it keeps it).
+internal class ResValueBox : TextBox
+{
+    public event Action Commit;
+    public event Action Revert;
+
+    public override void OnKeyDown(KeyEvent e)
+    {
+        if (e.Key == Key.Enter && e.Control)
+        {
+            if (Commit != null)
+                Commit();
+
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            if (Revert != null)
+                Revert();
+
+            e.Handled = true;
+        }
+        else
+            base.OnKeyDown(e);
+    }
+
+    public override void OnLostFocus()
+    {
+        base.OnLostFocus();
+        if (Commit != null)
+            Commit();
+    }
+}
+
+// A small window that asks for a name (and for a text, when it is made so).
+public class ResNameWindow : Window
+{
+    private Label __nameLabel = new Label("Name:");
+    private TextBox __name = new TextBox();
+    private Label __textLabel = new Label("Text:");
+    private TextBox __text = new TextBox();
+    private Button __ok = new Button("OK");
+    private Button __cancel = new Button("Cancel");
+    private Label __warning = new Label("");
+    private bool __withText;
+
+    public ResNameWindow(string title, string name, bool withText) : base(title, 420, withText ? 280 : 130, WindowFlags.Resizable | WindowFlags.NoMinimize, null)
+    {
+        __withText = withText;
+        MinimumSize = new Size(320, withText ? 200 : 110);
+        __name.Text = name;
+        __text.Multiline = true;
+        __name.Placeholder = "name";
+        __ok.Click += Accept;
+        __cancel.DialogResult = System.Forms.DialogResult.Cancel;
+        Controls.Add(__nameLabel);
+        Controls.Add(__name);
+        if (withText)
+        {
+            Controls.Add(__textLabel);
+            Controls.Add(__text);
+        }
+
+        Controls.Add(__warning);
+        Controls.Add(__ok);
+        Controls.Add(__cancel);
+        __name.EnterPressed += () => { if (!__withText) Accept(); };
+    }
+
+    // The window closes with OK when there is a name; without one it says so and stays.
+    private void Accept()
+    {
+        if (__name.Text.Trim().Length == 0)
+        {
+            __warning.Text = "Enter a name.";
+            __name.Focus();
+            return;
+        }
+
+        DialogResult = System.Forms.DialogResult.OK;
+    }
+
+    public string NameText => __name.Text.Trim();
+    public string TextValue => __text.Text;
+
+    public override void LayoutChildren()
+    {
+        Theme t = Theme;
+        int pad = t.Px(8);
+        int rowH = Font.Height + 2 * t.Px(5);
+        int labelW = t.Px(50);
+        int y = pad;
+        __nameLabel.SetBounds(pad, y, labelW, rowH);
+        __name.SetBounds(pad + labelW, y, Math.Max(0, Width - 2 * pad - labelW), rowH);
+        y += rowH + pad;
+        int buttonsH = rowH + pad;
+        if (__withText)
+        {
+            __textLabel.SetBounds(pad, y, labelW, rowH);
+            __text.SetBounds(pad + labelW, y, Math.Max(0, Width - 2 * pad - labelW), Math.Max(rowH, Height - y - buttonsH - pad));
+        }
+
+        int bw = t.Px(80);
+        int by = Height - rowH - pad;
+        __warning.SetBounds(pad, by, Math.Max(0, Width - 3 * pad - 2 * bw), rowH);
+        __cancel.SetBounds(Width - pad - bw, by, bw, rowH);
+        __ok.SetBounds(Width - 2 * pad - 2 * bw, by, bw, rowH);
+    }
+}
 
 public class ResEditorView : Panel
 {
+    // A file bigger than this (bytes) is asked about before it is added: the text of the file grows by a third, and the code tab shows all of it.
+    public const int BigFile = 4 * 1024 * 1024;
+
     private Document __document;
-    private Panel __bar = new Panel();
-    private Button __addImage = new Button("Add Image...");
-    private Button __addText = new Button("Add Text");
-    private Button __remove = new Button("Remove");
-    private Button __viewCode = new Button("View Code");
-    private TextBox __name = new TextBox();
-    private TextBox __text = new TextBox();
-    private Label __status = new Label("");
-    private TreeView __list = new TreeView();
+    private ToolStrip __tool = new ToolStrip();
+    private ListView __list = new ListView();
+    private ImageList __icons = new ImageList();
+    private StatusBar __statusBar = new StatusBar();
     private Panel __preview = new Panel();
     private PictureBox __picture = new PictureBox();
-    private TextBox __value = new TextBox();
+    private Label __info = new Label("");
+    private ResValueBox __value = new ResValueBox();
     private Dictionary<string, Bitmap> __images = new Dictionary<string, Bitmap>();
     private ResFile __file = new ResFile();
     private string __selected = "";
+    private string __parsed = "";
+    private bool __parsedOnce;
+    private ContextMenu __itemMenu = new ContextMenu();
+    private ContextMenu __blankMenu = new ContextMenu();
+    private ToolItem __itemRemove;
+    private ToolItem __itemRename;
+    private ToolItem __itemExport;
+    private ToolItem __itemCopy;
 
     public ResEditorView(Document document)
     {
         __document = document;
 
-        __name.Placeholder = "name";
-        __text.Placeholder = "text";
-        __addImage.Click += OnAddImage;
-        __addText.Click += () => { AddText(__name.Text.Trim(), __text.Text); };
-        __remove.Click += () => { Remove(__selected); };
-        __viewCode.Click += () => { EditorHost.Open(__document.Path, EditorKinds.Code, 0); };
-        __bar.Controls.Add(__addImage);
-        __bar.Controls.Add(__name);
-        __bar.Controls.Add(__text);
-        __bar.Controls.Add(__addText);
-        __bar.Controls.Add(__remove);
-        __bar.Controls.Add(__viewCode);
-        __bar.Controls.Add(__status);
+        __tool.Add(IconKind.FileImage, "Add Image...", OnAddImage);
+        __tool.Add(IconKind.FileText, "Add Text...", OnAddText);
+        __tool.Add(IconKind.FileData, "Add File...", OnAddFile);
+        __tool.AddSeparator();
+        __itemRename = __tool.Add(IconKind.Replace, "Rename (F2)", OnRename);
+        __itemRemove = __tool.Add(IconKind.Close, "Remove (Delete)", () => { Remove(__selected); });
+        __tool.AddSeparator();
+        __itemExport = __tool.Add(IconKind.Export, "Export to File...", OnExport);
+        __itemCopy = __tool.Add(IconKind.Copy, "Copy Name", CopyName);
+        __tool.AddSeparator();
+        __tool.Add(IconKind.File, "View Code", () => { EditorHost.Open(__document.Path, EditorKinds.Code, 0); });
 
+        // the menu of an item (the one under the pointer is selected by the right button), and the one of the empty part of the list
+        __itemMenu.Add("Rename", OnRename).Shortcut = "F2";
+        __itemMenu.Add("Delete", () => { Remove(__selected); }).Shortcut = "Delete";
+        __itemMenu.Add("Export...", OnExport).Icon = IconKind.Export;
+        __itemMenu.Add("Copy Name", CopyName).Icon = IconKind.Copy;
+        __itemMenu.Add("Copy Value", () => { CopyValue(); });
+        __itemMenu.AddSeparator();
+        AddAddItems(__itemMenu);
+        AddAddItems(__blankMenu);
+        __list.ContextMenu = __blankMenu;
+
+        __list.AddColumn("Name", 160);
+        __list.AddColumn("Type", 70);
+        __list.AddColumn("Size", 90);
+        __list.ImageList = __icons;
         __list.SelectionChanged += OnSelection;
+        __list.ItemActivated += OnActivated;
+
+        __value.Multiline = true;
         __value.ReadOnly = true;
+        __value.Commit += CommitValue;
+        __value.Revert += () => { Show(__selected); };
         __preview.Controls.Add(__picture);
+        __preview.Controls.Add(__info);
         __preview.Controls.Add(__value);
 
-        Controls.Add(__bar);
+        Controls.Add(__tool);
         Controls.Add(__list);
         Controls.Add(__preview);
+        Controls.Add(__statusBar);
 
         __document.TextEdited += Rebuild;
         __document.Changed += Rebuild;
         Rebuild();
     }
 
+    private void AddAddItems(ContextMenu menu)
+    {
+        menu.Add("Add Image...", OnAddImage).Icon = IconKind.FileImage;
+        menu.Add("Add Text...", OnAddText).Icon = IconKind.FileText;
+        menu.Add("Add File...", OnAddFile).Icon = IconKind.FileData;
+    }
+
     public Document Document => __document;
     public ResFile File => __file;
     public string Selected => __selected;
-    public string Status => __status.Text;
+    public string Status => __statusBar.GetSection(0);
     public Bitmap? Image => __picture.Image;
     public string Value => __value.Text;
+    public string Info => __info.Text;
+    public ToolStrip Tool => __tool;
+    public string MenuKind => __list.ContextMenu == __itemMenu ? "item" : "blank";
+    public ListView List => __list;
 
     // The names in the list.
     public List<string> Names()
     {
         List<string> names = new List<string>();
-        for (int i = 0; i < __list.Nodes.Count; i++)
+        for (int i = 0; i < __list.Items.Count; i++)
             names.Add(__file.Entries[i].Name);
 
         return names;
     }
 
-    // Reads the text of the document again.
+    private void SetStatus(string text)
+    {
+        __statusBar.SetSection(0, text);
+    }
+
+    private IconKind IconOf(ResEntry e) => e.Kind == "image" ? IconKind.FileImage : (e.Kind == "string" ? IconKind.FileText : IconKind.FileData);
+
+    private void MakeIcons()
+    {
+        if (__icons.Count > 0)
+            return;
+
+        Theme t = Theme;
+        __icons.ImageWidth = Icons.RowSize(t);
+        __icons.ImageHeight = Icons.RowSize(t);
+        __icons.Add("image", Icons.Get(IconKind.FileImage, __icons.ImageWidth, t.Text));
+        __icons.Add("string", Icons.Get(IconKind.FileText, __icons.ImageWidth, t.Text));
+        __icons.Add("bytes", Icons.Get(IconKind.FileData, __icons.ImageWidth, t.Text));
+    }
+
+    // Reads the text of the document again (once for a text: the document tells of an edit twice).
     public void Rebuild()
     {
-        __file = ResFile.Parse(__document.Text);
+        string text = __document.Text;
+        if (__parsedOnce && text == __parsed)
+            return;
+
+        __parsedOnce = true;
+        __parsed = text;
+        __file = ResFile.Parse(text);
+        MakeIcons();
         string keep = __selected;
-        __list.Nodes.Clear();
-        TreeNode? chosen = null;
+        __list.Clear();
+        int chosen = -1;
         for (int i = 0; i < __file.Entries.Count; i++)
         {
             ResEntry e = __file.Entries[i];
-            TreeNode node = new TreeNode(e.Name + "    " + e.Kind + "    " + SizeOf(e), e.Name);
-            node.Icon = e.Kind == "image" ? IconKind.FileImage : (e.Kind == "string" ? IconKind.FileText : IconKind.FileData);
-            __list.Nodes.Add(node);
+            ListViewItem item = __list.AddItem(e.Name, e.Kind, SizeText(e));
+            item.ImageKey = e.Kind == "image" ? "image" : (e.Kind == "string" ? "string" : "bytes");
+            item.Tag = e.Name;
             if (e.Name == keep)
-                chosen = node;
+                chosen = i;
         }
 
-        __status.Text = __file.BodyEnd < 0 ? "the file has no `resources` block" : __file.Entries.Count + " resources";
+        SetStatus(__file.BodyEnd < 0 ? "the file has no `resources` block" : __file.Entries.Count + " resources");
         __selected = "";
-        __list.SelectedNode = chosen;
-        Show(chosen == null ? "" : keep);
+        __list.SelectedIndex = chosen;
+        Show(chosen < 0 ? "" : keep);
+        __list.Changed();
     }
 
-    private static string SizeOf(ResEntry e)
+    // 812 bytes, 3.4 KB, 1.2 MB; a text is counted in characters.
+    public static string SizeText(ResEntry e)
     {
         if (e.Kind == "string")
-            return e.Data.Length + " chars";
+            return e.Size + " chars";
 
-        return (e.Data.Length * 3 / 4) + " bytes";
+        if (e.Size < 1024)
+            return e.Size + " bytes";
+
+        if (e.Size < 1024 * 1024)
+            return Math.Round(e.Size / 1024.0, 1) + " KB";
+
+        return Math.Round(e.Size / (1024.0 * 1024.0), 1) + " MB";
     }
 
     private void OnSelection()
     {
-        TreeNode? node = __list.SelectedNode;
-        Show(node == null ? "" : (string)node.Tag!);
+        ListViewItem? item = __list.SelectedItem;
+        Show(item == null ? "" : (string)item.Tag!);
     }
 
-    // The resource is shown on the right: the image is drawn, a text is written.
+    // The resource is shown on the right: the image is drawn (with its size under it), a text is written (and can be edited), other data show their first bytes.
     public void Show(string name)
     {
         __selected = name;
         ResEntry? e = name.Length == 0 ? null : __file.Find(name);
         __picture.Image = null;
+        __value.ReadOnly = true;
         __value.Text = "";
+        __info.Text = "";
         __picture.Visible = false;
         __value.Visible = false;
         if (e != null)
@@ -135,33 +323,71 @@ public class ResEditorView : Panel
                 __picture.Image = image;
                 __picture.Visible = image != null;
                 __value.Visible = image == null;
-                __value.Text = image == null ? "the data is not a PNG or a BMP image" : "";
+                if (image == null)
+                    __value.Text = "the data is not a PNG or a BMP image";
+                else
+                {
+                    byte[]? data = __file.GetBytes(name);
+                    string format = data == null ? "" : ResourceData.ImageFormat(data);
+                    __info.Text = image.Width + " x " + image.Height + "   " + format + "   " + SizeText(e);
+                }
             }
             else if (e.Kind == "string")
             {
                 __value.Text = __file.GetString(name)!;
+                __value.ReadOnly = false;
                 __value.Visible = true;
+                __info.Text = SizeText(e) + "   (Ctrl+Enter keeps the text, Esc takes the old one back)";
             }
             else
             {
-                __value.Text = (e.Data.Length * 3 / 4) + " bytes";
+                __value.Text = HexHead(__file.GetBytes(name));
                 __value.Visible = true;
+                __info.Text = SizeText(e);
             }
         }
 
+        __list.ContextMenu = e != null ? __itemMenu : __blankMenu;
+        __itemRemove.Enabled = e != null;
+        __itemRename.Enabled = e != null;
+        __itemExport.Enabled = e != null;
+        __itemCopy.Enabled = e != null;
         RequestLayout();
         Invalidate();
     }
 
+    // The first bytes of data: 16 in a line, in hex.
+    private static string HexHead(byte[]? data)
+    {
+        if (data == null)
+            return "(the data is not good)";
+
+        StringBuilder sb = new StringBuilder();
+        string hex = "0123456789abcdef";
+        int n = Math.Min(data.Length, 256);
+        for (int i = 0; i < n; i++)
+        {
+            sb.Append(hex[(data[i] >> 4) & 15]);
+            sb.Append(hex[data[i] & 15]);
+            sb.Append(i % 16 == 15 ? "\n" : " ");
+        }
+
+        if (data.Length > n)
+            sb.Append("\n... " + (data.Length - n) + " more bytes");
+
+        return sb.ToString();
+    }
+
     private Bitmap? ImageOf(ResEntry e)
     {
+        string key = e.Name + ":" + e.Data.Length + ":" + e.Data.GetHashCode();
         Bitmap? image;
-        if (__images.TryGetValue(e.Data, out image))
+        if (__images.TryGetValue(key, out image))
             return image;
 
         image = __file.GetImage(e.Name);
         if (image != null)
-            __images[e.Data] = image;
+            __images[key] = image;
 
         return image;
     }
@@ -169,14 +395,14 @@ public class ResEditorView : Panel
     // Selects the resource in the list.
     public void Select(string name)
     {
-        for (int i = 0; i < __list.Nodes.Count; i++)
-            if ((string)__list.Nodes[i].Tag! == name)
+        for (int i = 0; i < __list.Items.Count; i++)
+            if ((string)__list.Items[i].Tag! == name)
             {
-                __list.SelectedNode = __list.Nodes[i];
+                __list.SelectedIndex = i;
                 return;
             }
 
-        __list.SelectedNode = null;
+        __list.SelectedIndex = -1;
     }
 
     // The text of the file is changed as one step of the undo.
@@ -189,13 +415,145 @@ public class ResEditorView : Panel
         __document.Buffer.Replace(0, __document.Text.Length, text);
     }
 
+    // Asks about a big file; true when it is to be added.
+    private bool Allowed(string path)
+    {
+        long size = new System.IO.FileInfo(path).Length;
+        if (size <= BigFile)
+            return true;
+
+        string text = System.IO.Path.GetFileName(path) + " is " + Math.Round(size / (1024.0 * 1024.0), 1) + " MB; the text of the file grows by a third. Add it?";
+        return MessageBox.Show(null, text, "Add a big file", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) == System.Forms.DialogResult.OK;
+    }
+
     private void OnAddImage()
     {
         OpenFileDialog dialog = new OpenFileDialog();
         dialog.Title = "Add an image to the resources";
         dialog.Filter = "Images|*.png;*.bmp|All files|*.*";
-        if (dialog.ShowDialog())
+        if (dialog.ShowDialog() && Allowed(dialog.FileName))
             AddImage(dialog.FileName);
+    }
+
+    private void OnAddFile()
+    {
+        OpenFileDialog dialog = new OpenFileDialog();
+        dialog.Title = "Add a file to the resources";
+        dialog.Filter = "All files|*.*";
+        if (dialog.ShowDialog() && Allowed(dialog.FileName))
+            AddFile(dialog.FileName);
+    }
+
+    private void OnAddText()
+    {
+        ResNameWindow window = new ResNameWindow("Add a text", "", true);
+        if (window.ShowDialog() == System.Forms.DialogResult.OK)
+            AddText(window.NameText, window.TextValue);
+    }
+
+    private void OnRename()
+    {
+        if (__selected.Length == 0)
+            return;
+
+        ResNameWindow window = new ResNameWindow("Rename", __selected, false);
+        if (window.ShowDialog() == System.Forms.DialogResult.OK)
+            Rename(__selected, window.NameText);
+    }
+
+    private void CopyName()
+    {
+        if (__selected.Length > 0)
+            Host.SetClipboardText(__selected);
+    }
+
+    // The value as a text, by the type: a text is copied as it is; data (an image, bytes) as its base64 text (the clipboard here holds text only). Gives what was copied.
+    public string CopyValue()
+    {
+        ResEntry? e = __selected.Length == 0 ? null : __file.Find(__selected);
+        if (e == null)
+            return "";
+
+        string value;
+        if (e.Kind == "string")
+            value = __file.GetString(e.Name)!;
+        else
+        {
+            byte[]? data = __file.GetBytes(e.Name);
+            value = data == null ? "" : Convert.ToBase64String(data);
+        }
+
+        Host.SetClipboardText(value);
+        SetStatus("copied the value of " + e.Name + " (" + (e.Kind == "string" ? "text" : "base64") + ")");
+        return value;
+    }
+
+    private void OnExport()
+    {
+        if (__selected.Length == 0)
+            return;
+
+        SaveFileDialog dialog = new SaveFileDialog();
+        dialog.Title = "Export the resource";
+        if (dialog.ShowDialog())
+            Export(__selected, dialog.FileName);
+    }
+
+    // A double click (or Enter): a text is edited in the preview, an image or data is replaced by a file.
+    private void OnActivated()
+    {
+        ResEntry? e = __selected.Length == 0 ? null : __file.Find(__selected);
+        if (e == null)
+            return;
+
+        if (e.Kind == "string")
+        {
+            __value.Focus();
+            __value.SelectAll();
+            return;
+        }
+
+        OpenFileDialog dialog = new OpenFileDialog();
+        dialog.Title = "Replace " + e.Name + " by a file";
+        dialog.Filter = e.Kind == "image" ? "Images|*.png;*.bmp|All files|*.*" : "All files|*.*";
+        if (dialog.ShowDialog() && Allowed(dialog.FileName))
+            ReplaceFile(e.Name, dialog.FileName);
+    }
+
+    // Delete and F2 (the keys of the list come up here; the box of a text keeps its own).
+    public override void OnKeyDown(KeyEvent e)
+    {
+        if (__value.Focused)
+        {
+            base.OnKeyDown(e);
+            return;
+        }
+
+        if (e.Key == Key.Delete)
+        {
+            Remove(__selected);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.F2)
+        {
+            OnRename();
+            e.Handled = true;
+        }
+        else
+            base.OnKeyDown(e);
+    }
+
+    // The text of the box is the new value of the selected text.
+    private void CommitValue()
+    {
+        if (__value.ReadOnly || __selected.Length == 0)
+            return;
+
+        string? old = __file.GetString(__selected);
+        if (old == null || old == __value.Text)
+            return;
+
+        SetValue(__selected, __value.Text);
     }
 
     // The file of an image (PNG or BMP) becomes a resource of the file; its name is the one that the file name gives (and is free). Gives the name, "" when it is not an image.
@@ -204,7 +562,7 @@ public class ResEditorView : Panel
         byte[] data = System.IO.File.ReadAllBytes(path);
         if (ResourceData.ImageFormat(data).Length == 0)
         {
-            __status.Text = "the file is not a PNG or a BMP image";
+            SetStatus("the file is not a PNG or a BMP image");
             return "";
         }
 
@@ -212,6 +570,36 @@ public class ResEditorView : Panel
         SetText(__file.AddBytes(name, "image", data));
         Select(name);
         return name;
+    }
+
+    // Any file becomes a resource: an image when it is a PNG or a BMP, else data (bytes). Gives the name.
+    public string AddFile(string path)
+    {
+        byte[] data = System.IO.File.ReadAllBytes(path);
+        string kind = ResourceData.ImageFormat(data).Length == 0 ? "bytes" : "image";
+        string name = __file.FreeName(ResFile.NameOf(path));
+        SetText(__file.AddBytes(name, kind, data));
+        Select(name);
+        return name;
+    }
+
+    // The data of a resource is the file (the name stays). False when there is no such resource, or the file is not an image for an image.
+    public bool ReplaceFile(string name, string path)
+    {
+        ResEntry? e = __file.Find(name);
+        if (e == null || e.Kind == "string")
+            return false;
+
+        byte[] data = System.IO.File.ReadAllBytes(path);
+        if (e.Kind == "image" && ResourceData.ImageFormat(data).Length == 0)
+        {
+            SetStatus("the file is not a PNG or a BMP image");
+            return false;
+        }
+
+        SetText(__file.AddBytes(name, e.Kind, data));
+        Select(name);
+        return true;
     }
 
     // A text becomes a resource (an empty name takes "text"); the name is made free. Gives the name.
@@ -223,13 +611,85 @@ public class ResEditorView : Panel
         return made;
     }
 
+    // The value of a text resource is another one.
+    public bool SetValue(string name, string text)
+    {
+        ResEntry? e = __file.Find(name);
+        if (e == null || e.Kind != "string")
+            return false;
+
+        SetText(__file.AddString(name, text));
+        Select(name);
+        return true;
+    }
+
+    // The resource gets another name (letters, digits and _; not used yet). False when it cannot.
+    public bool Rename(string name, string to)
+    {
+        ResEntry? e = __file.Find(name);
+        if (e == null || to.Length == 0 || to == name)
+            return false;
+
+        for (int i = 0; i < to.Length; i++)
+        {
+            char c = to[i];
+            if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || (i > 0 && c >= '0' && c <= '9')))
+            {
+                SetStatus("a name has letters, digits and _, and does not begin with a digit");
+                return false;
+            }
+        }
+
+        if (__file.Find(to) != null)
+        {
+            SetStatus("the name " + to + " is used");
+            return false;
+        }
+
+        SetText(__file.Rename(name, to));
+        Select(to);
+        return true;
+    }
+
+    // The data of a resource is written in a file (the bytes of an image or data, the text of a text). False when there is no such resource.
+    public bool Export(string name, string path)
+    {
+        ResEntry? e = __file.Find(name);
+        if (e == null)
+            return false;
+
+        if (e.Kind == "string")
+            System.IO.File.WriteAllText(path, __file.GetString(name)!);
+        else
+        {
+            byte[]? data = __file.GetBytes(name);
+            if (data == null)
+                return false;
+
+            System.IO.File.WriteAllBytes(path, data);
+        }
+
+        SetStatus("exported " + name + " to " + path);
+        return true;
+    }
+
     // The resource is taken out of the file; false when there is none of the name.
     public bool Remove(string name)
     {
         if (name.Length == 0 || __file.Find(name) == null)
             return false;
 
-        SetText(__file.Remove(name));
+        // the form of the file (`F.form` for `F.form.res`) does not keep naming the resource
+        ResEntry? removed = __file.Find(name);
+        string text = __file.Remove(name);
+        string path = __document.Path;
+        if (path.EndsWith(".form.res") && removed != null)
+        {
+            string className = __file.ClassName;
+            EditorHost.EditText(path.Substring(0, path.Length - 4), (formText) => FormRefs.ClearResource(formText, name, className));
+        }
+
+        SetText(text);
         return true;
     }
 
@@ -237,28 +697,20 @@ public class ResEditorView : Panel
     {
         Theme t = Theme;
         int pad = t.Px(4);
-        int barH = t.Px(30);
-        int h = barH - 2 * pad;
-        __bar.SetBounds(0, 0, Width, barH);
-        int x = pad;
-        __addImage.SetBounds(x, pad, t.Px(110), h);
-        x += t.Px(110) + pad;
-        __name.SetBounds(x, pad, t.Px(110), h);
-        x += t.Px(110) + pad;
-        __text.SetBounds(x, pad, t.Px(150), h);
-        x += t.Px(150) + pad;
-        __addText.SetBounds(x, pad, t.Px(80), h);
-        x += t.Px(80) + pad;
-        __remove.SetBounds(x, pad, t.Px(80), h);
-        x += t.Px(80) + pad;
-        __viewCode.SetBounds(x, pad, t.Px(90), h);
-        x += t.Px(90) + pad;
-        __status.SetBounds(x, pad, Math.Max(0, Width - x - pad), h);
+        int toolH = __tool.GetPreferredSize().Height;
+        int statusH = __statusBar.GetPreferredSize().Height;
+        __tool.SetBounds(0, 0, Width, toolH);
+        __statusBar.SetBounds(0, Math.Max(toolH, Height - statusH), Width, statusH);
 
-        int listW = Math.Max(t.Px(160), Width / 3);
-        __list.SetBounds(0, barH, listW, Math.Max(0, Height - barH));
-        __preview.SetBounds(listW, barH, Math.Max(0, Width - listW), Math.Max(0, Height - barH));
-        __picture.SetBounds(pad, pad, Math.Max(0, __preview.Width - 2 * pad), Math.Max(0, __preview.Height - 2 * pad));
-        __value.SetBounds(pad, pad, Math.Max(0, __preview.Width - 2 * pad), Math.Max(0, __preview.Height - 2 * pad));
+        int bodyH = Math.Max(0, Height - toolH - statusH);
+        int listW = Math.Max(t.Px(260), Width / 3);
+        __list.SetBounds(0, toolH, listW, bodyH);
+        __preview.SetBounds(listW, toolH, Math.Max(0, Width - listW), bodyH);
+
+        int infoH = Font.Height + 2 * pad;
+        int inner = Math.Max(0, __preview.Height - 3 * pad - infoH);
+        __picture.SetBounds(pad, pad, Math.Max(0, __preview.Width - 2 * pad), inner);
+        __value.SetBounds(pad, pad, Math.Max(0, __preview.Width - 2 * pad), inner);
+        __info.SetBounds(pad, 2 * pad + inner, Math.Max(0, __preview.Width - 2 * pad), infoH);
     }
 }

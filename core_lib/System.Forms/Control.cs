@@ -111,6 +111,22 @@ public class Control : Component
     [Property("The menu that the right button opens on the control.", Category = "Behavior")]
     public ContextMenu? ContextMenu { get; set; }
 
+    private Size __minimumSize;
+
+    // The smallest size (device independent pixels) that the control may have: a window cannot be made smaller by its frame; 0 x 0 is no limit.
+    [Property("The smallest size of the control (a window cannot be resized smaller).", Category = "Layout")]
+    public Size MinimumSize
+    {
+        get => __minimumSize;
+        set
+        {
+            __minimumSize = new Size(Math.Max(0, value.Width), Math.Max(0, value.Height));
+            OnMinimumSizeChanged();
+        }
+    }
+
+    public virtual void OnMinimumSizeChanged() { }
+
     public event Action TextChanged;
     public event Action GotFocus;
     public event Action LostFocus;

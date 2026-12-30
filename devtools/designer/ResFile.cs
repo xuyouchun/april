@@ -10,6 +10,7 @@ using System;
 using System.Collections;
 using System.Drawing;
 using System.Resources;
+using System.Text;
 
 public class ResEntry
 {
@@ -17,6 +18,7 @@ public class ResEntry
     public string Kind = "";            // image, bytes or string
     public string Encoding = "";        // base64 (the default), hex, or "" for a string
     public string Data = "";            // the text that the pieces make (the escapes are not undone)
+    public int Size;                    // the bytes of an image or bytes entry, the characters of a string
     public int Start;                   // the first character of the entry in the text, and the one after its last
     public int End;
 }
@@ -141,13 +143,22 @@ public class ResFile
             if (e.Kind != "string" && e.Encoding.Length == 0)
                 e.Encoding = "base64";
 
+            // the pieces are joined once (a picture is some hundred thousand characters in lines of 100: `+=` would copy all of it for every line)
             e.End = e.Start;
+            int pieces = 0;
+            StringBuilder data = new StringBuilder();
             while (i < t.Count && t[i].Kind == 's')
             {
-                e.Data += t[i].Text.Substring(1, Math.Max(0, t[i].Text.Length - 2));
+                data.Append(t[i].Text, 1, Math.Max(0, t[i].Text.Length - 2));
                 e.End = t[i].End;
+                pieces++;
                 i++;
             }
+
+            if (pieces > 0)
+                e.Data = data.ToString();
+
+            e.Size = SizeOfData(e);
 
             if (i < t.Count && t[i].Text == ";")
             {
@@ -162,6 +173,26 @@ public class ResFile
             file.BodyEnd = t[i].Start;
 
         return file;
+    }
+
+    // The bytes that the text of a binary entry makes (without decoding it), or the characters of a string.
+    private static int SizeOfData(ResEntry e)
+    {
+        int n = e.Data.Length;
+        if (e.Kind == "string")
+            return e.Data.IndexOf('\\') < 0 ? n : Unescape(e.Data).Length;
+
+        if (e.Encoding == "hex")
+            return n / 2;
+
+        int pad = 0;
+        if (n > 0 && e.Data[n - 1] == '=')
+            pad++;
+
+        if (n > 1 && e.Data[n - 2] == '=')
+            pad++;
+
+        return n / 4 * 3 - pad;
     }
 
     public ResEntry? Find(string name)
@@ -219,7 +250,7 @@ public class ResFile
     public string? GetString(string name)
     {
         ResEntry? e = Find(name);
-        return e == null || e.Kind != "string" ? null : e.Data;
+        return e == null || e.Kind != "string" ? null : Unescape(e.Data);
     }
 
     // A name that is not used: base, base2, base3...
@@ -282,11 +313,19 @@ public class ResFile
         if (text.Length <= 100)
             return head + " \"" + text + "\"";
 
-        string result = head;
+        StringBuilder result = new StringBuilder(text.Length + text.Length / 100 * (eol.Length + 2 * indent.Length + 2) + head.Length + 16);
+        result.Append(head);
         for (int i = 0; i < text.Length; i += 100)
-            result += eol + indent + indent + "\"" + text.Substring(i, Math.Min(100, text.Length - i)) + "\"";
+        {
+            result.Append(eol);
+            result.Append(indent);
+            result.Append(indent);
+            result.Append('"');
+            result.Append(text, i, Math.Min(100, text.Length - i));
+            result.Append('"');
+        }
 
-        return result;
+        return result.ToString();
     }
 
     private string Put(string name, string kind, string text)
@@ -315,6 +354,106 @@ public class ResFile
         return source.Substring(0, lineStart) + indent + entry + eol + source.Substring(lineStart);
     }
 
+    // The text as it is written between quotes: a text of many lines is still one line in the file.
+    public static string Escape(string text)
+    {
+        StringBuilder sb = new StringBuilder(text.Length + 16);
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            switch (c)
+            {
+                case '\\': sb.Append("\\\\"); break;
+                case '"': sb.Append("\\\""); break;
+                case '\n': sb.Append("\\n"); break;
+                case '\r': sb.Append("\\r"); break;
+                case '\t': sb.Append("\\t"); break;
+                default:
+                    if (c < ' ')
+                    {
+                        string hex = "0123456789abcdef";
+                        int code = (int)c;
+                        sb.Append("\\u00");
+                        sb.Append(hex[(code >> 4) & 15]);
+                        sb.Append(hex[code & 15]);
+                    }
+                    else
+                        sb.Append(c);
+
+                    break;
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    private static int HexValue(char c)
+    {
+        if (c >= '0' && c <= '9')
+            return c - '0';
+
+        if (c >= 'a' && c <= 'f')
+            return c - 'a' + 10;
+
+        if (c >= 'A' && c <= 'F')
+            return c - 'A' + 10;
+
+        return -1;
+    }
+
+    // The text that the characters between quotes mean (the escapes of C#: \\ \" \' \n \r \t \0 \uXXXX \xH..).
+    public static string Unescape(string text)
+    {
+        if (text.IndexOf('\\') < 0)
+            return text;
+
+        StringBuilder sb = new StringBuilder(text.Length);
+        int i = 0;
+        while (i < text.Length)
+        {
+            char c = text[i];
+            if (c != '\\' || i + 1 >= text.Length)
+            {
+                sb.Append(c);
+                i++;
+                continue;
+            }
+
+            char n = text[i + 1];
+            i += 2;
+            switch (n)
+            {
+                case 'n': sb.Append('\n'); break;
+                case 'r': sb.Append('\r'); break;
+                case 't': sb.Append('\t'); break;
+                case '0': sb.Append('\0'); break;
+                case 'u':
+                case 'x':
+                {
+                    int max = n == 'u' ? 4 : 4;
+                    int value = 0;
+                    int digits = 0;
+                    while (digits < max && i < text.Length && HexValue(text[i]) >= 0)
+                    {
+                        value = value * 16 + HexValue(text[i]);
+                        i++;
+                        digits++;
+                    }
+
+                    if (digits == 0)
+                        sb.Append(n);
+                    else
+                        sb.Append((char)value);
+
+                    break;
+                }
+                default: sb.Append(n); break;
+            }
+        }
+
+        return sb.ToString();
+    }
+
     public string AddBytes(string name, string kind, byte[] data)
     {
         return Put(name, kind, Convert.ToBase64String(data));
@@ -322,7 +461,17 @@ public class ResFile
 
     public string AddString(string name, string text)
     {
-        return Put(name, "string", text.Replace("\\", "\\\\").Replace("\"", "\\\""));
+        return Put(name, "string", Escape(text));
+    }
+
+    // The text with another name for an entry (the rest stays as it was).
+    public string Rename(string name, string to)
+    {
+        ResEntry? e = Find(name);
+        if (e == null)
+            return Text;
+
+        return Text.Substring(0, e.Start) + to + Text.Substring(e.Start + e.Name.Length);
     }
 
     // The text without an entry (and the whole lines that it took).

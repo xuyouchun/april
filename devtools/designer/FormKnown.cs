@@ -405,6 +405,7 @@ public static class FormKnown
         back.IsColor = true;
         back.PropertyType = typeof(Color);
         list.Add(back);
+        list.Add(new KnownProperty("contextMenu", ""));
         KnownProperty fore = new KnownProperty("foreColor", Hex(control.ForeColor));
         fore.IsColor = true;
         fore.PropertyType = typeof(Color);

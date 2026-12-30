@@ -3,13 +3,31 @@ empty 0 0 resources
 add-image logo 1
 shown logo 2 2
 add-text hello 2
-text hello "Hi \"there\""
+text hello "Hi "there""
 second logo2 3
 remove True 2
 remove-none False
 selected logo2
 undo 3
 missing-block True
+add-file data bytes 1
+file-size 5 5 bytes
+replace True 3
+rename True newname
+rename-used False
+rename-bad False
+set-value True 7
+export 3 True
+tool True 11
+columns 3 2
+big-add True 3 True
+big-text-lines True
+multi 1 True 1
+name-window  320 True
+menus item blank
+clear-resource 2 True
+copy-value True True
+blank-click -1
 */
 
 import System;
@@ -60,5 +78,71 @@ class Program
 
         document.Buffer.Replace(0, document.Text.Length, "nothing here\n");
         Console.WriteLine("missing-block " + view.Status.Contains("no `resources`"));
+
+        // a file of any kind is data (bytes)
+        document.Buffer.Replace(0, document.Text.Length, "resources F\n{\n}\n");
+        File.WriteAllBytes(dir + "/data.bin", new byte[] { 1, 2, 3, 4, 5 });
+        String added = view.AddFile(dir + "/data.bin");
+        Console.WriteLine("add-file " + added + " " + view.File.Find(added)!.Kind + " " + view.File.Entries.Count);
+        Console.WriteLine("file-size " + view.File.Find(added)!.Size + " " + view.Info);
+        File.WriteAllBytes(dir + "/data2.bin", new byte[] { 9, 8, 7 });
+        Console.WriteLine("replace " + view.ReplaceFile(added, dir + "/data2.bin") + " " + view.File.Find(added)!.Size);
+        view.AddText("hi", "x");
+        Console.WriteLine("rename " + view.Rename("hi", "newname") + " " + view.Selected);
+        Console.WriteLine("rename-used " + view.Rename("newname", added));
+        Console.WriteLine("rename-bad " + view.Rename("newname", "1bad"));
+        Console.WriteLine("set-value " + view.SetValue("newname", "changed") + " " + view.Value.Length);
+        view.Export(added, dir + "/out.bin");
+        Console.WriteLine("export " + File.ReadAllBytes(dir + "/out.bin").Length + " " + view.Status.StartsWith("exported"));
+        Console.WriteLine("tool " + (view.Tool.Count > 5) + " " + view.Tool.Count);
+        Console.WriteLine("columns " + view.List.Columns.Count + " " + view.List.Items[0].SubItems.Count);
+
+        // a file of 2 MB is added in a moment (the text was joined by `+=` before, which took minutes)
+        byte[] big = new byte[2 * 1024 * 1024];
+        for (int i = 0; i < big.Length; i++)
+            big[i] = (byte)(i * 31 + (i >> 8));
+        File.WriteAllBytes(dir + "/big.bin", big);
+        long t0 = Environment.TickCount64;
+        String bigName = view.AddFile(dir + "/big.bin");
+        long took = Environment.TickCount64 - t0;
+        Console.WriteLine("big-add " + (view.File.Find(bigName)!.Size == big.Length) + " " + view.File.Entries.Count + " " + (took < 20000));
+        Console.WriteLine("big-text-lines " + (document.Text.Length > 2 * 1024 * 1024));
+
+        // a text of many lines is one resource (the new lines are escaped in the file), and is read back as it was
+        document.Buffer.Replace(0, document.Text.Length, "resources F\n{\n}\n");
+        String many = "line1\nline \"2\" \\ end\r\n\ttab";
+        view.AddText("multi", many);
+        Console.WriteLine("multi " + view.File.Entries.Count + " " + (view.File.GetString("multi") == many) + " " + (view.Value.Replace("\r", "") == many.Replace("\r", "") ? 1 : 0));
+
+        // the window that asks for a name has none by default, and a smallest size
+        ResNameWindow ask = new ResNameWindow("Add a text", "", true);
+        Console.WriteLine("name-window " + ask.NameText + " " + ask.MinimumSize.Width + " " + (ask.MinimumSize.Height > 100));
+
+        // the menu of the list: one for an item, one for the empty part
+        view.Select("multi");
+        String itemKind = view.MenuKind;
+        view.Select("nothing");
+        Console.WriteLine("menus " + itemKind + " " + view.MenuKind);
+
+        // the properties of a form that name a removed resource go
+        String formText = "form F : Window\n{\n    PictureBox p (image: @logo, x: 1)\n    PictureBox q (image: @other)\n}\n";
+        String cleared = FormRefs.ClearResource(formText, "logo", "");
+        Console.WriteLine("clear-resource " + FormSyntax.Parse(cleared).Forms[0].Children.Count + " " + (cleared.IndexOf("@logo") < 0 && cleared.IndexOf("@other") > 0 && cleared.IndexOf("x: 1") > 0));
+
+        // Copy Value: a text is copied as it is, data as base64
+        view.AddText("note", "a\nb");
+        String copiedText = view.CopyValue();
+        Boolean textOk = copiedText == "a\nb" && System.Forms.Platform.Host.GetClipboardText() == "a\nb";
+        view.Select("note");
+        String addedFile = view.AddFile(dir + "/data.bin");
+        Console.WriteLine("copy-value " + textOk + " " + (view.CopyValue() == Convert.ToBase64String(new byte[] { 1, 2, 3, 4, 5 })));
+
+        // a click on the empty part of the list takes the selection away
+        view.SetBounds(0, 0, 800, 500);
+        view.LayoutChildren();
+        view.List.SelectedIndex = 0;
+        Control rowsView = view.List.Controls[0];
+        rowsView.OnMouseDown(new MouseEvent(20, rowsView.Height - 5, System.Forms.Platform.MouseButton.Left, 1, System.Forms.Platform.Modifiers.None));
+        Console.WriteLine("blank-click " + view.List.SelectedIndex);
     }
 }

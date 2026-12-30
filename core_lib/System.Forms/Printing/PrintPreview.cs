@@ -219,7 +219,7 @@ internal class PreviewWindow : Window
 
     public PrintPreviewControl View => __view;
 
-    public PreviewWindow(string title, PrintDocument document, Window? owner) : base(title, 820, 640, WindowFlags.Resizable, owner)
+    public PreviewWindow(string title, PrintDocument document, Window? owner) : base(title, 820, 640, WindowFlags.Resizable | WindowFlags.NoMinimize, owner)
     {
         __document = document;
         Theme t = Theme;

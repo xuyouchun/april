@@ -116,6 +116,8 @@ enum forms_window_flags_t
     FORMS_WINDOW_NO_FRAME = 4,      // without title and border (the programs that draw it themselves, popups)
     FORMS_WINDOW_TOPMOST = 8,
     FORMS_WINDOW_NO_ACTIVATE = 16,  // is shown without taking the focus (tooltips, completion lists)
+    FORMS_WINDOW_NO_MINIMIZE = 32,  // no button to minimize (dialogs)
+    FORMS_WINDOW_NO_MAXIMIZE = 64,  // no button to maximize (a resizable window keeps its frame)
 };
 
 enum forms_window_state_t { FORMS_STATE_HIDDEN = 0, FORMS_STATE_NORMAL = 1, FORMS_STATE_MINIMIZED = 2, FORMS_STATE_MAXIMIZED = 3 };

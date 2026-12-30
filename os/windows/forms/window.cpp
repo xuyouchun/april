@@ -633,6 +633,9 @@ void __styles(int32_t flags, DWORD * style, DWORD * ex_style)
     else
         *style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
 
+    if (flags & FORMS_WINDOW_NO_MINIMIZE) *style &= ~(DWORD)WS_MINIMIZEBOX;
+    if (flags & FORMS_WINDOW_NO_MAXIMIZE) *style &= ~(DWORD)WS_MAXIMIZEBOX;
+
     *ex_style = 0;
     if (flags & FORMS_WINDOW_TOOL) *ex_style |= WS_EX_TOOLWINDOW;
     if (flags & FORMS_WINDOW_TOPMOST) *ex_style |= WS_EX_TOPMOST;

@@ -75,6 +75,8 @@ public enum WindowFlags : int
     NoFrame = 4,        // without title and border: popups, or windows that draw them themselves
     Topmost = 8,
     NoActivate = 16,    // is shown without the focus (tooltips, completion lists)
+    NoMinimize = 32,    // no button to minimize (dialogs)
+    NoMaximize = 64,    // no button to maximize
 }
 
 // The keys: the letters and digits are their ASCII codes, the others are the virtual keys of Windows (the other systems are mapped to these numbers).

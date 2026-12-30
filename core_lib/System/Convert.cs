@@ -140,12 +140,16 @@ public static class Convert
     public static String ToHexString(UInt8[] bytes)
     {
         String digits = "0123456789ABCDEF";
-        String result = "";
+        Char[] chars = new Char[bytes.Length * 2];
 
+        // (the characters are put in an array: `result +=` per byte copies all that is made before, which is quadratic)
         for (Int32 k = 0; k < bytes.Length; k++)
-            result += digits[(Int32)bytes[k] >> 4].ToString() + digits[(Int32)bytes[k] & 15].ToString();
+        {
+            chars[2 * k] = digits[(Int32)bytes[k] >> 4];
+            chars[2 * k + 1] = digits[(Int32)bytes[k] & 15];
+        }
 
-        return result;
+        return Internal.String_FromChars(chars, 0, chars.Length);
     }
 
     // The bytes of the hexadecimal digits (an even count of them).
@@ -171,7 +175,9 @@ public static class Convert
 
     public static String ToBase64String(UInt8[] bytes)
     {
-        String result = "";
+        // (the characters are put in an array: `result +=` per character copies all that is made before, which is quadratic: a picture of 5 MB took hours)
+        Char[] chars = new Char[(bytes.Length + 2) / 3 * 4];
+        Int32 n = 0;
 
         for (Int32 k = 0; k < bytes.Length; k += 3)
         {
@@ -180,13 +186,13 @@ public static class Convert
             Int32 b2 = k + 2 < bytes.Length? (Int32)bytes[k + 2] : 0;
             Int32 group = (b0 << 16) | (b1 << 8) | b2;
 
-            result += Base64Digits[(group >> 18) & 63];
-            result += Base64Digits[(group >> 12) & 63];
-            result += k + 1 < bytes.Length? Base64Digits[(group >> 6) & 63].ToString() : "=";
-            result += k + 2 < bytes.Length? Base64Digits[group & 63].ToString() : "=";
+            chars[n++] = Base64Digits[(group >> 18) & 63];
+            chars[n++] = Base64Digits[(group >> 12) & 63];
+            chars[n++] = k + 1 < bytes.Length? Base64Digits[(group >> 6) & 63] : '=';
+            chars[n++] = k + 2 < bytes.Length? Base64Digits[group & 63] : '=';
         }
 
-        return result;
+        return Internal.String_FromChars(chars, 0, chars.Length);
     }
 
     public static UInt8[] FromBase64String(String text)

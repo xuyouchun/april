@@ -294,6 +294,12 @@ public static class Application
     ////////// ////////// ////////// ////////// //////////
     // Threads and timers
 
+    // Runs the action in the loop after what changed has been drawn (a menu that was closed is gone from the screen when the action opens a dialog).
+    public static void InvokeAfterPaint(Action action)
+    {
+        Invoke(() => { FlushAll(); action(); });
+    }
+
     // Runs the action on the thread of the loop (from any thread).
     public static void Invoke(Action action)
     {

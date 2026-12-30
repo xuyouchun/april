@@ -17,7 +17,7 @@ internal class DialogWindow : Window
     public Button Cancel = new Button("Cancel");
     protected int Bottom;               // the top of the row of the buttons
 
-    public DialogWindow(string title, int width, int height, Window? owner) : base(title, width, height, WindowFlags.None, owner)
+    public DialogWindow(string title, int width, int height, Window? owner) : base(title, width, height, WindowFlags.NoMinimize, owner)
     {
         Theme t = Theme;
         Ok.AutoSize = false;
