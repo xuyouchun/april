@@ -687,6 +687,31 @@ public static class ProjectEditor
         return XmlText.AppendTo(text, files, item);
     }
 
+    // Takes the <file> elements out that name the file (or a folder: the files below it); a file that only a pattern selects ("*.cs") has no element, so the text is the same (also when the project has no <files>).
+    public static string? RemoveFile(string text, string relativePath)
+    {
+        XmlSpan? root = XmlText.Root(text, "project");
+        XmlSpan? files = root == null ? null : XmlText.Child(text, root, "files");
+        if (files == null)
+            return text;
+
+        string path = Norm(relativePath).TrimEnd('/');
+        List<XmlSpan> list = XmlText.Children(text, files, "file");
+        // from the last: the offsets of the ones before stay
+        for (int i = list.Count - 1; i >= 0; i--)
+        {
+            XmlSpan? p = XmlText.Child(text, list[i], "path");
+            if (p == null)
+                continue;
+
+            string named = Norm(XmlText.TextOf(text, p));
+            if (string.Equals(named, path, StringComparison.OrdinalIgnoreCase) || named.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase))
+                text = XmlText.Remove(text, list[i]);
+        }
+
+        return text;
+    }
+
     ////////// ////////// ////////// ////////// //////////
     // Files
 

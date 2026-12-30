@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections;
+using April.DevTools.Languages;
 
 public static class FormEvents
 {
@@ -137,32 +138,10 @@ public static class FormEvents
         return (controlName.Length == 0 ? "Form" : controlName) + "_" + eventName;
     }
 
-    // The code of a form with the method added (`void ok_Click() { }`); the text is the same when the method is there already. language: "cs" or "vb".
-    public static string AddHandler(string code, string handler, string language)
+    // The code of a form with the method added (`void ok_Click() { }`); the text is the same when the method is there already. The language of the code writes the method.
+    public static string AddHandler(string code, string handler, LanguageSupport language)
     {
-        if (code.IndexOf(handler + "(") >= 0)
-            return code;
-
-        string nl = code.IndexOf("\r\n") >= 0 ? "\r\n" : "\n";
-        if (language == "vb")
-        {
-            int end = code.LastIndexOf("End Class");
-            if (end < 0)
-                return code;
-
-            return code.Substring(0, end) + "    Sub " + handler + "()" + nl + "    End Sub" + nl + code.Substring(end);
-        }
-
-        int close = code.LastIndexOf('}');
-        if (close < 0)
-            return code;
-
-        // the closing bracket of the class: the method goes before it
-        int at = close;
-        while (at > 0 && (code[at - 1] == ' ' || code[at - 1] == '\t'))
-            at--;
-
-        return code.Substring(0, at) + nl + "    void " + handler + "()" + nl + "    {" + nl + "    }" + nl + code.Substring(at);
+        return language.AddEventHandler(code, handler);
     }
 
     // The line (from 1) of the method in the code; 1 when it is not there.

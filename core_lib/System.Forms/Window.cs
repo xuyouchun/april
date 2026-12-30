@@ -104,6 +104,7 @@ public class Window : Control
         Application.EnsureInitialized();
 
         __owner = owner;
+        __sizeGrip = (flags & WindowFlags.Resizable) != WindowFlags.None && (flags & WindowFlags.NoFrame) == WindowFlags.None;
         __native = new NativeWindow(title, width, height, flags, owner == null ? null : owner.NativeWindow);
         float scale = __native.Scale;
         __theme = Application.CreateTheme(scale);
@@ -115,6 +116,61 @@ public class Window : Control
 
         Focusable = false;
         Application.Register(this);
+    }
+
+    private bool __sizeGrip;
+
+    // The grip at the lower right corner (slanted lines): it is drawn over the controls of a window that can be resized, and the size follows the mouse when it is dragged. On
+    // by default for a window with the flag Resizable; it is not shown when the window is maximized.
+    public bool SizeGrip
+    {
+        get => __sizeGrip;
+        set
+        {
+            if (__sizeGrip != value)
+            {
+                InvalidateRect(GripBounds());
+                __sizeGrip = value;
+                InvalidateRect(GripBounds());
+            }
+        }
+    }
+
+    // The place of the grip (a square at the lower right corner); empty when there is none.
+    public Rectangle GripBounds()
+    {
+        if (!__sizeGrip || __native.State == WindowState.Maximized)
+            return Rectangle.Empty;
+
+        int s = Theme.Px(15);
+        return new Rectangle(Math.Max(0, Width - s), Math.Max(0, Height - s), Math.Min(s, Width), Math.Min(s, Height));
+    }
+
+    private bool OverGrip(int x, int y)
+    {
+        Rectangle r = GripBounds();
+        return !r.IsEmpty && r.Contains(x, y);
+    }
+
+    private void PaintGrip(Graphics g)
+    {
+        Rectangle r = GripBounds();
+        if (r.IsEmpty)
+            return;
+
+        Theme t = Theme;
+        Pen dark = new Pen(t.TextDisabled, 1);
+        Pen light = new Pen(t.Window, 1);
+        int gap = Math.Max(3, t.Px(4));
+        int right = r.X + r.Width - 2, bottom = r.Y + r.Height - 2;
+
+        // three lines of the diagonal, each shorter than the one before, a light one beside each dark one (as the grips of the system)
+        for (int i = 1; i <= 3; i++)
+        {
+            int d = i * gap;
+            g.DrawLine(dark, right, bottom - d, right - d, bottom);
+            g.DrawLine(light, right, bottom - d + 1, right - d + 1, bottom);
+        }
     }
 
     // The frame of the window keeps the client area from getting smaller than MinimumSize.
@@ -336,6 +392,7 @@ public class Window : Control
                 Graphics g = new Graphics(__buffer);
                 g.IntersectClip(r);
                 PaintTree(g);
+                PaintGrip(g);
 
                 if (__native.State != WindowState.Hidden)
                     __native.Present(__buffer, r);
@@ -744,6 +801,9 @@ public class Window : Control
 
         // After the control saw the move: it can change its cursor by the place (the margin of the breakpoints).
         CursorKind kind = target != null ? target.Cursor : CursorKind.Arrow;
+        if (__capture == null && OverGrip(x, y))
+            kind = CursorKind.SizeNWSE;
+
         if (kind != __cursorShown)
         {
             __cursorShown = kind;
@@ -756,6 +816,18 @@ public class Window : Control
     }
 
     // A button goes down that was down already: the release was lost (the capture went to another window, or the window that had it went away). What was held is let go.
+    // A modal window opens: what this window holds of the mouse (the control that has it down, the capture of the system) is let go. The click that opened the dialog is still
+    // being handled (the dialog is opened by the Click of a button, before the button is up for the window): without this the window keeps the capture of the mouse, and the
+    // system gives it all the mouse input, so the dialog gets none until the capture is lost by some other way.
+    // Whether a control of the window has the mouse (it is down on it): the system gives the window all the mouse input then.
+    public bool HasMouseCapture => __capture != null;
+
+    internal void ReleaseMouse()
+    {
+        if (!__closed)
+            ResetMouse();
+    }
+
     private void ResetMouse()
     {
         Control? c = __capture;
@@ -776,6 +848,14 @@ public class Window : Control
             ResetMouse();
 
         __downMask |= bit;
+
+        // The grip: the system changes the size with the mouse from here (the controls do not see the click)
+        if (__capture == null && (MouseButton)e.C == MouseButton.Left && OverGrip(e.A, e.B) && __popups.Count == 0)
+        {
+            __downMask &= ~bit;
+            __native.BeginResize();
+            return;
+        }
 
         Control? target = __capture != null ? __capture : Hit(e.A, e.B);
 
@@ -832,6 +912,10 @@ public class Window : Control
 
         if (target != null && target.Enabled)
             target.OnMouseUp(MakeMouse(target, e.A, e.B, (MouseButton)e.C, 1, e.Modifiers));
+
+        // (the click can have closed the window: a dialog that its OK button closed)
+        if (__closed)
+            return;
 
         __downMask &= ~(1 << (int)(MouseButton)e.C);
         if (__buttonsDown > 0)

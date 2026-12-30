@@ -62,6 +62,8 @@ internal static class NativeForms
     [DllImport(Lib, EntryPoint = "forms_composition_text")] public static extern int FormsCompositionText(void * buffer, int capacity);
     [DllImport(Lib, EntryPoint = "forms_next_event")] public static extern int FormsNextEvent(int timeoutMs, out NativeEvent e);
     [DllImport(Lib, EntryPoint = "forms_wake")] public static extern void FormsWake();
+    [DllImport(Lib, EntryPoint = "forms_set_live_callback")] public static extern void FormsSetLiveCallback(void * callback);
+    [DllImport(Lib, EntryPoint = "forms_window_begin_resize")] public static extern void FormsWindowBeginResize(long window);
     [DllImport(Lib, EntryPoint = "forms_test_post_event")] public static extern void FormsTestPostEvent(ref NativeEvent e);
 
     [DllImport(Lib, EntryPoint = "forms_timer_start")] public static extern long FormsTimerStart(int ms, int repeat);

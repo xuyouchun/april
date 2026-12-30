@@ -354,6 +354,26 @@ public class LanguageSupport
     }
 
     ////////// ////////// ////////// ////////// //////////
+    // Code beside the file of another language (Form1.form.cs, Form1.form.res.vb)
+
+    // What the code beside a file of this language is a part of: the classes of the file (Form1.form.res: Form1 and its Resources) and their namespace. null for a language whose files
+    // have no code beside them.
+    public virtual CompanionRequest? DescribeCompanion(string path) => null;
+
+    // Whether the language can write the code that goes beside a file of the language `kind` ("form", "res"): the part of the class that the file makes. It is a plain answer (no
+    // text is made): the IDE asks it of each language to know what to offer.
+    public virtual bool SupportsCompanion(string kind) => false;
+
+    // The extension of the code file that is put beside the file (Form1.form + ".cs").
+    public virtual string CompanionExtension => Extensions.Length > 0 ? Extensions[0] : "";
+
+    // The code that goes beside the file; null when the language cannot write one for the kind (SupportsCompanion tells that without making it).
+    public virtual CompanionCode? CreateCompanion(CompanionRequest request) => null;
+
+    // The text of the code of a form with the method of an event handler added (the same text when it has it); the language writes the method its way.
+    public virtual string AddEventHandler(string code, string handler) => code;
+
+    ////////// ////////// ////////// ////////// //////////
     // New projects
 
     // What the project file calls the language when it is a main language of the sources ("csharp", "vb"); "" for a language that is not one: it is not offered by the wizard.

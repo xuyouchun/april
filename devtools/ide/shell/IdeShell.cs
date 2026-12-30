@@ -104,6 +104,7 @@ public partial class IdeShell
         __tabs.ActivePageChanged += OnPageChanged;
         EditorHost.Opener = (string path, string kind, int line) => { OpenFileWith(path, kind, line); };
         EditorHost.TextEditor = (string path, Func<string, string> change) => EditFileText(path, change);
+        EditorHost.FileCreated = (string path, string beside) => { AddCreatedFile(path, beside); };
 
         __output = new OutputPanel();
         __output.LocationActivated += OpenLocation;
@@ -818,6 +819,10 @@ public partial class IdeShell
         IPropertyProvider? provider = page == null ? null : page.Content as IPropertyProvider;
         PropertyHub.Show(provider == null ? null : provider.Properties);
         EditorHost.SetActive(page == null ? null : page.Content);
+
+        // the explorer follows the tab: the file of it is the selected one (a form, its code and its resources are tabs of the files that the tree shows)
+        if (page != null && !page.Document.IsUntitled)
+            __explorer.Reveal(PathUtil.Normalize(page.Document.Path));
 
         // A tab that is clicked takes the keyboard: the text can be typed at once.
         if (page != null && Window != null)
@@ -1869,21 +1874,51 @@ public partial class IdeShell
         });
     }
 
-    public void DeletePath(string path)
+    // The open documents of the file or of the files in the folder.
+    private List<Document> OpenDocumentsIn(string path)
     {
-        if (HasOpenDocumentInOrBelow(path))
+        List<Document> found = new List<Document>();
+        for (int i = 0; i < __documents.Count; i++)
         {
-            __dialogs.ShowMessage(__window, "Close the files that are open in it before deleting.");
-            return;
+            string p = __documents[i].Path;
+            if (p.Length > 0 && (string.Equals(p, path, StringComparison.OrdinalIgnoreCase) || p.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase)))
+                found.Add(__documents[i]);
         }
 
+        return found;
+    }
+
+    public void DeletePath(string path)
+    {
         List<string> below = __explorer.ShowsSolution ? SolutionTree.Dependents(path) : new List<string>();
+
+        // the documents that are open in what is deleted: they are closed with it, the changes that were not saved too
+        List<Document> open = OpenDocumentsIn(path);
+        for (int i = 0; i < below.Count; i++)
+        {
+            List<Document> more = OpenDocumentsIn(below[i]);
+            for (int k = 0; k < more.Count; k++)
+                if (!open.Contains(more[k]))
+                    open.Add(more[k]);
+        }
+
+        int unsaved = 0;
+        for (int i = 0; i < open.Count; i++)
+            if (open[i].Modified)
+                unsaved++;
+
         string question = "Delete " + System.IO.Path.GetFileName(path) + "?";
         if (below.Count > 0)
             question = "Delete " + System.IO.Path.GetFileName(path) + " and the " + below.Count + " file(s) below it?";
 
+        if (open.Count > 0)
+            question += "\n" + (open.Count == 1 ? "It is open: it is closed" : open.Count + " of them are open: they are closed") + (unsaved > 0 ? ", and the changes that are not saved (" + unsaved + ") are lost." : ".");
+
         if (!__dialogs.Confirm(__window, question))
             return;
+
+        for (int i = 0; i < open.Count; i++)
+            __documents.Close(open[i]);
 
         for (int i = 0; i < below.Count; i++)
         {
@@ -1895,6 +1930,14 @@ public partial class IdeShell
         string? problem = FileOps.Delete(path);
         if (problem != null)
             __dialogs.ShowMessage(__window, problem);
+
+        // what was deleted is not a file of the projects any more
+        for (int i = 0; i < below.Count; i++)
+            if (!System.IO.File.Exists(below[i]))
+                ForgetInProjects(below[i]);
+
+        if (!System.IO.File.Exists(path) && !System.IO.Directory.Exists(path))
+            ForgetInProjects(path);
 
         RefreshExplorer();
     }

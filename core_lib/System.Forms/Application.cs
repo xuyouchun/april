@@ -36,6 +36,7 @@ public static class Application
 
         __initialized = true;
         __quit = false;
+        Host.LiveStep = () => { Step(0); };
         return true;
     }
 
@@ -107,6 +108,10 @@ public static class Application
     internal static void RunModal(Window w)
     {
         EnsureInitialized();
+        // the windows let go of the mouse: the click that opens a dialog is not over for them (see Window.ReleaseMouse)
+        for (int i = 0; i < __order.Count; i++)
+            __order[i].ReleaseMouse();
+
         __modals.Add(w);
         w.CenterOnOwner();
         w.Show();

@@ -31,15 +31,18 @@ public partial class Form1
         public static Bitmap logo { get; }     // made the first time it is read, then kept
         public static byte[] blob { get; }
         public static String hello { get; }
+
+        public static ResourceItem? Get(String name);               // by the name in the file; null when there is none
+        public static IEnumerable<ResourceItem> GetAll();           // all of them, in the order of the file
     }
 }
 ```
 
-The name of a resource stays as it is written. The name in the code is made from it: a character that a name of C# cannot have becomes `_`; a name that begins with a digit gets `_` before it; a name that is a keyword, or `Resources`, gets `_` after it; and when two resources come out with the same name in the code, the second one gets `_1`, the third `_2`, and so on. So `my-name` is `my_name`, `1st` is `_1st`, `class` is `class_`, and a second `my_name` is `my_name_1`.
+The name of a resource stays as it is written. The name in the code is made from it: a character that a name of C# cannot have becomes `_`; a name that begins with a digit gets `_` before it; a name that is a keyword, or `Resources`, `Get`, `GetAll`, gets `_` after it; and when two resources come out with the same name in the code, the second one gets `_1`, the third `_2`, and so on. So `my-name` is `my_name`, `1st` is `_1st`, `class` is `class_`, and a second `my_name` is `my_name_1`.
 
-A name that is not a word (it has a `-`, a blank...) is written between backticks: ``` `my-name` string "Hello" ``` (a backslash escapes a backtick or a backslash in it).
+A name that is not a word (it has a `-`, a blank...), or is a word of the language (`image`, `bytes`, `string`, `base64`, `hex`, `resources`, `namespace`), is written between backticks: ``` `my-name` string "Hello" ``` (a backslash escapes a backtick or a backslash in it).
 
-The bitmap is one for all the readers (do not dispose it). The form language writes a resource as `@logo` (`image: @logo` is `Image = Resources.logo`); it uses the same rule for the name in the code (a reference gives the first of the resources that came out equal).
+`ResourceItem` has `Name` (as in the file), `Variable` (the name in the code), `Kind` (`ResourceKind.String`, `Image` or `Bytes`) and `Value` (a String, a Bitmap or a byte[]); the value is made when it is first read, and it is the same object that the property gives. The bitmap is one for all the readers (do not dispose it). The form language writes a resource as `@logo` (`image: @logo` is `Image = Resources.logo`); it uses the same rule for the name in the code (a reference gives the first of the resources that came out equal).
 
 ## Errors {#errors}
 

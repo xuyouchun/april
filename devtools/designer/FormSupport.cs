@@ -116,11 +116,26 @@ public class FormSupport : LanguageSupport
 
     public override string ItemGroupTitle => "Forms";
 
+    // Form1.form: the code beside it is a part of the class Form1.
+    public override CompanionRequest? DescribeCompanion(string path)
+    {
+        List<CompanionType> types = new List<CompanionType>();
+        types.Add(new CompanionType(CompanionNames.ClassOf(path), false));
+        return new CompanionRequest(path, Name, types, "");
+    }
+
     public override List<ItemTemplate> GetItemTemplates(ItemContext context)
     {
         List<ItemTemplate> list = new List<ItemTemplate>();
-        list.Add(new ItemTemplate("form-cs", "Form (C#)", "A window: Form1.form for the layout and Form1.form.cs for the code.", "Forms", "Form1.form"));
-        list.Add(new ItemTemplate("form-vb", "Form (Visual Basic)", "A window: Form1.form for the layout and Form1.form.vb for the code.", "Forms", "Form1.form"));
+        // a form with its code: one template for each language that can write the code of a form (form-cs, form-vb)
+        List<LanguageSupport> languages = Languages.CompanionLanguages("form");
+        for (int i = 0; i < languages.Count; i++)
+        {
+            string ext = languages[i].CompanionExtension;
+            string title = languages[i].ProjectTitle;
+            list.Add(new ItemTemplate("form-" + ext.TrimStart('.'), "Form (" + title + ")", "A window: Form1.form for the layout and Form1.form" + ext + " for the code.", "Forms", "Form1.form"));
+        }
+
         list.Add(new ItemTemplate("form-file", "Form Layout File", "A layout file (.form) alone.", "Forms", "Layout1.form"));
         return list;
     }
@@ -139,21 +154,26 @@ public class FormSupport : LanguageSupport
         string id = ItemText.Identifier(name);
         string text = "form " + id + " : Window\n{\n    title: \"" + id + "\"\n    size: 640 x 480\n}\n";
 
-        switch (request.TemplateId)
+        if (request.TemplateId == "form-file")
         {
-            case "form-cs":
-                files.Add(new ItemFile(name + ".form", text));
-                files.Add(new ItemFile(name + ".form.cs", "using System;\nusing System.Forms;\n\npublic partial class " + id + "\n{\n}\n"));
-                break;
+            files.Add(new ItemFile(name + ".form", text));
+            return files;
+        }
 
-            case "form-vb":
-                files.Add(new ItemFile(name + ".form", text));
-                files.Add(new ItemFile(name + ".form.vb", "Imports System\nImports System.Forms\n\nPartial Public Class " + id + "\nEnd Class\n"));
-                break;
+        // form-<extension of a language>: the layout and the code that the language writes
+        List<LanguageSupport> languages = Languages.CompanionLanguages("form");
+        for (int i = 0; i < languages.Count; i++)
+        {
+            string ext = languages[i].CompanionExtension;
+            if (request.TemplateId != "form-" + ext.TrimStart('.'))
+                continue;
 
-            case "form-file":
+            CompanionCode? code = languages[i].CreateCompanion(new CompanionRequest(name + ".form", "form", id, ""));
+            if (code != null)
+            {
                 files.Add(new ItemFile(name + ".form", text));
-                break;
+                files.Add(new ItemFile(name + ".form" + ext, code.Text));
+            }
         }
 
         return files;
@@ -177,6 +197,15 @@ public class ResSupport : LanguageSupport
     }
 
     public override string ItemGroupTitle => "Forms";
+
+    // Form1.form.res: the code beside it is a part of the class Form1 and of its class Resources (the namespace is the one of the file).
+    public override CompanionRequest? DescribeCompanion(string path)
+    {
+        List<CompanionType> types = new List<CompanionType>();
+        types.Add(new CompanionType(CompanionNames.ClassOf(path), false));
+        types.Add(new CompanionType("Resources", true));
+        return new CompanionRequest(path, Name, types, CompanionNames.NamespaceOfRes(path));
+    }
 
     public override List<ItemTemplate> GetItemTemplates(ItemContext context)
     {
@@ -203,5 +232,35 @@ public class ResSupport : LanguageSupport
         string cls = name.EndsWith(".form") ? name.Substring(0, name.Length - 5) : name;
         files.Add(new ItemFile(name + ".res", "resources " + ItemText.Identifier(cls) + "\n{\n}\n"));
         return files;
+    }
+}
+
+// The class of a file of the forms (`Form1.form.res` is of Form1) and the namespace that a resource file has.
+public static class CompanionNames
+{
+    public static string ClassOf(string path)
+    {
+        string name = System.IO.Path.GetFileName(path);
+        int dot = name.IndexOf('.');
+        return ItemText.Identifier(dot > 0 ? name.Substring(0, dot) : name);
+    }
+
+    public static string NamespaceOfRes(string path)
+    {
+        try
+        {
+            string[] lines = System.IO.File.ReadAllText(path).Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i].Trim();
+                if (line.StartsWith("namespace ") && line.EndsWith(";"))
+                    return line.Substring(10, line.Length - 11).Trim();
+            }
+        }
+        catch (Exception)
+        {
+        }
+
+        return "";
     }
 }

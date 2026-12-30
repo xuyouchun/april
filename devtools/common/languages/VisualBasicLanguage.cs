@@ -260,4 +260,59 @@ public class VisualBasicLanguage : LanguageSupport
         files.Add(new ItemFile(name + ".vb", text));
         return files;
     }
+
+    ////////// ////////// ////////// ////////// //////////
+    // Code beside the file of another language
+
+    public override bool SupportsCompanion(string kind)
+    {
+        switch (kind)
+        {
+            case "form":
+            case "res":
+                return true;
+        }
+
+        return false;
+    }
+
+    public override CompanionCode? CreateCompanion(CompanionRequest request)
+    {
+        if (!SupportsCompanion(request.Kind))
+            return null;
+
+        string imports = request.Kind == "form" ? "Imports System\nImports System.Forms\n" : "Imports System\nImports System.Drawing\nImports System.Resources\n";
+        // (the classes are in the namespace: one level more)
+        bool spaced = request.Namespace.Length > 0;
+        string classes = PartialClass(request.Types, 0, spaced ? 1 : 0);
+        if (spaced)
+            classes = "Namespace " + request.Namespace + "\n\n" + classes + "\nEnd Namespace\n";
+
+        return new CompanionCode(imports + "\n" + classes);
+    }
+
+    // The classes as partial ones, each in the one before; a static class is a NotInheritable one (Visual Basic has no static class).
+    private static string PartialClass(List<CompanionType> types, int index, int level)
+    {
+        string indent = "";
+        for (int i = 0; i < level; i++)
+            indent += "    ";
+
+        string head = indent + "Partial Public " + (types[index].IsStatic ? "NotInheritable " : "") + "Class " + types[index].Name + "\n";
+        string inner = index + 1 < types.Count ? PartialClass(types, index + 1, level + 1) : "";
+        return head + inner + indent + "End Class\n";
+    }
+
+    public override string AddEventHandler(string code, string handler)
+    {
+        if (code.IndexOf(handler + "(") >= 0)
+            return code;
+
+        string nl = code.IndexOf("\r\n") >= 0 ? "\r\n" : "\n";
+        int end = code.LastIndexOf("End Class");
+        if (end < 0)
+            return code;
+
+        return code.Substring(0, end) + "    Sub " + handler + "()" + nl + "    End Sub" + nl + code.Substring(end);
+    }
 }

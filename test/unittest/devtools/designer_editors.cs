@@ -1,8 +1,8 @@
 /* EXPECT
 default form.designer res.editor code
 takes True True False
-menu Open Form Designer|View Code
-menu-res Open Resource Editor|View Code
+menu Open Form Designer|View Code|Add Code File
+menu-res Open Resource Editor|View Code|Add Code File
 menu-code 0
 opened 1 [A.form [Design]] design True
 code-tab 2 [A.form [Design]|A.form] True

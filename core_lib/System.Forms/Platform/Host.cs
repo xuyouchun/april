@@ -28,7 +28,20 @@ public static class Host
             return false;
 
         __initialized = true;
+        __liveCode = Marshal.GetFunctionPointerForDelegate(RunLive);
+        NativeForms.FormsSetLiveCallback(__liveCode);
         return true;
+    }
+
+    // What is done while the system has the thread in a loop of its own (a window that is dragged to a new size): the events that wait are handled and the windows are drawn,
+    // so the window follows the mouse. The Application sets it.
+    public static Action LiveStep;
+    private static void * __liveCode;
+
+    private static Void RunLive()
+    {
+        if (!LiveStep.IsNull)
+            LiveStep();
     }
 
     public static bool Initialize(string applicationName) => Initialize(applicationName, null);

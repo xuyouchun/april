@@ -90,6 +90,7 @@ public class FileMenuItem
     public string Text = "";
     public IconKind Icon = IconKind.File;
     public Action<string> Run = (path) => { };
+    public List<FileMenuItem> Children = new List<FileMenuItem>();      // when it has some, the item is a submenu (Run is not used)
 
     public FileMenuItem(string text, IconKind icon, Action<string> run)
     {
@@ -136,6 +137,14 @@ public static class EditorHost
     // Changes the text of a file through the IDE: when the file is open its document is edited (one step of the undo), else the file is written. The function gets the text
     // that the file has and gives the new one. The shell sets it; gives false when the file cannot be read.
     public static Func<bool, string, Func<string, string>> TextEditor = (path, change) => false;
+
+    // A library made a file (the code beside a form): the shell puts it in the project of the file that it is beside, shows it in the explorer and opens it.
+    public static Action<string, string> FileCreated = (path, beside) => { };
+
+    public static void CreateFile(string path, string beside)
+    {
+        FileCreated(path, beside);
+    }
 
     public static bool EditText(string path, Func<string, string> change)
     {

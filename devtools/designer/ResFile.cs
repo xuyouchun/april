@@ -317,6 +317,13 @@ public class ResFile
         if (name.Length == 0)
             return false;
 
+        // a word of the language (image, bytes...) as a name needs its backticks
+        switch (name)
+        {
+            case "resources": case "namespace": case "image": case "bytes": case "string": case "base64": case "hex":
+                return false;
+        }
+
         for (int i = 0; i < name.Length; i++)
         {
             char c = name[i];

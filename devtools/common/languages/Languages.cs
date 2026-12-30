@@ -46,6 +46,32 @@ public static class Languages
         all.Add(language);
     }
 
+    // The languages that can write the code beside a file of the language `kind` ("form", "res"), in the order of the list.
+    public static List<LanguageSupport> CompanionLanguages(string kind)
+    {
+        List<LanguageSupport> found = new List<LanguageSupport>();
+        List<LanguageSupport> all = All;
+        for (int i = 0; i < all.Count; i++)
+            if (all[i].SupportsCompanion(kind))
+                found.Add(all[i]);
+
+        return found;
+    }
+
+    // The code that is beside the file now (Form1.form.cs, else Form1.form.vb...): its path, "" when there is none.
+    public static string FindCompanion(string path, string kind)
+    {
+        List<LanguageSupport> languages = CompanionLanguages(kind);
+        for (int i = 0; i < languages.Count; i++)
+        {
+            string code = path + languages[i].CompanionExtension;
+            if (System.IO.File.Exists(code))
+                return code;
+        }
+
+        return "";
+    }
+
     public static LanguageSupport PlainText => ForName("text")!;
 
     // The name that people read for a language of the compiler (cs: C#); the id when it is not known.

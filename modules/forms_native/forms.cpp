@@ -139,6 +139,27 @@ X_FORMS_API void forms_shutdown(void)
     }
 }
 
+static void (*__live_callback)(void) = nullptr;
+static int32_t __live = 0;
+
+X_FORMS_API void forms_set_live_callback(void (*callback)(void)) { __live_callback = callback; }
+
+void forms_run_live_callback()
+{
+    if (__live_callback == nullptr || __live)
+        return;
+
+    __live = 1;
+    __live_callback();
+    __live = 0;
+}
+
+X_FORMS_API void forms_window_begin_resize(int64_t window)
+{
+    if (__started && __backend->window_begin_resize != nullptr)
+        __backend->window_begin_resize(window);
+}
+
 X_FORMS_API int32_t forms_next_event(int32_t timeout_ms, forms_event_t * event)
 {
     if (!__started)
@@ -158,7 +179,9 @@ X_FORMS_API int32_t forms_next_event(int32_t timeout_ms, forms_event_t * event)
             wait = left > 0 ? (int32_t)left : 0;
         }
 
-        __backend->pump(wait);
+        // (in the loop of the system that changes a size the system must not be asked for messages: it has its own)
+        if (!__live)
+            __backend->pump(wait);
 
         if (__pop(event))
             return 1;

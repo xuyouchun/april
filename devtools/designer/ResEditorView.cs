@@ -14,6 +14,7 @@ using System.Forms;
 using System.Forms.Platform;
 using System.Resources;
 using System.Text;
+using April.DevTools.Processes;
 using April.Ide.Core;
 
 // The box of a text of a resource: Ctrl+Enter keeps the text, Escape takes the old one back, and so does a click outside (it keeps it).
@@ -88,6 +89,40 @@ public class ResNameWindow : Window
         Controls.Add(__ok);
         Controls.Add(__cancel);
         __name.EnterPressed += () => { if (!__withText) Accept(); };
+        Place();
+    }
+
+    // The controls get their first places; then they follow the size of the window by their Anchor (the label and the name keep their distance to the top, the name and the
+    // text grow with the width, the text with the height, the buttons stay at the lower right corner above the grip).
+    private void Place()
+    {
+        Theme t = Theme;
+        int pad = t.Px(8);
+        int rowH = t.Font.Height + 2 * t.Px(5);
+        int labelW = t.Px(50);
+        int bw = t.Px(80);
+        int low = t.Px(18);                     // the buttons keep out of the grip of the corner
+        int y = pad;
+        __nameLabel.SetBounds(pad, y, labelW, rowH);
+        __name.SetBounds(pad + labelW, y, Math.Max(0, Width - 2 * pad - labelW), rowH);
+        __nameLabel.Anchor = System.Forms.Anchor.Left | System.Forms.Anchor.Top;
+        __name.Anchor = System.Forms.Anchor.Left | System.Forms.Anchor.Top | System.Forms.Anchor.Right;
+        y += rowH + pad;
+        int by = Height - rowH - low;
+        if (__withText)
+        {
+            __textLabel.SetBounds(pad, y, labelW, rowH);
+            __text.SetBounds(pad + labelW, y, Math.Max(0, Width - 2 * pad - labelW), Math.Max(rowH, by - pad - y));
+            __textLabel.Anchor = System.Forms.Anchor.Left | System.Forms.Anchor.Top;
+            __text.Anchor = System.Forms.Anchor.Left | System.Forms.Anchor.Top | System.Forms.Anchor.Right | System.Forms.Anchor.Bottom;
+        }
+
+        __warning.SetBounds(pad, by, Math.Max(0, Width - 3 * pad - 2 * bw), rowH);
+        __cancel.SetBounds(Width - pad - bw, by, bw, rowH);
+        __ok.SetBounds(Width - 2 * pad - 2 * bw, by, bw, rowH);
+        __warning.Anchor = System.Forms.Anchor.Left | System.Forms.Anchor.Bottom | System.Forms.Anchor.Right;
+        __cancel.Anchor = System.Forms.Anchor.Right | System.Forms.Anchor.Bottom;
+        __ok.Anchor = System.Forms.Anchor.Right | System.Forms.Anchor.Bottom;
     }
 
     // The window closes with OK when there is a name; without one it says so and stays.
@@ -106,29 +141,10 @@ public class ResNameWindow : Window
     public string NameText => __name.Text.Trim();
     public string TextValue => __text.Text;
 
-    public override void LayoutChildren()
-    {
-        Theme t = Theme;
-        int pad = t.Px(8);
-        int rowH = Font.Height + 2 * t.Px(5);
-        int labelW = t.Px(50);
-        int y = pad;
-        __nameLabel.SetBounds(pad, y, labelW, rowH);
-        __name.SetBounds(pad + labelW, y, Math.Max(0, Width - 2 * pad - labelW), rowH);
-        y += rowH + pad;
-        int buttonsH = rowH + pad;
-        if (__withText)
-        {
-            __textLabel.SetBounds(pad, y, labelW, rowH);
-            __text.SetBounds(pad + labelW, y, Math.Max(0, Width - 2 * pad - labelW), Math.Max(rowH, Height - y - buttonsH - pad));
-        }
-
-        int bw = t.Px(80);
-        int by = Height - rowH - pad;
-        __warning.SetBounds(pad, by, Math.Max(0, Width - 3 * pad - 2 * bw), rowH);
-        __cancel.SetBounds(Width - pad - bw, by, bw, rowH);
-        __ok.SetBounds(Width - 2 * pad - 2 * bw, by, bw, rowH);
-    }
+    // The controls of the window (the tests look at how they follow its size).
+    public Control NameField => __name;
+    public Control TextField => __text;
+    public Control OkButton => __ok;
 }
 
 // The right part of the editor: the picture (or the text, or the bytes) with a line of details under it.
@@ -500,10 +516,34 @@ public class ResEditorView : Panel
             AddFile(dialog.FileName);
     }
 
+    // Shows the window of a name (and a text); gives it when it was closed with OK, else null. The log of the IDE tells how long it took to make and how long the loop of the
+    // window did not run (a window that does not answer the mouse when it is new).
+    private ResNameWindow? ShowNameWindow(string title, string name, bool withText)
+    {
+        DateTime made = DateTime.UtcNow;
+        ResNameWindow window = new ResNameWindow(title, name, withText, Window);
+        long ready = (long)(DateTime.UtcNow - made).TotalMilliseconds;
+        DateTime shown = DateTime.UtcNow;
+        DateTime[] last = new DateTime[] { shown };
+        long timer = Application.StartTimer(100, true, () =>
+        {
+            DateTime now = DateTime.UtcNow;
+            long gap = (long)(now - last[0]).TotalMilliseconds;
+            if (gap > 400)
+                IdeLog.Write("resource editor: the window '" + title + "' did not run for " + gap + " ms, " + (long)(now - shown).TotalMilliseconds + " ms after it was shown");
+
+            last[0] = now;
+        });
+
+        System.Forms.DialogResult result = window.ShowDialog();
+        Application.StopTimer(timer);
+        IdeLog.Write("resource editor: the window '" + title + "' made in " + ready + " ms, open for " + (long)(DateTime.UtcNow - shown).TotalMilliseconds + " ms");
+        return result == System.Forms.DialogResult.OK ? window : null;
+    }
+
     private void OnAddText()
     {
-        ResNameWindow window = new ResNameWindow("Add a text", "", true, Window);
-        if (window.ShowDialog() == System.Forms.DialogResult.OK)
+        if (ShowNameWindow("Add a text", "", true) is ResNameWindow window)
             AddText(window.NameText, window.TextValue);
     }
 
@@ -512,8 +552,7 @@ public class ResEditorView : Panel
         if (__selected.Length == 0)
             return;
 
-        ResNameWindow window = new ResNameWindow("Rename", __selected, false, Window);
-        if (window.ShowDialog() == System.Forms.DialogResult.OK)
+        if (ShowNameWindow("Rename", __selected, false) is ResNameWindow window)
             Rename(__selected, window.NameText);
     }
 

@@ -188,10 +188,7 @@ public class ExplorerPanel : Panel
             List<FileMenuItem> extra = FileMenu.ItemsFor(selected);
             for (int i = 0; i < extra.Count; i++)
             {
-                FileMenuItem add = extra[i];
-                string file = selected;
-                MenuItem made = root.Add(add.Text, () => { add.Run(file); });
-                made.Icon = add.Icon;
+                AddFileMenuItem(root, extra[i], selected);
             }
 
             if (extra.Count > 0)
@@ -220,6 +217,22 @@ public class ExplorerPanel : Panel
         }
 
         root.Add("Refresh", OnRefresh).Icon = IconKind.Refresh;
+    }
+
+    // An item that a library adds for the file; one that has children is a submenu.
+    private void AddFileMenuItem(MenuItem parent, FileMenuItem add, string file)
+    {
+        if (add.Children.Count > 0)
+        {
+            MenuItem sub = AddMenu(parent, add.Text, add.Icon);
+            for (int i = 0; i < add.Children.Count; i++)
+                AddFileMenuItem(sub, add.Children[i], file);
+
+            return;
+        }
+
+        MenuItem made = parent.Add(add.Text, () => { add.Run(file); });
+        made.Icon = add.Icon;
     }
 
     private void AddMenuOfSolution(MenuItem root, FileNode node, bool folders)

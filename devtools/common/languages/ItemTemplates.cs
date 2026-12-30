@@ -74,6 +74,60 @@ public class ItemRequest
     }
 }
 
+// A class that the code beside a file declares a part of: the first of the list is the one of the namespace, the next ones are nested in it (MainForm, then Resources).
+public class CompanionType
+{
+    public string Name = "";
+    public bool IsStatic;                   // a static class (the class Resources that the language `res` makes)
+
+    public CompanionType(string name, bool isStatic)
+    {
+        Name = name;
+        IsStatic = isStatic;
+    }
+}
+
+// A file of a language that has no code of its own (`Form1.form`, `Form1.form.res`) and the code that goes beside it: parts of the same classes, in a language that can write
+// them (Form1.form.cs, Form1.form.vb). What the file tells (LanguageSupport.DescribeCompanion) and the IDE gives to the language that writes the code.
+public class CompanionRequest
+{
+    public string Path = "";                // the file that the code goes beside: "C:/p/Form1.form"
+    public string Kind = "";                // the language of that file ("form", "res")
+    public List<CompanionType> Types = new List<CompanionType>();       // the classes of the file, the outer one first: MainForm, MainForm.Resources
+    public string Namespace = "";           // their namespace, "" when it has none
+
+    public CompanionRequest(string path, string kind, List<CompanionType> types, string ns)
+    {
+        Path = path;
+        Kind = kind;
+        Types = types;
+        Namespace = ns;
+    }
+
+    // A file that is a part of one class.
+    public CompanionRequest(string path, string kind, string className, string ns)
+    {
+        Path = path;
+        Kind = kind;
+        Types.Add(new CompanionType(className, false));
+        Namespace = ns;
+    }
+
+    // The outer class.
+    public string ClassName => Types.Count > 0 ? Types[0].Name : "";
+}
+
+// The code file that a language makes for a CompanionRequest: its file is the path of the file with the extension of the language added (Form1.form + .cs).
+public class CompanionCode
+{
+    public string Text = "";
+
+    public CompanionCode(string text)
+    {
+        Text = text;
+    }
+}
+
 // A file that a template makes. The IDE writes it: nothing is written by the language.
 public class ItemFile
 {

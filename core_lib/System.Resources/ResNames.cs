@@ -5,7 +5,7 @@
  *  from it:
  *    - a character that a name of C# cannot have becomes `_`;
  *    - a name that begins with a digit gets `_` before it;
- *    - a name that is a keyword, or `Resources` (the name of the class that holds them), gets `_` after it;
+ *    - a name that is a keyword, or `Resources`, `Get`, `GetAll` (the class that holds them and its methods), gets `_` after it;
  *    - when two resources have the same name in the code, the second gets `_1`, the third `_2`, and so on.
  *  The first letter stays as it is.
  */
@@ -23,7 +23,7 @@ public static class ResNames
         "interface", "internal", "is", "lock", "long", "namespace", "new", "null", "object", "operator", "out", "override", "params", "private", "protected",
         "public", "readonly", "ref", "return", "sbyte", "sealed", "short", "sizeof", "stackalloc", "static", "string", "struct", "switch", "this", "throw", "true",
         "try", "typeof", "uint", "ulong", "unchecked", "unsafe", "ushort", "using", "virtual", "void", "volatile", "while",
-        "from", "await", "async", "var", "dynamic", "Resources"
+        "from", "await", "async", "var", "dynamic", "Resources", "Get", "GetAll"
     };
 
     public static Boolean IsKeyword(String name)

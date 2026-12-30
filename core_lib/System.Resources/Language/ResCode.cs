@@ -46,23 +46,41 @@ public partial class ResLanguage
         return "\"" + text + "\"";
     }
 
-    // One resource: a static property of the class Resources (what is made of bytes is made when it is read the first time).
+    // One resource: a static property of the class Resources. Its value is a Lazy (made when it is read the first time); Get and GetAll give the same one.
     static String Entry(Int32 line, String name, String kind, String encoding, String[] data)
     {
-        // the name in the code is made in Resources (it needs all the names of the file): \u0003name\u0004 tells the name, \u0005 is where the code has it
-        String head = "\u0003" + NameOf(name) + "\u0004";
-        String property = "\u0005";
-        String field = "__r_\u0005";
+        // the name in the code is made in Resources (it needs all the names of the file): \u0003name\u0004 tells the name, \u0006k\u0006 the kind, \u0005 is where the code has it
+        String letter = kind == "string" ? "s" : kind == "bytes" ? "b" : "i";
+        String head = "\u0003" + NameOf(name) + "\u0004\u0006" + letter + "\u0006";
         String text = Joined(data);
-
-        if (kind == "string")
-            return Stmt(line, head + "public static String " + property + " => " + text + ";");
-
+        String type = kind == "string" ? "String" : kind == "bytes" ? "byte[]" : "Bitmap";
         String bytes = encoding == "hex" ? "ResourceData.Hex(" + text + ")" : "ResourceData.Base64(" + text + ")";
-        if (kind == "bytes")
-            return Stmt(line, head + "static byte[]? " + field + "; public static byte[] " + property + " { get { if (" + field + " == null) " + field + " = " + bytes + "; return " + field + "; } }");
+        String make = kind == "string" ? text : kind == "bytes" ? bytes : "ResourceData.Image(" + bytes + ")";
 
-        return Stmt(line, head + "static Bitmap? " + field + "; public static Bitmap " + property + " { get { if (" + field + " == null) " + field + " = ResourceData.Image(" + bytes + "); return " + field + "; } }");
+        return Stmt(line, head + "static Lazy<" + type + "> __r_\u0005 = new Lazy<" + type + ">(() => " + make + "); public static " + type + " \u0005 => __r_\u0005.Value;");
+    }
+
+    // A text as a literal of C#.
+    static String Quote(String text)
+    {
+        System.Text.StringBuilder sb = new System.Text.StringBuilder();
+        sb.Append('"');
+        for (Int32 i = 0; i < text.Length; i++)
+        {
+            Char c = text[i];
+            switch (c)
+            {
+                case '\\': sb.Append("\\\\"); break;
+                case '"': sb.Append("\\\""); break;
+                case '\n': sb.Append("\\n"); break;
+                case '\r': sb.Append("\\r"); break;
+                case '\t': sb.Append("\\t"); break;
+                default: sb.Append(c); break;
+            }
+        }
+
+        sb.Append('"');
+        return sb.ToString();
     }
 
     // The class: the head is at the line of `resources`, the resources after it.
@@ -70,11 +88,13 @@ public partial class ResLanguage
     {
         // the names of the resources in the code (equal ones are told apart), put in the places that the entries left for them
         List<String> names = new List<String>();
+        List<String> kinds = new List<String>();
         Int32 at = entries.IndexOf('\u0003');
         while (at >= 0)
         {
             Int32 end = entries.IndexOf('\u0004', at);
             names.Add(entries.Substring(at + 1, end - at - 1));
+            kinds.Add(entries[end + 2].ToString());
             at = entries.IndexOf('\u0003', end);
         }
 
@@ -89,7 +109,7 @@ public partial class ResLanguage
             {
                 index++;
                 current = ids[index];
-                i = entries.IndexOf('\u0004', i);
+                i = entries.IndexOf('\u0004', i) + 3;      // the name, then the kind (\u0006k\u0006)
             }
             else if (c == '\u0005')
                 sb.Append(current);
@@ -97,13 +117,28 @@ public partial class ResLanguage
                 sb.Append(c);
         }
 
-        return Stmt(line, "public partial class " + name + " { public static partial class Resources { ") + sb.ToString() + Stmt(0, " } }\n");
+        // Get and GetAll: the items, in the order of the file (they read the Lazy of the properties)
+        System.Text.StringBuilder items = new System.Text.StringBuilder();
+        for (Int32 i = 0; i < names.Count; i++)
+        {
+            String kind = kinds[i] == "s" ? "String" : kinds[i] == "b" ? "Bytes" : "Image";
+            if (i > 0)
+                items.Append(", ");
+
+            items.Append("new ResourceItem(" + Quote(names[i]) + ", " + Quote(ids[i]) + ", ResourceKind." + kind + ", () => __r_" + ids[i] + ".Value)");
+        }
+
+        String registry = " static ResourceItem[] __all = new ResourceItem[] { " + items.ToString() + " };"
+            + " public static ResourceItem? Get(String name) { for (Int32 i = 0; i < __all.Length; i++) if (__all[i].Name == name) return __all[i]; return null; }"
+            + " public static IEnumerable<ResourceItem> GetAll() => __all;";
+
+        return Stmt(line, "public partial class " + name + " { public static partial class Resources { ") + sb.ToString() + Stmt(0, registry + " } }\n");
     }
 
     static String Layout(String ns, String pieces)
     {
         Boolean spaced = ns != null && ns.Length > 0;
-        String text = "using System;using System.Drawing;using System.Resources;" + (spaced ? "namespace " + ns + " { " : "");
+        String text = "using System;using System.Collections;using System.Drawing;using System.Resources;" + (spaced ? "namespace " + ns + " { " : "");
         Int32 line = 1;
         Int32 pos = 0;
 

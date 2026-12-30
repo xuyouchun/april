@@ -91,6 +91,10 @@ X_FORMS_API int32_t forms_composition_text(uint16_t * buffer, int32_t capacity);
 // From any thread: puts the event WAKE into the queue and makes forms_next_event return.
 X_FORMS_API void forms_wake(void);
 
+// A function that is called while the system has the thread in a loop of its own (a window that is dragged to a new size): it draws what the events that wait ask for, so the
+// window follows the mouse. forms_next_event does not wait for the system then. null: none.
+X_FORMS_API void forms_set_live_callback(void (*callback)(void));
+
 // Puts an event into the queue as if the system had made it (for the tests and for the programs that make the input themselves). Any thread.
 X_FORMS_API void forms_test_post_event(const forms_event_t * event);
 
@@ -137,6 +141,8 @@ X_FORMS_API void forms_window_set_state(int64_t window, int32_t state);     // f
 X_FORMS_API int32_t forms_window_get_state(int64_t window);
 X_FORMS_API void forms_window_set_position(int64_t window, int32_t x, int32_t y);
 X_FORMS_API void forms_window_set_size(int64_t window, int32_t width, int32_t height);       // of the client area
+// Starts the change of the size by the mouse from the lower right corner (the left button is down); the size follows the mouse until it is up. For a grip drawn by the program.
+X_FORMS_API void forms_window_begin_resize(int64_t window);
 X_FORMS_API void forms_window_set_min_size(int64_t window, int32_t width, int32_t height);   // of the client area, 0: none
 X_FORMS_API void forms_window_get_bounds(int64_t window, int32_t * out_xywh);                // the client area on the screen
 X_FORMS_API float forms_window_scale(int64_t window);                                        // 1.0, 1.25, 1.5 ...
@@ -272,6 +278,7 @@ struct forms_backend_t
     void (*tray_set)(int64_t icon, const uint32_t * pixels, int32_t width, int32_t height, const uint16_t * tip, int32_t visible);
     void (*tray_remove)(int64_t icon);
     int32_t (*menu_popup)(const uint16_t * spec, int32_t length);
+    void (*window_begin_resize)(int64_t window);        // the user's way of changing the size by the lower right corner starts (the mouse is down); may be null
 };
 
 // The backends: the one of the system (null if there is none) and the one without a screen.
@@ -287,6 +294,9 @@ void forms_push_composition(int64_t window, const uint16_t * text, int32_t lengt
 // The time of the system and a sleep, for the null backend and the queue (os/<APRIL_OS>/forms/).
 int64_t os_forms_tick_ms();
 void os_forms_sleep_ms(int32_t ms);
+
+// For the backends: calls the function of forms_set_live_callback, when there is one (the loop of the system that changes the size of a window calls it).
+void forms_run_live_callback();
 
 // The number of the events that wait in the queue (any thread).
 int32_t forms_queue_count();

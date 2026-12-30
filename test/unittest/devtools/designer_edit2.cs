@@ -23,6 +23,7 @@ handler again True
 import System;
 import System.Drawing;
 import System.Forms;
+import April.DevTools.Languages;
 import April.DevTools.Controls;
 import April.Ide.Core;
 import April.Ide.Designer;
@@ -33,6 +34,7 @@ using System.Drawing;
 using System.Forms;
 using System.Forms.Platform;
 using April.DevTools.Controls;
+using April.DevTools.Languages;
 using April.Ide.Core;
 using April.Ide.Designer;
 
@@ -136,6 +138,6 @@ class Program
         String handler = view.ActivateEvent(okNode, "Click");
         Console.WriteLine("event add onClick: " + view.File.Forms[0].Children[0].Property("onClick")!.Value.Source);
         Console.WriteLine("code written " + code.Contains("void ok_Click()") + " " + code.Contains("partial class F") + " " + FormEvents.LineOf(code, "ok_Click") + "");
-        Console.WriteLine("handler again " + (FormEvents.AddHandler(code, "ok_Click", "cs") == code) + "");
+        Console.WriteLine("handler again " + (FormEvents.AddHandler(code, "ok_Click", Languages.ForName("csharp")!) == code) + "");
     }
 }

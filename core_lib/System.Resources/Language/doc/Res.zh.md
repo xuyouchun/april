@@ -31,15 +31,18 @@ public partial class Form1
         public static Bitmap logo { get; }     // 第一次读取时生成，之后一直保留
         public static byte[] blob { get; }
         public static String hello { get; }
+
+        public static ResourceItem? Get(String name);               // by the name in the file; null when there is none
+        public static IEnumerable<ResourceItem> GetAll();           // all of them, in the order of the file
     }
 }
 ```
 
-资源名保持原样。代码里的名字由它生成：C# 名字里不能有的字符换成 `_`；以数字开头的名字，前面加 `_`；与关键字或 `Resources` 相同的名字，后面加 `_`；如果两个资源生成的名字相同，第二个加 `_1`，第三个加 `_2`，依此类推。例如 `my-name` 是 `my_name`，`1st` 是 `_1st`，`class` 是 `class_`，第二个 `my_name` 是 `my_name_1`。
+资源名保持原样。代码里的名字由它生成：C# 名字里不能有的字符换成 `_`；以数字开头的名字，前面加 `_`；与关键字、`Resources`、`Get` 或 `GetAll` 相同的名字，后面加 `_`；如果两个资源生成的名字相同，第二个加 `_1`，第三个加 `_2`，依此类推。例如 `my-name` 是 `my_name`，`1st` 是 `_1st`，`class` 是 `class_`，第二个 `my_name` 是 `my_name_1`。
 
-不是单词的名字（有 `-`、空格等）写在反引号里：``` `my-name` string "Hello" ```（里面用反斜杠转义反引号和反斜杠）。
+不是单词的名字（有 `-`、空格等），或与语言自己的词（`image`、`bytes`、`string`、`base64`、`hex`、`resources`、`namespace`）相同的名字，写在反引号里：``` `my-name` string "Hello" ```（里面用反斜杠转义反引号和反斜杠）。
 
-位图是所有读取者共用的一个对象（不要释放它）。form 语言用 `@logo` 引用资源（`image: @logo` 即 `Image = Resources.logo`），代码里的名字用同一条规则（引用得到的是名字相同的资源里的第一个）。
+`ResourceItem` 有 `Name`（文件里的名字）、`Variable`（代码里的名字）、`Kind`（`ResourceKind.String`、`Image` 或 `Bytes`）和 `Value`（String、Bitmap 或 byte[]）；值在第一次读取时才生成，与属性得到的是同一个对象。位图是所有读取者共用的一个对象（不要释放它）。form 语言用 `@logo` 引用资源（`image: @logo` 即 `Image = Resources.logo`），代码里的名字用同一条规则（引用得到的是名字相同的资源里的第一个）。
 
 ## 错误 {#errors}
 

@@ -30,6 +30,7 @@ struct __window_data_t
     int32_t cursor;
     int32_t min_width, min_height;      // of the client area
     int32_t tracking;                   // the mouse is inside (TrackMouseEvent is on)
+    int32_t sizing;                     // the system is in its loop that changes the size by the mouse
     uint16_t high_surrogate;
     HBITMAP menu_icons[256];            // the pictures of the items of the menu bar (the menu holds them: freed when the menu is made again)
     int32_t menu_icon_count;
@@ -272,8 +273,24 @@ LRESULT CALLBACK __wndproc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
 
         case WM_SIZE:
             if (wparam != SIZE_MINIMIZED)
+            {
                 __emit(hwnd, FORMS_EVENT_RESIZE, LOWORD(lparam), HIWORD(lparam));
+
+                // while the system has the thread in its loop of the size, the program does not run: it is asked to draw the window at the new size now
+                if (data != nullptr && data->sizing)
+                    forms_run_live_callback();
+            }
             return 0;
+
+        case WM_ENTERSIZEMOVE:
+            if (data != nullptr)
+                data->sizing = 1;
+            break;
+
+        case WM_EXITSIZEMOVE:
+            if (data != nullptr)
+                data->sizing = 0;
+            break;
 
         case WM_MOVE:
             __emit(hwnd, FORMS_EVENT_MOVE, (int)(short)LOWORD(lparam), (int)(short)HIWORD(lparam));
@@ -588,6 +605,13 @@ void __pump(int32_t timeout_ms)
         if (MsgWaitForMultipleObjectsEx(0, nullptr, wait, QS_ALLINPUT, MWMO_INPUTAVAILABLE) == WAIT_TIMEOUT)
             return;
     }
+}
+
+void __window_begin_resize(int64_t window)
+{
+    HWND hwnd = (HWND)(intptr_t)window;
+    ReleaseCapture();
+    PostMessageW(hwnd, WM_SYSCOMMAND, SC_SIZE | 8, 0);      // 8: the lower right corner
 }
 
 void __wake() { PostThreadMessageW(__ui_thread, WM_FORMS_WAKE, 0, 0); }
@@ -1513,7 +1537,7 @@ const forms_backend_t __windows_backend =
     __window_get_state, __window_set_position, __window_set_size, __window_set_min_size, __window_get_bounds, __window_scale, __window_set_cursor,
     __window_focus, __window_has_focus, __window_capture_mouse, __window_set_ime_rect, __window_invalidate, __window_present, __clipboard_get, __clipboard_set,
     __platform_info, __screen, __window_set_menu, __dialog_message, __dialog_file,
-    __window_set_menu_icon, __tray_set, __tray_remove, __menu_popup,
+    __window_set_menu_icon, __tray_set, __tray_remove, __menu_popup, __window_begin_resize,
 };
 
 } // namespace

@@ -151,4 +151,59 @@ public class CSharpLanguage : LanguageSupport
         files.Add(new ItemFile(name + ".cs", text));
         return files;
     }
+
+    ////////// ////////// ////////// ////////// //////////
+    // Code beside the file of another language
+
+    public override bool SupportsCompanion(string kind)
+    {
+        switch (kind)
+        {
+            case "form":
+            case "res":
+                return true;
+        }
+
+        return false;
+    }
+
+    public override CompanionCode? CreateCompanion(CompanionRequest request)
+    {
+        if (!SupportsCompanion(request.Kind))
+            return null;
+
+        string usings = request.Kind == "form" ? "using System;\nusing System.Forms;\n" : "using System;\nusing System.Drawing;\nusing System.Resources;\n";
+        string space = request.Namespace.Length > 0 ? "namespace " + request.Namespace + ";\n\n" : "";
+        return new CompanionCode(usings + "\n" + space + PartialClass(request.Types, 0));
+    }
+
+    // The classes as partial ones, each in the one before (public partial class A { public static partial class B { } }).
+    private static string PartialClass(List<CompanionType> types, int level)
+    {
+        string indent = "";
+        for (int i = 0; i < level; i++)
+            indent += "    ";
+
+        string head = indent + "public " + (types[level].IsStatic ? "static " : "") + "partial class " + types[level].Name + "\n" + indent + "{\n";
+        string inner = level + 1 < types.Count ? PartialClass(types, level + 1) : "";
+        return head + inner + indent + "}\n";
+    }
+
+    public override string AddEventHandler(string code, string handler)
+    {
+        if (code.IndexOf(handler + "(") >= 0)
+            return code;
+
+        string nl = code.IndexOf("\r\n") >= 0 ? "\r\n" : "\n";
+        int close = code.LastIndexOf('}');
+        if (close < 0)
+            return code;
+
+        // the closing bracket of the class: the method goes before it
+        int at = close;
+        while (at > 0 && (code[at - 1] == ' ' || code[at - 1] == '\t'))
+            at--;
+
+        return code.Substring(0, at) + nl + "    void " + handler + "()" + nl + "    {" + nl + "    }" + nl + code.Substring(at);
+    }
 }

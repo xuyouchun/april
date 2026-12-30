@@ -2193,15 +2193,26 @@ public class FormDesignerView : Panel, IPropertyProvider
         if (existing == null)
             AddProperty(node, key + ": " + handler);
 
-        string cs = __document.Path + ".cs", vb = __document.Path + ".vb";
-        string code = System.IO.File.Exists(cs) || EditorHost.EditText(cs, (t) => t) ? cs : (System.IO.File.Exists(vb) || EditorHost.EditText(vb, (t) => t) ? vb : "");
+        string code = CodeFile();
         if (code.Length == 0)
         {
-            __status.Text = "the code of the form is not there (" + __document.Path + ".cs)";
+            // the code may be a document of the IDE that is not on the disk yet
+            List<LanguageSupport> languages = Languages.CompanionLanguages("form");
+            for (int i = 0; i < languages.Count && code.Length == 0; i++)
+            {
+                string candidate = __document.Path + languages[i].CompanionExtension;
+                if (EditorHost.EditText(candidate, (t) => t))
+                    code = candidate;
+            }
+        }
+
+        if (code.Length == 0)
+        {
+            __status.Text = "the code of the form is not there (" + __document.Path + ".*)";
             return handler;
         }
 
-        string language = code.EndsWith(".vb") ? "vb" : "cs";
+        LanguageSupport language = Languages.ForPath(code);
         int line = 1;
         EditorHost.EditText(code, (text) =>
         {
@@ -3509,21 +3520,21 @@ public class FormDesignerView : Panel, IPropertyProvider
         return type + " " + FreeName(type) + " (" + properties + ")";
     }
 
-    // The code of the form (`Form.form.cs`, else `.form.vb`) beside the form file; "" when there is none.
+    // The code of the form beside the form file (`Form.form.cs`, `Form.form.vb`: the languages that can have it tell its extension); "" when there is none.
     private string CodeFile()
     {
-        string cs = __document.Path + ".cs", vb = __document.Path + ".vb";
-        if (System.IO.File.Exists(cs))
-            return cs;
-
-        return System.IO.File.Exists(vb) ? vb : "";
+        return Languages.FindCompanion(__document.Path, "form");
     }
 
-    // The language that decides what a name is: the language of the code of the form (C# when there is no code yet).
+    // The language that decides what a name is: the language of the code of the form (the first language that can have one when there is no code yet).
     private LanguageSupport NameLanguage()
     {
         string code = CodeFile();
-        return Languages.ForPath(code.Length > 0 ? code : __document.Path + ".cs");
+        if (code.Length > 0)
+            return Languages.ForPath(code);
+
+        List<LanguageSupport> languages = Languages.CompanionLanguages("form");
+        return languages.Count > 0 ? languages[0] : Languages.PlainText;
     }
 
     // Whether the name can be given to the node: a name of the language of the code that no other node of the form has (the language tells if `Ok` and `ok` are the same).
@@ -4273,7 +4284,54 @@ public static class FormDesigner
                 items.Add(new FileMenuItem("View Code", IconKind.File, (p) => { EditorHost.Open(p, EditorKinds.Code, 0); }));
             }
 
+            AddCompanionItems(items, path);
             return items;
         });
+    }
+
+    // "Add Code File" for a file that has no code of its own (`.form`, `.res`): one item for each language that can write the code beside it (it asks each language, whether
+    // it can: no language is named here) and that has not written it yet.
+    private static void AddCompanionItems(List<FileMenuItem> items, string path)
+    {
+        CompanionRequest? request = Languages.ForPath(path).DescribeCompanion(path);
+        if (request == null)
+            return;
+
+        List<LanguageSupport> languages = Languages.CompanionLanguages(request.Kind);
+        List<FileMenuItem> free = new List<FileMenuItem>();
+        for (int i = 0; i < languages.Count; i++)
+        {
+            LanguageSupport language = languages[i];
+            if (System.IO.File.Exists(path + language.CompanionExtension))
+                continue;
+
+            free.Add(new FileMenuItem(language.ProjectTitle + " (" + language.CompanionExtension + ")", IconKind.NewFile, (p) => { AddCompanionFile(p, language); }));
+        }
+
+        if (free.Count == 0)
+            return;
+
+        FileMenuItem menu = new FileMenuItem("Add Code File", IconKind.NewFile, (p) => { });
+        menu.Children = free;
+        items.Add(menu);
+    }
+
+    private static void AddCompanionFile(string path, LanguageSupport language)
+    {
+        CompanionRequest? request = Languages.ForPath(path).DescribeCompanion(path);
+        CompanionCode? code = request == null ? null : language.CreateCompanion(request);
+        if (code == null)
+            return;
+
+        string file = path + language.CompanionExtension;
+        if (System.IO.File.Exists(file))
+        {
+            EditorHost.Open(file, EditorKinds.Code, 1);
+            return;
+        }
+
+        System.IO.File.WriteAllText(file, code.Text);
+        EditorHost.CreateFile(file, path);
+        EditorHost.Open(file, EditorKinds.Code, 1);
     }
 }

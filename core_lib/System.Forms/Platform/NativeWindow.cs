@@ -95,6 +95,9 @@ public class NativeWindow : IDisposable
     public void SetClientSize(int width, int height) { NativeForms.FormsWindowSetSize(Handle, width, height); }
     public void SetMinClientSize(int width, int height) { NativeForms.FormsWindowSetMinSize(Handle, width, height); }
 
+    // The size follows the mouse from the lower right corner until the button is up (the left button is down; a grip that the program draws calls it).
+    public void BeginResize() { NativeForms.FormsWindowBeginResize(Handle); }
+
     // 1.0, 1.25, 1.5 ...: device pixels for a pixel of 96 dpi.
     public float Scale => NativeForms.FormsWindowScale(Handle);
 

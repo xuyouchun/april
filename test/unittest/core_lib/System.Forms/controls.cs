@@ -27,7 +27,7 @@ replaced [line one|lin|~indented]
 tab typed True focus stays True
 disabled 2
 hidden status: edit grows True
-hash 930341219
+hash 3442619670
 resized 300x200 buffer 300x200 edit 284
 closed True windows 0
 */

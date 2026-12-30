@@ -227,6 +227,54 @@ public partial class IdeShell
             AddExistingItem(project);
     }
 
+    // A library wrote a file beside another one (the code beside a form): it is a file of the project of that one, and the explorer shows it.
+    private void AddCreatedFile(string path, string beside)
+    {
+        string project = "";
+        if (__workspace != null)
+        {
+            string normal = PathUtil.Normalize(beside);
+            for (int i = 0; i < __workspace.ProjectPaths.Count && project.Length == 0; i++)
+            {
+                string dir = PathUtil.Normalize(Path.GetDirectoryName(__workspace.ProjectPaths[i])!);
+                if (normal.StartsWith(dir + "/", StringComparison.OrdinalIgnoreCase))
+                    project = __workspace.ProjectPaths[i];
+            }
+        }
+
+        if (project.Length > 0)
+            EnsureInProject(project, path);
+
+        RefreshExplorer();
+        __explorer.Reveal(PathUtil.Normalize(path));
+    }
+
+    // A file (or a folder) was deleted: the projects that have it in a <file> do not have it any more (what a pattern selects needs no change).
+    private void ForgetInProjects(string path)
+    {
+        if (__workspace == null)
+            return;
+
+        string normal = PathUtil.Normalize(path);
+        for (int i = 0; i < __workspace.ProjectPaths.Count; i++)
+        {
+            string project = __workspace.ProjectPaths[i];
+            string dir = PathUtil.Normalize(Path.GetDirectoryName(project)!);
+            if (!normal.StartsWith(dir + "/", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            string relative = PathUtil.Relative(dir, normal);
+            try
+            {
+                EditFile(project, (text) => ProjectEditor.RemoveFile(text, relative));
+            }
+            catch (Exception e)
+            {
+                __dialogs.ShowMessage(__window, "Cannot take the file out of the project: " + e.Message);
+            }
+        }
+    }
+
     private AddItemDialog? __itemDialog;
     private string __itemProject = "";
 

@@ -56,12 +56,15 @@ auto again 0
 explorer menu True selected True
 prompt True [New file in proj:]
 new file True fresh.cs prompt False
+tab-follow True
 new folder True
 messages 'fresh.cs' exists al|Close the files that| prompt False
 renamed True False True
 delete no True
 delete yes False False
-session /proj 3 /proj/a.cs theme dark recent 6 closed True
+delete open no True True
+delete open yes False True True
+session /proj 3 /proj/a.cs theme dark recent 7 closed True
 */
 
 import System;
@@ -425,6 +428,8 @@ class Program
         shell.Prompt.Accept();
         Console.WriteLine("new file " + File.Exists(proj + "/fresh.cs") + " " + shell.Documents.Active!.Title + " prompt " + shell.Prompt.IsOpen);
 
+        Console.WriteLine("tab-follow " + (shell.Explorer.Tree.SelectedPath == proj + "/fresh.cs"));
+
         shell.NewFolderIn(proj);
         shell.Prompt.Value = "subdir";
         shell.Prompt.Accept();
@@ -450,6 +455,20 @@ class Program
         shell.DeletePath(proj + "/renamed.cs");
         shell.DeletePath(proj + "/subdir");
         Console.WriteLine("delete yes " + File.Exists(proj + "/renamed.cs") + " " + Directory.Exists(proj + "/subdir"));
+
+        // a file that is open (and changed) is closed by its deletion, after the question
+        shell.NewFileIn(proj);
+        shell.Prompt.Value = "doomed.cs";
+        shell.Prompt.Accept();
+        Document doomed = shell.Documents.Active!;
+        doomed.Buffer.Insert(0, "// changed");
+        Int32 openBefore = shell.Documents.Count;
+        ask.Yes = false;
+        shell.DeletePath(proj + "/doomed.cs");
+        Console.WriteLine("delete open no " + File.Exists(proj + "/doomed.cs") + " " + (shell.Documents.Count == openBefore));
+        ask.Yes = true;
+        shell.DeletePath(proj + "/doomed.cs");
+        Console.WriteLine("delete open yes " + File.Exists(proj + "/doomed.cs") + " " + (shell.Documents.Count == openBefore - 1) + " " + (shell.Documents.Count > 0 && shell.Documents.Active != doomed));
 
         // closing the window: the session
         Document last = shell.Documents.Active!;

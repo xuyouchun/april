@@ -2005,4 +2005,6 @@ resources Holder
         "wQ49/NNtL+w/b5hsfO3o2n4OFtBgyohZphbV9XazJWjyPfWSmc1A40Abe7c0++EokAI/msik2Ror5p6k1IOAxTtPdRKeZEAc9HQF"
         "GmSGoGMoqRyfUTtgyRY+ntqHk7U7JQaZWCCP7fOu6X18UK5vtKoj+jUMsOKZg3BjTNgU6gTF4sPExKFON5AI1jpQFZ/WQEq5vkW8"
     hello  string "Hello" " world"
+    `image`  string "keyword"
+    `image`  string "keyword"
 }

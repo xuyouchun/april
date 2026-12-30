@@ -16,6 +16,7 @@ replace True 3
 rename True newname
 rename-used False
 rename-odd True string True
+rename-keyword True True True
 identifiers a|a_1|_1x|class_|Resources_|my_name|my_name_1|a_1_1
 set-value True 7
 export 3 True
@@ -25,6 +26,7 @@ big-add True 3 True
 big-text-lines True
 multi 1 True 1
 name-window  320 True
+name-resize True True True True
 menus item blank
 clear-resource 2 True
 copy-value True True
@@ -47,6 +49,7 @@ using System.Collections;
 using System.Drawing;
 using System.IO;
 using System.Forms;
+using System.Forms.Platform;
 using System.Resources;
 using April.Ide.Core;
 using April.Ide.Designer;
@@ -98,6 +101,8 @@ class Program
         Console.WriteLine("rename " + view.Rename("hi", "newname") + " " + view.Selected);
         Console.WriteLine("rename-used " + view.Rename("newname", added));
         Console.WriteLine("rename-odd " + view.Rename("newname", "my-name") + " " + view.File.Find("my-name")!.Kind + " " + view.File.Text.Contains("`my-name`"));
+        Console.WriteLine("rename-keyword " + view.Rename("my-name", "image") + " " + view.File.Text.Contains("`image`") + " " + (view.File.Find("image") != null));
+        view.Rename("image", "my-name");
         view.Rename("my-name", "newname");
         List<String> raw = new List<String>();
         raw.Add("a"); raw.Add("a"); raw.Add("1x"); raw.Add("class"); raw.Add("Resources"); raw.Add("my-name"); raw.Add("my_name"); raw.Add("a_1");
@@ -129,6 +134,18 @@ class Program
         // the window that asks for a name has none by default, and a smallest size
         ResNameWindow ask = new ResNameWindow("Add a text", "", true);
         Console.WriteLine("name-window " + ask.NameText + " " + ask.MinimumSize.Width + " " + (ask.MinimumSize.Height > 100));
+
+        // the controls of the window follow its size: the name and the text grow with the width, the text with the height, the button keeps its corner
+        Application.Step(0);
+        Rectangle name0 = ask.NameField.Bounds, text0 = ask.TextField.Bounds, ok0 = ask.OkButton.Bounds;
+        Int32 askW = ask.Width, askH = ask.Height;
+        PlatformEvent size = new PlatformEvent();
+        size.Kind = EventKind.Resize; size.Window = ask.Handle; size.A = askW + 200; size.B = askH + 120;
+        Host.PostEvent(size);
+        Application.Step(0);
+        Rectangle name1 = ask.NameField.Bounds, text1 = ask.TextField.Bounds, ok1 = ask.OkButton.Bounds;
+        Console.WriteLine("name-resize " + (name1.Width == name0.Width + 200 && name1.Y == name0.Y) + " " + (text1.Width == text0.Width + 200 && text1.Height == text0.Height + 120)
+            + " " + (ok1.X == ok0.X + 200 && ok1.Y == ok0.Y + 120) + " " + (ok1.Y + ok1.Height <= ask.GripBounds().Y + 3));
 
         // the menu of the list: one for an item, one for the empty part
         view.Select("multi");

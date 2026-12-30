@@ -239,12 +239,12 @@ class Program
         editor.ShowLineNumbers = true;
         Application.Step(0);
         Rectangle eb = editor.AbsoluteBounds;
-        Color corner = W.BackBuffer.GetPixel(eb.X + eb.Width - 8, eb.Y + eb.Height - 8);
+        Color corner = W.BackBuffer.GetPixel(eb.X + eb.Width - 30, eb.Y + eb.Height - 30);
         Color gutter = W.BackBuffer.GetPixel(eb.X + 10, eb.Y + eb.Height - 8);
         Console.WriteLine("dark " + ColorScheme.Format(corner) + " gutter " + ColorScheme.Format(gutter));
         editor.Scheme = ColorScheme.Light();
         Application.Step(0);
-        Console.WriteLine("light " + ColorScheme.Format(W.BackBuffer.GetPixel(eb.X + eb.Width - 8, eb.Y + eb.Height - 8)));
+        Console.WriteLine("light " + ColorScheme.Format(W.BackBuffer.GetPixel(eb.X + eb.Width - 30, eb.Y + eb.Height - 30)));
         editor.ShowLineNumbers = false;
         Application.Step(0);
         Console.WriteLine("no numbers " + ColorScheme.Format(W.BackBuffer.GetPixel(eb.X + 10, eb.Y + eb.Height - 8)));
