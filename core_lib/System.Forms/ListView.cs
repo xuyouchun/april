@@ -151,8 +151,8 @@ internal class ListViewRows : RowsControl
         {
             int row = RowAt(e.Y);
             int item = row >= 0 ? __owner.EntryAt(row) : -1;
-            if (item < 0)
-                __owner.SelectedIndex = -1;     // a click on the empty part takes the selection away
+            if (row < 0)
+                __owner.SelectedIndex = -1;     // a click on the empty part takes the selection away (a click on the header of a group keeps it)
 
             if (item >= 0)
             {
@@ -394,6 +394,9 @@ internal class ListViewCells : Control
 
         int entry = EntryAtPoint(e.X, e.Y);
         int item = entry >= 0 ? __owner.EntryAt(entry) : -1;
+        if (entry < 0)
+            __owner.SelectedIndex = -1;         // the empty part of the list
+
         if (item < 0)
             return;
 

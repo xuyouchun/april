@@ -17,7 +17,24 @@ public partial class ResLanguage
     // A piece of the code that belongs to a line of the file (0: none): Layout puts it there.
     static String Stmt(Int32 line, String text) => "\u0007" + line + "\u0007" + text + "\u0008";
 
-    static String Pascal(String name) => name.Length == 0 ? name : name.Substring(0, 1).ToUpper() + name.Substring(1);
+    // The name of a resource may be written between backticks (`my-name`): the name itself is what is between the quotes.
+    static String NameOf(String written)
+    {
+        if (written.Length < 2 || written[0] != '`')
+            return written;
+
+        String inside = written.Substring(1, written.Length - 2);
+        String name = "";
+        for (Int32 i = 0; i < inside.Length; i++)
+        {
+            if (inside[i] == '\\' && i + 1 < inside.Length)
+                i++;
+
+            name += inside[i].ToString();
+        }
+
+        return name;
+    }
 
     // The text that follows each other as one text of C#: "ab" "cd" is "abcd".
     static String Joined(String[] parts)
@@ -32,24 +49,55 @@ public partial class ResLanguage
     // One resource: a static property of the class Resources (what is made of bytes is made when it is read the first time).
     static String Entry(Int32 line, String name, String kind, String encoding, String[] data)
     {
-        String property = Pascal(name);
-        String field = "__" + name;
+        // the name in the code is made in Resources (it needs all the names of the file): \u0003name\u0004 tells the name, \u0005 is where the code has it
+        String head = "\u0003" + NameOf(name) + "\u0004";
+        String property = "\u0005";
+        String field = "__r_\u0005";
         String text = Joined(data);
 
         if (kind == "string")
-            return Stmt(line, "public static String " + property + " => " + text + ";");
+            return Stmt(line, head + "public static String " + property + " => " + text + ";");
 
         String bytes = encoding == "hex" ? "ResourceData.Hex(" + text + ")" : "ResourceData.Base64(" + text + ")";
         if (kind == "bytes")
-            return Stmt(line, "static byte[]? " + field + "; public static byte[] " + property + " { get { if (" + field + " == null) " + field + " = " + bytes + "; return " + field + "; } }");
+            return Stmt(line, head + "static byte[]? " + field + "; public static byte[] " + property + " { get { if (" + field + " == null) " + field + " = " + bytes + "; return " + field + "; } }");
 
-        return Stmt(line, "static Bitmap? " + field + "; public static Bitmap " + property + " { get { if (" + field + " == null) " + field + " = ResourceData.Image(" + bytes + "); return " + field + "; } }");
+        return Stmt(line, head + "static Bitmap? " + field + "; public static Bitmap " + property + " { get { if (" + field + " == null) " + field + " = ResourceData.Image(" + bytes + "); return " + field + "; } }");
     }
 
     // The class: the head is at the line of `resources`, the resources after it.
     static String Resources(String name, String entries, Int32 line)
     {
-        return Stmt(line, "public partial class " + name + " { public static partial class Resources { ") + entries + Stmt(0, " } }\n");
+        // the names of the resources in the code (equal ones are told apart), put in the places that the entries left for them
+        List<String> names = new List<String>();
+        Int32 at = entries.IndexOf('\u0003');
+        while (at >= 0)
+        {
+            Int32 end = entries.IndexOf('\u0004', at);
+            names.Add(entries.Substring(at + 1, end - at - 1));
+            at = entries.IndexOf('\u0003', end);
+        }
+
+        List<String> ids = ResNames.Identifiers(names);
+        System.Text.StringBuilder sb = new System.Text.StringBuilder();
+        Int32 index = -1;
+        String current = "";
+        for (Int32 i = 0; i < entries.Length; i++)
+        {
+            Char c = entries[i];
+            if (c == '\u0003')
+            {
+                index++;
+                current = ids[index];
+                i = entries.IndexOf('\u0004', i);
+            }
+            else if (c == '\u0005')
+                sb.Append(current);
+            else
+                sb.Append(c);
+        }
+
+        return Stmt(line, "public partial class " + name + " { public static partial class Resources { ") + sb.ToString() + Stmt(0, " } }\n");
     }
 
     static String Layout(String ns, String pieces)

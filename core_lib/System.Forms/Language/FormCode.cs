@@ -132,6 +132,33 @@ public partial class FormLanguage
         return new String[] { text.Substring(0, x).Trim(), text.Substring(x + 1).Trim() };
     }
 
+    // The name of a resource in the code: the same rule as System.Resources.ResNames.Identifier (this assembly does not use that one): what a name of C# cannot have
+    // becomes `_`, `_` before a digit at the start, `_` after a keyword or `Resources`. (Two resources of the file that come out equal get `_1`, `_2` there; a reference
+    // here is the first one.)
+    static String ResourceIdentifier(String name)
+    {
+        String text = "";
+        for (Int32 i = 0; i < name.Length; i++)
+        {
+            Char c = name[i];
+            Boolean part = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || (c > 127 && Char.IsLetterOrDigit(c));
+            text += part ? c.ToString() : "_";
+        }
+
+        if (text.Length == 0)
+            return "_";
+
+        if (text[0] >= '0' && text[0] <= '9')
+            text = "_" + text;
+
+        String[] words = new String[] { "abstract", "as", "base", "bool", "break", "byte", "case", "catch", "char", "checked", "class", "const", "continue", "decimal", "default", "delegate", "do", "double", "else", "enum", "event", "explicit", "extern", "false", "finally", "fixed", "float", "for", "foreach", "goto", "if", "implicit", "in", "int", "interface", "internal", "is", "lock", "long", "namespace", "new", "null", "object", "operator", "out", "override", "params", "private", "protected", "public", "readonly", "ref", "return", "sbyte", "sealed", "short", "sizeof", "stackalloc", "static", "string", "struct", "switch", "this", "throw", "true", "try", "typeof", "uint", "ulong", "unchecked", "unsafe", "ushort", "using", "virtual", "void", "volatile", "while", "from", "await", "async", "var", "dynamic", "Resources" };
+        for (Int32 i = 0; i < words.Length; i++)
+            if (words[i] == text)
+                return text + "_";
+
+        return text;
+    }
+
     // A value as a C# expression, for the property `key`.
     static String Convert(String owner, String key, String value)
     {
@@ -147,9 +174,9 @@ public partial class FormLanguage
                 String body = text.Substring(1);
                 Int32 dot = body.IndexOf('.');
                 if (dot > 0)
-                    return body.Substring(0, dot) + ".Resources." + Pascal(body.Substring(dot + 1));
+                    return body.Substring(0, dot) + ".Resources." + ResourceIdentifier(body.Substring(dot + 1));
 
-                return "Resources." + Pascal(body);
+                return "Resources." + ResourceIdentifier(body);
             }
             case "d":
             {

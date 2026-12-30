@@ -11,7 +11,9 @@
 //          hello   string "Hello"                       a text (String)
 //      }
 //
-//      The code of the class has `Resources.Logo` (a Bitmap, made when it is read the first time and kept), `Resources.Blob`, `Resources.Hello`.
+//      The code of the class has `Resources.logo` (a Bitmap, made when it is read the first time and kept), `Resources.blob`, `Resources.hello`. The name in the code is the
+//      name of the resource, with `_` for what a name of C# cannot have, `_` before a digit at the start, `_` after a keyword or `Resources`, and `_1`, `_2` after a name that
+//      came out equal (see System.Resources.ResNames). A name that is not a word is written between backticks (see Res.en.md).
 
 import System;
 using System;
@@ -35,6 +37,7 @@ dialect System.Resources.ResLanguage
         comment   skip = "//" [^\n]* ;
         block     skip = nested("/*", "*/") ;
         text           = "\"" ([^"\\\n] | "\\" .)* "\"" ;
+        qname          = "`" ([^`\\\n] | "\\" .)* "`" ;
         name           = [A-Za-z_] [A-Za-z0-9_]* ("." [A-Za-z_] [A-Za-z0-9_]*)* ;
     }
 
@@ -55,6 +58,9 @@ dialect System.Resources.ResLanguage
         n:name "string" d:text+ => Entry(line(n), n, "string", "", d) ;
         n:name k:binary e:encoding d:text+ => Entry(line(n), n, k, e, d) ;
         n:name k:binary d:text+ => Entry(line(n), n, k, "base64", d) ;
+        n:qname "string" d:text+ => Entry(line(n), n, "string", "", d) ;
+        n:qname k:binary e:encoding d:text+ => Entry(line(n), n, k, e, d) ;
+        n:qname k:binary d:text+ => Entry(line(n), n, k, "base64", d) ;
     }
 
     rule nspace

@@ -56,7 +56,7 @@ The commas and the semicolons are blanks, and `//` and `/* */` are comments.
 | list | `["A" "B" "C"]` | an array |
 | name | `top`, `left \| right`, `true`, `Dock.Top` | the value of an enum of the property (`dock`, `anchor`, `orientation`, `textAlign`), else the name as it is (`true`, a constant, a name with its type) |
 | code | `{= Colors.Red =}` | C# code, as it is |
-| resource | `@logo` | a resource of the `res` file of the form (`Resources.Logo`, see the language `res`) |
+| resource | `@logo` | a resource of the `res` file of the form (`Resources.logo`, see the language `res`) |
 
 Some keys are not properties: `width`, `height`, `x` and `y` (`SetSize`, `SetLocation`), `size: 480 x 320` and `bounds: x y width height` (`SetSize`, `SetBounds`), `items: [...]` (a call of `Add` for each item, as `ComboBox` has), `selected` (`SelectedIndex`). The keys that start with `on` and a capital letter are events: `onClick: Handler` is `Click += Handler`, and the value is a method, or a lambda in a code: `onClick: {= () => Count++ =}`.
 

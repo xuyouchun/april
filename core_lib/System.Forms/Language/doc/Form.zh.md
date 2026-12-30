@@ -56,7 +56,7 @@ public partial class MainForm
 | 列表 | `["A" "B" "C"]` | 数组 |
 | 名字 | `top`、`left \| right`、`true`、`Dock.Top` | 属性对应的枚举值（`dock`、`anchor`、`orientation`、`textAlign`），否则原样当作名字（`true`、常量、带类型的名字） |
 | 代码 | `{= Colors.Red =}` | 原样的 C# 代码 |
-| 资源 | `@logo` | 窗体的 `res` 文件里的资源（`Resources.Logo`，见 res 语言） |
+| 资源 | `@logo` | 窗体的 `res` 文件里的资源（`Resources.logo`，见 res 语言） |
 
 有些键不是属性：`width`、`height`、`x`、`y`（`SetSize`、`SetLocation`），`size: 480 x 320` 和 `bounds: x y width height`（`SetSize`、`SetBounds`），`items: [...]`（对每一项调用 `Add`，如 `ComboBox`），`selected`（`SelectedIndex`）。以 `on` 加大写字母开头的键是事件：`onClick: Handler` 即 `Click += Handler`，值是方法，也可以是代码里的 lambda：`onClick: {= () => Count++ =}`。
 

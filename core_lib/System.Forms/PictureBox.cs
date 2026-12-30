@@ -22,6 +22,9 @@ public class PictureBox : Control
 
     private Bitmap? __image;
     private ImageMode __mode = ImageMode.Zoom;
+    private Bitmap? __scaled;           // the image at the size that was drawn last (a big image is not scaled again at every paint)
+    private Bitmap? __scaledOf;
+    private int __scaledWidth, __scaledHeight;
 
     public PictureBox() { }
 
@@ -72,7 +75,7 @@ public class PictureBox : Control
                 g.DrawImage(__image, area.X + (area.Width - w) / 2, area.Y + (area.Height - h) / 2);
                 break;
             case ImageMode.Stretch:
-                g.DrawImage(__image, area, true);
+                DrawScaled(g, area);
                 break;
             default:
             {
@@ -84,9 +87,35 @@ public class PictureBox : Control
                     tw = th * w / h;
                 }
 
-                g.DrawImage(__image, new Rectangle(area.X + (area.Width - tw) / 2, area.Y + (area.Height - th) / 2, tw, th), true);
+                DrawScaled(g, new Rectangle(area.X + (area.Width - tw) / 2, area.Y + (area.Height - th) / 2, tw, th));
                 break;
             }
         }
+    }
+
+    // The image in the rectangle: a scaled copy is kept for the next paint (the same image at the same size is drawn from it).
+    private void DrawScaled(Graphics g, Rectangle to)
+    {
+        if (to.Width <= 0 || to.Height <= 0)
+            return;
+
+        if (to.Width == __image!.Width && to.Height == __image.Height)
+        {
+            g.DrawImage(__image, to.X, to.Y);
+            return;
+        }
+
+        if (__scaled == null || __scaledOf != __image || __scaledWidth != to.Width || __scaledHeight != to.Height)
+        {
+            Bitmap copy = new Bitmap(to.Width, to.Height);
+            Graphics cg = new Graphics(copy);
+            cg.DrawImage(__image, new Rectangle(0, 0, to.Width, to.Height), true);
+            __scaled = copy;
+            __scaledOf = __image;
+            __scaledWidth = to.Width;
+            __scaledHeight = to.Height;
+        }
+
+        g.DrawImage(__scaled, to.X, to.Y);
     }
 }

@@ -28,14 +28,18 @@ public partial class Form1
 {
     public static partial class Resources
     {
-        public static Bitmap Logo { get; }     // made the first time it is read, then kept
-        public static byte[] Blob { get; }
-        public static String Hello { get; }
+        public static Bitmap logo { get; }     // made the first time it is read, then kept
+        public static byte[] blob { get; }
+        public static String hello { get; }
     }
 }
 ```
 
-The name of a resource has its first letter in upper case. The bitmap is one for all the readers (do not dispose it). The form language writes a resource as `@logo` (`image: @logo` is `Image = Resources.Logo`).
+The name of a resource stays as it is written. The name in the code is made from it: a character that a name of C# cannot have becomes `_`; a name that begins with a digit gets `_` before it; a name that is a keyword, or `Resources`, gets `_` after it; and when two resources come out with the same name in the code, the second one gets `_1`, the third `_2`, and so on. So `my-name` is `my_name`, `1st` is `_1st`, `class` is `class_`, and a second `my_name` is `my_name_1`.
+
+A name that is not a word (it has a `-`, a blank...) is written between backticks: ``` `my-name` string "Hello" ``` (a backslash escapes a backtick or a backslash in it).
+
+The bitmap is one for all the readers (do not dispose it). The form language writes a resource as `@logo` (`image: @logo` is `Image = Resources.logo`); it uses the same rule for the name in the code (a reference gives the first of the resources that came out equal).
 
 ## Errors {#errors}
 

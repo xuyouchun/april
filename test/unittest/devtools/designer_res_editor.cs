@@ -15,11 +15,12 @@ file-size 5 5 bytes
 replace True 3
 rename True newname
 rename-used False
-rename-bad False
+rename-odd True string True
+identifiers a|a_1|_1x|class_|Resources_|my_name|my_name_1|a_1_1
 set-value True 7
 export 3 True
 tool True 11
-columns 3 2
+columns 4 3
 big-add True 3 True
 big-text-lines True
 multi 1 True 1
@@ -33,6 +34,7 @@ blank-click -1
 import System;
 import System.Drawing;
 import System.Forms;
+import System.Resources;
 import April.Ide.Core;
 import April.Ide.Designer;
 
@@ -41,6 +43,7 @@ using System.Collections;
 using System.Drawing;
 using System.IO;
 using System.Forms;
+using System.Resources;
 using April.Ide.Core;
 using April.Ide.Designer;
 
@@ -90,7 +93,12 @@ class Program
         view.AddText("hi", "x");
         Console.WriteLine("rename " + view.Rename("hi", "newname") + " " + view.Selected);
         Console.WriteLine("rename-used " + view.Rename("newname", added));
-        Console.WriteLine("rename-bad " + view.Rename("newname", "1bad"));
+        Console.WriteLine("rename-odd " + view.Rename("newname", "my-name") + " " + view.File.Find("my-name")!.Kind + " " + view.File.Text.Contains("`my-name`"));
+        view.Rename("my-name", "newname");
+        List<String> raw = new List<String>();
+        raw.Add("a"); raw.Add("a"); raw.Add("1x"); raw.Add("class"); raw.Add("Resources"); raw.Add("my-name"); raw.Add("my_name"); raw.Add("a_1");
+        List<String> ids = ResNames.Identifiers(raw);
+        Console.WriteLine("identifiers " + String.Join("|", ids.ToArray()));
         Console.WriteLine("set-value " + view.SetValue("newname", "changed") + " " + view.Value.Length);
         view.Export(added, dir + "/out.bin");
         Console.WriteLine("export " + File.ReadAllBytes(dir + "/out.bin").Length + " " + view.Status.StartsWith("exported"));

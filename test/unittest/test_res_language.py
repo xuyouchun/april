@@ -35,8 +35,15 @@ class TestResLanguage:
     def test_translate(self):
         code, output = _april('lang', 'translate', 'res', 'resources A { x string "hi" b bytes hex "0102" }')
         assert code == 0, output
-        assert 'public static String X => "hi";' in output
+        assert 'public static String x => "hi";' in output
         assert 'ResourceData.Hex("0102")' in output
+
+    def test_names_in_code(self):
+        # the name of a resource stays; the name in the code: `_` for what C# cannot have, `_` before a digit, `_` after a keyword or Resources, `_1`.. for equal ones
+        code, output = _april('lang', 'translate', 'res', 'resources A { `my-name` string "1" my_name string "2" `1st` string "3" class string "4" Resources string "5" a string "6" a string "7" }')
+        assert code == 0, output
+        for name in ('my_name', 'my_name_1', '_1st', 'class_', 'Resources_', 'a', 'a_1'):
+            assert 'public static String ' + name + ' =>' in output, (name, output)
 
     def test_error_line(self):
         code, output = _april('lang', 'translate', 'res', 'resources A { x wrong "hi" }')

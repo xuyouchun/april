@@ -179,7 +179,8 @@ public class ResEditorView : Panel
         AddAddItems(__blankMenu);
         __list.ContextMenu = __blankMenu;
 
-        __list.AddColumn("Name", 160);
+        __list.AddColumn("Name", 150);
+        __list.AddColumn("Variable", 130);
         __list.AddColumn("Type", 70);
         __list.AddColumn("Size", 90);
         __list.ImageList = __icons;
@@ -266,10 +267,16 @@ public class ResEditorView : Panel
         string keep = __selected;
         __list.Clear();
         int chosen = -1;
+        List<string> all = new List<string>();
+        for (int i = 0; i < __file.Entries.Count; i++)
+            all.Add(__file.Entries[i].Name);
+
+        // the name that the code has for a resource (Resources.logo): made from the name, which stays as it is
+        List<string> variables = ResNames.Identifiers(all);
         for (int i = 0; i < __file.Entries.Count; i++)
         {
             ResEntry e = __file.Entries[i];
-            ListViewItem item = __list.AddItem(e.Name, e.Kind, SizeText(e));
+            ListViewItem item = __list.AddItem(e.Name, variables[i], e.Kind, SizeText(e));
             item.ImageKey = e.Kind == "image" ? "image" : (e.Kind == "string" ? "string" : "bytes");
             item.Tag = e.Name;
             if (e.Name == keep)
@@ -408,11 +415,22 @@ public class ResEditorView : Panel
     // The text of the file is changed as one step of the undo.
     private void SetText(string text)
     {
-        if (text == __document.Text)
+        string old = __document.Text;
+        if (text == old)
             return;
 
+        // only what differs is replaced: a file of some MB (an image) is not read, and drawn, again for a change of a line
+        int front = 0;
+        int most = Math.Min(old.Length, text.Length);
+        while (front < most && old[front] == text[front])
+            front++;
+
+        int back = 0;
+        while (back < most - front && old[old.Length - 1 - back] == text[text.Length - 1 - back])
+            back++;
+
         __document.Buffer.BreakUndo();
-        __document.Buffer.Replace(0, __document.Text.Length, text);
+        __document.Buffer.Replace(front, old.Length - front - back, text.Substring(front, text.Length - front - back));
     }
 
     // Asks about a big file; true when it is to be added.
@@ -629,16 +647,6 @@ public class ResEditorView : Panel
         ResEntry? e = __file.Find(name);
         if (e == null || to.Length == 0 || to == name)
             return false;
-
-        for (int i = 0; i < to.Length; i++)
-        {
-            char c = to[i];
-            if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || (i > 0 && c >= '0' && c <= '9')))
-            {
-                SetStatus("a name has letters, digits and _, and does not begin with a digit");
-                return false;
-            }
-        }
 
         if (__file.Find(to) != null)
         {

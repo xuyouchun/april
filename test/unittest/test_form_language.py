@@ -35,13 +35,13 @@ class TestFormLanguage:
     def test_resource_reference(self):
         code, output = _april('lang', 'translate', 'form', 'form A : Window { title: @hello Label l (text: @greeting_text) }')
         assert code == 0, output
-        assert 'Resources.Hello' in output
-        assert 'l.Text = Resources.Greeting_text;' in output
+        assert 'Resources.hello' in output
+        assert 'l.Text = Resources.greeting_text;' in output
 
     def test_image_list(self):
         code, output = _april('lang', 'translate', 'form', 'form A : Window { ImageList imgs (images: [@logo @save]) TreeView t (imageList: imgs) }')
         assert code == 0, output
-        assert 'imgs.Add("logo", Resources.Logo); imgs.Add("save", Resources.Save);' in output
+        assert 'imgs.Add("logo", Resources.logo); imgs.Add("save", Resources.save);' in output
         assert 't.ImageList = imgs;' in output
 
     def test_enum_values_are_qualified(self):
@@ -80,8 +80,8 @@ class TestFormLanguage:
     def test_project_resource_reference(self):
         code, output = _april('lang', 'translate', 'form', 'form A : Window { ToolStrip t { ToolItem i (image: @AppResources.save) } PictureBox p (image: @logo) }')
         assert code == 0, output
-        assert 'i.Image = AppResources.Resources.Save;' in output
-        assert 'p.Image = Resources.Logo;' in output
+        assert 'i.Image = AppResources.Resources.save;' in output
+        assert 'p.Image = Resources.logo;' in output
 
     def test_translate(self):
         code, output = _april('lang', 'translate', 'form', 'form A : Window { title: "x" size: 4 x 5 Label l (text: "x" dock: top) }')

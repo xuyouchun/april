@@ -14,7 +14,8 @@ using System.Text;
 
 public class ResEntry
 {
-    public string Name = "";
+    public string Name = "";             // as it is (a name that is written as a text has no quotes here)
+    public int NameEnd;                 // the end of the name in the text (with its quotes, when it has them)
     public string Kind = "";            // image, bytes or string
     public string Encoding = "";        // base64 (the default), hex, or "" for a string
     public string Data = "";            // the text that the pieces make (the escapes are not undone)
@@ -40,7 +41,7 @@ public class ResFile
 
     private class Tok
     {
-        public char Kind;       // 'i' name, 's' text, 'p' punctuation
+        public char Kind;       // 'i' name, 's' text, 'q' name between backticks, 'p' punctuation
         public string Text = "";
         public int Start;
         public int End;
@@ -76,6 +77,15 @@ public class ResFile
                     t.Kind = 's';
                     i++;
                     while (i < text.Length && text[i] != '"' && text[i] != '\n')
+                        i += text[i] == '\\' ? 2 : 1;
+
+                    i = Math.Min(text.Length, i + 1);
+                }
+                else if (c == '`')
+                {
+                    t.Kind = 'q';       // a name that is not a word: `my-name`
+                    i++;
+                    while (i < text.Length && text[i] != '`' && text[i] != '\n')
                         i += text[i] == '\\' ? 2 : 1;
 
                     i = Math.Min(text.Length, i + 1);
@@ -126,7 +136,8 @@ public class ResFile
         {
             ResEntry e = new ResEntry();
             e.Start = t[i].Start;
-            e.Name = t[i].Text;
+            e.Name = t[i].Kind == 'q' ? Unescape(t[i].Text.Substring(1, Math.Max(0, t[i].Text.Length - 2))) : t[i].Text;
+            e.NameEnd = t[i].End;
             i++;
             if (i < t.Count && t[i].Kind == 'i')
             {
@@ -301,11 +312,34 @@ public class ResFile
         return "    ";
     }
 
+    private static bool IsWord(string name)
+    {
+        if (name.Length == 0)
+            return false;
+
+        for (int i = 0; i < name.Length; i++)
+        {
+            char c = name[i];
+            bool digit = c >= '0' && c <= '9';
+            if (!(IsIdent(c) || (c == '.' && i > 0 && i + 1 < name.Length && name[i - 1] != '.')) || (i == 0 && digit))
+                return false;
+        }
+
+        return true;
+    }
+
+    // A name as it is written in the file: a word as it is, any other name between backticks (`my-name`).
+    public static string NameText(string name)
+    {
+        return IsWord(name) ? name : "`" + Escape(name).Replace("\\\"", "\"").Replace("`", "\\`") + "`";
+    }
+
     // The text of an entry (one line for a short one; a binary one is in lines of about 100 columns).
     private string EntryText(string name, string kind, string text)
     {
         string eol = Eol();
         string indent = Indent();
+        name = NameText(name);
         if (kind == "string")
             return name + "  string \"" + text + "\"";
 
@@ -471,7 +505,7 @@ public class ResFile
         if (e == null)
             return Text;
 
-        return Text.Substring(0, e.Start) + to + Text.Substring(e.Start + e.Name.Length);
+        return Text.Substring(0, e.Start) + NameText(to) + Text.Substring(e.NameEnd);
     }
 
     // The text without an entry (and the whole lines that it took).
