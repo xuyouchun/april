@@ -158,6 +158,7 @@ april_add_module(lang_lq "modules/lang_lq")
 april_add_module(lang_apl "modules/lang_apl")
 april_add_module(lang_dialect "modules/lang_dialect")
 april_add_module(lang_records "modules/lang_records")
+april_add_module(lang_layout "modules/lang_layout")
 april_add_module(lang_lm "modules/lang_lm")
 april_add_module(lang_c  "modules/lang_c")
 april_add_module(lang_patterns "modules/lang_patterns")
@@ -286,7 +287,7 @@ endif()
 # --end-group on Linux so cross-archive references never depend on ordering.
 set(APRIL_MODULE_LIBS
     global common algorithm arch os lib
-    debug docs mm compile core lang_april lang_cs lang_lq lang_apl lang_dialect lang_records lang_lm lang_c lang_patterns lang_collections lang_ranges lang_literals lang_extensions lang_dynamic lang_async lang_vb verify rtlib exec rt native
+    debug docs mm compile core lang_april lang_cs lang_lq lang_apl lang_dialect lang_records lang_layout lang_lm lang_c lang_patterns lang_collections lang_ranges lang_literals lang_extensions lang_dynamic lang_async lang_vb verify rtlib exec rt native
 )
 
 # libffi: the calls of the functions of the dynamic libraries of C (DllImport, modules/rtlib/native_call.cpp).
@@ -361,6 +362,7 @@ if(APRIL_SHARED_MODULES)
     april_add_language_package(april_lang_lm lang_lm)
     april_add_language_package(april_lang_patterns lang_patterns)
     april_add_language_package(april_lang_records lang_records)
+    april_add_language_package(april_lang_layout lang_layout)
     april_add_language_package(april_lang_collections lang_collections)
     april_add_language_package(april_lang_ranges lang_ranges)
     april_add_language_package(april_lang_literals lang_literals)
@@ -390,6 +392,7 @@ if(APRIL_SHARED_MODULES)
     target_link_libraries(april_lang_lm PUBLIC april_compiler)
     target_link_libraries(april_lang_patterns PUBLIC april_compiler)
     target_link_libraries(april_lang_records PUBLIC april_compiler)
+    target_link_libraries(april_lang_layout PUBLIC april_compiler)
     target_link_libraries(april_lang_collections PUBLIC april_compiler)
     target_link_libraries(april_lang_ranges PUBLIC april_compiler)
     target_link_libraries(april_lang_literals PUBLIC april_compiler)
@@ -410,7 +413,7 @@ function(april_link_modules TARGET)
             april_exec april_native april_runtime april_verify april_compiler april_docs april_debug april_base)
 
         # The language packages are loaded by the program, not linked: they are built with it.
-        add_dependencies(${TARGET} april_lang_cs april_lang_apl april_lang_c april_lang_lq april_lang_lm april_lang_patterns april_lang_records april_lang_collections april_lang_ranges april_lang_literals april_lang_extensions april_lang_dynamic april_lang_async april_lang_vb)
+        add_dependencies(${TARGET} april_lang_cs april_lang_apl april_lang_c april_lang_lq april_lang_lm april_lang_patterns april_lang_records april_lang_layout april_lang_collections april_lang_ranges april_lang_literals april_lang_extensions april_lang_dynamic april_lang_async april_lang_vb)
         target_link_libraries(${TARGET} PRIVATE ${CMAKE_DL_LIBS})
         return()
     endif()
@@ -545,6 +548,26 @@ add_custom_command(
 target_sources(lang_records_objects PRIVATE "${__records_csec_file}")
 set_source_files_properties("${__records_csec_file}" PROPERTIES HEADER_FILE_ONLY TRUE)
 target_include_directories(lang_records_objects PRIVATE "${__records_csec_dir}")
+
+# lang_layout: text.src -> text.csec (the pattern of the language `layout`)
+
+set(__layout_csec_dir  "${CMAKE_BINARY_DIR}/generated/lang_layout")
+set(__layout_csec_file "${__layout_csec_dir}/text.csec")
+
+add_custom_command(
+    OUTPUT "${__layout_csec_file}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${__layout_csec_dir}"
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/tools/text2cpp.py"
+            "${CMAKE_SOURCE_DIR}/modules/lang_layout/text.src" "${__layout_csec_file}"
+    DEPENDS "${CMAKE_SOURCE_DIR}/modules/lang_layout/text.src"
+            "${CMAKE_SOURCE_DIR}/tools/text2cpp.py"
+    COMMENT "Generating lang_layout/text.csec"
+    VERBATIM
+)
+
+target_sources(lang_layout_objects PRIVATE "${__layout_csec_file}")
+set_source_files_properties("${__layout_csec_file}" PROPERTIES HEADER_FILE_ONLY TRUE)
+target_include_directories(lang_layout_objects PRIVATE "${__layout_csec_dir}")
 
 # lang_lm: text.src -> text.csec (the patterns of the constructs of Loom)
 

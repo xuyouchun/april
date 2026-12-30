@@ -713,6 +713,24 @@ namespace X_ROOT_NS::modules::compile {
         // A static class contains only static members.
         static_class_instance_member = 2116,
 
+        // A property that has [BitField] has to name a field of the type and the bits in it.
+        bit_field_invalid = 2117,
+
+        // A struct that has [StructLayout] has no references.
+        layout_field_has_references = 2118,
+
+        // A field of a struct that has the layout Explicit has [FieldOffset].
+        layout_field_offset_missing = 2119,
+
+        // [FieldOffset] is for the fields of a struct that has the layout Explicit.
+        layout_field_offset_misplaced = 2120,
+
+        // The arguments of [StructLayout] and [FieldOffset] are numbers in their ranges.
+        layout_argument_invalid = 2121,
+
+        // A generic struct has no layout.
+        layout_generic_type = 2122,
+
         // ---- AP2200 - AP2299: types, inheritance and interfaces.
 
         // No base type.
@@ -3793,6 +3811,9 @@ namespace X_ROOT_NS::modules::compile {
         // Checks that the abstract members and the interface members are implemented.
         void __check_members_implemented();
 
+        // [StructLayout] and [FieldOffset]: the mistakes that the runtime would tell when the type is loaded (rt/struct_layout.cpp) are told by the compiler.
+        void __check_struct_layout();
+
         // Check circle base types.
         type_t * __check_circle_base_types();
 
@@ -5743,6 +5764,9 @@ namespace X_ROOT_NS::modules::compile {
 
         // Generates ignored method bodies.
         void __generate_ignored_method_bodies(ast_walk_context_t & context, param_t * value_param);
+
+        // A property that has [BitField(storage, shift, width)] is some bits of a field: the accessors are made here (returns false when it has not the attribute).
+        bool __generate_bit_field(ast_walk_context_t & context, param_t * value_param);
     };
 
     ////////// ////////// ////////// ////////// //////////

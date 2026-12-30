@@ -420,6 +420,24 @@ namespace X_ROOT_NS::modules::compile {
         // A static class has only static members.
         X_D(static_class_instance_member, _T("\"%1%\": cannot declare instance members in a static class"))
 
+        // A struct that has [StructLayout] has no references: its memory is read as it is.
+        X_D(layout_field_has_references, _T("\"%1%\": a field of the struct \"%2%\" that has [StructLayout] cannot have references"))
+
+        // A field of a struct that has the layout Explicit has its offset.
+        X_D(layout_field_offset_missing, _T("\"%1%\": a field of a struct that has the layout Explicit needs [FieldOffset]"))
+
+        // [FieldOffset] is for the fields of a struct that has the layout Explicit.
+        X_D(layout_field_offset_misplaced, _T("\"%1%\": [FieldOffset] is for an instance field of a struct that has [StructLayout(LayoutKind.Explicit)]"))
+
+        // The arguments.
+        X_D(layout_argument_invalid, _T("\"%1%\": %2%"))
+
+        // A generic struct has no layout.
+        X_D(layout_generic_type, _T("the generic type \"%1%\" cannot have [StructLayout]"))
+
+        // [BitField(field, shift, width)] needs a field of the type, an integer type, and bits that are in the field.
+        X_D(bit_field_invalid, _T("\"%1%\": [BitField] needs the name of a field of the type, an integer or Boolean type and the bits (shift and width, at most 64 bits) in it"))
+
         // ---- AP2200 - AP2299: types, inheritance and interfaces.
 
         // No base type.
@@ -6930,6 +6948,144 @@ namespace X_ROOT_NS::modules::compile {
     }
 
     // Checks that the abstract members and the interface members are implemented.
+    // [StructLayout(kind, Pack = n, Size = n)] and [FieldOffset(n)]: the checks of the runtime (rt/struct_layout.cpp), made when the code is compiled.
+    void type_ast_node_t::__check_struct_layout()
+    {
+        general_type_t * type = (general_type_t *)this;
+
+        // The attribute with the name (StructLayout, FieldOffset) among those of an object.
+        auto find_attribute = [](attributes_t * attributes, const char_t * name) -> attribute_t * {
+            if (attributes == nullptr)
+                return nullptr;
+
+            string_t full = string_t(name) + _T("Attribute");
+            for (attribute_t * attribute : *attributes)
+            {
+                if (attribute->type_name == nullptr)
+                    continue;
+
+                string_t text = _str(attribute->type_name);
+                size_t dot = text.rfind(_T('.'));
+                if (dot != string_t::npos)
+                    text = text.substr(dot + 1);
+
+                if (text == name || text == full)
+                    return attribute;
+            }
+
+            return nullptr;
+        };
+
+        // The number that an argument has, false when it is not a number that is known.
+        auto number_of = [](argument_t * argument, int64_t & value) -> bool {
+            expression_t * exp = argument->expression;
+            if (binary_expression_t * assign = as<binary_expression_t *>(exp))
+            {
+                if (assign->op() == operator_t::assign)
+                    exp = assign->exp2();
+            }
+
+            if (exp == nullptr)
+                return false;
+
+            try
+            {
+                cvalue_t result = exp->execute();
+                if (result.value_type != cvalue_type_t::number)
+                    return false;
+
+                value = (int64_t)result.number;
+                return true;
+            }
+            catch (const error_t &)
+            {
+                return false;
+            }
+        };
+
+        attribute_t * layout = find_attribute(this->attributes, _T("StructLayout"));
+        bool is_explicit = false;
+
+        if (layout != nullptr)
+        {
+            if (type->is_generic())
+                this->__log(__name_el, __c_t::layout_generic_type, this->to_full_name());
+
+            if (layout->arguments != nullptr)
+            {
+                size_t index = 0;
+                for (argument_t * argument : *layout->arguments)
+                {
+                    int64_t value;
+                    bool named = argument->name_type == argument_name_type_t::field;
+
+                    if (!named && index == 0)
+                    {
+                        // The kind: LayoutKind.Auto, Sequential, Explicit (0, 1, 2).
+                        if (number_of(argument, value))
+                        {
+                            is_explicit = value == 2;
+                            if (value < 0 || value > 2)
+                                this->__log(__name_el, __c_t::layout_argument_invalid, this->to_full_name(), _T("the kind of [StructLayout] is Auto, Sequential or Explicit"));
+                        }
+                    }
+                    else if (named && number_of(argument, value))
+                    {
+                        string_t name = string_t(argument->name);
+                        if (name == _T("Pack") && value != 0 && value != 1 && value != 2 && value != 4 && value != 8 && value != 16)
+                            this->__log(__name_el, __c_t::layout_argument_invalid, this->to_full_name(), _T("Pack of [StructLayout] is 0, 1, 2, 4, 8 or 16"));
+                        else if (name == _T("Size") && value < 0)
+                            this->__log(__name_el, __c_t::layout_argument_invalid, this->to_full_name(), _T("Size of [StructLayout] is not negative"));
+                    }
+
+                    if (!named)
+                        index++;
+                }
+            }
+        }
+
+        for (field_t * field : type->fields)
+        {
+            attribute_t * offset = find_attribute(field->attributes, _T("FieldOffset"));
+
+            if (offset != nullptr && (layout == nullptr || !is_explicit || field->is_static()))
+            {
+                this->__log(offset, __c_t::layout_field_offset_misplaced, field->name);
+                continue;
+            }
+
+            if (layout == nullptr || field->is_static() || field->is_const())
+                continue;
+
+            if (is_explicit)
+            {
+                if (offset == nullptr)
+                {
+                    this->__log(__name_el, __c_t::layout_field_offset_missing, field->name);
+                }
+                else if (offset->arguments != nullptr && offset->arguments->size() > 0)
+                {
+                    int64_t value;
+                    if (number_of(*offset->arguments->begin(), value) && value < 0)
+                        this->__log(offset, __c_t::layout_argument_invalid, field->name, _T("the offset of [FieldOffset] is not negative"));
+                }
+            }
+
+            // No references: a class, an interface, a string or an array. (A struct that has some is told by the runtime.)
+            type_t * field_type = nullptr;
+            try
+            {
+                field_type = to_type(field->type_name);
+            }
+            catch (const logic_error_t<ascertain_type_error_t> &)
+            {
+            }
+
+            if (field_type != nullptr && (is_ref_type(field_type) || field_type->this_gtype() == gtype_t::array))
+                this->__log(__name_el, __c_t::layout_field_has_references, field->name, this->to_full_name());
+        }
+    }
+
     void type_ast_node_t::__check_members_implemented()
     {
         general_type_t * type = (general_type_t *)this;
@@ -7131,6 +7287,8 @@ namespace X_ROOT_NS::modules::compile {
             // Check the abstract members and the interface members are implemented.
             if (circle_type == nullptr)
                 __check_members_implemented();
+
+            __check_struct_layout();
 
             // ref struct: only a struct is one.
             if (this->decorate != nullptr && this->decorate->is_ref && this->this_ttype() != ttype_t::struct_)
@@ -17292,6 +17450,9 @@ namespace X_ROOT_NS::modules::compile {
             return;
         }
 
+        if (this->attributes != nullptr && __generate_bit_field(context, value_param))
+            return;
+
         // Appends a field for the property.
         field_t * field = __new_obj<field_t>();
         field->type_name = this->type_name;
@@ -17353,6 +17514,188 @@ namespace X_ROOT_NS::modules::compile {
         #undef __AccessorEmpty
         #undef __BodyEmpty
         #undef __BodyIgnored
+    }
+
+    // [BitField("bits", 3, 2)] Int32 Mode { get; set; }: the property is the 2 bits of the field `bits` that start at the bit 3. The language `layout` (and a
+    // program that arranges the bits by itself) gives the field and the places; here the accessors are made:
+    //
+    //   get:  (T)((((Int64)(((UInt64)bits >> shift) & mask)) ^ sign) - sign)        sign is 1 << (width - 1) for a type that has a sign, 0 for the others
+    //   set:  bits = (S)(((UInt64)bits & ~(mask << shift)) | (((UInt64)value & mask) << shift))
+    //
+    // (T is the type of the property and S the one of the field). The field has the rest of the bits, and the property has no field of its own.
+    bool property_ast_node_t::__generate_bit_field(ast_walk_context_t & context, param_t * value_param)
+    {
+        attribute_t * bit_attribute = nullptr;
+        for (attribute_t * attribute : *this->attributes)
+        {
+            if (attribute->type_name == nullptr)
+                continue;
+
+            string_t text = _str(attribute->type_name);
+            if (text == _T("BitField") || text == _T("BitFieldAttribute") || text.size() > 9 && text.compare(text.size() - 9, 9, _T(".BitField")) == 0
+                    || text.size() > 18 && text.compare(text.size() - 18, 18, _T(".BitFieldAttribute")) == 0)
+                bit_attribute = attribute;
+        }
+
+        if (bit_attribute == nullptr)
+            return false;
+
+        // The arguments: the name of the field, the first bit and the number of bits.
+        string_t storage_name;
+        int64_t shift = -1, width = -1;
+        {
+            size_t index = 0;
+            if (bit_attribute->arguments != nullptr)
+            {
+                for (argument_t * argument : *bit_attribute->arguments)
+                {
+                    if (argument->expression == nullptr)
+                        continue;
+
+                    try
+                    {
+                        cvalue_t value = argument->expression->execute();
+                        if (index == 0 && value.value_type == cvalue_type_t::string)
+                            storage_name = string_t(value.string, value.get_string_length());
+                        else if (index == 1 && value.value_type == cvalue_type_t::number)
+                            shift = (int64_t)value.number;
+                        else if (index == 2 && value.value_type == cvalue_type_t::number)
+                            width = (int64_t)value.number;
+                    }
+                    catch (const error_t &)
+                    {
+                    }
+
+                    index++;
+                }
+            }
+        }
+
+        type_t * host = context.current_type();
+        field_t * storage = nullptr;
+
+        if (!storage_name.empty() && host != nullptr)
+        {
+            analyze_member_args_t member_args(member_type_t::field, __to_name(storage_name));
+            storage = dynamic_cast<field_t *>(host->get_member(member_args));
+        }
+
+        if (storage == nullptr || storage->is_static() || shift < 0 || width < 1 || width > 64 || shift + width > 64
+                || this->get_method == nullptr || this->set_method == nullptr || this->is_static())
+        {
+            this->__log(this, __c_t::bit_field_invalid, (property_t *)this);
+            return true;
+        }
+
+        uint64_t mask = width == 64? ~(uint64_t)0 : (((uint64_t)1 << width) - 1);
+
+        // The type of the property decides the sign: the signed integers read the bits with their sign.
+        string_t type_text = _str(this->type_name);
+        {
+            string_t compact;
+            for (char_t c : type_text)
+                compact += (c >= _T('A') && c <= _T('Z'))? (char_t)(c - _T('A') + _T('a')) : c;
+
+            size_t dot = compact.rfind(_T('.'));
+            if (dot != string_t::npos)
+                compact = compact.substr(dot + 1);
+
+            type_text = compact;
+        }
+
+        bool signed_type = type_text == _T("int8") || type_text == _T("int16") || type_text == _T("int32") || type_text == _T("int64")
+            || type_text == _T("sbyte") || type_text == _T("short") || type_text == _T("int") || type_text == _T("long");
+
+        bool unsigned_type = type_text == _T("uint8") || type_text == _T("uint16") || type_text == _T("uint32") || type_text == _T("uint64")
+            || type_text == _T("byte") || type_text == _T("ushort") || type_text == _T("uint") || type_text == _T("ulong");
+
+        if (!signed_type && !unsigned_type && type_text != _T("boolean") && type_text != _T("bool"))
+        {
+            this->__log(this, __c_t::bit_field_invalid, (property_t *)this);
+            return true;
+        }
+
+        // The bits are in the type: Byte x : 9 is not.
+        {
+            int64_t type_bits = 64;
+            if (type_text == _T("int8") || type_text == _T("uint8") || type_text == _T("sbyte") || type_text == _T("byte") || type_text == _T("boolean") || type_text == _T("bool"))
+                type_bits = 8;
+            else if (type_text == _T("int16") || type_text == _T("uint16") || type_text == _T("short") || type_text == _T("ushort"))
+                type_bits = 16;
+            else if (type_text == _T("int32") || type_text == _T("uint32") || type_text == _T("int") || type_text == _T("uint"))
+                type_bits = 32;
+
+            if (width > type_bits)
+            {
+                this->__log(this, __c_t::bit_field_invalid, (property_t *)this);
+                return true;
+            }
+        }
+
+        xpool_t & xpool = __get_xpool();
+        type_name_t * u64_name = xpool.to_type_name(xpool.get_internal_type(vtype_t::uint64_));
+        type_name_t * i64_name = xpool.to_type_name(xpool.get_internal_type(vtype_t::int64_));
+
+        auto number = [this](uint64_t value) -> expression_t * {
+            return __new_obj<system_expression_t<cvalue_expression_t>>(__new_obj<cvalue_t>(value));
+        };
+
+        auto number64 = [this](int64_t value) -> expression_t * {
+            return __new_obj<system_expression_t<cvalue_expression_t>>(__new_obj<cvalue_t>(value));
+        };
+
+        auto cast = [this](type_name_t * type_name, expression_t * exp) -> expression_t * {
+            return __new_system_expression<type_cast_expression_t>(type_name, exp);
+        };
+
+        auto binary = [this](operator_t op, expression_t * exp1, expression_t * exp2) -> expression_t * {
+            return __new_system_expression<binary_expression_t>(op, exp1, exp2);
+        };
+
+        // The bits of the field as a UInt64.
+        auto bits_of_field = [&]() -> expression_t * {
+            return cast(u64_name, __new_field_expression(storage));
+        };
+
+        // get
+        {
+            expression_t * value = binary(operator_t::bit_and, binary(operator_t::right_shift, bits_of_field(), number((uint64_t)shift)), number(mask));
+
+            if (signed_type)
+            {
+                int64_t sign = (int64_t)((uint64_t)1 << (width - 1));
+                value = cast(i64_name, value);
+                value = binary(operator_t::sub, binary(operator_t::bit_xor, value, number64(sign)), number64(sign));
+            }
+
+            this->get_method->body = __new_obj<method_body_t>(context.current_region());
+            this->get_method->body->push_back(__new_obj<return_statement_t>(cast(this->type_name, value)));
+        }
+
+        // set
+        {
+            _A(value_param != nullptr);
+
+            expression_t * kept = binary(operator_t::bit_and, bits_of_field(), number(~(mask << shift)));
+            expression_t * put = binary(operator_t::left_shift,
+                binary(operator_t::bit_and, cast(u64_name, __new_param_expression(value_param)), number(mask)),
+                number((uint64_t)shift)
+            );
+
+            expression_t * all = cast(storage->type_name, binary(operator_t::bit_or, kept, put));
+
+            this->set_method->body = __new_obj<method_body_t>(std::initializer_list<statement_t *>{
+
+                __new_expression_statement<binary_expression_t>(operator_t::assign, __new_field_expression(storage), all),
+                __new_obj<return_statement_t>()
+
+            }, context.current_region());
+        }
+
+        this->__mark_generated(context, (property_t *)this, (property_t *)this);
+        this->__mark_generated(context, this->get_method, this->get_method);
+        this->__mark_generated(context, this->set_method, this->set_method);
+        return true;
     }
 
     // Gets get/set method name.

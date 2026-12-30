@@ -173,6 +173,8 @@
         <resource><path>Compiler/Languages/doc/Ranges.zh.md</path><name>System.Compiler.Languages.Ranges.zh.md</name></resource>
         <resource><path>Compiler/Languages/doc/Records.en.md</path><name>System.Compiler.Languages.Records.en.md</name></resource>
         <resource><path>Compiler/Languages/doc/Records.zh.md</path><name>System.Compiler.Languages.Records.zh.md</name></resource>
+        <resource><path>Compiler/Languages/doc/Layout.en.md</path><name>System.Compiler.Languages.Layout.en.md</name></resource>
+        <resource><path>Compiler/Languages/doc/Layout.zh.md</path><name>System.Compiler.Languages.Layout.zh.md</name></resource>
     </resources>
 
 </project>

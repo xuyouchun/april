@@ -1239,6 +1239,7 @@ namespace X_ROOT_NS::modules::april {
         languages.push_back(make("collections", { "col" }, "System.Compiler.Languages.Collections", "Collection literals and expressions", "Collection literals and expressions."));
         languages.push_back(make("dynamic", { "dyn" }, "System.Compiler.Languages.Dynamic", "The type dynamic and late-bound operations", "The type dynamic and the late-bound operations on it."));
         languages.push_back(make("extensions", { "ext" }, "System.Compiler.Languages.Extensions", "Extension methods and extension blocks", "Extension methods: this parameters and their calls."));
+        languages.push_back(make("layout", { "lay" }, "System.Compiler.Languages.Layout", "Structs, unions and bit fields of C", "Structs and unions of C with bit fields: layout of memory."));
         languages.push_back(make("literals", { "lit" }, "System.Compiler.Languages.Literals", "Tagged raw strings: json and xml with holes", "Tagged raw strings: json and xml with holes."));
         languages.push_back(make("patterns", { "pat" }, "System.Compiler.Languages.Patterns", "is, switch, positional, list and property patterns", "Patterns: is, switch, positional, list and property patterns."));
         languages.push_back(make("ranges", { "rng" }, "System.Compiler.Languages.Ranges", "Index from the end (^1) and ranges (1..3)", "Index from the end (^1) and ranges (1..3)."));

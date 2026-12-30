@@ -55,3 +55,13 @@ alignment (`struct { UInt8 A[5]; Int16 N; }` is 8 bytes, not 7), so the items of
 * Compiler: `attribute_ast_node_t::on_commit` makes a named argument of `Pack = 1` after an argument that is `A.B` (it was read as an assignment, and its
   node walked the name `Pack` as a variable).
 * Tests: `test/unittest/struct_layout/` (offsets are read with `Marshal` from the memory that `Ptr<T>.Value` wrote).
+
+## Bit fields: `[BitField]` and the language `layout`
+
+`[BitField(storage, shift, width)]` on an automatic property (`{ get; set; }`) makes it `width` bits of the field `storage` (a field of the same struct, any integer type), from the bit `shift`. The compiler writes the accessors (`property_ast_node_t::__generate_bit_field`, ast.cpp; error AP2117 for a wrong use): the value is `(T)((((Int64)((UInt64)field >> shift) & mask) ^ sign) - sign)` (`sign` only for a signed type), and the field is `(S)(field & ~(mask << shift) | ((UInt64)value & mask) << shift)`. A bit field is a property: no `ref`, no address. The program (or the language) says where the bits are; the declaration order of the fields is kept, so a struct that has bit fields has the layout of C.
+
+The language `layout` (`modules/lang_layout`, the package `april_lang_layout.dll` in bin/languages; documents `core_lib/System/Compiler/Languages/doc/Layout.en.md` and `.zh.md`; tests `test/unittest/layout`, `test_layout.py`) writes `union`, `struct`, `packed`, `align(n)`, `T name : bits;`, nested and anonymous unions. It makes the ast nodes of the struct (`layout_ast.cpp`: the attribute [StructLayout], the fields, the units `__bitsN`, the properties that have [BitField]; the grammar is `text.src`). The bits are packed as MSVC does (fields of the same size go on in one unit; another size, no room, or `: 0` begin a unit). Its words `union`, `packed` and `align` are contextual; a file says `using language csharp; using language layout;`.
+
+## Checks of the compiler (AP2118 - AP2122)
+
+The mistakes that the runtime tells when a struct is loaded are told when the code is compiled too (`type_ast_node_t::__check_struct_layout`, ast.cpp): a field that has references (a class, an interface, a string, an array: AP2118), a field of a struct that has the layout Explicit without `[FieldOffset]` (AP2119), `[FieldOffset]` on a static field or in a struct that is not Explicit (AP2120), a `Pack` that is not 0, 1, 2, 4, 8 or 16, a negative `Size` or offset, a kind that is not Auto, Sequential or Explicit (AP2121), and a generic type that has `[StructLayout]` (AP2122). A struct that has a field of another struct that has references is still told by the runtime. Tests: `test/unittest/errors/layout_*.cs`.
