@@ -30,6 +30,7 @@ public class ExplorerPanel : Panel
     public event Action<string> ExistingItemRequested;      // files that are chosen are put in the folder
     public event Action<string> NewFolderRequested;
     public event Action<string> RenameRequested;
+    public event Action<string, string> RenameCommitted;      // the name of a file or a folder was edited in place: the path, the text
     public event Action<string> DeleteRequested;
     public event Action RefreshRequested;
 
@@ -66,6 +67,8 @@ public class ExplorerPanel : Panel
         __tree = new FileTreeView();
         __tree.Dock = System.Forms.Dock.Fill;
         __tree.FileActivated += OnFileActivated;
+        __tree.RenameCommitted += (string path, string typed) => { if (RenameCommitted != null) RenameCommitted(path, typed); };
+        __tree.RenameNodeRequested += (FileNode node) => { if (CommandRequested != null) CommandRequested("rename", node); };
 
         Controls.Add(__bar);
         Controls.Add(__search);
@@ -285,6 +288,10 @@ public class ExplorerPanel : Panel
 
     private void OnRename()
     {
+        // the name is edited where it is (F2 does the same)
+        if (__tree.BeginRename())
+            return;
+
         string? p = __tree.SelectedPath;
         if (p != null && RenameRequested != null)
             RenameRequested(p);

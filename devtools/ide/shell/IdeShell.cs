@@ -94,6 +94,7 @@ public partial class IdeShell
         __explorer.NewItemRequested += NewItemInFolder;
         __explorer.ExistingItemRequested += ExistingItemInFolder;
         __explorer.RenameRequested += RenamePath;
+        __explorer.RenameCommitted += RenameTo;
         __explorer.DeleteRequested += DeletePath;
         __explorer.RefreshRequested += RefreshExplorer;
         __explorer.SyncRequested += RevealActiveDocument;
@@ -102,6 +103,7 @@ public partial class IdeShell
 
         __tabs = new EditorTabs(__documents, options);
         __tabs.CloseRequested += OnTabCloseRequested;
+        __explorer.Tree.IsCurrentEditor = IsCurrentEditor;
         __tabs.PageAdded += OnPageAdded;
         __tabs.ActivePageChanged += OnPageChanged;
         EditorHost.Opener = (string path, string kind, int line) => { OpenFileWith(path, kind, line); };
@@ -263,7 +265,7 @@ public partial class IdeShell
         c.Register("view.theme", "Dark Theme", "", ToggleTheme);
         c.Register("view.lineNumbers", "Line Numbers", "", ToggleLineNumbers);
         c.Register("view.solutionView", "Solution View", "", ToggleSolutionView);
-        c.Register("view.refreshExplorer", "Refresh Explorer", "F2", RefreshExplorer);
+        c.Register("view.refreshExplorer", "Refresh Explorer", "", RefreshExplorer);
 
         c.Register("build.check", "Check", "F6", CheckCommand);
         c.Register("build.build", "Build", "F7", BuildTarget, CanBuild);
@@ -735,6 +737,17 @@ public partial class IdeShell
             OpenSolution(path);
         else
             OpenFile(path);
+    }
+
+    // Whether the editor that is shown is the one that a double click on the file in the explorer opens (the designer of a form, the code of another file).
+    private bool IsCurrentEditor(string path)
+    {
+        EditorPage? page = __tabs.ActivePage;
+        if (page == null || page.Document.Path.Length == 0)
+            return false;
+
+        string full = PathUtil.Normalize(Path.GetFullPath(path));
+        return string.Equals(PathUtil.Normalize(page.Document.Path), full, StringComparison.OrdinalIgnoreCase) && page.Kind == EditorKinds.DefaultFor(full);
     }
 
     private void OpenFileRequested(string path)
@@ -1840,41 +1853,293 @@ public partial class IdeShell
         return false;
     }
 
+    // The name is asked in the bar of the prompt (the in-place edit of the explorer is the other way: RenameTo).
     public void RenamePath(string path)
     {
-        if (HasOpenDocumentInOrBelow(path))
+        FocusAfterPrompt();
+        __prompt.Ask("Rename to:", System.IO.Path.GetFileName(path), (name) => { RenameTo(path, name); });
+    }
+
+    // A word of an identifier: letters, digits and _ .
+    private static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c == '_';
+
+    // The text with the whole word `oldWord` (not a part of a longer name) written as `newWord`.
+    public static string ReplaceWord(string text, string oldWord, string newWord)
+    {
+        if (oldWord.Length == 0 || oldWord == newWord)
+            return text;
+
+        System.Text.StringBuilder result = new System.Text.StringBuilder();
+        int at = 0;
+        while (at < text.Length)
+        {
+            int found = text.IndexOf(oldWord, at);
+            if (found < 0)
+                break;
+
+            bool before = found > 0 && IsWordChar(text[found - 1]);
+            bool after = found + oldWord.Length < text.Length && IsWordChar(text[found + oldWord.Length]);
+            result.Append(text.Substring(at, found - at));
+            result.Append(before || after ? oldWord : newWord);
+            at = found + oldWord.Length;
+        }
+
+        result.Append(text.Substring(at));
+        return result.ToString();
+    }
+
+    // Writes the file with the word changed (the encoding is kept); false when it has no such word.
+    private bool ChangeWordIn(string file, string oldWord, string newWord)
+    {
+        try
+        {
+            SourceEncoding kind;
+            string text = SourceText.Read(file, out kind);
+            string changed = ReplaceWord(text, oldWord, newWord);
+            if (changed == text)
+                return false;
+
+            SourceText.Write(file, changed, kind);
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    // The nodes that are open now stay open under the new names (the tree is made again after a rename, and it finds its open nodes by their paths).
+    private List<string> OpenPathsAfterRename(List<string[]> pairs)
+    {
+        List<string> open = __explorer.Tree.OpenPaths();
+        for (int i = 0; i < open.Count; i++)
+            for (int k = 0; k < pairs.Count; k++)
+            {
+                string old = pairs[k][0];
+                string p = open[i];
+                if (string.Equals(p, old, StringComparison.OrdinalIgnoreCase))
+                    open[i] = pairs[k][1];
+                else if (p.StartsWith(old + "/", StringComparison.OrdinalIgnoreCase) || p.StartsWith(old + "#", StringComparison.OrdinalIgnoreCase))
+                    open[i] = pairs[k][1] + p.Substring(old.Length);
+            }
+
+        return open;
+    }
+
+    // The name that the user typed for a file or a folder: the files that go with it (A.form.cs of A.form) get it too, each keeps the end of its name (the extension is not
+    // changed). The open documents are closed and opened again; the projects follow; for a form the name of the class is changed in the files and in the code that uses it.
+    public void RenameTo(string path, string typed)
+    {
+        string full = PathUtil.Normalize(path);
+        if (System.IO.Directory.Exists(full))
+        {
+            RenameFolder(full, typed);
+            return;
+        }
+
+        string? problem;
+        List<string[]> plan = FileFamily.Plan(full, typed, out problem);
+        if (problem == null && plan.Count > 0)
+            for (int i = 0; i < plan.Count; i++)
+            {
+                problem = FileOps.CheckName(System.IO.Path.GetFileName(plan[i][1]));
+                if (problem == null && (System.IO.File.Exists(plan[i][1]) || System.IO.Directory.Exists(plan[i][1])) && !string.Equals(plan[i][0], plan[i][1], StringComparison.OrdinalIgnoreCase))
+                    problem = "'" + System.IO.Path.GetFileName(plan[i][1]) + "' exists already.";
+
+                if (problem != null)
+                    break;
+            }
+
+        if (problem != null)
+        {
+            __dialogs.ShowMessage(__window, problem);
+            return;
+        }
+
+        if (plan.Count == 0)
+            return;
+
+        // the documents of the files: changes that were not saved are not lost, so they are asked for first
+        List<Document> open = new List<Document>();
+        for (int i = 0; i < plan.Count; i++)
+        {
+            List<Document> here = OpenDocumentsIn(plan[i][0]);
+            for (int k = 0; k < here.Count; k++)
+                if (!open.Contains(here[k]))
+                    open.Add(here[k]);
+        }
+
+        for (int i = 0; i < open.Count; i++)
+            if (open[i].Modified)
+            {
+                __dialogs.ShowMessage(__window, "Save the changes of " + open[i].Title + " before renaming.");
+                return;
+            }
+
+        List<string> stayOpen = OpenPathsAfterRename(plan);
+
+        // what is open (the files, the kinds of editors) and what is shown: it is made again under the new names
+        List<string[]> reopen = new List<string[]>();
+        string shownPath = "", shownKind = "";
+        EditorPage? active = __tabs.ActivePage;
+        for (int i = 0; i < open.Count; i++)
+        {
+            string newPath = open[i].Path;
+            for (int k = 0; k < plan.Count; k++)
+                if (string.Equals(PathUtil.Normalize(open[i].Path), plan[k][0], StringComparison.OrdinalIgnoreCase))
+                    newPath = plan[k][1];
+
+            List<EditorPage> pages = __tabs.PagesOf(open[i]);
+            for (int k = 0; k < pages.Count; k++)
+            {
+                reopen.Add(new string[] { newPath, pages[k].Kind });
+                if (active == pages[k])
+                {
+                    shownPath = newPath;
+                    shownKind = pages[k].Kind;
+                }
+            }
+        }
+
+        for (int i = 0; i < open.Count; i++)
+            __documents.Close(open[i]);
+
+        // the files (the ones that were moved are moved back when one cannot be)
+        for (int i = 0; i < plan.Count; i++)
+        {
+            string moved;
+            string? failed = FileOps.Rename(plan[i][0], System.IO.Path.GetFileName(plan[i][1]), out moved);
+            if (failed != null)
+            {
+                for (int k = i - 1; k >= 0; k--)
+                {
+                    string ignored;
+                    FileOps.Rename(plan[k][1], System.IO.Path.GetFileName(plan[k][0]), out ignored);
+                }
+
+                __dialogs.ShowMessage(__window, failed);
+                RefreshExplorer();
+                return;
+            }
+        }
+
+        // a form: its class has the name of the file
+        string oldTop = System.IO.Path.GetFileName(plan[0][0]), newTop = System.IO.Path.GetFileName(plan[0][1]);
+        for (int i = 1; i < plan.Count; i++)
+            if (System.IO.Path.GetFileName(plan[i][0]).Length < oldTop.Length)
+            {
+                oldTop = System.IO.Path.GetFileName(plan[i][0]);
+                newTop = System.IO.Path.GetFileName(plan[i][1]);
+            }
+
+        int stemLength = FileFamily.StemLength(oldTop);
+        string oldStem = oldTop.Substring(0, stemLength);
+        string newStem = newTop.Substring(0, Math.Max(0, newTop.Length - (oldTop.Length - stemLength)));
+        if (oldTop.EndsWith(".form", StringComparison.OrdinalIgnoreCase) && oldStem != newStem)
+            ChangeClassName(plan, oldStem, newStem);
+
+        // the projects have the new names
+        for (int i = 0; i < plan.Count; i++)
+        {
+            ForgetInProjects(plan[i][0]);
+            string project = ProjectOfFolder(System.IO.Path.GetDirectoryName(plan[i][1])!);
+            if (project.Length > 0)
+                EnsureInProject(project, plan[i][1]);
+        }
+
+        for (int i = 0; i < reopen.Count; i++)
+            OpenFileWith(reopen[i][0], reopen[i][1]);
+
+        if (shownPath.Length > 0)
+            OpenFileWith(shownPath, shownKind);
+
+        __explorer.Tree.InitialOpen = stayOpen;
+        RefreshExplorer();
+        string selected = full;
+        for (int i = 0; i < plan.Count; i++)
+            if (string.Equals(plan[i][0], full, StringComparison.OrdinalIgnoreCase))
+                selected = plan[i][1];
+
+        __explorer.Tree.Select(selected);
+    }
+
+    // The class of a form was `oldName`, it is `newName`: the files that go with the form, and the other source files of its projects that use it.
+    private void ChangeClassName(List<string[]> plan, string oldName, string newName)
+    {
+        List<string> done = new List<string>();
+        for (int i = 0; i < plan.Count; i++)
+        {
+            ChangeWordIn(plan[i][1], oldName, newName);
+            done.Add(PathUtil.Normalize(plan[i][1]));
+        }
+
+        string project = ProjectOfFolder(System.IO.Path.GetDirectoryName(plan[0][1])!);
+        if (project.Length == 0)
+            return;
+
+        try
+        {
+            ProjectInfo info = ProjectInfo.Load(project);
+            List<string> files = SolutionTree.Expand(info);
+            for (int i = 0; i < files.Count; i++)
+            {
+                string f = PathUtil.Normalize(files[i]);
+                if (done.Contains(f))
+                    continue;
+
+                string ext = System.IO.Path.GetExtension(f).ToLower();
+                if (ext == ".cs" || ext == ".vb" || ext == ".form" || ext == ".res" || ext == ".c")
+                    if (ChangeWordIn(f, oldName, newName))
+                    {
+                        // an open document shows the text of the file: it is read again
+                        Document? d = __documents.Find(f);
+                        if (d != null)
+                            d.Reload();
+                    }
+            }
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    private void RenameFolder(string full, string typed)
+    {
+        if (HasOpenDocumentIn(full))
         {
             __dialogs.ShowMessage(__window, "Close the files that are open in it before renaming.");
             return;
         }
 
-        FocusAfterPrompt();
-        __prompt.Ask("Rename to:", System.IO.Path.GetFileName(path), (name) =>
+        string moved;
+        string? problem = FileOps.Rename(full, typed, out moved);
+        if (problem != null)
         {
-            // In the solution view the files that are below the one (A.form.cs of A.form) follow its name.
-            List<string> below = __explorer.ShowsSolution ? SolutionTree.Dependents(path) : new List<string>();
-            string oldName = System.IO.Path.GetFileName(path);
-            string moved;
-            string? problem = FileOps.Rename(path, name, out moved);
-            if (problem != null)
-            {
-                __dialogs.ShowMessage(__window, problem);
-                return;
-            }
+            __dialogs.ShowMessage(__window, problem);
+            return;
+        }
 
-            string newName = System.IO.Path.GetFileName(moved);
-            for (int i = 0; i < below.Count; i++)
-            {
-                string rest = System.IO.Path.GetFileName(below[i]).Substring(oldName.Length);
-                string ignored;
-                string? failed = FileOps.Rename(below[i], newName + rest, out ignored);
-                if (failed != null)
-                    __dialogs.ShowMessage(__window, failed);
-            }
+        List<string[]> pairs = new List<string[]>();
+        pairs.Add(new string[] { full, moved });
+        List<string> stayOpen = OpenPathsAfterRename(pairs);
 
-            RefreshExplorer();
-            __explorer.Tree.Select(moved);
-        });
+        // the projects name the folder and its files: the new name takes the place of the old one
+        if (moved != full)
+        {
+            ForgetInProjects(full);
+            AddFolderToProjects(moved);
+            string project = ProjectOfFolder(moved);
+            if (project.Length > 0)
+            {
+                string[] files = System.IO.Directory.GetFiles(moved, "*");
+                for (int i = 0; i < files.Length; i++)
+                    EnsureInProject(project, PathUtil.Normalize(files[i]));
+            }
+        }
+
+        __explorer.Tree.InitialOpen = stayOpen;
+        RefreshExplorer();
+        __explorer.Tree.Select(moved);
     }
 
     // The open documents of the file or of the files in the folder.

@@ -710,6 +710,9 @@ namespace X_ROOT_NS::modules::compile {
         // Member is inaccessible to its protection level.
         inaccessible_protection_level = 2115,
 
+        // A static class contains only static members.
+        static_class_instance_member = 2116,
+
         // ---- AP2200 - AP2299: types, inheritance and interfaces.
 
         // No base type.

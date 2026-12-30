@@ -59,13 +59,17 @@ new file True fresh.cs prompt False
 tab-follow True
 bad folder name False
 new folder True
-messages 'fresh.cs' exists al|Close the files that| prompt False
+messages 'fresh.cs' exists al| prompt True
 renamed True False True
+family plan 3 .form.cs
+family True True False False
+family class True True True
+family folder True
 delete no True
 delete yes False False
 delete open no True True
 delete open yes False True True
-session /proj 3 /proj/a.cs theme dark recent 7 closed True
+session /proj 4 /proj/Login.form.cs theme dark recent 9 closed True
 */
 
 import System;
@@ -452,6 +456,23 @@ class Program
         shell.Prompt.Value = "renamed.cs";
         shell.Prompt.Accept();
         Console.WriteLine("renamed " + File.Exists(proj + "/renamed.cs") + " " + File.Exists(proj + "/fresh.cs") + " " + (shell.Explorer.Tree.SelectedPath == proj + "/renamed.cs"));
+
+        // a form and the files that go with it: one name for all, the end of each name stays, the class follows
+        File.WriteAllText(proj + "/Win.form", "Window Win\n{\n}\n");
+        File.WriteAllText(proj + "/Win.form.cs", "partial class Win { Win() { } }\n");
+        File.WriteAllText(proj + "/Win.form.res", "resources Win { }\n");
+        File.WriteAllText(proj + "/Other.cs", "class Other { Win w = new Win(); string Wine = \"Win\"; }\n");
+        string planProblem;
+        List<string[]> plan = FileFamily.Plan(proj + "/Win.form.cs", "Login.form.cs", out planProblem);
+        Console.WriteLine("family plan " + plan.Count + " " + Path.GetFileName(plan[1][1]).Substring(5));
+        shell.OpenFile(proj + "/Win.form.cs");
+        shell.RenameTo(proj + "/Win.form", "Login.form");
+        Console.WriteLine("family " + File.Exists(proj + "/Login.form") + " " + File.Exists(proj + "/Login.form.cs") + " " + File.Exists(proj + "/Win.form") + " " + File.Exists(proj + "/Win.form.res"));
+        string code = File.ReadAllText(proj + "/Login.form.cs");
+        Console.WriteLine("family class " + code.Contains("class Login") + " " + File.ReadAllText(proj + "/Login.form.res").Contains("resources Login") + " " + File.ReadAllText(proj + "/Other.cs").Contains("new Login()") + (File.ReadAllText(proj + "/Other.cs").Contains("Wine") ? "" : "?"));
+        Directory.CreateDirectory(proj + "/oldDir");
+        shell.RenameTo(proj + "/oldDir", "newDir");
+        Console.WriteLine("family folder " + (Directory.Exists(proj + "/newDir") && !Directory.Exists(proj + "/oldDir")));
 
         ask.Yes = false;
         shell.DeletePath(proj + "/renamed.cs");

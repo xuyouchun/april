@@ -417,6 +417,9 @@ namespace X_ROOT_NS::modules::compile {
         // Member is inaccessible to its protection level.
         X_D(inaccessible_protection_level, _T("\"%1%\" is inaccessible due to its protection level"))
 
+        // A static class has only static members.
+        X_D(static_class_instance_member, _T("\"%1%\": cannot declare instance members in a static class"))
+
         // ---- AP2200 - AP2299: types, inheritance and interfaces.
 
         // No base type.
@@ -1139,6 +1142,15 @@ namespace X_ROOT_NS::modules::compile {
             member_t * base_member1 = base_type->check_duplicate(member, true);
             if (base_member1 != nullptr && base_member1->host_type != type)
                 base_member = base_member1;
+        }
+
+        // A static class has only static members (a nested type is not a member of this kind).
+        if (type->this_gtype() == gtype_t::general && ((general_type_t *)type)->is_static()
+            && al::in(member_type, m_t::field, m_t::method, m_t::property, m_t::event) && !member->is_static()
+            && !(member_type == m_t::method && ((method_t *)member)->is_lambda))
+        {
+            this->__log(ce, c_t::static_class_instance_member, member->to_prototype());
+            return false;
         }
 
         // Interfaces.

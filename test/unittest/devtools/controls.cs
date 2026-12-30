@@ -92,6 +92,11 @@ select none False
 reload True C:/proj/src
 kept C:/proj/src
 restored True
+double click open closed open - - True
+double click current True f.form
+double click folder True -
+double click file -
+double click file current -
 output 6 1002 8 C:/p/b.cs True
 line activated True 11
 down 2
@@ -576,6 +581,44 @@ class Program
         again.InitialOpen = tree.OpenPaths();
         again.Load(root);
         Console.WriteLine("kept " + kept + "\nrestored " + again.Nodes[0].Expanded);
+
+        // the double click: a form that is not shown is opened (its files stay closed); shown, it opens or closes them; a folder opens or closes; a file that is shown is left
+        FileNode droot = new FileNode("proj", "C:/dp", true);
+        FileNode dfolder = new FileNode("d", "C:/dp/d", true);
+        dfolder.Children.Add(new FileNode("x.cs", "C:/dp/d/x.cs", false));
+        FileNode dform = new FileNode("f.form", "C:/dp/f.form", false);
+        dform.Children.Add(new FileNode("f.form.cs", "C:/dp/f.form.cs", false));
+        droot.Children.Add(dfolder);
+        droot.Children.Add(dform);
+        droot.Children.Add(new FileNode("g.txt", "C:/dp/g.txt", false));
+        FileTreeView dt = new FileTreeView();
+        dt.Dock = System.Forms.Dock.Right;
+        dt.SetSize(150, 100);
+        W.Controls.Add(dt);
+        dt.Load(droot);
+        Application.Step(0);
+        string opened = "-";
+        string current = "";
+        dt.FileActivated += (string p) => { opened = p; };
+        dt.IsCurrentEditor = (string p) => p == current;
+        int rh = dt.RowHeight;
+        Click(dt, 40, rh / 2 + 1 * rh, 2);
+        Console.WriteLine("double click open " + (dt.Nodes[1].Expanded ? "open" : "closed") + " " + (opened == "C:/dp/f.form" ? "open" : "-") + " - - " + !dt.Nodes[1].Expanded);
+        current = "C:/dp/f.form";
+        opened = "-";
+        Click(dt, 40, rh / 2 + 1 * rh, 2);
+        Console.WriteLine("double click current " + dt.Nodes[1].Expanded + " " + (opened == "-" ? "f.form" : opened));
+        Click(dt, 40, rh / 2, 2);
+        Console.WriteLine("double click folder " + dt.Nodes[0].Expanded + " " + opened);
+        int g = dt.Nodes[0].Expanded ? 4 : 3;
+        opened = "-";
+        current = "";
+        Click(dt, 40, rh / 2 + (dt.Nodes[1].Expanded ? 3 : 2) * rh + (dt.Nodes[0].Expanded ? rh : 0), 2);
+        Console.WriteLine("double click file " + (opened == "C:/dp/g.txt" ? "-" : opened));
+        current = "C:/dp/g.txt";
+        opened = "-";
+        Click(dt, 40, rh / 2 + (dt.Nodes[1].Expanded ? 3 : 2) * rh + (dt.Nodes[0].Expanded ? rh : 0), 2);
+        Console.WriteLine("double click file current " + opened);
 
         // the output view
         OutputView output = new OutputView();

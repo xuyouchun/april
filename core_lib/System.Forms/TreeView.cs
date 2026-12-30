@@ -786,6 +786,9 @@ public class TreeView : RowsControl
         return __bold;
     }
 
+    // Whether a double click on a node that has children opens or closes it (a control that does something else with the double click says no).
+    protected virtual bool ToggleOnDoubleClick(TreeNode node) => true;
+
     // A node is activated (a double click, Enter): the event; the controls that derive can do more.
     protected virtual void ActivateNode(TreeNode node)
     {
@@ -849,7 +852,7 @@ public class TreeView : RowsControl
 
         if (e.Clicks >= 2)
         {
-            if (n.Count > 0)
+            if (n.Count > 0 && ToggleOnDoubleClick(n))
                 n.Expanded = !n.Expanded;
 
             ActivateNode(n);

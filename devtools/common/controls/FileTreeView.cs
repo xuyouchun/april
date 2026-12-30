@@ -7,11 +7,74 @@
 using System;
 using System.Collections;
 using System.Forms;
+using System.Forms.Platform;
 using April.DevTools.Workspace;
 
 public class FileTreeView : TreeView
 {
+    // The name of a file or a folder was edited in place (F2): the path and the text that was typed. The owner renames (the files that go with it, the projects).
+    public event Action<string, string> RenameCommitted;
+
+    // F2 on a node that is not a file or a folder (a project, the solution): the owner renames it its own way.
+    public event Action<FileNode> RenameNodeRequested;
+
+    public FileTreeView()
+    {
+        LabelEdit = true;
+        NodeRenamed += OnNodeRenamed;
+    }
+
+    // The name of the selected file or folder is edited in place: the stem is selected, the extension (what the files that go with it end with) is not.
+    public bool BeginRename()
+    {
+        TreeNode? node = SelectedNode;
+        FileNode? f = node == null ? null : node.Tag as FileNode;
+        if (node == null || f == null)
+            return false;
+
+        if (f.Kind != NodeKind.Plain)
+        {
+            if (RenameNodeRequested != null)
+                RenameNodeRequested(f);
+
+            return true;
+        }
+
+        if (!BeginEdit(node))
+            return false;
+
+        EditBox.Select(0, f.IsDirectory ? node.Text.Length : Math.Min(node.Text.Length, FileFamily.StemLengthOf(f.Path)));
+        return true;
+    }
+
+    private void OnNodeRenamed(TreeNode node)
+    {
+        FileNode? f = node.Tag as FileNode;
+        if (f == null)
+            return;
+
+        // the tree shows the new names when the owner has made them (it is built again)
+        string typed = node.Text;
+        node.Text = f.Name;
+        if (RenameCommitted != null)
+            RenameCommitted(f.Path, typed);
+    }
+
+    public override void OnKeyDown(KeyEvent e)
+    {
+        if (e.Key == Key.F2 && !IsEditing)
+        {
+            BeginRename();
+            e.Handled = true;
+            return;
+        }
+
+        base.OnKeyDown(e);
+    }
     public event Action<string> FileActivated;
+
+    // Whether the file is what the editor shows now (the owner knows: the designer of a form, the code of a file). A double click on it does not open it again.
+    public Func<bool, string> IsCurrentEditor = (string path) => false;
 
     public string RootPath { get; private set; }
 
@@ -282,6 +345,16 @@ public class FileTreeView : TreeView
         return null;
     }
 
+    // A file that has files below it (a form): the double click opens it; when it is open and shown already, it opens or closes the files below it. A folder opens or closes.
+    protected override bool ToggleOnDoubleClick(TreeNode node)
+    {
+        FileNode? f = node.Tag as FileNode;
+        if (f != null && f.Kind == NodeKind.Plain && !f.IsDirectory)
+            return IsCurrentEditor(f.Path);
+
+        return true;
+    }
+
     protected override void ActivateNode(TreeNode node)
     {
         base.ActivateNode(node);
@@ -297,7 +370,8 @@ public class FileTreeView : TreeView
             return;
         }
 
-        if (f.Kind == NodeKind.Plain && !f.IsDirectory && FileActivated != null)
+        // a file that is shown already stays as it is
+        if (f.Kind == NodeKind.Plain && !f.IsDirectory && FileActivated != null && !IsCurrentEditor(f.Path))
             FileActivated(f.Path);
     }
 }
