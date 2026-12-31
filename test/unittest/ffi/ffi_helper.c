@@ -131,3 +131,27 @@ EXPORT int32_t ffi_apply_bool(uint8_t (*f)(int32_t), int32_t n)
             count++;
     return count;
 }
+
+/* Structs, unions and bit fields: the memory that the language layout makes is the one that C makes. */
+typedef struct { uint32_t ready : 1; uint32_t mode : 3; uint32_t : 4; uint32_t count : 8; } layout_flags_t;
+typedef struct { int32_t a : 3; int32_t b : 5; uint8_t c : 2; uint8_t d : 6; int32_t : 0; int32_t e : 4; } layout_signed_t;
+typedef union { int32_t whole; uint32_t low : 4; int32_t high : 8; } layout_mixed_t;
+typedef struct { int32_t kind; union { int32_t i; float f; } value; union { int16_t lo; int16_t other; }; uint8_t tag[4]; } layout_packet_t;
+
+EXPORT void ffi_layout_flags_fill(layout_flags_t * f) { f->ready = 1; f->mode = 5; f->count = 200; }
+EXPORT int32_t ffi_layout_flags_sum(layout_flags_t * f) { return f->ready * 10000 + f->mode * 1000 + f->count; }
+EXPORT void ffi_layout_signed_fill(layout_signed_t * s) { s->a = -3; s->b = 15; s->c = 3; s->d = 33; s->e = 5; }
+EXPORT int32_t ffi_layout_signed_sum(layout_signed_t * s) { return s->a * 10000 + s->b * 1000 + s->c * 100 + s->d * 10 + s->e; }
+EXPORT int32_t ffi_layout_mixed_read(layout_mixed_t * m) { return m->low * 1000 + m->high; }
+EXPORT void ffi_layout_packet_fill(layout_packet_t * p) { p->kind = 3; p->value.f = 2.0f; p->lo = 7; p->tag[1] = 9; }
+EXPORT int32_t ffi_layout_packet_sum(layout_packet_t * p) { return p->kind + p->value.i + p->other + p->tag[1]; }
+EXPORT int32_t ffi_layout_sizes(int32_t which)
+{
+    switch (which)
+    {
+        case 0: return (int32_t)sizeof(layout_flags_t);
+        case 1: return (int32_t)sizeof(layout_signed_t);
+        case 2: return (int32_t)sizeof(layout_mixed_t);
+        default: return (int32_t)sizeof(layout_packet_t);
+    }
+}

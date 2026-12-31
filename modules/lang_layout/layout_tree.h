@@ -27,7 +27,7 @@ namespace X_ROOT_NS::modules::lang_layout {
     // value of a token is its code in the range of the language (lang_token_range_t).
     X_ENUM_(layout_token_t, sizeof(int16_t))
 
-        k_union,    k_packed,   k_align,
+        k_union,    k_packed,   k_align,    k_pad,      k_next,
 
         // The word that the host has too (struct of cs): the language names it, so it is its own (docs/lang-vb.md).
         k_struct,
@@ -41,7 +41,7 @@ namespace X_ROOT_NS::modules::lang_layout {
     // language (lang_branch_range_t).
     X_ENUM_(layout_branch_t, sizeof(int16_t))
 
-        lay_decl,
+        lay_decl,       lay_decl_gcc,
 
     X_ENUM_END
 
@@ -51,7 +51,7 @@ namespace X_ROOT_NS::modules::lang_layout {
     ////////// ////////// ////////// ////////// //////////
 
     // Builds the ast node of a branch of the language: the struct that a declaration is.
-    ast_node_t * build_layout_ast(ast_context_t & context, lang_ast_build_args_t & args);
+    ast_node_t * build_layout_ast(ast_context_t & context, lang_ast_build_args_t & args, bool gcc);
 
     ////////// ////////// ////////// ////////// //////////
 

@@ -56,6 +56,7 @@ namespace X_ROOT_NS::modules::lang_layout {
         virtual void declare_params(std::vector<lang_param_decl_t> & decls) override
         {
             declare_case_param(decls);
+            decls.push_back(lang_param_decl_t { _T("abi"), { _T("msvc"), _T("gcc") }, _T("msvc") });
         }
 
         // The patterns are made with the parameters (the case of the words).

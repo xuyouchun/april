@@ -152,7 +152,7 @@ namespace X_ROOT_NS::modules::lang_layout {
     ast_node_t * layout_lang_service_t::build_ast(ast_context_t & context, lang_ast_build_args_t & args)
     {
         if (__branches.contains(args.node_value))
-            return build_layout_ast(context, args);
+            return build_layout_ast(context, args, (layout_branch_t)__branches.code(args.node_value) == layout_branch_t::lay_decl_gcc);
 
         return __super_t::build_ast(context, args);
     }

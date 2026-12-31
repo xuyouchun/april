@@ -14,7 +14,7 @@ namespace X_ROOT_NS::modules::lang_layout {
     // Adds the patterns of the language to the patterns of a file that has more languages.
     void merge_layout_analyze_pattern(string_t & pattern, bool block, const lang_params_t * params)
     {
-        lang_params_t defaults;
+        lang_params_t defaults = { { _T("abi"), _T("msvc") } };
 
         string_t rules, error;
         bool ok = expand_pattern_text(__layout_pattern, params == nullptr? defaults : *params, rules, error);
@@ -48,6 +48,8 @@ namespace X_ROOT_NS::modules::lang_layout {
         X_C(k_union,    _T("union"))
         X_C(k_packed,   _T("packed"))
         X_C(k_align,    _T("align"))
+        X_C(k_pad,      _T("pad"))
+        X_C(k_next,     _T("next"))
         X_C(k_struct,   _T("struct"))
 
     X_ENUM_INFO_END
@@ -56,6 +58,7 @@ namespace X_ROOT_NS::modules::lang_layout {
     X_ENUM_INFO(layout_branch_t)
 
         X_C(lay_decl,   _T("lay_decl"),     _T("layout"))
+        X_C(lay_decl_gcc, _T("lay_decl_gcc"), _T("layout"))
 
     X_ENUM_INFO_END
 

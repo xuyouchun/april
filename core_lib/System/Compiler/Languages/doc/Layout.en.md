@@ -55,7 +55,7 @@ class Program
 
 ## The bit fields {#bits}
 
-The bits of the fields of the same size follow each other, the lowest bits first, in a *unit* (`UInt8`, `UInt16`, `UInt32` or `UInt64`): as a compiler of C for Windows does. A field that has another size, a field that does not fit, and `: 0` begin a new unit. A field of a union is at the bit 0 of a unit of its own. The type of a bit field is an integer (or `Boolean`); a signed type reads its bits with their sign (`Int32 a : 3` is from -4 to 3), and a value that is wider than the bits is cut.
+The bits of the fields of the same size follow each other, the lowest bits first, in a *unit* (`UInt8`, `UInt16`, `UInt32` or `UInt64`): as a compiler of C for Windows does. A field that has another size, a field that does not fit, and `: 0` begin a new unit. A field of a union is at the bit 0 of a unit of its own. The type of a bit field is an integer (or `Boolean`); a signed type reads its bits with their sign (`Int32 a : 3` is from -4 to 3), and a value that is wider than the bits is cut. With `using language layout(abi: gcc);` the rules of GCC are used for a struct instead: the bits of consecutive bit fields follow each other whatever their types are, a field does not cross a boundary of its own type, `: 0` goes to the next boundary of its type, and the storage is made of units of the biggest type of the run (a run is taken as if it began at a boundary of its unit).
 
 A bit field is a property that the compiler makes (`[BitField("unit", shift, width)]`, see `System.Runtime.InteropServices.BitFieldAttribute`): it can be assigned and used with `+=` or `++`, but it cannot be passed as `ref` or `out`, and it has no address.
 

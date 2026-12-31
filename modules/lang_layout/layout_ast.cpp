@@ -57,6 +57,9 @@ namespace X_ROOT_NS::modules::lang_layout {
         public:
             using __super_t::__super_t;
 
+            // The bits are placed as GCC does (see __gcc_run), instead of as the compiler of C for Windows does.
+            void set_gcc(bool gcc) { __gcc = gcc; }
+
             virtual void apply_token(token_t * token, __apply_token_args_t & args) override
             {
                 __event_t event;
@@ -245,6 +248,39 @@ namespace X_ROOT_NS::modules::lang_layout {
                             index++;
 
                         members.push_back(member);
+                        continue;
+                    }
+
+                    if (__events[index].token != nullptr && __is_token(index, _T("pad")) || __events[index].token != nullptr && __is_token(index, _T("next")))
+                    {
+                        // pad bits ;  (a padding)   next Type ;  (the end of a unit: `Type : 0;`)
+                        bool is_pad = __is_token(index, _T("pad"));
+                        index++;
+
+                        member.kind = __member_t::kind_t::bits;
+                        if (is_pad)
+                        {
+                            if (index < __events.size() && __events[index].token != nullptr)
+                                member.number = __number(__events[index++].token);
+
+                            // The padding has the type of the bit field before it (it goes on in its unit), or a byte at the start.
+                            if (!members.empty() && members.back().kind == __member_t::kind_t::bits && members.back().type_name != nullptr)
+                                member.type_name = members.back().type_name;
+                            else
+                                member.type_name = __global_type({ _T("System"), _T("UInt8") });
+                        }
+                        else if (index < __events.size() && __events[index].node != nullptr)
+                        {
+                            member.type_name = __events[index++].node;
+                            member.number = 0;
+                        }
+
+                        if (__is_token(index, _T(";")))
+                            index++;
+
+                        if (member.type_name != nullptr)
+                            members.push_back(member);
+
                         continue;
                     }
 
@@ -610,8 +646,9 @@ namespace X_ROOT_NS::modules::lang_layout {
                 string_t unit;
                 int unit_size = 0, used = 0, units = 0;
 
-                for (__member_t & member : members)
+                for (size_t index = 0; index < members.size(); index++)
                 {
+                    __member_t & member = members[index];
                     switch (member.kind)
                     {
                         case __member_t::kind_t::field:
@@ -652,6 +689,13 @@ namespace X_ROOT_NS::modules::lang_layout {
 
                         case __member_t::kind_t::bits:
                         {
+                            if (__gcc && !is_union)
+                            {
+                                unit.clear();
+                                index = __gcc_run(type, members, index, units);
+                                break;
+                            }
+
                             int size = __bit_size(_str(((type_name_ast_node_t *)member.type_name)->to_eobject()));
                             int width = (int)member.number;
 
@@ -700,6 +744,76 @@ namespace X_ROOT_NS::modules::lang_layout {
                 }
             }
 
+            // GCC: the bits of a run of bit fields follow each other whatever the types are, a field only may not cross a boundary of its own type; `: 0` goes to the next
+            // boundary of its type. The storage is units of the biggest type of the run. Starts at the member `start`, returns the index of the last member of the run.
+            // (The run is taken as it began at a boundary of its unit.)
+            size_t __gcc_run(type_ast_node_t * type, std::vector<__member_t> & members, size_t start, int & units)
+            {
+                struct __place_t { __member_t * member; int size; int offset; };
+
+                std::vector<__place_t> places;
+                int unit_size = 0, offset = 0;
+                size_t last = start;
+
+                for (size_t index = start; index < members.size() && members[index].kind == __member_t::kind_t::bits; index++)
+                {
+                    __member_t & member = members[index];
+                    int size = __bit_size(_str(((type_name_ast_node_t *)member.type_name)->to_eobject()));
+                    int width = (int)member.number;
+                    last = index;
+
+                    if (size == 0)
+                    {
+                        places.push_back({ &member, 0, 0 });
+                        continue;
+                    }
+
+                    unit_size = std::max(unit_size, size);
+
+                    if (width == 0)
+                    {
+                        offset = (offset + size - 1) / size * size;
+                        continue;
+                    }
+
+                    if (offset / size != (offset + width - 1) / size)
+                        offset = (offset + size - 1) / size * size;
+
+                    places.push_back({ &member, size, offset });
+                    offset += width;
+                }
+
+                int base = units;
+                if (unit_size > 0)
+                {
+                    int count = (offset + unit_size - 1) / unit_size;
+                    for (int k = 0; k < count; k++)
+                    {
+                        string_t unit_name = string_t(_T("__bits")) + _F(_T("%1%"), units++);
+                        type->append_child(type_ast_node_t::__fields__, __field(__nm(unit_name.c_str()), __unit_type(unit_size), access_value_t::private_, false));
+                    }
+                }
+
+                for (__place_t & place : places)
+                {
+                    if (place.member->name_token == nullptr)
+                        continue;
+
+                    string_t unit_name;
+                    int shift = 0;
+                    if (place.size != 0)
+                    {
+                        unit_name = string_t(_T("__bits")) + _F(_T("%1%"), base + place.offset / unit_size);
+                        shift = place.offset % unit_size;
+                    }
+
+                    type->append_child(type_ast_node_t::__properties__,
+                        __bit_property(__name_of(place.member->name_token), place.member->type_name, unit_name, shift, (int)place.member->number));
+                }
+
+                return last;
+            }
+
             // The properties of the names of an anonymous type.
             void __forward(type_ast_node_t * type, __member_t & member, name_t field_name)
             {
@@ -724,15 +838,19 @@ namespace X_ROOT_NS::modules::lang_layout {
                     }
                 }
             }
+
+            bool __gcc = false;
         };
     }
 
     ////////// ////////// ////////// ////////// //////////
 
     // Builds the ast node of a branch of the language.
-    ast_node_t * build_layout_ast(ast_context_t & context, lang_ast_build_args_t & args)
+    ast_node_t * build_layout_ast(ast_context_t & context, lang_ast_build_args_t & args, bool gcc)
     {
-        return __layout_builder_t(context, args).build();
+        __layout_builder_t builder(context, args);
+        builder.set_gcc(gcc);
+        return builder.build();
     }
 
     ////////// ////////// ////////// ////////// //////////

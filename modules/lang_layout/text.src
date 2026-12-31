@@ -13,7 +13,7 @@ __pattern
 #   align(16) union Wide { Double d; Int64 l; }
 #   struct Packet { Int32 kind; union { Int32 i; Single f; } value; union { Int16 lo; Int16 other; }; }
 #
-# The words `union`, `packed` and `align` are contextual words of the language (names everywhere else), `struct` is also a word of the host. The language reads
+# The words `union`, `packed`, `align`, `pad` and `next` are contextual words of the language (names everywhere else), `struct` is also a word of the host. The language reads
 # the shape of the declaration: the attributes, the modifiers and the types of the members are what the public rules give. The nodes of the struct are made by the
 # builder of the language (layout_ast.cpp), not text of C#.
 
@@ -22,20 +22,35 @@ $lay_pack: packed | align \( cvalue \) ;
 
 $lay_kind: union | struct ;
 
-# A member: a field (`Int32 a;`, `Byte tag[4];`), a bit field (`UInt32 mode : 3;`, `UInt32 : 4;` a padding, `Int32 : 0;` the end of a unit), or a type that is
+# A member: a field (`Int32 a;`, `Byte tag[4];`), a bit field (`UInt32 mode : 3;`, `UInt32 : 4;` a padding, `Int32 : 0;` the end of a unit; `pad 4;` is the same padding, `next Int32;` is the same end of a unit), or a type that is
 # nested (`union { ... } name;`, `union { ... };` without a name: the names of it are those of the struct that has it).
 $lay_member:
-      $type_name name? \: cvalue \;
+      pad cvalue \;
+    | next $type_name \;
+    | $type_name name? \: cvalue \;
     | $type_name name (\[ cvalue \])? \;
     | $lay_kind { $lay_member* } name? \;
 ;
 
-$lay_decl: $attribute_list $modifiers $lay_pack? $lay_kind name { $lay_member* } ;
+$lay_decl_body: $attribute_list $modifiers $lay_pack? $lay_kind name { $lay_member* } ;
+
+# The parameter `abi` says how the bit fields are placed: `msvc` (the default) or `gcc`. The two have a branch of their own, so the builder knows which one.
+%if abi == gcc
+$lay_decl_gcc: $lay_decl_body ;
 
 # Where the language starts in a file: an item of a namespace, an item of the file, a member of a type.
+$+namespace_item: $lay_decl_gcc ;
+$+declaration: $lay_decl_gcc ;
+$+member: $lay_decl_gcc ;
+
+# Root, entrypoint of code analyzer.
+$: $lay_decl_gcc code_end? ;
+%else
+$lay_decl: $lay_decl_body ;
+
 $+namespace_item: $lay_decl ;
 $+declaration: $lay_decl ;
 $+member: $lay_decl ;
 
-# Root, entrypoint of code analyzer.
 $: $lay_decl code_end? ;
+%end
