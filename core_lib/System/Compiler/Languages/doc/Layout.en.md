@@ -50,6 +50,8 @@ class Program
 | `UInt32 mode : 3;` | a bit field of 3 bits |
 | `UInt32 : 4;` | a padding of 4 bits (it has no name) |
 | `Int32 : 0;` | the end of the unit of bits: the next bit field begins a new one |
+| `pad 4;` | the same as `UInt32 : 4;`: 4 bits that are not used (the type is the one of the bit field before it) |
+| `next Int32;` | the same as `Int32 : 0;`: the end of the unit of bits, written with a word |
 | `union { ... } name;` `struct { ... } name;` | a nested type, and a field of it |
 | `union { ... };` `struct { ... };` | an anonymous one: its names are the names of the struct that has it (they are properties that go to a field `__anonymousN`; an array is reached through that field) |
 
